@@ -4,10 +4,12 @@ import {
   frozenPublicationPlanDataSchemaV4,
   type FrozenPublicationPlan,
   type PublicationBuildProfile,
+  type PublicationSourceLineageV1,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   type PublicationEnvironment,
   type PublicationPublicStoreIdentity,
-  type PublicationSourceLineageV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/shared';
 import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
 
 export type WorkshopApprovalPublicationPlanSelection = Readonly<{

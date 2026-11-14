@@ -16,8 +16,8 @@ import {
 } from '@daoyuan/domain/normalized-image';
 import type { PublicationImageVerificationSite } from './image-verifier-error';
 
-export { PublicationImageVerificationError } from './image-verifier-error';
 import { PublicationImageVerificationError } from './image-verifier-error';
+
 const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
 const LQIP_MAX_BYTES = Math.floor(
   (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,

@@ -5,9 +5,13 @@ import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signin
 import type {
   ClassifiedPublicationWorkflowFailure,
   PackageReleasePrivateData,
-  PublicationExecutionFenceV1,
-  PublicationFailureV1,
 } from '@daoyuan/publication/domain';
+import type {
+  PublicationExecutionFenceV1,
+} from '@daoyuan/publication/domain/attempt';
+import type {
+  PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 import type {
   PublicationFinalizationRead,
   WorkshopPublicationPersistence,

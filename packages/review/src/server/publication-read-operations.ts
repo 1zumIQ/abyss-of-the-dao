@@ -10,16 +10,22 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
-  packageReleaseIdSchema,
-  publicationAttemptDataSchemaV1,
-  releasePublicationIdSchema,
-  releasePublicationStatusSchema,
   workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
   type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
+import {
+  publicationAttemptDataSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
+  releasePublicationIdSchema,
+  releasePublicationStatusSchema,
+} from '@daoyuan/publication/domain/release-publication';
 import type {
   createPublicationAdministrationReads,
 } from '@daoyuan/publication/server/administration-read';

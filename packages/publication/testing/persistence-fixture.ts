@@ -16,10 +16,12 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/i
 import {
   PUBLICATION_BUILD_PROFILE_V4,
   frozenPublicationPlanDataSchemaV4,
-  publicStoreIdentityForEnvironment,
   publicationBuildPlanCodec,
   type PublicationBuildProfile,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  publicStoreIdentityForEnvironment,
+} from '@daoyuan/publication/domain/shared';
 import {
   trustedCatalogSnapshotDataSchemaV2,
   trustedCatalogSnapshotEnvelopeSchemaV1,
@@ -48,10 +50,18 @@ import {
 } from '@daoyuan/database/testing/workshop/pglite';
 import {
   createDrizzleWorkshopPublicationPersistence,
+} from '@daoyuan/publication/server/drizzle-persistence';
+import {
   createWorkshopPublicationStepService,
+} from '@daoyuan/publication/server/service';
+import {
   decodePersistedPublicationBuild,
   publicationCanonicalIdentity,
+} from '@daoyuan/publication/server/canonical';
+import {
   type SealPublicationBuildRecord,
+} from '@daoyuan/publication/server/persistence';
+import {
   verifyNormalizedPublicationImage,
 } from '@daoyuan/publication/server';
 

@@ -9,9 +9,11 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 import {
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV1,
-  publicationObjectUrl,
   type BlobCleanupItemDataV1,
 } from '@daoyuan/publication/domain';
+import {
+  publicationObjectUrl,
+} from '@daoyuan/publication/domain/shared';
 import {
   buildPackageImageBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,

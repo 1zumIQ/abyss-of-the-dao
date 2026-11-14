@@ -17,7 +17,6 @@ import {
   publicationWorkflowInputCodec,
   publicationWorkflowPrepareRegistryResultSchema,
   publicationWorkflowPrepareRegistryStepOutputCodec,
-  publicationWorkflowRunIdSchema,
   type ClassifiedPublicationWorkflowFailure,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowFence,
@@ -26,6 +25,9 @@ import {
   type WorkshopPublicationWorkflowStepService,
   type WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
+import {
+  publicationWorkflowRunIdSchema,
+} from '@daoyuan/publication/domain/shared';
 import {
   WorkshopPublicationError,
 } from '@daoyuan/publication/server/publication-error';

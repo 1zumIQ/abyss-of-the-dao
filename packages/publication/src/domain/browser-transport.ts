@@ -3,12 +3,14 @@ import { z } from 'zod';
 
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { packageIdSchemaV1, packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
 
 import {
   publicationAttemptReasonSchema,
 } from './attempt';
 import {
-  packageReleaseIdSchema,
   publicationAttemptIdSchema,
   publicationFailureSchemaV1 as durablePublicationFailureSchemaV1,
 } from './shared';

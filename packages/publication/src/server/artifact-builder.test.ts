@@ -13,14 +13,18 @@ import {
 import {
   publicationBuildPlanCodec,
   publicationBuildPlanEnvelopeSchemaV1,
-  publicationBuildCodec,
   PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V2,
   PUBLICATION_BUILD_PROFILE_V3,
   PUBLICATION_BUILD_PROFILE_V4,
-  releaseAssetPathname,
   type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  publicationBuildCodec,
 } from '@daoyuan/publication/domain';
+import {
+  releaseAssetPathname,
+} from '@daoyuan/publication/domain/shared';
 import type {
   WorkshopBlobPlatformPort,
   WorkshopBlobStorePort,

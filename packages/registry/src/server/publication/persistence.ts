@@ -11,7 +11,7 @@ import type {
 } from '@daoyuan/domain/registry/snapshot';
 import type {
   RegistrySnapshotPublicationSourceReadData,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 
 const RegistryPublicationFailureSchemaVersion = 1 as const;
 

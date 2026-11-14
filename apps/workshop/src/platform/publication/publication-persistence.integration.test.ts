@@ -7,8 +7,10 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
-import { createDrizzleRegistryPublicationPersistence } from '@daoyuan/registry/server';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
+
 import { createDrizzleWorkshopReviewAssetPersistence } from '@daoyuan/review/server/drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
@@ -32,6 +34,9 @@ import {
   composeRegistryIndexPublicationV1,
   projectReleaseDocumentWireV1,
 } from '@daoyuan/registry/server/publication';
+import {
+  createDrizzleRegistryPublicationPersistence,
+} from '@daoyuan/registry/server/publication/drizzle-persistence';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
@@ -41,10 +46,16 @@ import {
 import { deleteWorkshopUnpublishedPackage } from '@daoyuan/editor/authoring/server/package-mutations';
 import {
   createDrizzleWorkshopPublicationCleanupPersistence,
+} from '@daoyuan/publication/server/drizzle-cleanup-persistence';
+import {
   createDrizzleWorkshopPublicationPersistence,
+} from '@daoyuan/publication/server/drizzle-persistence';
+import {
   projectPackageRelease,
-  workshopRegistryPublicationBusinessPort,
 } from '@daoyuan/publication/server';
+import {
+  workshopRegistryPublicationBusinessPort,
+} from '@daoyuan/publication/server/registry-publication-business-port';
 import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,

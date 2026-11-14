@@ -12,8 +12,10 @@ import {
   blobCleanupObjectDestinationSchemaV1,
   type BlobCleanupItemDataV1,
   type BlobCleanupObjectDestinationV1,
-  type PublicationFailureV1,
 } from '@daoyuan/publication/domain';
+import {
+  type PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 import {
   asServerOwnedPathname,
   buildReleaseImageDerivedBlobPathnames,

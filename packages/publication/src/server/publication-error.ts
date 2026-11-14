@@ -10,7 +10,7 @@ import type {
 import {
   publicationFailureDataSchemaV1,
   type PublicationFailureV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/shared';
 
 export type WorkshopPublicationErrorCode =
   | 'PUBLICATION_NOT_FOUND'

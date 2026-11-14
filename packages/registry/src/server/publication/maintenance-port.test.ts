@@ -6,8 +6,10 @@ import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signin
 import type { RegistryPublicationContext } from './publication-context';
 import {
   workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
+} from '@daoyuan/publication/server/registry-publication-business-port';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import type { WorkshopBlobPlatformPort, WorkshopRegistryCurrentPointerStorePort } from '@daoyuan/blob/workshop';
 
 import {

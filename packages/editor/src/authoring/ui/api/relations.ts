@@ -10,9 +10,11 @@ import {
 } from '@daoyuan/editor/authoring/domain';
 import {
   registryTargetsApiPath,
+} from '@daoyuan/registry/domain/routes';
+import {
   registryTargetsResponseEnvelopeSchemaV1,
   type RegistryTargetV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {

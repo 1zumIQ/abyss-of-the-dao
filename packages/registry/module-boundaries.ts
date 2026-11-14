@@ -71,6 +71,7 @@ export default {
       'domain.entry-content.facts',
       'domain.modal-asset',
       'domain.opening',
+      'domain.registry',
       'i18n.core',
       'i18n.react',
       'i18n.routing',
@@ -132,6 +133,7 @@ export default {
       'ui.stable-random',
     ],
     'registry.ui.client.session': [
+      'domain.registry',
       'i18n.react',
       'registry.client',
       'registry.messages',

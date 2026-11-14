@@ -59,7 +59,7 @@ import worker, {
   WorkshopScriptReviewWorkflow,
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
-import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
+import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain/metadata-queue-message';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
 import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';

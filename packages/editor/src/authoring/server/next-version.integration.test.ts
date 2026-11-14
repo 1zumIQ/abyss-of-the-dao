@@ -13,7 +13,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   submissionContentCodec,
   type SubmissionContentData,

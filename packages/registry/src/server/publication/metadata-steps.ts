@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 import {

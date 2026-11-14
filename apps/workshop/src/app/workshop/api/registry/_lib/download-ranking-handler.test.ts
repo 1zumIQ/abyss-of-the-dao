@@ -15,7 +15,7 @@ import {
 import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
-} from '@daoyuan/registry/server';
+} from '@daoyuan/registry/server/download-rankings';
 import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/artifact-download-metrics';
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
 import type { MaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';

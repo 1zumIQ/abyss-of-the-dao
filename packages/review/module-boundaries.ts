@@ -125,7 +125,6 @@ export default {
       'domain.mod-content',
       'domain.opening',
       'domain.submission',
-      'publication.domain',
       'schema.canonical-json-identity',
       'schema.text',
       'workshop-governance.identity.server',

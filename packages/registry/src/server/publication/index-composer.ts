@@ -29,7 +29,14 @@ import {
   type RegistryCanonicalIdentity,
 } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
-import { registrySnapshotPublicationSourceCodec, type RegistryPackageRestoredMutationV5, type RegistryPackageWithdrawnMutationV2, type RegistryPublisherProfileChangedMutationV2, type RegistryReleasePublishedMutationV5, type RegistrySnapshotPublicationSourceReadData } from '@daoyuan/registry/domain';
+import {
+  registrySnapshotPublicationSourceCodec,
+  type RegistryPackageRestoredMutationV5,
+  type RegistryPackageWithdrawnMutationV2,
+  type RegistryPublisherProfileChangedMutationV2,
+  type RegistryReleasePublishedMutationV5,
+  type RegistrySnapshotPublicationSourceReadData,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({

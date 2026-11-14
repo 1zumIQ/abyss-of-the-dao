@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import {
   packageListQueryCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 import {
   decodeRegistryIndexWire,
   type RegistryIndex,

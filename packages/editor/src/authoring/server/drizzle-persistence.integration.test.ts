@@ -44,13 +44,19 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V4,
-  publicationBuildCodec,
   publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  publicationBuildCodec,
 } from '@daoyuan/publication/domain';
 import { createWorkshopPublicationCleanupService } from '@daoyuan/publication/server/cleanup-service';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
-import { createDrizzleWorkshopPublicationCleanupPersistence } from '@daoyuan/publication/server';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
+import {
+  createDrizzleWorkshopPublicationCleanupPersistence,
+} from '@daoyuan/publication/server/drizzle-cleanup-persistence';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';

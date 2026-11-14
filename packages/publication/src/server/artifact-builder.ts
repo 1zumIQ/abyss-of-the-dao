@@ -34,9 +34,13 @@ import {
 
 import {
   publicationImagePathnameVersion,
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationObjectUrl,
   releaseAssetPathname,
-  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/shared';
+import {
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import {

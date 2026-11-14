@@ -14,7 +14,7 @@ import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-cont
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/domain/dymod/media-types';
 import {
   registryArtifactIdentitySchemaV1,
   registryArtifactPathnameSchemaV1,

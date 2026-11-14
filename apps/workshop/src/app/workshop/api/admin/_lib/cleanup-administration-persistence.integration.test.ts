@@ -7,7 +7,7 @@ import {
   scriptReviewReportCleanupReprocessAuditCodec,
 } from '@daoyuan/workshop-governance/administration/domain';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { publicationFailureCodec } from '@daoyuan/publication/domain';
+import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,

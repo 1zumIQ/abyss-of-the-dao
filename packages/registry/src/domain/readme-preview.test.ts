@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_SAFE_MARKDOWN_AST_NODES,
   MAX_README_PREVIEW_BYTES,
-} from '.';
+} from './contracts';
 
 import { createReadmePreview } from './readme-preview';
 
