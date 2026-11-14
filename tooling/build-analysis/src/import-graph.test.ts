@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildImportGraph } from './import-graph';
+import { buildImportGraph, readModuleFacts } from './import-graph';
 import { createProjectModuleResolver, resolvePackageImportsTargets } from './module-resolver';
 
 function usingProject(files: Record<string, string>, check: (root: string) => void): void {
@@ -199,6 +199,19 @@ describe('Vue SFC static import graph', () => {
       const graph = buildImportGraph({ projectRoot: root, sourceRoots: ['src'] });
       expect(graph.nodes.get(path.join(root, 'src/Panel.vue'))?.imports.map((edge) => edge.specifier)).toEqual(['./panel.css']);
       expect(graph.nodes.has(path.join(root, 'src/Panel.test.vue'))).toBe(false);
+    });
+  });
+  it('records whether a module reads process.argv', () => {
+    usingProject({
+      'src/cli.ts': 'const [command] = process.argv.slice(2);\nexport { command };',
+      'src/library.ts': [
+        '// process.argv is read by the caller.',
+        "const text = 'process.argv';",
+        'export const parse = (options: { argv: string[] }) => [text, options.argv, process.env.ARGV];',
+      ].join('\n'),
+    }, (root) => {
+      expect(readModuleFacts(path.join(root, 'src/cli.ts')).readsProcessArgv).toBe(true);
+      expect(readModuleFacts(path.join(root, 'src/library.ts')).readsProcessArgv).toBe(false);
     });
   });
   it.each([
