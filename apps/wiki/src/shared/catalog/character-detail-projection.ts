@@ -1,6 +1,7 @@
 import 'server-only';
 
-import type { CharacterNavigationEntry, CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterNavigationEntry } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
 import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';

@@ -3,7 +3,8 @@ import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.r
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopOpeningDirectoryHttpHandler } from './opening-directory-http';
 import { MaterializedOpeningDirectoryReadError } from '@daoyuan/registry/server/materialized/opening-directory';
-import { createSanitizedWorkshopFailure, type SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 const request = () => new Request('https://workshop.example/workshop/api/registry/opening-directory');

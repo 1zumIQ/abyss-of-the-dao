@@ -6,9 +6,9 @@ import {
 } from '@daoyuan/assets/server/drizzle-entry-content-references';
 import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
 
-import { workshopImageNormalizerVersionSchema } from '@daoyuan/domain/assets';
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   validationExecutionReportMatchesLineage,
 } from '@daoyuan/validation/domain';
@@ -545,9 +545,17 @@ export function createDrizzleWorkshopValidationPersistence(
       for (const reference of privateReferences) {
         const assetId = `asset_${reference.assetId}`;
         const draftAsset = draftAssets[assetId];
-        const normalizerVersion = workshopImageNormalizerVersionSchema.safeParse(
-          reference.normalizerVersion,
-        );
+        // The stored object row is decoded once as a normalized image.
+        const image = normalizedPrivateImageMetadataSchemaV1.safeParse({
+          normalizerVersion: reference.normalizerVersion,
+          blobId: reference.blobId,
+          sha256: reference.sha256,
+          mimeType: reference.mimeType,
+          width: reference.width,
+          height: reference.height,
+          byteLength: reference.byteLength,
+          blurDataURL: reference.blurDataUrl,
+        });
         if (
           !draftAsset
           || draftAsset.source.kind !== 'draft_private'
@@ -561,11 +569,7 @@ export function createDrizzleWorkshopValidationPersistence(
           )
           || reference.environment !== options.blobEnvironment
           || reference.state !== 'active'
-          || reference.mimeType !== 'image/webp'
-          || reference.width === null
-          || reference.height === null
-          || reference.blurDataUrl === null
-          || !normalizerVersion.success
+          || !image.success
           || reference.quotaReleasedAt !== null
         ) {
           return failure('SOURCE_BINDING_INVALID');
@@ -574,14 +578,7 @@ export function createDrizzleWorkshopValidationPersistence(
           kind: 'draft_private',
           environment: reference.environment,
           privateObjectId: reference.privateObjectId,
-          blobId: reference.blobId,
-          sha256: reference.sha256,
-          mimeType: reference.mimeType,
-          normalizerVersion: normalizerVersion.data,
-          width: reference.width,
-          height: reference.height,
-          byteLength: reference.byteLength,
-          blurDataURL: reference.blurDataUrl,
+          ...image.data,
         };
       }
       if (

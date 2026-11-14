@@ -4,14 +4,13 @@ import { notFound } from 'next/navigation';
 import {
   wikiDatasetKeys,
   wikiEntryCitations,
-  workshopWikiDatasetId,
   type WikiDatasetEntrySummary,
   type WikiDatasetPresentation,
   type WikiEntryDocument,
-  type WikiEntryKind,
   type WikiWorkshopCharacterIndex,
   type WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiDatasetId, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { parseWorkshopEntrySegment } from '@daoyuan/content/wiki-dataset/routes';
 import {
   WikiDatasetUnavailableError,

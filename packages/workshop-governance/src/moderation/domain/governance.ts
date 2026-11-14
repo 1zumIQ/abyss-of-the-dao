@@ -1,13 +1,15 @@
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import {
-  workshopModerationPackageIdSchema,
   workshopPackageAvailabilityRevisionSchema,
   workshopPackageAvailabilitySchema,
   workshopPackageAvailabilityUpdatedAtSchema,
@@ -17,11 +19,7 @@ import {
 const WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS = 100;
 export const WorkshopPackageGovernanceSchemaVersion = 1 as const;
 
-const workshopPackageGovernanceTypeFilterSchema = z.enum([
-  'all',
-  'dlc',
-  'mod',
-]);
+const workshopPackageGovernanceTypeFilterSchema = z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]);
 const workshopPackageGovernanceDeletionFilterSchema = z.enum([
   'all',
   'active',
@@ -30,7 +28,7 @@ const workshopPackageGovernanceDeletionFilterSchema = z.enum([
 
 export const workshopPackageGovernanceCursorSchemaV1 = z.object({
   firstPublishedAt: z.iso.datetime({ offset: true }),
-  packageId: workshopModerationPackageIdSchema,
+  packageId: packageIdSchemaV1,
 });
 
 export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
@@ -48,8 +46,8 @@ const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
 
 export const workshopPackageGovernanceItemSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: workshopModerationPackageIdSchema,
-  packageType: z.enum(['dlc', 'mod']),
+  packageId: packageIdSchemaV1,
+  packageType: packageTypeSchemaV1,
   ownerPublisherId: publisherIdSchema.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),
   availability: workshopPackageAvailabilitySchema,
@@ -70,7 +68,7 @@ export const workshopPackageGovernanceItemSchemaV1 = z.object({
       message: 'DLC governance rows are ownerless while MOD rows require a publisher',
     });
   }
-  if (!item.packageId.startsWith(`${item.packageType}:`)) {
+  if (workshopPackageTypeOf(item.packageId) !== item.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageId'],

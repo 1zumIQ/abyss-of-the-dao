@@ -6,12 +6,16 @@ import { z } from 'zod';
 import {
   ArtifactDownloadStepError,
   runArtifactDownloadStep,
-  type ArtifactConsumerAuthenticator,
-  type ArtifactDownloadService,
 } from '@daoyuan/registry/server/artifact-download-runtime';
+import {
+  type ArtifactConsumerAuthenticator,
+} from '@daoyuan/registry/server/artifact-consumer-auth';
+import {
+  type ArtifactDownloadService,
+} from '@daoyuan/registry/server/artifact-download-service';
 import type { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {

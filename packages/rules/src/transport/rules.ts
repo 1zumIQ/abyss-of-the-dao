@@ -1,3 +1,4 @@
+import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -20,6 +21,7 @@ import {
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
+import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
@@ -402,18 +404,7 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
   evaluate({ document, manifest, entryDocuments }) {
     if (
       !sameJson(document.package, manifest.payload.package)
-      || (
-        manifest.payload.package.type === 'dlc'
-          ? manifest.payload.package.id
-            !== `dlc:${manifest.payload.package.name}`
-          : (
-            manifest.payload.package.id
-              !== `mod:${manifest.payload.package.name}`
-            || !manifest.payload.package.name.startsWith(
-              `${manifest.payload.package.publisherId}.`,
-            )
-          )
-      )
+      || !isDerivedWorkshopPackageIdentity(manifest.payload.package)
     ) {
       return rejected;
     }
@@ -491,8 +482,10 @@ const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
       || new Set(manifestAssetBlobIds).size !== manifestAssetBlobIds.length
       || new Set(blobHashes).size !== blobHashes.length
       || new Set(blobUrls).size !== blobUrls.length
+      // Shipped Manifest blobs are not refined by their schema, unlike the
+      // ReleaseDocument assets each one must match below.
       || manifest.payload.blobs.some((blob, index, values) => (
-        blob.blobId !== `sha256:${blob.sha256}`
+        !isNormalizedImageBlobId(blob)
         || (index > 0 && values[index - 1]!.blobId >= blob.blobId)
       ))
     ) {
@@ -512,7 +505,6 @@ const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
         || blob.mimeType !== releaseAsset.mediaType
         || blob.width !== releaseAsset.width
         || blob.height !== releaseAsset.height
-        || releaseAsset.blobId !== `sha256:${releaseAsset.sha256}`
       ) {
         return rejected;
       }
@@ -531,15 +523,9 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
       (total, [, asset]) => total + asset.byteLength,
       0,
     );
-    if (
-      assets.length > WORKSHOP_DYMOD_LIMITS.imageCount
-      || totalImageBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
-      || assets.some(([, asset]) => (
-        asset.byteLength > WORKSHOP_DYMOD_LIMITS.imageBytes
-        || asset.width > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
-        || asset.height > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
-      ))
-    ) return rejected;
+    // The ReleaseDocument schema bounds the image count and each image; only
+    // the release total is judged here.
+    if (totalImageBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes) return rejected;
     const blobs = new Map(manifest.payload.blobs.map((blob) => [blob.blobId, blob]));
     const assetIdByUrl = new Map<string, string>();
     for (const [assetId, asset] of assets) {

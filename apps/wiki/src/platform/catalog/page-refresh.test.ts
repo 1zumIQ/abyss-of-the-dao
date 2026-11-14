@@ -2,7 +2,8 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { workshopWikiDatasetId, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
 import {

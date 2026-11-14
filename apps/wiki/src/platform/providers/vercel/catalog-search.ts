@@ -9,10 +9,6 @@ import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
 import type { CatalogSearchScope } from '@daoyuan/content/search';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
-export {
-  rejectDirectCatalogSearchAssetRequest,
-} from '../catalog-search-assets';
-
 export async function loadCatalogSearchManifest(
   version: ConcreteVersionKey,
   _request?: Request,

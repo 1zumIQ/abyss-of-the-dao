@@ -26,10 +26,8 @@
     "./versioning/card-identity": "./src/versioning/card-identity.ts",
     "./versioning/cards": "./src/versioning/cards.ts",
     "./versioning/core-version": "./src/versioning/core-version.ts",
-    "./versioning/normalization": "./src/versioning/normalization.ts",
-    "./versioning/policy": "./src/versioning/policy.ts",
-    "./versioning/registry": "./src/versioning/registry.ts",
     "./workshop-identity": "./src/workshop-identity/index.ts",
+    "./workshop-identity/release-object-pathname": "./src/workshop-identity/release-object-pathname.ts",
     "./wiki-dataset": "./src/wiki-dataset/index.ts",
     "./wiki-dataset/character-facets": "./src/wiki-dataset/character-facets.ts",
     "./wiki-dataset/entry-content": "./src/wiki-dataset/entry-content.ts",
@@ -37,7 +35,8 @@
     "./wiki-dataset/presentation": "./src/wiki-dataset/presentation.ts",
     "./wiki-dataset/routes": "./src/wiki-dataset/routes.ts",
     "./workshop-search": "./src/workshop-search/index.ts",
-    "./workshop-search-build": "./src/workshop-search-build/index.ts"
+    "./workshop-search-build": "./src/workshop-search-build/index.ts",
+    "./zones": "./src/zones/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

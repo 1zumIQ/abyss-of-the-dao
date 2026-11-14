@@ -9,7 +9,7 @@ import {
   type ServerOwnedBlobPathname,
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
-import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server';
+import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import {
   SCRIPT_REVIEW_REPORT_MAX_BYTES,

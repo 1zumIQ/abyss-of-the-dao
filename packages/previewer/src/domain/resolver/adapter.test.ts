@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';

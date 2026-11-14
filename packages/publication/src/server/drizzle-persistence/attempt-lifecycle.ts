@@ -14,11 +14,17 @@ import {
 
 import {
   publicationFailureCodec,
+} from '@daoyuan/publication/domain/shared';
+import {
   publicationWorkflowInputDataSchemaV1,
-  projectVisiblePublicationState,
-  workshopPublicationOperationSchema,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import {
+  projectVisiblePublicationState,
+} from '@daoyuan/publication/domain/visible-state';
+import {
+  workshopPublicationOperationSchema,
+} from '@daoyuan/publication/domain/browser-transport';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopPackageReleases,
@@ -38,9 +44,9 @@ import type {
   RecordPublicationFailureRecord,
   RegisterManualPublicationRetryResult,
 } from '../persistence';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   decodePersistedPublicationFailure,
-  publicationCanonicalHash,
 } from '../canonical';
 import { requirePublicationReviewAccess } from '../publication-review-authorization';
 import {
@@ -472,7 +478,7 @@ export async function settleLockedAttemptFailure(
   cause: RecordPublicationFailureRecord['failure'],
 ): Promise<PublicationPersistenceResult<Readonly<{ changed: true }>>> {
   const envelope = publicationFailureCodec.encode(cause);
-  const failureHash = publicationCanonicalHash(envelope);
+  const failureHash = canonicalJsonSha256(envelope);
   if (attempt.status === 'running') {
     const [released] = await transaction.update(workshopReleasePublications).set({
       status: 'failed',

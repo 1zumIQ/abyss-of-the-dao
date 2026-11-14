@@ -1,4 +1,4 @@
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/entry-content/kind-content';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
 import type { EditorEntryKind } from './behavior';
 import { blankEntity, entitySummary, nextAvailableWorldbookLocalId } from './entity';
@@ -11,13 +11,13 @@ import { blankEntity, entitySummary, nextAvailableWorldbookLocalId } from './ent
  */
 export function deriveTavernWorldbookImportDisplayName(comment: string): string {
   const name = comment.trim();
-  if (name.length <= WORKSHOP_IMAGE_NAME_MAX_LENGTH) return name;
+  if (name.length <= IMAGE_NAME_MAX_LENGTH) return name;
   // Long memos, including extension-managed metadata, stay verbatim in the
   // Worldbook comment; only the separate display name keeps a whole-code-point
   // prefix that fits the entity name capacity.
   let prefix = '';
   for (const character of name) {
-    if (prefix.length + character.length > WORKSHOP_IMAGE_NAME_MAX_LENGTH) break;
+    if (prefix.length + character.length > IMAGE_NAME_MAX_LENGTH) break;
     prefix += character;
   }
   return prefix.trimEnd();
@@ -73,7 +73,7 @@ const WORLD_EXTENSION_SOURCE_FIELDS: Readonly<Record<string, string>> = {
 
 export const worldbookEditorKind: EditorEntryKind<'worldbook'> = {
   requiresScriptEditing: false,
-  labelMaxLength: WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+  labelMaxLength: IMAGE_NAME_MAX_LENGTH,
   create: (creation) => ({ type: 'worldbook', content: blankEntity(creation) }),
   importCandidate(candidate, { usedLocalIds }) {
     const localId = usedLocalIds.has(candidate.sourceId)

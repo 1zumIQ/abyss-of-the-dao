@@ -45,7 +45,7 @@ describe('Review SWR resource keys', () => {
     expect(reviewDataInvalidations.publicationRetried('publication'))
       .toEqual([
         reviewDataKeys.publication('publication'),
-        ...(['all', 'dlc', 'mod'] as const).map((packageType) => (
+        ...(['all', 'mod', 'dlc'] as const).map((packageType) => (
           reviewDataKeys.publicationOperations({
             packageType,
             cursor: null,

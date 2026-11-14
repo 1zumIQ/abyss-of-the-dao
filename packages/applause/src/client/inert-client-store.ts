@@ -13,7 +13,7 @@ import type {
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
-} from '@daoyuan/applause/domain/contracts';
+} from '@daoyuan/applause/domain';
 import type { ApplauseQuotaSnapshot } from './quota';
 
 const NOOP = () => undefined;

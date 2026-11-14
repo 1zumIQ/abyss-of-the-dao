@@ -38,6 +38,28 @@ export type AgentSandboxCommandResult =
   | Readonly<{ kind: 'timed_out'; output: string; truncated: boolean }>
   | Readonly<{ kind: 'exited'; exitCode: number; output: string; truncated: boolean }>;
 
+/** One attempt's sandbox, as its Agent drives it; the App's Sandbox object implements it. */
+export type AgentSandbox = Readonly<{
+  /**
+   * Starts a new container with outbound reads limited to `allow` and the
+   * commit's archive unpacked. `false` when this environment runs no containers.
+   */
+  startCheckout(input: Readonly<{
+    attemptId: string;
+    revision: string;
+    /** The private object key of that commit's archive. */
+    archiveKey: string;
+    allow: readonly string[];
+  }>): Promise<boolean>;
+  /** Writes one file of the materials' copy at a path the Agent validated. */
+  writeMaterial(path: string, content: string): Promise<void>;
+  /** Runs the SDK's own setup, which installs its tools. */
+  bootstrapCheckout(): Promise<void>;
+  runCommand(command: AgentSandboxCommand): Promise<AgentSandboxCommandResult>;
+  /** Destroys the container. */
+  release(): Promise<void>;
+}>;
+
 /** The working directory and deadline a command runs with. */
 export function agentSandboxCommandLimits(command: AgentSandboxCommand): Readonly<{
   cwd: string;

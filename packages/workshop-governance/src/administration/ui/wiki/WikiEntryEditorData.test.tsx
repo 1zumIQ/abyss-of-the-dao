@@ -187,6 +187,15 @@ describe('Wiki entry editor', () => {
     }));
   });
 
+  it('links a live entry to its Workshop detail route on the Wiki', () => {
+    const rendered = renderEditor();
+    expect(screen.getByRole('link', { name: 'Open on the Wiki' })).toHaveAttribute('href', `/lore/workshop/${entryId}`);
+
+    current = { ...view(headId), kind: 'character' };
+    rendered.rerender(<LocaleProvider initialLocale="en"><WikiEntryEditorData entryId={entryId} /></LocaleProvider>);
+    expect(screen.getByRole('link', { name: 'Open on the Wiki' })).toHaveAttribute('href', `/characters/workshop/${entryId}`);
+  });
+
   it('does not send content the contract rejects', async () => {
     renderEditor();
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'a/b' } });

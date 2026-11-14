@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
-import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   buildPrivateImageBlobPathname,
@@ -26,8 +26,8 @@ import {
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';

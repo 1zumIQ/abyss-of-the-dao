@@ -1,11 +1,17 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
+import {
+  isWorkshopPackageIdOfPublisher,
+  workshopPublisherIdOf,
+} from '@daoyuan/content/workshop-identity';
 import {
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetIdentitySchemaV1,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
+  registryOpeningDirectoryPathnameV1,
 } from '@daoyuan/domain/registry/authority';
 import {
   cardManifestDataSchemaV1,
@@ -24,15 +30,15 @@ import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   packageVersionSchema,
-  publisherIdFromModPackageId,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';
 import {
   packageSummarySchema,
   packageTitleSchema,
-} from '@daoyuan/domain/mod-content';
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -46,12 +52,6 @@ import {
 type CurrentEntryKind = WorkshopEntryKindAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION>;
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
-  REGISTRY_INDEX_MAX_PACKAGES,
-  REGISTRY_INDEX_MAX_RELATION_EDGES,
-  REGISTRY_INDEX_MAX_RELEASES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RegistryIndexSchemaVersion,
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
@@ -65,9 +65,16 @@ import {
   registryReleaseDocumentLocatorSchemaV1,
   registryReleaseThumbnailLocatorSchemaV1,
   registryReleaseThumbnailLocatorSchemaV2,
-  registrySha256Schema,
   registryOpeningDirectoryLocatorSchemaV1,
 } from './snapshot-common';
+import { REGISTRY_INDEX_MAX_CANONICAL_BYTES, registrySha256Schema } from './authority';
+import {
+  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
+  REGISTRY_INDEX_MAX_PACKAGES,
+  REGISTRY_INDEX_MAX_RELATION_EDGES,
+  REGISTRY_INDEX_MAX_RELEASES,
+  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
+} from '@daoyuan/domain/registry/snapshot-limits';
 import {
   identifyRegistryCanonicalJson,
   UnsupportedRegistryWireSchemaVersionError,
@@ -142,7 +149,7 @@ const registryAvailableModPackageSchemaV1 = z.strictObject({
   publisher: registryPublisherSummarySchemaV1,
 }).superRefine((value, context) => {
   addAvailablePackageIssues(value, context);
-  if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) {
+  if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) {
     context.addIssue({
       code: 'custom',
       path: ['publisher', 'publisherId'],
@@ -279,7 +286,7 @@ const registryWithdrawnReleaseTombstoneSchemaV1 = z.strictObject({
 });
 
 export const registryWithdrawnPackageSchemaV1 = z.strictObject({
-  packageId: z.union([dlcPackageSchemaV1.shape.id, modPackageSchemaV1.shape.id]),
+  packageId: packageIdSchemaV1,
   availability: z.literal(registryPackageAvailabilitySchemaV1.enum.withdrawn),
   releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1)
     .min(1)
@@ -330,7 +337,7 @@ export const registryAvailablePackageSchemaV3 = z.union([
   z.strictObject({ ...availablePackageShapeV2, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
     .superRefine((value, ctx) => {
       addAvailablePackageIssues(value, ctx, true);
-      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+      if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
     }),
 ]);
 export const registryAvailablePackageSchemaV2 = z.union([
@@ -339,7 +346,7 @@ export const registryAvailablePackageSchemaV2 = z.union([
 ]);
 // Tombstones do not carry runtime counts; empty relations can represent pure data history.
 const registryWithdrawnPackageSchemaV2 = z.strictObject({
-  packageId: z.union([dlcPackageSchemaV1.shape.id, modPackageSchemaV1.shape.id]), availability: z.literal('withdrawn'),
+  packageId: packageIdSchemaV1, availability: z.literal('withdrawn'),
   releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
 }).superRefine((value, ctx) => {
   value.releases.forEach((release, index) => {
@@ -398,7 +405,7 @@ export const registryAvailablePackageSchemaV5 = z.union([
   z.strictObject({ ...availablePackageShapeV5, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
     .superRefine((value, ctx) => {
       addAvailablePackageIssues(value, ctx, true);
-      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+      if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
     }),
 ]);
 export const registryPackageSchemaV5 = z.union([registryAvailablePackageSchemaV5, registryWithdrawnPackageSchemaV2]);
@@ -425,7 +432,7 @@ export const registryAvailablePackageSchemaV6 = z.union([
   z.strictObject({ ...availablePackageShapeV6, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
     .superRefine((value, ctx) => {
       addAvailablePackageIssues(value, ctx, true);
-      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+      if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
     }),
 ]);
 export const registryPackageSchemaV6 = z.union([registryAvailablePackageSchemaV6, registryWithdrawnPackageSchemaV2]);
@@ -632,7 +639,7 @@ const registryPackageSchemaV4 = z.union([
     }),
   }),
   z.strictObject({
-    packageId: z.union([dlcPackageSchemaV1.shape.id, modPackageSchemaV1.shape.id]),
+    packageId: packageIdSchemaV1,
     availability: z.literal('withdrawn'),
     releases: z.array(z.strictObject({
       version: packageVersionSchema,
@@ -659,7 +666,7 @@ function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSc
     cardManifests: index.cardManifests.map(expandRegistryCardManifest),
     openingDirectory: {
       ...index.openingDirectory,
-      pathname: `workshop-static/registry/v1/opening-directories/${index.openingDirectory.sha256}.json`,
+      pathname: registryOpeningDirectoryPathnameV1(index.openingDirectory.sha256),
     },
     packages: index.packages.map((pkg) => {
       if (pkg.availability === 'withdrawn') {
@@ -676,7 +683,7 @@ function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSc
         ...('publisher' in pkg ? {
           type: 'mod' as const,
           publisher: {
-            publisherId: publisherIdFromModPackageId(pkg.packageId),
+            publisherId: workshopPublisherIdOf(pkg.packageId),
             currentDisplayName: pkg.publisher.currentDisplayName,
             currentAvatarUrl: pkg.publisher.currentAvatarUrl ?? null,
           },
@@ -706,7 +713,7 @@ function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSc
           thumbnail: release.thumbnail ? {
             ...release.thumbnail,
             pathname: `packages/${pkg.packageRecordId}/releases/${release.version}/assets/${release.thumbnail.sha256}.webp`,
-            mediaType: 'image/webp' as const,
+            mediaType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
           } : null,
         })),
       };

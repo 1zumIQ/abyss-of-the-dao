@@ -9,7 +9,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 
-import { readWorkshopIdentityKeyConfig, deriveDiscordSubjectKeyCandidates, derivePublisherId } from '@daoyuan/workshop-governance/identity/server';
+import { deriveDiscordSubjectKeyCandidates, derivePublisherId } from '@daoyuan/workshop-governance/identity/server';
+import { readWorkshopIdentityKeyConfig } from '@daoyuan/workshop-governance/identity/server/config';
 import { WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE, workshopPublisherAdministrationAuditCodec } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopProfileUsage, workshopPublisherProfiles, workshopRoleGrants, workshopSecurityAuditEvents } from '@daoyuan/database/workshop/schema';
 

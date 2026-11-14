@@ -8,7 +8,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
-import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server';
+import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 
 import {
   deleteVerifiedPublicationObject,

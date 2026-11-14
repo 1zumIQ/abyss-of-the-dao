@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/domain/entry-index';
+import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import {
   projectRegistryWithdrawnPackageV1,
   RegistryIndexSchemaVersion,

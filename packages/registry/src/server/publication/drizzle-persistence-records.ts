@@ -1,12 +1,14 @@
 import {
   registryOpeningDirectoryLocatorSchemaV1,
+  decodeRegistrySnapshotDescriptorWire,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
   registrySha256Schema,
   registryTrustDomainSchema,
-  decodeRegistrySnapshotDescriptorWire,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -19,7 +21,7 @@ import {
   type RegistrySnapshotPublicationSourceEnvelopeV5,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
@@ -966,6 +968,6 @@ export function releasePackageRelationIds(
   return Object.freeze([...new Set([
     ...Object.keys(source.release.dependencies),
     ...Object.keys(source.release.conflicts),
-  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))]
+  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))]
     .sort(compareBinaryText));
 }

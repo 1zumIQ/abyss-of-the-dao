@@ -10,7 +10,7 @@ import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@daoyuan/prev
 import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
 import type {
   LocalPreviewClosureBudgetNameV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/release-document-closure';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -25,28 +25,32 @@ import {
 } from '@daoyuan/workshop-client/browser/timers';
 
 import {
-  decodeWorkshopLocalPreviewDetailResponse,
-  encodeWorkshopLocalPreviewDetailRequest,
   createEmptyWorkshopPreviewWorkerProjection,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   mapWorkshopPreviewWorkerErrorCodeToFailure,
   mapLocalSnapshotDecodeErrorToWorkerFailure,
   workshopPreviewWorkerCurrentViewStateSchema,
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequest,
-  type WorkshopLocalPreviewDetailResponse,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
-  type WorkshopTavernApplyPlanWorkerResponseV1,
   readWorkshopWorkerErrorEvent,
   restoreWorkshopWorkerException,
   type WorkshopWorkerExceptionV1,
 } from '@daoyuan/previewer/worker/protocol';
+import {
+  decodeWorkshopLocalPreviewDetailResponse,
+  encodeWorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponse,
+} from '@daoyuan/previewer/worker/detail-protocol';
+import {
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
+  type WorkshopTavernApplyPlanWorkerResponseV1,
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
   WorkshopLocalPreviewDetailCancelledError,
   WorkshopLocalPreviewDetailError,

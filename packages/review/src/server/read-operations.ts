@@ -23,11 +23,10 @@ import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';
 
+import { createReviewDiff, createReviewDiffMetadata } from '@daoyuan/review/content-diff';
 import {
   createDrizzleWorkshopContentDiffBaselinePort,
-  createReviewDiff,
-  createReviewDiffMetadata,
-} from '@daoyuan/review/content-diff';
+} from '@daoyuan/review/content-diff/drizzle-baseline';
 
 import {
   resolveSubmissionPublicationCandidate,

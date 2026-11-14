@@ -54,6 +54,10 @@ import {
   type TermRecord,
 } from '@daoyuan/content/terms/index';
 import {
+  WORKSHOP_EMBED_ERROR_PATH,
+  WORKSHOP_EMBED_NOT_FOUND_PATH,
+} from '@daoyuan/content/workshop-identity';
+import {
   createEmbedCloseRequestMessage,
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
@@ -2160,8 +2164,8 @@ function originForUrl(url: string): string {
 function isEmbedCloseSurfaceRoute(path: string): boolean {
   return path === '/embed/not-found'
     || path === '/embed/error'
-    || path === '/workshop/embed/not-found'
-    || path === '/workshop/embed/error';
+    || path === WORKSHOP_EMBED_NOT_FOUND_PATH
+    || path === WORKSHOP_EMBED_ERROR_PATH;
 }
 
 function supportsWidgetRuntime(): boolean {

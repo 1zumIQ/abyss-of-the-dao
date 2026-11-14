@@ -32,10 +32,10 @@ import {
 import {
   type CreatedPackageDraft,
 } from '@daoyuan/editor/authoring/domain';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
-  WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
@@ -44,13 +44,19 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V4,
-  publicationBuildCodec,
   publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  publicationBuildCodec,
 } from '@daoyuan/publication/domain';
 import { createWorkshopPublicationCleanupService } from '@daoyuan/publication/server/cleanup-service';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
-import { createDrizzleWorkshopPublicationCleanupPersistence } from '@daoyuan/publication/server';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
+import {
+  createDrizzleWorkshopPublicationCleanupPersistence,
+} from '@daoyuan/publication/server/drizzle-cleanup-persistence';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -59,8 +65,9 @@ import { drizzle } from 'drizzle-orm/pglite';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { workshopDlcPackageId, workshopModPackageId } from '@daoyuan/content/workshop-identity';
 
 import {
   deleteWorkshopDraftAsset,
@@ -1572,6 +1579,25 @@ describe('Drizzle Workshop authoring persistence', () => {
     });
   });
 
+  it('stores the package ID the Workshop ID grammar composes from its local name', async () => {
+    const dlcPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const created = await withReplicaFixtureWrites(database, () => database.query<{
+      type: string;
+      package_id: string;
+    }>(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
+      ) values
+        ($1, 'mod', 'snow_theme', $3, $4, $3),
+        ($2, 'dlc', 'snow_theme', null, null, $3)
+      returning type, package_id
+    `, [packageRecordId, dlcPackageRecordId, profileId, publisherId], { rowMode: 'object' }));
+    expect(created.rows).toEqual([
+      { type: 'mod', package_id: workshopModPackageId(publisherId, 'snow_theme') },
+      { type: 'dlc', package_id: workshopDlcPackageId('snow_theme') },
+    ]);
+  });
+
   it('updates quota only when payload bytes change while preserving revision CAS', async () => {
     await createInitialDraft();
     const loaded = await readDraft();
@@ -2599,7 +2625,7 @@ describe('Drizzle Workshop authoring persistence', () => {
             ...lockedDraft.draft.assets,
             [assetId]: {
               ...createDraftAsset(),
-              path: WORKSHOP_COVER_ASSET_PATH,
+              path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
             },
           },
         },
@@ -2619,7 +2645,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     await seedActivePrivateAssetReference();
 
     const references = {
-      sourcePath: WORKSHOP_COVER_ASSET_PATH,
+      sourcePath: WORKSHOP_DYMOD_COVER_ASSET_PATH,
       entryContents: {},
       readme: '',
       styles: {},
@@ -2636,7 +2662,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     ))).rejects.toMatchObject({ code: 'ASSET_PATH_CONFLICT' });
     await expect(readDraft()).resolves.toMatchObject({
       revision: 1,
-      draft: { assets: { [assetId]: { path: WORKSHOP_COVER_ASSET_PATH } } },
+      draft: { assets: { [assetId]: { path: WORKSHOP_DYMOD_COVER_ASSET_PATH } } },
     });
 
     await expect(inTransaction((transaction) => deleteWorkshopDraftCover(

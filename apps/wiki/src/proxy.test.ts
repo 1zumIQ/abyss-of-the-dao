@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import { config, proxy } from './proxy';
 
@@ -91,7 +92,13 @@ describe('Wiki hidden locale routing', () => {
     expect(response.headers.get('x-middleware-rewrite')).toBeNull();
   });
 
-  it.each(['/workshop/mods', '/workshop-static/chunk.js', '/scripts/widget', '/scripts-static/chunk.js'])('preserves the owning zone for %s', async (path) => {
+  // The matcher must stay a literal for Next's static analysis, so it is
+  // checked against every prefix the zone URL space gives another zone.
+  const zonePaths = Object.values(ZONE_PATHS)
+    .flatMap(({ basePath, assetPrefix }) => [basePath, assetPrefix])
+    .flatMap((prefix) => [prefix, `${prefix}/mods`, `${prefix}/chunk.js`]);
+  it.each(zonePaths)('preserves the owning zone for %s', async (path) => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
     const response = await proxy(new NextRequest(`https://wiki.example${path}`));
     expect(response.headers.get('x-zone-result')).toBe('forwarded');
     expect(response.headers.get('x-middleware-rewrite')).toBeNull();

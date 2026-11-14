@@ -1,12 +1,9 @@
 import 'server-only';
 
-import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import type { WorkshopRequestAdmission } from './read-only-identity';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { WorkshopRequestAdmission, WorkshopReadOnlyRequestIdentity } from './read-only-identity';
 
-import {
-  createDrizzleProfilePersistence,
-  type WorkshopDatabaseTransaction,
-} from './drizzle-profile-persistence';
+import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
 import { createDrizzleWorkshopOperatorActors } from './operator-profile';
 import type { WorkshopPublisherPublicProjectionProducer } from './profile-persistence';
 import {
@@ -16,7 +13,6 @@ import {
 import {
   createWorkshopRequestIdentity,
   type WorkshopCallerLockedRequestIdentity,
-  type WorkshopReadOnlyRequestIdentity,
   type WorkshopRequestIdentity,
 } from './request-actor';
 

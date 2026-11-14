@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
-import { registerWorkshopObservability, workshopCloudflareSentryOptions } from '@/platform/providers/cloudflare/observability';
+import { registerWorkshopObservability, workshopCloudflareSentryOptions } from '@/platform/providers/cloudflare/observability-server';
 import { recordWorkflowSentryEvents } from '../../../../tooling/testing/workflow-sentry-transport';
 import { identifyRegistryCanonicalJson, registryIndexWireSchemaV1, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { composeRegistryIndexPublicationV1 } from '@daoyuan/registry/server/publication';

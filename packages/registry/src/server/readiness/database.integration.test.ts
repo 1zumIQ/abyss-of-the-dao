@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
-  type WorkshopPGliteTestDatabase,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleRegistryReadinessDatabasePort } from './database';
 

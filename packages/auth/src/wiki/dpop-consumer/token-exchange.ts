@@ -11,7 +11,7 @@ import {
   verifyDpopGrantExchangeProof,
   type DpopConsumerReplayPort,
 } from '@daoyuan/auth/server/dpop-consumer';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { SiteRequestLimiter } from '@daoyuan/redis/server';
 import { mintDpopConsumerAccessToken } from './access-token';
 

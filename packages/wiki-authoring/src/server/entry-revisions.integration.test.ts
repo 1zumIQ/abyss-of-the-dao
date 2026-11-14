@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 
 import {

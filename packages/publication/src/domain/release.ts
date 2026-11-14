@@ -6,19 +6,21 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
 } from '@daoyuan/domain/assets';
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import {
+  packageIdSchemaV1,
   assetIdSchema,
   assetPathSchemaV1,
   entryIdSchema,
-  labelSchema,
-  semverRangeSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
   byWorkshopEntryContentVersionAsCurrent,
@@ -43,24 +45,23 @@ import {
 import {
   workshopDymodEntryDocumentPathSchemaAt,
   workshopDymodEntryDocumentPathSchemaV1,
+  WORKSHOP_DYMOD_LIMITS,
 } from '@daoyuan/domain/dymod/contracts';
 import {
-  DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+  dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
-import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
-export {
-  packageReleaseAuthoringSnapshotCodec,
-  type PackageReleaseAuthoringSnapshotDataV3,
-  packageReleaseAuthoringSnapshotDataSchemaV3,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
 
 import { publicationImagePathnameVersion, publicationSourceLineageSchemaV1 } from './build-plan';
 import {
@@ -70,12 +71,8 @@ import {
   publicationBuildWireSchemaV1V3,
   publicationBuildWireSchemaV1V4,
 } from './build';
-import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
-} from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
-  packageReleaseIdSchema,
   publicationEnvironmentSchema,
   publicationEtagSchema,
   publicationDownloadUrlMatchesObjectUrl,
@@ -84,7 +81,6 @@ import {
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   publicationObjectUrlSchema,
-  publicationPackageIdSchema,
   publicationPrivateStoreIdentitySchema,
   publicationPublicStoreIdentitySchema,
   privateStoreIdentityForEnvironment,
@@ -106,13 +102,13 @@ const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
   z.strictObject({
     ...packageReleaseRelationIdentityShapeV1,
     targetKind: z.literal('component'),
-    targetId: cardComponentIdSchemaV1,
+    targetId: cardComponentIdSchema,
     targetPackageRecordId: z.null(),
   }),
   z.strictObject({
     ...packageReleaseRelationIdentityShapeV1,
     targetKind: z.literal('package'),
-    targetId: publicationPackageIdSchema,
+    targetId: packageIdSchemaV1,
     targetPackageRecordId: z.uuidv7(),
   }),
 ]);
@@ -140,7 +136,7 @@ function refinePackageReleaseEntry(
 const packageReleaseEntryShapeV1 = {
   entryId: entryIdSchema,
   kind: workshopEntryKindSchemaAt(1),
-  orderGroup: z.enum(['worldbook', 'regex']),
+  orderGroup: workshopEntryOrderGroupSchemaAt(1),
   ordinal: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
   archivePath: workshopDymodEntryDocumentPathSchemaV1,
   defaultEnabled: z.boolean(),
@@ -183,15 +179,15 @@ const packageReleasePrivateArtifactMetadataSchemaV1 = z.strictObject({
   etag: publicationEtagSchema,
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  byteLength: dymodArtifactByteLengthSchema,
 });
 
 const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
   ...packageReleasePublicObjectIdentityShapeV1,
   assetId: assetIdSchema,
-  label: labelSchema,
+  label: workshopNormalizedLabelSchema,
   virtualPath: assetPathSchemaV1,
-  contentType: z.literal(PUBLICATION_ASSET_CONTENT_TYPE),
+  contentType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
   ...normalizedPrivateImageMetadataSchemaV1.shape,
 }).superRefine((asset, context) => {
   if (!publicationDownloadUrlMatchesObjectUrl(asset.url, asset.downloadUrl)) {
@@ -259,7 +255,7 @@ const packageReleasePrivateDataSchemaV1Base = z.object({
   entries: z.array(packageReleaseEntrySchemaV1).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
   artifact: packageReleasePrivateArtifactMetadataSchemaV1,
   assets: z.array(packageReleaseAssetMetadataSchemaV1)
-    .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
+    .max(WORKSHOP_DYMOD_LIMITS.imageCount),
   publishedAt: z.iso.datetime({ offset: true }),
 });
 const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.discriminatedUnion('schemaVersion', [publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.discriminatedUnion('schemaVersion', [packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
@@ -473,7 +469,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     || release.assets.length !== Object.keys(manifestAssets).length
     || release.assets.length !== manifestBlobs.size
     || release.assets.reduce((total, asset) => total + asset.byteLength, 0)
-      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
     || requireCanonicalJson(assetObjectIds) !== requireCanonicalJson(build.assetObjectIds)
   ) {
     context.addIssue({

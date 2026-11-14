@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {

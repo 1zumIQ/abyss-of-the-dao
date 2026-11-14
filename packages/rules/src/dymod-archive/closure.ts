@@ -7,22 +7,21 @@ import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
-  normalizedTextSchema,
   packageIdentitySchemaV1,
   type DymodManifestWire,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   validateManifestSemanticsV1,
 } from '@daoyuan/rules/manifest-semantics';
@@ -42,16 +41,14 @@ import {
 import {
   dymodManifestCodec,
 } from '@daoyuan/domain/dymod/manifest-codec';
-import {
-  resolvePrePublicationCandidate,
-  trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+import { resolvePrePublicationCandidate } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 
 import {
   compareDymodUtf8Paths,
   DymodArchiveError,
   isDymodArchivePayloadPath,
-} from '@daoyuan/domain/dymod/archive';
+} from '@daoyuan/domain/dymod/archive-profile';
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -175,15 +172,15 @@ function assertResourceClosure(
 ): void {
   const publicBlobOrigin = context.publicBlobOrigin;
   if (
-    Object.keys(manifest.payload.assets).length > WORKSHOP_RELEASE_MAX_IMAGE_COUNT
-    || manifest.payload.blobs.length > WORKSHOP_RELEASE_MAX_IMAGE_COUNT
+    Object.keys(manifest.payload.assets).length > WORKSHOP_DYMOD_LIMITS.imageCount
+    || manifest.payload.blobs.length > WORKSHOP_DYMOD_LIMITS.imageCount
     || manifest.payload.blobs.some((blob) => (
       blob.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
       || blob.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
       || blob.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
     ))
     || manifest.payload.blobs.reduce((sum, blob) => sum + blob.byteLength, 0)
-      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
   ) {
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',

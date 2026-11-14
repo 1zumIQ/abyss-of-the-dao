@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
 import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
-import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain';
+import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { WorkshopPreviewSessionBoundary } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { RegistryActionsProvider } from './RegistryActionsProvider';

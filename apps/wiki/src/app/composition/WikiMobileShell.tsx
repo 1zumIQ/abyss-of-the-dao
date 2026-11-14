@@ -12,12 +12,10 @@ import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import {
-  normalizeVersionKey,
-  versionPath,
-} from '@daoyuan/content/versioning/normalization';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import { normalizeVersionKey, versionPath } from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { workshopListPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
@@ -119,7 +117,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       standalone: true,
       label: t('workshop'),
       icon: Store,
-      href: '/workshop',
+      href: ZONE_PATHS.workshop.basePath,
       external: true,
     },
   ], [inWorkshop, section, version, t]);

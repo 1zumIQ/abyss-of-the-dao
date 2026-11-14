@@ -6,17 +6,17 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 
 import {
   createDrizzleWorkshopImageAttachmentPersistence,

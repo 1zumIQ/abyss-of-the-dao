@@ -1,5 +1,5 @@
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';

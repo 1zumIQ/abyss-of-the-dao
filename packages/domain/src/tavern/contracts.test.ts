@@ -9,7 +9,6 @@ import {
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -68,6 +67,7 @@ import {
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from './character-regex-contract';
 
 const channelId = 'channel_0123456789';

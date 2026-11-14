@@ -7,10 +7,10 @@ import {
 import {
   getBeijingPeriods,
   periodsMatchInstant,
+  type ApplauseIncrement,
 } from '@daoyuan/applause/domain';
 import {
   APPLAUSE_SCHEMA_VERSION,
-  type ApplauseIncrement,
   type ApplausePostResponse,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,

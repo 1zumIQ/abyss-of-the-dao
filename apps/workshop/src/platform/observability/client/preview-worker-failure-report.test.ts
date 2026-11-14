@@ -33,20 +33,24 @@ import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/wor
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   createEmptyWorkshopPreviewWorkerProjection,
-  decodeWorkshopLocalPreviewDetailRequest,
-  encodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
   workshopPreviewWorkerCurrentViewStateSchema,
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
+  type WorkshopPreviewWorkerFailure,
+} from '@daoyuan/previewer/worker/protocol';
+import {
+  decodeWorkshopLocalPreviewDetailRequest,
+  encodeWorkshopLocalPreviewDetailResponse,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-  type WorkshopPreviewWorkerFailure,
+} from '@daoyuan/previewer/worker/detail-protocol';
+import {
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
   type WorkshopTavernApplyWorkerRequestV1,
   type WorkshopTavernApplyWorkerResponseV3,
-} from '@daoyuan/previewer/worker/protocol';
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import { respondToLocalPreviewDetailRequest } from '@daoyuan/previewer/worker/runtime-detail';
 import {
   respondToTavernApplyRequest,

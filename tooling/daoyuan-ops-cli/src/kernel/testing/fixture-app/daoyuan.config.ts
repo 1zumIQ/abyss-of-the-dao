@@ -1,4 +1,4 @@
-import { defineApp } from '@daoyuan/ops-cli/app';
+import { defineApp } from '@daoyuan/app-manifest/declaration';
 
 /** A declaration the fan-out fixture runs against; `alpha` has both targets, `beta` only Production. */
 export default defineApp({

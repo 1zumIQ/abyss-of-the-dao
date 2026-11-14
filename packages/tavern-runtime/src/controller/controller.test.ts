@@ -5,11 +5,9 @@ import {
   decodeWorkshopTavernSnapshotBytes,
   projectWorkshopTavernRegexObservableV1,
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV2,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageDataSchemaV5,
@@ -23,11 +21,13 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   upgradeWorkshopCharacterPoolSupersededRegex,
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   WorkshopDymodVerificationError,

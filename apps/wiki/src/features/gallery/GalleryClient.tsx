@@ -45,8 +45,9 @@ import { VersionControl } from '@/features/gallery/components/VersionControl';
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { VirtualizedCharacterGrid } from '@/features/gallery/components/VirtualizedCharacterGrid';
 import { ThemeToggle } from '@daoyuan/ui/theme';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
-import { versionPath } from '@daoyuan/content/versioning/normalization';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { versionPath } from '@daoyuan/content/versioning';
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } from '@/features/gallery/gallery';
 import { galleryLorePath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
@@ -456,7 +457,7 @@ function GalleryClientContent({
             )}
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>
-            <a href="/workshop" className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+            <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
           </div>
         </Topbar>
       </header>

@@ -19,7 +19,7 @@ import {
 } from 'react';
 import { useSWRConfig } from 'swr';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 import {

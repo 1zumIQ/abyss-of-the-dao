@@ -7,8 +7,8 @@ import {
   consumerPublisherPageCodec,
   createPublicIndexQuery,
   type PublicIndexQuery,
-} from '@daoyuan/registry/domain';
-import { WorkshopRegistryError } from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
+import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,
@@ -46,9 +46,8 @@ import {
   asWorkshopRegistrySnapshotUnavailableError,
   WorkshopRegistrySnapshotUnavailableError,
 } from '@daoyuan/domain/registry/consumer-failure';
+import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 
-const WORKSHOP_REGISTRY_CURRENT_PATHNAME =
-  '/workshop-static/registry/v1/current.json';
 const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
 
 const INITIAL_SNAPSHOT = Object.freeze({
@@ -89,7 +88,7 @@ function resolveWorkshopRegistryCurrentUrl(publicSiteOrigin: string): string {
   ) {
     throw new TypeError('Workshop Registry current URL is invalid');
   }
-  return new URL(WORKSHOP_REGISTRY_CURRENT_PATHNAME, origin).toString();
+  return new URL(REGISTRY_DISCOVERY_PATH_V1, origin).toString();
 }
 
 function defaultLoadReleaseContentModule(): Promise<ReleaseContentModule> {

@@ -8,11 +8,13 @@ import type {
 
 import type { WorkshopPreviewImportStage } from '@daoyuan/previewer/domain/errors';
 
+import type { WorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/protocol';
 import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
-  WorkshopPreviewWorkerFailure,
+} from '@daoyuan/previewer/worker/detail-protocol';
+import type {
   WorkshopTavernApplyWorkerResponseV3,
-} from '@daoyuan/previewer/worker/protocol';
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';

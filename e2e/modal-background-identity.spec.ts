@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain/periods';
+import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 
 /**
  * A route modal opens over its background page without replacing it. The

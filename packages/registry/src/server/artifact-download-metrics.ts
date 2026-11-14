@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
-import { packageVersionSchema, sha256Schema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type { RedisScriptRunner } from '@daoyuan/redis/server';
 
 const redisIntegerSchema = z.union([

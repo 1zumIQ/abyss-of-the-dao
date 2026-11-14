@@ -5,15 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WorkshopRegistryError,
+} from '@daoyuan/registry/domain/errors';
+import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
-} from '@daoyuan/registry/domain';
-import {
-  decodeRegistryIndexWire,
-  type RegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/registry/domain/contracts';
+import { decodeRegistryIndexWire, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   createMaterializedRegistryQuery,

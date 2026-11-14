@@ -13,7 +13,7 @@ import { workshopPublisherPagePath } from '@daoyuan/registry/domain/routes';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   isPublicRegistryNotFound,

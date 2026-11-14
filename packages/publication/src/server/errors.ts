@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { DymodArchiveError } from '@daoyuan/domain/dymod/archive';
-import { DymodContentCompilerError } from '@daoyuan/domain/dymod/compiler';
+import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
+import { DymodContentCompilerError } from '@daoyuan/domain/dymod/payload-limits';
 import {
   DymodSignatureVerificationError,
   DymodSigningKeyUnavailableError,
@@ -12,14 +12,16 @@ import {
   WorkshopBlobOperationTimeoutError,
   WorkshopBlobProviderConfigurationError,
   WorkshopBlobRateLimitedError,
-} from '@daoyuan/blob/workshop/server';
+} from '@daoyuan/blob/workshop/server/errors';
 import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
 
 import {
   PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS,
+} from '@daoyuan/publication/domain';
+import {
   publicationFailureDataSchemaV1,
   type PublicationFailureV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/shared';
 import { PublicationAuthoringSnapshotError } from './authoring-snapshot';
 import { PublicationArtifactInputError } from './artifact-input-error';
 import {
@@ -30,12 +32,6 @@ import { PublicationObjectStorageError } from './object-storage';
 import { PublicationPlanningError } from './planner';
 import {
   WorkshopPublicationError,
-} from './publication-error';
-export {
-  isFenceLost,
-  publicationError,
-  WorkshopPublicationError,
-  type WorkshopPublicationErrorCode,
 } from './publication-error';
 
 export type PublicationExecutionPhase =

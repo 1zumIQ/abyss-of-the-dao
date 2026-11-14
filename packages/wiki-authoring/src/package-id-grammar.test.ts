@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_PACKAGE_ID_PATTERN } from '@daoyuan/content/workshop-identity';
-import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 /**
  * Workshop's package ID grammar has one definition,
- * `@daoyuan/content/workshop-identity`. The Workshop entry index schema and
- * the manifest schema both take it from there. These cases walk every part
- * of the pattern, so a consumer that stops using it, or composes it
- * differently, fails here.
+ * `@daoyuan/content/workshop-identity`. Domain's package ID schema, which the
+ * Workshop entry index and the manifest both use, takes it from there. These
+ * cases walk every part of the pattern, so a schema that stops using it, or
+ * composes it differently, fails here.
  */
 const publisher = `pub_v1_${'0a'.repeat(16)}`;
 const candidates = [
@@ -47,12 +46,9 @@ const candidates = [
   'v55',
 ];
 
-describe('the consumers of the Workshop package ID grammar', () => {
-  it.each(candidates)('agree with the grammar on %j', (candidate) => {
+describe('the package ID schema', () => {
+  it.each(candidates)('agrees with the grammar on %j', (candidate) => {
     const accepted = WORKSHOP_PACKAGE_ID_PATTERN.test(candidate);
-    expect({
-      entryIndexSchema: workshopDymodPackageIdSchemaV1.safeParse(candidate).success,
-      manifestSchema: packageIdSchemaV1.safeParse(candidate).success,
-    }).toEqual({ entryIndexSchema: accepted, manifestSchema: accepted });
+    expect(packageIdSchemaV1.safeParse(candidate).success).toBe(accepted);
   });
 });

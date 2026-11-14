@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';

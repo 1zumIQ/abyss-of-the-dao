@@ -2,7 +2,7 @@
 import {
   workshopAuthoringEditorReadModelSchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
 
 import { draftPath, requestData } from './request';
 

@@ -1,13 +1,17 @@
 import { z } from 'zod';
+import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
+import { localPreviewActualDiagnosticCodes } from '@daoyuan/previewer/domain/actual-state';
 import {
-  localPreviewActualDiagnosticCodes,
   localPreviewCheckDiagnosticCodes,
   localPreviewNoVerdictReasons,
-  localPreviewClosureBudgetNamesV1,
-  localPreviewResolutionDiagnosticCodes,
   localPreviewVerdictDiagnosticEffectV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/verdict';
+import {
+  localPreviewClosureBudgetNamesV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
+import { localPreviewResolutionDiagnosticCodes } from '@daoyuan/previewer/domain/proposal';
 import {
   workshopTavernApplyPlanFailureReasonsV1,
   workshopTavernApplyEvidenceEntryKindsV1,
@@ -170,7 +174,7 @@ const graphNodeSchema = z.object({
   nodeId: viewModelIdSchema,
   kind: nodeKindSchema,
   ownerId: ownerIdSchema,
-  packageType: z.enum(['dlc', 'mod']).nullable(),
+  packageType: packageTypeSchemaV1.nullable(),
   componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
   label: localPreviewViewModelNodeLabelSchemaV1,
   required: z.boolean(),
@@ -726,7 +730,7 @@ const referencedUnresolvedIdsSchema = boundedArray(
 );
 
 const diagnosticDetailValueSchema = z.string().max(localPreviewDiagnosticDetailValueMaxLengthV1);
-const diagnosticDetailSourceTypeSchema = z.enum(['worldbook', 'regex', 'script']);
+const diagnosticDetailSourceTypeSchema = z.enum(CARD_SOURCE_TYPES);
 const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('ownership'),

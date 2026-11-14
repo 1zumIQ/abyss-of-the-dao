@@ -5,7 +5,8 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopPackages, workshopPackageEntryIdentities } from '@daoyuan/database/workshop/schema';
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
-import { createWorkshopPGliteTestDatabase, type WorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 
 import { createWorkshopQuickCharacterDraft } from './quick-character-create';
 import { createWorkshopPackageDraft } from './package-create';
@@ -83,7 +84,12 @@ describe('quick character creation persistence', () => {
       tx, admin, created.draftId, { section: 'relations' },
       { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
     ));
-    expect(bundle).toMatchObject({ authoringMode: 'single_character', canManageRelations: true, editable: true });
+    expect(bundle).toMatchObject({ authoringMode: 'single_character', redirectSection: null, editable: true });
+    const ownerBundle = await transaction((tx) => readAuthoringEditorPageBundle(
+      tx, actor, created.draftId, { section: 'relations' },
+      { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
+    ));
+    expect(ownerBundle).toMatchObject({ section: 'relations', redirectSection: 'basic' });
     const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     expect(source?.draft).toMatchObject({ dependencies: relations.data.dependencies, conflicts: relations.data.conflicts });
     await expect(transaction((tx) => createWorkshopDraftEntry(admin, tx, {

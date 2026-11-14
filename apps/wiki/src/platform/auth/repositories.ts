@@ -4,7 +4,7 @@ import { createRedisDpopReplayPort } from '@daoyuan/auth/server/dpop-consumer';
 import { createDpopAttemptRepository } from '@daoyuan/auth/wiki/dpop-consumer';
 import { createEmbedGrantRepository } from '@daoyuan/auth/wiki/embed-session';
 import { createExternalEmbedAttemptRepository } from '@daoyuan/auth/wiki/external-embed';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import { createWikiRedisStore, readRedisRestConfig } from '@/platform/redis/server';
 
 type RuntimeEnvironment = Record<string, string | undefined>;

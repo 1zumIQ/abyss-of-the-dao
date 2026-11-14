@@ -2,7 +2,7 @@
 
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import type { Gender } from '@daoyuan/content/character/domain';
+import type { Gender } from '@daoyuan/content/character/domain/contracts';
 
 type DisplayGender = Gender | '双性' | (string & {});
 

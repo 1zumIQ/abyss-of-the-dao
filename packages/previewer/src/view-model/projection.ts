@@ -1,32 +1,45 @@
 import { workshopInstallableEntries } from '@daoyuan/domain/entry-content/facts';
+import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   analyzeLocalPreviewHistoricalRelationsV1,
   createLocalPreviewDiffV1,
+  type LocalPreviewDiffV1,
+} from '@daoyuan/previewer/domain';
+import {
   createLocalPreviewProposalStateV1,
-  deepFreezeLocalPreviewValue,
-  evaluateLocalPreviewVerdictV1,
-  hasLocalPreviewPackageWorkspaceChangesV1,
-  isLocalSnapshotCoverageComplete,
-  isLocalPreviewRepairAvailableV1,
-  isLocalPreviewVerdictApplicableV1,
   localPreviewProposalVisibleStateEqualV1,
   rebaseLocalPreviewExactReleaseV1,
-  resolveLocalEntryEffectiveEnabledV1,
-  type HydratedReleaseDocumentClosureV1,
-  type LocalExecutionGatesV1,
-  type LocalPreviewActualPackageV1,
-  type LocalPreviewActualStateV1,
-  type LocalPreviewDiffV1,
-  type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedPackageV1,
-  type LocalPreviewResolutionReasonV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualPackageV1,
+  type LocalPreviewActualStateV1,
+} from '@daoyuan/previewer/domain/actual-state';
+import {
+  evaluateLocalPreviewVerdictV1,
+  isLocalPreviewRepairAvailableV1,
+  isLocalPreviewVerdictApplicableV1,
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/verdict';
+import {
+  hasLocalPreviewPackageWorkspaceChangesV1,
+  type LocalPreviewPackageContentInventoryV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import {
+  isLocalSnapshotCoverageComplete,
+  resolveLocalEntryEffectiveEnabledV1,
+  type LocalExecutionGatesV1,
+} from '@daoyuan/previewer/domain/local-snapshot';
+import {
+  type HydratedReleaseDocumentClosureV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
+import { type LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import {
   localPreviewProjectionSchemaV1,
@@ -51,7 +64,9 @@ import {
   localPreviewViewModelNodeId,
   uniqueSortedViewModelText,
 } from './shared';
-import type { LocalPreviewClosureUsageV1 } from '@daoyuan/previewer/domain';
+import type {
+  LocalPreviewClosureUsageV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
 import type {
   LocalPreviewTavernApplyRejectionV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
@@ -192,8 +207,11 @@ function createPackageSelections(
   });
 }
 
-function packageType(packageId: string): 'dlc' | 'mod' {
-  return packageId.startsWith('dlc:') ? 'dlc' : 'mod';
+/** Intents and package content carry decoded package IDs, which name their type. */
+function decodedPackageType(packageId: string): WorkshopPackageType {
+  const packageType = workshopPackageTypeOf(packageId);
+  if (packageType === undefined) throw new TypeError('Expected a decoded package ID');
+  return packageType;
 }
 
 function releaseKey(packageId: string, version: string): string {
@@ -235,7 +253,7 @@ function proposedPackageForPin(
       current,
       {
         packageId,
-        packageType: packageType(packageId),
+        packageType: registryPackage.type,
         version,
         artifactSha256,
         entries: workshopInstallableEntries(hydrated.document.entries).map(([entryId, entry]) => ({
@@ -257,7 +275,7 @@ function proposedPackageForPin(
   return Object.freeze({
     kind: 'package',
     id: packageId,
-    packageType: packageType(packageId),
+    packageType: registryPackage.type,
     version,
     artifactSha256,
     availability: release.availability,
@@ -312,7 +330,7 @@ function createDirectProposalState(
       packagesById.set(packageId, Object.freeze({
         kind: 'package',
         id: packageId,
-        packageType: packageType(packageId),
+        packageType: decodedPackageType(packageId),
         version: null,
         artifactSha256: null,
         availability: 'unresolved',
@@ -384,7 +402,7 @@ function projectPhysicalSourcePackages(
     observed.set(content.packageId, {
       kind: 'package',
       id: content.packageId,
-      packageType: packageType(content.packageId),
+      packageType: decodedPackageType(content.packageId),
       installationOwnership: 'manual',
       selectedRelease: previous === undefined ? release : null,
       observedReleases: [...(previous?.observedReleases ?? []), release],
@@ -604,7 +622,7 @@ function proposalVerdict(
 
 function reasonNodeId(nodeId: string): string {
   return localPreviewViewModelNodeId(
-    nodeId.startsWith('dlc:') || nodeId.startsWith('mod:')
+    workshopPackageTypeOf(nodeId) !== undefined
       ? 'package'
       : 'component',
     nodeId,

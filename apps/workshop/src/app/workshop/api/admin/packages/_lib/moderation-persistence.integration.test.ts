@@ -6,21 +6,23 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopModerationAuditCodec } from '@daoyuan/workshop-governance/moderation/domain';
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 import {
   createDrizzleRegistryPublicationPersistence,
+} from '@daoyuan/registry/server/publication/drizzle-persistence';
+import {
   registryPublicationFailureCodec,
   type RegistryAvailabilityGovernanceProducer,
-} from '@daoyuan/registry/server';
+} from '@daoyuan/registry/server/publication';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleWorkshopModerationPersistence } from '@daoyuan/workshop-governance/moderation/server/drizzle-persistence';
 import { listWorkshopPublishedPackages } from '@daoyuan/workshop-governance/moderation/server/package-governance';

@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { getApplausePeriodEndMs, getBeijingPeriods } from '@daoyuan/applause/domain/periods';
+import { getApplausePeriodEndMs, getBeijingPeriods } from '@daoyuan/applause/domain';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import type {

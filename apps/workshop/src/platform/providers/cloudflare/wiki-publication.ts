@@ -13,8 +13,8 @@ import {
   type WikiPublicationOrigin,
   type WikiPublicationWorkflowInput,
 } from '@daoyuan/wiki-authoring/publication';
-import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 type WikiPublicationBindings = Readonly<{
   WIKI_DATASETS?: KVNamespace;
@@ -23,7 +23,7 @@ type WikiPublicationBindings = Readonly<{
 }>;
 
 /** The Wiki Dataset namespace as the store publication writes. */
-export function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore {
+function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore {
   return {
     get: (key) => namespace.get(key, 'text'),
     put: (key, value, { metadata }) => namespace.put(key, value, { metadata }),

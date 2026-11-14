@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DatabaseProvision } from '@daoyuan/ops-cli/app';
+import type { DatabaseProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import migrate, { pendingMigrations } from './migrate';
 

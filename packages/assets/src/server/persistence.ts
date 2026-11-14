@@ -198,12 +198,13 @@ export type PersistedAttachedImage = Readonly<{
   gcOutboxId: string | null;
 }>;
 
+/** A stored image whose identity persistence decoded with the Domain image schema. */
 export type PrivateImagePreviewDescriptor = Readonly<{
   privateObjectId: string;
   pathname: ServerOwnedBlobPathname;
   blobId: string;
   sha256: string;
-  mimeType: 'image/webp';
+  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
   width: number;
   height: number;
   byteLength: number;
@@ -216,12 +217,13 @@ type GetPrivateImagePreviewRecord = Readonly<{
   privateObjectId: string;
 }>;
 
+/** A stored image whose identity persistence decoded with the Domain image schema. */
 export type DraftAssetPreviewDescriptor = Readonly<{
   store: 'private' | 'public';
   pathname: ServerOwnedBlobPathname;
   blobId: string;
   sha256: string;
-  mimeType: 'image/webp';
+  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
   width: number;
   height: number;
   byteLength: number;

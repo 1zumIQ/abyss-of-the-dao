@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
 import { AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
-import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain/contracts';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
 import { VirtualizedCharacterGrid } from "./VirtualizedCharacterGrid";
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';

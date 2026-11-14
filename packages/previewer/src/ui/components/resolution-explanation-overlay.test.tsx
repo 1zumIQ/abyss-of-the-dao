@@ -15,14 +15,16 @@ import {
   it,
 } from 'vitest';
 
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
+  type LocalPreviewProposalStateV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
-  type LocalPreviewProposalStateV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/actual-state';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';

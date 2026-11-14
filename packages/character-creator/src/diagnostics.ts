@@ -1,4 +1,5 @@
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
   createHostTraceId, readHostFailure, readHostFailureEvidence, readHostOperationEnding,
 } from '@daoyuan/tavern-runtime/host-operations';
@@ -32,7 +33,6 @@ export const creatorOutcomeMessages: Readonly<Record<CreatorFailureOutcome, Crea
   'opening-pending': 'A recovery record is kept. The chat may already contain part of this opening. Continue the opening to confirm the result.',
 };
 
-const MAX_CAUSES = 5;
 const MAX_LINE = 600;
 
 export function isCreatorFailure(value: CreatorFeedback | null | undefined): value is CreatorFailure {
@@ -133,7 +133,7 @@ function causeLinks(error: unknown): unknown[] {
   const links: unknown[] = [];
   const seen = new Set<unknown>([error]);
   let current = isErrorLike(error) ? error.cause : undefined;
-  while (current !== undefined && !seen.has(current) && links.length <= MAX_CAUSES) {
+  while (current !== undefined && !seen.has(current) && links.length <= REPORTED_FAILURE_LIMITS.causes) {
     seen.add(current);
     links.push(current);
     current = isErrorLike(current) ? current.cause : undefined;
@@ -143,10 +143,10 @@ function causeLinks(error: unknown): unknown[] {
 
 function causeChain(error: unknown): string[] {
   const links = causeLinks(error);
-  const lines = links.slice(0, MAX_CAUSES).map(describe);
+  const lines = links.slice(0, REPORTED_FAILURE_LIMITS.causes).map(describe);
   const last = links.at(-1) ?? error;
   const next = isErrorLike(last) ? last.cause : undefined;
-  if (links.length > MAX_CAUSES) lines.push('(further causes omitted)');
+  if (links.length > REPORTED_FAILURE_LIMITS.causes) lines.push('(further causes omitted)');
   else if (next !== undefined) lines.push('(cyclic cause)');
   return lines;
 }

@@ -6,10 +6,11 @@ import type { ReleaseImageOgDeriver } from '@daoyuan/assets/server/release-image
 import type { WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
 import { managedImageSchema } from '@daoyuan/content/images';
 import {
-  workshopDymodEntryIdSchemaV1,
-  workshopDymodPackageIdSchemaV1,
-  workshopDymodVersionSchemaV1,
-} from '@daoyuan/domain/dymod/identity-contracts';
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntityEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
+import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { prepareWikiReleaseImages } from '@daoyuan/wiki-authoring/server/release-images';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
@@ -42,7 +43,7 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 const prepareCommandSchema = z.strictObject({
   schemaVersion: z.literal(1),
   data: z.strictObject({
-    packageId: workshopDymodPackageIdSchemaV1,
+    packageId: packageIdSchemaV1,
     version: workshopDymodVersionSchemaV1,
     /** False plans: it reports the images and which derivatives are missing, and writes nothing. */
     apply: z.boolean(),
@@ -57,15 +58,15 @@ const prepareCommandSchema = z.strictObject({
 export const wikiReleaseImagesResponseSchema = z.strictObject({
   schemaVersion: z.literal(1),
   data: z.strictObject({
-    packageId: workshopDymodPackageIdSchemaV1,
+    packageId: packageIdSchemaV1,
     version: workshopDymodVersionSchemaV1,
     imageCount: z.number().int().nonnegative(),
     created: z.number().int().nonnegative(),
     reused: z.number().int().nonnegative(),
     pending: z.number().int().nonnegative(),
     entries: z.array(z.strictObject({
-      entryId: workshopDymodEntryIdSchemaV1,
-      kind: z.enum(['character', 'worldbook']),
+      entryId: entryIdSchema,
+      kind: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
       images: z.array(managedImageSchema),
       externalImageCount: z.number().int().nonnegative(),
     })),

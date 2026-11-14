@@ -7,8 +7,9 @@ import {
   type WorkshopProfileStatus,
   type WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
-import { publicationBuildPlanCodec } from '@daoyuan/publication/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { publicationBuildPlanCodec } from '@daoyuan/publication/domain/build-plan';
 import {
   reviewDecisionDetailsCodec,
   reviewFeedbackCodec,
@@ -59,14 +60,14 @@ import type {
 
 function reviewerRoleFor(
   actor: WorkshopActor,
-  packageType: 'dlc' | 'mod',
+  packageType: WorkshopPackageType,
 ): WorkshopRole | null {
   if (!hasWorkshopReviewCapability(actor, packageType)) return null;
   return actor.roles.includes('admin') ? 'admin' : 'moderator';
 }
 
 type PackageOwnerHint = Readonly<{
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   publisherId: string | null;
 }>;

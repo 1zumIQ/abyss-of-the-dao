@@ -4,12 +4,12 @@ import {
   legacyAuthoringDraftCodecV3 as authoringDraftCodec,
   materializedAuthoringDraftDataSchema as authoringDraftDataSchema,
   type MaterializedAuthoringDraftData as AuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   storedValidationSnapshotDataSchema,
   validationSnapshotDataSchemaV3,
@@ -17,7 +17,7 @@ import {
   type ValidationAssetSourceV1,
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import { sha256CanonicalJson } from '@daoyuan/validation/server';
+import { sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 
 export const reviewTestIds = Object.freeze({
   packageRecordId: '01890d57-02d8-7cc1-98a1-123456789ab1',

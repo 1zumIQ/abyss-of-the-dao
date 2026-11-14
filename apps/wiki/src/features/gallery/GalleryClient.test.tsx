@@ -17,7 +17,7 @@ import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesP
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
-import { getBeijingPeriods } from '@daoyuan/applause/domain/periods';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import type { GalleryCharacter, GalleryData, GalleryOrderMode } from '@/features/gallery/gallery';

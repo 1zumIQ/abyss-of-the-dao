@@ -57,11 +57,11 @@ import {
 } from './operations';
 
 const {
-  buildPublicationArtifactOperation,
-  listUnverifiedPublicationAssetsOperation,
-  prepareRegistryPublicationOperation,
-  publishPublicationAssetOperation,
-  recordPublicationExecutionFailureOperation,
+  build_artifact: buildPublicationArtifactOperation,
+  list_assets: listUnverifiedPublicationAssetsOperation,
+  prepare_registry: prepareRegistryPublicationOperation,
+  publish_asset: publishPublicationAssetOperation,
+  record_failure: recordPublicationExecutionFailureOperation,
 } = createPublicationWorkflowOperations({
   publication: () => mockStepService,
   registryPublication: () => mockRegistryStepService,

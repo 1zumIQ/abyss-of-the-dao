@@ -6,9 +6,9 @@ import { createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signin
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   releaseDocumentCounts,
-  WORKSHOP_COVER_ASSET_PATH,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   type VerifiedRegistryCanonicalWireBytes,
   projectRegistryWithdrawnPackageV1,
@@ -18,8 +18,8 @@ import {
   registrySnapshotPublicationSourceCodec,
   type RegistryReleasePublishedMutationV5,
   type RegistrySnapshotPublicationSourceReadData,
-} from '@daoyuan/registry/domain';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+} from '@daoyuan/registry/domain/snapshot-publication';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { buildRegistryReleaseDocumentBlobPathname, readWorkshopBlobWithinLimit, type ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
@@ -59,7 +59,7 @@ export function projectReleaseThumbnail(
   assets: ReleaseDocumentPersistedWire['assets'],
 ): RegistryReleasePublishedMutationV5['release']['thumbnail'] {
   const candidates = Object.entries(assets);
-  const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH)
+  const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH)
     ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
   if (selected === undefined) return null;
   const [, asset] = selected;

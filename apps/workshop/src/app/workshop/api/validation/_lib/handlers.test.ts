@@ -15,7 +15,7 @@ import {
   WorkshopValidationAdmissionError,
 } from '@daoyuan/validation/server/admission-error';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';

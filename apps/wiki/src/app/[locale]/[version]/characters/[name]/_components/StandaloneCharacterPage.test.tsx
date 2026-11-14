@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { StandaloneCharacterPage } from "./StandaloneCharacterPage";
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';

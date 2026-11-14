@@ -2,7 +2,7 @@ import 'server-only';
 
 import type {
   PublicationExecutionFenceV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/attempt';
 import type {
   RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';

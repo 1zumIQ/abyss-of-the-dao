@@ -5,13 +5,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { getActiveApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
-  applauseCharacterIdOfEntry,
   parseWikiDatasetKey,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
+import { applauseCharacterIdOfEntry } from '@daoyuan/content/wiki-dataset/identity';
 import {
   loadDatasetCharacter,
   loadDatasetIndex,

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type {
   SavedAuthoringDraft,
   WorkshopAuthoringCheck,
@@ -100,7 +101,7 @@ type LockedEditableDraft = Readonly<{
   draftId: string;
   workItemId: string;
   packageRecordId: string;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   authoringMode: WorkshopAuthoringMode;
   revision: number;

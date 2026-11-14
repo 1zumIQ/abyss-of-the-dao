@@ -12,9 +12,9 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
+  DPOP_GRANT_TYPE,
 } from '@daoyuan/auth/contracts';
 import {
-  DPOP_GRANT_TYPE,
   createDpopGrantClaims,
   deriveDpopGrantKey,
   type DpopConsumerReplayPort,

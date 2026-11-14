@@ -17,7 +17,7 @@ import {
   type WorkshopScriptReviewReportCleanupCollaborators,
 } from './drizzle-persistence';
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 type DeployedWorkshopEnvironment = 'preview' | 'production';

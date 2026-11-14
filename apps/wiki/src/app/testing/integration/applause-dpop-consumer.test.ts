@@ -10,7 +10,8 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import { createDiscordSessionToken, type AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import { readAuthSessionRuntimeConfig } from '@/platform/auth/server';
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY,

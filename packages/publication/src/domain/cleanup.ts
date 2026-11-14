@@ -1,14 +1,17 @@
+import { WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { z } from 'zod';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
-  refineNormalizedImageBlobId,
 } from '@daoyuan/domain/assets';
-import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  refineNormalizedImageBlobId,
+} from '@daoyuan/domain/normalized-image';
+import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   publicationArtifactObjectDescriptorSchema,
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
@@ -35,7 +38,7 @@ import {
 export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
 
 const registryReleaseDocumentPathnameSchema = z.string().regex(
-  /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/release-document\.json$/u,
+  WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
   'Registry ReleaseDocument cleanup pathname must be canonical',
 );
 
@@ -89,7 +92,7 @@ const blobCleanupPublicObjectDestinationSchemaV1 = z.strictObject({
   downloadUrl: publicationObjectDownloadUrlSchema,
   etag: publicationEtagSchema,
   contentType: z.enum([
-    PUBLICATION_ASSET_CONTENT_TYPE,
+    WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   ]),
@@ -194,7 +197,7 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
   if (item.destination !== null) {
     const actualUrl = new URL(item.destination.url);
     const expectedContentType = item.object.kind === 'asset'
-      ? PUBLICATION_ASSET_CONTENT_TYPE
+      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
       : item.object.kind === 'artifact'
         ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
         : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE;

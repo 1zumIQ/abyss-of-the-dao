@@ -14,8 +14,8 @@ import {
   hasFemalePortraitVariant,
   type CharacterLinkEntry,
   type CharacterNavigationEntry,
-  type CharacterRecord,
 } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
 import {
   LORE_CATEGORIES,
@@ -34,6 +34,7 @@ import type {
   WikiWorkshopCharacterIndex,
   WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   distinctWikiEntryKeywords,
@@ -43,8 +44,8 @@ import {
   workshopEntryPath,
   workshopListPath,
   workshopListPathOfPackage,
-  workshopPackagePagePath,
 } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl } from '@daoyuan/publishing/paths';
 
@@ -321,11 +322,11 @@ function entriesByPackage<Entry extends Readonly<{ packageId: string }>>(
  * categories in order of first appearance.
  */
 function workshopSitemapSections(siteUrl: URL, indexes: WorkshopMarkdownSitemapIndexes): string[] {
-  const link = (kind: 'character' | 'lore', entry: Readonly<{ id: string; title: string }>) => markdownListLink(
+  const link = (kind: WikiEntryKind, entry: Readonly<{ id: string; title: string }>) => markdownListLink(
     entry.title,
     absolutePublicUrl(siteUrl, workshopEntryPath(kind, entry.id)),
   );
-  const packageLink = (kind: 'character' | 'lore', label: string, packageId: string) => markdownListLink(
+  const packageLink = (kind: WikiEntryKind, label: string, packageId: string) => markdownListLink(
     label,
     absolutePublicUrl(siteUrl, workshopListPathOfPackage(kind, packageId)),
     packageId,

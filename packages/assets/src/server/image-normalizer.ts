@@ -8,31 +8,24 @@ import {
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type {
   NormalizedWorkshopImage,
   NormalizeWorkshopImageInput,
   NormalizeWorkshopImageOptions,
 } from './image-normalizer-contract';
 
-export type {
-  NormalizedWorkshopImage,
-  NormalizeWorkshopImageInput,
-  NormalizeWorkshopImageOptions,
-} from './image-normalizer-contract';
-
-export {
-  WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
-} from './image-normalization-policy';
 import {
   requireWorkshopImageComputeTimeout,
   requireWorkshopImageDimensions,
@@ -236,7 +229,7 @@ export async function normalizeWorkshopImage(
     let metadata: NormalizedWorkshopImage['metadata'];
     try {
       metadata = normalizedPrivateImageMetadataSchemaV1.parse({
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
         blobId: `sha256:${sha256}`,
         sha256,
         mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,

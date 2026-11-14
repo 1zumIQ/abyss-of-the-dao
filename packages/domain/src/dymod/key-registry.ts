@@ -1,22 +1,20 @@
+import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import {
-  dymodKeyIdSchema,
-  dymodSignatureAlgorithmSchema,
-  withDymodCryptographicJsonPrecondition,
-} from './manifest-wire';
+import { withDymodCryptographicJsonPrecondition } from './manifest-wire';
+import { dymodKeyIdSchema, dymodSignatureAlgorithmSchema } from '@daoyuan/domain/mod-content/manifest';
 
 const DymodPublicKeyRegistrySchemaVersion = 1 as const;
 export const DYMOD_MAX_TRUSTED_PUBLIC_KEYS = 32;
 
 export const dymodTrustDomainSchema = z.enum(['production', 'preview']);
 
-export const dymodRawPublicKeyValueSchema = z.string().regex(
-  /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/,
+export const dymodRawPublicKeyValueSchema = canonicalBase64UrlBytesSchema(
+  32,
   'Expected a canonical unpadded Base64URL 32-byte Ed25519 public key',
 );
 

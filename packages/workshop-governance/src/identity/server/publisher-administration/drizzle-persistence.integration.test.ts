@@ -11,8 +11,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzlePublisherAdministrationPersistence } from './drizzle-persistence';
 import { createDrizzleAdminBootstrapPersistence } from '../drizzle-rbac-persistence';

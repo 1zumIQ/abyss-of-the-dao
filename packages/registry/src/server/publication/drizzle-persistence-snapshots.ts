@@ -7,8 +7,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import {
   encodeRegistryCanonicalJson,
   decodeRegistrySnapshotDescriptorWire,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { registryIndexPathnameV1, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   workshopRegistryHeads,
   workshopRegistryObjects,
@@ -102,7 +102,7 @@ export async function planIndexSnapshot(
       throw persistenceError('data_integrity', 'Registry snapshot Index object is missing');
     }
     const indexObject = decodeObjectRow(objectRow);
-    const pathname = `workshop-static/registry/v1/indexes/${input.indexSha256}.json`;
+    const pathname = registryIndexPathnameV1(input.indexSha256);
     assertExactIndexObject(indexObject, {
       environment: request.environment,
       pathname,
@@ -138,7 +138,7 @@ export async function planIndexSnapshot(
   }
   const headRow = await readHeadRow(transaction, request.environment, true);
   const head = headRow === null ? null : decodeHeadRow(headRow);
-  const pathname = `workshop-static/registry/v1/indexes/${input.indexSha256}.json`;
+  const pathname = registryIndexPathnameV1(input.indexSha256);
 
   const insertedObjects = await transaction.insert(workshopRegistryObjects).values({
     objectId: input.indexObjectId,

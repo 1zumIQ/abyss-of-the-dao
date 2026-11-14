@@ -1,16 +1,19 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
 
 import {
   publicationAttemptReasonSchema,
 } from './attempt';
 import {
-  packageReleaseIdSchema,
   publicationAttemptIdSchema,
   publicationFailureSchemaV1 as durablePublicationFailureSchemaV1,
-  publicationPackageIdSchema,
 } from './shared';
 import {
   releasePublicationIdSchema,
@@ -88,7 +91,7 @@ const workshopPublicationAttemptSummarySchemaV1 = z.discriminatedUnion(
 
 const publicationStatusIdentityShapeV1 = {
   releasePublicationId: releasePublicationIdSchema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   attemptCount: z.number().int().nonnegative().safe(),
   attempts: z.array(workshopPublicationAttemptSummarySchemaV1)
@@ -200,7 +203,7 @@ export const workshopPublicationOperationsCursorSchema = z.strictObject({
 });
 
 export const workshopPublicationOperationsQuerySchema = z.strictObject({
-  packageType: z.enum(['all', 'dlc', 'mod']).default('all'),
+  packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
   cursor: workshopPublicationOperationsCursorSchema.nullable().default(null),
   limit: z.number().int()
     .min(1)
@@ -211,8 +214,8 @@ export const workshopPublicationOperationsQuerySchema = z.strictObject({
 const publicationOperationIdentityShape = {
   releasePublicationId: releasePublicationIdSchema,
   latestAttemptId: publicationAttemptIdSchema,
-  packageId: publicationPackageIdSchema,
-  packageType: z.enum(['dlc', 'mod']),
+  packageId: packageIdSchemaV1,
+  packageType: packageTypeSchemaV1,
   version: packageVersionSchema,
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
@@ -245,7 +248,7 @@ export const workshopPublicationOperationSchema = z.discriminatedUnion('status',
       message: 'Publication operation retry availability must match its failure',
     });
   }
-  if (!operation.packageId.startsWith(`${operation.packageType}:`)) {
+  if (workshopPackageTypeOf(operation.packageId) !== operation.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

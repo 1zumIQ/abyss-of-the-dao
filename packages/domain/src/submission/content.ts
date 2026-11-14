@@ -4,28 +4,35 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import {
+  workshopPackageNameOf,
+  workshopPackageTypeOf,
+  workshopPublisherIdOf,
+} from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  assertNoLegacyInlineEntryContent,
   blobIdSchema,
-  draftStylePathSchemaV1,
   displayLabelSchema,
   entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
-  packageIdSchemaV1,
-  packageIdentitySchemaV1,
   packageSummarySchema,
   packageTitleSchema,
-  packageNameFromId,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import {
+  assertNoLegacyInlineEntryContent,
+  draftStylePathSchemaV1,
+} from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import {
+  packageIdentitySchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
-  publisherIdFromModPackageId,
   semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   atCurrentWorkshopEntryContentVersion,
   byWorkshopEntryContentVersion,
@@ -69,11 +76,11 @@ export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,
   summary: packageSummarySchema,
   tags: workshopPackageTagsSchema,
-  dependencies: z.record(labelSchema, semverRangeSchema).refine(
+  dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema).refine(
     (relations) => Object.keys(relations).length > 0,
     { message: 'A submission must declare at least one dependency' },
   ),
-  conflicts: z.record(labelSchema, semverRangeSchema),
+  conflicts: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
   entries: z.record(entryIdSchema, submissionEntrySchemaV1).refine(
     (entries) => Object.keys(entries).length > 0,
     { message: 'A submission must contain at least one entry' },
@@ -108,7 +115,7 @@ function refineSubmissionRuntimeContent(content: SubmissionContentRefinementInpu
 }
 
 export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.extend({
-  dependencies: z.record(labelSchema, semverRangeSchema),
+  dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
   entries: z.record(entryIdSchema, submissionEntrySchemaV1),
   openingPresets: openingPresetContentMapSchema,
   ordering: submissionContentDataSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
@@ -121,7 +128,7 @@ export const submissionContentEnvelopeSchemaV2 = createEnvelopeSchema(2, submiss
  */
 function submissionContentDataSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return submissionContentDataSchemaV1.extend({
-    dependencies: z.record(labelSchema, semverRangeSchema),
+    dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopEntryUnion(version, 'released')),
     openingPresets: openingPresetContentMapSchema,
@@ -157,7 +164,7 @@ export const submissionContentReaderSchemaV3 = createEnvelopeSchema(3, byWorksho
  */
 function submissionContentDataSchemaV4At<V extends WorkshopEntryContentVersion>(version: V) {
   return submissionContentDataSchemaV1.extend({
-    dependencies: z.record(labelSchema, semverRangeSchema),
+    dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopAuthoringEntryUnion(version, 'released')),
     openingPresets: openingPresetContentMapSchema,
@@ -251,7 +258,7 @@ const submissionReviewQueueSummaryDataSchemaV1 = z.object({
   version: packageVersionSchema.max(256),
   displayName: packageTitleSchema,
 }).superRefine(({ packageId, packageType }, context) => {
-  if (!packageId.startsWith(`${packageType}:`)) {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -280,7 +287,7 @@ function packageIdentity(source: SubmissionProjectionSource | StoredSubmissionPr
     return {
       type: 'dlc',
       id: source.packageId,
-      name: packageNameFromId(source.packageId),
+      name: workshopPackageNameOf(source.packageId),
       version: draft.data.version,
       displayName: draft.data.displayName,
     };
@@ -288,10 +295,10 @@ function packageIdentity(source: SubmissionProjectionSource | StoredSubmissionPr
   return {
     type: 'mod',
     id: source.packageId,
-    name: packageNameFromId(source.packageId),
+    name: workshopPackageNameOf(source.packageId),
     version: draft.data.version,
     displayName: draft.data.displayName,
-    publisherId: publisherIdFromModPackageId(source.packageId),
+    publisherId: workshopPublisherIdOf(source.packageId),
   };
 }
 

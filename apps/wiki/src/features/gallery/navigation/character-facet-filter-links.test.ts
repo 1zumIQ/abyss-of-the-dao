@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLoader } from 'nuqs';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { CharacterEntry } from '@/features/modal/character/character-entry';
 import { characterFacetFilterHrefs } from '@/features/modal/character/character-facet-filters';
 

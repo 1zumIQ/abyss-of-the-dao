@@ -3,6 +3,8 @@ import 'server-only';
 
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/domain/dymod/media-types';
+import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   packageListResponseDataSchemaV1,
   publicExactReleaseDetailSchema,
@@ -12,7 +14,6 @@ import {
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
-  registryReleaseReadmeRawApiPath,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -27,13 +28,16 @@ import {
   type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
+import {
+  registryReleaseReadmeRawApiPath,
+} from '@daoyuan/registry/domain/routes';
 import {
   registryEntryCountKey,
   releaseDocumentAssetEntries,
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import { createPublicReleaseReadmePreview } from '@daoyuan/registry/domain/readme-preview';
+import { createReadmePreview } from '@daoyuan/registry/domain/readme-preview';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_ENTRY_ORDERING_KEYS } from '@daoyuan/domain/entry-content/facts';
@@ -169,7 +173,7 @@ function projectReadme(
   return publicReleaseReadmeSchemaV1.parse({
     packageId: workshopPackage.packageId,
     version: release.version,
-    ...createPublicReleaseReadmePreview(document.readme),
+    ...createReadmePreview(document.readme),
     rawUrl: registryReleaseReadmeRawApiPath(
       workshopPackage.packageId,
       release.version,

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   requirePublicationRetryCapability,
   reviewSubmissionIdSchema,
@@ -48,7 +49,7 @@ export function unwrapReviewPersistence<Value>(
 
 function canReviewPackageType(
   actor: WorkshopActor,
-  packageType: 'dlc' | 'mod',
+  packageType: WorkshopPackageType,
 ): boolean {
   try {
     requirePublicationRetryCapability(actor, packageType);
@@ -60,8 +61,8 @@ function canReviewPackageType(
 
 export function allowedReviewPackageTypes(
   actor: WorkshopActor,
-): readonly ('dlc' | 'mod')[] {
-  return (['dlc', 'mod'] as const).filter((packageType) => (
+): readonly WorkshopPackageType[] {
+  return WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
     canReviewPackageType(actor, packageType)
   ));
 }

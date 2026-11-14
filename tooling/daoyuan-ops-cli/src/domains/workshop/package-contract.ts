@@ -1,6 +1,8 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { entryIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli } from '../../kernel/operation';
@@ -10,7 +12,7 @@ export const workshopPackageListContract = defineOperationContract({
   summary: 'List published packages, or authoring dashboard packages with their draft and record identities',
   input: z.strictObject({
     target: targetSchema,
-    type: z.enum(['all', 'mod', 'dlc']).default('all'),
+    type: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
     query: z.string().max(256).optional().describe('Search package names and summaries'),
     all: switchFlag('Read every page instead of the first page'),
     authoring: switchFlag('Read the operator authoring dashboard instead of the public Registry'),

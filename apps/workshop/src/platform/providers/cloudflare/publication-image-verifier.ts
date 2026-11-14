@@ -6,11 +6,13 @@ import { env } from 'cloudflare:workers';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import {
   PublicationImageProviderError,
   PublicationImageVerificationError,

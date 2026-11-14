@@ -1,6 +1,7 @@
 import {
   workshopTavernApplyPlanSchemaV2,
   workshopTavernReleaseIdentitySchemaV1,
+  workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -16,8 +17,8 @@ import {
 import {
   REGISTRY_PREVIEW_MAX_RELEASES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
 import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
 
@@ -28,10 +29,6 @@ const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
 const requestIdSchema = z.string()
-  .min(8)
-  .max(128)
-  .regex(/^[A-Za-z0-9_-]+$/u);
-const snapshotIdSchema = z.string()
   .min(8)
   .max(128)
   .regex(/^[A-Za-z0-9_-]+$/u);
@@ -47,7 +44,7 @@ const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('create-apply-plan'),
   requestId: requestIdSchema,
-  snapshotId: snapshotIdSchema,
+  snapshotId: workshopTavernSnapshotSchemaV4.shape.snapshotId,
   sessionRevision: sessionRevisionSchema,
 });
 

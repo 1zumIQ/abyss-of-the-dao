@@ -444,7 +444,7 @@ that changed while leaving independent cached responses available.
 | Canonical localized page invalidation tags | [Workshop locale proxy](../../apps/workshop/src/proxy.ts) |
 | Page/provider invalidation and API headers | [`consumer-cache.ts`](../../apps/workshop/src/platform/registry/consumer-cache.ts), [`public-cache-policy.ts`](../../apps/workshop/src/platform/registry/public-cache-policy.ts) |
 | Publication completion and recovery | [`orchestration.ts`](../../packages/publication/src/workflow/orchestration.ts), [Cloudflare Workflow entry](../../apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts) |
-| Metadata drain/maintenance and acknowledgement | [`registry-metadata-consumer.ts`](../../apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts), [`maintenance.ts`](../../packages/registry/src/server/publication/maintenance.ts) |
+| Metadata drain/maintenance and acknowledgement | [`metadata-queue-consumer.ts`](../../packages/registry/src/server/publication/metadata-queue-consumer.ts), [`maintenance.ts`](../../packages/registry/src/server/publication/maintenance.ts), [Workshop Queue routing](../../apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts) |
 | Authenticated refresh transport | [`maintenance-request.ts`](../../apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts), [maintenance handler](../../apps/workshop/src/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler.ts) |
 | Full and scoped HTML/RSC verification | [`consumer-revalidation-smoke.ts`](../../apps/workshop/tooling/maintenance/consumer-revalidation-smoke.ts) |
 

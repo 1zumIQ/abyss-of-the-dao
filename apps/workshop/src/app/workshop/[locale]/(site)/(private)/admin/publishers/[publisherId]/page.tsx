@@ -1,4 +1,4 @@
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { notFound } from 'next/navigation';
 
 import { PublisherDetailData } from '@daoyuan/workshop-governance/administration/ui/data/PublisherDetailData';

@@ -16,10 +16,12 @@ import type { WorkshopConsumerRegistryQueryV1 } from '@daoyuan/registry/client';
 import {
   consumerDirectoryPageCodec,
   consumerPublisherPageCodec,
+  type ConsumerDirectoryPageV1,
+} from '@daoyuan/registry/domain/public-index-query';
+import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
-  type ConsumerDirectoryPageV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 
 import {
   usePinnedDirectoryProjection,

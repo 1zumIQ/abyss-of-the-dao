@@ -87,7 +87,7 @@ describe('Workshop publication review operations', () => {
 describe('Workshop publication request behavior', () => {
   it.each([
     { role: 'moderator', allowedPackageTypes: ['mod'] },
-    { role: 'admin', allowedPackageTypes: ['dlc', 'mod'] },
+    { role: 'admin', allowedPackageTypes: ['mod', 'dlc'] },
   ] as const)('limits $role listings to permitted package types', async ({ role, allowedPackageTypes }) => {
     const query = { packageType: 'all', cursor: null, limit: 20 } as const;
     await listWorkshopPublicationOperations(actor([role]), query);

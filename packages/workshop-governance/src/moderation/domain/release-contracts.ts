@@ -1,12 +1,12 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   workshopModerationMutationIdSchema,
-  workshopModerationPackageIdSchema,
   workshopModerationPackageRecordIdSchema,
   workshopModerationReasonSchema,
   workshopPackageAvailabilityRevisionSchema,
@@ -136,7 +136,7 @@ function addIssues(
 
 const releaseStateShape = {
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: workshopModerationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   releaseId: workshopModerationReleaseIdSchema,
   version: packageVersionSchema,
   publishedAt: workshopPackageReleasePublishedAtSchema,
@@ -235,7 +235,7 @@ export const workshopPackageReleaseModerationAuditDataSchemaV1 = z.object({
   }),
   target: z.object({
     packageRecordId: workshopModerationPackageRecordIdSchema,
-    packageId: workshopModerationPackageIdSchema,
+    packageId: packageIdSchemaV1,
     releaseId: workshopModerationReleaseIdSchema,
     version: packageVersionSchema,
   }),

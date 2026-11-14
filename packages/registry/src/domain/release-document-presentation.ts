@@ -1,17 +1,13 @@
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
-import { workshopEntryLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { workshopEntryLabelSchema, workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   workshopModalAssetCodecV4,
 } from '@daoyuan/domain/modal-asset';
 import { z } from 'zod';
 
-import {
-  draftStylePathSchemaV1,
-  entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   WORKSHOP_ENTRY_ORDER_GROUPS,
@@ -20,7 +16,7 @@ import {
   workshopEntryOrderGroup,
   type WorkshopEntryOrderGroup,
 } from '@daoyuan/domain/entry-content/facts';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   boundedReleaseRelationsSchemaV1,
@@ -38,16 +34,14 @@ import {
   releaseDocumentAssetEntries,
   type ReleaseDocument as ReleaseDocumentWire,
 } from '@daoyuan/domain/registry/release-document';
-import {
-  RELEASE_DOCUMENT_MAX_ENTRIES,
-  registryContentBaseUrlSchema,
-  registryReleaseAvailabilitySchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV1,
 } from '@daoyuan/domain/registry/snapshot';
 
-import { createPublicReleaseReadmePreview } from './readme-preview';
+import { createReadmePreview } from './readme-preview';
 
 const RELEASE_ENTRY_PREVIEW_ITEMS = 80;
 const RELEASE_ASSET_PREVIEW_ITEMS = 50;
@@ -194,7 +188,7 @@ const consumerReleaseReadmeSchemaV1 = z.object({
   }
   if (
     readme.preview !== null
-    && createPublicReleaseReadmePreview(readme.preview).previewTruncated
+    && createReadmePreview(readme.preview).previewTruncated
   ) {
     context.addIssue({
       code: 'custom',
@@ -232,26 +226,7 @@ const consumerReleaseEntriesSchemaV1 = z.object({
 });
 
 const consumerReleaseAssetsSchemaV1 = z.object({
-  items: z.array(z.object({
-    assetId: publicReleaseAssetSchemaV1.shape.assetId,
-    label: publicReleaseAssetSchemaV1.shape.label,
-    path: publicReleaseAssetSchemaV1.shape.path,
-    blobId: publicReleaseAssetSchemaV1.shape.blobId,
-    sha256: publicReleaseAssetSchemaV1.shape.sha256,
-    mimeType: publicReleaseAssetSchemaV1.shape.mimeType,
-    width: publicReleaseAssetSchemaV1.shape.width,
-    height: publicReleaseAssetSchemaV1.shape.height,
-    byteLength: publicReleaseAssetSchemaV1.shape.byteLength,
-    url: publicReleaseAssetSchemaV1.shape.url,
-  }).superRefine((asset, context) => {
-    if (asset.blobId !== `sha256:${asset.sha256}`) {
-      context.addIssue({
-        code: 'custom',
-        path: ['blobId'],
-        message: 'Consumer asset Blob ID must match its SHA-256',
-      });
-    }
-  }))
+  items: z.array(publicReleaseAssetSchemaV1)
     .max(RELEASE_ASSET_PREVIEW_ITEMS)
     .superRefine(addReleaseAssetPreviewIssues),
   totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
@@ -330,7 +305,7 @@ const consumerReleaseStylesSchemaV1 = z.object({
 
 const consumerOpeningPresetSummarySchema = z.object({
   entryId: entryIdSchema,
-  displayName: labelSchema.max(256),
+  displayName: workshopNormalizedLabelSchema.max(256),
   scope: z.enum(['complete', 'partial']),
 });
 
@@ -932,7 +907,7 @@ export function projectConsumerReleaseContent(
     contentBaseUrl,
     document,
   );
-  const readmePreview = createPublicReleaseReadmePreview(document.readme);
+  const readmePreview = createReadmePreview(document.readme);
   const styleProjection = projectReleaseStyles(document);
   const allowedImageUrls = projectReleaseAssetUrls(contentBaseUrl, document);
 

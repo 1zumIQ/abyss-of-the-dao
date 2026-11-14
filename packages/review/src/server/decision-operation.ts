@@ -6,8 +6,10 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   runCommittedCallerLockedWorkshopMutation,
   type WorkshopCallerLockedRequestIdentity,
-  type WorkshopReadOnlyRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopReadOnlyRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import {
   reviewSubmissionIdSchema,
   type ReviewDecisionCommandV1,
@@ -16,7 +18,7 @@ import {
 } from '@daoyuan/review/domain';
 import type {
   CommittedPublicationWorkflowStarter,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/attempt';
 import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';

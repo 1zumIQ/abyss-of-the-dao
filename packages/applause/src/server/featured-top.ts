@@ -2,9 +2,9 @@ import 'server-only';
 
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
+  getPreviousBeijingWeekId,
   type ApplauseFeaturedTop,
-} from '@daoyuan/applause/protocol';
-import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
+} from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import {
   selectTopWeeklyCharacters,

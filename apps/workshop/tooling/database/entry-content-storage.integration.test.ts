@@ -5,9 +5,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import {
+  workshopPackageReleaseEntryKind,
+  workshopPackageReleaseEntryOrderGroup,
+} from '@daoyuan/database/workshop/schema';
+import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindsAt,
 } from '@daoyuan/domain/entry-content';
+import { WORKSHOP_ENTRY_KINDS } from '@daoyuan/domain/entry-content/kinds';
 import {
   WORKSHOP_ENTRY_ORDER_GROUPS,
   workshopEntryArchivePath,
@@ -15,9 +20,10 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 
 /**
- * SQL keeps relational entry-kind, ordering and path bindings. Evaluate the
- * migrated constraints against their owning entry-content facts; envelope
- * versions and formats are validated and tested by the owning codecs.
+ * SQL keeps relational entry-kind, ordering and path bindings. PostgreSQL
+ * persists enum values, so Database declares them as frozen literals; compare
+ * them and the migrated constraints with their owning entry-content facts.
+ * Envelope versions and formats are validated and tested by the owning codecs.
  */
 let testDatabase: Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
 let database: PGlite;
@@ -72,10 +78,11 @@ const releaseEntry = (kind: string, orderGroup: string, archivePath: string) => 
 describe('Workshop release-entry storage and entry-content facts', () => {
   const kinds = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 
-  it('stores exactly the current entry kinds and order groups', async () => {
-    expect([...await enumLabels('workshop_package_release_entry_kind')].sort()).toEqual([...kinds].sort());
-    expect([...await enumLabels('workshop_package_release_entry_order_group')].sort())
-      .toEqual([...WORKSHOP_ENTRY_ORDER_GROUPS].sort());
+  it('declares and stores exactly the entry kinds and order groups, in their order', async () => {
+    expect(workshopPackageReleaseEntryKind.enumValues).toEqual(WORKSHOP_ENTRY_KINDS);
+    expect(await enumLabels('workshop_package_release_entry_kind')).toEqual(WORKSHOP_ENTRY_KINDS);
+    expect(workshopPackageReleaseEntryOrderGroup.enumValues).toEqual(WORKSHOP_ENTRY_ORDER_GROUPS);
+    expect(await enumLabels('workshop_package_release_entry_order_group')).toEqual(WORKSHOP_ENTRY_ORDER_GROUPS);
   });
 
   it('admits each kind only in its own order group and archive directory', async () => {

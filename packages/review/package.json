@@ -7,7 +7,6 @@
     "./content-diff": "./src/content-diff/index.ts",
     "./content-diff/drizzle-baseline": "./src/content-diff/drizzle-baseline.ts",
     "./domain": "./src/domain/index.ts",
-    "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/feedback": "./src/domain/feedback.ts",
     "./server/asset-preview": "./src/server/asset-preview.ts",
     "./server/decision-operation": "./src/server/decision-operation.ts",
@@ -56,6 +55,7 @@
   },
   "dependencies": {
     "@daoyuan/blob": "workspace:*",
+    "@daoyuan/content": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",

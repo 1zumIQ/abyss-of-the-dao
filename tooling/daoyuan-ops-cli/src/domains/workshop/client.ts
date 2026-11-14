@@ -1,5 +1,9 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
 import { v7 as uuidV7 } from 'uuid';
@@ -22,13 +26,13 @@ const envelope = <Data extends z.ZodType>(versions: readonly [number, ...number[
 });
 const revisionSchema = z.number().int().nonnegative().safe();
 
-// @daoyuan/editor/authoring/domain/draft-diff `workshopAuthoringDraftDiffTransportResponseSchemaV2`.
+// @daoyuan/editor/authoring/domain `workshopAuthoringDraftDiffTransportResponseSchemaV2`.
 // Decode the complete bounded diff with its owning Domain schema.
 const draftDiffResponseSchema = envelope([2], z.object({
   draftId: z.uuidv7(), revision: revisionSchema, diff: reviewDiffDataTransportSchemaV2,
 }));
 
-// @daoyuan/editor/authoring/domain/editor-read-model `workshopAuthoringValidationFindingsPageSchemaV1`.
+// @daoyuan/editor/authoring/domain `workshopAuthoringValidationFindingsPageSchemaV1`.
 // Keep the page projection local; the pure Rules leaf owns findings and locators.
 const validationFindingsResponseSchema = envelope([1], z.object({
   validationRunId: z.uuidv7(),
@@ -57,7 +61,7 @@ const validationRunSchema = z.discriminatedUnion('status', [
   canSubmit: z.boolean(),
 }));
 
-// @daoyuan/editor/authoring/domain/editor-read-model `workshopAuthoringEditorReadModelSchemaV1`,
+// @daoyuan/editor/authoring/domain `workshopAuthoringEditorReadModelSchemaV1`,
 // in the version-1 authoring envelope.
 const editorResponseSchema = envelope([1], z.looseObject({
   package: z.looseObject({ packageRecordId: z.string(), packageId: z.string(), slug: z.string() }),
@@ -80,12 +84,15 @@ const entryResponseSchema = envelope([1], z.looseObject({
   entry: z.looseObject({ type: z.string(), content: z.unknown() }),
 }));
 
-// @daoyuan/editor/authoring/domain/editor-read-model workshopAuthoringEntryReadModelSchemaV3.
+// @daoyuan/editor/authoring/domain workshopAuthoringEntryReadModelSchemaV3.
 // Entity content is inline on this existing route; no resource materialization is needed.
 const entityResponseSchema = envelope([3], z.looseObject({
   draftId: z.string(), revision: revisionSchema, entryId: z.string(),
   contentVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  entry: z.looseObject({ type: z.enum(['worldbook', 'character']), content: z.unknown() }),
+  entry: z.looseObject({
+    type: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+    content: z.unknown(),
+  }),
 }));
 
 // @daoyuan/editor `workshopAuthoringEntryListCodec`, written at version 2; `localId`
@@ -169,13 +176,13 @@ const attachedResponseSchema = envelope([1], z.looseObject({
   status: z.enum(['attached', 'unchanged']),
 }));
 const cancelledResponseSchema = envelope([1], z.looseObject({}));
-// @daoyuan/editor/authoring/domain/contracts `createdPackageDraftSchemaV1`.
+// @daoyuan/editor/authoring/domain `createdPackageDraftSchemaV1`.
 const createdPackageResponseSchema = envelope([1], z.looseObject({
   packageRecordId: z.uuidv7(), packageId: z.string(), draftId: z.uuidv7(), revision: revisionSchema,
 }));
 
 export async function createPackageDraft(client: OperatorClient, input: Readonly<{
-  type: 'mod' | 'dlc'; slug: string; displayName: string; clientRequestId: string;
+  type: WorkshopPackageType; slug: string; displayName: string; clientRequestId: string;
 }>) {
   return (await client.json({
     method: 'POST',
@@ -195,7 +202,7 @@ export async function cancelEntryUpload(client: OperatorClient, uploadIntentId: 
 
 /** Prepare one native resource; only the final import changes the Draft. */
 export async function uploadNativeEntry(client: OperatorClient, input: Readonly<{
-  draftId: string; resourceKind: 'regex' | 'script'; nativeJson: string;
+  draftId: string; resourceKind: WorkshopEntryResourceKind; nativeJson: string;
 }>) {
   const begun = await client.json({
     method: 'POST', path: '/workshop/api/assets/entry-content/upload-intents',
@@ -260,7 +267,7 @@ export async function readDraftValidationFindings(client: OperatorClient, draftI
   })).data.data;
 }
 
-/** @daoyuan/editor/authoring/domain/contracts `resetDraftResponseCodec`, current-only v1. */
+/** @daoyuan/editor/authoring/domain `resetDraftResponseCodec`, current-only v1. */
 export async function resetDraft(client: OperatorClient, input: Readonly<{
   draftId: string; packageRecordId: string; expectedReleaseId: string; expectedRevision: number;
 }>) {
@@ -274,7 +281,7 @@ export async function resetDraft(client: OperatorClient, input: Readonly<{
   })).data.data;
 }
 
-/** @daoyuan/editor/authoring/domain/editor-read-model section responses, envelope v1. */
+/** @daoyuan/editor/authoring/domain section responses, envelope v1. */
 export async function readDraftSection(client: OperatorClient, draftId: string, section: 'basic' | 'relations') {
   const common = { draftId: z.string(), revision: revisionSchema };
   const path = `${draftPath(draftId)}/${section}`;
@@ -432,7 +439,7 @@ export async function readConversionEntry(client: OperatorClient, draftId: strin
 
 /** Existing @daoyuan/editor/domain/entry-mutations convertDraftEntryBodySchemaV1. */
 export async function convertDraftEntry(client: OperatorClient, input: Readonly<{
-  draftId: string; entryId: string; expectedRevision: number; targetType: 'worldbook' | 'character';
+  draftId: string; entryId: string; expectedRevision: number; targetType: WorkshopEntityEntryKind;
 }>) {
   const { draftId, entryId, ...data } = input;
   return (await client.json({

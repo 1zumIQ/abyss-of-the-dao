@@ -5,7 +5,7 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import {
   DPOP_ACCESS_TOKEN_SCHEMA_VERSION,
   mintDpopConsumerAccessToken,

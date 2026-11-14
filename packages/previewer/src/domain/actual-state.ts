@@ -6,6 +6,7 @@ import {
   type WorkshopTavernSnapshotNoticeCode,
   type WorkshopTavernSnapshotUnusableItemV1,
 } from '@daoyuan/domain/tavern';
+import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
 import { workshopInstallableEntries, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
@@ -199,7 +200,7 @@ type LocalPreviewObservedPackageReleaseV1 = Readonly<{
 export type LocalPreviewActualPackageV1 = Readonly<{
   kind: 'package';
   id: string;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   installationOwnership: 'manual' | 'automatic';
   /** Null when one package has contradictory release observations. */
   selectedRelease: LocalPreviewObservedPackageReleaseV1 | null;
@@ -718,6 +719,16 @@ function unverifiedPackageEntries(
   }));
 }
 
+/**
+ * Tavern host state names packages by bounded identifiers: the snapshot
+ * schema does not apply the package ID grammar, so captures from any Scripts
+ * release stay readable. An ID that names no type is shown as a MOD, the type
+ * without official authority, rather than failing the capture.
+ */
+function hostPackageType(packageId: string): WorkshopPackageType {
+  return workshopPackageTypeOf(packageId) ?? 'mod';
+}
+
 function observedRelease(
   recognition: InstalledPackageReleaseRecognitionV1,
 ): LocalPreviewObservedPackageReleaseV1 {
@@ -827,9 +838,7 @@ function packageStates(
         return Object.freeze({
           kind: 'package',
           id: installedPackage.packageId,
-          packageType: installedPackage.packageId.startsWith('dlc:')
-            ? 'dlc'
-            : 'mod',
+          packageType: hostPackageType(installedPackage.packageId),
           installationOwnership: installedPackage.installationOwnership,
           selectedRelease,
           observedReleases: Object.freeze([selectedRelease]),
@@ -875,7 +884,7 @@ function packageStates(
       return Object.freeze({
         kind: 'package',
         id: packageId,
-        packageType: packageId.startsWith('dlc:') ? 'dlc' : 'mod',
+        packageType: hostPackageType(packageId),
         installationOwnership: 'manual',
         selectedRelease: observedReleases.length === 1
           ? observedReleases[0]!

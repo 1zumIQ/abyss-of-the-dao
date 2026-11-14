@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistryPackageWithdrawnMutationV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 
 import {
   createRegistryAvailabilityGovernanceProducer,

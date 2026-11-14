@@ -1,13 +1,14 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import type { ComponentProps } from 'react';
 
 interface PackageTypeBadgeProps {
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
   size?: ComponentProps<typeof Badge>['size'];
 }
 

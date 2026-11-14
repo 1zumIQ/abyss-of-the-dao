@@ -1,16 +1,17 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { ApplauseStore, type ApplauseClientEnvironment } from '@daoyuan/applause/client/store';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
+import type { ApplauseClientEnvironment } from '@daoyuan/applause/client/store-contract';
 import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
-  type ApplauseCounts,
 } from '@daoyuan/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
 import {
   getBeijingPeriods,
+  type ApplauseCounts,
 } from '@daoyuan/applause/domain';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider, useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';

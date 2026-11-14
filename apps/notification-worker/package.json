@@ -19,8 +19,8 @@
     "@daoyuan/notifications": "workspace:*"
   },
   "devDependencies": {
-    "@daoyuan/ops-cli": "workspace:*",
     "@cloudflare/workers-types": "catalog:",
+    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",

@@ -2,12 +2,15 @@ import 'server-only';
 
 import {
   APPLAUSE_SCHEMA_VERSION,
-  type ApplauseCounts,
-  type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/applause/protocol';
-import { getApplausePeriodEndMs, getBeijingPeriods } from '@daoyuan/applause/domain';
+import {
+  getApplausePeriodEndMs,
+  getBeijingPeriods,
+  type ApplauseCounts,
+  type ApplausePeriods,
+} from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import type { ApplauseRepository } from '@daoyuan/applause/application';

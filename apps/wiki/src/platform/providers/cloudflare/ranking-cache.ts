@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { createCloudflareRuntimeCache } from '@daoyuan/cache/cloudflare';
+import type { ApplauseEnvironment } from '@daoyuan/applause/application';
 import {
   createApplauseRankingCache,
-  type ApplauseEnvironment,
   type ApplauseRankingSnapshotCache,
 } from '@daoyuan/applause/server/ranking-cache';
 

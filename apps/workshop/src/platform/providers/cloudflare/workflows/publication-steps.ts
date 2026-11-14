@@ -13,6 +13,7 @@ import {
   createPublicationWorkflowOperations,
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
+  type PublicationWorkflowOperationName,
 } from '@daoyuan/publication/workflow/operations';
 import {
   getWorkshopPublicationWorkflowStepService,
@@ -21,33 +22,16 @@ import {
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+} from '@/platform/providers/cloudflare/observability-server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-const {
-  buildPublicationArtifactOperation,
-  listUnverifiedPublicationAssetsOperation,
-  prepareRegistryPublicationOperation,
-  publishPublicationAssetOperation,
-  recordPublicationExecutionFailureOperation,
-  registerPublicationAttemptOperation,
-} = createPublicationWorkflowOperations({
+const publicationStepOperations = createPublicationWorkflowOperations({
   publication: getWorkshopPublicationWorkflowStepService,
   registryPublication: getWorkshopRegistryPublicationWorkflowStepService,
 });
 
-const publicationStepOperations = Object.freeze({
-  register_attempt: registerPublicationAttemptOperation,
-  list_assets: listUnverifiedPublicationAssetsOperation,
-  publish_asset: publishPublicationAssetOperation,
-  build_artifact: buildPublicationArtifactOperation,
-  prepare_registry: prepareRegistryPublicationOperation,
-  record_failure: recordPublicationExecutionFailureOperation,
-});
-
-export type PublicationStepOperationName = keyof typeof publicationStepOperations;
 type PublicationOperationResult = Awaited<
-  ReturnType<(typeof publicationStepOperations)[PublicationStepOperationName]>
+  ReturnType<(typeof publicationStepOperations)[PublicationWorkflowOperationName]>
 >;
 
 export type PublicationWorkflowFailureIdentity = Readonly<{
@@ -57,7 +41,7 @@ export type PublicationWorkflowFailureIdentity = Readonly<{
 }>;
 
 export type PublicationStepRequest = Readonly<{
-  operation: PublicationStepOperationName;
+  operation: PublicationWorkflowOperationName;
   persisted: unknown;
   identity: PublicationWorkflowFailureIdentity;
   attempt: number;
@@ -81,17 +65,6 @@ const publicationStepResultSchema = z.discriminatedUnion('status', [
 ]);
 
 export type PublicationStepResult = z.infer<typeof publicationStepResultSchema>;
-
-/** The one retry budget of every publication step. */
-export const PUBLICATION_WORKFLOW_STEP_RETRIES = Object.freeze({
-  limit: 3,
-  backoff: 'constant' as const,
-  delay: ({ error }: Readonly<{ error: Error }>) => (
-    error instanceof PublicationWorkflowRetryError
-      ? error.retryAfterMs ?? 1_000
-      : 1_000
-  ),
-});
 
 export function reportPublicationWorkflowFailure(
   error: unknown,

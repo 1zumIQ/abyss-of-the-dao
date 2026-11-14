@@ -34,8 +34,6 @@ export {
   type DeferredModalCleanup,
 } from './page-scroll-lock';
 
-export { useModalFrameOverlay, type ModalFrameOverlayRegistration } from './overlay';
-
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 /** Shared stateless chrome for close and app-owned modal actions. */

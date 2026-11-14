@@ -10,10 +10,12 @@ import {
 
 import {
   blobCleanupItemDataSchemaV1,
-  publicationFailureCodec,
   type BlobCleanupItemDataV1,
-  type PublicationFailureV1,
 } from '@daoyuan/publication/domain';
+import {
+  publicationFailureCodec,
+  type PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
@@ -25,9 +27,9 @@ import {
 } from '@daoyuan/database/workshop/schema';
 
 import type { WorkshopPublicationCleanupRuntimePersistence } from './cleanup-service';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   decodePersistedPublicationFailure,
-  publicationCanonicalHash,
 } from './canonical';
 
 type CleanupBatchRow = typeof workshopBlobCleanupBatches.$inferSelect;
@@ -211,7 +213,7 @@ async function setBatchFailure(
   await transaction.update(workshopBlobCleanupBatches).set({
     status: 'failed',
     failureEnvelope: envelope,
-    failureHash: publicationCanonicalHash(envelope),
+    failureHash: canonicalJsonSha256(envelope),
     startedAt: batch.startedAt ?? new Date(Math.max(failedAt.getTime(), batch.requestedAt.getTime())),
     finishedAt: sql`greatest(${failedAt}, ${workshopBlobCleanupBatches.startedAt}, ${workshopBlobCleanupBatches.requestedAt})`,
     updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, failedAt),

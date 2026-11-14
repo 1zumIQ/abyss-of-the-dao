@@ -1,4 +1,5 @@
-import { getOpeningBuiltinData, getOpeningEroFortunePool, toOpeningFortuneCandidate, validateOpeningRandomState, type OpeningSourceData } from '@daoyuan/card-data/opening';
+import { getOpeningBuiltinData, getOpeningEroFortunePool, toOpeningFortuneCandidate, validateOpeningRandomState } from '@daoyuan/card-data/opening';
+import type { OpeningSourceData } from '@daoyuan/card-data/opening/contracts';
 import { OPENING_MODE_RULES, validateOpeningRandomRules } from '@daoyuan/rules/opening';
 import { sameOpeningFortuneCandidate, type OpeningDraft, type OpeningFortuneCandidate } from '@daoyuan/domain/opening/draft';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';

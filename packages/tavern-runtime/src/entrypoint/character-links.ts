@@ -1,22 +1,28 @@
 /** Other cards' saved Workshop links for installation maintenance. */
 import { z } from 'zod';
-import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
+  type WorkshopTavernFailureDiagnostic,
+} from '@daoyuan/domain/tavern';
 
 import { readAbortReason } from '../host-operations/errors';
 import type { TavernFrame } from '../host-operations/tavern-frame';
-import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, workshopTavernCharacterLinkKey } from '../domain';
+import {
+  WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
+  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  workshopTavernCharacterLinkKey,
+} from '../domain';
 import { isRecord, projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 
+// The Tavern host decodes the request again at its own trust boundary.
 const characterLinksRequestSchema = z.object({
-  characterIds: z.array(z.string().min(1).max(1_024)).max(1_024),
+  characterIds: z.array(z.string().min(1).max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId))
+    .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
   signal: z.custom<AbortSignal>((value) => (
     isRecord(value) && typeof value.aborted === 'boolean'
   )).optional(),
 });
-
-/** Bounds both lists of the character-link description. */
-const CHARACTER_LINK_CARD_LIMIT = 1_024;
 
 /**
  * Every card's Workshop links: additional links from persisted settings and
@@ -85,15 +91,16 @@ export async function describeWorkshopCharacterLinks(
     worldbookNames: [...new Set(worldbookNames)],
   });
   const linked = [...linkedNames].map(([characterKey, worldbookNames]) => card(characterKey, worldbookNames));
-  const listed = new Set(linked.slice(0, CHARACTER_LINK_CARD_LIMIT).map(({ characterKey }) => characterKey));
+  const listedLinks = linked.slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards);
+  const listed = new Set(listedLinks.map(({ characterKey }) => characterKey));
   const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
     .filter((key) => !listed.has(key))
     .map((key) => card(key, []));
-  if (linked.length > CHARACTER_LINK_CARD_LIMIT) {
+  if (linked.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards) {
     diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
   }
   return {
-    cards: [...linked.slice(0, CHARACTER_LINK_CARD_LIMIT), ...requested],
+    cards: [...listedLinks, ...requested],
     complete: diagnostic === undefined,
     ...(diagnostic === undefined ? {} : { diagnostic }),
   };

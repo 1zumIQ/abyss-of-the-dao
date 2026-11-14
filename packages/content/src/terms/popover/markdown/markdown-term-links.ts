@@ -8,6 +8,7 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { findSearchHighlightRanges } from '@daoyuan/search/query';
 
 export const CHARACTER_LINK_PROTOCOL = 'character://';
@@ -17,7 +18,7 @@ export const TERM_LINK_PROTOCOL = 'term://';
 
 export type MarkdownTermLink = CatalogTermLink;
 export type MarkdownTermCandidate = TermResolutionCandidate & {
-  linkKind: 'character' | 'lore';
+  linkKind: WikiEntryKind;
   link: MarkdownTermLink;
   badgeLabel: string;
 };

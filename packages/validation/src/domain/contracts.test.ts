@@ -3,7 +3,7 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import { validationExecutionReportCodec } from './contracts';
 import { legacyValidationSnapshotCodecV3, validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
-import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content';
+import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content/draft';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
 const regexId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';

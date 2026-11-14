@@ -7,17 +7,18 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
+import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { withDymodCryptographicJsonPrecondition } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
-  withDymodCryptographicJsonPrecondition,
-} from '@daoyuan/domain/dymod/manifest-wire';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   dymodRawPublicKeyValueSchema,
   dymodTrustDomainSchema,
@@ -44,8 +45,8 @@ export { WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from './key-environment';
 const DymodSigningKeyringConfigSchemaVersion = 1 as const;
 export const DYMOD_MAX_RETAINED_PRIVATE_KEYS = 7;
 
-export const dymodRawPrivateKeySeedSchema = z.string().regex(
-  /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/,
+export const dymodRawPrivateKeySeedSchema = canonicalBase64UrlBytesSchema(
+  32,
   'Expected a canonical unpadded Base64URL 32-byte Ed25519 private key seed',
 );
 

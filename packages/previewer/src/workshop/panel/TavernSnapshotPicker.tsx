@@ -18,9 +18,9 @@ import {
 } from 'react';
 
 import {
-  isWorkshopTavernApplyPhaseDismissible,
   type WorkshopPreviewContextValue,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
 

@@ -4,7 +4,7 @@ import {
   createNotificationAdministrationHandlers,
   type NotificationAdministrationDependencies,
 } from '@daoyuan/notifications/administration/server';
-import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
 import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';

@@ -2,7 +2,7 @@
 import {
   workshopAuthoringDraftDiffTransportCodec,
   type WorkshopAuthoringDraftDiffTransport,
-} from '@daoyuan/editor/authoring/domain/draft-diff';
+} from '@daoyuan/editor/authoring/domain';
 import {
   workshopAuthorSubmitDraftTransportResponseSchemaV1,
   workshopAuthorValidationRunTransportResponseSchemaV1,

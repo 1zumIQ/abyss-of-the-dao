@@ -13,27 +13,23 @@ import {
 } from '@daoyuan/publication/workflow/orchestration';
 import { PublicationWorkflowTerminalError } from '@daoyuan/publication/workflow/terminal-error';
 import {
+  PUBLICATION_WORKFLOW_STEP_RETRIES as RETRIES,
+  type PublicationWorkflowOperationName,
+} from '@daoyuan/publication/workflow/operations';
+import {
   publicationWorkflowInputCodec,
-  publicationWorkflowRunId,
 } from '@daoyuan/publication/domain';
+import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import { publishWorkshopRegistryMetadataQueueMessage } from '@/platform/registry/metadata-queue-publisher';
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import {
   decodePublicationStepResult,
-  PUBLICATION_WORKFLOW_STEP_RETRIES as RETRIES,
   reportPublicationWorkflowFailure as reportFailure,
-  type PublicationStepOperationName,
   type PublicationStepRequest,
   type PublicationWorkflowFailureIdentity as WorkflowFailureIdentity,
-} from './publication-steps';
-
-export {
-  WorkshopPublicationStepEntrypoint,
-  type PublicationStepRequest,
-  type PublicationStepResult,
 } from './publication-steps';
 
 type PublicationStepDispatch = (request: PublicationStepRequest) => Promise<unknown>;
@@ -43,7 +39,7 @@ function runStep(
   name: string,
   persisted: unknown,
   identity: WorkflowFailureIdentity,
-  operation: PublicationStepOperationName,
+  operation: PublicationWorkflowOperationName,
   dispatch: PublicationStepDispatch,
 ) {
   return step.do(name, { retries: RETRIES }, async (context) => {
@@ -106,42 +102,13 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     const dispatch: PublicationStepDispatch = (request) => (
       this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
     );
-    const run = (
-      name: string,
-      input: unknown,
-      operation: PublicationStepOperationName,
-    ) => runStep(step, name, input, identity, operation, dispatch);
 
     try {
       return await runReleasePublicationWorkflow(decodedInput.data, {
         fatal: fail,
-        registerAttempt: (input) => run(
-          'register publication attempt',
-          input,
-          'register_attempt',
-        ),
-        listAssets: (input) => run(
-          'list publication assets',
-          input,
-          'list_assets',
-        ),
-        publishAsset: (input) => run(
-          `publish asset ${input.data.objectId}`,
-          input,
-          'publish_asset',
-        ),
-        buildArtifact: (input) => run(
-          'build publication artifact',
-          input,
-          'build_artifact',
-        ),
-        prepareRegistry: (input) => run(
-          'prepare registry publication',
-          input,
-          'prepare_registry',
-        ),
-        handoffToRegistryQueue: async (requestId) => {
-          await step.do('send publication to Registry Queue', { retries: RETRIES }, async (context) => {
+        run: (name, operation, input) => runStep(step, name, input, identity, operation, dispatch),
+        handoffToRegistryQueue: async (name, requestId) => {
+          await step.do(name, { retries: RETRIES }, async (context) => {
             try {
               await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
             } catch (error) {
@@ -151,11 +118,6 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
             return null;
           });
         },
-        recordFailure: (input) => run(
-          'record publication failure',
-          input,
-          'record_failure',
-        ),
       });
     } catch (error) {
       // A classified terminal outcome also records the run-level warning.

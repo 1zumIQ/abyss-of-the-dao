@@ -11,8 +11,6 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopCleanupOutbox } from '@daoyuan/database/workshop/schema';
 import { and, asc, eq } from 'drizzle-orm';
 
-export type { WorkshopCleanupOutboxTopic };
-
 export type WorkshopCleanupOutboxRow = typeof workshopCleanupOutbox.$inferSelect;
 
 type WorkshopCleanupOutboxScheduleResult = Readonly<{

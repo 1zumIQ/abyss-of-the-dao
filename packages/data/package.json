@@ -52,8 +52,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/ops-cli": "workspace:*",
     "@types/cli-progress": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",

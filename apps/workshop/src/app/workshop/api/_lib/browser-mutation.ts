@@ -4,10 +4,8 @@ import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import {
   verifyWorkshopOperatorBearer,
 } from '@daoyuan/workshop-governance/identity/server/operator-credential';
-import {
-  reportWorkshopHttpFailure,
-  type WorkshopFailureSubsystem,
-} from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   resolveWorkshopPublicSiteOrigin,

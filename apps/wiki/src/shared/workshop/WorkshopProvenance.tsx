@@ -4,7 +4,8 @@ import type { Route } from 'next';
 import { ArrowUpRight } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { workshopListPathOfPackage, workshopPackagePagePath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopListPathOfPackage } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 
 import { messages } from './messages';
 import type { WorkshopEntryView } from './workshop-entry';

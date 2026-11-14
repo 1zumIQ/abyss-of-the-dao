@@ -5,16 +5,16 @@ import {
 import {
   workshopAuthoringEditorRelationsSchemaV1,
   type WorkshopAuthoringEditorRelationsV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
-import {
   workshopDraftResolutionPreviewSchemaV1,
   type WorkshopDraftResolutionPreviewV1,
-} from '@daoyuan/editor/authoring/domain/resolution-preview';
+} from '@daoyuan/editor/authoring/domain';
 import {
   registryTargetsApiPath,
+} from '@daoyuan/registry/domain/routes';
+import {
   registryTargetsResponseEnvelopeSchemaV1,
   type RegistryTargetV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {

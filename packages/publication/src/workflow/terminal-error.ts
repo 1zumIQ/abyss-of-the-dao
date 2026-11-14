@@ -2,12 +2,14 @@ import 'server-only';
 
 import type {
   PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
+import type {
   PublicationWorkflowOperationPhase,
 } from '@daoyuan/publication/domain';
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 
 const terminalProjections = new WeakMap<object, SanitizedWorkshopError>();
 const runtimeProjection = Object.freeze({

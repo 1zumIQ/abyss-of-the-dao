@@ -36,7 +36,7 @@ import {
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@daoyuan/previewer/workshop/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-model';
-import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
 import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,

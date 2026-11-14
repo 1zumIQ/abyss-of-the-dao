@@ -6,14 +6,12 @@ import {
   draftEntryResourceReferenceMembers,
   isWorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
-import {
-  labelSchema,
-  normalizedTextSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 const relationsValueSchema = z.strictObject({
-  dependencies: z.record(labelSchema, normalizedTextSchema),
-  conflicts: z.record(labelSchema, normalizedTextSchema),
+  dependencies: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
+  conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
 });
 
 /** Worldbook and Character entries, the kinds an agent edits field by field. */

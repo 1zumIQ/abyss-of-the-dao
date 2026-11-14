@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   decodeAgentKnowledgeSearchCursor,
   encodeAgentKnowledgeSearchCursor,
@@ -17,9 +18,7 @@ const continuation: AgentKnowledgeSearchCursor = {
 };
 
 function rawCursor(value: unknown): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(value));
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
+  return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
 }
 
 describe('Wiki Agent search continuation boundary', () => {

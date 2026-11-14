@@ -29,7 +29,7 @@ import {
   type WorkshopPublisherAdministrationService,
 } from '@daoyuan/workshop-governance/identity/server/publisher-administration/service';
 import { withWorkshopDb } from '@/platform/database';
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,

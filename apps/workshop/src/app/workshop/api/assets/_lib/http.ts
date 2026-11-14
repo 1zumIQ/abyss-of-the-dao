@@ -16,8 +16,8 @@ import {
   isAuthenticWorkshopBlobProtocolError,
 } from '@daoyuan/blob/workshop/server/errors';
 import {
-  isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
-} from '#workshop/provider/blob-config';
+  isAuthenticWorkshopR2ConfigurationError,
+} from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import {
   isAuthenticWorkshopDatabaseConfigurationError,
 } from '@daoyuan/database/workshop/contract';
@@ -38,11 +38,11 @@ import {
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-  type WorkshopHttpFailureOutcome,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 
 const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 
@@ -180,7 +180,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
         }),
       });
     }
-    if (isAuthenticWorkshopBlobProviderRuntimeConfigurationError(error)) {
+    if (isAuthenticWorkshopR2ConfigurationError(error)) {
       const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
       if (!variable.success) throw new Error('Invalid Blob configuration projection');
       return Object.freeze({

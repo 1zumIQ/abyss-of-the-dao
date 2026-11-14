@@ -2,14 +2,14 @@ import { z } from 'zod';
 import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import {
   workshopDymodPackageDisplayNameSchemaV1,
-  workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { openingPresetDataSchema, type OpeningPresetData } from './contracts';
 
 export const OPENING_DIRECTORY_MAX_BYTES = 8 * 1024 * 1024;
 export const directorySourceSchema = z.object({
-  packageId: workshopDymodPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   version: workshopDymodVersionSchemaV1,
   displayName: workshopDymodPackageDisplayNameSchemaV1,
 });

@@ -10,12 +10,8 @@ import {
   type inferParserType,
   type Nullable,
 } from 'nuqs';
-import {
-  AFFILIATIONS,
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-} from '@daoyuan/content/character/domain';
+import { AFFILIATIONS } from '@daoyuan/content/character/domain';
+import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
 

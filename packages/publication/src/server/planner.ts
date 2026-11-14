@@ -9,10 +9,12 @@ import {
 
 import {
   publicationImagePathnameVersion,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   type PublicationArtifactIdentityV1,
   type PublicationObjectDescriptor,
 } from '@daoyuan/publication/domain';
-import { publicationCanonicalHash } from './canonical';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type {
   PublicationPlannedObjectInput,
   PublicationPlanningRead,
@@ -138,7 +140,7 @@ export function completePublicationObjectInventory(
     });
     const objects = Object.freeze([...planned.assets, artifact]);
     return Object.freeze({
-      objectInventoryHash: publicationCanonicalHash({
+      objectInventoryHash: canonicalJsonSha256({
         schemaVersion: 1,
         releasePublicationId: lineage.releasePublicationId,
         buildPlanHash: input.buildPlan.hash,

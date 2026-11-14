@@ -9,7 +9,7 @@ import {
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import type { ManifestPayloadV3, PackageIdentityV1 } from '@daoyuan/domain/mod-content';
+import type { ManifestPayloadV3, PackageIdentityV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
   createDymodTestPackage,
   createDymodTestWorldbook,

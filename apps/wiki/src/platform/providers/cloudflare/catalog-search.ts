@@ -12,10 +12,6 @@ import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 import { catalogSearchAssetPath } from '../catalog-search-assets';
 
-export {
-  rejectDirectCatalogSearchAssetRequest,
-} from '../catalog-search-assets';
-
 const CATALOG_SEARCH_ASSET_ORIGIN = 'https://catalog-search-assets.invalid';
 
 async function readCatalogSearchAsset(

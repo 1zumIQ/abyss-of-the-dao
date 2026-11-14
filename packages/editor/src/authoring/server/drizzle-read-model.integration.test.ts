@@ -10,16 +10,20 @@ import {
   authoringDraftDataSchema,
   materializedAuthoringDraftDataSchema,
   type AuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/mod-content/draft';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
-  createWorkshopRequestIdentity,
-  type WorkshopDatabaseTransaction,
 } from '@daoyuan/workshop-governance/identity/server';
+import {
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+} from '@daoyuan/workshop-governance/identity/server/config';
+import {
+  createWorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   projectAuthoringDraftToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
@@ -28,11 +32,13 @@ import {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   encodeSubmissionContent,
-  encodeValidatedSnapshotSubmissionCandidate,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/canonical';
+import {
+  encodeValidatedSnapshotSubmissionCandidate,
+} from '@daoyuan/validation/server/submission-projection';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
@@ -43,7 +49,7 @@ import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
@@ -52,10 +58,10 @@ import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
-import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draft-slice-storage';
 import type {
   AuthoringDraftSliceAddressV2,
@@ -375,7 +381,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
     assets: {
       [coverAssetId]: privateDraftAsset(
         'Submitted cover',
-        WORKSHOP_COVER_ASSET_PATH,
+        WORKSHOP_DYMOD_COVER_ASSET_PATH,
         coverPrivateObjectId,
         coverSha256,
       ),
@@ -767,7 +773,7 @@ describe('Workshop authoring private read models', () => {
     expect(result.basic?.displayName).toBe('Active');
     expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', localId: 0, label: 'Snow', order: 0 }]);
     expect(result.styles?.styles).toEqual([{ path: 'assets/large.css', order: 0, byteLength: 3 * 512 * 1024 }]);
-    expect(result.basicPage).toMatchObject({ editable: true, basic: result.basic });
+    expect(result.basicPage).toMatchObject({ editable: true, redirectSection: null, basic: result.basic });
     await expect(inTransaction((transaction) => readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId })))
       .rejects.toBeDefined();
   });
@@ -890,7 +896,7 @@ describe('Workshop authoring private read models', () => {
       ),
       [coverAssetId]: privateDraftAsset(
         'Cover',
-        WORKSHOP_COVER_ASSET_PATH,
+        WORKSHOP_DYMOD_COVER_ASSET_PATH,
         coverPrivateObjectId,
         '9'.repeat(64),
       ),
@@ -982,7 +988,7 @@ describe('Workshop authoring private read models', () => {
       },
       assets: {
         [coverAssetId]: {
-          label: 'Submitted cover', path: WORKSHOP_COVER_ASSET_PATH, blobId: `sha256:${'9'.repeat(64)}`,
+          label: 'Submitted cover', path: WORKSHOP_DYMOD_COVER_ASSET_PATH, blobId: `sha256:${'9'.repeat(64)}`,
           source: {
             kind: 'draft_private', environment: 'preview', privateObjectId: coverPrivateObjectId,
             blobId: `sha256:${'9'.repeat(64)}`, sha256: '9'.repeat(64), mimeType: 'image/webp',
