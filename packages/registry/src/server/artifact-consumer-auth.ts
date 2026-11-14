@@ -57,6 +57,11 @@ export type ArtifactConsumerAuthenticator = (
   request: Request,
   resource: ArtifactConsumerResource,
   environment?: Readonly<Record<string, string | undefined>>,
+  /**
+   * The Cookie session a gate already verified for this request, or null when
+   * it found none. Left undefined, the authenticator verifies the Cookie.
+   */
+  verifiedSession?: Awaited<ReturnType<typeof readVerifiedAuthSession>>,
 ) => Promise<ArtifactConsumerAuthenticationResult>;
 
 function identifier(
@@ -79,7 +84,7 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
   dpopVerifier?: ArtifactConsumerDpopVerifier;
   verifyOperator?: ArtifactConsumerOperatorVerifier;
 }> = {}): ArtifactConsumerAuthenticator {
-  return async (request, resource, environment = process.env) => {
+  return async (request, resource, environment = process.env, verifiedSession) => {
     const subjectConfig = parseConsumerSubjectRuntimeConfigSchema(environment).config;
     if (!subjectConfig) {
       return Object.freeze({ kind: 'unavailable' });
@@ -112,9 +117,11 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     }
 
     try {
-      const session = await readVerifiedAuthSession(request, environment, {
-        sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-      });
+      const session = verifiedSession === undefined
+        ? await readVerifiedAuthSession(request, environment, {
+            sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+          })
+        : verifiedSession;
       if (session) {
         const subject = derivePseudonymousConsumerSubject(session.principal.subject, subjectConfig);
         return Object.freeze({

@@ -467,7 +467,7 @@ const currentQuotaSessionSchema = createEnvelopeSchema(
 const quotaSessionCodec = createVersionedEnvelopeCodec({
   schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
   dataSchema: quotaSessionDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     legacyQuotaSessionV2Schema,
     legacyQuotaSessionV3Schema,
     currentQuotaSessionSchema,
@@ -496,7 +496,7 @@ const currentQuotaBroadcastSchema = createEnvelopeSchema(
 const quotaBroadcastCodec = createVersionedEnvelopeCodec({
   schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
   dataSchema: quotaBroadcastDataSchema,
-  persistedSchema: z.union([legacyQuotaBroadcastSchema, currentQuotaBroadcastSchema]),
+  persistedSchema: z.discriminatedUnion('schemaVersion', [legacyQuotaBroadcastSchema, currentQuotaBroadcastSchema]),
   migrate: (persisted) => persisted.data,
 });
 

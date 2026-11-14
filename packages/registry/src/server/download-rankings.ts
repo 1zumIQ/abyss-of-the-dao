@@ -20,7 +20,6 @@ import type {
 } from './artifact-download-metrics';
 import type {
   AuthenticatedRegistryCurrent,
-  MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
 
@@ -58,11 +57,6 @@ export type DownloadRankingService = Readonly<{
 }>;
 
 type DownloadRankingSnapshotEnvelope = ReturnType<typeof downloadRankingSnapshotCodec.encode>;
-
-type SnapshotFlight = {
-  result: Promise<DownloadRankingSnapshotDataV2>;
-  snapshot?: DownloadRankingSnapshotDataV2;
-};
 
 function runtimeCacheKey(
   environment: 'preview' | 'production',
@@ -153,112 +147,108 @@ function cacheMetadata(
 
 export function createDownloadRankingService(options: Readonly<{
   environment: 'preview' | 'production';
-  loadRegistry: MaterializedRegistryReader;
-  readCurrent?: () => Promise<AuthenticatedRegistryCurrent>;
+  readCurrent: () => Promise<AuthenticatedRegistryCurrent>;
   counts: ArtifactDownloadCountAuthority;
   cache: RuntimeCache;
   background: DownloadRankingBackgroundScheduler;
   now?: () => number;
 }>): DownloadRankingService {
   const now = options.now ?? Date.now;
-  const flights = new Map<string, SnapshotFlight>();
+  const flights = new Map<string, Promise<DownloadRankingSnapshotDataV2>>();
+  // The last snapshot this isolate validated from the Runtime Cache or
+  // projected itself. Reusing it is a Runtime Cache hit without the read and
+  // full-snapshot validation: the same freshness rule binds it to the current
+  // Index and its own authority time.
+  let latest: DownloadRankingSnapshotDataV2 | undefined;
 
-  function fillSnapshot(key: string, registry: MaterializedRegistrySnapshot): SnapshotFlight {
-    let scheduled = false;
-    const release = () => {
-      if (flights.get(key) === flight) flights.delete(key);
-    };
-    const flight: SnapshotFlight = {
-      result: runFailurePhase('download_counts_snapshot', () => (
-        options.counts.readSnapshot()
-      )).then((counts) => {
-        const envelope = runFailurePhaseSync('download_counts_projection', () => (
-          projectSnapshot(registry, counts)
-        ));
-        flight.snapshot = envelope.data;
-        const metadata = cacheMetadata(envelope.data, options.environment, now());
-        if (metadata.sharedMaxAgeSeconds > 0) {
-          try {
-            options.background.schedule(async () => {
-              try {
-                await options.cache.set(key, envelope, {
-                  name: 'workshop-artifact-download-rankings',
-                  tags: [metadata.cacheTag],
-                  ttl: metadata.sharedMaxAgeSeconds,
-                });
-              } catch {
-                // A failed cache write never changes a successful authority read.
-              } finally {
-                release();
-              }
-            });
-            scheduled = true;
-          } catch {
-            // Scheduling is best effort.
-          }
+  function freshLatest(registryIdentity: string, nowMs: number) {
+    return latest !== undefined && cacheFresh(latest, registryIdentity, nowMs) ? latest : undefined;
+  }
+
+  function fillSnapshot(
+    key: string,
+    registry: MaterializedRegistrySnapshot,
+  ): Promise<DownloadRankingSnapshotDataV2> {
+    const flight = runFailurePhase('download_counts_snapshot', () => (
+      options.counts.readSnapshot()
+    )).then((counts) => {
+      const envelope = runFailurePhaseSync('download_counts_projection', () => (
+        projectSnapshot(registry, counts)
+      ));
+      latest = envelope.data;
+      const metadata = cacheMetadata(envelope.data, options.environment, now());
+      if (metadata.sharedMaxAgeSeconds > 0) {
+        try {
+          options.background.schedule(async () => {
+            try {
+              await options.cache.set(key, envelope, {
+                name: 'workshop-artifact-download-rankings',
+                tags: [metadata.cacheTag],
+                ttl: metadata.sharedMaxAgeSeconds,
+              });
+            } catch {
+              // A failed cache write never changes a successful authority read.
+            }
+          });
+        } catch {
+          // Scheduling is best effort.
         }
-        return envelope.data;
-      }).finally(() => {
-        if (!scheduled) release();
-      }),
-    };
+      }
+      return envelope.data;
+    }).finally(() => {
+      if (flights.get(key) === flight) flights.delete(key);
+    });
     flights.set(key, flight);
     return flight;
   }
 
-  async function loadSnapshot(useProjectionFirst = false): Promise<DownloadRankingSnapshotRead> {
-    const current = useProjectionFirst && options.readCurrent
-      ? await runFailurePhase('registry_read', options.readCurrent)
-      : undefined;
-    const loadRegistry = current?.loadSnapshot ?? options.loadRegistry;
-    const registry = current ? undefined : await runFailurePhase('registry_read', loadRegistry);
-    const registryIdentity = current?.indexSha256 ?? registry?.descriptor.indexSha256;
-    if (registryIdentity === undefined) throw new TypeError('Registry identity is unavailable');
+  async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
+    const current = await runFailurePhase('registry_read', options.readCurrent);
+    const registryIdentity = current.indexSha256;
+    const served = (snapshot: DownloadRankingSnapshotDataV2, nowMs: number, hit: boolean) => {
+      const metadata = cacheMetadata(snapshot, options.environment, nowMs);
+      const phase = hit
+        ? current.hasVerifiedIndex ? 'download_counts_projection_hit_warm' : 'download_counts_projection_hit_cold'
+        : current.hasVerifiedIndex ? 'download_counts_projection_miss_warm' : 'download_counts_projection_miss_cold';
+      return runFailurePhase(phase, () => metadata);
+    };
+    let nowMs = now();
+    const remembered = freshLatest(registryIdentity, nowMs);
+    if (remembered) return served(remembered, nowMs, true);
+
     const key = runtimeCacheKey(options.environment, registryIdentity);
     try {
       // The versioned key keeps old disposable entries out of the read path.
       const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(
         await options.cache.get(key),
       );
-      const nowMs = now();
-      if (
-        cached.success
-        && cacheFresh(cached.data.data, registryIdentity, nowMs)
-      ) {
-        const metadata = cacheMetadata(cached.data.data, options.environment, nowMs);
-        return current
-          ? runFailurePhase(current.hasVerifiedIndex
-            ? 'download_counts_projection_hit_warm' : 'download_counts_projection_hit_cold', () => metadata)
-          : metadata;
+      nowMs = now();
+      if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
+        latest = cached.data.data;
+        return served(cached.data.data, nowMs, true);
       }
     } catch {
       // Runtime Cache is a disposable read optimization.
     }
 
     let flight = flights.get(key);
-    // The result can be served before the put finishes. A slow put must not
-    // extend the snapshot's freshness.
-    if (!flight || (flight.snapshot && !cacheFresh(flight.snapshot, registryIdentity, now()))) {
-      const pinned = registry ?? await runFailurePhase('registry_read', loadRegistry);
-      // Concurrent readers of the same verified Index may already have filled the projection.
-      flight = flights.get(key);
-      if (!flight || (flight.snapshot && !cacheFresh(flight.snapshot, registryIdentity, now()))) {
-        flight = fillSnapshot(key, pinned);
-      }
+    if (!flight) {
+      const registry = await runFailurePhase('registry_read', current.loadSnapshot);
+      // A concurrent reader of the same verified Index may have filled the projection meanwhile.
+      nowMs = now();
+      const filled = freshLatest(registryIdentity, nowMs);
+      if (filled) return served(filled, nowMs, false);
+      flight = flights.get(key) ?? fillSnapshot(key, registry);
     }
     let snapshot: DownloadRankingSnapshotDataV2;
     try {
-      snapshot = await flight.result;
+      snapshot = await flight;
     } catch (cause) {
       // Each caller needs its own report identity even when the authority read
       // was shared; the shared cause keeps the original diagnostics and phase.
       throw new Error('Download count snapshot is unavailable', { cause });
     }
-    const metadata = cacheMetadata(snapshot, options.environment, now());
-    return current
-      ? runFailurePhase(current.hasVerifiedIndex
-        ? 'download_counts_projection_miss_warm' : 'download_counts_projection_miss_cold', () => metadata)
-      : metadata;
+    return served(snapshot, now(), false);
   }
 
   return Object.freeze({
@@ -291,7 +281,7 @@ export function createDownloadRankingService(options: Readonly<{
       return Object.freeze({ data, cache });
     },
     async readPackage(packageId) {
-      const cache = await loadSnapshot(true);
+      const cache = await loadSnapshot();
       const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
       if (downloadCount === undefined) {
         const error = new Error('Registry package is unavailable') as Error & {
@@ -319,7 +309,7 @@ export function createDownloadRankingService(options: Readonly<{
       ) {
         throw new TypeError('Package download count selection is invalid');
       }
-      const cache = await loadSnapshot(true);
+      const cache = await loadSnapshot();
       const items = packageIds.flatMap((packageId) => {
         const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
         return downloadCount === undefined

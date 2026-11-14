@@ -128,7 +128,7 @@ export function createArtifactDownloadService(options: Readonly<{
         now: new Date(issuedAtMs),
       }), { packageId: input.packageId, version: input.version });
 
-      // Already validated above; the HTTP adapter owns the versioned writer.
+      // Validated once above; the HTTP adapter wraps it without parsing it again.
       return data;
     },
   });

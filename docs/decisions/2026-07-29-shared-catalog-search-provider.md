@@ -8,6 +8,8 @@
 >
 > Ownership amendment, 2026-10-25: [capability boundaries](../architecture/capability-package-boundaries.md) assign formats, algorithms, validation and provider cache/fallback to Search; Content/Data supply project admission and generation, Wiki owns browsing integration, and Publishing owns knowledge contracts/client/cursors. Registry retains its independent pinned-Index search behavior.
 >
+> Reader amendment, 2026-11-13: the build's restored-closure proof (each snapshot restores to the admitted canonical documents) and the reader's payload hash, bound to the verified manifest, replace the reader's per-document Zod decode and document-set re-hash. Readers keep format, count, hit-identity, prefix and expected-key checks; see the [stable specification](../architecture/catalog-search-provider-spec.md#artifact-and-loader-closure).
+>
 > Identity clarification, 2026-10-26: search artifact/cache identity excludes manifest `generatedAt`, matching the existing revision and immutable URLs. Historical initial document v1 below has been replaced by current document v2 as recorded in the [stable specification](../architecture/catalog-search-provider-spec.md); this clarification changes neither format nor knowledge-cursor timestamp checks.
 
 ## Context
