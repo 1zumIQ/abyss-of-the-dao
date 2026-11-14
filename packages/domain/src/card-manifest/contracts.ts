@@ -141,6 +141,14 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
   { message: 'Source Regex ID must be a lowercase UUIDv4' },
 );
 
+/**
+ * The base-card collections a source binding names: the card's Worldbook
+ * entries, Regexes and Tavern Helper scripts, in the order a CardManifest
+ * lists its source-backed entries.
+ */
+export const CARD_SOURCE_TYPES = Object.freeze(['worldbook', 'regex', 'script'] as const);
+export type CardSourceType = typeof CARD_SOURCE_TYPES[number];
+
 export const worldbookSourceBindingSchemaV1 = z.strictObject({
   sourceType: z.literal('worldbook'),
   sourceId: z.number().int().nonnegative(),

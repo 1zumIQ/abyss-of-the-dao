@@ -609,12 +609,21 @@ Workshop entry kinds have one content owner and no central behavior registry.
 The [entry-content contract](../compose/spec/workshop-entry-content-contract.md)
 in `@daoyuan/domain/entry-content` owns the kind vocabulary, each kind's content
 schemas and its contract facts (order group, archive directory, label, local ID,
-default switch, installable). Projection code reads facts through `/facts` and
-never branches on a kind. Schemas and lists of kinds or order groups outside the
+default switch, installable, entity, resource, Wiki kind). Projection code reads
+facts through `/facts` and never branches on a kind. The named subsets have one
+definition each, derived from the facts: the entity kinds Worldbook and Character
+(`WorkshopEntityEntryKind`, `isWorkshopEntityEntryKind`), the resource kinds Regex
+and script (`WORKSHOP_ENTRY_RESOURCE_KINDS` in `/resource`), and the kinds the Wiki
+documents with their Wiki document kind (`workshopEntryWikiKind`,
+`WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS`), the one mapping from Workshop entry kinds
+to Content's `WIKI_ENTRY_KINDS`. A kind's order group is the Tavern collection its
+entries live in. Base-card source types belong to Domain `card-manifest`
+(`CARD_SOURCE_TYPES`). Schemas and lists of kinds or order groups outside the
 owner derive from an entry-content version (`workshopEntryKindsAt`,
 `workshopEntryKindSchemaAt`, `installableWorkshopEntryKindsAt`,
-`workshopEntryOrderGroupSchemaAt`): frozen schemas pin the version they shipped
-with, current-only ones use the current version. Database's PostgreSQL enums
+`workshopEntityEntryKindSchemaAt`, `workshopEntryOrderGroupSchemaAt`): frozen
+schemas pin the version they shipped with, current-only ones use the current
+version. Database's PostgreSQL enums
 stay frozen literals, which the
 [storage agreement test](../compose/spec/workshop-entry-content-contract.md#52-validator)
 compares with the vocabulary in order.

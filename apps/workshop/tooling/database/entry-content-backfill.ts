@@ -41,6 +41,7 @@ import {
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+  WORKSHOP_ENTRY_RESOURCE_KINDS,
   type EntryContentSourceV1,
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
@@ -152,11 +153,13 @@ export type EntryContentBackfillVerification = Readonly<{
   verified: boolean;
 }>;
 
+const resourceKindList = sql.join(WORKSHOP_ENTRY_RESOURCE_KINDS.map((kind) => sql`${kind}`), sql`, `);
+
 /** An inline Regex/script entry is a `{ type, content }` whose content is not a marker. */
 function inlineEntriesPredicate(entries: SQL): SQL {
   return sql`(jsonb_typeof(${entries}) = 'object' and exists (
     select 1 from jsonb_each(${entries}) as entry(key, value)
-    where entry.value->>'type' in ('regex', 'script')
+    where entry.value->>'type' in (${resourceKindList})
       and jsonb_typeof(entry.value->'content') = 'object'
       and not (entry.value->'content' ? ${LEGACY_ENTRY_CONTENT_MARKER_KEY})
   ))`;
@@ -165,7 +168,7 @@ function inlineEntriesPredicate(entries: SQL): SQL {
 function inlineEntryCount(entries: SQL): SQL<number> {
   return sql<number>`(case when jsonb_typeof(${entries}) = 'object' then (
     select count(*)::integer from jsonb_each(${entries}) as entry(key, value)
-    where entry.value->>'type' in ('regex', 'script')
+    where entry.value->>'type' in (${resourceKindList})
       and jsonb_typeof(entry.value->'content') = 'object'
       and not (entry.value->'content' ? ${LEGACY_ENTRY_CONTENT_MARKER_KEY})
   ) else 0 end)`;

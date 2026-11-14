@@ -13,6 +13,10 @@ import {
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
 import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntityEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
+import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -44,7 +48,7 @@ export const workshopModalAssetDataSchemaV4 = z.object({
   packageId: workshopDymodPackageIdSchemaV1,
   version: workshopDymodVersionSchemaV1,
   entryId: workshopDymodEntryIdSchemaV1,
-  entryType: z.enum(['character', 'worldbook']),
+  entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   document: workshopModalDocumentSchemaV4,
 });
 

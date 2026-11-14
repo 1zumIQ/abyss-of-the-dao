@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -19,10 +20,8 @@ import { wikiEntryRevisionColumns, type WikiEntryRevision } from './entry-revisi
 import {
   highestRelease,
   readWikiYankedAgentSources,
-  WIKI_RELEASE_ENTRY_KINDS,
   wikiEntryMember,
   wikiEntryPublic,
-  wikiKindOfReleaseEntry,
 } from './release-source';
 
 /**
@@ -123,7 +122,7 @@ export function readWikiEntryEditorState(
       })
       .from(workshopPackageReleaseEntries)
       .where(eq(workshopPackageReleaseEntries.entryId, entryId)))
-      .map(({ releaseId, kind }) => [releaseId, wikiKindOfReleaseEntry(kind)]));
+      .map(({ releaseId, kind }) => [releaseId, workshopEntryWikiKind(kind)]));
     const [head] = await transaction
       .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
       .from(wikiEntries)
@@ -265,7 +264,7 @@ export function readWikiPackageEntries(
       .leftJoin(wikiEntryRevisions, eq(wikiEntryRevisions.revisionId, wikiEntries.headRevisionId))
       .where(and(
         eq(workshopPackageReleaseEntries.releaseId, release.releaseId),
-        inArray(workshopPackageReleaseEntries.kind, WIKI_RELEASE_ENTRY_KINDS),
+        inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
       ))
       .orderBy(asc(workshopPackageReleaseEntries.ordinal));
     return {
@@ -273,7 +272,7 @@ export function readWikiPackageEntries(
       withdrawn,
       release,
       entries: rows.map((row) => {
-        const kind = wikiKindOfReleaseEntry(row.kind);
+        const kind = workshopEntryWikiKind(row.kind);
         if (kind === null) throw new Error(`Release entry ${row.entryId} has no Wiki document kind`);
         return {
           entryId: row.entryId,

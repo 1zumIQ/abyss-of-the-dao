@@ -1,6 +1,8 @@
+import type { CardSourceType } from '@daoyuan/domain/card-manifest';
+
 /** Presentation-only comparison for current and historical diagnostic details. */
 export function matchesCardEntrySourceName(
-  sourceType: 'worldbook' | 'regex' | 'script',
+  sourceType: CardSourceType,
   localName: string | null,
   expectedName: string,
 ): boolean {

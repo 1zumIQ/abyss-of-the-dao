@@ -1,5 +1,6 @@
 import { failed } from '@daoyuan/cli/operation';
 import type { OperatorClient } from '@daoyuan/cli/operator';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 import { z } from 'zod';
 
@@ -42,7 +43,8 @@ const readmeResponse = envelope(1, z.looseObject({ ...identity, preview: z.strin
 // @daoyuan/domain/modal-asset `workshopModalAssetCodecV4`.
 const entryPreviewResponse = envelope(4, z.looseObject({
   ...identity, type: z.literal('workshop'), entryId: z.string(),
-  entryType: z.enum(['character', 'worldbook']), document: z.record(z.string(), z.unknown()),
+  entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  document: z.record(z.string(), z.unknown()),
 }));
 const packagePath = (id: string) => `/workshop/api/registry/packages/${encodeURIComponent(id)}`;
 

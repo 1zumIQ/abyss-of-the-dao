@@ -7,6 +7,11 @@ import {
   CARD_MANIFEST_CORE_VERSIONS,
   type CardManifestCoreVersion,
 } from '@daoyuan/content/versioning/cards';
+import type {
+  CardSourceType,
+  ManagedEntryDefinitionV1,
+  WorldbookSourceBindingV1,
+} from '@daoyuan/domain/card-manifest';
 import { cardSourceJsonSchema } from './source-builder';
 import { BUILTIN_ENTRY_REGISTRY } from './builtin-entry-registry';
 
@@ -81,14 +86,14 @@ const PEACH_BLOSSOM_WORLD_BOOK_NAMES = new Set([
 ]);
 
 type SourceLocator = Readonly<{
-  sourceType: 'worldbook' | 'regex' | 'script';
+  sourceType: CardSourceType;
   sourceId: number | string;
   sourceName: string;
 }>;
 
 type CandidateIdentity = {
   entryId: string;
-  kind: 'worldbook' | 'character' | 'regex' | 'script';
+  kind: ManagedEntryDefinitionV1['kind'];
   componentId: string;
   occurrences: Array<Readonly<{
     coreVersion: CardManifestCoreVersion;
@@ -114,8 +119,11 @@ function candidateEntryId(kind: CandidateIdentity['kind'], sourceName: string): 
   return `daoyuan.${kind}.${createCandidateSlug(sourceName)}`;
 }
 
+/** The base-card kinds a Worldbook source becomes. */
+type WorldbookSourcedKind = Extract<ManagedEntryDefinitionV1, Readonly<{ sourceBinding: WorldbookSourceBindingV1 }>>['kind'];
+
 function classifyWorldBook(sourceName: string): Readonly<{
-  kind: 'worldbook' | 'character';
+  kind: WorldbookSourcedKind;
   componentId: string;
 }> {
   const kind = CHARACTER_ENTRY_IDS.has(sourceName) ? 'character' : 'worldbook';

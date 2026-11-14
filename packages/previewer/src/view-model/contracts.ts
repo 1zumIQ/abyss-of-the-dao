@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 
 import {
@@ -727,7 +728,7 @@ const referencedUnresolvedIdsSchema = boundedArray(
 );
 
 const diagnosticDetailValueSchema = z.string().max(localPreviewDiagnosticDetailValueMaxLengthV1);
-const diagnosticDetailSourceTypeSchema = z.enum(['worldbook', 'regex', 'script']);
+const diagnosticDetailSourceTypeSchema = z.enum(CARD_SOURCE_TYPES);
 const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('ownership'),

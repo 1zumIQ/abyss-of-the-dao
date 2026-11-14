@@ -36,6 +36,7 @@ export default {
       'card-data.opening',
       'cli.operation',
       'app-manifest.provisions',
+      'domain.card-manifest',
     ],
     'card-data.opening-contracts': ['content.versioning'],
     'card-data.opening-build': ['data.source-json', 'card-data.opening-contracts', 'data.paths', 'content.versioning'],
