@@ -564,7 +564,7 @@ export const workshopDymodManifestPayloadSchemaV4 = byWorkshopEntryContentVersio
 /** The unsigned v4 payload a compiler emits, before archive files exist. */
 export const workshopDymodManifestPayloadSourceSchemaV4 = byWorkshopEntryContentVersion(manifestPayloadSourceSchemaAt);
 export const workshopDymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV4, signature: workshopDymodManifestSchemaV1.shape.signature });
-export const workshopDymodManifestWireSchema = z.union([workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopDymodManifestSchemaV4]);
+export const workshopDymodManifestWireSchema = z.discriminatedUnion('schemaVersion', [workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopDymodManifestSchemaV4]);
 export const workshopDymodProtectedSignatureSchemaV2 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2 });
 export const workshopDymodProtectedSignatureSchemaV3 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3 });
 export const workshopDymodProtectedSignatureSchemaV4 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV4 });
@@ -602,7 +602,7 @@ function workshopReleaseDocumentSchemaAt<V extends WorkshopEntryContentVersion, 
 }
 export const workshopReleaseDocumentSchemaV3 = byWorkshopEntryContentVersion((version) => workshopReleaseDocumentSchemaAt(version, 3));
 export const workshopReleaseDocumentSchemaV4 = byWorkshopEntryContentVersion((version) => workshopReleaseDocumentSchemaAt(version, 4));
-export const workshopReleaseDocumentPersistedSchema = z.union([workshopReleaseDocumentSchemaV1, workshopReleaseDocumentSchemaV2, workshopReleaseDocumentSchemaV3, workshopReleaseDocumentSchemaV4]);
+export const workshopReleaseDocumentPersistedSchema = z.discriminatedUnion('schemaVersion', [workshopReleaseDocumentSchemaV1, workshopReleaseDocumentSchemaV2, workshopReleaseDocumentSchemaV3, workshopReleaseDocumentSchemaV4]);
 export type WorkshopDymodManifestWire = z.infer<typeof workshopDymodManifestWireSchema>;
 const workshopReleaseDocumentCurrentSchema = workshopReleaseDocumentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 4);
 /**

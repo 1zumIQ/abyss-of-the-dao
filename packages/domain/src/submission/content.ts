@@ -203,7 +203,7 @@ function migrateSubmissionContentV1V2(
 export const legacySubmissionContentCodecV3 = createVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: submissionContentDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     submissionContentReaderSchemaV3,
     submissionContentEnvelopeSchemaV1,
     submissionContentEnvelopeSchemaV2,
@@ -221,7 +221,7 @@ export const submissionContentCodec = createVersionedEnvelopeCodec({
   dataSchema: storedSubmissionContentDataSchema,
   persistedSchema: z.preprocess(
     (stored) => readLegacyEntryContentRecord('submission_content', stored),
-    z.union([
+    z.discriminatedUnion('schemaVersion', [
       submissionContentReaderSchemaV4,
       submissionContentReaderSchemaV3,
       submissionContentEnvelopeSchemaV1,

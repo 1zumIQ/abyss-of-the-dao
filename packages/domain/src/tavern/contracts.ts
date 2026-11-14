@@ -399,7 +399,7 @@ export function projectWorkshopTavernWorldbookObservableV2(
   const current = workshopTavernObservedWorldbookEntrySchemaV2.safeParse(input);
   const parsed = current.success
     ? current.data
-    : migrateWorkshopTavernObservedWorldbookEntryV1(input);
+    : migrateWorkshopTavernObservedWorldbookEntryV1(workshopTavernObservedWorldbookEntrySchemaV1.parse(input));
   return createWorkshopTavernObservableEntryV2({
     kind: 'worldbook',
     content: workshopTavernWorldbookObservableContentSchemaV2.strip().parse(
@@ -1018,33 +1018,34 @@ export const workshopTavernSnapshotSchemaV4 = z.strictObject({
 });
 export type WorkshopTavernSnapshotV4 = z.infer<typeof workshopTavernSnapshotSchemaV4>;
 
+/** Reads validated V1 data; the caller validates the migrated snapshot once. */
 function migrateWorkshopTavernSnapshotV1(
-  input: WorkshopTavernSnapshotV1,
+  snapshot: WorkshopTavernSnapshotV1,
 ): WorkshopTavernSnapshotV2 {
-  const snapshot = workshopTavernSnapshotSchemaV1.parse(input);
-  return workshopTavernSnapshotSchemaV2.parse({
+  return {
     ...snapshot,
     worldbookEntries: snapshot.worldbookEntries.map((entry) => ({
       ...entry,
       entry: migrateWorkshopTavernObservedWorldbookEntryV1(entry.entry),
     })),
-  });
+  };
 }
 
 /**
  * A host that wrote data V1-V3 never read character scripts: their coverage
- * is unknown, not empty, and the master switch is unobserved.
+ * is unknown, not empty, and the master switch is unobserved. Reads validated
+ * data; the caller validates the migrated snapshot once.
  */
 function migrateWorkshopTavernSnapshotV3(
   snapshot: WorkshopTavernSnapshotV3,
 ): WorkshopTavernSnapshotV4 {
-  return workshopTavernSnapshotSchemaV4.parse({
+  return {
     ...snapshot,
     scripts: [],
     unusableItems: [],
     coverage: { ...snapshot.coverage, characterScripts: false, scriptExecution: false },
     environment: { ...snapshot.environment, scriptExecution: null },
-  });
+  };
 }
 
 /** Normalizes all shipped in-memory snapshot shapes without inventing evidence. */
@@ -1054,9 +1055,9 @@ export function normalizeWorkshopTavernSnapshot(
   const current = workshopTavernSnapshotSchemaV4.safeParse(input);
   if (current.success) return current.data;
   const v3 = workshopTavernSnapshotSchemaV3.safeParse(input);
-  return migrateWorkshopTavernSnapshotV3(v3.success
+  return workshopTavernSnapshotSchemaV4.parse(migrateWorkshopTavernSnapshotV3(v3.success
     ? v3.data
-    : migrateWorkshopTavernSnapshotV1(workshopTavernSnapshotSchemaV1.parse(input)));
+    : migrateWorkshopTavernSnapshotV1(workshopTavernSnapshotSchemaV1.parse(input))));
 }
 
 const workshopTavernSnapshotCodecV2 = createCurrentVersionedEnvelopeCodec({

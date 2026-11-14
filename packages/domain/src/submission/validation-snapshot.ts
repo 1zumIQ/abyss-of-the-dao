@@ -234,7 +234,7 @@ const validationSnapshotEnvelopeSchemaV4 = createEnvelopeSchema(4, storedValidat
 export const legacyValidationSnapshotCodecV3 = createVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: validationSnapshotDataSchemaV3,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     createEnvelopeSchema(3, validationSnapshotDataSchemaV3),
     validationSnapshotEnvelopeSchemaV1,
     validationSnapshotEnvelopeSchemaV2,
@@ -252,7 +252,7 @@ export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   dataSchema: storedValidationSnapshotDataSchema,
   persistedSchema: z.preprocess(
     (stored) => readLegacyEntryContentRecord('validation_snapshot', stored),
-    z.union([
+    z.discriminatedUnion('schemaVersion', [
       validationSnapshotEnvelopeSchemaV4,
       validationSnapshotEnvelopeSchemaV1,
       validationSnapshotEnvelopeSchemaV2,

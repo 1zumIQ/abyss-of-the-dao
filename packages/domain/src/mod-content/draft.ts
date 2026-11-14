@@ -300,7 +300,7 @@ function migrateAuthoringDraftV1V2(
 export const legacyAuthoringDraftCodecV3 = createVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: materializedAuthoringDraftDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     authoringDraftReaderSchemaV3,
     authoringDraftEnvelopeSchemaV1,
     authoringDraftEnvelopeSchemaV2,
@@ -343,7 +343,7 @@ function migrateLegacyAuthoringDraft(data: MaterializedAuthoringDraftData): Auth
 export const authoringDraftCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSchemaVersion,
   dataSchema: authoringDraftDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     authoringDraftReaderSchemaV4,
     authoringDraftReaderSchemaV3,
     authoringDraftEnvelopeSchemaV1,

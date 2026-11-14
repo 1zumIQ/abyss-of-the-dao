@@ -47,7 +47,7 @@ const legacyRegistrySchema = z.object({
 export const applauseCharacterRegistryCodec = createVersionedEnvelopeCodec({
   schemaVersion: APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
   dataSchema: registryDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     legacyRegistrySchema,
     createEnvelopeSchema(APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION, registryDataSchema),
   ]),
