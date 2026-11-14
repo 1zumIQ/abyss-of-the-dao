@@ -296,8 +296,8 @@ describe('monorepo operational safety', () => {
     // Card Data generation reads the base-card source exports owned by Data.
     expect(appTurbo.cardData.tasks?.build?.inputs)
       .toContain('$TURBO_ROOT$/packages/data/data/cards/**');
-    expect(turbo.tasks?.['build:script']?.dependsOn).toContain('^build');
-    expect(turbo.tasks?.['build:script']?.dependsOn).not.toContain('build:data');
+    expect(appTurbo.scripts.tasks?.['build:script']?.dependsOn).toContain('^build');
+    expect(appTurbo.scripts.tasks?.['build:script']?.dependsOn).not.toContain('build:data');
   });
 
   it('defaults to Cloudflare and selects one consistent build provider', () => {
@@ -530,7 +530,7 @@ describe('monorepo operational safety', () => {
       ...(turbo.globalEnv ?? []),
       ...(turbo.tasks?.build?.env ?? []),
       ...Object.values(buildEnvByZone).flat(),
-      ...(turbo.tasks?.['build:script']?.env ?? []),
+      ...(appTurbo.scripts.tasks?.['build:script']?.env ?? []),
     ];
     for (const secret of [
       'DAOYUAN_AUTH_SESSION_SECRET',
@@ -660,15 +660,17 @@ describe('monorepo operational safety', () => {
     // reads its own registry and, through ^boundaries, those of its direct
     // workspace dependencies; other tasks never hash a registry.
     expect(turbo.tasks?.boundaries).toEqual({ inputs: ['module-boundaries.ts', 'package.json'] });
-    for (const task of ['build', 'build:data', 'build:script', 'transit', 'typecheck', 'test:unit']) {
+    for (const task of ['build', 'build:data', 'transit', 'typecheck', 'test:unit']) {
       expect(turbo.tasks?.[task]?.inputs, task).toContain('!module-boundaries.ts');
     }
+    expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!module-boundaries.ts');
     expect(turbo.tasks?.lint?.inputs).not.toContain('!module-boundaries.ts');
     // Frozen-fixture registrations are read only by Verification, which
     // typechecks them and runs the inventory over every workspace.
-    for (const task of ['build', 'build:data', 'build:script', 'transit', 'lint', 'typecheck', 'test:unit']) {
+    for (const task of ['build', 'build:data', 'transit', 'lint', 'typecheck', 'test:unit']) {
       expect(turbo.tasks?.[task]?.inputs, task).toContain('!frozen-fixtures.ts');
     }
+    expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!frozen-fixtures.ts');
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
