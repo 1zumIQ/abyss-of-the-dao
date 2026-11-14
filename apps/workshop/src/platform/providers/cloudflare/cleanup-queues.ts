@@ -3,7 +3,7 @@ import 'server-only';
 import { env } from 'cloudflare:workers';
 
 import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/cleanup-outbox/messages';
-import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 type CleanupQueueSendOptions = Readonly<{
   delaySeconds?: number;

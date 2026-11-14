@@ -2,6 +2,8 @@ import type {
   WorkshopDymodRegexEntryV1,
   WorkshopDymodWorldbookEntryV1,
 } from '@daoyuan/domain/dymod/contracts';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type {
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2,
@@ -11,14 +13,14 @@ import type {
 /** The signed package fields a managed entry marker carries. */
 export type WorkshopTavernSignedMarkerPackageV1 = Readonly<{
   displayName: string;
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
 }>;
 
 /** One signed release entry, as both sides read it from signed material. */
 export type WorkshopTavernSignedMarkerEntryV1 =
   | Readonly<{ kind: 'regex'; content: WorkshopDymodRegexEntryV1 }>
   | Readonly<{
-    kind: 'worldbook' | 'character';
+    kind: WorkshopEntityEntryKind;
     content: Readonly<{ worldbook: WorkshopDymodWorldbookEntryV1 }>;
   }>;
 
@@ -60,7 +62,7 @@ export function markerSourceRejected(reason: WorkshopTavernMarkerSourceRejection
 export type SignedMarkerKind = WorkshopTavernSignedMarkerEntryV1['kind'];
 type SignedMarkerEntry<Kind extends SignedMarkerKind> = Kind extends 'regex'
   ? Extract<WorkshopTavernSignedMarkerEntryV1, Readonly<{ kind: 'regex' }>>
-  : Extract<WorkshopTavernSignedMarkerEntryV1, Readonly<{ kind: 'worldbook' | 'character' }>>;
+  : Extract<WorkshopTavernSignedMarkerEntryV1, Readonly<{ kind: WorkshopEntityEntryKind }>>;
 
 /** What a Tavern apply rule does differently per signed marker entry kind. */
 export type RulesTavernApplyKind<Kind extends SignedMarkerKind> = Readonly<{

@@ -8,32 +8,41 @@ import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier, t
 import { DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
-import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
+  type NormalizedPrivateImageMetadataV1,
+} from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import {
   publicationBuildCodec,
   publicationBuildDataSchemaV5,
-  publicationExecutionFenceSchemaV1,
   publicationWorkflowFailureRecordSchema,
-  publicationObjectIdSchema,
-  publicationObjectUrl,
   publicationAssetImageMetadata,
-  isReleaseAssetPathname,
-  type FrozenPublicationPlan,
   type PublicationBuildData,
   type PublicationWorkflowOperationPhase,
   type WorkshopPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
+import {
+  publicationExecutionFenceSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
+  publicationObjectIdSchema,
+  publicationObjectUrl,
+  isReleaseAssetPathname,
+} from '@daoyuan/publication/domain/shared';
+import {
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
 import {
   asServerOwnedPathname,
   buildReleaseArtifactBlobPathname,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
 import { buildPublicationArtifact } from './artifact-builder';
-import { unwrapPublicationPersistenceResult } from './publication-error';
+import { publicationError, unwrapPublicationPersistenceResult } from './publication-error';
 import {
   classifyPublicationFailure,
-  publicationError,
   type ClassifiedPublicationFailure,
   type PublicationExecutionPhase,
 } from './errors';
@@ -55,9 +64,9 @@ import type {
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from './persistence';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   decodePersistedPublicationBuild,
-  publicationCanonicalHash,
   publicationCanonicalIdentity,
 } from './canonical';
 
@@ -202,7 +211,7 @@ export function createWorkshopPublicationStepService<Transaction>(
         pathname: destinationPathname,
         sha256: task.ledger.object.sha256,
         byteLength: task.ledger.object.byteLength,
-        contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         url,
         downloadUrl: workshopPublicDownloadUrl(url),
       },
@@ -219,7 +228,7 @@ export function createWorkshopPublicationStepService<Transaction>(
       url: verified.destination.url,
       downloadUrl: verified.destination.downloadUrl,
       etag: verified.destination.etag,
-      contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     } as const;
     await runPersistenceOperation(
       (transaction) => persistence.recordPublishedObject(transaction, {
@@ -339,7 +348,7 @@ export function createWorkshopPublicationStepService<Transaction>(
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,
               buildPlanHash: read.buildPlan.hash,
-              buildProfileHash: publicationCanonicalHash(plan.buildProfile),
+              buildProfileHash: canonicalJsonSha256(plan.buildProfile),
               objectInventoryHash: inventory.objectInventoryHash,
               artifactObjectId: artifact.objectId,
               assetObjectIds: planned.assets.map(({ objectId }) => objectId).sort(),

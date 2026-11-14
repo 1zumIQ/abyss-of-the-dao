@@ -5,7 +5,7 @@ import {
   type CloudflareAccountCredentials,
   type Target,
 } from '@daoyuan/cli/target';
-import type { BucketCorsProvision, ProvisionContext } from '@daoyuan/ops-cli/app';
+import type { BucketCorsProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 import { createWranglerCorsDependencies, syncBucketCors } from './bucket-cors';

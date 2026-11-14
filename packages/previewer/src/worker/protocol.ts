@@ -1,9 +1,8 @@
 import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import {
-  WORKSHOP_TAVERN_READ_LIMITS,
-} from '@daoyuan/domain/tavern';
+import { workshopTavernSnapshotSchemaV4 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { z } from 'zod';
 import {
   localSnapshotDecodeErrorCodes,
@@ -24,12 +23,14 @@ import {
   localPreviewSolverFailureStages,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   createEmptyLocalPreviewProjectionV1,
   localPreviewProfileViolationSchemaV1,
@@ -241,10 +242,7 @@ const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
     z.object({
       ...actionMetadataShape,
       kind: z.literal('import-tavern-snapshot'),
-      snapshotId: z.string()
-        .min(8)
-        .max(128)
-        .regex(/^[A-Za-z0-9_-]+$/u),
+      snapshotId: workshopTavernSnapshotSchemaV4.shape.snapshotId,
       snapshotBytes: tavernSnapshotBytesSchema,
     }),
   ]),
@@ -510,8 +508,6 @@ export function decodeWorkshopPreviewWorkerResponse(
 ): WorkshopPreviewWorkerResponse {
   return responseCodec.decode(input).data;
 }
-export * from './detail-protocol';
-export * from './tavern-apply-protocol';
 export {
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import {
   isWorkshopEntryResourceReference,
   materializeWorkshopEntryResource,
@@ -21,14 +22,14 @@ import {
   type WorkshopAuthoringEntrySource,
   workshopAuthoringStyleListSchemaV1,
   type WorkshopAuthoringAssetDescriptorV1,
+  workshopDraftAssetContentVersion,
   type WorkshopAuthoringEditorBasicV1,
   type WorkshopAuthoringEditorRelationsV1,
   type WorkshopAuthoringEntryReadModel,
   type WorkshopAuthoringOpeningPresetsReadModelV1,
   type WorkshopAuthoringReadmeReadModelV1,
   type WorkshopAuthoringStyleReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
-import { workshopDraftAssetContentVersion } from '@daoyuan/editor/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain';
 import {
   requireWorkshopAuthoringOpeningPresetsSize,
   workshopAuthoringCanonicalDocumentByteLength,
@@ -44,7 +45,7 @@ import type {
   AuthoringDraftReadProjection,
   AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
 import { workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionPrivateImageReferences } from '@daoyuan/database/workshop/schema';
@@ -280,7 +281,7 @@ async function loadAssetDescriptors(
         || published.label !== asset.label
         || published.virtualPath !== asset.path
         || published.blobId !== asset.blobId
-        || published.mimeType !== 'image/webp'
+        || published.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
         || published.width === null
         || published.height === null
       ) {
@@ -293,7 +294,7 @@ async function loadAssetDescriptors(
         label: asset.label,
         path: asset.path,
         source: 'published_release' as const,
-        mimeType: 'image/webp' as const,
+        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         width: published.width,
         height: published.height,
         byteLength: published.byteLength,
@@ -313,7 +314,7 @@ async function loadAssetDescriptors(
         || !inherited
         || inherited.packageRecordId !== row.packageRecordId
         || inherited.blobId !== asset.blobId
-        || inherited.mimeType !== 'image/webp'
+        || inherited.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
         || inherited.width === null
         || inherited.height === null
       ) {
@@ -326,7 +327,7 @@ async function loadAssetDescriptors(
         label: asset.label,
         path: asset.path,
         source: 'inherited_release' as const,
-        mimeType: 'image/webp' as const,
+        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         width: inherited.width,
         height: inherited.height,
         byteLength: inherited.byteLength,
@@ -345,7 +346,7 @@ async function loadAssetDescriptors(
       || privateObject.packageRecordId !== row.packageRecordId
       || privateObject.state !== 'active'
       || privateObject.blobId !== asset.blobId
-      || privateObject.mimeType !== 'image/webp'
+      || privateObject.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
       || privateObject.width === null
       || privateObject.height === null
       || (
@@ -362,7 +363,7 @@ async function loadAssetDescriptors(
       label: asset.label,
       path: asset.path,
       source: 'draft_private' as const,
-      mimeType: 'image/webp' as const,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       width: privateObject.width,
       height: privateObject.height,
       byteLength: privateObject.byteLength,

@@ -10,7 +10,6 @@ import {
   APPLAUSE_SCHEMA_VERSION,
   encodeApplauseRankingResponse,
   encodeApplauseWeeklyResponse,
-  type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/applause/protocol';
@@ -19,6 +18,7 @@ import {
 } from '@daoyuan/content/character/registry';
 import {
   getBeijingPeriods,
+  type ApplausePeriods,
 } from '@daoyuan/applause/domain';
 import {
   createApplauseRankingCache,

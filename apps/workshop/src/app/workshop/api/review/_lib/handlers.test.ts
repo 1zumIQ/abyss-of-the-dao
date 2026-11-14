@@ -462,7 +462,7 @@ describe('Workshop review request transaction boundaries', () => {
     expect(mocks.openPreview).not.toHaveBeenCalled();
   });
 
-  it('closes the identity transaction before Blob I/O, preserves backpressure, and cancels invalid streams', async () => {
+  it('closes the identity transaction before Blob I/O and preserves backpressure', async () => {
     const byteLength = 8 * 1024 * 1024;
     const chunk = new Uint8Array(64 * 1024).fill(7);
     let pullCount = 0;
@@ -517,18 +517,6 @@ describe('Workshop review request transaction boundaries', () => {
     expect(pullCount).toBe(1);
     await reader.cancel();
     expect(cancel).toHaveBeenCalledOnce();
-
-    const invalidCancel = vi.fn();
-    mocks.openPreview.mockResolvedValue({
-      stream: new ReadableStream({ cancel: invalidCancel }),
-      metadata: { size: 0, contentType: 'image/webp' },
-    });
-    const invalid = await workshopReviewAssetPreviewHttpHandler(
-      request(`/workshop/api/review/submissions/${ids.submissionId}/assets/${ids.assetId}/preview`),
-      Promise.resolve({ submissionId: ids.submissionId, assetId: ids.assetId }),
-    );
-    expect(invalid.status).toBe(503);
-    expect(invalidCancel).toHaveBeenCalledOnce();
   });
 });
 

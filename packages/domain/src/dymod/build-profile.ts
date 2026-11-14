@@ -16,6 +16,10 @@ export const DYMOD_MAX_README_BYTES = WORKSHOP_DYMOD_LIMITS.readmeBytes;
 export const DYMOD_MAX_CSS_FILE_BYTES = WORKSHOP_DYMOD_LIMITS.cssBytes;
 export const DYMOD_MAX_PAYLOAD_FILE_BYTES = WORKSHOP_DYMOD_LIMITS.payloadBytes;
 
+/** The byte length every descriptor of a signed `.dymod` artifact admits. */
+export const dymodArtifactByteLengthSchema = z.number().int().positive()
+  .max(DYMOD_MAX_ARTIFACT_BYTES).safe();
+
 /**
  * The limits recorded by shipped archive profile v1. They are persisted and
  * hashed inside Publication plans and builds, so they are literals here and

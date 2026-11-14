@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CARD_SOURCE_TYPES,
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
   CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
@@ -10,6 +11,7 @@ import {
   builtinEntryIdSchema,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
+  sourceBindingSchemaV1,
   worldbookSourceBindingSchemaV1,
 } from '@daoyuan/domain/card-manifest';
 import {
@@ -18,6 +20,11 @@ import {
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 describe('CardManifest v1 contracts', () => {
+  it('names each source type with one binding, in manifest entry order', () => {
+    expect(sourceBindingSchemaV1.options.map((option) => option.shape.sourceType.value))
+      .toEqual(CARD_SOURCE_TYPES);
+  });
+
   it('keeps SourceBinding locator fields exact and rejects future additions', () => {
     const worldbookBinding = {
       sourceType: 'worldbook',

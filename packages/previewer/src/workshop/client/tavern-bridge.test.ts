@@ -22,13 +22,15 @@ import {
   writeErrorReportingPreference,
 } from '@daoyuan/monitoring/error-reporting-preference';
 import {
-  WorkshopTavernBridgeActionError,
-  WorkshopTavernBridgeTransportError,
   activateBrowserWorkshopTavernBridgeForDocument,
   createWorkshopTavernBridgeClient,
   getBrowserWorkshopTavernBridgeClient,
 } from './tavern-bridge';
-import { WorkshopTavernSessionTerminatedError } from './errors';
+import {
+  WorkshopTavernSessionTerminatedError,
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
+} from './errors';
 
 afterEach(() => {
   vi.useRealTimers();

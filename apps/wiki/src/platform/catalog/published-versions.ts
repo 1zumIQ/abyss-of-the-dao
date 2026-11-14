@@ -7,7 +7,7 @@ import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
 } from '@daoyuan/content/versioning';
-import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset';
+import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import type { WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
 import { listedVersionKeys } from './listed-versions';

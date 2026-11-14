@@ -7,7 +7,7 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 
 import {
   readWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import { WorkshopDirectoryProjection } from '../../../_components/WorkshopDirectoryProjection';
 import { createWorkshopPageMetadata } from '../../../_lib/workshop-metadata';

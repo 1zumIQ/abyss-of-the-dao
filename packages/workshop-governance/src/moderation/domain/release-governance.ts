@@ -1,13 +1,15 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import {
-  workshopModerationPackageIdSchema,
   workshopModerationPackageRecordIdSchema,
   workshopPackageAvailabilityRevisionSchema,
   workshopPackageAvailabilitySchema,
@@ -38,8 +40,8 @@ export const listWorkshopPackageReleaseGovernanceQuerySchemaV1 = z.object({
 
 export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: workshopModerationPackageIdSchema,
-  packageType: z.enum(['dlc', 'mod']),
+  packageId: packageIdSchemaV1,
+  packageType: packageTypeSchemaV1,
   ownerPublisherId: publisherIdSchema.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),
   availability: workshopPackageAvailabilitySchema,
@@ -56,7 +58,7 @@ export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
       message: 'DLC governance packages are ownerless while MOD packages require a publisher',
     });
   }
-  if (!pkg.packageId.startsWith(`${pkg.packageType}:`)) {
+  if (workshopPackageTypeOf(pkg.packageId) !== pkg.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageId'],

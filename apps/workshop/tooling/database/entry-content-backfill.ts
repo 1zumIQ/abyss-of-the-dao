@@ -41,6 +41,7 @@ import {
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+  WORKSHOP_ENTRY_RESOURCE_KINDS,
   type EntryContentSourceV1,
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
@@ -52,14 +53,16 @@ import {
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   decodeAuthoringDraftFromStorage,
+  encodeValidatedAuthoringDraftForStorage,
+  parseAuthoringDraftForStorage,
+} from '@daoyuan/editor/drafts/draft-storage';
+import {
   decodeAuthoringDraftSliceFromStorage,
   encodeAuthoringDraftSliceForStorage,
-  encodeValidatedAuthoringDraftForStorage,
   materializeAuthoringDraftFromStorage,
-  parseAuthoringDraftForStorage,
-} from '@daoyuan/editor/drafts';
+} from '@daoyuan/editor/drafts/draft-slice-storage';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import { union } from 'drizzle-orm/pg-core';
 
@@ -152,11 +155,13 @@ export type EntryContentBackfillVerification = Readonly<{
   verified: boolean;
 }>;
 
+const resourceKindList = sql.join(WORKSHOP_ENTRY_RESOURCE_KINDS.map((kind) => sql`${kind}`), sql`, `);
+
 /** An inline Regex/script entry is a `{ type, content }` whose content is not a marker. */
 function inlineEntriesPredicate(entries: SQL): SQL {
   return sql`(jsonb_typeof(${entries}) = 'object' and exists (
     select 1 from jsonb_each(${entries}) as entry(key, value)
-    where entry.value->>'type' in ('regex', 'script')
+    where entry.value->>'type' in (${resourceKindList})
       and jsonb_typeof(entry.value->'content') = 'object'
       and not (entry.value->'content' ? ${LEGACY_ENTRY_CONTENT_MARKER_KEY})
   ))`;
@@ -165,7 +170,7 @@ function inlineEntriesPredicate(entries: SQL): SQL {
 function inlineEntryCount(entries: SQL): SQL<number> {
   return sql<number>`(case when jsonb_typeof(${entries}) = 'object' then (
     select count(*)::integer from jsonb_each(${entries}) as entry(key, value)
-    where entry.value->>'type' in ('regex', 'script')
+    where entry.value->>'type' in (${resourceKindList})
       and jsonb_typeof(entry.value->'content') = 'object'
       and not (entry.value->'content' ? ${LEGACY_ENTRY_CONTENT_MARKER_KEY})
   ) else 0 end)`;

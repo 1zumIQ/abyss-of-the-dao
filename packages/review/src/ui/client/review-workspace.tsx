@@ -9,11 +9,10 @@ import { Button } from '@daoyuan/ui/button';
 import {
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-  WorkshopSideDrawer,
   WorkshopSideDrawerContent,
   WorkshopSideDrawerTitle,
-  WorkshopSideDrawerTrigger,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 
 export function ReviewWorkspace({
   analysis = null,
@@ -50,14 +49,14 @@ export function ReviewWorkspace({
   }, [open, targetId]);
 
   return (
-    <WorkshopSideDrawer
+    <SideDrawer
       open={open}
       onOpenChange={onOpenChange}
       onOpenChangeComplete={onOpenChangeComplete}
       swipeDirection="right"
     >
       {children}
-      <WorkshopSideDrawerTrigger
+      <SideDrawerTrigger
         render={(
           <Button
             className="c-review-workspace__trigger"
@@ -88,6 +87,6 @@ export function ReviewWorkspace({
           {decision}
         </WorkshopOverlayBody>
       </WorkshopSideDrawerContent>
-    </WorkshopSideDrawer>
+    </SideDrawer>
   );
 }

@@ -7,13 +7,15 @@ import {
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSourceSchemaV1,
   dymodProtectedSignatureSchemaV1,
-  dymodSignatureValueSchema,
   dymodManifestPayloadSourceDownlevelFromV4,
   dymodManifestWireSchemaV1V3,
+} from './manifest-wire';
+import {
+  dymodSignatureValueSchema,
   type DymodManifestV1,
   type DymodManifestV3,
   type DymodManifestV4,
-} from './manifest-wire';
+} from '@daoyuan/domain/mod-content/manifest';
 import { dymodManifestCodec, migrateVerifiedDymodManifest } from './manifest-codec';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';

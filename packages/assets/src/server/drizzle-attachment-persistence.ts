@@ -1,9 +1,7 @@
 import 'server-only';
 
-import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  WorkshopImageError,
-} from '@daoyuan/domain/assets';
+import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
@@ -172,7 +170,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
             'The Workshop asset path is already in use',
           );
         }
-        if (object.normalizerVersion !== WORKSHOP_IMAGE_NORMALIZER_VERSION) {
+        if (object.normalizerVersion !== WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION) {
           throw new WorkshopImageError(
             'PRIVATE_IMAGE_NOT_AVAILABLE',
             'The normalized image does not use the current Workshop profile',

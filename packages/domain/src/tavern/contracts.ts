@@ -8,6 +8,7 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { imageSchemaV2 } from '@daoyuan/content/images';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/modal/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -72,8 +73,6 @@ export {
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
 } from './regex';
-export { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
-export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 export * from './maintenance';
 
 // This published v1 protocol is a compatibility boundary shared by the
@@ -212,13 +211,13 @@ const workshopManagedEntryMarkerSchemaV1 = z.strictObject({
   title: z.string().min(1).max(256).refine(
     (value) => !value.includes('[') && !value.includes(']'),
   ),
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: z.enum(WORKSHOP_PACKAGE_TYPES),
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
   artifactSha256Prefix: z.string().regex(/^[0-9a-f]{16}$/u),
   entryId: boundedIdentifierSchema,
 }).superRefine((marker, context) => {
-  if (!marker.packageId.startsWith(`${marker.packageType}:`)) {
+  if (workshopPackageTypeOf(marker.packageId) !== marker.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -486,12 +485,17 @@ export function workshopTavernObservableHashPayloadV1(
   });
 }
 
+/**
+ * Frozen with snapshot V1, whose managed Worldbook entries and Regexes carry
+ * the entry-content 1 kinds. Scripts (entry-content 2) are captured in their
+ * own collection, whose identity replaces `kind` with `'script'`.
+ */
 const workshopTavernManagedEntryIdentitySchemaV1 = z.strictObject({
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
   artifactSha256: lowercaseSha256Schema,
   entryId: boundedIdentifierSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
+  kind: workshopEntryKindSchemaAt(1),
 });
 
 export const workshopTavernSnapshotWorldbookEntrySchemaV1 = z.strictObject({
@@ -1138,13 +1142,20 @@ function encodeBoundedCanonicalSnapshot(
   return bytes;
 }
 
+/**
+ * The byte ceiling the shipped V1-V4 writers enforced, kept by their historical
+ * fixture writers below. No current snapshot is bounded by it: the v5 and v6
+ * writers, the transfer schema and every reader use the read limit.
+ */
+const SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES = 16 * 1_024 * 1_024;
+
 /** Preserves the shipped raw V1 bytes for historical compatibility fixtures. */
 export function encodeWorkshopTavernSnapshotBytesV1(
   input: unknown,
 ): Uint8Array {
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotSchemaV1.parse(input),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1175,7 +1186,7 @@ export function encodeWorkshopTavernSnapshotBytesV2(
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotCodecV2.encode(snapshot),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1189,7 +1200,7 @@ export function encodeWorkshopTavernSnapshotBytesV3(
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotCodecV3.encode(snapshot),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1197,7 +1208,7 @@ export function encodeWorkshopTavernSnapshotBytesV3(
 export function encodeWorkshopTavernSnapshotBytesV4(input: unknown): Uint8Array {
   return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV4.encode(
     workshopTavernSnapshotSchemaV3.parse(input),
-  ), WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes);
+  ), SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES);
 }
 
 /** Preserves the shipped V5 Envelope, which admits the shared host read capacity. */

@@ -3,7 +3,9 @@ import { encodeOpeningPreset, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_B
 import { getOpeningDirectoryPreset } from '@daoyuan/domain/opening/directory';
 import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
 import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
-import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+} from '@daoyuan/workshop-governance/identity/domain';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';

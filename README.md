@@ -225,6 +225,18 @@ zero-warning threshold remain in place; see
 [native linting](./docs/development/native-linting.md) for the rule split and
 combined measurements.
 
+Verification's suites run as four cached Turbo tasks, one Vitest project each,
+grouped in `tooling/verification/vitest.config.ts` by the repository files they
+read: `test:unit` (its own modules and the E2E and development helpers it loads
+by path), `test:repo-config` (workspace manifests, boundary registries and
+TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
+and Turbo's resolved task graph, which lists every workspace file) and
+`test:repo-sources` (non-test sources: the import graph, lint resolution, codec
+scans against each workspace's `frozen-fixtures.ts` and tooling scans). Each
+task's inputs name exactly those files, so an edit to a package's source or
+tests reruns only the tasks that read it. `pnpm check`,
+`pnpm test` and `pnpm check:affected` run all four.
+
 `pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
 It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
@@ -240,7 +252,12 @@ fixtures and Playwright configurations live in the owning packages.
 through their Editor, Previewer, Registry and Workshop owners, and
 `pnpm test:e2e:workshop-composition` runs Workshop component compositions.
 `pnpm test:e2e:wiki-built-cache` runs the Wiki prefetch suite's response-cache
-cases against a fresh built Worker with a local published Catalog fixture.
+cases against the built Preview Worker with a local published Catalog fixture.
+It is one Turbo run: Wiki's `test:built-cache` depends on
+`build:cloudflare:compile`, the compilation Workers Builds runs, keyed by
+`CLOUDFLARE_ENV`, so an unchanged Worker and suite replay from cache. It first
+clears `apps/wiki/dist`, because a cache hit restores files without removing
+others and `pnpm build` writes the default-target Worker there.
 The pre-push gate runs this without an opt-in flag.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
@@ -255,9 +272,14 @@ recycling evidence.
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
 with the other static checks.
-`tooling/verification/code-health/knip.config.ts` declares the entries only
-fixture servers, esbuild builds, Vitest aliases or manual runbooks reach;
-extend it rather than ignoring a finding. Tag an intentional second name for an
+A workspace declares the entries only fixture servers, esbuild builds, Vitest
+aliases or manual runbooks reach, and its own dependency ignores and plugin
+settings, in a `knip.workspace.ts` at its root; extend it rather than ignoring
+a finding. `tooling/verification/code-health/knip.config.ts` keeps the
+repository-wide policy: global ignores, the root workspace, and the
+registration files (`module-boundaries.ts`, `frozen-fixtures.ts`,
+`daoyuan.config.ts`, `knip.workspace.ts`) it makes entries of every workspace
+that has them. Tag an intentional second name for an
 export `@alias`, and an export only a declaration file names `@public`.
 `pnpm validate:unused --fix` removes unused exports and dependency declarations
 for review; then delete the declarations the compiler or JavaScript lint reports as unused.
@@ -274,6 +296,15 @@ E2E and database tasks through it:
 For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
 wrapping the suite: it acquires the slot only for its test step.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+`check:affected` runs both `pnpm check` stages on the workspaces changed since
+the merge base with `dev-cf` (`origin/dev-cf` without a local branch; it fails
+when neither exists), uncommitted changes included, and their dependents. It
+always includes Verification, whose module-boundary, unused-code and repository
+tasks read every workspace and replay from cache unless their inputs changed.
+It runs every workspace instead, and prints why, when a changed file lies
+outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
+task the filter would skip, such as `tooling/verification/lint.mjs`, which
+every workspace's `lint` hashes; unaffected tasks still replay from cache.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
@@ -282,8 +313,15 @@ regressions. Wait for final hook exit status; truncated output is not success.
 Its database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream
-tests. Task inputs exclude README files and agent instructions (`AGENTS.md`,
-`CLAUDE.md`, `.claude/`); product Markdown remains an input.
+tests and stylesheets; builds and browser suites hash upstream stylesheets
+through the `stylesheets` chain. Task inputs exclude README files and agent
+instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`); product Markdown remains
+an input. App builds, and the Workshop Cloudflare preview suite that builds its
+Worker, hash their App's ignored env files, which their build tools load:
+`.env*` except the checked-in `.env*.example` templates, plus `.dev.vars*` for
+the Wiki and Workshop Workers. The shared worktree cache therefore never replays
+an artifact built from another worktree's local values, and editing such a file
+reruns only those tasks and the suites that depend on them.
 The root Cloudflare preview command caches its generated default fixture.
 Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
 external-fixture task, including when that file changes in place. Set
@@ -402,8 +440,10 @@ these operational scripts and then the development scripts domain by domain. Its
 kernel, every command contract and every command's one implementation live in
 `tooling/daoyuan-ops-cli/src`
 ([decision](./docs/decisions/2026-11-03-daoyuan-cli-capabilities.md)). Each App
-declares what the commands act on in its `daoyuan.config.ts` and keeps the
-libraries the declaration points to. Agents and CD run it as
+declares what the commands act on in its `daoyuan.config.ts`, written against
+the App manifest contract `@daoyuan/app-manifest` (`tooling/app-manifest`), and
+keeps the libraries the declaration points to. Apps depend on the manifest,
+never on the CLI, which loads their declarations from disk. Agents and CD run it as
 `pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
 failure); each run prints one JSON envelope and keeps its log under
 `.daoyuan/runs/<id>/`:

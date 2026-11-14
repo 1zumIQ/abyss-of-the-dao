@@ -11,11 +11,13 @@ import { describe, expect, it } from 'vitest';
 import { DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/manifest-wire';
 import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
-  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
   createRegistrySnapshotProtectedSignatureBytesV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
+  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
+} from '@daoyuan/domain/registry/authority';
 
 import {
   createEd25519RegistrySnapshotDescriptorSignerV1,

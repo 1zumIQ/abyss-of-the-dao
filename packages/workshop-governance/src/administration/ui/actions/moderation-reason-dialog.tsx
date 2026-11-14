@@ -8,8 +8,6 @@ import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Textarea } from '@daoyuan/ui/textarea';
 
 import {
-  WorkshopModal,
-  WorkshopModalClose,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
@@ -17,6 +15,7 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
@@ -62,7 +61,7 @@ export function ModerationReasonDialog({
   const reasonErrorId = `${reasonId}-error`;
 
   return (
-    <WorkshopModal open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <WorkshopModalContent>
         <WorkshopOverlayHeader>
           <WorkshopModalTitle className="wrap-anywhere">{title}</WorkshopModalTitle>
@@ -105,10 +104,10 @@ export function ModerationReasonDialog({
             </Field>
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
-            <WorkshopModalClose asChild>
+            <DialogClose asChild>
               <Button disabled={pending} type="button" variant="outline">
                 {translateCopy("moderationreasondialog.cancel")}</Button>
-            </WorkshopModalClose>
+            </DialogClose>
             <Button
               aria-label={`${confirmLabel} ${targetLabel}`}
               disabled={pending}
@@ -120,6 +119,6 @@ export function ModerationReasonDialog({
           </WorkshopOverlayFooter>
         </form>
       </WorkshopModalContent>
-    </WorkshopModal>
+    </Dialog>
   );
 }

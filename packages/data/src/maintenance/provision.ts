@@ -8,7 +8,7 @@ import { decodeCardFile, readReferencedCardSource, type DecodedCardFile } from '
 import { catalogDataCardSourcePath, catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
 import { termSummaryOutputPath } from '@daoyuan/data/term-summaries';
 import { generateTermSummaries, loadDaoyuanToolingEnv, openAiCompatibleLlmClient } from '@daoyuan/data/term-summaries/generate';
-import type { CardFileInspection, CatalogVersionsProvision, InputState } from '@daoyuan/ops-cli/app';
+import type { CardFileInspection, CatalogVersionsProvision, InputState } from '@daoyuan/app-manifest/provisions';
 import semver from 'semver';
 import { z } from 'zod';
 

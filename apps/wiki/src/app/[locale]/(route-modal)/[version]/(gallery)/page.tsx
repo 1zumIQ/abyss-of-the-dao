@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning/policy';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { publishedVersionOfStaticRoute } from '@/platform/catalog';

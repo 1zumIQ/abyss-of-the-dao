@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import {
@@ -16,10 +16,7 @@ import {
   isBoardPeriodId,
 } from '@/features/rankings/rankings-board';
 import { type ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
-import {
-  tryResolveWikiBoardPresentation,
-  tryResolveWikiRankingsBoard,
-} from '@/platform/applause';
+import { tryResolveWikiBoardPresentation, tryResolveWikiRankingsBoard } from '@/platform/applause';
 import { RankingsBoard } from '@/features/rankings/RankingsBoard';
 import { RankingsBoardChrome } from '@/features/rankings/RankingsBoardChrome';
 import { RankingsBoardLoading } from '@/features/rankings/RankingsBoardLoading';

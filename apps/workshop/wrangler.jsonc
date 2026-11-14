@@ -299,7 +299,7 @@
         }
       ],
       // Script Review classification goes through this environment's AI
-      // Gateway (script-review-classifier.ts); not inherited.
+      // Gateway (script-review-gateway.ts); not inherited.
       "ai": { "binding": "AI" },
       // Share the Agent provider credential with Preview through Secrets Store.
       "secrets_store_secrets": [

@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/domain/tavern';
 
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 
 import type {
   CapturedWorkshopTavernState,
@@ -315,7 +316,7 @@ function recordedScriptsAreLocatable(
 export function managedIdentityForWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
   index: ReturnType<typeof inventoryMaps>,
-): (PlanEntryIdentity & Readonly<{ kind: 'worldbook' | 'character' }>) | null {
+): (PlanEntryIdentity & Readonly<{ kind: WorkshopEntityEntryKind }>) | null {
   const metadata = inspectWorkshopTavernEntryIdentity(entry);
   if (metadata.status === 'invalid') return null;
   if (metadata.status === 'valid') {

@@ -49,15 +49,25 @@ client/server JavaScript, assets, manifests, `BUILD_ID`, Wrangler configuration
 and the source maps needed by the later Sentry preparation. Vinext does not
 provide a persistent incremental compiler cache here; reuse is of a complete
 compilation result. Its generated build ID stays with those exact bytes.
+Locally, the pre-push `pnpm test:e2e:wiki-built-cache` runs the same Wiki task
+with `CLOUDFLARE_ENV=preview` before its built-cache suite, with the local
+cache only.
 
 The task hashes application production sources/configuration, the workspace
-dependency source closure through `transit`, lockfile/external dependencies,
-root CLI/verification tooling, patches, TypeScript/workspace configuration,
+dependency source closure through `transit` and its stylesheets through
+`stylesheets`, lockfile/external dependencies, root CLI/verification tooling,
+patches, TypeScript/workspace configuration,
 the actual Node version/platform/architecture, Node options, and the existing
 App build environment inventory. That inventory includes target, public and
 canonical origins, Registry trust root, Blob origin, Flagship ID, analytics and
 server/browser Sentry configuration. A source, dependency, toolchain or browser
 configuration change invalidates the result. Preview and Production inputs differ.
+Each App's task also hashes the App's local env files: `.env*`, whose names
+Vinext and the Cloudflare Vite plugin select by build mode and
+`CLOUDFLARE_ENV`, and `.dev.vars*`, which the plugin copies into the Worker's
+preview variables. It excludes the checked-in `.env*.example` templates, which
+no build reads. Workers Builds checkouts have none of these files; locally, a
+worktree with other env values never replays another worktree's compilation.
 
 Build UUID, branch and current commit SHA are not compilation inputs. After
 every cache hit or miss, the provider still validates the Worker/container and

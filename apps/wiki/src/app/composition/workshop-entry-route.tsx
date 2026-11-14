@@ -3,7 +3,7 @@ import 'server-only';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { parseLocale } from '@daoyuan/i18n/core';
-import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';

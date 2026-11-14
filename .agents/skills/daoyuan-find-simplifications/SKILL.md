@@ -68,7 +68,7 @@ Prove a dependency-swap candidate like any other, plus:
 
 - Read the hand-rolled implementation and name the exact surface the package covers; residual semantics the package does not cover count against the swap and stay in the proposal.
 - Check the package's health honestly (maintenance, adoption, transitive footprint) and prefer builtins when the engine floor has them.
-- Check `docs/decisions/` and `docs/architecture/` first: the `daoyuan` CLI layering (kernel and domains in `tooling/daoyuan-ops-cli`, the operation SDK in `tooling/cli`), the versioned envelope schema, the shared search provider, and the documented platform forks are settled — a swap that collapses one needs to beat the recorded rationale, not just cite the policy.
+- Check `docs/decisions/` and `docs/architecture/` first: the `daoyuan` CLI layering (kernel and domains in `tooling/daoyuan-ops-cli`, the operation SDK in `tooling/cli`, the App declaration contract in `tooling/app-manifest`), the versioned envelope schema, the shared search provider, and the documented platform forks are settled — a swap that collapses one needs to beat the recorded rationale, not just cite the policy.
 - Weigh net deletion: implementation plus dedicated tests plus docs, minus the glue that remains. A wrapper that relocates the same complexity is not a win.
 
 ## Prove Or Reject Each Candidate

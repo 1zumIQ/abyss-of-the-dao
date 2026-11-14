@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { mergeImportedFavoriteLists, type MigrationDiagnosticCode } from '@/features/preferences/migration/preference-migration';
 import { DEFAULT_IMAGE_PREFERENCES, DEFAULT_PORTRAIT_PREFERENCES, DEFAULT_VERSION_COOKIE_NAME, FAVORITES_STORAGE_KEY, IMAGE_PREFERENCES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY, buildDefaultVersionCookie, readCookieValue, writeDefaultPortraitCookie, writeDefaultVersionCookie, type AlternatePortraitVariant, type ImagePreferenceKey, type ImagePreferences, type PortraitPreferences } from '@/features/preferences/preferences';

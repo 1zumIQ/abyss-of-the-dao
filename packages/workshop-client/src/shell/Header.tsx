@@ -19,14 +19,12 @@ import { NavigationLink } from './NavigationLink';
 import { NavIcon } from './NavIcon';
 import type { WorkshopShellNavigation } from './navigation';
 import {
-  WorkshopSideDrawer,
-  WorkshopSideDrawerClose,
   WorkshopSideDrawerContent,
   WorkshopSideDrawerDescription,
   WorkshopSideDrawerTitle,
-  WorkshopSideDrawerTrigger,
   WorkshopOverlayHeader,
 } from './WorkshopOverlay';
+import { SideDrawer, SideDrawerClose, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { useEmbedMode } from './use-embed-mode';
 
@@ -132,12 +130,12 @@ export function Header({
                 </NavigationLink>
               </Button>
             ) : null}
-            <WorkshopSideDrawer
+            <SideDrawer
               open={mobileNavigationOpen}
               onOpenChange={setMobileNavigationOpen}
               swipeDirection="right"
             >
-              <WorkshopSideDrawerTrigger
+              <SideDrawerTrigger
                 render={(
                   <Button
                     ref={mobileNavigationTriggerRef}
@@ -155,7 +153,7 @@ export function Header({
                       strokeLinecap="round"
                     />
                   </svg>
-              </WorkshopSideDrawerTrigger>
+              </SideDrawerTrigger>
               <WorkshopSideDrawerContent
                 className="c-workshop-sheet"
                 aria-label={translateCopy("workshopheader.navigationMenu")}
@@ -218,7 +216,7 @@ export function Header({
                       )}
                       <span>{themeMode === 'dark' ? translateCopy("workshopheader.lightMode") : translateCopy("workshopheader.darkMode")}</span>
                     </button>
-                    <WorkshopSideDrawerClose
+                    <SideDrawerClose
                       className="c-workshop-sheet__link"
                       aria-haspopup="dialog"
                       onClick={(event) => openAccountSettings(
@@ -236,7 +234,7 @@ export function Header({
                           name="chevron"
                           aria-hidden="true"
                         />
-                    </WorkshopSideDrawerClose>
+                    </SideDrawerClose>
                     {embedMode === 'independent' ? (
                       <a
                         className="c-workshop-sheet__link c-workshop-sheet__link--wiki"
@@ -259,7 +257,7 @@ export function Header({
                   </div>
                 </nav>
               </WorkshopSideDrawerContent>
-            </WorkshopSideDrawer>
+            </SideDrawer>
           </div>
         </Topbar>
         {auth.dialog ? (

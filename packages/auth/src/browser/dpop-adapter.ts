@@ -3,10 +3,10 @@ import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { supportsNativeCrypto } from '@daoyuan/crypto/native';
 import { generateNonextractableP256KeyPair } from '@daoyuan/crypto/p256';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { z } from 'zod';
 
 import {
-  bytesToBase64Url,
   createFallbackDpopKeyMaterial,
   dpopJwkThumbprint,
   dpopProofAlgorithm,
@@ -30,16 +30,16 @@ type DpopAdapterOptions = Readonly<{
 }>;
 
 function utf8ToBase64Url(value: string): string {
-  return bytesToBase64Url(new TextEncoder().encode(value));
+  return encodeBase64Url(new TextEncoder().encode(value));
 }
 
 async function sha256(value: string): Promise<string> {
   const digest = await digestSha256(new TextEncoder().encode(value));
-  return bytesToBase64Url(new Uint8Array(digest));
+  return encodeBase64Url(new Uint8Array(digest));
 }
 
 function randomJti(): string {
-  return bytesToBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+  return encodeBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(16)));
 }
 
 function signingFailure<Value>(): AuthHttpResult<Value> {
@@ -162,7 +162,7 @@ export function createDefaultDpopConsumerPort(
         if (signature.byteLength !== 64) return signingFailure();
         return {
           kind: 'success',
-          value: `${signingInput}.${bytesToBase64Url(signature)}`,
+          value: `${signingInput}.${encodeBase64Url(signature)}`,
         };
       } catch {
         return signingFailure();

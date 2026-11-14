@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
   type PublishedCardManifestSnapshot,
 } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 import {
   createPublishedTrustedCardManifestLoader,
@@ -13,7 +13,7 @@ import {
 
 describe('published trusted CardManifest loader', () => {
   it('loads nothing until first use and retries after a rejected load', async () => {
-    const coreVersion = publishedCardCoreVersions[0];
+    const coreVersion = CARD_MANIFEST_CORE_VERSIONS[0];
     const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
     const loadSnapshot = vi.fn<(
       coreVersion: string,

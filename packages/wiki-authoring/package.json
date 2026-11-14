@@ -10,6 +10,7 @@
     "./agent/settings": "./src/agent/settings.ts",
     "./agent/source": "./src/agent/source.ts",
     "./agent/summary": "./src/agent/summary.ts",
+    "./agent/summary-agent": "./src/agent/summary-agent.ts",
     "./publication": "./src/publication/index.ts",
     "./server/builtin-selection": "./src/server/builtin-selection.ts",
     "./server/entry-editor": "./src/server/entry-editor.ts",
@@ -24,6 +25,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@cloudflare/think": "catalog:",
     "@daoyuan/agent-runtime": "workspace:*",
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/blob": "workspace:*",
@@ -32,12 +34,14 @@
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
+    "ai": "catalog:",
     "drizzle-orm": "catalog:",
     "semver": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@types/node": "catalog:",

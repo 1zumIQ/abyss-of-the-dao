@@ -4,9 +4,11 @@ import {
   PUBLICATION_BUILD_PROFILE_V4,
   frozenPublicationPlanDataSchemaV4,
   publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationFailureCodec,
-} from '@daoyuan/publication/domain';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
+} from '@daoyuan/publication/domain/shared';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 
 import {
   decodePersistedPublicationBuildPlan,

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringProvision } from '../../../../app/provisions';
+import type { WorkshopAuthoringProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../../../kernel/testing/capability-context';
 import convert from './convert';
 

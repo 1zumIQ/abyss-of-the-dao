@@ -7,7 +7,8 @@
     "build": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        ".env*"
+        ".env*",
+        "!.env*.example"
       ],
       "env": [
         "CI",
@@ -22,6 +23,49 @@
         "SOURCE_DATE_EPOCH",
         "VERCEL_BRANCH_URL",
         "VERCEL_ENV"
+      ]
+    },
+    "build:script": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
+        "!module-boundaries.ts",
+        "!e2e/**",
+        "!tooling/testing/**",
+        "!testing/**",
+        "!playwright*.config.*",
+        "!vitest*.config.*",
+        "!vitest*setup.*",
+        "!tsconfig.test.json",
+        "!tsconfig.e2e.json",
+        ".env*",
+        "!.env*.example"
+      ],
+      "env": [
+        "CI",
+        "DAOYUAN_SENTRY_SOURCE_MAPS",
+        "NODE_ENV",
+        "SOURCE_DATE_EPOCH",
+        "VERCEL_ENV",
+        "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
+        "NEXT_PUBLIC_SENTRY_DSN",
+        "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
+        "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
+        "NEXT_PUBLIC_SITE_URL",
+        "VERCEL_BRANCH_URL"
+      ],
+      "outputs": [
+        "public/scripts/*/latest/**",
+        ".sentry-sourcemaps/**"
       ]
     },
     "test:unit": {

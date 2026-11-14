@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { blocked, failed } from '@daoyuan/cli/operation';
-import type { ImagesProvision } from '@daoyuan/ops-cli/app';
+import type { ImagesProvision } from '@daoyuan/app-manifest/provisions';
 
 import {
   cleanUnusedImageAssets,

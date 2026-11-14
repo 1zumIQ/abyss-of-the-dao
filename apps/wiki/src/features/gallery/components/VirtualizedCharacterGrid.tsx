@@ -24,7 +24,7 @@ import { INITIAL_STATIC_CARD_COUNT } from "./grid-window";
 import { revealDelayMs } from '@daoyuan/ui/reveal';
 import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
-import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain/contracts';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { useHydrated } from '@/shared/shell/useHydrated';

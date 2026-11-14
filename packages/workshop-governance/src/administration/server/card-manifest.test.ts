@@ -1,7 +1,5 @@
-import {
-  loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
-} from '@daoyuan/card-data/manifests';
+import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { describe, expect, it } from 'vitest';
 
 import { projectCardManifestAdministrationView } from './card-manifest';
@@ -9,7 +7,7 @@ import { projectCardManifestAdministrationView } from './card-manifest';
 describe('CardManifest administration projector', () => {
   it('projects the evolving canonical snapshot into the stable HTTP DTO', async () => {
     const snapshots = await Promise.all(
-      publishedCardCoreVersions.map(loadPublishedCardManifestSnapshot),
+      CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardManifestSnapshot),
     );
     const selected = snapshots.find(
       ({ manifest }) => manifest.coreVersion === '5.1.0',
@@ -43,7 +41,7 @@ describe('CardManifest administration projector', () => {
 
   it('projects generated Regex provenance without a fictional source binding', async () => {
     const snapshots = await Promise.all(
-      publishedCardCoreVersions.map(loadPublishedCardManifestSnapshot),
+      CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardManifestSnapshot),
     );
     const selected = snapshots.find(
       ({ manifest }) => manifest.coreVersion === '5.3.0',

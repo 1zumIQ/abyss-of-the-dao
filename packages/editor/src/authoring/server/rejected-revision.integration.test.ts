@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import {
   createBlankAuthoringDraft,
 } from '@daoyuan/editor/domain/blank-draft';
@@ -22,7 +24,7 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentEnvelopeSchemaV1,
 } from '@daoyuan/domain/submission/content';
@@ -31,10 +33,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
-import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
 
 const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789a01';

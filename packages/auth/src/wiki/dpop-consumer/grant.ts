@@ -3,14 +3,11 @@ import 'server-only';
 import {
   boundDpopAttemptCodec,
   type BoundDpopAttemptEnvelope,
-} from '@daoyuan/auth/contracts';
-import {
   DPOP_GRANT_TYPE,
-  createDpopGrantClaims,
-  deriveDpopGrantKey,
-} from '@daoyuan/auth/server/dpop-consumer';
+} from '@daoyuan/auth/contracts';
+import { createDpopGrantClaims, deriveDpopGrantKey } from '@daoyuan/auth/server/dpop-consumer';
 import { SignJWT } from 'jose';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import { DPOP_PERSISTENT_CONSUMER_POLICY_IDS } from './consumer-registry';
 
 type DpopGrantConfig = Readonly<{

@@ -1,12 +1,13 @@
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import { workshopListPath, type WorkshopEntryRouteKind } from '@daoyuan/content/wiki-dataset/routes';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 
 import { messages } from './messages';
 
 type WorkshopBreadcrumb = Readonly<{ label: string; href?: string }>;
 
 /** A Workshop list's title: its kind's heading. */
-export function workshopListTitle(locale: Locale, kind: WorkshopEntryRouteKind): string {
+export function workshopListTitle(locale: Locale, kind: WikiEntryKind): string {
   return translate(messages, locale, kind === 'character' ? 'workshopCharacters' : 'workshopLore');
 }
 
@@ -16,7 +17,7 @@ export function workshopListTitle(locale: Locale, kind: WorkshopEntryRouteKind):
  */
 export function workshopBreadcrumbs(
   locale: Locale,
-  kind: WorkshopEntryRouteKind,
+  kind: WikiEntryKind,
   entryTitle?: string,
 ): readonly WorkshopBreadcrumb[] {
   const list = workshopListTitle(locale, kind);

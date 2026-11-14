@@ -5,7 +5,7 @@ import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 
 import {
   rejectDirectCatalogSearchAssetRequest,
-} from '#wiki/provider/catalog-search';
+} from '@/platform/providers/catalog-search-assets';
 import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';

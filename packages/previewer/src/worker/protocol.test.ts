@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import {
-  encodeWorkshopTavernSnapshotBytesV1,
-  WORKSHOP_TAVERN_READ_LIMITS,
-} from '@daoyuan/domain/tavern';
+import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import {
-  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-} from '@daoyuan/previewer/domain';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
+import { REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import {

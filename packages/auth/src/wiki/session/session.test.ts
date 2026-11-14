@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createDiscordSessionToken,
   inspectRequestSession,
   readPrimaryRequestSession,
   readRequestSession,
   toAuthSessionResponse,
 } from './session';
-import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 
 const NOW = new Date('2026-07-13T08:00:00.000Z');

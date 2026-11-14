@@ -3,12 +3,11 @@ import 'server-only';
 import { z } from 'zod';
 
 import { agentWorkspaceRelativePath, type AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
+import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_COMPONENT_ID } from '@daoyuan/domain/card-manifest';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-
-import { wikiKindOfReleaseEntry, type WikiDocumentKind } from '../server/release-source';
 
 /**
  * The frozen source of a generation run: the character and Worldbook entries
@@ -32,7 +31,7 @@ export const WIKI_SOURCE_SEARCH_TOOL = 'search_source_entries';
 export type WikiSourceEntry = Readonly<{
   /** The entry's UUID, without the release's `entry_` prefix. */
   entryId: string;
-  kind: WikiDocumentKind;
+  kind: WikiEntryKind;
   name: string;
   /** The Worldbook keys that trigger the entry. */
   keys: readonly string[];
@@ -61,8 +60,8 @@ export function wikiGenerationSource(document: ReleaseDocument): WikiGenerationS
   for (const releaseEntryId of ordered) {
     const entry = document.entries[releaseEntryId];
     if (entry === undefined || !isWorkshopEntityEntry(entry)) continue;
-    const kind = wikiKindOfReleaseEntry(entry.type);
-    if (kind === null || !releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) continue;
+    if (!releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) continue;
+    const kind = workshopEntryWikiKind(entry.type);
     entries.push({
       entryId: releaseEntryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length),
       kind,
@@ -88,7 +87,7 @@ export function wikiGenerationSource(document: ReleaseDocument): WikiGenerationS
 /** What the source index records of an entry; its text is its own file. */
 const sourceIndexEntrySchema = z.object({
   entryId: z.string().regex(WORKSHOP_UUID_PATTERN),
-  kind: z.enum(['character', 'lore']),
+  kind: wikiEntryKindSchema,
   name: z.string(),
   keys: z.array(z.string()),
   lines: z.number().int().nonnegative(),
@@ -158,7 +157,7 @@ export type WikiSourceReadResult =
   | Readonly<{
     found: true;
     entryId: string;
-    kind: WikiDocumentKind;
+    kind: WikiEntryKind;
     name: string;
     keys: readonly string[];
     totalLines: number;
@@ -222,7 +221,7 @@ export const wikiSourceSearchInputSchema = z.object({
 export type WikiSourceSearchResult = Readonly<{
   results: readonly Readonly<{
     entryId: string;
-    kind: WikiDocumentKind;
+    kind: WikiEntryKind;
     name: string;
     keys: readonly string[];
     /** Where the words occur: the name and keys identify an entry, the text only mentions. */

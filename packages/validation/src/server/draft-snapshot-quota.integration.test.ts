@@ -1,18 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopAuthoringDrafts,
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { createStaticWorkshopValidationCatalogPort } from '../../testing/static-catalog';
 
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';

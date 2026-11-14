@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApplauseClientEnvironment } from './client-store';
+import type { ApplauseClientEnvironment } from './client-store-contract';
 import { ApplauseStore } from './client-store';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
@@ -13,6 +13,8 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
 import {
+  APPLAUSE_MAX_BATCH_CHARACTERS,
+  APPLAUSE_MAX_BATCH_DELTA,
   getApplausePeriodEndMs,
   getBeijingPeriods,
 } from '@daoyuan/applause/domain';
@@ -389,6 +391,45 @@ describe('ApplauseStore', () => {
       { characterId: first.characterId, delta: 1 },
       { characterId: second.characterId, delta: 1 },
     ]);
+  });
+
+  it('sends a full batch at the domain character cap and leaves later characters for the next one', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env);
+    const store = authenticatedStore(env.value);
+    const characters = ACTIVE_APPLAUSE_CHARACTERS.slice(0, APPLAUSE_MAX_BATCH_CHARACTERS + 1);
+    const posts = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+    for (const character of characters.slice(0, -1)) expect(store.applaud(character.characterId)).toBe(true);
+    expect(posts()).toHaveLength(1);
+    expect(store.applaud(characters.at(-1)!.characterId)).toBe(true);
+    await env.advance(1_000);
+
+    expect(posts()).toHaveLength(2);
+    expect(decodePostedIncrements(posts()[0][1]?.body)).toHaveLength(APPLAUSE_MAX_BATCH_CHARACTERS);
+    expect(decodePostedIncrements(posts()[1][1]?.body)).toEqual([
+      { characterId: characters.at(-1)!.characterId, delta: 1 },
+    ]);
+  });
+
+  it('sends a batch as soon as its increments reach the domain delta cap', async () => {
+    const env = new FakeClientEnvironment();
+    installSuccessfulApi(env);
+    const store = authenticatedStore(env.value);
+    const [first, second] = ACTIVE_APPLAUSE_CHARACTERS;
+    const firstDelta = APPLAUSE_MAX_BATCH_DELTA / 2;
+    const posts = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+    for (let index = 0; index < firstDelta; index += 1) store.applaud(first.characterId);
+    for (let index = 1; index < APPLAUSE_MAX_BATCH_DELTA - firstDelta; index += 1) store.applaud(second.characterId);
+    expect(posts()).toHaveLength(0);
+    store.applaud(second.characterId);
+
+    expect(posts()).toHaveLength(1);
+    expect(decodePostedIncrements(posts()[0][1]?.body)).toEqual([
+      { characterId: first.characterId, delta: firstDelta },
+      { characterId: second.characterId, delta: APPLAUSE_MAX_BATCH_DELTA - firstDelta },
+    ].sort((a, b) => a.characterId - b.characterId));
   });
 
   it('holds long-press optimism behind quota, trims it, and flushes only the retained amount', async () => {

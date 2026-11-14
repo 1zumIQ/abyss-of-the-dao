@@ -1,4 +1,5 @@
 export {
+  CARD_SOURCE_TYPES,
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
   CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
@@ -10,7 +11,6 @@ export {
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
-  externalResolverNodeIdSchema,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
   scriptSourceBindingSchemaV1,
@@ -27,6 +27,7 @@ export {
   type CardManifestDataV1,
   type CardManifestEnvelopeV1,
   type CardSourceDescriptorV1,
+  type CardSourceType,
   type ManagedEntryDefinitionV1,
   type RegexSourceBindingV1,
   type SourceBindingV1,
@@ -38,7 +39,6 @@ export { compareCardSourceNamesBinary } from './binary-text';
 export {
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   WORKSHOP_CHARACTER_POOL_SLOTS,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   type WorkshopCharacterPoolCoreVersion,
   type WorkshopCharacterPoolSlot,
   type WorkshopLegacyCharacterPools,

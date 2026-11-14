@@ -27,16 +27,20 @@ import {
 import {
   trustedCatalogSnapshotCodec,
   type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 import {
   publicationImagePathnameVersion,
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationObjectUrl,
   releaseAssetPathname,
-  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/shared';
+import {
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import {

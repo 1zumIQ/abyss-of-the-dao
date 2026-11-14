@@ -15,10 +15,14 @@ import {
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
+import {
   publicationObjectUrl,
+} from '@daoyuan/publication/domain/shared';
+import {
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
 import {
@@ -30,7 +34,7 @@ import {
   validationAssetSourceSchemaV1,
   type ValidationAssetSourceV1,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import {
   workshopPackageReleaseAssetLineage,
@@ -497,7 +501,7 @@ export async function reuseVerifiedSharedAssets(
         url: candidate.url,
         downloadUrl: candidate.downloadUrl,
         etag: candidate.etag,
-        contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       });
       return destination.ok && destination.value;
     });

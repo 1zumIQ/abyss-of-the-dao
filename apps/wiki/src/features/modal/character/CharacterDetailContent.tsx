@@ -8,10 +8,8 @@ import {
   useCallback,
   useMemo,
 } from 'react';
-import type {
-  PortraitAsset,
-  PortraitVariant,
-} from '@daoyuan/content/character/domain';
+import type { PortraitVariant } from '@daoyuan/content/character/domain';
+import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';

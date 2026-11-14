@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION } from '@daoyuan/applause/domain';
 import {
-  APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   accountDayStateSchema,
   createAccountDayState,
   legacyAccountDayStateSchema,

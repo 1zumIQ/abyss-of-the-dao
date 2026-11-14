@@ -4,16 +4,18 @@ import pMapImport from 'p-map';
 import { z } from 'zod';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV1,
   blobCleanupObjectDestinationSchemaV1,
   type BlobCleanupItemDataV1,
   type BlobCleanupObjectDestinationV1,
-  type PublicationFailureV1,
 } from '@daoyuan/publication/domain';
+import {
+  type PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 import {
   asServerOwnedPathname,
   buildReleaseImageDerivedBlobPathnames,
@@ -202,7 +204,7 @@ function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
     sha256: item.object.sha256,
     byteLength: item.object.byteLength,
     contentType: item.object.kind === 'asset'
-      ? PUBLICATION_ASSET_CONTENT_TYPE
+      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
       : item.object.kind === 'artifact'
         ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
         : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
@@ -291,17 +293,10 @@ export function createWorkshopPublicationCleanupService<Transaction>(
           return null;
         }
         const recovered = recoveredDestination(item, metadata);
-        await readVerifiedPublicationSource(store, {
-          pathname,
-          ...identity,
-          etag: recovered.etag,
-          ...(recovered.store === 'public'
-            ? {
-                url: recovered.url,
-                downloadUrl: recovered.downloadUrl,
-              }
-            : {}),
-        }, signal);
+        const source = { pathname, ...identity, etag: recovered.etag };
+        await readVerifiedPublicationSource(store, recovered.store === 'public'
+          ? { ...source, url: recovered.url, downloadUrl: recovered.downloadUrl }
+          : source, signal);
         signal.throwIfAborted();
         const frozen = await settle(transaction => options.persistence.freezeItemDestination(
           transaction, { cleanupBatchId, cleanupItemId: item.cleanupItemId, destination: recovered, now: now() },
@@ -316,19 +311,12 @@ export function createWorkshopPublicationCleanupService<Transaction>(
           await store.delete(derived, { signal });
         }
       }
+      const stored = { pathname, ...identity, etag: destination.etag };
       await deleteVerifiedPublicationObject({
         store,
-        identity: {
-          pathname,
-          ...identity,
-          etag: destination.etag,
-          ...(destination.store === 'public'
-            ? {
-                url: destination.url,
-                downloadUrl: destination.downloadUrl,
-              }
-            : {}),
-        },
+        identity: destination.store === 'public'
+          ? { ...stored, url: destination.url, downloadUrl: destination.downloadUrl }
+          : stored,
         signal,
       });
       await settle(transaction => options.persistence.recordItemDeleted(transaction, {

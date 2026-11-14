@@ -2,7 +2,8 @@ import 'server-only';
 
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
-import { builtinWikiDatasetId, wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
+import { wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
+import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import {
   createPinnedCatalogSource,
   WikiDatasetNotListedError,

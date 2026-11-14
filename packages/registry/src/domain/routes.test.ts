@@ -1,15 +1,13 @@
 import { registryArtifactDownloadApiPath, registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
 import { describe, expect, it } from 'vitest';
-import {
-  workshopExactReleasePagePath,
-  workshopPackagePagePath,
-} from '@daoyuan/domain/entry-index';
+import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 
 import {
   registryReleaseHistoryApiPath,
   registryReleaseReadmeRawApiPath,
   registryReleaseReadmeRawPathSchemaV1,
-} from '.';
+} from './routes';
+import { workshopEntryPreviewApiPath } from './preview-route';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 
@@ -28,6 +26,12 @@ describe('Workshop registry routes', () => {
     );
     expect(workshopExactReleasePagePath(packageId, '10.2.0')).toBe(
       `/workshop/packages/${encodedPackageId}/releases/10.2.0`,
+    );
+    expect(workshopEntryPreviewApiPath({
+      packageId, version: '10.2.0', entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+    })).toBe(
+      `/workshop/api/registry/packages/${encodedPackageId}/releases/10.2.0`
+        + '/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc/preview',
     );
   });
 

@@ -11,10 +11,7 @@ import {
   loreEntryPath,
   parseLoreEntrySlug,
 } from '@daoyuan/content/lore/routes';
-import {
-  PUBLISHED_VERSION_KEYS,
-  type PublishedVersionKey,
-} from '@daoyuan/content/versioning/policy';
+import { PUBLISHED_VERSION_KEYS, type PublishedVersionKey } from '@daoyuan/content/versioning';
 
 export const AGENT_KNOWLEDGE_SEARCH_PAGE_API_PATH = '/api/v2/catalog/agent/search' as const;
 

@@ -3,7 +3,8 @@ import 'server-only';
 import { env } from 'cloudflare:workers';
 import { getAgentByName } from 'agents';
 
-import { publicationWorkflowInputCodec, publicationWorkflowRunId } from '@daoyuan/publication/domain';
+import { publicationWorkflowInputCodec } from '@daoyuan/publication/domain';
+import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 
 import { scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';

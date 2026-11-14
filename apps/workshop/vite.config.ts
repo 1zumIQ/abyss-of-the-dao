@@ -4,17 +4,17 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
-import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Alias, type Plugin } from 'vite';
 import vinext from 'vinext';
 
+import { workshopResponseStoreAdapter } from './tooling/build/response-store-adapter';
 import { stageScriptReviewImageContext } from './tooling/deployment/script-review-image';
 import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare-environment';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
-import { findStaticClosureModule } from '@daoyuan/verification/static-chunk-closure';
+import { findStaticClosureModule } from '@daoyuan/build-analysis/static-chunk-closure';
 import { workshopCloudflareClientBoundaries } from './tooling/build/cloudflare-build-boundaries';
 import {
   WORKSHOP_DEVELOPMENT_ASSET_BASE,
@@ -133,17 +133,23 @@ function cloudflareProviderTarget(target: unknown): string | null {
   return typeof selected === 'string' ? selected : null;
 }
 
-const cloudflareProviderAliases = Object.fromEntries(
-  Object.entries(workshopPackage.imports).flatMap(([specifier, target]) => {
+const escapeRegExp = (value: string) => value.replace(/[$()*+.?[\\\]^{|}]/gu, '\\$&');
+
+// Exact keys precede the pattern key, which they override as in Node.
+const cloudflareProviderAliases = Object.entries(workshopPackage.imports)
+  .flatMap(([specifier, target]): Alias[] => {
     if (!specifier.startsWith('#workshop/provider/')) return [];
     const selected = cloudflareProviderTarget(target);
     if (selected === null) return [];
-    return [[
-      specifier,
-      fileURLToPath(new URL(selected, import.meta.url)),
-    ]];
-  }),
-);
+    const replacement = fileURLToPath(new URL(selected, import.meta.url));
+    if (!specifier.includes('*')) return [{ find: specifier, replacement }];
+    const [prefix = '', suffix = ''] = specifier.split('*');
+    return [{
+      find: new RegExp(`^${escapeRegExp(prefix)}(.+)${escapeRegExp(suffix)}$`, 'u'),
+      replacement: replacement.replace('*', '$1'),
+    }];
+  })
+  .sort((left, right) => Number(left.find instanceof RegExp) - Number(right.find instanceof RegExp));
 const cloudflareSharedRuntimeEnvironment = fileURLToPath(new URL(
   './src/platform/providers/cloudflare/shared-runtime-environment.ts',
   import.meta.url,
@@ -263,10 +269,10 @@ export default defineConfig(({ command }) => ({
   resolve: {
     // Exact aliases make the build-time Provider choice invariant across every
     // environment without leaking Worker package conditions into the browser.
-    alias: {
+    alias: [
       ...cloudflareProviderAliases,
-      '@daoyuan/schema/runtime-environment': cloudflareSharedRuntimeEnvironment,
-    },
+      { find: '@daoyuan/schema/runtime-environment', replacement: cloudflareSharedRuntimeEnvironment },
+    ],
   },
   environments: {
     rsc: {
@@ -297,7 +303,7 @@ export default defineConfig(({ command }) => ({
     enforceCloudflareBundleBoundaries(),
     vinext({
       react: { compiler: true },
-      cache: responseStoreAdapter({ mode: 'self-contained' }),
+      cache: workshopResponseStoreAdapter,
       images: {
         optimizer: imagesOptimizer(),
       },

@@ -3,7 +3,8 @@ import 'server-only';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { verifyReleaseDocumentBytesAgainstIndexReleaseV1, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot';
+import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
 /** Resolves only each package's currently visible release, under its pinned Index identity. */
 export async function composeRegistryOpeningDirectory(input: Readonly<{

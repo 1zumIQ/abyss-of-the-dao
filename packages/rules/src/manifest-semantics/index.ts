@@ -1,4 +1,6 @@
+import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
+import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
@@ -8,11 +10,8 @@ import {
   dymodManifestWireSchema,
   type DymodManifestWire,
 } from '@daoyuan/domain/mod-content/manifest';
-import {
-  assetIdSchema,
-  entryIdSchema,
-  labelSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   type ValidationFindingV1,
@@ -84,7 +83,7 @@ function locatorFromPath(path: readonly (string | number)[]): ValidationLocatorV
   if (
     (area === 'dependencies' || area === 'conflicts')
     && typeof targetId === 'string'
-    && labelSchema.safeParse(targetId).success
+    && workshopNormalizedLabelSchema.safeParse(targetId).success
   ) {
     return {
       area: 'relations',
@@ -163,20 +162,14 @@ export function validateManifestSemanticsV1(
     relatedLocators: [],
   });
 
-  if (payload.package.type === 'dlc') {
-    if (payload.package.id !== `dlc:${payload.package.name}`) {
+  if (!isDerivedWorkshopPackageIdentity(payload.package)) {
+    if (payload.package.type === 'dlc') {
       addIssue(
         'package_identity_mismatch',
         ['payload', 'package', 'id'],
         'DLC id must be derived from its name',
       );
-    }
-  } else {
-    const expectedNamePrefix = `${payload.package.publisherId}.`;
-    if (
-      !payload.package.name.startsWith(expectedNamePrefix)
-      || payload.package.id !== `mod:${payload.package.name}`
-    ) {
+    } else {
       addIssue(
         'package_identity_mismatch',
         ['payload', 'package'],
@@ -336,7 +329,7 @@ export function validateManifestSemanticsV1(
     );
   }
   payload.blobs.forEach((blob, index) => {
-    if (blob.blobId !== `sha256:${blob.sha256}`) {
+    if (!isNormalizedImageBlobId(blob)) {
       addIssue(
         'asset_blob_mismatch',
         ['payload', 'blobs', index, 'blobId'],

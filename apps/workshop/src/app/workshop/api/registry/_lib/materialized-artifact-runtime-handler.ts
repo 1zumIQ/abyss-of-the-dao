@@ -1,31 +1,41 @@
 import 'server-only';
 
-import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/artifact-download-metrics';
+import {
+  createRedisArtifactDownloadCounts,
+  type ArtifactDownloadCountAuthority,
+} from '@daoyuan/registry/server/artifact-download-metrics';
 import { getWorkshopArtifactRedisStore } from '@/platform/providers/redis';
 import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
 import { createWorkshopArtifactConsumer } from '@/platform/registry/artifact-consumer';
 import {
   createArtifactDownloadService,
+} from '@daoyuan/registry/server/artifact-download-service';
+import {
   createMaterializedArtifactAdmissionLoader,
+} from '@daoyuan/registry/server/materialized/artifact';
+import {
   readDrizzlePrivateArtifactFact,
-  type ArtifactConsumerAuthenticator,
-  type ArtifactDownloadCountAuthority,
-  type MaterializedRegistryReader,
   type PrivateArtifactFactV1,
-  type PrivateArtifactSigner,
 } from '@daoyuan/registry/server/artifact-download-runtime';
+import {
+  type ArtifactConsumerAuthenticator,
+} from '@daoyuan/registry/server/artifact-consumer-auth';
+import {
+  type MaterializedRegistryReader,
+} from '@daoyuan/registry/server/materialized/registry-reader';
+import {
+  type PrivateArtifactSigner,
+} from '@daoyuan/registry/server/private-artifact-signer-port';
 import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopPrivateArtifactSigner,
 } from '#workshop/provider/artifact-signer';
-import {
-  createWorkshopBlobPlatform,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 import {
   resolveWorkshopDeploymentEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
@@ -77,7 +87,7 @@ function createRuntimeHandlers(
   environment: WorkshopEnvironment = process.env,
 ) {
   const target = resolveWorkshopDeploymentEnvironment(environment);
-  const blobConfig = resolveWorkshopBlobProviderConfig(environment);
+  const blobConfig = resolveWorkshopR2RuntimeConfig(environment);
   if (blobConfig.environment !== target) {
     throw new TypeError('Workshop artifact Blob environment is inconsistent');
   }

@@ -9,7 +9,7 @@ import {
   useRef,
 } from 'react';
 
-import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content';
+import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
   TextDiffScopeHint,
 } from '@daoyuan/review/ui/text-diff-scope-hint';

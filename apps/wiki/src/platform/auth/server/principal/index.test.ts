@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { createDiscordSessionToken } from '@daoyuan/auth/wiki/session';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { AuthConfigError, readAuthSessionRuntimeConfig } from '../config';
 import { readAuthPrincipal } from '.';
 

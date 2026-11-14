@@ -1,23 +1,61 @@
 /**
- * The ID grammar Workshop issues and the Wiki reads: package IDs, publisher
- * IDs, and the IDs Wiki Datasets give their entries. Every schema, route
- * parser and key builder takes its pattern from here; none restates one.
+ * The ID grammar Workshop issues and the Wiki reads: package types and IDs,
+ * how a package ID composes and splits, publisher IDs, and the IDs Wiki
+ * Datasets give their entries. Every schema, route parser and key builder
+ * takes its pattern from here; none restates one.
  * It also holds the one route-segment decoder and Workshop package page path
- * that both the Wiki and Workshop use. Schema-free, so a request proxy and
- * browser code can import it alone.
+ * that both the Wiki and Workshop use, and the paths of the Workshop pages
+ * that other zones link to or frame. Schema-free, so a request proxy and
+ * browser code can import it alone; the pathnames of published release
+ * objects, which need SemVer and Zod, are in `./release-object-pathname`.
  */
+
+import { ZONE_PATHS } from '@daoyuan/content/zones';
+
+/**
+ * The package types, in the order Workshop lists them. Frozen with the ID
+ * grammar below: versioned schemas read this list, so another type would be
+ * a new grammar and new schema versions, not an edit here.
+ */
+export const WORKSHOP_PACKAGE_TYPES = Object.freeze(['mod', 'dlc'] as const);
+export type WorkshopPackageType = typeof WORKSHOP_PACKAGE_TYPES[number];
+
+/**
+ * The type a package ID names before its colon, or undefined for a value
+ * without a package type namespace. It reads only the namespace: decode the
+ * ID with a pattern below first, and the result is never undefined.
+ */
+export function workshopPackageTypeOf(value: string): WorkshopPackageType | undefined {
+  return WORKSHOP_PACKAGE_TYPES.find((type) => value.startsWith(`${type}:`));
+}
 
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';
 const PUBLISHER_ID = 'pub_v[1-9]\\d*_[0-9a-f]{32}';
-const DLC_PACKAGE_NAME = `daoyuan\\.${PACKAGE_LOCAL_NAME}`;
+/** Every DLC is official: its name begins with this namespace where a MOD's begins with its publisher ID. */
+const DLC_NAMESPACE = 'daoyuan';
+const DLC_PACKAGE_NAME = `${DLC_NAMESPACE}\\.${PACKAGE_LOCAL_NAME}`;
 const MOD_PACKAGE_NAME = `${PUBLISHER_ID}\\.${PACKAGE_LOCAL_NAME}`;
 const LOWERCASE_UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const LOWERCASE_UUID_V7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 
 function whole(source: string): RegExp {
   return new RegExp(`^(?:${source})$`, 'u');
 }
 
 export const WORKSHOP_PUBLISHER_ID_PATTERN = whole(PUBLISHER_ID);
+
+/** The local name that ends a package's name, as a new package's creation input takes it alone. */
+export const WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN = whole(PACKAGE_LOCAL_NAME);
+
+/**
+ * The longest local name a new package may take. Workshop has applied it to
+ * every package it created, and the database checked it as well until
+ * `20261105101157_contract_codec_validation` left formats to the codecs, so
+ * no stored or published package ID has a longer local name. The patterns
+ * here do not apply it: versioned schemas read them and never bounded the
+ * name, so the cap is only a creation input's.
+ */
+export const WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH = 64;
 
 /** `<name>` of a package: `daoyuan.<local>` for a DLC, `<publisherId>.<local>` for a mod. */
 export const WORKSHOP_DLC_PACKAGE_NAME_PATTERN = whole(DLC_PACKAGE_NAME);
@@ -28,6 +66,58 @@ export const WORKSHOP_DLC_PACKAGE_ID_PATTERN = whole(`dlc:${DLC_PACKAGE_NAME}`);
 export const WORKSHOP_MOD_PACKAGE_ID_PATTERN = whole(`mod:${MOD_PACKAGE_NAME}`);
 export const WORKSHOP_PACKAGE_ID_PATTERN = whole(`dlc:${DLC_PACKAGE_NAME}|mod:${MOD_PACKAGE_NAME}`);
 
+function workshopPackageId(type: WorkshopPackageType, name: string): string {
+  return `${type}:${name}`;
+}
+
+/**
+ * The ID of the DLC with this local name, `dlc:daoyuan.<localName>`. The
+ * database derives the `package_id` it stores the same way.
+ */
+export function workshopDlcPackageId(localName: string): string {
+  return workshopPackageId('dlc', `${DLC_NAMESPACE}.${localName}`);
+}
+
+/**
+ * The ID of a publisher's MOD with this local name,
+ * `mod:<publisherId>.<localName>`. The database derives the `package_id` it
+ * stores the same way.
+ */
+export function workshopModPackageId(publisherId: string, localName: string): string {
+  return workshopPackageId('mod', `${publisherId}.${localName}`);
+}
+
+/** The name that follows the type of a package ID; decode the ID first. */
+export function workshopPackageNameOf(packageId: string): string {
+  return packageId.slice(packageId.indexOf(':') + 1);
+}
+
+/** The publisher ID that begins the name of a MOD package ID; decode the ID first. */
+export function workshopPublisherIdOf(modPackageId: string): string {
+  const name = workshopPackageNameOf(modPackageId);
+  const separator = name.indexOf('.');
+  return separator === -1 ? name : name.slice(0, separator);
+}
+
+/** Whether a package ID names a MOD of this publisher: it begins `mod:<publisherId>.`. */
+export function isWorkshopPackageIdOfPublisher(packageId: string, publisherId: string): boolean {
+  return packageId.startsWith(workshopModPackageId(publisherId, ''));
+}
+
+/**
+ * Whether a package's stated identity names one package: its ID is its type
+ * and name, and a MOD's name begins with its publisher ID. Manifests and
+ * release documents state all of them; the patterns check each one alone.
+ */
+export function isDerivedWorkshopPackageIdentity(
+  identity:
+    | Readonly<{ type: 'dlc'; id: string; name: string }>
+    | Readonly<{ type: 'mod'; id: string; name: string; publisherId: string }>,
+): boolean {
+  return identity.id === workshopPackageId(identity.type, identity.name)
+    && (identity.type === 'dlc' || isWorkshopPackageIdOfPublisher(identity.id, identity.publisherId));
+}
+
 /**
  * A UUID the registry stores (an entry, a release, a Wiki revision), as the
  * Wiki and its editor name it: lowercase and
@@ -36,14 +126,15 @@ export const WORKSHOP_PACKAGE_ID_PATTERN = whole(`dlc:${DLC_PACKAGE_NAME}|mod:${
  */
 export const WORKSHOP_UUID_SOURCE = LOWERCASE_UUID;
 export const WORKSHOP_UUID_PATTERN = whole(LOWERCASE_UUID);
+/** A UUIDv7 as Workshop issues it, such as a package record ID: lowercase and hyphenated. */
+export const WORKSHOP_UUID_V7_SOURCE = LOWERCASE_UUID_V7;
 
 /**
  * The ID a release gives an entry: `entry_` and the UUIDv7 Workshop issued.
  * The registry stores that UUID bare, and the Wiki names the entry by it.
  */
 export const WORKSHOP_RELEASE_ENTRY_ID_PREFIX = 'entry_';
-export const WORKSHOP_RELEASE_ENTRY_ID_SOURCE =
-  `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`;
+export const WORKSHOP_RELEASE_ENTRY_ID_SOURCE = `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${LOWERCASE_UUID_V7}`;
 export const WORKSHOP_RELEASE_ENTRY_ID_PATTERN = whole(WORKSHOP_RELEASE_ENTRY_ID_SOURCE);
 
 /** Prefix of a Workshop Dataset ID (`workshop:<packageId>`) and a Workshop entry ID (`workshop:<uuid>`). */
@@ -71,9 +162,38 @@ export function decodeCanonicalWorkshopRouteSegment(value: string): string | nul
 }
 
 /**
- * Workshop's own package page, owned by the Workshop Worker. Encodes a
- * package ID the caller has already validated; it does not validate again.
+ * Workshop's pages that other zones and capabilities link to, frame or
+ * compare, owned by the Workshop Worker. The path builders encode IDs and
+ * versions the caller has already decoded; they do not validate again.
  */
-export function workshopPackagePagePath(packageId: string): `/workshop/packages/${string}` {
-  return `/workshop/packages/${encodeURIComponent(packageId)}`;
+export function workshopPackagePagePath(
+  packageId: string,
+): `${typeof ZONE_PATHS.workshop.basePath}/packages/${string}` {
+  return `${ZONE_PATHS.workshop.basePath}/packages/${encodeURIComponent(packageId)}`;
 }
+
+export function workshopExactReleasePagePath(
+  packageId: string,
+  version: string,
+): `${typeof ZONE_PATHS.workshop.basePath}/packages/${string}/releases/${string}` {
+  return `${workshopPackagePagePath(packageId)}/releases/${encodeURIComponent(version)}`;
+}
+
+const WORKSHOP_EMBED_ROOT = `${ZONE_PATHS.workshop.basePath}/embed` as const;
+
+/** The embed page of one release entry, which the Terms Widget and the Registry's preview frame. */
+export function workshopModalEntryEmbedPath(
+  packageId: string,
+  version: string,
+  entryId: string,
+): string {
+  return `${WORKSHOP_EMBED_ROOT}/packages/${encodeURIComponent(packageId)}`
+    + `/releases/${encodeURIComponent(version)}/entries/${encodeURIComponent(entryId)}`;
+}
+
+/** The embed page that hands Character Creator the opening-preset directory. */
+export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/opening-presets` as const;
+
+/** The paths a Workshop embed reports when its content is missing or failed to render. */
+export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;
+export const WORKSHOP_EMBED_ERROR_PATH = `${WORKSHOP_EMBED_ROOT}/error` as const;

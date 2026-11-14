@@ -4,10 +4,8 @@ import { Buffer } from 'node:buffer';
 
 import { cache } from 'react';
 
-import {
-  registryContentBaseUrlSchema,
-  type RegistryTrustDomain,
-} from '@daoyuan/domain/registry/snapshot';
+import type { RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
   requireWorkshopDeploymentEnvironment,

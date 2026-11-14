@@ -2,8 +2,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { AppDeclaration, Lazy } from '@daoyuan/ops-cli/app';
-import { appDeclarationSchema } from '@daoyuan/ops-cli/app';
+import type { AppDeclaration, Lazy } from '@daoyuan/app-manifest/declaration';
+import { appDeclarationSchema } from '@daoyuan/app-manifest/declaration';
 import type { OperationContract } from './operation';
 
 /**

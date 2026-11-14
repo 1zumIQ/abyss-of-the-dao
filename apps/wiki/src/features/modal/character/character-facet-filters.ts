@@ -1,9 +1,5 @@
-import {
-  AFFILIATIONS,
-  characterAffiliations,
-  REALM_TIERS,
-  WORLDS,
-} from '@daoyuan/content/character/domain';
+import { AFFILIATIONS, characterAffiliations } from '@daoyuan/content/character/domain';
+import { REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { versionPath } from '@daoyuan/content/versioning';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ChangedFile } from './classify.ts';
 import type { CommitRecord } from './report.ts';
@@ -22,13 +23,22 @@ function gitText(repository: GitRepository, args: readonly string[]): string {
   return git(repository, args).toString('utf8').trim();
 }
 
-export function revisionExists(repository: GitRepository, revision: string): boolean {
+function revisionExists(repository: GitRepository, revision: string): boolean {
   try {
     git(repository, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]);
     return true;
   } catch {
     return false;
   }
+}
+
+/** The local `dev-cf`, or `origin/dev-cf` in checkouts without it, such as CI and fresh clones. */
+export function trunk(repository: GitRepository): string {
+  const found = ['dev-cf', 'origin/dev-cf'].find((revision) => revisionExists(repository, revision));
+  if (found === undefined) {
+    throw new Error('Neither dev-cf nor origin/dev-cf exists; run `git fetch origin dev-cf:refs/remotes/origin/dev-cf`.');
+  }
+  return found;
 }
 
 export function mergeBase(repository: GitRepository, left: string, right: string): string {
@@ -39,20 +49,96 @@ export function shortRevision(repository: GitRepository, revision: string): stri
   return gitText(repository, ['rev-parse', '--short', revision]);
 }
 
-/** Files that differ between two revisions, without the working tree. */
+/**
+ * Files that differ between two revisions, without the working tree. A
+ * renamed file is one file that records its previous path.
+ */
 export function changedFilesBetween(
   repository: GitRepository,
   base: string,
   head: string,
 ): ChangedFile[] {
-  const paths = gitText(repository, ['diff', '--name-only', base, head])
-    .split('\n')
-    .filter(Boolean);
-  const entryMapChanged = entryMapChanges(repository, paths.filter(isPackageManifest)
+  const fields = git(repository, ['diff', '--name-status', '--find-renames', '-z', base, head])
+    .toString('utf8')
+    .split('\0');
+  const files: ChangedFile[] = [];
+  for (let index = 0; index < fields.length - 1;) {
+    const status = fields[index];
+    // Renames and copies list a source and a destination; a copy's source is unchanged.
+    const paired = status.startsWith('R') || status.startsWith('C');
+    const filePath = fields[index + (paired ? 2 : 1)];
+    files.push(status.startsWith('R') ? { path: filePath, previousPath: fields[index + 1] } : { path: filePath });
+    index += paired ? 3 : 2;
+  }
+  const entryMapChanged = entryMapChanges(repository, files.map(({ path: filePath }) => filePath)
+    .filter(isPackageManifest)
     .map((filePath) => ({ before: `${base}:${filePath}`, after: `${head}:${filePath}`, filePath })));
-  return paths.map((filePath) => (
-    entryMapChanged.has(filePath) ? { path: filePath, entryMapChanged: true } : { path: filePath }
-  ));
+  return files.map((file) => (entryMapChanged.has(file.path) ? { ...file, entryMapChanged: true } : file));
+}
+
+/**
+ * Paths that differ between `base` and the working tree, as Turbo's
+ * `[<base>]` filter compares them: committed, staged, unstaged and untracked
+ * changes, a deleted file included and a renamed file as both of its paths.
+ */
+export function changedPathsSince(repository: GitRepository, base: string): string[] {
+  const list = (args: readonly string[]) => git(repository, args).toString('utf8').split('\0').filter(Boolean);
+  return [...new Set([
+    ...list(['diff', '--name-only', '--no-renames', '-z', base]),
+    ...list(['ls-files', '-z', '--others', '--exclude-standard']),
+  ])].sort();
+}
+
+/** First-parent merges reachable from `ref` and committed in the window, oldest first. */
+export function firstParentMerges(
+  repository: GitRepository,
+  { ref, since, until }: { ref: string; since: string; until: string },
+): { sha: string; parents: readonly string[]; subject: string }[] {
+  const separator = '\u001f';
+  return gitText(repository, [
+    'log',
+    '--first-parent',
+    '--merges',
+    '--reverse',
+    `--since=${since}`,
+    `--until=${until}`,
+    `--format=%H${separator}%P${separator}%s`,
+    ref,
+  ])
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [sha, parents, subject] = line.split(separator);
+      return { sha, parents: parents.split(' '), subject };
+    });
+}
+
+/**
+ * The files of `revision`, or of the working tree when it is null: tracked
+ * and untracked files that are not ignored, without deleted ones.
+ */
+export function listFiles(repository: GitRepository, revision: string | null): string[] {
+  const list = (args: readonly string[]) => git(repository, args).toString('utf8').split('\0').filter(Boolean);
+  if (revision !== null) return list(['ls-tree', '-r', '-z', '--name-only', revision]);
+  const deleted = new Set(list(['ls-files', '-z', '--deleted']));
+  return [...new Set(list(['ls-files', '-z', '--cached', '--others', '--exclude-standard']))]
+    .filter((filePath) => !deleted.has(filePath));
+}
+
+/** File contents at `revision`, or in the working tree when it is null; null when missing. */
+export function readFiles(
+  repository: GitRepository,
+  revision: string | null,
+  filePaths: readonly string[],
+): (string | null)[] {
+  if (revision !== null) return readObjects(repository, filePaths.map((filePath) => `${revision}:${filePath}`));
+  return filePaths.map((filePath) => {
+    try {
+      return readFileSync(path.join(repository.root, filePath), 'utf8');
+    } catch {
+      return null;
+    }
+  });
 }
 
 /** Non-merge commits reachable from `ref` in the window, newest first. */
@@ -161,6 +247,7 @@ function entryMaps(content: string | null): string {
 
 /** Reads several `<revision>:<path>` objects in one `git cat-file --batch` call. */
 function readObjects(repository: GitRepository, names: readonly string[]): (string | null)[] {
+  if (names.length === 0) return [];
   const output = git(repository, ['cat-file', '--batch'], `${names.join('\n')}\n`);
   const contents: (string | null)[] = [];
   let offset = 0;

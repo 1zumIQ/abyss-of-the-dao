@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 

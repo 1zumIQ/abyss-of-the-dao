@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import {
+  APPLAUSE_MAX_BATCH_CHARACTERS,
+  APPLAUSE_MAX_BATCH_DELTA,
+  getBeijingPeriods,
+} from '@daoyuan/applause/domain';
 import {
   applauseQuotaResultSchema,
   applauseWriteCommandSchema,
@@ -23,6 +27,23 @@ describe('applause Redis script protocol', () => {
       schemaVersion: 1,
       data: { increments: [{ characterId: 7, delta: 2 }] },
     });
+  });
+
+  it('bounds the write command by the domain batch caps', () => {
+    const periods = getBeijingPeriods(new Date(now));
+    const increments = (count: number, delta: number) => Array.from(
+      { length: count },
+      (_, index) => ({ characterId: index + 1, delta }),
+    );
+
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(APPLAUSE_MAX_BATCH_CHARACTERS, 1) }))
+      .not.toThrow();
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(APPLAUSE_MAX_BATCH_CHARACTERS + 1, 1) }))
+      .toThrow();
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(1, APPLAUSE_MAX_BATCH_DELTA) }))
+      .not.toThrow();
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(1, APPLAUSE_MAX_BATCH_DELTA + 1) }))
+      .toThrow();
   });
 
   it('encodes an empty quota command as an extensible envelope', () => {

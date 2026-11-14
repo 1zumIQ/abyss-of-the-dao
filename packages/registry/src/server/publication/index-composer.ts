@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { cardManifestDataSchemaV1, type CardManifestDataV1 } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   encodeRegistryIndexWire,
   encodeRegistryIndexWireAt,
@@ -29,8 +29,15 @@ import {
   type RegistryCanonicalIdentity,
 } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
-import { registrySnapshotPublicationSourceCodec, type RegistryPackageRestoredMutationV5, type RegistryPackageWithdrawnMutationV2, type RegistryPublisherProfileChangedMutationV2, type RegistryReleasePublishedMutationV5, type RegistrySnapshotPublicationSourceReadData } from '@daoyuan/registry/domain';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import {
+  registrySnapshotPublicationSourceCodec,
+  type RegistryPackageRestoredMutationV5,
+  type RegistryPackageWithdrawnMutationV2,
+  type RegistryPublisherProfileChangedMutationV2,
+  type RegistryReleasePublishedMutationV5,
+  type RegistrySnapshotPublicationSourceReadData,
+} from '@daoyuan/registry/domain/snapshot-publication';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),

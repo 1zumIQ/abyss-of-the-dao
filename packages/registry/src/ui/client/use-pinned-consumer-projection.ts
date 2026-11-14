@@ -10,8 +10,10 @@ import {
 import type {
   WorkshopConsumerRegistryQueryResultV1,
   WorkshopConsumerRegistryQueryV1,
-  WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/registry/client';
+import type {
+  WorkshopRegistrySnapshotFailureReason,
+} from '@daoyuan/domain/registry/consumer-failure';
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,

@@ -1,4 +1,4 @@
-import type { EntryContentBackfillProvision } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProvision } from '@daoyuan/app-manifest/provisions';
 import { describe, expect, it } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';

@@ -49,9 +49,6 @@ vi.mock('#workshop/provider/cache-invalidation', () => vi.importActual<Record<st
 vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/cache-headers.ts')).href,
 ));
-vi.mock('#workshop/provider/runtime-environment', () => vi.importActual<Record<string, unknown>>(
-  pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/runtime-environment.ts')).href,
-));
 vi.mock('#workshop/provider/production-access', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/production-access.ts')).href,
 ));
@@ -62,7 +59,7 @@ import worker, {
   WorkshopScriptReviewWorkflow,
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
-import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
+import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain/metadata-queue-message';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
 import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';

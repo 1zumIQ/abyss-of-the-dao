@@ -15,9 +15,11 @@ import {
 } from './upload-operations';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
-  WorkshopReadOnlyRequestIdentity,
   WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopReadOnlyRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type {
   WorkshopBlobReadPlatformPort,
 } from '@daoyuan/blob/workshop';

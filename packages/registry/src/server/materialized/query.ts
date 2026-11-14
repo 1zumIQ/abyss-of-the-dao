@@ -3,7 +3,7 @@ import 'server-only';
 import {
   createPublicIndexQuery,
   type PublicIndexQuery,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
 
 import type { MaterializedRegistrySnapshot } from './registry-reader';
 

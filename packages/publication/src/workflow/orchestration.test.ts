@@ -26,35 +26,81 @@ const assetDone = publicationWorkflowAssetStepOutputCodec.encode({
 });
 
 function steps(assetObjectIds: string[]) {
-  return {
-    fatal(message: string): never { throw new Error(message); },
-    registerAttempt: vi.fn(async () => publicationWorkflowClaimStepOutputCodec.encode({
+  const operations = {
+    register_attempt: vi.fn(async (_input: unknown) => publicationWorkflowClaimStepOutputCodec.encode({
       status: 'completed', value: { status: 'acquired' },
     })),
-    listAssets: async () => publicationWorkflowAssetWorkStepOutputCodec.encode({
+    list_assets: async (_input: unknown) => publicationWorkflowAssetWorkStepOutputCodec.encode({
       status: 'completed', value: { objectIds: assetObjectIds },
     }),
-    publishAsset: vi.fn(async () => assetDone),
-    buildArtifact: async () => publicationWorkflowArtifactStepOutputCodec.encode({
+    publish_asset: vi.fn(async (_input: unknown) => assetDone),
+    build_artifact: async (_input: unknown) => publicationWorkflowArtifactStepOutputCodec.encode({
       status: 'completed', value: {
         assetObjectCount: assetObjectIds.length, artifactSha256: 'a'.repeat(64), byteLength: 512,
       },
     }),
-    prepareRegistry: vi.fn(async () => publicationWorkflowPrepareRegistryStepOutputCodec.encode({
+    prepare_registry: vi.fn(async (_input: unknown) => publicationWorkflowPrepareRegistryStepOutputCodec.encode({
       status: 'completed', value: { registryRequestId: requestId },
     })),
-    handoffToRegistryQueue: vi.fn(async () => undefined),
-    recordFailure: vi.fn(async () => null),
+    record_failure: vi.fn(async (_input: unknown) => null),
+  };
+  const workflow = {
+    fatal(message: string): never { throw new Error(message); },
+    run: vi.fn((_name: string, operation: keyof typeof operations, stepInput: unknown) => (
+      operations[operation](stepInput)
+    )),
+    handoffToRegistryQueue: vi.fn(async (_name: string, _registryRequestId: string) => undefined),
   } satisfies PublicationWorkflowSteps;
+  return { operations, workflow };
 }
+
+it('names each step and the operation it runs', async () => {
+  const objectIds = ['019b1022-8a8e-7a86-96e8-3d458ac37105', '019b1022-8a8e-7a86-96e8-3d458ac37106'];
+  const { workflow } = steps(objectIds);
+
+  await runReleasePublicationWorkflow(publicationWorkflowInputCodec.encode(input), workflow);
+
+  // Workflows persists step results by name: these names are a replay contract.
+  expect(workflow.run.mock.calls.map(([name, operation]) => [name, operation])).toEqual([
+    ['register publication attempt', 'register_attempt'],
+    ['build publication artifact', 'build_artifact'],
+    ['list publication assets', 'list_assets'],
+    ...objectIds.map((objectId) => [`publish asset ${objectId}`, 'publish_asset']),
+    ['prepare registry publication', 'prepare_registry'],
+  ]);
+  expect(workflow.handoffToRegistryQueue).toHaveBeenCalledExactlyOnceWith(
+    'send publication to Registry Queue', requestId,
+  );
+});
+
+it('records a classified failure as its own step before failing safely', async () => {
+  const { operations, workflow } = steps([]);
+  const failure = {
+    code: 'PUBLICATION_BUILD_FAILED',
+    classification: 'artifact_build' as const,
+    retryable: false,
+    safeMessage: 'The artifact could not be built safely',
+  };
+  operations.register_attempt.mockResolvedValueOnce(publicationWorkflowClaimStepOutputCodec.encode({
+    status: 'failed', failure,
+  }));
+
+  await expect(runReleasePublicationWorkflow(publicationWorkflowInputCodec.encode(input), workflow))
+    .rejects.toThrow('Release publication failed safely');
+  expect(workflow.run.mock.calls.map(([name, operation]) => [name, operation])).toEqual([
+    ['register publication attempt', 'register_attempt'],
+    ['record publication failure', 'record_failure'],
+  ]);
+  expect(workflow.handoffToRegistryQueue).not.toHaveBeenCalled();
+});
 
 it('bounds concurrent object writes before handing off to Registry', async () => {
   const objectIds = Array.from({ length: PUBLICATION_ASSET_WORK_CONCURRENCY + 1 }, (_, i) => (
     `019b1022-8a8e-7a86-96e8-3d458ac3${String(i).padStart(4, '0')}`
   ));
-  const workflow = steps(objectIds);
+  const { operations, workflow } = steps(objectIds);
   const releases: Array<() => void> = [];
-  workflow.publishAsset.mockImplementation(() => new Promise(resolve => {
+  operations.publish_asset.mockImplementation(() => new Promise(resolve => {
     releases.push(() => resolve(assetDone));
   }));
   const run = runReleasePublicationWorkflow(publicationWorkflowInputCodec.encode(input), workflow);
@@ -64,25 +110,27 @@ it('bounds concurrent object writes before handing off to Registry', async () =>
   await vi.waitFor(() => expect(releases).toHaveLength(objectIds.length));
   releases.at(-1)!();
   await run;
-  expect(workflow.handoffToRegistryQueue).toHaveBeenCalledExactlyOnceWith(requestId);
+  expect(workflow.handoffToRegistryQueue).toHaveBeenCalledExactlyOnceWith(
+    'send publication to Registry Queue', requestId,
+  );
 });
 
 it('lets other issued writes settle before rejecting an asset step', async () => {
   const failure = new Error('asset step invocation stopped');
-  const workflow = steps([
+  const { operations, workflow } = steps([
     '019b1022-8a8e-7a86-96e8-3d458ac37105',
     '019b1022-8a8e-7a86-96e8-3d458ac37106',
   ]);
   let finish!: () => void;
   const inFlight = new Promise<typeof assetDone>(resolve => { finish = () => resolve(assetDone); });
-  workflow.publishAsset.mockRejectedValueOnce(failure).mockReturnValueOnce(inFlight);
+  operations.publish_asset.mockRejectedValueOnce(failure).mockReturnValueOnce(inFlight);
   const settled = vi.fn();
   const run = runReleasePublicationWorkflow(publicationWorkflowInputCodec.encode(input), workflow)
     .then(settled, settled);
-  await vi.waitFor(() => expect(workflow.publishAsset).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(operations.publish_asset).toHaveBeenCalledTimes(2));
   expect(settled).not.toHaveBeenCalled();
   finish();
   await run;
   expect(settled).toHaveBeenCalledWith(failure);
-  expect(workflow.prepareRegistry).not.toHaveBeenCalled();
+  expect(operations.prepare_registry).not.toHaveBeenCalled();
 });

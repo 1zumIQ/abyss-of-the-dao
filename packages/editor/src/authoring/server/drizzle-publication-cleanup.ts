@@ -1,12 +1,10 @@
 import 'server-only';
 
-import {
-  privateStoreIdentityForEnvironment,
-  publicationWorkflowRunId,
-} from '@daoyuan/publication/domain';
+import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
+import { privateStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   decodePersistedPublicationBuildPlan,
-  publicationCanonicalHash,
 } from '@daoyuan/publication/server/canonical';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -110,7 +108,7 @@ export async function lockPublicationCleanupHandoff(
   const cleanupPlans = sourcePublicationIds.map((releasePublicationId) => {
     const publication = publicationById.get(releasePublicationId);
     if (!publication) throw new Error('Publication cleanup source disappeared while locked');
-    if (publicationCanonicalHash(publication.inputEnvelope) !== publication.inputHash) {
+    if (canonicalJsonSha256(publication.inputEnvelope) !== publication.inputHash) {
       throw new Error('Publication cleanup source failed its frozen build-plan hash');
     }
     const plan = decodePersistedPublicationBuildPlan(

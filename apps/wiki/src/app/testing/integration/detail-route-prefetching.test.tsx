@@ -15,7 +15,7 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreCategoryGroup, LoreEntryCard, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));

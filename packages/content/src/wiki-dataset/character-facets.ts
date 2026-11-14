@@ -1,9 +1,5 @@
-import {
-  AFFILIATIONS,
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-} from '@daoyuan/content/character/domain';
+import { AFFILIATIONS } from '@daoyuan/content/character/domain';
+import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 
 /**
  * The facets every Wiki character can carry, builtin or Workshop, under the

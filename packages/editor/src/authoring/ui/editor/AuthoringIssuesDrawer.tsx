@@ -14,14 +14,13 @@ import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
-  WorkshopSideDrawer,
   WorkshopSideDrawerContent,
   WorkshopSideDrawerDescription,
   WorkshopSideDrawerTitle,
-  WorkshopSideDrawerTrigger,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 
 import { getEditorSections, editorSectionForLocator, validationLocatorPath } from '../routes';
 import { useDraftCoordinatorSelector } from '../state';
@@ -182,8 +181,8 @@ export function AuthoringIssuesDrawer({
   );
 
   return (
-    <WorkshopSideDrawer open={open} onOpenChange={setOpen} swipeDirection="right">
-      <WorkshopSideDrawerTrigger
+    <SideDrawer open={open} onOpenChange={setOpen} swipeDirection="right">
+      <SideDrawerTrigger
         disabled={issues.length === 0}
         render={(
           <Button
@@ -200,7 +199,7 @@ export function AuthoringIssuesDrawer({
         {compact ? (
           <CompactIssuesIndicator count={issues.length} mobileShell={mobileShell} />
         ) : triggerLabel}
-      </WorkshopSideDrawerTrigger>
+      </SideDrawerTrigger>
       <WorkshopSideDrawerContent
         className="c-ed-issues"
         aria-label={translateCopy("authoringissuesdrawer.issueList")}
@@ -246,6 +245,6 @@ export function AuthoringIssuesDrawer({
           ) : null}
         </WorkshopOverlayBody>
       </WorkshopSideDrawerContent>
-    </WorkshopSideDrawer>
+    </SideDrawer>
   );
 }

@@ -11,8 +11,11 @@ import {
   WORKSHOP_FAILURE_SCHEMA_VERSION,
 } from './contract';
 
-const MAX_ERROR_CAUSE_DEPTH = 4;
-const MAX_FAILURE_SERIALIZED_LENGTH = 16_384;
+// Workshop failure record v1 bounds: causes nested in an owner-built label
+// projection and the record's JSON length. A record past them is rejected, not
+// truncated, so they are not Monitoring's reported-failure limits.
+const MAX_PROJECTION_CAUSE_DEPTH = 4;
+const MAX_FAILURE_RECORD_LENGTH = 16_384;
 const ERROR_PROJECTION_KEYS = new Set<PropertyKey>([
   'kind',
   'code',
@@ -71,7 +74,7 @@ function normalizeErrorProjection(
     const parsed = sanitizedWorkshopErrorSchema.safeParse(candidate);
     if (!parsed.success) return null;
     if (!hasCause) return Object.freeze(parsed.data);
-    if (depth >= MAX_ERROR_CAUSE_DEPTH) return null;
+    if (depth >= MAX_PROJECTION_CAUSE_DEPTH) return null;
     const normalizedCause = normalizeErrorProjection(
       cause,
       depth + 1,
@@ -150,7 +153,7 @@ export function createSanitizedWorkshopFailure(
     const parsed = sanitizedWorkshopFailureSchema.safeParse(candidate);
     if (!parsed.success) return null;
     const serialized = JSON.stringify(parsed.data);
-    return serialized.length <= MAX_FAILURE_SERIALIZED_LENGTH
+    return serialized.length <= MAX_FAILURE_RECORD_LENGTH
       ? Object.freeze(parsed.data)
       : null;
   } catch {

@@ -22,7 +22,11 @@ import {
   type TavernFrameCapability,
   type TavernSubmitOptions,
 } from '../host-operations/tavern-frame';
-import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, withoutBindingEntries } from '../domain';
+import {
+  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  withoutBindingEntries,
+  workshopTavernWorldbookNameSchema,
+} from '../domain';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import {
@@ -33,7 +37,6 @@ import {
 } from './capture-read-scope';
 import { describeWorkshopCharacterLinks } from './character-links';
 import {
-  persistedWorldbookNameSchema,
   type PersistedWorldbookStore,
   type CharacterRegexTarget,
   type WorkshopWorldbookState,
@@ -728,7 +731,7 @@ async function rereadWorkshopWorldbook(
   worldbookName: string,
   expected: unknown,
 ): Promise<unknown> {
-  persistedWorldbookNameSchema.parse(worldbookName);
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
   if (!sameHostValue(expected, { entries: {} })) {
     return readForWrite(
       write,
@@ -874,7 +877,7 @@ function durableWorldbookWriter(
       throw new TypeError('Workshop Worldbook precondition is invalid');
     }
     const parsedOptions = worldbookWriteOptionsSchema.parse(options);
-    persistedWorldbookNameSchema.parse(worldbookName);
+    workshopTavernWorldbookNameSchema.parse(worldbookName);
     const expectedEntries = projectWorldbookTargetEntries(frame.window, targetEntries);
     return runOwnerWrite('managed worldbook write', (scope) => withWorldbookSaveConfirmation(
       scope,
@@ -965,7 +968,7 @@ async function deleteWorkshopWorldbook(
   if (typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
-  persistedWorldbookNameSchema.parse(worldbookName);
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
   return runOwnerWrite('managed worldbook deletion', async (write) => {
     let submitted = false;
     let deleted: unknown;
@@ -1015,7 +1018,7 @@ async function detachWorkshopWorldbookBinding(
   if (typeof expectedRaw !== 'string') {
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
-  persistedWorldbookNameSchema.parse(worldbookName);
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
   await runOwnerWrite('managed worldbook detach', async (write) => {
     let targetData: Readonly<Record<string, unknown>>;
     try {
@@ -1653,7 +1656,7 @@ async function setWorkshopWorldbookEntriesEnabled(
     throw new TypeError('Workshop Worldbook name is invalid');
   }
   const changes = parseWorldbookEnabledChanges(input);
-  persistedWorldbookNameSchema.parse(name);
+  workshopTavernWorldbookNameSchema.parse(name);
   if (!frame.has('saveWorldInfo') || !frame.has('reloadWorldInfoEditor')) {
     throw new TypeError('SillyTavern Worldbook writer is unavailable');
   }

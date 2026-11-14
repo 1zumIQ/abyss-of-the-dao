@@ -17,12 +17,12 @@ import {
   type WikiPublicationTask,
   type WikiPublicationWorkflowInput,
 } from '@daoyuan/wiki-authoring/publication';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import { wikiPublishedDatasets } from '@/platform/providers/cloudflare/wiki-publication';
 import { readWorkshopWikiPublicationSelections } from '@/platform/wiki/publication-source';
 

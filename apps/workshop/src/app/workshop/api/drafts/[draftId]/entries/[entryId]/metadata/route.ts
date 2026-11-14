@@ -1,6 +1,5 @@
-import {
-  workshopAuthoringSectionMutationHandlers,
-} from '../../../../../authoring/_lib/section-mutation-handlers';
+import { workshopDraftSectionCommands } from '../../../../../authoring/_lib/section-commands';
+import { runWorkshopDraftSectionCommand } from '../../../../../authoring/_lib/section-mutation-executor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,5 +9,7 @@ type DraftEntryMetadataRouteContext = Readonly<{
 }>;
 
 export function PATCH(request: Request, context: DraftEntryMetadataRouteContext): Promise<Response> {
-  return workshopAuthoringSectionMutationHandlers.updateEntryMetadata(request, context.params);
+  return runWorkshopDraftSectionCommand(
+    request, context.params, 'PATCH', workshopDraftSectionCommands.updateEntryMetadata,
+  );
 }

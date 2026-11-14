@@ -11,6 +11,7 @@ local CHARACTER_THRESHOLD = __APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD__
 local CHARACTER_MAX_APPLIED = __APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED__
 local ACCOUNT_DAY_SCHEMA_VERSION = __APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION__
 local MAX_BATCH_DELTA = __APPLAUSE_MAX_BATCH_DELTA__
+local MAX_BATCH_CHARACTERS = __APPLAUSE_MAX_BATCH_CHARACTERS__
 
 local BUDGET_MINUTE_FIELD = __APPLAUSE_BUDGET_MINUTE_FIELD__
 local BUDGET_BATCHES_FIELD = __APPLAUSE_BUDGET_BATCHES_FIELD__
@@ -93,7 +94,7 @@ if not command_ok or type(command) ~= "table"
 end
 
 local pair_count = #command.data.increments
-if pair_count < 1 or pair_count > 50 then
+if pair_count < 1 or pair_count > MAX_BATCH_CHARACTERS then
   return failure_result()
 end
 
@@ -123,7 +124,7 @@ for pair_index = 1, pair_count do
     return failure_result()
   end
   local id = integer_in_range(increment.characterId, 1, MAX_SAFE)
-  local delta = integer_in_range(increment.delta, 1, 100)
+  local delta = integer_in_range(increment.delta, 1, MAX_BATCH_DELTA)
   if id == nil or delta == nil then
     return failure_result()
   end

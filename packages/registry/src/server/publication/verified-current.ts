@@ -5,16 +5,18 @@ import { type JsonWebKey, type KeyObject } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   type VerifiedRegistryIndex,
   encodeRegistryCanonicalJson,
-  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistrySnapshotDescriptorWireV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
 import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,

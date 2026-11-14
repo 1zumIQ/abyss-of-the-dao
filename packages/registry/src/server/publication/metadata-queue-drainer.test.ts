@@ -9,12 +9,15 @@ import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signin
 import type { RegistryPublicationContext } from './publication-context';
 import {
   workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server';
+} from '@daoyuan/publication/server/registry-publication-business-port';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
-import { registrySnapshotPublicationSourceCodec, type RegistrySnapshotPublicationSourceDataV5 } from '@daoyuan/registry/domain';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
+import {
+  registrySnapshotPublicationSourceCodec,
+  type RegistrySnapshotPublicationSourceDataV5,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import { identifyOpeningDirectory } from '@daoyuan/domain/registry/opening-directory';
 import type {
   PutWorkshopBlobInput,

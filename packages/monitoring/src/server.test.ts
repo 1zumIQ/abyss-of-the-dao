@@ -84,6 +84,11 @@ describe('Production readiness handler', () => {
       VERCEL_ENV: 'production',
       [PRODUCTION_READINESS_SECRET_VARIABLE]: 'not-a-32-byte-secret',
     }],
+    // The same 32 bytes with nonzero unused bits in the final character.
+    [{
+      VERCEL_ENV: 'production',
+      [PRODUCTION_READINESS_SECRET_VARIABLE]: `${secret.slice(0, -1)}d`,
+    }],
   ])('fails closed before probing when Production config is unavailable', async (
     environment,
   ) => {

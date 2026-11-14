@@ -3,7 +3,7 @@ import 'server-only';
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import type { RedisStringStore } from '@daoyuan/redis/server';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { EmbedGrantRepository } from '../embed-grant-repository';
 
 const EMBED_GRANT_REDIS_DEADLINE_MS = 2_000;

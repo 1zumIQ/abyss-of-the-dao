@@ -1,14 +1,16 @@
 import {
   characterAffiliations,
-  GENDERS,
   IMMORTAL_AFFILIATIONS,
   IMMORTAL_REALM_TIERS,
-  REALM_TIERS,
-  WORLDS,
   XUANTIAN_AFFILIATIONS,
   XUANTIAN_REALM_TIERS,
-  type World,
 } from '@daoyuan/content/character/domain';
+import {
+  GENDERS,
+  REALM_TIERS,
+  WORLDS,
+  type World,
+} from '@daoyuan/content/character/domain/contracts';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { GalleryCharacter } from '@/features/gallery/gallery';

@@ -5,6 +5,7 @@ import reviewedRegistryJson from './builtin-entry-registry.json';
 import {
   builtinEntryIdSchema,
   cardComponentIdSchema,
+  type CardSourceType,
 } from '@daoyuan/domain/card-manifest';
 import {
   CARD_MANIFEST_CORE_VERSIONS,
@@ -232,7 +233,7 @@ const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
 ]);
 
 function locatorIdentityKey(locator: Readonly<{
-  sourceType: 'worldbook' | 'regex' | 'script';
+  sourceType: CardSourceType;
   sourceId: number | string;
   sourceName: string;
 }>): string {

@@ -16,6 +16,7 @@ import {
 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   WORKSHOP_ENTRY_KIND_FACTS,
+  type WorkshopEntityEntryKind,
   type WorkshopEntryKind,
   type WorkshopInstallableEntryKind,
 } from '@daoyuan/domain/entry-content/kinds';
@@ -213,6 +214,23 @@ export function installableWorkshopEntryKindsAt<V extends WorkshopEntryContentVe
 export function installableWorkshopEntryKindSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return z.enum(installableWorkshopEntryKindsAt(version) as
     [WorkshopInstallableEntryKindAt<V>, ...WorkshopInstallableEntryKindAt<V>[]]);
+}
+
+export type WorkshopEntityEntryKindAt<V extends WorkshopEntryContentVersion> =
+  WorkshopEntryKindAt<V> & WorkshopEntityEntryKind;
+
+/** The kinds of one frozen version that share the entity body, in vocabulary order. */
+export function workshopEntityEntryKindsAt<V extends WorkshopEntryContentVersion>(
+  version: V,
+): readonly WorkshopEntityEntryKindAt<V>[] {
+  return workshopEntryKindsAt(version).filter((kind) => WORKSHOP_ENTRY_KIND_FACTS[kind].entity) as
+    WorkshopEntityEntryKindAt<V>[];
+}
+
+/** The entity kind enum of one frozen version, for carriers that name only Worldbook and Character entries. */
+export function workshopEntityEntryKindSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return z.enum(workshopEntityEntryKindsAt(version) as
+    [WorkshopEntityEntryKindAt<V>, ...WorkshopEntityEntryKindAt<V>[]]);
 }
 
 export type WorkshopEntryOrderGroupAt<V extends WorkshopEntryContentVersion> =

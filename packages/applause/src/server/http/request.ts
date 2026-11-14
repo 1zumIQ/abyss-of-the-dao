@@ -1,7 +1,7 @@
 import 'server-only';
 
+import { APPLAUSE_MAX_BATCH_CHARACTERS, APPLAUSE_MAX_BATCH_DELTA } from '@daoyuan/applause/domain';
 import {
-  APPLAUSE_MAX_BATCH_DELTA,
   APPLAUSE_SCHEMA_VERSION,
   applausePostRequestCodec,
   type ApplauseErrorCode,
@@ -11,8 +11,6 @@ import { getActiveApplauseCharacterById } from '@daoyuan/content/character/regis
 import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@daoyuan/http/request-body';
 
 const MAX_BODY_BYTES = 4096;
-const MAX_CHARACTERS_PER_BATCH = 50;
-const MAX_DELTA_PER_CHARACTER = 100;
 
 type RequestFailure = {
   ok: false;
@@ -86,31 +84,27 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
 
   const decoded = applausePostRequestCodec.safeDecode(parsed);
   if (!decoded.success) return failure(400, 'INVALID_REQUEST');
-  const { increments: decodedIncrements } = decoded.data.data;
-  if (decodedIncrements.length === 0) return failure(400, 'INVALID_REQUEST');
-  if (decodedIncrements.length > MAX_CHARACTERS_PER_BATCH) {
+  const { increments } = decoded.data.data;
+  if (increments.length === 0) return failure(400, 'INVALID_REQUEST');
+  if (increments.length > APPLAUSE_MAX_BATCH_CHARACTERS) {
     return failure(413, 'PAYLOAD_TOO_LARGE');
   }
 
+  // The codec decoded positive safe integers. An increment larger than a whole
+  // batch is malformed; a batch whose increments add up past the cap is too large.
   const ids = new Set<number>();
   let totalDelta = 0;
-  const increments = [] as ApplausePostRequest['increments'];
-  for (const item of decodedIncrements) {
-    const { characterId, delta } = item;
+  for (const { characterId, delta } of increments) {
     if (
-      !Number.isSafeInteger(characterId)
-      || !Number.isSafeInteger(delta)
-      || (delta as number) < 1
-      || (delta as number) > MAX_DELTA_PER_CHARACTER
-      || ids.has(characterId as number)
-      || !getActiveApplauseCharacterById(characterId as number)
+      delta > APPLAUSE_MAX_BATCH_DELTA
+      || ids.has(characterId)
+      || !getActiveApplauseCharacterById(characterId)
     ) {
       return failure(400, 'INVALID_REQUEST');
     }
-    ids.add(characterId as number);
-    totalDelta += delta as number;
+    ids.add(characterId);
+    totalDelta += delta;
     if (totalDelta > APPLAUSE_MAX_BATCH_DELTA) return failure(413, 'PAYLOAD_TOO_LARGE');
-    increments.push({ characterId: characterId as number, delta: delta as number });
   }
 
   return {

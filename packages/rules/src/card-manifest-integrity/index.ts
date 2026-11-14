@@ -8,7 +8,6 @@ import {
   DAOYUAN_CORE_COMPONENT_ID,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   cardManifestDataSchemaV1,
-  externalResolverNodeIdSchema,
   resolverRelationMapSchemaV1,
   type CardManifestDataV1,
 } from '@daoyuan/domain/card-manifest';
@@ -18,9 +17,10 @@ import {
   hasDependencyPath,
   type DependencyGraphNode,
 } from '@daoyuan/domain/card-manifest/dependency-graph';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 const externalResolverNodeBaseSchemaV1 = z.strictObject({
-  id: externalResolverNodeIdSchema,
+  id: packageIdSchemaV1,
   dependencies: resolverRelationMapSchemaV1,
   conflicts: resolverRelationMapSchemaV1,
 });

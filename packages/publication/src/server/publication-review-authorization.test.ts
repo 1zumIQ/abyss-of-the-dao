@@ -49,4 +49,11 @@ describe('publication review authorization', () => {
       'mod:pub_v1_example.snow',
     )).toThrow(expect.objectContaining({ code: 'PUBLICATION_NOT_FOUND' }));
   });
+
+  it('masks a publication whose package ID names no package type', () => {
+    expect(() => requirePublicationReviewAccess(
+      actor(['admin']),
+      'daoyuan.snow',
+    )).toThrow(expect.objectContaining({ code: 'PUBLICATION_NOT_FOUND' }));
+  });
 });

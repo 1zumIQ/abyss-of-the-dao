@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   normalizeShareFragment,
   normalizeShareId,

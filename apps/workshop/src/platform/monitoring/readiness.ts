@@ -17,10 +17,8 @@ import {
 import {
   buildRegistryCurrentBlobPathname,
 } from '@daoyuan/blob/workshop';
-import {
-  createWorkshopBlobPlatform,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
@@ -41,7 +39,7 @@ async function probeWorkshopBlob(
   environment: WorkshopMonitoringEnvironment,
 ): Promise<void> {
   const platform = createWorkshopBlobPlatform(
-    resolveWorkshopBlobProviderConfig(environment),
+    resolveWorkshopR2RuntimeConfig(environment),
   );
   const current = await platform.privateStore.head(
     buildRegistryCurrentBlobPathname(),
@@ -57,7 +55,7 @@ function resolveWorkshopDownloadReadinessConfiguration(
   const session = parseAuthSessionRuntimeConfigSchema(environment).config;
   const origin = parseAuthOriginRuntimeConfigSchema(environment).config;
   const subject = parseConsumerSubjectRuntimeConfigSchema(environment).config;
-  const blob = resolveWorkshopBlobProviderConfig(environment);
+  const blob = resolveWorkshopR2RuntimeConfig(environment);
   const redis = readWorkshopRedisConfig(environment);
   if (
     !session

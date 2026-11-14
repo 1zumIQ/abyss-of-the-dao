@@ -4,6 +4,7 @@ import {
   workshopEntryLocalId,
 } from '@daoyuan/domain/entry-content/facts';
 import { worldbookEntitySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import { prepareWorkshopDymodTavernProjection } from '@daoyuan/rules/tavern-projection';
 
 import type { AuthoringEntryFinding, RulesEntryKind } from './behavior';
@@ -15,8 +16,8 @@ export const ENTRY_RECURSION_ACTIVATION_FINDING_CODE = 'entry_recursion_activati
  * in Tavern, package images and Markdown content.
  */
 export function entityRulesKind(
-  kind: 'worldbook' | 'character',
-): RulesEntryKind<'worldbook' | 'character'> {
+  kind: WorkshopEntityEntryKind,
+): RulesEntryKind<WorkshopEntityEntryKind> {
   return {
     parseContent: (content) => worldbookEntitySchemaV1.safeParse(content),
     tavernProjections(entry) {

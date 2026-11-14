@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_ARCHIVE_WRITER_PROFILE,
@@ -26,7 +26,7 @@ import {
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   submissionContentCodec,
   submissionContentDataSchema,
@@ -40,9 +40,11 @@ import {
 import {
   publicationBuildPlanCodec,
   publicationImagePathnameVersion,
-  releaseAssetPathname,
   type FrozenPublicationPlan,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  releaseAssetPathname,
+} from '@daoyuan/publication/domain/shared';
 
 export const publicationArtifactTestCoverAssetId =
   'asset_01890d57-02d8-7cc1-98a1-123456789ab8';
@@ -193,7 +195,7 @@ export function createCoverOnlyPublicationArtifactTestFixture(
     assets: {
       [publicationArtifactTestCoverAssetId]: {
         label: 'Package cover',
-        path: WORKSHOP_COVER_ASSET_PATH,
+        path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
         blobId: source.blobId,
         source,
       },
@@ -308,7 +310,7 @@ export function createLargePublicationArtifactTestFixture(shape: 'dense' | 'pros
       [publicationArtifactTestCoverAssetId]: {
         ...input.submissionContent.data.assets[publicationArtifactTestCoverAssetId]!,
         // Dense references close this asset; other shapes retain a root cover.
-        path: shape === 'dense' ? 'assets/a.webp' : WORKSHOP_COVER_ASSET_PATH,
+        path: shape === 'dense' ? 'assets/a.webp' : WORKSHOP_DYMOD_COVER_ASSET_PATH,
       },
     },
   });

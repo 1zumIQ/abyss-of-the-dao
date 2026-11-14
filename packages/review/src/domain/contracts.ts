@@ -6,13 +6,13 @@ import { z } from 'zod';
 
 import {
   assetIdSchema,
-  dlcPackageSchemaV1,
-  labelSchema,
-  modPackageSchemaV1,
-  normalizedTextSchema,
-  packageVersionSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   reviewFeedbackSchemaV1,
 } from './feedback';
@@ -48,15 +48,6 @@ export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
 export const reviewSubmissionIdSchema = z.uuidv7();
 const reviewDecisionIdSchema = z.uuidv7();
 
-export {
-  releasePublicationStatusSchema,
-};
-
-const packageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
-
 export const reviewSubmissionLineageSchemaV1 = z.strictObject({
   submissionId: reviewSubmissionIdSchema,
   packageRecordId: z.uuidv7(),
@@ -72,7 +63,7 @@ export const reviewSubmissionLineageSchemaV1 = z.strictObject({
 });
 
 const reviewFeedbackInputSchemaV1 = z.strictObject({
-  message: labelSchema.max(1_000),
+  message: workshopNormalizedLabelSchema.max(1_000),
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
 });
@@ -85,7 +76,7 @@ export const reviewFeedbackCodec = createSingleVersionEnvelopeCodec({
 });
 
 const reviewRejectionReadShapeV1 = {
-  reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+  reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
   feedback: z.array(reviewFeedbackSchemaV1).max(MAX_REVIEW_FEEDBACK_ITEMS),
 } as const;
 
@@ -96,7 +87,7 @@ export const reviewDecisionActionSchemaV1 = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('reject'),
-    reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+    reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
     feedback: z.array(reviewFeedbackInputSchemaV1)
       .max(MAX_REVIEW_FEEDBACK_ITEMS)
       .default([]),
@@ -183,7 +174,7 @@ export const reviewQueueCursorSchemaV1 = z.strictObject({
 });
 
 const listReviewQueueDataSchemaV1 = z.object({
-  packageType: z.enum(['all', 'dlc', 'mod']).default('all'),
+  packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
   cursor: reviewQueueCursorSchemaV1.nullable().default(null),
   limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(30),
 });
@@ -195,12 +186,12 @@ export const listReviewQueueQuerySchemaV1 = createEnvelopeSchema(
 
 export const reviewQueueItemSchemaV1 = z.strictObject({
   ...reviewSubmissionLineageSchemaV1.shape,
-  packageType: z.enum(['dlc', 'mod']),
-  displayName: labelSchema,
+  packageType: packageTypeSchemaV1,
+  displayName: workshopNormalizedLabelSchema,
   ownerProfileId: z.uuidv7().nullable(),
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType }, context) => {
-  if (!packageId.startsWith(`${packageType}:`)) {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

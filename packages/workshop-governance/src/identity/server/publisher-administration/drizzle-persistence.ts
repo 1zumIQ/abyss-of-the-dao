@@ -39,7 +39,7 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import type { WorkshopDatabaseTransaction } from '../drizzle-profile-persistence';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   WorkshopOperatorRoleGrantError,
   type WorkshopOperatorRoleGrantPersistence,

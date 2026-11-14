@@ -1,11 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
-import { z } from 'zod';
 
-import type {
-  ScriptReviewStepPolicy,
-  ScriptReviewWorkflowStep,
-} from '@daoyuan/script-review/workflow/analysis';
 import {
   WorkshopScriptReviewWorkflow,
 } from '@/platform/providers/cloudflare/workflows/script-review';
@@ -26,10 +21,10 @@ vi.mock('@/platform/script-review/analysis', () => ({
     return mocks.analyse;
   },
 }));
-vi.mock('@/platform/providers/cloudflare/observability', () => ({
+vi.mock('@/platform/providers/cloudflare/observability-server', () => ({
   registerWorkshopObservability: mocks.register,
 }));
-vi.mock('@daoyuan/workshop-observability/server', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 
@@ -40,23 +35,8 @@ const event = {
   instanceId: `script-review-${attemptId}`,
   workflowName: 'WORKSHOP_SCRIPT_REVIEW_WORKFLOW',
 };
-const policy: ScriptReviewStepPolicy = {
-  retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' },
-  timeout: '1 minute',
-};
-
-/** Behaves as the runtime's RPC step does: its methods can be called, but not bound. */
 function createStep() {
-  const step = {
-    do: vi.fn(async (_name: string, _config: unknown, callback: () => Promise<unknown>) => callback()),
-    prompt: vi.fn(async () => ({ reviewed: true })),
-  };
-  Object.defineProperty(step.do, 'bind', {
-    value: () => {
-      throw new TypeError('The RPC receiver does not implement the method "bind".');
-    },
-  });
-  return step;
+  return { do: vi.fn(), prompt: vi.fn() };
 }
 
 function createWorkflow(env: unknown = {}) {
@@ -71,27 +51,16 @@ it('declares its own run, which the Agents SDK wraps with the Agent context', ()
   expect(Object.hasOwn(WorkshopScriptReviewWorkflow.prototype, 'run')).toBe(true);
 });
 
-it('hands the durable input, its run ID and the Workflow step to the analysis core', async () => {
+it('hands the durable input, its run ID and the Workflow step to the analysis', async () => {
   const outcome = { attemptId, status: 'failed' };
-  const output = z.object({ reviewed: z.boolean() });
-  mocks.analyse.mockImplementation(async (_run: unknown, step: ScriptReviewWorkflowStep) => {
-    await expect(step.do('start analysis', policy, async () => 'started')).resolves.toBe('started');
-    await expect(step.prompt('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' }))
-      .resolves.toEqual({ reviewed: true });
-    return outcome;
-  });
+  mocks.analyse.mockResolvedValue(outcome);
   const step = createStep();
 
   await expect(createWorkflow().run(event, step as unknown as ThinkWorkflowStep)).resolves.toBe(outcome);
   expect(mocks.register).toHaveBeenCalledOnce();
   expect(mocks.analyse).toHaveBeenCalledExactlyOnceWith(
     { payload: event.payload, workflowRunId: event.instanceId },
-    expect.anything(),
-  );
-  expect(step.do).toHaveBeenCalledExactlyOnceWith('start analysis', policy, expect.any(Function));
-  expect(step.prompt).toHaveBeenCalledExactlyOnceWith(
-    'review',
-    { prompt: 'Review the scripts', output, timeout: '30 minutes' },
+    step,
   );
   expect(mocks.report).not.toHaveBeenCalled();
 });
@@ -111,14 +80,10 @@ it('reports a run that ends with its attempt unsettled and rethrows it', async (
   });
 });
 
-it('runs each stage in its own Sandbox and keeps derived views in the attempt Agent', async () => {
+it('runs each stage in its own Script Review Sandbox, with the attempt\'s Agent', async () => {
   const sandbox = { run: vi.fn(async () => ({ kind: 'timed_out' })), release: vi.fn(async () => undefined) };
   const namespace = { getByName: vi.fn(() => sandbox) };
-  const agent = {
-    clearDerivedViews: vi.fn(async () => undefined),
-    writeDerivedView: vi.fn(async () => undefined),
-    readDerivedView: vi.fn(async () => 'deobfuscated()'),
-  };
+  const agent = { prepareReview: vi.fn() };
   const workflow = createWorkflow({ WORKSHOP_SCRIPT_REVIEW_SANDBOX: namespace });
   // The SDK supplies the attempt's Agent stub once the Agent started the run.
   Object.defineProperty(workflow, 'agent', { value: agent });
@@ -132,17 +97,10 @@ it('runs each stage in its own Sandbox and keeps derived views in the attempt Ag
   await opened.release();
   expect(namespace.getByName).toHaveBeenCalledExactlyOnceWith(`${attemptId}/deobfuscation`);
   expect(sandbox.release).toHaveBeenCalledOnce();
-
-  const view = { entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001', derivedViewId: 'webcrack' };
-  await runtime.derivedViews.clear();
-  await runtime.derivedViews.write(view, 'deobfuscated()');
-  await expect(runtime.derivedViews.read(view)).resolves.toBe('deobfuscated()');
-  expect(agent.clearDerivedViews).toHaveBeenCalledOnce();
-  expect(agent.writeDerivedView).toHaveBeenCalledExactlyOnceWith(view, 'deobfuscated()');
-  expect(agent.readDerivedView).toHaveBeenCalledExactlyOnceWith(view);
+  expect(runtime.agent).toBe(agent);
 });
 
-it('classifies through the environment\'s own AI Gateway, and only with the AI binding', async () => {
+it('classifies through the environment\'s own AI Gateway', async () => {
   const body = { model: 'gpt-6-luna', answers: [] };
   const ai = { run: vi.fn(async () => body) };
   mocks.analyse.mockResolvedValue({ attemptId, status: 'failed' });
@@ -167,15 +125,9 @@ it('classifies through the environment\'s own AI Gateway, and only with the AI b
       gateway: { id: gateway, metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
     });
   }
-
-  mocks.runtime.mockClear();
-  await createWorkflow({ DAOYUAN_ENVIRONMENT: 'development' })
-    .run(event, createStep() as unknown as ThinkWorkflowStep);
-  const local = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
-  await expect(local.classifier.decide(call)).resolves.toEqual({ kind: 'unavailable' });
 });
 
-it('reviews with the operator settings, this Worker\'s credentials and the snapshot, then releases the Agent', async () => {
+it('reviews with the operator settings, this Worker\'s credentials and the published review SDK', async () => {
   const rows = { agent: null, providers: [] };
   const settings = { readAgentSettings: vi.fn(async () => rows) };
   const namespace = { getByName: vi.fn(() => settings) };
@@ -190,50 +142,37 @@ it('reviews with the operator settings, this Worker\'s credentials and the snaps
     },
   };
   const bucket = { get: vi.fn(async () => ({ json: async () => manifest })) };
-  const agent = { prepareReview: vi.fn(async () => undefined), releaseReview: vi.fn(async () => undefined) };
   const workflow = createWorkflow({
     WORKSHOP_SCRIPT_REVIEW_SETTINGS: namespace,
     WORKSHOP_PRIVATE_OBJECTS: bucket,
     SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC: 'sk-ant-test',
     WORKSHOP_DATABASE_URL: 'postgres://secret',
   });
-  Object.defineProperty(workflow, 'agent', { value: agent });
   mocks.analyse.mockResolvedValue({ attemptId, status: 'failed' });
 
   await workflow.run(event, createStep() as unknown as ThinkWorkflowStep);
   const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
-  await expect(runtime.agent.readSettings()).resolves.toBe(rows);
+  await expect(runtime.settings.readSettings()).resolves.toBe(rows);
   expect(namespace.getByName).toHaveBeenCalledExactlyOnceWith('agent');
   const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
-  await expect(runtime.agent.readSdkManifest(sdkRevision)).resolves.toEqual(manifest.data);
+  await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toEqual(manifest.data);
   expect(bucket.get).toHaveBeenCalledExactlyOnceWith(`script-review/references/${sdkRevision}/MANIFEST.json`);
   // Another commit's manifest, another contract or none leaves the SDK unavailable.
-  await expect(runtime.agent.readSdkManifest('f'.repeat(40))).resolves.toBeNull();
+  await expect(runtime.settings.readSdkManifest('f'.repeat(40))).resolves.toBeNull();
   manifest.data.contract = 2;
-  await expect(runtime.agent.readSdkManifest(sdkRevision)).resolves.toBeNull();
+  await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toBeNull();
   bucket.get.mockResolvedValueOnce(null as never);
-  await expect(runtime.agent.readSdkManifest(sdkRevision)).resolves.toBeNull();
+  await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toBeNull();
 
   const provider = { id: 'anthropic', access: 'anthropic', baseUrl: null, gateway: null } as const;
-  await expect(runtime.agent.credentialAvailable({ ...provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC' }))
+  await expect(runtime.settings.credentialAvailable({ ...provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC' }))
     .resolves.toBe(true);
-  await expect(runtime.agent.credentialAvailable({ ...provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_OPENAI' }))
+  await expect(runtime.settings.credentialAvailable({ ...provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_OPENAI' }))
     .resolves.toBe(false);
   // Only secrets under the Agent key prefix are ever read.
-  await expect(runtime.agent.credentialAvailable({ ...provider, apiKeySecret: 'WORKSHOP_DATABASE_URL' }))
+  await expect(runtime.settings.credentialAvailable({ ...provider, apiKeySecret: 'WORKSHOP_DATABASE_URL' }))
     .resolves.toBe(false);
   // AI Gateway needs the AI binding, which this environment lacks.
-  await expect(runtime.agent.credentialAvailable({ ...provider, access: 'ai-gateway', apiKeySecret: null }))
+  await expect(runtime.settings.credentialAvailable({ ...provider, access: 'ai-gateway', apiKeySecret: null }))
     .resolves.toBe(false);
-
-  const input = {
-    settings: {} as never,
-    answerContext: {} as never,
-    files: [{ path: 'INDEX.md', content: '# Materials' }],
-    classifies: false,
-  };
-  await runtime.agent.prepare(input);
-  expect(agent.prepareReview).toHaveBeenCalledExactlyOnceWith(input);
-  await runtime.releaseAgent();
-  expect(agent.releaseReview).toHaveBeenCalledOnce();
 });

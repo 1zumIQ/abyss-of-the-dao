@@ -10,7 +10,7 @@ import {
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import {
   resolveWorkshopDeploymentEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';

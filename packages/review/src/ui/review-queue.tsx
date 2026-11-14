@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { messages } from './messages';
 
 
@@ -20,7 +21,7 @@ import type { ReviewQueueTransportV1 } from '@daoyuan/review/domain';
 
 type ReviewQueueProps = Readonly<{
   queue: ReviewQueueTransportV1;
-  packageType: 'all' | 'dlc' | 'mod';
+  packageType: 'all' | WorkshopPackageType;
   pager?: ReactNode;
 }>;
 

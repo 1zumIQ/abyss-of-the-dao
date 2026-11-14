@@ -14,27 +14,6 @@ import { wikiEntryRevisions, workshopPackageReleases } from '@daoyuan/database/w
  * and retained sources".
  */
 
-/** The Wiki document kind of each release entry kind that has a Wiki document. */
-const WIKI_KIND_OF_RELEASE_ENTRY = Object.freeze({
-  character: 'character',
-  worldbook: 'lore',
-} as const);
-
-export type WikiReleaseEntryKind = keyof typeof WIKI_KIND_OF_RELEASE_ENTRY;
-export type WikiDocumentKind = (typeof WIKI_KIND_OF_RELEASE_ENTRY)[WikiReleaseEntryKind];
-
-/** The release entry kinds a query selects to read Wiki-capable entries. */
-export const WIKI_RELEASE_ENTRY_KINDS = Object.freeze(
-  Object.keys(WIKI_KIND_OF_RELEASE_ENTRY) as WikiReleaseEntryKind[],
-);
-
-/** The document kind of a release entry kind; null for a kind without a Wiki document. */
-export function wikiKindOfReleaseEntry(kind: string): WikiDocumentKind | null {
-  return Object.hasOwn(WIKI_KIND_OF_RELEASE_ENTRY, kind)
-    ? WIKI_KIND_OF_RELEASE_ENTRY[kind as WikiReleaseEntryKind]
-    : null;
-}
-
 /** Why the automatic rule leaves a head in place. */
 export type WikiAutomaticSelectionRefusal =
   /** A human correction is never replaced automatically. */

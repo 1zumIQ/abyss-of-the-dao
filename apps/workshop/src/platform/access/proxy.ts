@@ -3,6 +3,8 @@ import 'server-only';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
+import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import {
   verifyWorkshopOperatorBearer,
@@ -12,7 +14,7 @@ import { readWorkshopAccess } from './policy';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
@@ -31,8 +33,6 @@ export const WORKSHOP_HEALTHZ_PATH = '/workshop/api/healthz';
 export const WORKSHOP_READINESS_ROOT_PATH = '/workshop/api/readyz';
 export const WORKSHOP_REGISTRY_PACKAGE_LIST_PATH =
   '/workshop/api/registry/packages';
-export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
-  '/workshop-static/registry/v1/current.json';
 // The operator adapter authenticates its own Bearer token and never reads
 // cookies, so a closed access gate cannot lock the operator out of recovery.
 export const WORKSHOP_OPERATOR_ROOT_PATH = '/workshop/api/operator';
@@ -85,11 +85,17 @@ const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:
 const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
 
 // These documents contain no projection. Only Production's published APIs are public.
-const CONSUMER_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/(?:opening-presets|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+)\/?$/u;
+const CONSUMER_ENTRY_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/?$/u;
 const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)$/u;
 
 function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
+}
+
+function isConsumerPreviewShell(pathname: string): boolean {
+  return pathname === WORKSHOP_OPENING_PRESETS_EMBED_PATH
+    || pathname === `${WORKSHOP_OPENING_PRESETS_EMBED_PATH}/`
+    || CONSUMER_ENTRY_PREVIEW_SHELL_PATH.test(pathname);
 }
 
 export function classifyWorkshopAccessRequest(
@@ -127,14 +133,14 @@ export function classifyWorkshopAccessRequest(
   if (
     (
       PUBLIC_REGISTRY_READ_PATH.test(pathname)
-      || pathname === WORKSHOP_REGISTRY_DISCOVERY_PATH
+      || pathname === REGISTRY_DISCOVERY_PATH_V1
     )
     && (method === 'GET' || method === 'HEAD')
   ) {
     return 'registry-public-read';
   }
   if (method === 'GET' || method === 'HEAD') {
-    if (CONSUMER_PREVIEW_SHELL_PATH.test(pathname)) return 'consumer-preview-shell';
+    if (isConsumerPreviewShell(pathname)) return 'consumer-preview-shell';
     if (CONSUMER_PREVIEW_READ_PATH.test(pathname)) return 'registry-preview-consumer';
   }
   if ((method === 'GET' || method === 'HEAD') && REGISTRY_ARTIFACT_READ_PATH.test(pathname)) {
@@ -145,7 +151,7 @@ export function classifyWorkshopAccessRequest(
   }
   if (
     isPathOrDescendant(pathname, '/workshop')
-    || pathname === WORKSHOP_REGISTRY_DISCOVERY_PATH
+    || pathname === REGISTRY_DISCOVERY_PATH_V1
   ) {
     return 'user';
   }
@@ -169,7 +175,7 @@ function setHeaders(
 
 function isUserApi(pathname: string): boolean {
   return isPathOrDescendant(pathname, '/workshop/api')
-    || pathname === WORKSHOP_REGISTRY_DISCOVERY_PATH;
+    || pathname === REGISTRY_DISCOVERY_PATH_V1;
 }
 
 function assertNever(_value: never): never {

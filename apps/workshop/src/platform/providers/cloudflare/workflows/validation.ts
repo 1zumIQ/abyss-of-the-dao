@@ -19,8 +19,8 @@ import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+} from '@/platform/providers/cloudflare/observability-server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
 
 const {

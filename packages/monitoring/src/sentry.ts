@@ -1,10 +1,6 @@
 import { hasNativeSubtleCrypto } from '@daoyuan/crypto/native';
 import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
 
-/** SDK normalization depth and exception message length shared by every Sentry client. */
-export const SENTRY_NORMALIZE_DEPTH = 8;
-export const SENTRY_MAX_VALUE_LENGTH = 16_384;
-
 /** Canonical public HTTPS destination accepted by all Sentry reporting boundaries. */
 export function parseSentryDsn(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 2_048) return null;

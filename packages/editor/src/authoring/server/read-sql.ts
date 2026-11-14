@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopPackageVersionWorkflows } from '@daoyuan/database/workshop/schema';
 import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import {

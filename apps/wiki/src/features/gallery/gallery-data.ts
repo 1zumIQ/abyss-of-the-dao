@@ -4,17 +4,19 @@ import {
   characterAffiliations,
   characterCardSummary,
   characterPrimaryPortraitFor,
-  GENDERS,
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
+} from '@daoyuan/content/character/domain';
+import {
+  GENDERS,
   REALM_TIERS,
   WORLDS,
   type CharacterRecord,
-} from '@daoyuan/content/character/domain';
+} from '@daoyuan/content/character/domain/contracts';
 import type { WikiWorkshopCharacterSummary } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
+import type { ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import { resolveGalleryFeaturedTop, unavailableFeaturedTop } from '@daoyuan/applause/server/featured-top';
 import type {
   BuiltinGalleryCharacter,

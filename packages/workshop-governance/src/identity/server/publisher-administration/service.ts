@@ -23,7 +23,7 @@ import {
   type WorkshopPublisherReleaseHistoryReadModelV1,
   type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { v7 as uuidV7 } from 'uuid';
 
 import type {

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   createWorkshopPreviewRegistryResourceBytesPort,

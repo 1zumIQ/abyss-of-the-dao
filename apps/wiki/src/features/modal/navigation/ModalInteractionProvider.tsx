@@ -3,7 +3,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { createExternalStore, useExternalStoreSelector, type ExternalStore } from './external-store';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@daoyuan/sharing/ui';
+import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { ModalRouteResolver } from '@/features/modal/navigation/route-types';
 

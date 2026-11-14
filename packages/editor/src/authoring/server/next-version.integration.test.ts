@@ -13,30 +13,30 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   submissionContentCodec,
   type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
-  activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationPersistence,
-  createWorkshopValidationService,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/drizzle-persistence';
+import { createWorkshopValidationService } from '@daoyuan/validation/server/service';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import { workshopDraftPrivateImageReferences } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { renameWorkshopDraftAsset } from './asset-mutations';
 import { readCurrentDraftSource } from './current-draft-source';
 import { persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { persistNextVersionDraft } from './drizzle-persistence';
-import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { resetWorkshopDraftToRelease } from './reset-draft';

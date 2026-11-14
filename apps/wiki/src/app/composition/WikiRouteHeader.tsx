@@ -14,10 +14,10 @@ import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
 import Form from 'next/form';
 import { usePathname } from 'next/navigation';
-import { VERSION_LABELS } from '@daoyuan/content/versioning/registry';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import { VERSION_LABELS, versionPath, DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
-import { versionPath } from '@daoyuan/content/versioning/normalization';
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { fortuneIndexPath } from '@/features/fortune/routes';
 import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/content/lore/routes';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
@@ -25,7 +25,6 @@ import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
 
 type WikiRouteSection = 'character' | 'lore' | 'fortune' | 'changelog' | 'rankings';
@@ -149,7 +148,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
             <Settings aria-hidden="true" />
           </button>
-          <a href="/workshop" className="c-topbar__exit" aria-label={t('workshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+          <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={t('workshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
         </div>
       </Topbar>
       {!hasSidebar && section !== 'changelog' && section !== 'rankings' ? <div className="c-header__row c-header__row--breadcrumbs">

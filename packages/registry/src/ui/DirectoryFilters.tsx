@@ -10,11 +10,12 @@ import type { PackageListQueryScopeV1 } from '@daoyuan/registry/domain/contracts
 import { getWorkshopPackageTagDefinitions } from '@daoyuan/registry/domain/package-tags';
 import { type WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
-const DIRECTORY_TYPE_OPTIONS = [
+/** The public directory's type filters: official DLC before community MODs. */
+export const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: "all_types" },
   { value: 'dlc', label: "official_dlc" },
   { value: 'mod', label: "community_mod" },
-] as const;
+] as const satisfies readonly Readonly<{ value: PackageListQueryScopeV1['type']; label: string }>[];
 
 export function DirectoryFilters({ query, setQuery, setTag, setType, links, title: suppliedTitle }: Readonly<{
   title?: string;
