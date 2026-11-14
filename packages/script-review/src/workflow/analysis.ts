@@ -56,6 +56,7 @@ import {
   type ScriptReviewDerivedView,
   type ScriptReviewNotAttempted,
   type ScriptReviewOptionalStageResult,
+  type ScriptReviewOriginalScanOutput,
   type ScriptReviewStageFailed,
   type ScriptReviewStageFailure,
   type ScriptReviewStageInput,
@@ -416,7 +417,8 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
 
     /**
      * Snapshots the Agent's settings in one durable step, so retries and
-     * replays review with the configuration this attempt started with.
+     * replays review with the configuration this attempt started with. It
+     * never rejects: a failed snapshot leaves the Agent unavailable.
      */
     async function configureAgent(stageInput: ScriptReviewStageInput): Promise<ScriptReviewAgentConfiguration> {
       try {
@@ -437,6 +439,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     async function deobfuscateAndScan(
       stageInput: ScriptReviewStageInput,
       bypassed: ReadonlySet<ScriptReviewToolStage>,
+      original: Promise<StageAttempt<ScriptReviewOriginalScanOutput>>,
     ) {
       const { scriptEntryIds } = stageInput;
       const deobfuscation = bypassed.has('deobfuscation') ? BYPASSED : await attemptStage(
@@ -452,10 +455,19 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         return { deobfuscation, derivedScan, derivedViews: [] };
       }
       const { derivedViews } = deobfuscation.output;
-      const derivedScan = bypassed.has('derived_scan') ? BYPASSED : await attemptStage(
+      if (bypassed.has('derived_scan')) return { deobfuscation, derivedScan: BYPASSED, derivedViews };
+      // A succeeded original scan is the derived scan's baseline; a failed or
+      // bypassed one leaves the derived scan to scan the original itself.
+      const baseline = await original;
+      const originalFindingKeys = baseline.outcome === 'succeeded' ? baseline.output.findingKeys : undefined;
+      const derivedScan = await attemptStage(
         'derived_scan',
         () => step.do('scan derived source', POLICIES.stage, traced('derived_scan', () => (
-          stages.derivedScan({ ...stageInput, derivedViews })
+          stages.derivedScan({
+            ...stageInput,
+            derivedViews,
+            ...(originalFindingKeys === undefined ? {} : { originalFindingKeys }),
+          })
         ))),
         (output) => scriptReviewStageCommentsValid('derived_scan', output.comments, { scriptEntryIds, derivedViews })
           ? output
@@ -479,11 +491,17 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         scriptEntryIds,
       });
 
-      const agentConfiguration = await configureAgent(stageInput);
+      // The tool stages do not read the Agent's settings, so the snapshot runs
+      // beside them and only the Agent stage waits for it. It is the same
+      // uniquely named step, invoked first as before, so a replay reads back
+      // its recorded output; it never rejects, so it cannot go unhandled.
+      const agentConfigured = configureAgent(stageInput);
       const bypassed: ReadonlySet<ScriptReviewToolStage> = new Set(attempt.bypassedToolStages);
-      // Both branches settle independently; neither one's failure cancels the other.
-      const [original, derived] = await Promise.all([
-        bypassed.has('original_scan') ? BYPASSED : attemptStage(
+      // Both branches settle independently; neither one's failure cancels the
+      // other. Neither rejects, so the derived branch may wait on the original.
+      const originalScan: Promise<StageAttempt<ScriptReviewOriginalScanOutput>> = bypassed.has('original_scan')
+        ? Promise.resolve(BYPASSED)
+        : attemptStage(
           'original_scan',
           () => step.do('scan original source', POLICIES.stage, traced('original_scan', () => (
             stages.originalScan(stageInput)
@@ -492,8 +510,10 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
             scriptEntryIds,
             derivedViews: [],
           }) ? output : null,
-        ),
-        deobfuscateAndScan(stageInput, bypassed),
+        );
+      const [original, derived] = await Promise.all([
+        originalScan,
+        deobfuscateAndScan(stageInput, bypassed, originalScan),
       ]);
       const derivedViews: readonly ScriptReviewDerivedView[] = derived.derivedViews;
       const evidence = {
@@ -524,6 +544,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         derived_scan: recordOf(derived.derivedScan),
         classification: recordOf(classified),
       };
+
+      // Every run finishes its settings step before routing, even one that bypasses the Agent.
+      const agentConfiguration = await agentConfigured;
 
       // The comparison is strict, so a threshold of `1` never bypasses the Agent;
       // nor does classification left to the Agent, which records no scores.
