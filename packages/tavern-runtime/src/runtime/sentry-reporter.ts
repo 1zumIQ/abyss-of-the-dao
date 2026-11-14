@@ -1,3 +1,4 @@
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
@@ -198,9 +199,12 @@ async function loadSentry(dsn: string): Promise<void> {
           flush: (timeout) => transport.flush(timeout),
         };
       },
-      integrations: [imported.linkedErrorsIntegration(), imported.linkedErrorDataIntegration()],
-      normalizeDepth: 8,
-      maxValueLength: 16_384,
+      integrations: [
+        imported.linkedErrorsIntegration({ limit: REPORTED_FAILURE_LIMITS.causes }),
+        imported.linkedErrorDataIntegration(),
+      ],
+      normalizeDepth: REPORTED_FAILURE_LIMITS.depth,
+      maxValueLength: REPORTED_FAILURE_LIMITS.textLength,
       sendDefaultPii: false,
       sendClientReports: false,
       enableLogs: false,

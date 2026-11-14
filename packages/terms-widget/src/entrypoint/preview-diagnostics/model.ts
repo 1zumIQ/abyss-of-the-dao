@@ -4,6 +4,7 @@ import type {
   TermWidgetLoaderTarget,
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
 
 type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
@@ -346,15 +347,13 @@ function rectanglesOverlap(first: DOMRect, second: DOMRect): boolean {
     && first.bottom > second.top;
 }
 
-const MAX_REPORTED_CAUSES = 3;
-
-/** The message plus a bounded cause chain, so a wrapped failure keeps its origin. */
+/** The message plus the causes a report covers, so a wrapped failure keeps its origin. */
 export function describePreviewDiagnosticError(error: unknown): string {
   if (!(error instanceof Error)) return describeNonError(error);
   const parts = [error.message];
   const seen = new Set<unknown>([error]);
   let cause = error.cause;
-  while (cause !== undefined && parts.length <= MAX_REPORTED_CAUSES && !seen.has(cause)) {
+  while (cause !== undefined && parts.length <= REPORTED_FAILURE_LIMITS.causes && !seen.has(cause)) {
     seen.add(cause);
     parts.push(cause instanceof Error ? `${cause.name}: ${cause.message}` : describeNonError(cause));
     cause = cause instanceof Error ? cause.cause : undefined;

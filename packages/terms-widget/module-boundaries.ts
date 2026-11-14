@@ -21,6 +21,7 @@ export default {
       'content.wiki-dataset',
       'content.workshop-identity',
       'modal.embed.protocol',
+      'monitoring.failure-limits',
       'tavern-runtime.host-operations',
     ],
   },
