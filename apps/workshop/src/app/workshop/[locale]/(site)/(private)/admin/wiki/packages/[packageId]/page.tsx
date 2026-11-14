@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/domain/entry-index';
+import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/content/workshop-identity';
 import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { WikiPackageEntriesData } from '@daoyuan/workshop-governance/administration/ui/wiki/WikiPackageEntriesData';
 

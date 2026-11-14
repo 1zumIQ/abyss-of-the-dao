@@ -6,7 +6,7 @@ import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-iden
 import { wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/domain/entry-index';
+import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/content/workshop-identity';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { readWikiEntryRevisionDocument } from '@daoyuan/wiki-authoring/publication';

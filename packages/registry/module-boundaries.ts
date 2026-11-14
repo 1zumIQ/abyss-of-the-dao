@@ -108,6 +108,7 @@ export default {
       'workshop-client.shell',
     ],
     'registry.domain': [
+      'content.workshop-identity',
       'crypto.sha256',
       'domain.assets',
       'domain.card-manifest',
@@ -148,6 +149,7 @@ export default {
       'blob.workshop',
       'cache.contracts',
       'card-data.manifests',
+      'content.workshop-identity',
       'database.workshop.contract',
       'database.workshop.schema',
       'database.workshop.server',

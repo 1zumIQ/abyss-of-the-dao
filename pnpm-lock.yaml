@@ -3201,6 +3201,9 @@ importers:
       '@daoyuan/card-data':
         specifier: workspace:*
         version: link:../card-data
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto

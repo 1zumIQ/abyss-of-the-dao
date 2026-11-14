@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import {
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
-  workshopPackagePagePath,
 } from '@daoyuan/domain/entry-index';
 
 import {

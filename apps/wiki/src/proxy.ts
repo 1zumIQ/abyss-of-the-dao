@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { zoneOfPathname } from '@daoyuan/content/zones';
 import { localeMiddleware } from '@daoyuan/i18n/middleware';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { acceptsAgentMarkdown } from '@daoyuan/publishing/negotiation';
@@ -13,9 +14,7 @@ import {
 
 export function proxy(request: NextRequest): Response | Promise<Response> {
   const pathname = request.nextUrl.pathname;
-  if (/^\/(?:workshop|workshop-static|scripts|scripts-static)(?:\/|$)/u.test(pathname)) {
-    return handleWikiProviderZoneRequest(request);
-  }
+  if (zoneOfPathname(pathname) !== null) return handleWikiProviderZoneRequest(request);
 
   const markdownNegotiated = isMarkdownNegotiatedPath(pathname);
   if (markdownNegotiated && request.headers.get('RSC') !== '1') {
@@ -62,6 +61,7 @@ export const config = {
     '/modal/:path*',
     '/en/:path*',
     '/zh/:path*',
+    // Every zone prefix of `@daoyuan/content/zones`; proxy.test.ts checks them.
     '/workshop/:path*',
     '/workshop-static/:path*',
     '/scripts/:path*',

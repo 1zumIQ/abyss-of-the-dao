@@ -43,8 +43,8 @@ import {
   workshopEntryPath,
   workshopListPath,
   workshopListPathOfPackage,
-  workshopPackagePagePath,
 } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl } from '@daoyuan/publishing/paths';
 

@@ -1,9 +1,7 @@
 import { registryArtifactDownloadApiPath, registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
 import { describe, expect, it } from 'vitest';
-import {
-  workshopExactReleasePagePath,
-  workshopPackagePagePath,
-} from '@daoyuan/domain/entry-index';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+import { workshopExactReleasePagePath } from '@daoyuan/domain/entry-index';
 
 import {
   registryReleaseHistoryApiPath,

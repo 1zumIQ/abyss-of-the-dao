@@ -8,6 +8,8 @@
  * objects, which need SemVer and Zod, are in `./release-object-pathname`.
  */
 
+import { ZONE_PATHS } from '@daoyuan/content/zones';
+
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';
 const PUBLISHER_ID = 'pub_v[1-9]\\d*_[0-9a-f]{32}';
 const DLC_PACKAGE_NAME = `daoyuan\\.${PACKAGE_LOCAL_NAME}`;
@@ -77,6 +79,8 @@ export function decodeCanonicalWorkshopRouteSegment(value: string): string | nul
  * Workshop's own package page, owned by the Workshop Worker. Encodes a
  * package ID the caller has already validated; it does not validate again.
  */
-export function workshopPackagePagePath(packageId: string): `/workshop/packages/${string}` {
-  return `/workshop/packages/${encodeURIComponent(packageId)}`;
+export function workshopPackagePagePath(
+  packageId: string,
+): `${typeof ZONE_PATHS.workshop.basePath}/packages/${string}` {
+  return `${ZONE_PATHS.workshop.basePath}/packages/${encodeURIComponent(packageId)}`;
 }
