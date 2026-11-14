@@ -257,7 +257,11 @@ and no search: Workshop search is one catalog-level index, described under
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
 Dataset segment and finds its Dataset there. The catalog also names the
 [Workshop gallery resources](#workshop-gallery-resources) and the Workshop
-citation index beside them. Unchanged entries are referenced again, not recopied into every
+citation index beside them. The catalog schema requires the entry index with a
+Workshop Dataset and forbids every Workshop resource without one; it will also
+require the character and Lore indexes once every stored catalog names them,
+that is, once retention has removed the catalogs written before 2026-11-11
+(about 2026-11-18). Unchanged entries are referenced again, not recopied into every
 Dataset. Keep bodies separate from list projections. Split large resources at
 ordinary Dataset/scope boundaries before KV's value limit; no generic
 chunk-storage framework is needed. Dataset JSON lives in KV, not R2. Image
