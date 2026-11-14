@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -119,11 +120,7 @@ export function parseStoredSharePayload(value: unknown): SharePayload | null {
 }
 
 export function createShareId(): string {
-  const bytes = new Uint8Array(9);
-  crypto.getRandomValues(bytes);
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(9)));
 }
 
 function shareKey(id: string): string {

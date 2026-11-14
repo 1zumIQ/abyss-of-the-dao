@@ -1,4 +1,5 @@
 import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import {
   RegistrySnapshotDescriptorSchemaVersion,
   createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1,
@@ -106,30 +107,6 @@ export function createRegistrySnapshotPayloadSignatureBytesV1(
   );
 }
 
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
-
-function decodeCanonicalBase64Url(value: string): Uint8Array {
-  const base64 = value.replace(/-/gu, '+').replace(/_/gu, '/');
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-  let binary: string;
-  try {
-    binary = atob(padded);
-  } catch {
-    throw new RegistrySnapshotSignatureVerificationError();
-  }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  if (encodeBase64Url(bytes) !== value) {
-    throw new RegistrySnapshotSignatureVerificationError();
-  }
-  return bytes;
-}
-
 /**
  * Low-level Ed25519 primitive for a caller-selected key. This function does
  * not load or prove membership in the Workshop build trust roots, evaluate
@@ -150,7 +127,7 @@ export async function verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
   }
 
   const signature = decodeCanonicalBase64Url(descriptor.signature.value);
-  if (signature.byteLength !== 64) {
+  if (signature?.byteLength !== 64) {
     throw new RegistrySnapshotSignatureVerificationError();
   }
 

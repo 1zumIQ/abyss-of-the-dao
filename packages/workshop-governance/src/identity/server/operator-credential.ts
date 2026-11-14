@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { hasBearerSecret } from '@daoyuan/crypto/secret';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { z } from 'zod';
 
@@ -9,9 +10,9 @@ type WorkshopOperatorEnvironment = Readonly<Record<string, string | undefined>>;
 const WORKSHOP_OPERATOR_TOKEN_MAX_LENGTH = 256;
 
 /** At least 32 random bytes in canonical Base64URL; the CLI accepts any such token. */
-const workshopOperatorTokenSchema = z.base64url()
-  .min(43)
-  .max(WORKSHOP_OPERATOR_TOKEN_MAX_LENGTH);
+const workshopOperatorTokenSchema = z.string()
+  .max(WORKSHOP_OPERATOR_TOKEN_MAX_LENGTH)
+  .refine((value) => (decodeCanonicalBase64Url(value)?.length ?? 0) >= 32);
 
 const workshopOperatorConfigSchema = z.object({
   DAOYUAN_WORKSHOP_OPERATOR_TOKEN: workshopOperatorTokenSchema,

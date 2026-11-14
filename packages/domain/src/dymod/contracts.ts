@@ -1,4 +1,5 @@
 import semver from 'semver';
+import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { z } from 'zod';
 import {
   WORKSHOP_DLC_PACKAGE_NAME_PATTERN,
@@ -111,7 +112,7 @@ const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
 const assetIdSchema = workshopDymodAssetIdSchemaV1;
 const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
-const signatureValueSchema = z.string().regex(/^[A-Za-z0-9_-]{85}[AQgw]$/u);
+const signatureValueSchema = canonicalBase64UrlBytesSchema(64);
 const comparatorOperatorPrefix = /^[<>=~^]+/u;
 const semverRangeSchema = z.string().min(1).refine((value) => (
   semver.validRange(value) !== null
@@ -630,9 +631,7 @@ export function normalizeWorkshopReleaseDocument(document: z.infer<typeof worksh
 }
 
 
-const rawPublicKeySchema = z.string().regex(
-  /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u,
-);
+const rawPublicKeySchema = canonicalBase64UrlBytesSchema(32);
 export const workshopDymodPublicKeyRegistryEnvelopeSchemaV1 = z.strictObject({
   schemaVersion: z.literal(
     WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION,

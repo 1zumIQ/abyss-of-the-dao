@@ -112,6 +112,8 @@ describe('Workshop identity key config', () => {
     Buffer.alloc(33).toString('base64'),
     `${Buffer.alloc(32).toString('base64')} `,
     Buffer.alloc(32).toString('base64').replace(/=+$/u, ''),
+    Buffer.alloc(32).toString('base64').replace(/A=$/u, 'B='),
+    Buffer.alloc(32, 0xff).toString('base64').replaceAll('/', '_'),
   ])('rejects a non-canonical 32-byte secret', (invalidSecret) => {
     const environment = validEnvironment({
       [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({

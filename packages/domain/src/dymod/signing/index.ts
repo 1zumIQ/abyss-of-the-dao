@@ -6,6 +6,7 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -247,11 +248,8 @@ export function createEd25519DymodManifestVerifier(
       const publicKey = trustedKeys.get(parsed.signature.keyId);
       if (!publicKey) throw new DymodUnknownSigningKeyError(parsed.signature.keyId);
 
-      const signature = Buffer.from(parsed.signature.value, 'base64url');
-      if (
-        signature.byteLength !== 64
-        || signature.toString('base64url') !== parsed.signature.value
-      ) {
+      const signature = decodeCanonicalBase64Url(parsed.signature.value);
+      if (signature?.byteLength !== 64) {
         throw new DymodSignatureVerificationError();
       }
       const protectedBytes = createDymodProtectedSignatureBytesV1(

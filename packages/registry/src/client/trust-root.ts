@@ -7,6 +7,7 @@ import {
 import {
   dymodPublicKeyRegistryCodec,
 } from '@daoyuan/domain/dymod/key-registry';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 
 type WorkshopRegistryBuildTrustKey = Readonly<{
   keyId: string;
@@ -77,16 +78,8 @@ export function snapshotWorkshopRegistryBuildTrustRoot(
 }
 
 function decodeRawEd25519PublicKey(value: string): Uint8Array {
-  const base64 = value.replace(/-/gu, '+').replace(/_/gu, '/');
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-  let binary: string;
-  try {
-    binary = atob(padded);
-  } catch {
-    throw new TypeError('Workshop Registry build trust root is invalid');
-  }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  if (bytes.byteLength !== 32) {
+  const bytes = decodeCanonicalBase64Url(value);
+  if (bytes?.byteLength !== 32) {
     throw new TypeError('Workshop Registry build trust root is invalid');
   }
   return bytes;

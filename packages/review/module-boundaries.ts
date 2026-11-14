@@ -178,6 +178,7 @@ export default {
       'content.workshop-identity',
       'publication.domain',
       'review.domain',
+      'schema.base64',
       'schema.canonical-json',
       'workshop-client.navigation',
     ],

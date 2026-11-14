@@ -34,6 +34,7 @@ export default {
       'content.character.domain',
       'content.lore.domain',
       'content.versioning',
+      'schema.base64',
       'schema.versioned-envelope',
     ],
     'publishing.agent-knowledge-paths': ['content.character.routes', 'content.lore.domain', 'content.lore.routes', 'content.versioning'],
