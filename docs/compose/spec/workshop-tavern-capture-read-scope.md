@@ -55,18 +55,18 @@ Do not introduce TTLs, cross-capture caches, mutable global scopes, a second sta
 
 ## Owner bridge modules
 
-`createWorkshopTavernOwnerBridge` in `entrypoint/owner-bridge.ts` composes the bridge: it probes host capabilities, builds the shared stores and assigns the live ABI methods. Each owner-operation family lives in its own module beside it, so a change to one family neither reads nor re-verifies the others.
+`createWorkshopTavernOwnerBridge` in `entrypoint/owner-bridge.ts` composes the bridge: it probes host capabilities, builds the shared stores and assigns the live ABI methods. The table below is the target layout: each owner-operation family moves into its own module beside the factory, so a change to one family neither reads nor re-verifies the others. Only `owner-host-state.ts` exists today; every other family still lives in the factory.
 
-| Module | Owns |
-| --- | --- |
-| `owner-write.ts` | Mutation conflict and not-submitted errors, `runOwnerWrite`, `readForWrite` and the persisted-JSON copy every writer shares |
-| `owner-character-editor.ts` | Character editor and memory synchronization shared by Regex and Script writes |
-| `owner-character-regexes.ts` | Character Regex mutation parsing, the write and its persistence and session confirmation |
-| `owner-character-scripts.ts` | Character Script mutation parsing, the Tavern Helper collection write, editor synchronization and script execution state |
-| `owner-worldbooks.ts` | Worldbook replace, entry enablement, detach and delete, with save confirmation and list reloads |
-| `owner-character-bindings.ts` | Additional and primary Worldbook binding writes and their settings confirmation |
-| `owner-host-state.ts` | Regex execution and preset state, the character-pool generation read and scan input, and generation and World Info event hooks |
+| Module | Owns | Status |
+| --- | --- | --- |
+| `owner-write.ts` | Mutation conflict and not-submitted errors, `runOwnerWrite`, `readForWrite` and the persisted-JSON copy every writer shares | Planned |
+| `owner-character-editor.ts` | Character editor and memory synchronization shared by Regex and Script writes | Planned |
+| `owner-character-regexes.ts` | Character Regex mutation parsing, the write and its persistence and session confirmation | Planned |
+| `owner-character-scripts.ts` | Character Script mutation parsing, the Tavern Helper collection write, editor synchronization and script execution state | Planned |
+| `owner-worldbooks.ts` | Worldbook replace, entry enablement, detach and delete, with save confirmation and list reloads | Planned |
+| `owner-character-bindings.ts` | Additional and primary Worldbook binding writes and their settings confirmation | Planned |
+| `owner-host-state.ts` | Regex execution and preset state, the character-pool generation read and scan input, and generation and World Info event hooks | Exists; the event hooks still live in the factory |
 
 A family module exports only what the factory or another family calls. Moving code between these modules never changes a bridge method name, its presence probe, an error's `code`/`owner`/`reason`, or the synchronous span of a check-then-act sequence. Only a separate, reviewed change may alter those.
 
-Status: `owner-host-state.ts` holds the execution-state and character-pool reads; its event hooks still live in the factory. The other modules are planned, one phase per module, each passing the unchanged owner-bridge suites.
+The planned modules land one phase per module, each passing the unchanged owner-bridge suites.
