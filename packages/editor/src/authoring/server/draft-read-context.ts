@@ -148,6 +148,11 @@ export function boundedAuthoringResponse<Result>(section: string, result: Result
   return result;
 }
 
+/**
+ * Owners read their own MOD Drafts whatever their account status: a ban
+ * disables writes, not reading what they authored. DLC and cross-author reads
+ * need an active capability.
+ */
 function canReadPackage(
   actor: WorkshopActor,
   packageType: AuthoringPackageType,
