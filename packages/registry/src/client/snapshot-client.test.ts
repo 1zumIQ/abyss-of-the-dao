@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
@@ -146,14 +147,6 @@ class BlockingRegistryCacheStorage implements WorkshopRegistryCacheStorage {
       },
     };
   }
-}
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {

@@ -1,3 +1,4 @@
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   Uint8ArrayReader,
@@ -265,25 +266,11 @@ export function base64url(
   value: string,
   stage: WorkshopDymodVerificationStage = 'artifacts',
 ): Uint8Array {
-  try {
-    const padding = '='.repeat((4 - (value.length % 4)) % 4);
-    const decoded = atob(
-      value.replaceAll('-', '+').replaceAll('_', '/') + padding,
-    );
-    const bytes = Uint8Array.from(decoded, (character) => (
-      character.charCodeAt(0)
-    ));
-    const canonical = btoa(String.fromCharCode(...bytes))
-      .replaceAll('+', '-')
-      .replaceAll('/', '_')
-      .replace(/=+$/u, '');
-    if (canonical !== value) {
-      return stage === 'registry-snapshot' ? failRegistry() : fail();
-    }
-    return bytes;
-  } catch (error) {
-    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+  const bytes = decodeCanonicalBase64Url(value);
+  if (bytes === null) {
+    return stage === 'registry-snapshot' ? failRegistry() : fail();
   }
+  return bytes;
 }
 
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   MIGRATION_MAX_FAVORITES,
   buildMigrationCode,
@@ -23,13 +24,7 @@ function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string
 }
 
 function encodeUnknownPayload(value: unknown): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(value));
-  let binary = '';
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
 }
 
 function workshopEntryId(index: number): string {
@@ -37,11 +32,9 @@ function workshopEntryId(index: number): string {
 }
 
 function decodeUnknownPayload(code: string): unknown {
-  const base64 = code.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(base64);
-  return JSON.parse(new TextDecoder().decode(
-    Uint8Array.from(binary, (character) => character.charCodeAt(0)),
-  )) as unknown;
+  const bytes = decodeCanonicalBase64Url(code);
+  if (bytes === null) throw new TypeError('Expected a canonical migration code');
+  return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
 }
 
 describe('preference migration helpers', () => {
@@ -142,8 +135,10 @@ describe('preference migration helpers', () => {
   it('rejects malformed base64url, malformed JSON, and unknown schema versions', () => {
     expect(decodeMigrationCode('not valid+code')).toMatchObject({ ok: false, code: 'invalid_migration_code_format' });
 
-    const malformedJson = btoa('not-json').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    const malformedJson = encodeBase64Url(new TextEncoder().encode('not-json'));
     expect(decodeMigrationCode(malformedJson)).toMatchObject({ ok: false, code: 'invalid_migration_code_content' });
+    // 'bm90LWpzb24' with nonzero unused bits in its final character.
+    expect(decodeMigrationCode('bm90LWpzb25')).toMatchObject({ ok: false, code: 'invalid_migration_code_format' });
 
     const unsupportedPayload = {
       schemaVersion: 4,

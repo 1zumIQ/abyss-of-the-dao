@@ -86,6 +86,7 @@ export default {
       'database.workshop.server',
       'domain.mod-content',
       'monitoring.failure-phase',
+      'schema.base64',
       'schema.versioned-envelope',
       'shared-auth.contracts',
       'shared-auth.principal-server',

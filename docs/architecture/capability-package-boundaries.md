@@ -253,7 +253,7 @@ package is implied.
 | `@daoyuan/wiki-observability`, `@daoyuan/workshop-observability` | Complete failure reporting and diagnostic capabilities for their respective consumers, including failure identities/contracts, sanitization, classification, privacy, browser reporting and route-error presentation. Both reuse Monitoring mechanisms. Apps own deployment configuration, environment reads, SDK/provider installation and framework registration. Keep package/runtime isolation according to dependency and maintenance benefits; names alone justify neither merging nor returning a capability to an App. |
 | `@daoyuan/auth` | Complete Auth mechanisms, including OAuth/session/grant/issuance, persisted stores, browser coordination and feature UI through explicit runtime entries. Wiki alone exposes configured issuer/Cookie routes; Workshop remains a verifier. |
 | `@daoyuan/notifications` | Complete notification/poll rules, voting, persistence, gateway, Durable Objects and feature UI, with separate browser, Worker and administration entries. `apps/notification-worker` registers the configured classes and routes. |
-| Existing foundation packages | Schema owns text/canonical JSON/Envelope primitives, the canonical JSON hash identity of persisted envelopes and Workshop's deployment-environment parsing (server entries); I18N owns locale/message primitives; Monitoring owns telemetry mechanisms and health/readiness policy over an explicitly supplied App environment reader. WebMCP, Cloudflare WAF and Config retain their infrastructure boundaries. Business readiness queries stay with the capability they assess. |
+| Existing foundation packages | Schema owns text/canonical JSON/Base64/Envelope primitives, the canonical JSON hash identity of persisted envelopes and Workshop's deployment-environment parsing (server entries); I18N owns locale/message primitives; Monitoring owns telemetry mechanisms and health/readiness policy over an explicitly supplied App environment reader. WebMCP, Cloudflare WAF and Config retain their infrastructure boundaries. Business readiness queries stay with the capability they assess. |
 
 Permanent character identity, including retired identities, has one authority in
 Content. Applause owns eligibility and other applause-specific policies. Data
@@ -567,7 +567,8 @@ independent task-cache invalidation.
   change surface is accepted: a change there reruns every dependent. Other
   capabilities retain their own constants, schemas, codecs and rules, including
   Applause, Auth, Notifications, Sharing and publication lifecycle policy.
-  Business-independent text/canonical JSON/Envelope primitives belong to Schema.
+  Business-independent text/canonical JSON/Base64/Envelope primitives belong to
+  Schema.
   Reuse within or across consumers does not by itself move a definition into
   Domain/Rules. Feature state, lifecycle and presentation remain with the feature.
 - Tasks that declare explicit upstream inputs instead of following the workspace

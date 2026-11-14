@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
+import { productionReadinessSecretSchema } from '@daoyuan/monitoring/production-readiness-secret';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { parse as parseDotenv } from 'dotenv';
@@ -38,15 +39,6 @@ const bareHttpsOriginSchema = z.url().refine((value) => {
     && !url.search
     && !url.hash;
 }, 'Expected a bare HTTPS origin');
-const readinessSecretSchema = z.base64url().superRefine((value, context) => {
-  const decoded = Buffer.from(value, 'base64url');
-  if (decoded.byteLength !== 32 || decoded.toString('base64url') !== value) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Expected a canonical 32-byte Base64URL value',
-    });
-  }
-});
 
 const deploymentInputSchema = z.strictObject({
   CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
@@ -56,7 +48,7 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_DISCORD_CLIENT_SECRET: nonEmptyStringSchema,
   DAOYUAN_AUTH_SESSION_SECRET: nonEmptyStringSchema,
   CONSUMER_SUBJECT_HMAC_SECRET: nonEmptyStringSchema,
-  DAOYUAN_PRODUCTION_READINESS_SECRET: readinessSecretSchema.optional(),
+  DAOYUAN_PRODUCTION_READINESS_SECRET: productionReadinessSecretSchema.optional(),
   APPLAUSE_CRON_TOKEN: nonEmptyStringSchema.optional(),
   KV_REST_API_URL: bareHttpsOriginSchema,
   KV_REST_API_TOKEN: nonEmptyStringSchema,

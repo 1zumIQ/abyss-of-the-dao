@@ -46,6 +46,7 @@ export default {
   allowedEdges: {
     'domain.dymod': [
       'domain.registry-limits',
+      'schema.base64',
       'schema.canonical-json',
       'schema.versioned-envelope',
       'domain.entry-content',
@@ -74,6 +75,7 @@ export default {
       'domain.resolution',
       'domain.tavern',
       'domain.registry-limits',
+      'schema.base64',
       'schema.discord-avatar',
       'schema.versioned-envelope',
       'schema.canonical-json',
@@ -97,6 +99,7 @@ export default {
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.opening',
+      'schema.base64',
       'schema.text',
       'schema.versioned-envelope',
     ],
@@ -169,7 +172,7 @@ export default {
       'schema.canonical-json',
       'schema.versioned-envelope',
     ],
-    'domain.dymod.signing': ['domain.dymod', 'schema.canonical-json'],
+    'domain.dymod.signing': ['domain.dymod', 'schema.base64', 'schema.canonical-json'],
   },
   entryFamilies: {
     'schema-entry-family': ['domain.assets', 'domain.content-diff', 'domain.resolution', 'domain.card-manifest'],

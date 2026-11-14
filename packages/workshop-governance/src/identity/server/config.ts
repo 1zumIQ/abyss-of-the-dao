@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createSecretKey, type KeyObject } from 'node:crypto';
 
+import { canonicalBase64BytesSchema } from '@daoyuan/schema/base64';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -59,21 +60,10 @@ export function isAuthenticWorkshopIdentityKeyConfigurationError(
 
 const keyVersionSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
-const canonicalSecretSchema = z.string().superRefine((value, context) => {
-  if (
-    value.trim() !== value
-    || value.length % 4 !== 0
-    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(value)
-  ) {
-    context.addIssue({ code: 'custom', message: 'Expected canonical Base64' });
-    return;
-  }
-
-  const decoded = Buffer.from(value, 'base64');
-  if (decoded.byteLength !== 32 || decoded.toString('base64') !== value) {
-    context.addIssue({ code: 'custom', message: 'Expected a canonical 32-byte secret' });
-  }
-});
+const canonicalSecretSchema = canonicalBase64BytesSchema(
+  32,
+  'Expected a canonical 32-byte secret',
+);
 
 const serializedHmacKeyShape = {
   keyVersion: keyVersionSchema,

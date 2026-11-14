@@ -1,4 +1,5 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -33,14 +34,6 @@ const emptyIndex = {
   cardManifests: [],
   packages: [],
 } as const;
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
 
 async function createSignedChain(
   overrides: Partial<RegistrySnapshotDescriptorWireV1> = {},

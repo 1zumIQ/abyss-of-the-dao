@@ -1,3 +1,4 @@
+import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -15,8 +16,8 @@ export const DYMOD_MAX_TRUSTED_PUBLIC_KEYS = 32;
 
 export const dymodTrustDomainSchema = z.enum(['production', 'preview']);
 
-export const dymodRawPublicKeyValueSchema = z.string().regex(
-  /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/,
+export const dymodRawPublicKeyValueSchema = canonicalBase64UrlBytesSchema(
+  32,
   'Expected a canonical unpadded Base64URL 32-byte Ed25519 public key',
 );
 

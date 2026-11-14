@@ -1,4 +1,5 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   registryIndexWireSchemaV2,
   registryIndexWireSchemaV3,
@@ -195,14 +196,6 @@ const index = {
     }],
   }],
 } as const;
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
 
 const utf8Encoder = new TextEncoder();
 

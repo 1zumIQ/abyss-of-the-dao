@@ -1,3 +1,4 @@
+import { decodeCanonicalBase64 } from '@daoyuan/schema/base64';
 import {
   resolveRuntimeEnvironment,
   type RuntimeEnvironment,
@@ -6,28 +7,10 @@ import {
 
 import type { ConfigSchemaResult } from '@daoyuan/auth/session/config';
 
-function decodeCanonicalBase64Secret(
-  value: string | undefined,
-  options: Readonly<{ minimumBytes: number; exactBytes?: number }>,
-): Uint8Array | null {
-  if (!value || value.trim() !== value || value.length % 4 !== 0) return null;
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(value)) {
-    return null;
-  }
-  let binary: string;
-  try {
-    binary = atob(value);
-  } catch {
-    return null;
-  }
-  const decoded = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  const canonical = btoa(String.fromCharCode(...decoded));
-  if (
-    decoded.length < options.minimumBytes
-    || (options.exactBytes !== undefined && decoded.length !== options.exactBytes)
-    || canonical !== value
-  ) return null;
-  return decoded;
+/** At least 32 random bytes in canonical padded Base64. */
+function decodeHmacSecret(value: string | undefined): Uint8Array | null {
+  const secret = value === undefined ? null : decodeCanonicalBase64(value);
+  return secret !== null && secret.length >= 32 ? secret : null;
 }
 
 /** Key for the shared pseudonymous consumer subject. */
@@ -47,9 +30,7 @@ export function parseConsumerSubjectRuntimeConfigSchema(
   const invalidVariables: ConsumerSubjectRuntimeEnvVariable[] = [
     ...resolvedEnvironment.invalidVariables,
   ];
-  const hmacSecret = decodeCanonicalBase64Secret(env.CONSUMER_SUBJECT_HMAC_SECRET, {
-    minimumBytes: 32,
-  });
+  const hmacSecret = decodeHmacSecret(env.CONSUMER_SUBJECT_HMAC_SECRET);
   if (!hmacSecret) invalidVariables.push('CONSUMER_SUBJECT_HMAC_SECRET');
   return {
     config: resolvedEnvironment.environment && hmacSecret

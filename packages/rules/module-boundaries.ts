@@ -92,6 +92,7 @@ export default {
       'domain.registry-limits',
       'domain.tavern',
       'rule-engine.engine',
+      'schema.base64',
       'schema.canonical-json',
     ],
     'rules.dymod-archive': [

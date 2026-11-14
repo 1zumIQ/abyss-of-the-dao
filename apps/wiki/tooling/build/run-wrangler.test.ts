@@ -217,6 +217,11 @@ describe('Cloudflare Wrangler command boundary', () => {
       READINESS_SECRET,
     );
     expect(preview.vars).not.toHaveProperty('DAOYUAN_PRODUCTION_READINESS_SECRET');
+    // The same 32 bytes with nonzero unused bits in the final character.
+    expect(() => parseDeploymentInput('production', {
+      ...deploymentInput('production'),
+      DAOYUAN_PRODUCTION_READINESS_SECRET: `${READINESS_SECRET.slice(0, -1)}l`,
+    }, TARGET_ORIGINS.production)).toThrow('DAOYUAN_PRODUCTION_READINESS_SECRET');
   });
 
   it('carries a valid catalog source switch as a Worker var and rejects an unknown one', () => {

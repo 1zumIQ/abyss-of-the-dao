@@ -4,6 +4,7 @@ import {
   versionPath,
   type VersionKey,
 } from '@daoyuan/content/versioning';
+import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -46,7 +47,6 @@ export type MigrationDiagnosticCode =
   | 'unsupported_migration_code_version' | 'migration_domain_unconfigured'
   | 'migration_storage_unavailable' | 'migration_storage_not_saved' | 'migration_favorites_unreadable';
 
-const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 const DEFAULT_RETURN_TO = versionPath(DEFAULT_VERSION_KEY);
 
 function ok<T>(value: T): MigrationResult<T> {
@@ -63,74 +63,6 @@ function getTextEncoder(): TextEncoder {
 
 function getTextDecoder(): TextDecoder {
   return new TextDecoder('utf-8', { fatal: true });
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    const chunk = bytes.subarray(offset, offset + chunkSize);
-    binary += String.fromCharCode(...chunk);
-  }
-
-  if (typeof btoa === 'function') {
-    return btoa(binary);
-  }
-
-  const maybeBuffer = (globalThis as typeof globalThis & {
-    Buffer?: { from(value: Uint8Array): { toString(encoding: 'base64'): string } };
-  }).Buffer;
-
-  if (!maybeBuffer) {
-    throw new Error('Base64 encoder is unavailable.');
-  }
-
-  return maybeBuffer.from(bytes).toString('base64');
-}
-
-function base64ToBytes(base64: string): Uint8Array {
-  let binary: string;
-
-  if (typeof atob === 'function') {
-    binary = atob(base64);
-  } else {
-    const maybeBuffer = (globalThis as typeof globalThis & {
-      Buffer?: { from(value: string, encoding: 'base64'): Uint8Array };
-    }).Buffer;
-
-    if (!maybeBuffer) {
-      throw new Error('Base64 decoder is unavailable.');
-    }
-
-    binary = String.fromCharCode(...maybeBuffer.from(base64, 'base64'));
-  }
-
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-
-  return bytes;
-}
-
-function toBase64Url(base64: string): string {
-  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-function fromBase64Url(code: string): MigrationResult<string> {
-  const trimmed = code.trim();
-  if (!trimmed || !BASE64URL_PATTERN.test(trimmed)) {
-    return fail('invalid_migration_code_format', 'Invalid migration code format.');
-  }
-
-  const remainder = trimmed.length % 4;
-  if (remainder === 1) {
-    return fail('invalid_migration_code_format', 'Invalid migration code format.');
-  }
-
-  const padding = remainder === 0 ? '' : '='.repeat(4 - remainder);
-  return ok(trimmed.replace(/-/g, '+').replace(/_/g, '/') + padding);
 }
 
 function uniqueStrings(values: string[]): string[] {
@@ -286,7 +218,7 @@ export function encodeMigrationPayload(payload: MigrationPayload): MigrationResu
     return fail('migration_data_too_large_to_encode', 'Migration data is too large to create a migration code.');
   }
 
-  const code = toBase64Url(bytesToBase64(bytes));
+  const code = encodeBase64Url(bytes);
   if (code.length > MIGRATION_MAX_CODE_LENGTH) {
     return fail('migration_code_too_long_to_encode', 'The migration code is too long to continue.');
   }
@@ -300,13 +232,8 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
     return fail('migration_code_too_long', 'The migration code is too long.');
   }
 
-  const base64 = fromBase64Url(trimmed);
-  if (!base64.ok) return base64;
-
-  let bytes: Uint8Array;
-  try {
-    bytes = base64ToBytes(base64.value);
-  } catch {
+  const bytes = trimmed ? decodeCanonicalBase64Url(trimmed) : null;
+  if (bytes === null) {
     return fail('invalid_migration_code_format', 'Invalid migration code format.');
   }
 

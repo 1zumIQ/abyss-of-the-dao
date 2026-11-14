@@ -1,3 +1,4 @@
+import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -68,9 +69,7 @@ export const registryIndexPathnameSchemaV1 = z.string()
 const registryKeyIdSchema = z.string().regex(
   /^[a-z0-9][a-z0-9._-]{0,63}$/u,
 );
-const registrySignatureValueSchema = z.string().regex(
-  /^[A-Za-z0-9_-]{85}[AQgw]$/u,
-);
+const registrySignatureValueSchema = canonicalBase64UrlBytesSchema(64);
 
 export const registrySignatureSchemaV1 = z.strictObject({
   algorithm: z.literal('Ed25519'),

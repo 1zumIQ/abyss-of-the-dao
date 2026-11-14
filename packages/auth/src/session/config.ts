@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { decodeCanonicalBase64 } from '@daoyuan/schema/base64';
 import {
   resolveRuntimeEnvironment,
   runtimeEnvironmentSchema,
@@ -7,25 +7,6 @@ import {
 } from '@daoyuan/schema/runtime-environment';
 
 export const authEnvironmentSchema = runtimeEnvironmentSchema;
-
-const canonicalSessionSecretSchema = z.string().superRefine((value, context) => {
-  if (value.trim() !== value || value.length % 4 !== 0) {
-    context.addIssue({ code: 'custom', message: 'Expected canonical Base64' });
-    return;
-  }
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(value)) {
-    context.addIssue({ code: 'custom', message: 'Expected canonical Base64' });
-    return;
-  }
-  try {
-    const decoded = Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-    if (decoded.length !== 32 || btoa(String.fromCharCode(...decoded)) !== value) {
-      context.addIssue({ code: 'custom', message: 'Expected a canonical 32-byte secret' });
-    }
-  } catch {
-    context.addIssue({ code: 'custom', message: 'Expected canonical Base64' });
-  }
-});
 
 export type AuthEnvironment = RuntimeEnvironment;
 
@@ -113,8 +94,10 @@ export function parseAuthOriginRuntimeConfigSchema(
   };
 }
 
-function decodeSessionSecret(value: string): Uint8Array {
-  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+/** Exactly 32 random bytes in canonical padded Base64. */
+function decodeSessionSecret(value: string | undefined): Uint8Array | null {
+  const secret = value === undefined ? null : decodeCanonicalBase64(value);
+  return secret?.length === 32 ? secret : null;
 }
 
 export function parseAuthSessionRuntimeConfigSchema(
@@ -124,11 +107,9 @@ export function parseAuthSessionRuntimeConfigSchema(
   const invalidVariables: AuthSessionRuntimeEnvVariable[] = [
     ...resolvedEnvironment.invalidVariables,
   ];
-  const sessionSecret = canonicalSessionSecretSchema.safeParse(
-    environment.DAOYUAN_AUTH_SESSION_SECRET,
-  );
-  if (!sessionSecret.success) invalidVariables.push('DAOYUAN_AUTH_SESSION_SECRET');
-  if (!resolvedEnvironment.environment || !sessionSecret.success) {
+  const sessionSecret = decodeSessionSecret(environment.DAOYUAN_AUTH_SESSION_SECRET);
+  if (!sessionSecret) invalidVariables.push('DAOYUAN_AUTH_SESSION_SECRET');
+  if (!resolvedEnvironment.environment || !sessionSecret) {
     return { config: null, invalidVariables };
   }
 
@@ -136,7 +117,7 @@ export function parseAuthSessionRuntimeConfigSchema(
   return {
     config: Object.freeze({
       environment: resolvedEnvironment.environment,
-      sessionSecret: decodeSessionSecret(sessionSecret.data),
+      sessionSecret,
       primaryCookieName: secureCookies
         ? '__Host-daoyuan-session'
         : 'daoyuan-session-development',
