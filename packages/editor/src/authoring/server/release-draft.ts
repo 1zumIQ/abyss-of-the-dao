@@ -4,7 +4,9 @@ import { projectSubmissionContentToAuthoringDraft } from '@daoyuan/editor/author
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
 import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/publication/domain';
+import {
+  packageReleaseAuthoringSnapshotCodec,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopPackageReleases, workshopPackageReleaseAuthoringSnapshots, workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';

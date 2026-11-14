@@ -3,7 +3,7 @@ import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/bro
 
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RELEASE_DOCUMENT_MAX_ENTRIES,

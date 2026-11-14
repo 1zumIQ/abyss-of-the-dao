@@ -32,12 +32,14 @@ import {
   trustedCatalogSnapshotEnvelopeSchema,
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
 
 import {
   releasePublicationInputDataSchemaV1,
 } from './release-publication-input';
 import {
-  packageReleaseIdSchema,
   publicationEnvironmentSchema,
   publicationPublicOriginSchema,
   publicationPublicStoreIdentitySchema,

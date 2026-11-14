@@ -29,7 +29,7 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import {
   type RegistryTargetV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 

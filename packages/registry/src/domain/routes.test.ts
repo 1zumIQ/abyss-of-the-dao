@@ -6,7 +6,7 @@ import {
   registryReleaseHistoryApiPath,
   registryReleaseReadmeRawApiPath,
   registryReleaseReadmeRawPathSchemaV1,
-} from '.';
+} from './routes';
 import { workshopEntryPreviewApiPath } from './preview-route';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;

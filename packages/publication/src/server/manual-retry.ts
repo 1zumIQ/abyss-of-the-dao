@@ -11,10 +11,16 @@ import {
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   type CommittedPublicationWorkflowStarter,
+} from '@daoyuan/publication/domain/attempt';
+import {
   publicationAttemptIdSchema,
+} from '@daoyuan/publication/domain/shared';
+import {
   releasePublicationIdSchema,
+} from '@daoyuan/publication/domain/release-publication';
+import {
   workshopPublicationRetryReceiptSchemaV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 

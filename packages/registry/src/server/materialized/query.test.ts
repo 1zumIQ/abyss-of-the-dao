@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WorkshopRegistryError,
+} from '@daoyuan/registry/domain/errors';
+import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 import {
   decodeRegistryIndexWire,
   type RegistryIndex,

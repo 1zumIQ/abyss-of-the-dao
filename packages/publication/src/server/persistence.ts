@@ -8,19 +8,29 @@ import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
   FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import type {
   PackageReleasePrivateData,
-  PublicationAttemptDataV1,
   PublicationBuildData,
-  PublicationExecutionFenceV1,
-  PublicationFailureV1,
   PublicationObjectDescriptor,
   PublicationObjectDestination,
   PublicationObjectLedger,
-  ReleasePublicationStatus,
   VerifiedPublicationObjectLedger,
+} from '@daoyuan/publication/domain';
+import type {
+  PublicationAttemptDataV1,
+  PublicationExecutionFenceV1,
+} from '@daoyuan/publication/domain/attempt';
+import type {
+  PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
+import type {
+  ReleasePublicationStatus,
+} from '@daoyuan/publication/domain/release-publication';
+import type {
   WorkshopPublicationOperationsData,
   WorkshopPublicationOperationsQuery,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
 
 export type PublicationFence = PublicationExecutionFenceV1;
 

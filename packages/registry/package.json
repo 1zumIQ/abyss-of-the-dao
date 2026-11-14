@@ -27,7 +27,6 @@
     "./domain/routes": "./src/domain/routes.ts",
     "./domain/snapshot-publication": "./src/domain/snapshot-publication.ts",
     "./messages": "./src/messages/index.ts",
-    "./server": "./src/server/index.ts",
     "./server/artifact-consumer-auth": "./src/server/artifact-consumer-auth.ts",
     "./server/artifact-consumer-dpop": "./src/server/artifact-consumer-dpop.ts",
     "./server/artifact-consumer-runtime": "./src/server/artifact-consumer-runtime.ts",

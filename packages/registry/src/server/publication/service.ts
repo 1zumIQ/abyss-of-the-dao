@@ -2,7 +2,7 @@ import 'server-only';
 
 import { v7 as uuidV7 } from 'uuid';
 
-import type { PublicationExecutionFenceV1 } from '@daoyuan/publication/domain';
+import type { PublicationExecutionFenceV1 } from '@daoyuan/publication/domain/attempt';
 import type { RegistryQueueWriteResult, WorkshopRegistryQueueWriter } from './metadata-queue';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
 

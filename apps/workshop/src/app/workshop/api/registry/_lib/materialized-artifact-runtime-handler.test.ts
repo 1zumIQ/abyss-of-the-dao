@@ -14,7 +14,7 @@ import {
 import {
   MaterializedRegistryReadError,
   type MaterializedRegistrySnapshot,
-} from '@daoyuan/registry/server';
+} from '@daoyuan/registry/server/materialized/registry-reader';
 
 import {
   createArtifactHttpHandlers,

@@ -2,6 +2,8 @@ import 'server-only';
 
 import type {
   PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
+import type {
   PublicationWorkflowOperationPhase,
 } from '@daoyuan/publication/domain';
 import {

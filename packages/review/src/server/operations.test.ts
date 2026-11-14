@@ -4,7 +4,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/build-plan';
 import {
   reviewDecisionReadModelSchemaV1,
   WorkshopReviewError,

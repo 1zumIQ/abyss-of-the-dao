@@ -27,7 +27,7 @@ import type {
 import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import type { FrozenPublicationPlan } from '@daoyuan/publication/domain';
+import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 

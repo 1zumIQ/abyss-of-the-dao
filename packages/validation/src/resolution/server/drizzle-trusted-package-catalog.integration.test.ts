@@ -24,13 +24,19 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   packageReleaseAuthoringSnapshotCodec,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
   packageReleaseCodec,
   publicationBuildCodec,
-  publicationBuildPlanCodec,
-  releaseArtifactPathname,
-  type FrozenPublicationPlanV1,
   type PackageReleasePrivateData,
 } from '@daoyuan/publication/domain';
+import {
+  publicationBuildPlanCodec,
+  type FrozenPublicationPlanV1,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  releaseArtifactPathname,
+} from '@daoyuan/publication/domain/shared';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
 import { createPublishedWorkshopValidationCatalogPort } from '@daoyuan/validation/server/published-catalog';

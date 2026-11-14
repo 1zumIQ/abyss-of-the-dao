@@ -1,7 +1,7 @@
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
-import { canonicalJsonSha256 as publicationCanonicalHash } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
@@ -23,36 +23,42 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V4,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 
 import {
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupItemDataSchemaV1,
-  packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
   packageReleasePrivateDataSchema,
-  publicationAttemptCodec,
   publicationBuildCodec,
-  publicationBuildPlanCodec,
-  publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
   packageReleaseEnvelopeSchemaV2,
+  publicationObjectLedgerSchema,
+  type PackageReleasePrivateData,
+  type PublicationObjectLedger,
+} from './index';
+import {
+  publicationAttemptCodec,
+  type PublicationAttemptDataV1,
+} from './attempt';
+import {
+  publicationBuildPlanCodec,
+  publicationBuildPlanEnvelopeSchemaV1,
   PUBLICATION_BUILD_PROFILE_V2,
   PUBLICATION_BUILD_PROFILE_V3,
   PUBLICATION_BUILD_PROFILE_V4,
+  publicationImagePathnameVersion,
+  type FrozenPublicationPlan,
+  type FrozenPublicationPlanV1,
+} from './build-plan';
+import {
   publicationFailureCodec,
   isReleaseAssetPathname,
-  publicationImagePathnameVersion,
-  publicationObjectLedgerSchema,
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
-  type FrozenPublicationPlan,
-  type FrozenPublicationPlanV1,
-  type PackageReleasePrivateData,
-  type PublicationAttemptDataV1,
-  type PublicationObjectLedger,
-} from './index';
+} from './shared';
 
 const ids = Object.freeze({
   releasePublication: '01890d57-02d8-7cc1-98a1-123456789a01',
@@ -1118,8 +1124,8 @@ describe('frozen archive profile limits in publication plans', () => {
       data: { ...current.data, buildProfile: { ...PUBLICATION_BUILD_PROFILE_V2, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 } },
     }).success).toBe(false);
     // The profile is part of the plan identity: the larger limits hash differently.
-    expect(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V4, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 }))
-      .not.toBe(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V4, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1 }));
+    expect(canonicalJsonSha256({ ...PUBLICATION_BUILD_PROFILE_V4, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 }))
+      .not.toBe(canonicalJsonSha256({ ...PUBLICATION_BUILD_PROFILE_V4, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1 }));
   });
 
   it('rejects an archive profile that mixes versions and limits', () => {

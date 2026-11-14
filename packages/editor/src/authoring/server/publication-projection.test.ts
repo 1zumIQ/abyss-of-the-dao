@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
-import { publicationFailureCodec } from '@daoyuan/publication/domain';
+import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
 
 import {
   projectAuthorPublication,

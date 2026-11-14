@@ -19,7 +19,10 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { registrySnapshotPublicationSourceCodec, type RegistryReleasePublishedMutationV5 } from '@daoyuan/registry/domain';
+import {
+  registrySnapshotPublicationSourceCodec,
+  type RegistryReleasePublishedMutationV5,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import { composeRegistryIndexPublicationV1 } from './index-composer';

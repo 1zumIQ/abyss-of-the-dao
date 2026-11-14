@@ -7,6 +7,8 @@ import {
 } from '@daoyuan/domain/resolution';
 import {
   packageReleaseAuthoringSnapshotCodec,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
   packageReleaseEntryOrdinal,
   packageReleaseEntrySortKey,
   packageReleasePrivateDataSchema,
@@ -16,7 +18,7 @@ import {
 } from '@daoyuan/publication/domain';
 
 import { createPackageReleaseAuthoringSnapshot } from './authoring-snapshot';
-import { publicationCanonicalHash } from './canonical';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type { PublicationFinalizationRead } from './persistence';
 
 class PublicationReleaseProjectionError extends Error {
@@ -178,7 +180,7 @@ export function projectPackageRelease(
       environment: plan.environment,
       build: read.build.envelope,
       authoringSnapshot,
-      authoringSnapshotHash: publicationCanonicalHash(authoringSnapshot),
+      authoringSnapshotHash: canonicalJsonSha256(authoringSnapshot),
       relations: projectRelations(read),
       entries: projectEntries(read),
       artifact: {

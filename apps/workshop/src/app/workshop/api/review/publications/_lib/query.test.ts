@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { encodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
-import { workshopPublicationOperationsCursorSchema } from '@daoyuan/publication/domain';
+import {
+  workshopPublicationOperationsCursorSchema,
+} from '@daoyuan/publication/domain/browser-transport';
 
 import { parseWorkshopPublicationOperationsQuery } from './query';
 

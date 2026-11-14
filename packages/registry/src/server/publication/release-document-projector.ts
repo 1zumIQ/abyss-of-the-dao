@@ -15,7 +15,7 @@ import type {
 } from '@daoyuan/publication/server/persistence';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/domain/dymod/media-types';
 import {
   encodeReleaseDocumentWireAt,
   releaseDocumentWireSchemaV1,

@@ -19,11 +19,6 @@ import {
   packageReleaseEnvironmentSchema,
 } from '@daoyuan/domain/mod-content/release-identity';
 
-
-export {
-  packageReleaseIdSchema,
-} from '@daoyuan/domain/mod-content/release-identity';
-
 const PublicationFailureSchemaVersion = 1 as const;
 
 export const publicationBuildIdSchema = z.uuidv7();

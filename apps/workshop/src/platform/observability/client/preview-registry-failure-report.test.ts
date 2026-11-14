@@ -28,7 +28,7 @@ async function createFixture(startPreview = true) {
     import('@daoyuan/previewer/workshop/client/errors'),
     import('@daoyuan/previewer/workshop/session/failure-policy'),
     import('@daoyuan/workshop-observability/browser-reporter'),
-    import('@daoyuan/registry/client'),
+    import('@daoyuan/domain/registry/consumer-failure'),
   ]);
   let rejectLoad!: (error: unknown) => void;
   const load = new Promise<never>((_resolve, reject) => { rejectLoad = reject; });

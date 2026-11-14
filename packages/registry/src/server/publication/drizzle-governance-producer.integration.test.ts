@@ -8,7 +8,9 @@ import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,

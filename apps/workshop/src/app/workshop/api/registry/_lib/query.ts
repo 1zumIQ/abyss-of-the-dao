@@ -10,7 +10,7 @@ import {
   type PackageListQueryV1,
   type PublisherPackageListQueryV1,
   type RegistryTargetsQueryV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 
 const LIMIT_PATTERN = /^(?:[1-9]|[1-9]\d|100)$/u;
 const packageListQueryKeySchema = z.enum([
