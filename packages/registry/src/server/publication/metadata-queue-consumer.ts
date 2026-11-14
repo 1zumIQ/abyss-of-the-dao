@@ -97,7 +97,21 @@ async function consumeMessage(
   let requestId: string | undefined;
   const changedRequests = new Set<string>();
   let refreshAll = message.attempts > 1;
-  async function noteResult(result: RegistryQueueWriteResult): Promise<void> {
+  // Wiki startup does not feed the consumer page refresh, so it runs beside
+  // the rest of the message and is awaited before the message settles.
+  const wikiWork: Promise<void>[] = [];
+  function startWikiWork(changedRequestId: string): void {
+    wikiWork.push((async () => {
+      try {
+        await bindings.startWikiWork(changedRequestId);
+      } catch (error) {
+        // The next scheduled Wiki publication reads the current membership.
+        reportFailure(message, bindings, 'consume_registry_metadata_wiki_work', error, changedRequestId,
+          undefined, false);
+      }
+    })());
+  }
+  function noteResult(result: RegistryQueueWriteResult): void {
     if (result.status === 'unchanged') {
       if (result.refreshRequestId !== undefined) changedRequests.add(result.refreshRequestId);
     } else if (result.status === 'failed') {
@@ -105,31 +119,24 @@ async function consumeMessage(
         result.requestId, result.failure);
     } else if (result.kind !== 'snapshot_renewal') {
       changedRequests.add(result.requestId);
-      if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) {
-        try {
-          await bindings.startWikiWork(result.requestId);
-        } catch (error) {
-          // The next scheduled Wiki publication reads the current membership.
-          reportFailure(message, bindings, 'consume_registry_metadata_wiki_work', error, result.requestId,
-            undefined, false);
-        }
-      }
+      if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) startWikiWork(result.requestId);
     }
   }
 
+  let failure: Readonly<{ operation: string; error: unknown }> | undefined;
   try {
     const { data } = registryMetadataQueueMessageCodec.decode(message.body);
     requestId = data.kind === 'request_committed' ? data.requestId : undefined;
     const writer = bindings.getWriter();
     operation = 'consume_registry_recover_snapshot';
     const recovered = await writer.recoverReadySnapshot();
-    await noteResult(recovered);
+    noteResult(recovered);
 
     switch (data.kind) {
       case 'request_committed':
         operation = 'consume_registry_publish_request';
         if (recovered.status === 'unchanged' || recovered.requestId !== data.requestId) {
-          await noteResult(await writer.publishRequest(data.requestId));
+          noteResult(await writer.publishRequest(data.requestId));
         }
         break;
       case 'redrive':
@@ -155,19 +162,34 @@ async function consumeMessage(
     else if (changedRequests.size > 0) {
       await bindings.refreshConsumerPages({ kind: 'requests', requestIds: [...changedRequests] });
     }
-    message.ack();
   } catch (error) {
-    reportFailure(message, bindings, operation, error, requestId);
-    message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+    failure = { operation, error };
   }
+
+  // A Wiki start failure is reported without redelivery; only the Registry
+  // and consumer refresh branch decides between acknowledgement and retry.
+  // A branch rejects only when reporting its own failure threw.
+  const wikiSettled = await Promise.allSettled(wikiWork);
+  const unreported = wikiSettled.find(settled => settled.status === 'rejected');
+  failure ??= unreported === undefined
+    ? undefined
+    : { operation: 'consume_registry_metadata_wiki_work', error: unreported.reason };
+  if (failure === undefined) {
+    message.ack();
+    return;
+  }
+  reportFailure(message, bindings, failure.operation, failure.error, requestId);
+  message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
 }
 
 /**
  * Consumes one Registry Queue batch, a message at a time. Each message first
  * recovers a snapshot an earlier delivery may have committed, then applies its
  * request, redrives pending requests or runs maintenance, and refreshes the
- * consumer pages the change reached; a redelivery refreshes all of them. Any
- * failure redelivers the message after a minute.
+ * consumer pages the change reached; a redelivery refreshes all of them. The
+ * Wiki work an applied request calls for starts beside that refresh and
+ * settles before the message does. Any failure other than a reported Wiki
+ * start redelivers the message after a minute.
  */
 export async function consumeRegistryMetadataQueueBatch(
   messages: readonly RegistryMetadataQueueDelivery[],
