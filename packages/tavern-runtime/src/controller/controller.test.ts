@@ -1510,6 +1510,11 @@ function finalCaptureTimeout() {
   });
 }
 
+/** Captures the console line a failure test expects; each test asserts its own. */
+function captureConsoleErrors() {
+  return vi.spyOn(console, 'error').mockImplementation(() => undefined);
+}
+
 describe('Workshop Tavern controller', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -1566,6 +1571,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('does not assign or preserve a Regex ID claimed by multiple ledger entries', async () => {
+    const errors = captureConsoleErrors();
     const harness = createHarness();
     const initial = await capture(harness);
     await apply(harness, managedRegexPlan(initial.snapshotId, [0, 1]), 'action_install_aliased_ledger');
@@ -1597,6 +1603,7 @@ describe('Workshop Tavern controller', () => {
       .rejects.toThrow('Expected prepared');
     expect(harness.adapter.calls).toHaveLength(writes);
     expect(harness.adapter.state).toEqual(before);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it.each(['worldbook', 'character'] as const)(
@@ -1735,10 +1742,12 @@ describe('Workshop Tavern controller', () => {
       expect(harness.adapter.state.worldbooks[0]?.entries[0]?.enabled).toBe(false);
       return;
     }
+    const errors = captureConsoleErrors();
     const writes = harness.adapter.calls.length;
     await expect(prepare(harness, selectedPlan)).rejects.toThrow();
     expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'verification-failed' });
     expect(harness.adapter.calls).toHaveLength(writes);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('treats a deleted primary Worldbook as none and reports it', async () => {
@@ -1774,6 +1783,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('still fails a capture when the bridge returns a malformed script response', async () => {
+    const errors = captureConsoleErrors();
     const harness = createHarness();
     harness.adapter.captureCharacterScripts = async () => {
       throw new WorkshopTavernAdapterError({
@@ -1784,9 +1794,11 @@ describe('Workshop Tavern controller', () => {
     await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'action_capture_0002' });
 
     expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'host-incompatible' });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern snapshot capture failed'), expect.anything());
   });
 
   it('uses entry metadata after a display rename and rejects conflicting metadata', async () => {
+    const errors = captureConsoleErrors();
     const harness = createHarness();
     const initial = await capture(harness);
     await apply(harness, plan(initial.snapshotId), 'action_install_metadata_01');
@@ -1822,6 +1834,7 @@ describe('Workshop Tavern controller', () => {
     await expect(prepare(harness, plan(invalid.snapshotId)))
       .rejects.toThrow('Expected prepared');
     expect(harness.adapter.calls).toHaveLength(before);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('keeps same-named entries distinct and preserves brackets in their titles', async () => {
@@ -1857,6 +1870,7 @@ describe('Workshop Tavern controller', () => {
   it.each(['hash', 'kind', 'duplicate'] as const)(
     'rejects %s contradictions in entry metadata without writing',
     async (contradiction) => {
+      const errors = captureConsoleErrors();
       const harness = createHarness();
       const initial = await capture(harness);
       await apply(harness, plan(initial.snapshotId), 'action_install_contradiction_01');
@@ -1887,12 +1901,14 @@ describe('Workshop Tavern controller', () => {
       expect(harness.adapter.calls).toHaveLength(before);
       await expect(readWorkshopTavernRuntimeContent(harness.adapter))
         .rejects.toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
     },
   );
 
   it.each(['preflight', 'readback'] as const)(
     'detects metadata loss during %s',
     async (phase) => {
+      const errors = captureConsoleErrors();
       const harness = createHarness();
       const initial = await capture(harness);
       await apply(harness, plan(initial.snapshotId), 'action_install_metadata_loss_01');
@@ -1924,6 +1940,9 @@ describe('Workshop Tavern controller', () => {
         partial: phase === 'readback',
       });
       if (phase === 'preflight') expect(harness.adapter.calls).toEqual([]);
+      if (phase === 'readback') {
+        expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
+      } else expect(errors).not.toHaveBeenCalled();
     },
   );
 
@@ -2324,6 +2343,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects required content above the expanded record capacity without writing', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     adapter.state = {
       ...adapter.state,
@@ -2339,6 +2359,7 @@ describe('Workshop Tavern controller', () => {
       type: 'failure', partial: false, diagnostic: { field: 'snapshot' },
     });
     expect(adapter.regexMutations).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern snapshot capture failed'), expect.anything());
   });
 
   it('keeps Regex execution unknown when the environment capture fails', async () => {
@@ -2711,6 +2732,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects a non-writable preserved Worldbook before a Regex mutation', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const ordinaryRegex = builtinRegex(0, 'ordinary-target');
     adapter.state = { ...adapter.state, regexes: [ordinaryRegex] };
@@ -2760,9 +2782,11 @@ describe('Workshop Tavern controller', () => {
     });
     expect(adapter.calls).toEqual([]);
     expect(adapter.state.regexes).toEqual([ordinaryRegex]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('rejects a binding above the current character Worldbook capacity before any write', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const existingNames = Array.from(
       { length: WORKSHOP_TAVERN_READ_LIMITS.worldbooks },
@@ -2804,6 +2828,7 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.worldbooks).toHaveLength(
       WORKSHOP_TAVERN_READ_LIMITS.worldbooks,
     );
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('keeps a verified apply successful when runtime refresh fails visibly', async () => {
@@ -3187,6 +3212,7 @@ describe('Workshop Tavern controller', () => {
   it.each(['partial', 'reordered'] as const)(
     'rejects a zero-evidence target with a %s captured ledger inventory',
     async (shape) => {
+      const errors = captureConsoleErrors();
       const harness = createHarness();
       const initialSnapshot = await capture(harness);
       const firstPlan = plan(initialSnapshot.snapshotId);
@@ -3246,10 +3272,12 @@ describe('Workshop Tavern controller', () => {
         code: 'verification-failed',
       });
       expect(managedLedger(harness.adapter)).toEqual(installedLedger);
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
     },
   );
 
   it('rejects a source plan that omits a present physical ledger entry', async () => {
+    const errors = captureConsoleErrors();
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
     await apply(
@@ -3284,6 +3312,7 @@ describe('Workshop Tavern controller', () => {
         reason: 'source-marker-worldbook-uncovered',
       },
     });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('applies while a copy of an installed entry sits in the user\'s own Worldbook', async () => {
@@ -3311,6 +3340,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects restoring an installed entry the user moved into their own Worldbook', async () => {
+    const errors = captureConsoleErrors();
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
     await apply(harness, plan(initialSnapshot.snapshotId), 'action_apply_moved_entry_install_01');
@@ -3363,9 +3393,11 @@ describe('Workshop Tavern controller', () => {
     await apply(harness, removalPlan(removed.snapshotId, [packageId]), 'action_apply_moved_entry_remove_01');
     expect(harness.adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries)
       .toEqual([moved]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('names the package entry of an unclaimed marker outside the managed Worldbook', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     // A marker the shared reader accepts but no signed release writes (lowercase namespace).
     const marker = `[mod][Example][1.0.0][${packageId}#0123456789abcdef][entry_copied]`;
@@ -3399,6 +3431,7 @@ describe('Workshop Tavern controller', () => {
       },
     });
     expect(adapter.calls).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('writes verified Registry and release authority during a preserve apply', async () => {
@@ -3491,6 +3524,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('preserves a locally edited managed Regex unless signed restore is explicit', async () => {
+    const errors = captureConsoleErrors();
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
     await apply(
@@ -3558,6 +3592,7 @@ describe('Workshop Tavern controller', () => {
         preserveUnknownFields: false,
       }),
     ]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it.each(['constant', 'vectorized'] as const)(
@@ -3697,6 +3732,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it.each(['hash', 'core', 'ids'] as const)('compares source component identity independently of hash (%s)', async (change) => {
+    const errors = captureConsoleErrors();
     const harness = createHarness();
     const initial = await capture(harness);
     await apply(harness, characterPlan(initial.snapshotId), 'install-component-identity');
@@ -3713,6 +3749,9 @@ describe('Workshop Tavern controller', () => {
     } else {
       await expect(prepare(harness, changed)).rejects.toThrow('Expected prepared');
     }
+    if (change !== 'hash') {
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
+    } else expect(errors).not.toHaveBeenCalled();
   });
 
   it('recovers old hash-only damage and writes the current target metadata on successful apply', async () => {
@@ -3737,6 +3776,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it.each(['invalid', 'future', 'different-revision'] as const)('keeps installed entities readable with %s component preferences while rejecting writes', async (condition) => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -3758,6 +3798,7 @@ describe('Workshop Tavern controller', () => {
     const captured = await capture(harness);
     expect(captured.diagnostics).toContainEqual({ code: condition === 'different-revision' ? 'installation-drift' : 'component-selection-invalid' });
     await expect(prepare(harness, characterPlan(captured.snapshotId))).rejects.toThrow('Expected prepared');
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it.each(['renamed', 'missing', 'unreadable'] as const)('keeps verified character images available when package Regex is %s', async (condition) => {
@@ -3841,6 +3882,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('reads enabled entity images only from valid current ownership', async () => {
+    const errors = captureConsoleErrors();
     await expect(readWorkshopTavernRuntimeContent(new FakeAdapter()))
       .resolves.toMatchObject({ entities: [] });
 
@@ -3966,6 +4008,7 @@ describe('Workshop Tavern controller', () => {
       code: 'verification-failed',
       partial: false,
     });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it.each(['scanOwnership', 'readWorldbook'] as const)('cancels the owned runtime-content request during %s', async (operation) => {
@@ -4479,6 +4522,7 @@ describe('Workshop Tavern controller', () => {
     }
 
     it('restores an interrupted Uninstall under the ledger Regex ID', async () => {
+      const errors = captureConsoleErrors();
       const { adapter, createRegexId, installer } = await installAfterCollision();
       const uninstallSnapshot = await capture(installer);
       await applyUntilLedgerWrite(
@@ -4528,6 +4572,7 @@ describe('Workshop Tavern controller', () => {
       );
       expect(adapter.state.regexes).toEqual([userCollision]);
       expect(createRegexId).toHaveBeenCalledOnce();
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
     });
 
     function divergeFromLedger(adapter: FakeAdapter) {
@@ -4601,6 +4646,7 @@ describe('Workshop Tavern controller', () => {
     it.each(['uninstall-without-evidence', 'edited-stand-in'] as const)(
       'does not adopt an unrecorded Regex for %s',
       async (variant) => {
+        const errors = captureConsoleErrors();
         const { adapter, createRegexId } = await installAfterCollision();
         divergeFromLedger(adapter);
         if (variant === 'edited-stand-in') {
@@ -4634,6 +4680,7 @@ describe('Workshop Tavern controller', () => {
           },
         });
         expect(adapter.regexMutations).toHaveLength(mutationCount);
+        expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
       },
     );
 
@@ -4666,6 +4713,7 @@ describe('Workshop Tavern controller', () => {
         return;
       }
       expect(vector?.expected.status).toBe('rejected');
+      const errors = captureConsoleErrors();
       await expect(prepare(restarted, plan))
         .rejects.toThrow('verification-failed/target-materialization/regexes');
       expect(restarted.emitted.at(-1)).toMatchObject({
@@ -4675,9 +4723,11 @@ describe('Workshop Tavern controller', () => {
           entryId: managedRegexEntryIds[0],
         },
       });
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
     });
 
     it('does not preserve a Regex left under an unrecorded ID', async () => {
+      const errors = captureConsoleErrors();
       expect(workshopTavernPreservedLedgerRegexVectorsV1.find(
         ({ name }) => name === 'another Regex preserved',
       )?.expected).toBe(false);
@@ -4726,6 +4776,7 @@ describe('Workshop Tavern controller', () => {
         }),
       }));
       report.mockRestore();
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
     });
   });
 
@@ -4791,6 +4842,7 @@ describe('Workshop Tavern controller', () => {
         content: 'locally changed content',
       })],
     ] as const)('follows the shared vector: %s', async (name, change) => {
+      const errors = captureConsoleErrors();
       const vector = workshopTavernMarkerSourceVectorsV1.find(
         (candidate) => candidate.name === name,
       );
@@ -4809,6 +4861,9 @@ describe('Workshop Tavern controller', () => {
               entryId,
             },
           });
+      if (name === 'edited marker Worldbook entry') {
+        expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
+      } else expect(errors).not.toHaveBeenCalled();
     });
   });
 
@@ -4898,6 +4953,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects an uncovered unmanaged marker Regex before any write', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     adapter.state = {
       ...adapter.state,
@@ -4928,9 +4984,11 @@ describe('Workshop Tavern controller', () => {
       },
     });
     expect(adapter.calls).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('rejects a tampered unmanaged marker Regex before any write', async () => {
+    const errors = captureConsoleErrors();
     expect(workshopTavernMarkerSourceVectorsV1.find(
       ({ name }) => name === 'edited marker Regex',
     )?.expected).toEqual({ status: 'rejected', reason: 'marker-source-not-signed' });
@@ -4975,6 +5033,7 @@ describe('Workshop Tavern controller', () => {
       },
     });
     expect(adapter.calls).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it.each([
@@ -5020,6 +5079,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects a local ownership-marker collision before creating a managed Regex', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const marker = managedRegexMarker(0);
     adapter.state = {
@@ -5058,9 +5118,11 @@ describe('Workshop Tavern controller', () => {
       scriptName: marker,
       replaceString: 'private-local-content',
     })]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it('rejects an ambiguous primary UID before a Regex mutation', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     adapter.state = {
       ...adapter.state,
@@ -5099,6 +5161,7 @@ describe('Workshop Tavern controller', () => {
     });
     expect(adapter.calls).toEqual([]);
     expect(adapter.state.regexes).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 
   it.each([
@@ -5212,6 +5275,7 @@ describe('Workshop Tavern controller', () => {
   it.each(['duplicate-binding', 'missing-ledger', 'invalid-ledger', 'character-mismatch',
     'installation-mismatch', 'name-mismatch'] as const)(
     'retains the reason and local evidence for %s without allowing writes', async failure => {
+      const errors = captureConsoleErrors();
       const adapter = new FakeAdapter();
       const harness = createHarness(adapter);
       const initial = await capture(harness);
@@ -5251,6 +5315,7 @@ describe('Workshop Tavern controller', () => {
       await expect(prepare(harness, plan(snapshot.snapshotId))).rejects.toThrow('Expected prepared');
       expect(adapter.calls).toEqual([]);
       expect(JSON.stringify(snapshot.diagnostics)).not.toContain('private damaged ledger');
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
     },
   );
 
@@ -5419,6 +5484,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('re-prepares a verified split release and converges it after a partial upgrade', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const initial = createHarness(adapter);
     const initialSnapshot = await capture(initial);
@@ -5517,6 +5583,7 @@ describe('Workshop Tavern controller', () => {
       packages: [{ version: '1.1.0' }],
     });
     expect(adapter.state.regexes).toHaveLength(1);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
   });
 
   it.each(['content', 'order'] as const)(
@@ -5676,6 +5743,7 @@ describe('Workshop Tavern controller', () => {
   it.each(['managed content', 'managed ownership', 'added binding', 'missing binding'] as const)(
     'reports partial apply and preserves concurrent %s changes during final readback',
     async (change) => {
+      const errors = captureConsoleErrors();
       const adapter = new FakeAdapter();
       const harness = createHarness(adapter);
       const snapshot = await capture(harness);
@@ -5735,6 +5803,7 @@ describe('Workshop Tavern controller', () => {
         },
       });
       expect(adapter.state).toEqual(concurrentState);
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
     },
   );
 
@@ -6184,6 +6253,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('sends a known partial change when the failed write was proved not applied', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const initial = createHarness(adapter);
     const initialSnapshot = await capture(initial);
@@ -6233,6 +6303,7 @@ describe('Workshop Tavern controller', () => {
       diagnostics: expect.objectContaining({ persistence: expect.objectContaining({ completion: 'partial-confirmed' }) }),
     }));
     report.mockRestore();
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
   });
 
   it('reports where final readback departs from the target without compared content', async () => {
@@ -6395,6 +6466,7 @@ describe('Workshop Tavern controller', () => {
   it.each(['id', 'scriptName'] as const)(
     'checks built-in Regex uniqueness by UUID when %s is duplicated',
     async (duplicateField) => {
+      const errors = captureConsoleErrors();
       const adapter = new FakeAdapter();
       const target = builtinRegex(0, 'ordinary-target');
       const other = builtinRegex(1, 'other');
@@ -6418,6 +6490,9 @@ describe('Workshop Tavern controller', () => {
         expect(adapter.state.regexes.find(({ id }) => id === target.id)?.enabled).toBe(false);
         expect(adapter.state.regexes.find(({ id }) => id === duplicate.id)).toEqual(duplicate);
       }
+      if (duplicateField === 'id') {
+        expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
+      } else expect(errors).not.toHaveBeenCalled();
     },
   );
 
@@ -6668,6 +6743,7 @@ describe('Workshop Tavern controller', () => {
   it.each(['registry-snapshot', 'artifacts'] as const)(
     'reports rejected %s verification before any Tavern write',
     async (stage) => {
+      const errors = captureConsoleErrors();
       const harness = createHarness();
       const snapshot = await capture(harness);
       const selectedPlan = plan(snapshot.snapshotId);
@@ -6695,12 +6771,14 @@ describe('Workshop Tavern controller', () => {
         diagnostic: { stage: 'artifact-verification', field: stage },
       });
       expect(harness.adapter.calls).toEqual([]);
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
     },
   );
 
   it.each(['registry-snapshot', 'artifacts'] as const)(
     'reports crypto failure at %s with the current host protocol before writes',
     async (stage) => {
+      const errors = captureConsoleErrors();
       const harness = createHarness();
       const snapshot = await capture(harness);
       const selectedPlan = plan(snapshot.snapshotId);
@@ -6732,6 +6810,7 @@ describe('Workshop Tavern controller', () => {
       expect(JSON.stringify(failure)).not.toContain('private browser detail');
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
     },
   );
 
@@ -6782,6 +6861,7 @@ describe('Workshop Tavern controller', () => {
   );
 
   it('stops after a failed first-install binding and reports partial state', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     adapter.failRebind = true;
     const harness = createHarness(adapter);
@@ -6806,9 +6886,11 @@ describe('Workshop Tavern controller', () => {
     ]);
     expect(adapter.state.bindings.additional).toEqual([]);
     expect(adapter.state.worldbooks).toHaveLength(1);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
   });
 
   it('keeps the actual write stage when a later operation was not submitted', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -6830,6 +6912,7 @@ describe('Workshop Tavern controller', () => {
     });
     expect(adapter.state.worldbooks).toHaveLength(1);
     expect(adapter.state.bindings.additional).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
   });
 
   it('does not replace a same-name local Worldbook created at the owner boundary', async () => {
@@ -6875,6 +6958,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('preserves a concurrent binding change and reports the partial install', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -6907,9 +6991,11 @@ describe('Workshop Tavern controller', () => {
       additional: ['Concurrent Addon'],
     });
     expect(adapter.state.worldbooks).toHaveLength(1);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
   });
 
   it('recovers a unique orphan install only after its source-target plan is confirmed', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     adapter.failRebind = true;
     const first = createHarness(adapter);
@@ -6951,6 +7037,7 @@ describe('Workshop Tavern controller', () => {
       revision: 2,
       packages: [{ packageId }],
     });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
   });
 
   it('does not restore a preparation that was cancelled while verification was pending', async () => {
@@ -7792,6 +7879,7 @@ describe('Workshop Tavern controller character scripts', () => {
   });
 
   it('rejects a script plan before any write when the host cannot install scripts', async () => {
+    const errors = captureConsoleErrors();
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const initial = await capture(harness);
@@ -7812,5 +7900,6 @@ describe('Workshop Tavern controller character scripts', () => {
       diagnostic: { field: 'character-scripts', reason: 'target-scripts-not-writable' },
     });
     expect(adapter.calls).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern apply preparation failed'), expect.anything());
   });
 });
