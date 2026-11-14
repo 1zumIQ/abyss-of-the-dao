@@ -14,6 +14,15 @@ export function scriptReviewWorkflowRunId(attemptId: string): string {
   return `script-review-${attemptId}`;
 }
 
+/**
+ * How long an attempt may stay unsettled after it started (or, unstarted, after
+ * it was admitted) before recovery settles it as abandoned. Every Workflow step
+ * is bounded; the longest run is ≈ 19 h (stages ≈ 4.6 h; Agent review ≤ 6
+ * prompts including default-policy submit steps), and the deadline is more than
+ * twice it. Past this, the run cannot still be working.
+ */
+export const SCRIPT_REVIEW_EXECUTION_DEADLINE_MS = 48 * 60 * 60 * 1_000;
+
 /** A settled status is final; a pending or running attempt has not finished analysis. */
 export function scriptReviewAttemptSettled(
   status: ScriptReviewAttemptStatus,
