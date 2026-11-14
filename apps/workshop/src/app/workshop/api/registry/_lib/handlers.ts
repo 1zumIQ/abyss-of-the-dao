@@ -16,7 +16,6 @@ import {
   packageDetailResponseCodec,
   packageListResponseEnvelopeSchemaV1,
   publisherDetailResponseEnvelopeSchemaV1,
-  registryReleaseReadmeRawApiPath,
   registryTargetsResponseEnvelopeSchemaV1,
   releaseAssetsResponseEnvelopeSchemaV1,
   releaseEntriesResponseCodec,
@@ -37,7 +36,10 @@ import {
   type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
+import {
+  registryReleaseReadmeRawApiPath,
+} from '@daoyuan/registry/domain/routes';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   encodeWorkshopBrowserJson,

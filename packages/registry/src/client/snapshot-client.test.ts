@@ -15,6 +15,7 @@ import {
   registryIndexWireSchemaV4,
 } from '@daoyuan/domain/registry/snapshot';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
 
 import {
   workshopRegistryLkgPointerCodec,
@@ -22,7 +23,6 @@ import {
   type WorkshopRegistryCacheStorage,
 } from './lkg-cache';
 import {
-  WorkshopRegistrySnapshotUnavailableError,
   NETWORK_DEADLINE_MS,
   acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesCapability,

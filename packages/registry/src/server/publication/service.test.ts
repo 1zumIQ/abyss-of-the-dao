@@ -19,14 +19,16 @@ import {
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   publicationBuildCodec,
-  publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
 } from '@daoyuan/publication/domain';
-import type { PublicationFinalizationRead } from '@daoyuan/publication/server';
+import {
+  publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain/build-plan';
+import type { PublicationFinalizationRead } from '@daoyuan/publication/server/persistence';
 import type { RegistryPublicationContext } from './publication-context';
 import {
   workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server';
+} from '@daoyuan/publication/server/registry-publication-business-port';
 import {
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
@@ -39,7 +41,7 @@ import {
 import {
   registrySnapshotPublicationSourceCodec,
   registrySnapshotPublicationSourceEnvelopeSchemaV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 import type {
   RegistryPostCasReconciliationState,
   RegistryPublicationHeadRead,

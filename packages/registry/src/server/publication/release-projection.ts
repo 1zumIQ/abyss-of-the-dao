@@ -18,7 +18,7 @@ import {
   registrySnapshotPublicationSourceCodec,
   type RegistryReleasePublishedMutationV5,
   type RegistrySnapshotPublicationSourceReadData,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 import { buildRegistryReleaseDocumentBlobPathname, readWorkshopBlobWithinLimit, type ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 

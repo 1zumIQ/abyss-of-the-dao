@@ -7,14 +7,16 @@ import {
 } from '@daoyuan/domain/assets';
 import {
   publicationEtagSchema,
-  publicationImagePathnameVersion,
   publicationObjectDownloadUrlSchema,
   publicationObjectUrl,
   publicationObjectUrlSchema,
   publicationPublicStoreIdentitySchema,
   publicStoreIdentityForEnvironment,
   type PublicationImagePathnameVersion,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/shared';
+import {
+  publicationImagePathnameVersion,
+} from '@daoyuan/publication/domain/build-plan';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssetLineage,

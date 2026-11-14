@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   consumerDirectoryPageCodec,
-  packageListQueryCodec,
   type ConsumerDirectoryPageV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
+import {
+  packageListQueryCodec,
+} from '@daoyuan/registry/domain/contracts';
 
 import { useDirectoryCollection } from './use-directory-collection';
 

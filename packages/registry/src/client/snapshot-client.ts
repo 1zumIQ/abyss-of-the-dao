@@ -39,11 +39,6 @@ import {
   type WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
 
-export {
-  WorkshopRegistrySnapshotUnavailableError,
-  type WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/domain/registry/consumer-failure';
-
 type WorkshopRegistrySnapshotIdentity = Readonly<{
   trustDomain: RegistryTrustDomain;
   generation: string;

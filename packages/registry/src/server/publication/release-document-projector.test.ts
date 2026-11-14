@@ -42,18 +42,24 @@ import {
 } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
   publicationBuildCodec,
-  publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
+} from '@daoyuan/publication/domain';
+import {
+  publicationBuildPlanCodec,
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
-  type FrozenPublicationPlan,
   type PublicationImagePathnameVersion,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/shared';
 import {
   workshopRegistryPublicationBusinessPort,
+} from '@daoyuan/publication/server/registry-publication-business-port';
+import {
   type PublicationFinalizationRead,
-} from '@daoyuan/publication/server';
+} from '@daoyuan/publication/server/persistence';
 import {
   createRegistrySnapshotPayloadSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,

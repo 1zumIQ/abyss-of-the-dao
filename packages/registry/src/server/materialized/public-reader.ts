@@ -3,6 +3,8 @@ import 'server-only';
 
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/domain/dymod/media-types';
+import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   packageListResponseDataSchemaV1,
   publicExactReleaseDetailSchema,
@@ -12,7 +14,6 @@ import {
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
-  registryReleaseReadmeRawApiPath,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -27,7 +28,10 @@ import {
   type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
+import {
+  registryReleaseReadmeRawApiPath,
+} from '@daoyuan/registry/domain/routes';
 import {
   registryEntryCountKey,
   releaseDocumentAssetEntries,

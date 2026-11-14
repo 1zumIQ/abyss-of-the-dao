@@ -14,8 +14,10 @@ import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
   PUBLICATION_BUILD_PROFILE_V3,
   PUBLICATION_BUILD_PROFILE_V4,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   type CommittedPublicationWorkflowStarter,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/attempt';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';

@@ -863,7 +863,6 @@ describe('Workshop public initial runtime graph', () => {
       'apps/workshop/src/platform/monitoring/readiness.ts',
       'packages/registry/src/server/readiness/downloads.ts',
       'packages/publication/src/workflow/',
-      'packages/registry/src/server/index.ts',
     ] as const;
     const forbiddenRuntimeFiles = collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))

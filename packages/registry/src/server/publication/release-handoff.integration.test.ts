@@ -13,7 +13,9 @@ import {
   packageId,
   sourceLineage,
 } from '@daoyuan/publication/testing/persistence-fixture';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
 
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
 

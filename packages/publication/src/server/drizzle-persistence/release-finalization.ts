@@ -53,8 +53,8 @@ import {
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
-  publicationCanonicalHash,
   publicationCanonicalIdentity,
 } from '../canonical';
 import type {
@@ -533,7 +533,7 @@ async function lockReleaseFinalizationContext(
   let release: PackageReleasePrivateData;
   try {
     release = packageReleasePrivateDataSchema.parse(record.release);
-    if (publicationCanonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
+    if (canonicalJsonSha256(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }
   } catch (cause) {

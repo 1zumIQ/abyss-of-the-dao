@@ -17,28 +17,33 @@ import {
 import {
   publicationBuildCodec,
   publicationBuildDataSchemaV5,
-  publicationExecutionFenceSchemaV1,
   publicationWorkflowFailureRecordSchema,
   publicationWorkflowRunAddressSchemaV1,
-  publicationObjectIdSchema,
-  publicationObjectUrl,
   publicationAssetImageMetadata,
-  isReleaseAssetPathname,
-  type FrozenPublicationPlan,
   type PublicationBuildData,
   type PublicationWorkflowOperationPhase,
   type WorkshopPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
+import {
+  publicationExecutionFenceSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
+  publicationObjectIdSchema,
+  publicationObjectUrl,
+  isReleaseAssetPathname,
+} from '@daoyuan/publication/domain/shared';
+import {
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
 import {
   asServerOwnedPathname,
   buildReleaseArtifactBlobPathname,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
 import { buildPublicationArtifact } from './artifact-builder';
-import { unwrapPublicationPersistenceResult } from './publication-error';
+import { publicationError, unwrapPublicationPersistenceResult } from './publication-error';
 import {
   classifyPublicationFailure,
-  publicationError,
   type ClassifiedPublicationFailure,
   type PublicationExecutionPhase,
 } from './errors';
@@ -60,9 +65,9 @@ import type {
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from './persistence';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   decodePersistedPublicationBuild,
-  publicationCanonicalHash,
   publicationCanonicalIdentity,
 } from './canonical';
 
@@ -344,7 +349,7 @@ export function createWorkshopPublicationStepService<Transaction>(
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,
               buildPlanHash: read.buildPlan.hash,
-              buildProfileHash: publicationCanonicalHash(plan.buildProfile),
+              buildProfileHash: canonicalJsonSha256(plan.buildProfile),
               objectInventoryHash: inventory.objectInventoryHash,
               artifactObjectId: artifact.objectId,
               assetObjectIds: planned.assets.map(({ objectId }) => objectId).sort(),

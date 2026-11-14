@@ -6,8 +6,10 @@ import { z } from 'zod';
 import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 import {
   WorkshopRegistryProtocolSchemaVersion,
+} from '@daoyuan/registry/domain/contracts';
+import {
   workshopRegistryErrorCodeSchema,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/errors';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 

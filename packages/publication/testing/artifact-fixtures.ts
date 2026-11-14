@@ -40,9 +40,11 @@ import {
 import {
   publicationBuildPlanCodec,
   publicationImagePathnameVersion,
-  releaseAssetPathname,
   type FrozenPublicationPlan,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  releaseAssetPathname,
+} from '@daoyuan/publication/domain/shared';
 
 export const publicationArtifactTestCoverAssetId =
   'asset_01890d57-02d8-7cc1-98a1-123456789ab8';

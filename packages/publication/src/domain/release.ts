@@ -58,11 +58,9 @@ import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
-export {
-  packageReleaseAuthoringSnapshotCodec,
-  type PackageReleaseAuthoringSnapshotDataV3,
-  packageReleaseAuthoringSnapshotDataSchemaV3,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
 
 import { publicationImagePathnameVersion, publicationSourceLineageSchemaV1 } from './build-plan';
 import {
@@ -74,7 +72,6 @@ import {
 } from './build';
 import { releasePublicationIdSchema } from './release-publication';
 import {
-  packageReleaseIdSchema,
   publicationEnvironmentSchema,
   publicationEtagSchema,
   publicationDownloadUrlMatchesObjectUrl,

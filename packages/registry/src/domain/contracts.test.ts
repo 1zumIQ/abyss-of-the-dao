@@ -22,7 +22,6 @@ import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fix
 import {
   MAX_REGISTRY_TARGET_CORE_PATH_STEPS,
   MAX_REGISTRY_TARGETS_PAGE_SIZE,
-  WorkshopRegistryError,
   exactReleaseDetailResponseCodec,
   packageDetailResponseCodec,
   packageListQueryCodec,
@@ -39,11 +38,14 @@ import {
   releaseEntriesResponseCodec,
   releaseHistoryResponseCodec,
   releaseRelationsResponseCodec,
-  workshopRegistryErrorCodeSchema,
   type PublicExactReleaseDetail,
   type PublicPackageListItemV1,
   type PublicPublisherSummaryV1,
-} from '.';
+} from './contracts';
+import {
+  WorkshopRegistryError,
+  workshopRegistryErrorCodeSchema,
+} from './errors';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;

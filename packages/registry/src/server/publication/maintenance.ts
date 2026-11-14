@@ -24,7 +24,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 
 import type { RegistryMetadataPublicationRequestKind, RegistryQueueWriteResult } from './metadata-queue';
 import {

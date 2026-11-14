@@ -14,7 +14,7 @@ import { CircleAlert, FileQuestion } from 'lucide-react';
 
 import type {
   WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/registry/client';
+} from '@daoyuan/domain/registry/consumer-failure';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 

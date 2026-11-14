@@ -7,10 +7,8 @@ import { type NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import { publicationAssetImageMetadata } from '@daoyuan/publication/domain';
 
-import {
-  PublicationImageVerificationError,
-  verifyNormalizedPublicationImage,
-} from './image-verifier';
+import { verifyNormalizedPublicationImage } from './image-verifier';
+import { PublicationImageVerificationError } from './image-verifier-error';
 
 async function fixture(): Promise<Readonly<{
   bytes: Buffer;

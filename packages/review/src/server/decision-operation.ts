@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/review/domain';
 import type {
   CommittedPublicationWorkflowStarter,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/attempt';
 import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';

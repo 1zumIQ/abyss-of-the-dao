@@ -1,19 +1,31 @@
 import 'server-only';
 
-import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/artifact-download-metrics';
+import {
+  createRedisArtifactDownloadCounts,
+  type ArtifactDownloadCountAuthority,
+} from '@daoyuan/registry/server/artifact-download-metrics';
 import { getWorkshopArtifactRedisStore } from '@/platform/providers/redis';
 import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
 import { createWorkshopArtifactConsumer } from '@/platform/registry/artifact-consumer';
 import {
   createArtifactDownloadService,
+} from '@daoyuan/registry/server/artifact-download-service';
+import {
   createMaterializedArtifactAdmissionLoader,
+} from '@daoyuan/registry/server/materialized/artifact';
+import {
   readDrizzlePrivateArtifactFact,
-  type ArtifactConsumerAuthenticator,
-  type ArtifactDownloadCountAuthority,
-  type MaterializedRegistryReader,
   type PrivateArtifactFactV1,
-  type PrivateArtifactSigner,
 } from '@daoyuan/registry/server/artifact-download-runtime';
+import {
+  type ArtifactConsumerAuthenticator,
+} from '@daoyuan/registry/server/artifact-consumer-auth';
+import {
+  type MaterializedRegistryReader,
+} from '@daoyuan/registry/server/materialized/registry-reader';
+import {
+  type PrivateArtifactSigner,
+} from '@daoyuan/registry/server/private-artifact-signer-port';
 import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopPrivateArtifactSigner,

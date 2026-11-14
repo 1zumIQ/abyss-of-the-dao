@@ -7,8 +7,8 @@ import {
   consumerPublisherPageCodec,
   createPublicIndexQuery,
   type PublicIndexQuery,
-} from '@daoyuan/registry/domain';
-import { WorkshopRegistryError } from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
+import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,

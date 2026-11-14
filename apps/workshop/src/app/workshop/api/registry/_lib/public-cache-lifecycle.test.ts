@@ -21,7 +21,7 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import {
   registryMetadataQueueMessageCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/metadata-queue-message';
 import { createMaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import type { MaterializedRegistrySnapshot } from '@daoyuan/registry/server/materialized/registry-reader';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';

@@ -9,7 +9,7 @@ import {
 import {
   registryReleaseHistoryApiPath,
   workshopPublisherPagePath,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/routes';
 
 import {
   PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,
