@@ -8,9 +8,12 @@ import {
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
+  projectWikiWorkshopCitationIndex,
   wikiEntryDocumentCodec,
   wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopCitationIndexCodec,
   wikiWorkshopLoreIndexCodec,
+  type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
 
 const revision = 'a'.repeat(64);
@@ -163,6 +166,81 @@ describe('Workshop catalog resources', () => {
     expect(decodes(without('workshopSearch'))).toBe(true);
     expect(decodes({ ...builtin, workshopEntries: revision })).toBe(false);
     expect(decodes({ ...builtin, workshopSearch: search })).toBe(false);
+  });
+
+  it('admits the citation index with a Workshop Dataset, with or without it, and forbids it without one', () => {
+    const builtin = (JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> }).data;
+    const decodes = (data: Record<string, unknown>) => wikiCatalogCodec.safeDecode({ schemaVersion: 1, data }).success;
+    const workshop = {
+      ...builtin,
+      datasets: [...builtin.datasets, { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: revision }],
+      workshopEntries: revision,
+      workshopCharacters: revision,
+      workshopLore: revision,
+    };
+
+    expect(decodes(workshop)).toBe(true);
+    expect(decodes({ ...workshop, workshopCitations: revision })).toBe(true);
+    expect(decodes({ ...builtin, workshopCitations: revision })).toBe(false);
+  });
+});
+
+describe('Workshop citation index', () => {
+  const datasetA = 'workshop:dlc:daoyuan.a';
+  const datasetB = 'workshop:dlc:daoyuan.b';
+  const uuid = (index: number) => `0198c0de-0000-7000-8000-${String(index).padStart(12, '0')}`;
+  const cite = (datasetId: string, index: number) => ({
+    kind: 'entry' as const,
+    datasetId,
+    id: `workshop:${uuid(index)}`,
+    entryKind: 'lore' as const,
+  });
+  const lore = (index: number, version: string, citations: ReturnType<typeof cite>[]): WikiEntryDocument => ({
+    id: `workshop:${uuid(index)}`,
+    kind: 'lore',
+    title: `Entry ${index}`,
+    aliases: [],
+    keywords: [],
+    summary: '',
+    body: '',
+    images: [],
+    sources: [{ kind: 'workshop', releaseId, entryId: uuid(index), version }, ...citations],
+    category: 'places',
+  });
+
+  it('lists each cited entry once with its selected and edition citers, sorted', () => {
+    // A's entry 1 cites B's entry 9 twice and an entry no catalog publishes once.
+    const citing = lore(1, '2.0.0', [cite(datasetB, 9), cite(datasetB, 9), cite(datasetA, 99)]);
+    const edition = lore(2, '1.0.0', [cite(datasetB, 9)]);
+    const index = projectWikiWorkshopCitationIndex([
+      { datasetId: datasetB, entries: [lore(9, '1.0.0', [])], editions: [] },
+      { datasetId: datasetA, entries: [citing, lore(2, '2.0.0', [])], editions: [edition] },
+    ]);
+
+    expect(index).toEqual({
+      cited: [
+        { datasetId: datasetA, id: `workshop:${uuid(99)}`, citedBy: [
+          { datasetId: datasetA, id: `workshop:${uuid(1)}`, kind: 'lore' },
+        ] },
+        { datasetId: datasetB, id: `workshop:${uuid(9)}`, citedBy: [
+          { datasetId: datasetA, id: `workshop:${uuid(1)}`, kind: 'lore' },
+          { datasetId: datasetA, id: `workshop:${uuid(2)}`, kind: 'lore', version: '1.0.0' },
+        ] },
+      ],
+    });
+    expect(wikiWorkshopCitationIndexCodec.safeDecode({ schemaVersion: 1, data: index }).success).toBe(true);
+  });
+
+  it('rejects an unsorted or repeated cited list', () => {
+    const decodes = (cited: unknown[]) => wikiWorkshopCitationIndexCodec.safeDecode({
+      schemaVersion: 1,
+      data: { cited },
+    }).success;
+    const row = (datasetId: string) => ({ datasetId, id: `workshop:${uuid(9)}`, citedBy: [] });
+
+    expect(decodes([row(datasetA), row(datasetB)])).toBe(true);
+    expect(decodes([row(datasetB), row(datasetA)])).toBe(false);
+    expect(decodes([row(datasetA), row(datasetA)])).toBe(false);
   });
 });
 

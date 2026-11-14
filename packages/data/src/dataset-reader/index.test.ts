@@ -11,6 +11,7 @@ import {
   wikiEntryDocumentCodec,
   wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
   type WikiCatalogDataset,
@@ -225,6 +226,45 @@ describe('Wiki Dataset reader', () => {
     await expect(bare.workshopCharacters()).resolves.toBeNull();
     await expect(bare.workshopLore()).resolves.toBeNull();
     expect(bare.workshopSearch).toBeNull();
+  });
+
+  it('reads the catalog\'s citation index once per revision, and null when it names none', async () => {
+    const memory = createMemoryStore();
+    const datasetId = 'workshop:dlc:daoyuan.pack';
+    const citations = {
+      cited: [{
+        datasetId,
+        id: 'workshop:0198c0de-0000-7000-8000-000000000002',
+        citedBy: [{ datasetId, id: 'workshop:0198c0de-0000-7000-8000-000000000001', kind: 'lore' as const }],
+      }],
+    };
+    const indexes = {
+      workshopEntries: putCanonical(memory, wikiDatasetKeys.resource, wikiWorkshopEntryIndexCodec.encode({ datasets: {} })),
+      workshopCharacters: putCanonical(
+        memory,
+        wikiDatasetKeys.resource,
+        wikiWorkshopCharacterIndexCodec.encode({ packages: [], characters: [] }),
+      ),
+      workshopLore: putCanonical(memory, wikiDatasetKeys.resource, wikiWorkshopLoreIndexCodec.encode({ packages: [], lore: [] })),
+    };
+    const workshopCatalog = (extra: Record<string, string>) => putCanonical(memory, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
+      fingerprint,
+      datasets: [{ datasetId, source: 'workshop', manifest: 'f'.repeat(64) }],
+      ...indexes,
+      ...extra,
+    }));
+    const workshopCitations = putCanonical(memory, wikiDatasetKeys.resource, wikiWorkshopCitationIndexCodec.encode(citations));
+    const reader = createWikiDatasetReader({ store: memory });
+
+    const catalog = await reader.catalogAt(workshopCatalog({ workshopCitations }));
+    await expect(catalog!.workshopCitations()).resolves.toEqual(citations);
+    const reads = memory.reads.length;
+    await expect(catalog!.workshopCitations()).resolves.toEqual(citations);
+    expect(memory.reads.length).toBe(reads);
+
+    // A catalog written before the citation index names none.
+    const older = await reader.catalogAt(workshopCatalog({}));
+    await expect(older!.workshopCitations()).resolves.toBeNull();
   });
 
   it('reports an undecodable Workshop index as retryable', async () => {
