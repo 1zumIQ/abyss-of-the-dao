@@ -18,6 +18,7 @@ import {
   type ReviewDiffDataV1,
 } from '@daoyuan/domain/content-diff';
 import { ResolverVersion } from '@daoyuan/domain/resolution';
+import { createReadmePreview } from '@daoyuan/registry/domain/readme-preview';
 import {
   hasWorkshopReviewCapability,
   type WorkshopActor,
@@ -36,7 +37,6 @@ import {
   reviewSubmissionSectionQuerySchemaV2,
   reviewSubmissionSectionTransportSchemaV3,
   WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS,
-  WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SECTION_PAGE_SIZE,
   WorkshopReviewError,
@@ -338,23 +338,13 @@ function paginate<Value>(items: readonly Value[], offset: number) {
   } as const;
 }
 
+/** The README preview a reviewer sees is the one the public release page will show. */
 export function projectReviewMarkdownPreview(source: string | null) {
-  if (source === null) {
-    return { preview: null, sourceByteLength: 0, truncated: false } as const;
-  }
-  const sourceByteLength = Buffer.byteLength(source, 'utf8');
-  if (sourceByteLength <= WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES) {
-    return { preview: source, sourceByteLength, truncated: false } as const;
-  }
-
-  const boundedPrefix = utf8Prefix(source, WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES);
-  const blockBoundary = boundedPrefix.lastIndexOf('\n\n');
+  const { preview, previewTruncated } = createReadmePreview(source);
   return {
-    // An oversized first Markdown block is intentionally omitted rather than
-    // returning a partial block that can misrepresent fenced or nested syntax.
-    preview: blockBoundary === -1 ? '' : boundedPrefix.slice(0, blockBoundary + 2),
-    sourceByteLength,
-    truncated: true,
+    preview,
+    sourceByteLength: source === null ? 0 : Buffer.byteLength(source, 'utf8'),
+    truncated: previewTruncated,
   } as const;
 }
 

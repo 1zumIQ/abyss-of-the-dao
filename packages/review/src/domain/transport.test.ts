@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 
 import {
-  WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   reviewQueueTransportResponseSchemaV1,
   reviewDecisionRequestCommandSchemaV1,
@@ -78,7 +78,7 @@ describe('Workshop review browser transport', () => {
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
       type: 'worldbook',
     }, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES],
-    ['README', { kind: 'readme' }, WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES],
+    ['README', { kind: 'readme' }, MAX_README_PREVIEW_BYTES],
     ['style', { kind: 'style', path: 'assets/theme.css' }, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES],
   ] as const)('enforces the %s preview limit in UTF-8 bytes', (_label, identity, maxBytes) => {
     const valid = '界'.repeat(Math.floor(maxBytes / 3));
