@@ -12,6 +12,7 @@ import {
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
 import semver from 'semver';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
@@ -232,7 +233,7 @@ function assertPackageDependencyTargets(
     for (const release of pkg.releases) {
       // Historical conflicts become inert when their target retires; dependencies do not.
       for (const [targetId, range] of Object.entries(release.dependencies)) {
-        if (targetId.startsWith('dlc:') || targetId.startsWith('mod:')) {
+        if (workshopPackageTypeOf(targetId) !== undefined) {
           if (!packageIds.has(targetId)) {
             throw new TypeError(`Unknown Registry package target: ${targetId}`);
           }

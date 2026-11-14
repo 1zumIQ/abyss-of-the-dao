@@ -4,6 +4,7 @@ import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
 import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
@@ -113,7 +114,7 @@ function sameReleasedAsset(
 export function projectInheritedReleaseValidationSources(input: Readonly<{
   packageRecordId: string;
   packageId: string;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   blobEnvironment: 'preview' | 'production';
   draftAssets: Readonly<Record<string, DraftAssetV1>>;
   /** Draft entries; inherited Regex/script resources must be retained by the base release. */

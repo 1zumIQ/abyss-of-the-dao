@@ -7,6 +7,7 @@ import {
   inArray,
   or,
 } from 'drizzle-orm';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
 import {
@@ -58,7 +59,7 @@ type LockedPublicationPackageFacts = Readonly<{
   sourcePackage: Readonly<{
     packageRecordId: string;
     packageId: string;
-    type: 'dlc' | 'mod';
+    type: WorkshopPackageType;
     ownerProfileId: string | null;
     publisherId: string | null;
     deletedAt: Date | null;

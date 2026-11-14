@@ -5,6 +5,7 @@ import {
   WORKSHOP_DLC_PACKAGE_NAME_PATTERN,
   WORKSHOP_MOD_PACKAGE_ID_PATTERN,
   WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
+  WORKSHOP_PACKAGE_TYPES,
   WORKSHOP_PUBLISHER_ID_PATTERN,
 } from '@daoyuan/content/workshop-identity';
 import {
@@ -36,7 +37,7 @@ export const semverRangeSchema = z.string().min(1).refine(
   'Expected a valid SemVer range',
 );
 
-export const packageTypeSchemaV1 = z.enum(['dlc', 'mod']);
+export const packageTypeSchemaV1 = z.enum(WORKSHOP_PACKAGE_TYPES);
 
 export const dlcPackageSchemaV1 = z.strictObject({
   type: z.literal('dlc'),

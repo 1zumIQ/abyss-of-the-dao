@@ -5,6 +5,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
+import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { compareSearchRank } from '@daoyuan/search/ranking';
 import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 import {
@@ -15,13 +16,13 @@ import {
 import { registryEntryCountKey } from '@daoyuan/domain/registry/release-document';
 
 import {
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
 } from '@daoyuan/domain/mod-content';
 import {
   cardComponentIdSchemaV1,
   packageIdSchemaV1,
-  packageTypeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
 import {
   compareBinaryText,
@@ -115,12 +116,12 @@ const materializedExactReleaseCommonShapeV1 = {
 function addPackageIdentityIssues(
   value: Readonly<{
     packageId: string;
-    type: 'dlc' | 'mod';
+    type: WorkshopPackageType;
     publisher: PublicPublisherSummaryV1 | null;
   }>,
   context: z.RefinementCtx,
 ): void {
-  if (!value.packageId.startsWith(`${value.type}:`)) {
+  if (workshopPackageTypeOf(value.packageId) !== value.type) {
     context.addIssue({
       code: 'custom',
       path: ['type'],
@@ -152,7 +153,7 @@ function addPackageIdentityIssues(
 function addExactReleaseIssues(
   value: Readonly<{
     packageId: string;
-    type: 'dlc' | 'mod';
+    type: WorkshopPackageType;
     publisher: PublicPublisherSummaryV1 | null;
     relationCounts: Readonly<{ dependencies: number; conflicts: number }>;
     dependencies: Readonly<Record<string, string>>;
@@ -207,7 +208,7 @@ const materializedReleaseHistorySchemaV1 = z.strictObject({
     .min(1)
     .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
 }).superRefine((history, context) => {
-  if (!history.packageId.startsWith(`${history.type}:`)) {
+  if (workshopPackageTypeOf(history.packageId) !== history.type) {
     context.addIssue({
       code: 'custom',
       path: ['type'],
@@ -429,7 +430,7 @@ const consumerReleaseHistorySchemaV1 = z.object({
     .min(1)
     .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
 }).superRefine((history, context) => {
-  if (!history.packageId.startsWith(`${history.type}:`)) {
+  if (workshopPackageTypeOf(history.packageId) !== history.type) {
     context.addIssue({
       code: 'custom',
       path: ['type'],
@@ -478,7 +479,7 @@ const consumerExactReleaseCommonShapeV1 = {
 function addConsumerExactReleaseIssues(
   value: Readonly<{
     packageId: string;
-    type: 'dlc' | 'mod';
+    type: WorkshopPackageType;
     publisher: PublicPublisherSummaryV1 | null;
     relationCounts: Readonly<{ dependencies: number; conflicts: number }>;
     relations: Readonly<{ totalCount: number }>;
@@ -1216,7 +1217,7 @@ export function createPublicIndexQuery(
 
   type DirectoryListInput = Readonly<{
     query: string | null;
-    type: 'all' | 'dlc' | 'mod';
+    type: 'all' | WorkshopPackageType;
     tag: RegistryAvailablePackageReleaseV6['tags'][number] | null;
     cursor: string | null;
     limit: number;

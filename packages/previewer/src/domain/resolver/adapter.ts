@@ -1,4 +1,5 @@
 import semver from 'semver';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -69,7 +70,7 @@ type CatalogVersion = Readonly<{
 
 type CatalogNode = Readonly<{
   nodeId: string;
-  kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
+  kind: 'component' | WorkshopPackageType | 'unknown-package';
   versions: readonly CatalogVersion[];
   packageRecord: RegistryAvailablePackageV6 | null;
 }>;
@@ -728,7 +729,7 @@ function resolvedPackagesAndGraph(
     .map(([nodeId, version]) => {
       const node = compiled.nodes.get(nodeId);
       const release = version.release;
-      if (!node || !release || (node.kind !== 'dlc' && node.kind !== 'mod')) {
+      if (!node || !release || node.kind === 'component' || node.kind === 'unknown-package') {
         throw new ResolverAdapterInputError('Solver package selection is not installable');
       }
       return {

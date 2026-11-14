@@ -26,6 +26,7 @@ import {
   packageVersionSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content';
+import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -40,7 +41,7 @@ const TrustedCatalogSnapshotSchemaVersion = 2 as const;
 export const ResolverResponseSchemaVersion = 1 as const;
 export const ResolverVersion = 1 as const;
 
-export { packageIdSchemaV1, packageTypeSchemaV1 };
+export { packageIdSchemaV1 };
 
 const unique = <Value>(
   values: readonly Value[],
@@ -358,10 +359,10 @@ const trustedPackageReleaseSchemaV2 = byWorkshopEntryContentVersion((version) =>
 }));
 
 const validatePackageType = (
-  value: { id: string; type: z.infer<typeof packageTypeSchemaV1> },
+  value: { id: string; type: WorkshopPackageType },
   context: z.RefinementCtx,
 ) => {
-  if (!value.id.startsWith(`${value.type}:`)) {
+  if (workshopPackageTypeOf(value.id) !== value.type) {
     context.addIssue({
       code: 'custom',
       path: ['type'],

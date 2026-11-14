@@ -1,4 +1,5 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
 import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
@@ -175,7 +176,7 @@ const createdPackageResponseSchema = envelope([1], z.looseObject({
 }));
 
 export async function createPackageDraft(client: OperatorClient, input: Readonly<{
-  type: 'mod' | 'dlc'; slug: string; displayName: string; clientRequestId: string;
+  type: WorkshopPackageType; slug: string; displayName: string; clientRequestId: string;
 }>) {
   return (await client.json({
     method: 'POST',

@@ -5,6 +5,7 @@ import {
   WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
   WORKSHOP_PUBLISHER_ID_PATTERN,
   WORKSHOP_RELEASE_ENTRY_ID_SOURCE,
+  workshopPackageTypeOf,
 } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
@@ -124,7 +125,7 @@ const publisherIdSchema = z.string().regex(WORKSHOP_PUBLISHER_ID_PATTERN);
 const dlcPackageSchema = z.strictObject({
   type: z.literal('dlc'),
   id: workshopDymodPackageIdSchemaV1.refine(
-    (value) => value.startsWith('dlc:'),
+    (value) => workshopPackageTypeOf(value) === 'dlc',
   ),
   name: z.string().regex(WORKSHOP_DLC_PACKAGE_NAME_PATTERN),
   version: workshopDymodVersionSchemaV1,
@@ -133,7 +134,7 @@ const dlcPackageSchema = z.strictObject({
 const modPackageSchema = z.strictObject({
   type: z.literal('mod'),
   id: workshopDymodPackageIdSchemaV1.refine(
-    (value) => value.startsWith('mod:'),
+    (value) => workshopPackageTypeOf(value) === 'mod',
   ),
   name: z.string().regex(WORKSHOP_MOD_PACKAGE_NAME_PATTERN),
   version: workshopDymodVersionSchemaV1,

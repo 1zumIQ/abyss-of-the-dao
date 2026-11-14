@@ -16,6 +16,7 @@ import type {
   LocalPreviewVerdictResultV1,
   VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   analyzeLocalPreviewHistoricalRelationsV1,
   localPreviewPackageContentKeyV1,
@@ -129,7 +130,7 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   nodeId: string;
   kind: LocalPreviewViewModelNodeKindV1;
   ownerId: string;
-  packageType: 'dlc' | 'mod' | null;
+  packageType: WorkshopPackageType | null;
   componentRole: 'ordinary' | 'role-pool' | null;
   label: LocalPreviewViewModelNodeLabelV1;
   required: boolean;
@@ -263,7 +264,7 @@ type GraphSideNode = Readonly<{
   ownerId: string;
   version: string | null;
   runtimeStatus: LocalPreviewRuntimeStatusV1;
-  packageType: 'dlc' | 'mod' | null;
+  packageType: WorkshopPackageType | null;
   availability: string | null;
   required: boolean;
   componentRole: 'ordinary' | 'role-pool' | null;

@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import { workshopImageBlurDataUrlSchema } from '@daoyuan/domain/assets';
 import {
@@ -20,6 +21,7 @@ import {
   assetPathSchemaV1,
   dlcPackageSchemaV1,
   modPackageSchemaV1,
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
@@ -50,7 +52,6 @@ import {
   cardComponentIdSchemaV1,
   dependencyDeclarationSchemaV1,
   packageIdSchemaV1,
-  packageTypeSchemaV1,
   resolutionNodeIdSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
@@ -141,10 +142,10 @@ function compareIsoInstants(left: string, right: string): number {
 }
 
 const validatePackageType = (
-  value: Readonly<{ packageId: string; type: z.infer<typeof packageTypeSchemaV1> }>,
+  value: Readonly<{ packageId: string; type: WorkshopPackageType }>,
   context: z.RefinementCtx,
 ) => {
-  if (!value.packageId.startsWith(`${value.type}:`)) {
+  if (workshopPackageTypeOf(value.packageId) !== value.type) {
     context.addIssue({
       code: 'custom',
       path: ['type'],
@@ -156,7 +157,7 @@ const validatePackageType = (
 const validatePublisherProjection = (
   value: Readonly<{
     packageId: string;
-    type: z.infer<typeof packageTypeSchemaV1>;
+    type: WorkshopPackageType;
     publisher: PublicPublisherSummaryV1 | null;
   }>,
   context: z.RefinementCtx,
@@ -206,7 +207,7 @@ export const registryTargetSearchQuerySchemaV1 = z.string()
     .min(2)
     .max(MAX_REGISTRY_SEARCH_QUERY_CHARS));
 
-export const packageListTypeFilterSchemaV1 = z.enum(['all', 'dlc', 'mod']);
+export const packageListTypeFilterSchemaV1 = z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]);
 
 export const opaqueRegistryCursorSchemaV1 = z.string()
   .min(1)

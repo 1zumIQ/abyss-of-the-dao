@@ -1,4 +1,5 @@
 import { alg, Graph } from '@dagrejs/graphlib';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
@@ -86,7 +87,7 @@ type RelationMaps = Readonly<{
 }>;
 
 function targetKind(id: string): LocalPreviewHistoricalRelationNodeKindV1 {
-  return id.startsWith('dlc:') || id.startsWith('mod:')
+  return workshopPackageTypeOf(id) !== undefined
     ? 'package'
     : 'component';
 }

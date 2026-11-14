@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   decodePersistedPublicationBuildPlan,
@@ -81,7 +82,7 @@ type SubmissionRow = WorkshopSubmissionLineage;
 export type ReviewSubmissionContextRows = Readonly<{
   submission: SubmissionRow;
   submittedAt: string;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   packageDeletedAt: Date | null;
   workflowStatus: string;
@@ -313,7 +314,7 @@ export async function readPersistedReviewDecision(
 function decisionMatchesWorkflow(
   decision: ReviewDecisionReadModelV1,
   workflowStatus: string,
-  packageType: 'dlc' | 'mod',
+  packageType: WorkshopPackageType,
 ): boolean {
   if (packageType === 'dlc' && decision.reviewerEffectiveRole !== 'admin') {
     return false;

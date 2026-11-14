@@ -3,6 +3,7 @@ import 'server-only';
 import type {
   ContentDiffBaselinePort,
 } from '@daoyuan/review/content-diff';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import type {
   WorkshopActor,
@@ -165,7 +166,7 @@ export interface WorkshopReviewReadPersistence<Transaction> {
   listQueue(
     transaction: Transaction,
     query: ListReviewQueueQueryV1['data'] & Readonly<{
-      allowedPackageTypes: readonly ('dlc' | 'mod')[];
+      allowedPackageTypes: readonly WorkshopPackageType[];
     }>,
   ): Promise<ReviewPersistenceResult<ReviewQueueReadModelV1>>;
   readSubmission(

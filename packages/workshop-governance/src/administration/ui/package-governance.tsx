@@ -10,6 +10,7 @@ import {
   NativeSelectOption,
 } from '@daoyuan/ui/native-select';
 import type { ReactNode } from 'react';
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 
 import type {
   WorkshopPackageGovernanceDeletionFilter,
@@ -61,7 +62,7 @@ export function PackageGovernance({
         action={packageGovernanceRoute()}
         className="c-toolbar c-admin-filters"
         hrefFor={(field) => packageGovernanceRoute({
-          packageType: field('packageType', ['all', 'mod', 'dlc']),
+          packageType: field('packageType', ['all', ...WORKSHOP_PACKAGE_TYPES]),
           deletion: field('deletion', ['all', 'active', 'deleted']),
         })}
       >
@@ -69,8 +70,9 @@ export function PackageGovernance({
           <FieldLabel htmlFor="admin-package-type">{translateCopy("contentType")}</FieldLabel>
           <NativeSelect defaultValue={packageType} id="admin-package-type" name="packageType">
             <NativeSelectOption value="all">{translateCopy("allTypes")}</NativeSelectOption>
-            <NativeSelectOption value="mod">{translateCopy("communityMod")}</NativeSelectOption>
-            <NativeSelectOption value="dlc">{translateCopy("officialDlc")}</NativeSelectOption>
+            {WORKSHOP_PACKAGE_TYPES.map((type) => (
+              <NativeSelectOption key={type} value={type}>{packageTypeLabels[type]}</NativeSelectOption>
+            ))}
           </NativeSelect>
         </Field>
         <Field>

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 type WorkshopCreationCommandIdentity =
   | Readonly<{
@@ -9,7 +10,7 @@ type WorkshopCreationCommandIdentity =
     }>
   | Readonly<{
       kind: 'initial_package';
-      packageType: 'dlc' | 'mod';
+      packageType: WorkshopPackageType;
       displayName: string;
       slug: string;
     }>

@@ -1,7 +1,7 @@
 /**
- * The ID grammar Workshop issues and the Wiki reads: package IDs, publisher
- * IDs, and the IDs Wiki Datasets give their entries. Every schema, route
- * parser and key builder takes its pattern from here; none restates one.
+ * The ID grammar Workshop issues and the Wiki reads: package types and IDs,
+ * publisher IDs, and the IDs Wiki Datasets give their entries. Every schema,
+ * route parser and key builder takes its pattern from here; none restates one.
  * It also holds the one route-segment decoder and Workshop package page path
  * that both the Wiki and Workshop use. Schema-free, so a request proxy and
  * browser code can import it alone; the pathnames of published release
@@ -9,6 +9,23 @@
  */
 
 import { ZONE_PATHS } from '@daoyuan/content/zones';
+
+/**
+ * The package types, in the order Workshop lists them. Frozen with the ID
+ * grammar below: versioned schemas read this list, so another type would be
+ * a new grammar and new schema versions, not an edit here.
+ */
+export const WORKSHOP_PACKAGE_TYPES = Object.freeze(['mod', 'dlc'] as const);
+export type WorkshopPackageType = typeof WORKSHOP_PACKAGE_TYPES[number];
+
+/**
+ * The type a package ID names before its colon, or undefined for a value
+ * without a package type namespace. It reads only the namespace: decode the
+ * ID with a pattern below first, and the result is never undefined.
+ */
+export function workshopPackageTypeOf(value: string): WorkshopPackageType | undefined {
+  return WORKSHOP_PACKAGE_TYPES.find((type) => value.startsWith(`${type}:`));
+}
 
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';
 const PUBLISHER_ID = 'pub_v[1-9]\\d*_[0-9a-f]{32}';

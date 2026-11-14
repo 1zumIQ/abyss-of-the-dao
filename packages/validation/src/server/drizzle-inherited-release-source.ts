@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleaseAssetLineage,
@@ -23,7 +24,7 @@ export async function loadInheritedReleaseValidationProjection(
     baseReleaseId: string;
     packageRecordId: string;
     packageId: string;
-    packageType: 'dlc' | 'mod';
+    packageType: WorkshopPackageType;
     blobEnvironment: 'preview' | 'production';
     draftAssets: Readonly<Record<string, DraftAssetV1>>;
     draftEntries: Readonly<Record<string, Readonly<{ type: string }>>>;

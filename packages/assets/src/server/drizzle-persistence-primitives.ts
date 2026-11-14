@@ -9,6 +9,7 @@ import {
   WorkshopImageError,
   type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
@@ -52,8 +53,6 @@ import type {
   WorkshopImagePersistenceFailure,
   WorkshopImagePersistenceResult,
 } from './persistence';
-
-type PackageType = 'dlc' | 'mod';
 
 export const failure = (code: WorkshopImageErrorCode): WorkshopImagePersistenceFailure => ({
   ok: false,
@@ -105,7 +104,7 @@ export function projectPrivateAssetPreview(
 
 type EditableDraftScope = Readonly<{
   packageRecordId: string;
-  packageType: PackageType;
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
 }>;
 

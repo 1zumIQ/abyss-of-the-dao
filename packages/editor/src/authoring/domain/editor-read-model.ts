@@ -12,7 +12,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
@@ -40,7 +40,6 @@ import {
   workshopDraftAssetPreviewTargetSchemaV1,
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
-  workshopPackageTypeSchema,
 } from './contracts';
 import {
   byWorkshopEntryContentVersion,
@@ -346,7 +345,7 @@ export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
   package: z.strictObject({
     packageRecordId: workshopPackageRecordIdSchema,
     packageId: z.string().min(1),
-    packageType: workshopPackageTypeSchema,
+    packageType: packageTypeSchemaV1,
     slug: workshopPackageSlugSchema,
     removedAt: timestampSchema.nullable(),
   }),

@@ -1,5 +1,5 @@
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets/contracts';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageTitleInputSchema } from '@daoyuan/domain/mod-content/primitives';
 import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
@@ -9,7 +9,6 @@ import {
   workshopDraftAssetPreviewTargetSchemaV1,
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
-  workshopPackageTypeSchema,
 } from './contracts';
 import {
   workshopDraftIdSchema,
@@ -81,7 +80,7 @@ const workshopAuthoringDashboardRejectionSchemaV1 = z.strictObject({
 const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   packageRecordId: workshopPackageRecordIdSchema,
   packageId: z.string().min(1),
-  packageType: workshopPackageTypeSchema,
+  packageType: packageTypeSchemaV1,
   createdByProfileId: z.uuidv7().nullable(),
   slug: workshopPackageSlugSchema,
   displayName: packageTitleInputSchema,

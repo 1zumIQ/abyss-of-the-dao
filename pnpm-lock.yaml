@@ -2837,6 +2837,9 @@ importers:
       '@dagrejs/graphlib':
         specifier: 'catalog:'
         version: 4.0.1
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto
@@ -3373,6 +3376,9 @@ importers:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
@@ -4106,6 +4112,9 @@ importers:
       '@daoyuan/card-data':
         specifier: workspace:*
         version: link:../card-data
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
