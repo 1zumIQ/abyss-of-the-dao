@@ -12,7 +12,7 @@ import { readWorkshopAccess } from './policy';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';

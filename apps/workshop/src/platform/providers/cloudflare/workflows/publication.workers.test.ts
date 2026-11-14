@@ -4,11 +4,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   publicationWorkflowInputCodec,
 } from '@daoyuan/publication/domain';
-import {
-  WorkshopReleasePublicationWorkflow,
-  type PublicationStepRequest,
-  type PublicationStepResult,
-} from '@/platform/providers/cloudflare/workflows/publication';
+import { WorkshopReleasePublicationWorkflow } from '@/platform/providers/cloudflare/workflows/publication';
+import type {
+  PublicationStepRequest,
+  PublicationStepResult,
+} from '@/platform/providers/cloudflare/workflows/publication-steps';
 import {
   createRecordingWorkflowStep,
   createWorkflowEntrypointTestContext,

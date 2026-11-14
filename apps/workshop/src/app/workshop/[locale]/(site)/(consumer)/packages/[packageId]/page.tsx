@@ -11,7 +11,7 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 import { ConsumerPackagePage } from '@daoyuan/registry/ui/client/ConsumerPackagePage';
 import {
   readWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   isPublicRegistryNotFound,

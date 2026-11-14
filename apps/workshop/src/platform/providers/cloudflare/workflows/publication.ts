@@ -22,7 +22,7 @@ import { publishWorkshopRegistryMetadataQueueMessage } from '@/platform/registry
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import {
   decodePublicationStepResult,
   reportPublicationWorkflowFailure as reportFailure,
@@ -31,12 +31,6 @@ import {
 } from './publication-steps';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
 import { createReportedStepFailures } from './step-failures';
-
-export {
-  WorkshopPublicationStepEntrypoint,
-  type PublicationStepRequest,
-  type PublicationStepResult,
-} from './publication-steps';
 
 type PublicationStepDispatch = (request: PublicationStepRequest) => Promise<unknown>;
 

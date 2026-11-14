@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createUpstashSiteRateLimiter } from '@daoyuan/redis/server';
-import { resolveWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import { resolveWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 
 import { readWorkshopRedisConfig } from './redis';
 
