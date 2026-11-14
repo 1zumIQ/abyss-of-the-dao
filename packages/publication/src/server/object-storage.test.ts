@@ -189,23 +189,17 @@ describe('publication object storage', () => {
 
   it('recovers a lost immutable PUT response only after hostile readback', async () => {
     const fixture = createPublicStore({ losePutResponse: true });
-    const validate = vi.fn<(
-      body: Uint8Array,
-      objectMetadata: WorkshopBlobMetadata,
-    ) => Promise<void>>(async () => undefined);
 
     const verified = await putImmutablePublicationObject({
       store: fixture.store,
       identity: identity(),
       body: bytes,
       cacheControlMaxAge: 31_536_000,
-      validate,
     });
 
     expect(fixture.put).toHaveBeenCalledTimes(1);
     expect(fixture.head).toHaveBeenCalledTimes(2);
     expect(fixture.get).toHaveBeenCalledTimes(1);
-    expect(validate).toHaveBeenCalledWith(bytes, expect.objectContaining({ etag: 'etag-v1' }));
     expect(verified.destination).toEqual({
       pathname,
       url,
@@ -233,20 +227,18 @@ describe('publication object storage', () => {
     expect(fixture.put).not.toHaveBeenCalled();
   });
 
-  it('rejects changed readback bytes before validating the frozen input', async () => {
+  it('rejects readback bytes that differ from the written input', async () => {
     const fixture = createPublicStore({
       initial: { bytes: Buffer.from('X'.repeat(bytes.byteLength)), metadata: metadata() },
     });
-    const validate = vi.fn();
 
     await expect(putImmutablePublicationObject({
       store: fixture.store,
       identity: identity(),
       body: bytes,
       cacheControlMaxAge: 31_536_000,
-      validate,
     })).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
-    expect(validate).not.toHaveBeenCalled();
+    expect(fixture.put).not.toHaveBeenCalled();
   });
 
   it('rejects provider URL and download URL drift during readback', async () => {

@@ -512,12 +512,13 @@ describe('Cloudflare publication image verification', () => {
 
     await expect(verifyNormalizedPublicationImage(normalizedWebp, publicationMetadata))
       .resolves.toBeUndefined();
+    // One info and one forced full decode each for the main image and its LQIP.
     expect(provider.info).toHaveBeenCalledTimes(2);
     expect(provider.input).toHaveBeenCalledTimes(2);
     expect(provider.output).toHaveBeenCalledTimes(2);
   });
 
-  it('separates a readback provider failure from identical verified source bytes', async () => {
+  it('reports a main image provider failure without its raw provider detail', async () => {
     const reports: SanitizedWorkshopFailure[] = [];
     installWorkshopFailureReporter((error, context) => {
       const report = createSanitizedWorkshopFailure(
@@ -534,28 +535,16 @@ describe('Cloudflare publication image verification', () => {
       fileSize: normalizedWebp.byteLength,
       width: 8,
       height: 10,
-    }, [
-      { width: 8, height: 10 },
-      { width: 8, height: 10 },
-      { width: 8, height: 10 },
-    ]);
-    provider.output.mockResolvedValueOnce(transformationResult(normalizedWebp));
-    provider.output.mockResolvedValueOnce(transformationResult(normalizedWebp));
+    });
     provider.output.mockRejectedValueOnce(imagesError(9516));
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(
       normalizedWebp,
       publicationMetadata,
-      'source',
-    )).resolves.toBeUndefined();
-    await expect(verifyNormalizedPublicationImage(
-      normalizedWebp,
-      publicationMetadata,
-      'readback',
     )).rejects.toMatchObject({
       code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
-      phase: 'readback_main_output',
+      phase: 'main_output',
       reason: 'provider_internal_error',
     });
     expect(reports).toHaveLength(1);
@@ -563,7 +552,7 @@ describe('Cloudflare publication image verification', () => {
       operation: 'verify_publication_image',
       error: {
         code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
-        phase: 'readback_main_output',
+        phase: 'main_output',
         reason: 'provider_internal_error',
       },
     });
@@ -583,10 +572,9 @@ describe('Cloudflare publication image verification', () => {
     await expect(verifyNormalizedPublicationImage(
       normalizedWebp,
       publicationMetadata,
-      'readback',
     )).rejects.toMatchObject({
       code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
-      phase: 'readback_lqip_info',
+      phase: 'lqip_info',
       reason: 'provider_binding_unavailable',
     });
   });
@@ -613,10 +601,9 @@ describe('Cloudflare publication image verification', () => {
     await expect(verifyNormalizedPublicationImage(
       normalizedWebp,
       publicationMetadata,
-      'readback',
     )).rejects.toMatchObject({
       code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
-      phase: 'readback_lqip_stream',
+      phase: 'lqip_stream',
       reason: 'provider_output_limit',
     });
     expect(cancel).toHaveBeenCalledOnce();
