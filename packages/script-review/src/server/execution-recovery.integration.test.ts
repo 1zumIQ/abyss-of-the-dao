@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  createWorkshopPGliteTestDatabase,
+  withReplicaFixtureWrites,
+} from '@daoyuan/database/testing/workshop/pglite';
 import { SCRIPT_REVIEW_EXECUTION_DEADLINE_MS } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
@@ -50,6 +53,18 @@ async function admit(): Promise<void> {
   }));
 }
 
+/** Moves the attempt's recorded times back past its deadline, as the database clock reads them. */
+async function backdatePastDeadline(): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      update workshop_script_review_attempts
+      set created_at = created_at - $2::double precision * interval '1 millisecond',
+        started_at = started_at - $2::double precision * interval '1 millisecond'
+      where attempt_id = $1
+    `, [attemptId, SCRIPT_REVIEW_EXECUTION_DEADLINE_MS + 1_000]);
+  });
+}
+
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
 });
@@ -89,11 +104,15 @@ it('counts a running attempt\'s deadline from its start time', async () => {
   await expect(recovery().settleExpired(beforeDeadline)).resolves.toBe(false);
   await expect(recovery().listUnsettledRuns()).resolves.toHaveLength(1);
 
+  // A stale listing past its deadline does not settle a row that is not.
   const pastDeadline = {
     ...run!,
     startedAt: new Date(run!.startedAt!.getTime() - SCRIPT_REVIEW_EXECUTION_DEADLINE_MS),
   };
-  await expect(recovery().settleExpired(pastDeadline)).resolves.toEqual({ settled: true });
+  await expect(recovery().settleExpired(pastDeadline)).resolves.toBe(false);
+  await backdatePastDeadline();
+  const [expired] = await recovery().listUnsettledRuns();
+  await expect(recovery().settleExpired(expired!)).resolves.toEqual({ settled: true });
   const settled = await inTransaction((transaction) => persistence.readAttempt(transaction, attemptId));
   expect(settled).toMatchObject({
     ok: true,
@@ -106,13 +125,27 @@ it('counts a pending attempt\'s deadline from its admission', async () => {
   const [run] = await recovery().listUnsettledRuns();
   await expect(recovery().settleExpired(run!)).resolves.toBe(false);
 
-  const pastDeadline = {
-    ...run!,
-    createdAt: new Date(run!.createdAt.getTime() - SCRIPT_REVIEW_EXECUTION_DEADLINE_MS),
-  };
-  await expect(recovery().settleExpired(pastDeadline)).resolves.toEqual({ settled: true });
+  await backdatePastDeadline();
+  const [expired] = await recovery().listUnsettledRuns();
+  await expect(recovery().settleExpired(expired!)).resolves.toEqual({ settled: true });
   const settled = await inTransaction((transaction) => persistence.readAttempt(transaction, attemptId));
   expect(settled).toMatchObject({ ok: true, value: { status: 'failed', failure: { stage: 'dispatch' } } });
+  // Once settled, a repeated listing settles nothing.
+  await expect(recovery().settleExpired(expired!)).resolves.toEqual({ settled: false });
+});
+
+it('keeps running an expired pending attempt that started after it was listed', async () => {
+  await admit();
+  await backdatePastDeadline();
+  const [listed] = await recovery().listUnsettledRuns();
+  expect(listed).toMatchObject({ status: 'pending', startedAt: null });
+
+  // The Workflow starts the attempt between the listing and the recovery write.
+  await inTransaction((transaction) => persistence.startAttempt(transaction, { attemptId, workflowRunId }));
+  await expect(recovery().settleExpired(listed!)).resolves.toBe(false);
+
+  await expect(inTransaction((transaction) => persistence.readAttempt(transaction, attemptId)))
+    .resolves.toMatchObject({ ok: true, value: { status: 'running', failure: null } });
 });
 
 it('reaches every unsettled attempt across batches when more than one batch is waiting', async () => {
