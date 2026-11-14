@@ -486,17 +486,17 @@ export const wikiCatalogDataSchema = z.object({
   /** Canonical hash of the selections this catalog projects. */
   fingerprint: wikiResourceRevisionSchema,
   datasets: z.array(wikiCatalogDatasetSchema),
-  /** The Workshop entry index; absent while the catalog lists no Workshop Dataset. */
+  /** The Workshop entry index; present exactly when the catalog lists a Workshop Dataset. */
   workshopEntries: wikiResourceRevisionSchema.optional(),
-  /** The Workshop character index; absent while the catalog lists no Workshop Dataset. */
+  /** The Workshop character index; present exactly when the catalog lists a Workshop Dataset. */
   workshopCharacters: wikiResourceRevisionSchema.optional(),
-  /** The Workshop Lore index; absent while the catalog lists no Workshop Dataset. */
+  /** The Workshop Lore index; present exactly when the catalog lists a Workshop Dataset. */
   workshopLore: wikiResourceRevisionSchema.optional(),
   /**
    * The search of every Workshop entry: a search manifest at
    * `wiki:resource:<manifest>` and its artifacts. Absent while the catalog
-   * lists no Workshop Dataset, and when the Workshop entries exceed what one
-   * search index admits.
+   * lists no Workshop Dataset; may be absent while it lists one, when the
+   * Workshop entries exceed what one search index admits.
    */
   workshopSearch: z.object({
     manifest: wikiResourceRevisionSchema,
@@ -511,6 +511,20 @@ export const wikiCatalogDataSchema = z.object({
     'Catalog Dataset IDs must be unique',
     'datasetId',
   );
+  const listsWorkshop = catalog.datasets.some(({ source }) => source === 'workshop');
+  for (const field of ['workshopEntries', 'workshopCharacters', 'workshopLore', 'workshopSearch'] as const) {
+    const present = catalog[field] !== undefined;
+    // Search alone may be absent: the entries can exceed what one index admits.
+    if (listsWorkshop ? !present && field !== 'workshopSearch' : present) {
+      context.addIssue({
+        code: 'custom',
+        path: [field],
+        message: listsWorkshop
+          ? 'A catalog that lists a Workshop Dataset names its Workshop indexes'
+          : 'A catalog without Workshop Datasets names no Workshop resource',
+      });
+    }
+  }
 });
 export type WikiCatalog = z.infer<typeof wikiCatalogDataSchema>;
 
