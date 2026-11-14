@@ -6,8 +6,9 @@ import type { KnipConfig } from 'knip';
  * Plugins discover framework, test and config entries. The entries below are
  * the ones only reachable through esbuild `entryPoints`, Vitest aliases, Node
  * `--import` hooks, fixture servers or documented manual runbooks. Each
- * workspace's `module-boundaries.ts` is loaded by the boundary registry
- * rather than imported. Run from the repository root via
+ * workspace's `module-boundaries.ts` is loaded by the boundary registry, and
+ * its `frozen-fixtures.ts` by the versioned-codec inventory, rather than
+ * imported. Run from the repository root via
  * `pnpm validate:unused`.
  */
 /** App declarations, which the CLI kernel loads by path (see its `kernel/declarations.ts`). */
@@ -40,6 +41,7 @@ const config: KnipConfig = {
     'apps/scripts': {
       entry: [
         'module-boundaries.ts',
+        'frozen-fixtures.ts',
         DECLARATION,
         'src/entrypoints/*.ts',
         'tooling/build/zod-global-shim.ts',
@@ -52,6 +54,7 @@ const config: KnipConfig = {
     'apps/wiki': {
       entry: [
         'module-boundaries.ts',
+        'frozen-fixtures.ts',
         DECLARATION,
         'tooling/testing/browser-fixtures/**/*.{ts,tsx}',
         'tooling/build/platform/wiki-image-worker-fixture.ts',
@@ -69,6 +72,7 @@ const config: KnipConfig = {
     'apps/workshop': {
       entry: [
         'module-boundaries.ts',
+        'frozen-fixtures.ts',
         DECLARATION,
         'tooling/testing/browser-fixtures/**/*.{ts,tsx,css}',
         'tooling/testing/browser-tests/**/*.ts',
@@ -96,7 +100,8 @@ const config: KnipConfig = {
       ],
     },
     'packages/*': {
-      entry: ['module-boundaries.ts'],
+      // Every package has a boundary registry; only codec owners have frozen-fixture registrations.
+      entry: ['{module-boundaries,frozen-fixtures}.ts'],
     },
     'packages/ui': {
       // Browser entrypoints are bundled from fixture URLs rather than static imports.
@@ -104,18 +109,18 @@ const config: KnipConfig = {
     },
     'packages/editor': {
       // Browser entrypoints and the manual layout preview are loaded by URL.
-      entry: ['module-boundaries.ts', 'e2e/fixtures/entry-layout/preview.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
+      entry: ['module-boundaries.ts', 'frozen-fixtures.ts', 'e2e/fixtures/entry-layout/preview.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
     },
     'packages/cache': {
       entry: ['module-boundaries.ts'],
     },
     'packages/script-review': {
       // Docker executes this file directly.
-      entry: ['module-boundaries.ts', 'src/sandbox/runner.ts'],
+      entry: ['module-boundaries.ts', 'frozen-fixtures.ts', 'src/sandbox/runner.ts'],
     },
     'packages/registry': {
       // Browser entrypoints are bundled from fixture URLs rather than static imports.
-      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css'],
+      entry: ['module-boundaries.ts', 'frozen-fixtures.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css'],
     },
     'packages/previewer': {
       // Browser entrypoints are bundled from fixture URLs rather than static imports.
@@ -130,17 +135,17 @@ const config: KnipConfig = {
       entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
     },
     'packages/character-creator': {
-      entry: ['module-boundaries.ts', 'e2e/**/*.{config,spec}.ts'],
+      entry: ['module-boundaries.ts', 'frozen-fixtures.ts', 'e2e/**/*.{config,spec}.ts'],
     },
     'packages/tavern-runtime': {
       // Runtime's native-install browser spec bundles its own protocol fixture.
-      entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts'],
+      entry: ['module-boundaries.ts', 'frozen-fixtures.ts', 'src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts'],
     },
     'packages/card-data': {
       entry: ['module-boundaries.ts', DECLARATION],
     },
     'packages/data': {
-      entry: ['module-boundaries.ts', DECLARATION],
+      entry: ['module-boundaries.ts', 'frozen-fixtures.ts', DECLARATION],
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.
       ignoreDependencies: ['wrangler'],
     },

@@ -9,6 +9,7 @@
     "change-surface",
     "code-health",
     "error-causes",
+    "frozen-fixtures",
     "host-access",
     "module-boundaries",
     "tests",
@@ -18,6 +19,8 @@
     "../../e2e/module-boundaries.ts",
     "../../apps/*/module-boundaries.ts",
     "../../packages/*/module-boundaries.ts",
-    "../../tooling/*/module-boundaries.ts"
+    "../../tooling/*/module-boundaries.ts",
+    "../../apps/*/frozen-fixtures.ts",
+    "../../packages/*/frozen-fixtures.ts"
   ]
 }

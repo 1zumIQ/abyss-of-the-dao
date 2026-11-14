@@ -112,7 +112,7 @@ const testTasks = ['test:unit', ...verificationTestTasks, 'test:resolver-wasm', 
 const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
 
 describe('monorepo operational safety', () => {
-  it('keeps build cache inputs independent of tests and boundary registrations', () => {
+  it('keeps build cache inputs independent of tests and registrations', () => {
     // Resolve the real task graph: inherited inputs and explicit upstream globs
     // must agree, including scriptless package nodes in the ^build chain.
     const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', 'build', 'build:cloudflare:compile', '--dry=json'], {
@@ -129,6 +129,7 @@ describe('monorepo operational safety', () => {
     ]));
     for (const [task, files] of inputs) {
       expect([...files].filter((file) => file.endsWith('/module-boundaries.ts')), task).toEqual([]);
+      expect([...files].filter((file) => file.endsWith('/frozen-fixtures.ts')), task).toEqual([]);
       expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
       for (const testSupport of [
@@ -663,6 +664,11 @@ describe('monorepo operational safety', () => {
       expect(turbo.tasks?.[task]?.inputs, task).toContain('!module-boundaries.ts');
     }
     expect(turbo.tasks?.lint?.inputs).not.toContain('!module-boundaries.ts');
+    // Frozen-fixture registrations are read only by Verification, which
+    // typechecks them and runs the inventory over every workspace.
+    for (const task of ['build', 'build:data', 'build:script', 'transit', 'lint', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task).toContain('!frozen-fixtures.ts');
+    }
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
@@ -694,6 +700,8 @@ describe('monorepo operational safety', () => {
       '$TURBO_ROOT$/apps/*/module-boundaries.ts',
       '$TURBO_ROOT$/packages/*/module-boundaries.ts',
       '$TURBO_ROOT$/tooling/*/module-boundaries.ts',
+      '$TURBO_ROOT$/apps/*/frozen-fixtures.ts',
+      '$TURBO_ROOT$/packages/*/frozen-fixtures.ts',
     ]));
     expect(turbo.tasks?.['validate:module-boundaries']).toBeUndefined();
     expect(appTurbo.verification.tasks?.['validate:module-boundaries'])
