@@ -5,6 +5,6 @@ export default {
     'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
     'packages/content/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
     'packages/content/src/wiki-dataset/index.ts':
-      'Wiki Dataset pointer, catalog, manifest and entry document v1; catalog pointer advance and result v1',
+      'Wiki Dataset pointer, catalog, manifest, entry document and Workshop catalog indexes v1; catalog pointer advance and result v1',
   },
 } satisfies WorkspaceFrozenFixtures;

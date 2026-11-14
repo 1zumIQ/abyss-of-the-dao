@@ -615,8 +615,12 @@ publication writes one, so the fallback ends after one publication in each
 environment. The index is optional in the catalog schema while it rolls out,
 so the Workshop and Wiki Workers deploy in either order: an older Wiki ignores
 the field, and a newer Wiki refreshes everything on an older catalog. It
-becomes required with a Workshop Dataset once the Preview catalog in service
-names it.
+becomes required with a Workshop Dataset only after an operator check shows
+that every stored catalog in every environment names it: the one in service
+and each superseded catalog that retention still keeps, not the current one
+alone. A required field fails the strict decode of an older catalog, which a
+pinned browser session still resolves and which retention and takedown must
+read before they delete anything.
 
 A stored page carries each locale's internal pathname (`/en/...`, `/zh/...`) as a
 cache tag and a route handler its own path, so the purge names both locales of
