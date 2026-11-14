@@ -14,6 +14,7 @@ import {
   type VerifiedRegistryCanonicalWireBytes,
   type RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
+import { registryIndexPathnameV1 } from '@daoyuan/domain/registry/authority';
 import { verifyOpeningDirectoryCanonicalBytes, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
   releaseDocumentPersistedWireSchema,
@@ -118,10 +119,7 @@ function prepareRegistryIndex(
     const verified = input.verifiedIndex;
 
     const pathname = registryIndexPathnameSchemaV1.parse(input.pathname);
-    if (
-      pathname
-      !== `workshop-static/registry/v1/indexes/${verified.identity.sha256}.json`
-    ) {
+    if (pathname !== registryIndexPathnameV1(verified.identity.sha256)) {
       return fail('unauthenticated-pathname');
     }
     const authenticatedPathname = pathname as ServerOwnedBlobPathname;

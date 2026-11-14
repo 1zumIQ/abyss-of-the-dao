@@ -27,6 +27,7 @@ import {
   encodeRegistryCanonicalJson,
   type RegistryCanonicalIdentity,
 } from '@daoyuan/domain/registry/snapshot';
+import { registryIndexPathnameV1 } from '@daoyuan/domain/registry/authority';
 
 const registrySnapshotDescriptorSigningInputSchemaV1 = z.strictObject({
   trustDomain: registryTrustDomainSchema,
@@ -107,7 +108,7 @@ export function createEd25519RegistrySnapshotDescriptorSignerV1(
         createdAt,
         expiresAt,
         contentBaseUrl: parsed.contentBaseUrl,
-        indexPath: `workshop-static/registry/v1/indexes/${parsed.indexIdentity.sha256}.json`,
+        indexPath: registryIndexPathnameV1(parsed.indexIdentity.sha256),
         indexSha256: parsed.indexIdentity.sha256,
         indexByteLength: parsed.indexIdentity.byteLength,
       } as const;

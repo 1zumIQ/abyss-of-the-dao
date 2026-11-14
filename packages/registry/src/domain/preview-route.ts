@@ -4,7 +4,8 @@ import {
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
 import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/content/workshop-identity';
-import { workshopModalEntryEmbedPath } from '@daoyuan/domain/entry-index';
+
+import { registryReleaseHistoryApiPath } from './routes';
 
 export type WorkshopModalEntryRouteParams = Readonly<{ packageId: string; version: string; entryId: string }>;
 
@@ -25,6 +26,6 @@ export function decodeWorkshopPreviewRouteParams(
 
 
 export function workshopEntryPreviewApiPath(identity: WorkshopModalEntryRouteParams): string {
-  return workshopModalEntryEmbedPath(identity.packageId, identity.version, identity.entryId)
-    .replace('/workshop/embed/', '/workshop/api/registry/') + '/preview';
+  return `${registryReleaseHistoryApiPath(identity.packageId)}/${encodeURIComponent(identity.version)}`
+    + `/entries/${encodeURIComponent(identity.entryId)}/preview`;
 }

@@ -10,7 +10,11 @@ import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, FileQuestion, LockKeyhole } from 'lucide-react';
-import { workshopExactReleasePagePath, workshopModalEntryEmbedPath } from '@daoyuan/domain/entry-index';
+import {
+  WORKSHOP_OPENING_PRESETS_EMBED_PATH,
+  workshopExactReleasePagePath,
+  workshopModalEntryEmbedPath,
+} from '@daoyuan/content/workshop-identity';
 import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
 import { workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
@@ -37,7 +41,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
   const [state, setState] = useState<PreviewState>({ kind: 'loading', revision: '', retry: -1 });
   const canonicalPath = entry
     ? workshopModalEntryEmbedPath(entry.packageId, entry.version, entry.entryId)
-    : '/workshop/embed/opening-presets';
+    : WORKSHOP_OPENING_PRESETS_EMBED_PATH;
   const revision = `${sessionRevision}:${canonicalPath}`;
 
   useEffect(() => {
