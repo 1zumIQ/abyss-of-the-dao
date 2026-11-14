@@ -4,6 +4,7 @@ import {
   cardManifestCodec,
   computeCardManifestHash,
 } from '@daoyuan/domain/card-manifest';
+import { workshopDymodPackageType } from '@daoyuan/domain/dymod/identity-contracts';
 import semver from 'semver';
 
 import type {
@@ -53,9 +54,9 @@ type RegistryCardManifestDriftProofV1 = Readonly<{
 }>;
 
 function packageType(packageId: string): 'dlc' | 'mod' {
-  if (packageId.startsWith('dlc:')) return 'dlc';
-  if (packageId.startsWith('mod:')) return 'mod';
-  throw new TypeError('Registry package namespace is invalid');
+  const type = workshopDymodPackageType(packageId);
+  if (type === null) throw new TypeError('Registry package namespace is invalid');
+  return type;
 }
 
 async function projectTrustedCardManifest(
