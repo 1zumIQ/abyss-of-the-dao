@@ -11,9 +11,9 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, Check, FileJson, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
+import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import {
   parseTavernJsonImport,
-  WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
   type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportExistingEntry,
   type TavernJsonImportModeV1,
@@ -108,7 +108,7 @@ function TavernJsonImportSession({
     const sequence = ++fileReadSequence.current;
     setFileName(file.name);
     setSourceError(null);
-    if (file.size > WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES) {
+    if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
       setReadingFile(false);
       setSource('');
       setSourceError({ messageKey: "tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport" });

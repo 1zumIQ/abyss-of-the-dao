@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WORKSHOP_LOCAL_JSON_MAX_ENTRIES } from '@daoyuan/domain/mod-content';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
-import {
-  parseTavernJsonImport,
-  WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
-} from '@daoyuan/editor/domain/tavern-json-import';
+import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopProfileMutation } from '@daoyuan/workshop-governance/identity/server';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
@@ -276,7 +274,7 @@ describe('Workshop section command HTTP execution', () => {
   it.each([
     { operation: 'updateBasic', method: 'PUT', suffix: '/basic', data: { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] } },
     { operation: 'importEntries', method: 'POST', suffix: '/entries/import', data: { expectedRevision: 3, mode: 'append', entries: parseTavernJsonImport(JSON.stringify({ entries: { 7: { uid: 7, comment: 'North', content: 'Snow lore' } } }), { mode: 'append', existingEntries: [] }).entries } },
-    { operation: 'deleteEntries', method: 'DELETE', suffix: '/entries', data: { expectedRevision: 3, entryIds: Array.from({ length: WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES }, (_, index) => `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`) } },
+    { operation: 'deleteEntries', method: 'DELETE', suffix: '/entries', data: { expectedRevision: 3, entryIds: Array.from({ length: WORKSHOP_LOCAL_JSON_MAX_ENTRIES }, (_, index) => `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`) } },
     { operation: 'disableEntryRecursion', method: 'POST', suffix: '/entries/recursion', data: { expectedRevision: 3 } },
   ] as const)('assembles $operation from its path and body and returns the committed Draft', async ({
     operation, method, suffix, data,
