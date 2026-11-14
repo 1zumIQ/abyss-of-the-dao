@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/assets';
 import {
   isWorkshopEntryResourceReference,
   materializeWorkshopEntryResource,
@@ -296,7 +297,7 @@ async function loadAssetDescriptors(
         || published.label !== asset.label
         || published.virtualPath !== asset.path
         || published.blobId !== asset.blobId
-        || published.mimeType !== 'image/webp'
+        || published.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
         || published.width === null
         || published.height === null
       ) {
@@ -309,7 +310,7 @@ async function loadAssetDescriptors(
         label: asset.label,
         path: asset.path,
         source: 'published_release' as const,
-        mimeType: 'image/webp' as const,
+        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         width: published.width,
         height: published.height,
         byteLength: published.byteLength,
@@ -329,7 +330,7 @@ async function loadAssetDescriptors(
         || !inherited
         || inherited.packageRecordId !== row.packageRecordId
         || inherited.blobId !== asset.blobId
-        || inherited.mimeType !== 'image/webp'
+        || inherited.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
         || inherited.width === null
         || inherited.height === null
       ) {
@@ -342,7 +343,7 @@ async function loadAssetDescriptors(
         label: asset.label,
         path: asset.path,
         source: 'inherited_release' as const,
-        mimeType: 'image/webp' as const,
+        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         width: inherited.width,
         height: inherited.height,
         byteLength: inherited.byteLength,
@@ -361,7 +362,7 @@ async function loadAssetDescriptors(
       || privateObject.packageRecordId !== row.packageRecordId
       || privateObject.state !== 'active'
       || privateObject.blobId !== asset.blobId
-      || privateObject.mimeType !== 'image/webp'
+      || privateObject.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
       || privateObject.width === null
       || privateObject.height === null
       || (
@@ -378,7 +379,7 @@ async function loadAssetDescriptors(
       label: asset.label,
       path: asset.path,
       source: 'draft_private' as const,
-      mimeType: 'image/webp' as const,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       width: privateObject.width,
       height: privateObject.height,
       byteLength: privateObject.byteLength,

@@ -8,9 +8,11 @@ import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier, t
 import { DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
-import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  type NormalizedPrivateImageMetadataV1,
+} from '@daoyuan/domain/assets';
+import {
   publicationBuildCodec,
   publicationBuildDataSchemaV5,
   publicationExecutionFenceSchemaV1,
@@ -203,7 +205,7 @@ export function createWorkshopPublicationStepService<Transaction>(
         pathname: destinationPathname,
         sha256: task.ledger.object.sha256,
         byteLength: task.ledger.object.byteLength,
-        contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         url,
         downloadUrl: workshopPublicDownloadUrl(url),
       },
@@ -220,7 +222,7 @@ export function createWorkshopPublicationStepService<Transaction>(
       url: verified.destination.url,
       downloadUrl: verified.destination.downloadUrl,
       etag: verified.destination.etag,
-      contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     } as const;
     await runPersistenceOperation(
       (transaction) => persistence.recordPublishedObject(transaction, {

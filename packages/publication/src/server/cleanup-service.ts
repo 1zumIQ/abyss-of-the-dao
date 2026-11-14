@@ -4,9 +4,9 @@ import pMapImport from 'p-map';
 import { z } from 'zod';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/assets';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV1,
   blobCleanupObjectDestinationSchemaV1,
@@ -202,7 +202,7 @@ function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
     sha256: item.object.sha256,
     byteLength: item.object.byteLength,
     contentType: item.object.kind === 'asset'
-      ? PUBLICATION_ASSET_CONTENT_TYPE
+      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
       : item.object.kind === 'artifact'
         ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
         : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,

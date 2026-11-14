@@ -68,7 +68,7 @@ export type VerifiedPackageReleaseAssetIdentity = Readonly<{
   normalizerVersion: NormalizedPrivateImageMetadataV1['normalizerVersion'];
   blobId: string;
   sha256: string;
-  mimeType: 'image/webp';
+  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
   byteLength: number;
   width: number;
   height: number;

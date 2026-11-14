@@ -2,7 +2,6 @@ import 'server-only';
 
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
@@ -52,7 +51,6 @@ import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
 } from '@daoyuan/domain/entry-content/resource';
-import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -73,26 +71,14 @@ import {
   workshopAssetError,
 } from './http';
 
-const readableByteStreamSchema = z.custom<ReadableStream<Uint8Array>>(
-  (value) => value instanceof ReadableStream,
-  'Private image body must be a readable stream',
+/** The provider's token becomes a response header, so it is checked here. */
+const privatePreviewEtagSchema = z.string().min(1).max(1_024).refine(
+  (value) => (
+    /^[!#-~]+$/u.test(value)
+    || /^"[\u0021\u0023-\u007e]*"$/u.test(value)
+  ),
+  'Private image ETag must be a strong HTTP entity tag or opaque provider token',
 );
-const privatePreviewStreamSchema = z.strictObject({
-  stream: readableByteStreamSchema,
-}).passthrough();
-const privatePreviewReadSchema = z.strictObject({
-  stream: readableByteStreamSchema,
-  metadata: z.strictObject({
-    etag: z.string().min(1).max(1_024).refine(
-      (value) => (
-        /^[!#-~]+$/u.test(value)
-        || /^"[\u0021\u0023-\u007e]*"$/u.test(value)
-      ),
-      'Private image ETag must be a strong HTTP entity tag or opaque provider token',
-    ),
-    size: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES).safe(),
-  }).passthrough(),
-}).passthrough();
 
 const uploadIntentParametersSchema = z.strictObject({
   uploadIntentId: workshopImageUploadIntentIdSchema,
@@ -100,11 +86,9 @@ const uploadIntentParametersSchema = z.strictObject({
 const privateObjectParametersSchema = z.strictObject({
   privateObjectId: workshopPrivateImageObjectIdSchema,
 });
-const draftAssetParametersSchema = z.strictObject({
-  draftId: z.uuidv7(),
-  assetId: assetIdSchema,
-  contentVersion: z.string().regex(/^[0-9a-f]{64}$/u),
-});
+const draftAssetParametersSchema = z.strictObject(
+  getDraftAssetPreviewCommandSchemaV1.shape.data.shape,
+);
 
 const PRIVATE_PREVIEW_HEADERS = Object.freeze({
   ...WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS,
@@ -117,23 +101,24 @@ function previewEtagHeader(etag: string): string {
   return etag.startsWith('"') ? etag : `"${etag}"`;
 }
 
-/** Streams a validated private image; an invalid read is cancelled and thrown. */
-async function privatePreviewResponse(rawPreview: unknown): Promise<Response> {
-  const parsedPreview = privatePreviewReadSchema.safeParse(rawPreview);
-  if (!parsedPreview.success) {
-    const parsedStream = privatePreviewStreamSchema.safeParse(rawPreview);
-    if (parsedStream.success) {
-      await parsedStream.data.stream.cancel().catch(() => undefined);
-    }
-    throw parsedPreview.error;
+/**
+ * Streams a private image the preview operations verified against its decoded
+ * identity; a read with an unsafe ETag is cancelled and thrown.
+ */
+async function privatePreviewResponse(
+  preview: Awaited<ReturnType<WorkshopImagePreviewOperations['getPrivatePreview']>>,
+): Promise<Response> {
+  const etag = privatePreviewEtagSchema.safeParse(preview.metadata.etag);
+  if (!etag.success) {
+    await preview.stream.cancel().catch(() => undefined);
+    throw etag.error;
   }
-  const preview = parsedPreview.data;
   return new Response(preview.stream, {
     headers: {
       ...PRIVATE_PREVIEW_HEADERS,
       'Content-Type': WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       'Content-Length': String(preview.metadata.size),
-      ETag: previewEtagHeader(preview.metadata.etag),
+      ETag: previewEtagHeader(etag.data),
     },
   });
 }
@@ -492,12 +477,12 @@ export function createWorkshopAssetPreviewHttpHandlers(
       data: { privateObjectId },
     });
     try {
-      const rawPreview = await operations().getPrivatePreview(
+      const preview = await operations().getPrivatePreview(
         request,
         command,
         dependencies.environment,
       );
-      return await privatePreviewResponse(rawPreview);
+      return await privatePreviewResponse(preview);
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'get_private_preview');
     }
@@ -523,12 +508,12 @@ export function createWorkshopAssetPreviewHttpHandlers(
       data: parameters,
     });
     try {
-      const rawPreview = await operations().getDraftAssetPreview(
+      const preview = await operations().getDraftAssetPreview(
         request,
         command,
         dependencies.environment,
       );
-      return await privatePreviewResponse(rawPreview);
+      return await privatePreviewResponse(preview);
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'get_draft_asset_preview');
     }

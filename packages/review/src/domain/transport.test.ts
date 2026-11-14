@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/assets';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 
@@ -298,6 +303,34 @@ describe('current review read codecs', () => {
     expect(reviewSubmissionSectionTransportCodec.safeDecode({
       schemaVersion: 3, data: legacyEntrySection,
     }).success).toBe(true);
+  });
+
+  it('bounds asset previews by the normalized image limits', () => {
+    const preview = {
+      origin: 'draft_private', mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE, height: 1, byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    };
+    const section = (overrides: Readonly<Record<string, unknown>>) => ({
+      schemaVersion: 3,
+      data: {
+        kind: 'assets',
+        items: [{
+          assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a0c',
+          asset: { label: 'Cover', path: 'assets/cover.webp', preview: { ...preview, ...overrides } },
+        }],
+        total: 1,
+        nextOffset: null,
+      },
+    });
+    expect(reviewSubmissionSectionTransportCodec.safeDecode(section({})).success).toBe(true);
+    for (const overrides of [
+      { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+      { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+      { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 },
+      { mimeType: 'image/png' },
+    ]) {
+      expect(reviewSubmissionSectionTransportCodec.safeDecode(section(overrides)).success).toBe(false);
+    }
   });
 });
 

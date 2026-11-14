@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { canonicalJsonSha256 as publicationCanonicalHash } from '@daoyuan/schema/canonical-json-identity';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { WORKSHOP_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/assets';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
@@ -22,7 +25,6 @@ import {
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupItemDataSchemaV1,
   packageReleaseAuthoringSnapshotCodec,
@@ -208,7 +210,7 @@ function assetObject(
       normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
       blobId: assetBlobId,
       sha256: assetSha,
-      mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       width: 64,
       height: 64,
       byteLength: 128,
@@ -231,7 +233,7 @@ function assetObject(
     url,
     downloadUrl: providerDownloadUrl(url),
     etag: 'etag-preview-asset-1',
-    contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+    contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   };
   if (status === 'written') {
     return {
@@ -284,7 +286,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
     normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
     blobId: assetBlobId,
     sha256: assetSha,
-    mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+    mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     width: 64,
     height: 64,
     byteLength: 128,
@@ -353,7 +355,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
         blobId: assetBlobId,
         url: assetUrl,
         sha256: assetSha,
-        mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         width: 64,
         height: 64,
         byteLength: 128,
@@ -444,7 +446,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
       assetId,
       label: 'Snow',
       virtualPath: assetPath,
-      contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       ...normalizedMetadata,
     }],
     publishedAt: times.published,

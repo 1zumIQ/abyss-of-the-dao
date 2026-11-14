@@ -232,26 +232,7 @@ const consumerReleaseEntriesSchemaV1 = z.object({
 });
 
 const consumerReleaseAssetsSchemaV1 = z.object({
-  items: z.array(z.object({
-    assetId: publicReleaseAssetSchemaV1.shape.assetId,
-    label: publicReleaseAssetSchemaV1.shape.label,
-    path: publicReleaseAssetSchemaV1.shape.path,
-    blobId: publicReleaseAssetSchemaV1.shape.blobId,
-    sha256: publicReleaseAssetSchemaV1.shape.sha256,
-    mimeType: publicReleaseAssetSchemaV1.shape.mimeType,
-    width: publicReleaseAssetSchemaV1.shape.width,
-    height: publicReleaseAssetSchemaV1.shape.height,
-    byteLength: publicReleaseAssetSchemaV1.shape.byteLength,
-    url: publicReleaseAssetSchemaV1.shape.url,
-  }).superRefine((asset, context) => {
-    if (asset.blobId !== `sha256:${asset.sha256}`) {
-      context.addIssue({
-        code: 'custom',
-        path: ['blobId'],
-        message: 'Consumer asset Blob ID must match its SHA-256',
-      });
-    }
-  }))
+  items: z.array(publicReleaseAssetSchemaV1)
     .max(RELEASE_ASSET_PREVIEW_ITEMS)
     .superRefine(addReleaseAssetPreviewIssues),
   totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),

@@ -242,7 +242,7 @@ export const getDraftAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
     draftId: z.uuidv7(),
     assetId: assetIdSchema,
     /** SHA-256 of the image the URL addresses, as 64 lowercase hex characters. */
-    contentVersion: z.string().regex(/^[0-9a-f]{64}$/u),
+    contentVersion: sha256Schema,
   }),
 );
 
