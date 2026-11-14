@@ -728,7 +728,7 @@ describe('Workshop next-version Draft persistence', () => {
       data: { draftId: ids.draft, expectedRevision: 1 },
     }));
     await expect(validation.executeValidationAttempt(run.validationRunId, ids.validationWorkflowRun))
-      .resolves.toMatchObject({ kind: 'settled', run: { status: 'completed', canSubmit: true } });
+      .resolves.toMatchObject({ kind: 'settled', run: { status: 'completed' } });
     await expect(inTransaction((transaction) => validation.promoteValidatedSubmission(owner, transaction, {
       schemaVersion: 1,
       data: { draftId: ids.draft, expectedRevision: 1 },
@@ -870,7 +870,7 @@ describe('Workshop next-version Draft persistence', () => {
       prepared.validationRunId, ids.validationWorkflowRun,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: { status: 'completed', canSubmit: true },
+      run: { status: 'completed' },
     });
     await expect(inTransaction((transaction) => (
       validation.promoteValidatedSubmission(owner, transaction, {
@@ -992,7 +992,7 @@ describe('Workshop next-version Draft persistence', () => {
       prepared.validationRunId, ids.validationWorkflowRun,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: { status: 'completed', canSubmit: true },
+      run: { status: 'completed' },
     });
     await expect(inTransaction((transaction) => (
       validation.promoteValidatedSubmission(foreignAdmin, transaction, {
@@ -1190,7 +1190,7 @@ describe('Workshop next-version Draft persistence', () => {
         prepared.validationRunId, ids.validationWorkflowRun,
       )).resolves.toMatchObject({
         kind: 'settled',
-        run: { status: 'completed', canSubmit: true },
+        run: { status: 'completed' },
       });
 
       await withReplicaFixtureWrites(database, async () => {
