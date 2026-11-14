@@ -209,11 +209,12 @@ describe('Script Review decision evidence persistence', () => {
 
 describe('Script Review decision participant in the decision transaction', () => {
   const participant = createDrizzleScriptReviewDecisionParticipant();
-  const subject = (viewToken: string | null) => ({
+  const subject = (viewToken: string | null, containsScript = true) => ({
     decisionId: ids.decision,
     submissionId: ids.submission,
     packageRecordId: ids.packageRecord,
     snapshotHash,
+    containsScript,
     viewToken,
   });
 
@@ -254,10 +255,11 @@ describe('Script Review decision participant in the decision transaction', () =>
   it('records nothing for an unmatched token or a scriptless submission', async () => {
     await seedSubmission(createValidValidationDraft());
     await seedDecision();
-    await expect(inTransaction((transaction) => participant(transaction, subject(null)))).resolves.toBe('accepted');
+    await expect(inTransaction((transaction) => participant(transaction, subject(null, false))))
+      .resolves.toBe('accepted');
     await expect(inTransaction((transaction) => participant(
       transaction,
-      subject(mintScriptReviewViewToken(ids.submission, { kind: 'no_attempt' })),
+      subject(mintScriptReviewViewToken(ids.submission, { kind: 'no_attempt' }), false),
     ))).resolves.toBe('rejected');
     await expect(rowCounts()).resolves.toMatchObject({ evidence: 0 });
   });
