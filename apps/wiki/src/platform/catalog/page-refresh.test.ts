@@ -115,22 +115,6 @@ describe('planWikiPageRefresh', () => {
     ]));
   });
 
-  it('refreshes a page of another package that cites a renamed entry', async () => {
-    const citing = {
-      ...lin,
-      sources: [
-        ...lin.sources,
-        { kind: 'entry' as const, datasetId: workshopWikiDatasetId(MOD_PACKAGE_ID), id: yun.id, entryKind: 'character' as const },
-      ],
-    };
-    const before = publishWorkshopDatasets(memory, [template(citing), mod(gate, yun)]);
-    const after = publishWorkshopDatasets(memory, [template(citing), mod(gate, { ...yun, title: 'Yun the Elder' })]);
-
-    const result = await plan(before, after);
-
-    expect(result.kind === 'scoped' && result.pages).toEqual(expect.arrayContaining(entryPages('characters', 1)));
-  });
-
   it('refreshes nothing when the catalogs publish the same Workshop content', async () => {
     const before = publishWorkshopDatasets(memory, [template(lin)]);
     const after = publishWorkshopDatasets(memory, [template(lin)]);
@@ -156,7 +140,7 @@ describe('planWikiPageRefresh', () => {
     expect(result.pages).not.toContain(entryPages('characters', 1)[0]);
   });
 
-  it('finds citing pages without reading unchanged entry documents', async () => {
+  it('refreshes cross-package citations after a rename without rereading entry documents', async () => {
     const citesYun = <Document extends WikiEntryDocument>(document: Document): Document => ({
       ...document,
       sources: [
