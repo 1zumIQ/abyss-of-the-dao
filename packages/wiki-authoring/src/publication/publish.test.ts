@@ -6,7 +6,9 @@ import {
   wikiCurrentPointerCodec,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
+  wikiEntryDocumentCodec,
   wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
@@ -80,6 +82,26 @@ async function publishEarlier(
   await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog }), { metadata });
 }
 
+/** The same revision, its document also citing these entries of the test package. */
+function citing<Revision extends Readonly<{ document: unknown }>>(revision: Revision, ...cited: string[]): Revision {
+  const data = wikiEntryDocumentCodec.decode(revision.document).data;
+  return {
+    ...revision,
+    document: wikiEntryDocumentCodec.encode({
+      ...data,
+      sources: [
+        ...data.sources,
+        ...cited.map((entryId) => ({
+          kind: 'entry' as const,
+          datasetId: 'workshop:dlc:daoyuan.pack',
+          id: `workshop:${entryId}`,
+          entryKind: 'lore' as const,
+        })),
+      ],
+    }),
+  };
+}
+
 /** The manifest of the one Workshop Dataset the current catalog lists. */
 async function currentManifest(store: ReturnType<typeof createMemoryWikiDatasetStore>) {
   const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
@@ -97,11 +119,11 @@ describe('publishWikiCatalog', () => {
       readSelections: selections([selectedEntry(1), selectedEntry(2)]),
     });
 
-    expect(result).toMatchObject({ status: 'published', writes: 13, withoutSearch: false });
-    // The entry, character and Lore indexes; then two search scopes, each an
-    // index and a document set, then the search manifest.
+    expect(result).toMatchObject({ status: 'published', writes: 14, withoutSearch: false });
+    // The entry, character, Lore and citation indexes; then two search scopes,
+    // each an index and a document set, then the search manifest.
     expect(kinds(store.writes)).toEqual([
-      'entry', 'entry', 'dataset', 'resource', 'resource', 'resource',
+      'entry', 'entry', 'dataset', 'resource', 'resource', 'resource', 'resource',
       'search', 'search', 'search', 'search', 'resource', 'catalog', wikiDatasetKeys.current,
     ]);
     const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
@@ -527,6 +549,51 @@ describe('publishWikiCatalog', () => {
     expect(next.status).toBe('published');
     expect(kinds(store.writes).filter((kind) => kind === 'entry')).toHaveLength(1);
     expect(store.writes).toContain(wikiDatasetKeys.entry(wikiEntryDocumentRevision(added.document)!));
+  });
+
+  it('publishes the citation index beside the Workshop indexes and reuses it when unchanged', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const cited = selectedEntry(2);
+    const entries = [
+      citing(selectedEntry(1), cited.entryId),
+      cited,
+      selectedEntry(3, {
+        release: { releaseId: '0198c0de-0000-7000-8000-0000000000bb', version: '2.0.0' },
+        editions: [citing(selectedEdition(3, '1.0.0', 'As of 1.0.0'), cited.entryId)],
+      }),
+    ];
+    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections(entries) });
+
+    const first = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog;
+    const key = wikiDatasetKeys.resource(first.workshopCitations!);
+    expect(wikiWorkshopCitationIndexCodec.decodeJson((await store.get(key))!).data).toEqual({
+      cited: [{
+        datasetId: 'workshop:dlc:daoyuan.pack',
+        id: `workshop:${cited.entryId}`,
+        citedBy: [
+          { datasetId: 'workshop:dlc:daoyuan.pack', id: `workshop:${selectedEntry(1).entryId}`, kind: 'lore' },
+          {
+            datasetId: 'workshop:dlc:daoyuan.pack',
+            id: `workshop:${selectedEntry(3).entryId}`,
+            kind: 'lore',
+            version: '1.0.0',
+          },
+        ],
+      }],
+    });
+
+    // A new entry that cites nothing leaves the index as it is.
+    store.writes.length = 0;
+    const next = await publishWikiCatalog({
+      store,
+      pointer: store.pointer,
+      readSelections: selections([...entries, selectedEntry(4)]),
+    });
+    expect(next.status).toBe('published');
+    const second = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog;
+    expect(second.workshopCitations).toBe(first.workshopCitations);
+    expect(second.workshopLore).not.toBe(first.workshopLore);
+    expect(store.writes).not.toContain(key);
   });
 
   it('leaves out an edition that does not describe its entry and release', async () => {
