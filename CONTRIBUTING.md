@@ -104,7 +104,7 @@ requirements still apply.
 
 ## Verification and release
 
-Follow the README's [builds and validation](./README.md#builds-and-validation)
+Follow the README's [checks by change](./README.md#checks-by-change) and [builds and validation](./README.md#builds-and-validation)
 for required checks, Cloudflare acceptance, retained legacy verification and hook
 completion, and [contributions and releases](./README.md#contributions-and-releases)
 for deployment commands and authorization boundaries.

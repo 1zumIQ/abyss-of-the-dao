@@ -6,7 +6,7 @@ import {
   storeBackfillEntryContentResources,
   type EntryContentBackfillStore,
 } from '@daoyuan/assets/server/drizzle-entry-content-backfill';
-import { entryKindOfStored, STORED_ENTRY_RESOURCE_KINDS } from '@daoyuan/assets/server/drizzle-entry-content-primitives';
+import { entryKindOfStored } from '@daoyuan/assets/server/drizzle-entry-content-primitives';
 import {
   entryContentReferenceRows as referenceRows,
   scheduleReleasedEntryContentObjects,
@@ -18,6 +18,7 @@ import type {
   WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_STORED_ENTRY_RESOURCE_KINDS,
   workshopAuthoringDrafts,
   workshopAuthoringDraftSlices,
   workshopDraftEntryContentReferences,
@@ -740,7 +741,7 @@ async function capacityPreflight(
     }).from(workshopPrivateImageObjects).where(and(
       eq(workshopPrivateImageObjects.environment, environment),
       eq(workshopPrivateImageObjects.packageRecordId, packageRecordId),
-      inArray(workshopPrivateImageObjects.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+      inArray(workshopPrivateImageObjects.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       inArray(workshopPrivateImageObjects.state, ['planned', 'active', 'pending_delete']),
     ))).map((object) => `${entryKindOfStored(object.resourceKind)}:${object.sha256}`));
     const projection = owners.get(owner.ownerProfileId) ?? { newObjectCount: 0, newObjectBytes: 0, packageRecordIds: [] };

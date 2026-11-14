@@ -330,6 +330,10 @@ function cacheResult<Value>(
   if (existing) return existing;
   const value = create();
   cache.set(key, value);
+  // A failed digest must not answer this seed again; the next call retries.
+  void value.catch(() => {
+    if (cache.get(key) === value) cache.delete(key);
+  });
   if (cache.size > RUNTIME_CACHE_LIMIT) {
     const oldest = cache.keys().next().value as string | undefined;
     if (oldest !== undefined) cache.delete(oldest);

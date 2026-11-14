@@ -12,7 +12,7 @@ type Invocation = Readonly<{
 const configuredOrigin = 'http://localhost:3000';
 
 /** Run the real CLI up to its Cloudflare process launch. */
-function runLauncher(entry: string, arguments_: readonly string[], offset: string): Invocation {
+function spawnLauncher(entry: string, arguments_: readonly string[], offset: string) {
   const target = new URL(`../../dev/${entry}.ts`, import.meta.url).href;
   const harness = `
     import childProcess from 'node:child_process';
@@ -44,7 +44,7 @@ function runLauncher(entry: string, arguments_: readonly string[], offset: strin
     process.argv = [process.execPath, fileURLToPath(${JSON.stringify(target)}), ...${JSON.stringify(arguments_)}];
     await import(${JSON.stringify(target)});
   `;
-  const result = spawnSync(process.execPath, [
+  return spawnSync(process.execPath, [
     '--import', import.meta.resolve('tsx'), '--input-type=module', '--eval', harness,
   ], {
     cwd: fileURLToPath(new URL('../../../', import.meta.url)),
@@ -57,6 +57,11 @@ function runLauncher(entry: string, arguments_: readonly string[], offset: strin
       NEXT_PUBLIC_CANONICAL_ORIGIN: configuredOrigin,
     },
   });
+}
+
+/** Run the real CLI up to its Cloudflare process launch and read Turbo's invocation. */
+function runLauncher(entry: string, arguments_: readonly string[], offset: string): Invocation {
+  const result = spawnLauncher(entry, arguments_, offset);
   expect(result.status, result.stderr).toBe(0);
   return JSON.parse(result.stdout) as Invocation;
 }
@@ -67,6 +72,24 @@ describe('Cloudflare development launchers', () => {
     const turbo = runLauncher('run-development', arguments_, '1000');
     expect(turbo.arguments).toEqual(['run', 'dev:cloudflare', ...arguments_]);
     expect(turbo.origins.DAOYUAN_AUTH_ORIGIN).toBe('http://127.0.0.1:4000');
+  });
+
+  it('maps each --zone to its App filter', () => {
+    const turbo = runLauncher('run-development', ['--zone=wiki', '--zone=notifications', '--dry-run=json'], '0');
+    expect(turbo.arguments).toEqual([
+      'run',
+      'dev:cloudflare',
+      '--filter=@daoyuan/wiki',
+      '--filter=@daoyuan/notification-worker',
+      '--dry-run=json',
+    ]);
+  });
+
+  it('refuses an unknown zone before any cleanup', () => {
+    const result = spawnLauncher('run-development', ['--zone=nowhere', '--clean'], '0');
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('Unknown development zone: nowhere');
+    expect(result.stderr).not.toContain('Unexpected');
   });
 
   it.each([

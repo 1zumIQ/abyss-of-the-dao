@@ -144,6 +144,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/README.md",
+        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "$TURBO_ROOT$/pnpm-workspace.yaml",

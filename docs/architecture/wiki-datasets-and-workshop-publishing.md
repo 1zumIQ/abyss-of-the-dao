@@ -256,7 +256,12 @@ and no search: Workshop search is one catalog-level index, described under
 `wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
 Dataset segment and finds its Dataset there. The catalog also names the
-[Workshop gallery resources](#workshop-gallery-resources). Unchanged entries are referenced again, not recopied into every
+[Workshop gallery resources](#workshop-gallery-resources) and the Workshop
+citation index beside them. The catalog schema requires the entry index with a
+Workshop Dataset and forbids every Workshop resource without one; it will also
+require the character and Lore indexes once every stored catalog names them,
+that is, once retention has removed the catalogs written before 2026-11-11
+(about 2026-11-18). Unchanged entries are referenced again, not recopied into every
 Dataset. Keep bodies separate from list projections. Split large resources at
 ordinary Dataset/scope boundaries before KV's value limit; no generic
 chunk-storage framework is needed. Dataset JSON lives in KV, not R2. Image
@@ -274,15 +279,36 @@ narrows to a package through its package filter.
 
 A Workshop Dataset stays the unit the publication step writes: one per
 package, rewritten only when its entries change, so one package's failure or
-size never blocks another. The pages read three catalog-level resources that
-the same step derives from the entry documents it has just projected, with no
-further read of PostgreSQL or of KV:
+size never blocks another. The pages read three catalog-level resources, and
+the [page refresh](#page-refresh) a fourth, that the same step derives from the
+entry documents it has just projected, with no further read of PostgreSQL or
+of KV:
 
 | Resource | Contents |
 | --- | --- |
 | Workshop character index | One summary per public Workshop character: entry ID, package ID, title, summary, first image, facets and extras; the packages it names, each with its title |
 | Workshop Lore index | One summary per public Workshop Lore entry: entry ID, package ID, title, aliases and category; the packages it names, each with its title |
 | Workshop search | One search manifest for all Workshop Datasets, with `characters` and `lore` scopes in the builtin formats |
+| Workshop citation index | For each cited entry, the Workshop entries whose selected document cites it, and the editions whose document cites it, by Dataset ID, entry ID, kind and edition version |
+
+The Workshop citation index is a schema version 1 Envelope,
+`{ cited: [{ datasetId, id, citedBy: [{ datasetId, id, kind, version? }] }] }`,
+named `workshopCitations` in the catalog. A citer without `version` is an entry
+whose selected document cites; a citer with `version` is one edition, named by
+its release's SemVer, whose document cites. The same entry may appear both
+ways. The index has one row per cited entry, sorted by `datasetId` and then
+`id` in UTF-16 code units; each `citedBy` list is sorted the same way and
+unique. A cited entry may be absent from the catalog: the index records what
+documents cite, not what exists, so a removed entry's citers are still found.
+It is built from the selected document and every listed edition document of
+every Workshop entry the catalog publishes. Builtin documents are not indexed,
+because a builtin Dataset change already refreshes every page. One pure
+builder in `@daoyuan/content/wiki-dataset`, next to its codec, owns the rule
+for who cites whom; the publication step and the Wiki test fixture both call
+it. The publication step builds the index from the documents it has just
+projected and writes it with the other catalog-level indexes, so an unchanged
+index is referenced again. It is present exactly when the catalog lists a
+Workshop Dataset, and retention and takedown treat it like the other indexes.
 
 Each is a `wiki:resource:<revision>` or `wiki:search:<revision>:<scope>` value
 that the catalog references by revision, so a catalog is still one consistent
@@ -571,8 +597,30 @@ them and the Gallery as before. Freshness comes from the pointer:
 | A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; both Workshop lists; both sitemaps |
 | The Workshop Lore index or Workshop search | Every Workshop Lore entry page, which renders beside the Lore directory and its search |
 | The Workshop character index | Each Workshop character page whose neighbours changed |
-| An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it |
+| An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it, found in the new catalog's citation index; a catalog without one is a full refresh |
 | The catalog revision advances without a builtin Dataset change | Builtin character Modal and embed responses that reference the previous catalog revision, via the shared catalog-pin tag; Workshop lists and Lore pages carrying the old Workshop search pin |
+
+The citing pages come from the new catalog's
+[citation index](#workshop-gallery-resources), without reading entry
+documents. For each entry whose title, kind or presence changed, the refresh
+purges each citer whose Dataset is unchanged in the transition. This is exact:
+citers in a changed Dataset are already purged with their Dataset, and an
+unchanged Dataset has the same manifest, hence the same documents and
+citations, before and after, so the new catalog's citation index lists them.
+A citer without a version purges its entry's pages and every edition response
+its summary in the new catalog lists; a citer with a version purges only that
+edition's response. A catalog that names no citation index plans a full
+refresh. Only catalogs written before the index existed lack it, and every
+publication writes one, so the fallback ends after one publication in each
+environment. The index is optional in the catalog schema while it rolls out,
+so the Workshop and Wiki Workers deploy in either order: an older Wiki ignores
+the field, and a newer Wiki refreshes everything on an older catalog. It
+becomes required with a Workshop Dataset only after an operator check shows
+that every stored catalog in every environment names it: the one in service
+and each superseded catalog that retention still keeps, not the current one
+alone. A required field fails the strict decode of an older catalog, which a
+pinned browser session still resolves and which retention and takedown must
+read before they delete anything.
 
 A stored page carries each locale's internal pathname (`/en/...`, `/zh/...`) as a
 cache tag and a route handler its own path, so the purge names both locales of

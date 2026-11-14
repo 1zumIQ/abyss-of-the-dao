@@ -80,6 +80,10 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
     environment: envConfig,
   });
   const scriptReview = createScriptReviewExecutionRecovery({ runTransaction });
+  const releaseScriptReview = async (attemptId: string) => {
+    const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, attemptId);
+    await agent.releaseReview();
+  };
   const reconcilers = [
     ['publication', async () => {
       await reconcileExecutions(
@@ -110,11 +114,14 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
         (await scriptReview.listUnsettledRuns())
           .map((work) => ({ ...work, kind: 'script_review' as const, pending: work.status === 'pending' })),
         {
+          settleBeforeStatus: async (work) => {
+            const expired = await scriptReview.settleExpired(work);
+            if (expired === false) return false;
+            if (expired.settled) await releaseScriptReview(work.attemptId);
+            return true;
+          },
           settleTerminal: async (work) => {
-            if (await scriptReview.settleAbandonedRun(work)) {
-              const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, work.attemptId);
-              await agent.releaseReview();
-            }
+            if (await scriptReview.settleAbandonedRun(work)) await releaseScriptReview(work.attemptId);
           },
           start: (work) => startWorkshopScriptReview(work.attemptId, envConfig, workerEnv),
         },

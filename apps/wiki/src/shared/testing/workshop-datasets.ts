@@ -4,8 +4,10 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  projectWikiWorkshopCitationIndex,
   wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
   type WikiCatalogDataset,
@@ -208,8 +210,21 @@ function loreSummary(document: WikiEntryDocument, packageId: string): WikiWorksh
     : null;
 }
 
-/** Writes the catalog-level Workshop resources: the entry index and the character and Lore indexes. */
-function writeWorkshopIndexes(store: MemoryWikiDatasetStore, datasets: readonly WorkshopDatasetFixture[]) {
+/** The edition documents a Dataset's manifest lists: those of its documents' entries. */
+function listedEditions({ documents, editions = [] }: WorkshopDatasetFixture): WikiEntryDocument[] {
+  const ids = new Set(documents.map(({ id }) => id));
+  return editions.filter(({ id }) => ids.has(id));
+}
+
+/**
+ * Writes the catalog-level Workshop resources: the entry index, the character
+ * and Lore indexes and, unless `citations` is false, the citation index.
+ */
+function writeWorkshopIndexes(
+  store: MemoryWikiDatasetStore,
+  datasets: readonly WorkshopDatasetFixture[],
+  citations: boolean,
+) {
   const entryDatasets = Object.fromEntries(datasets.flatMap(({ packageId, documents }) => (
     documents.map(({ id }) => [id, workshopWikiDatasetId(packageId)])
   )));
@@ -225,25 +240,35 @@ function writeWorkshopIndexes(store: MemoryWikiDatasetStore, datasets: readonly 
       packages: lore.packages,
       lore: lore.summaries,
     })),
+    ...(citations ? {
+      workshopCitations: put(store, wikiDatasetKeys.resource, wikiWorkshopCitationIndexCodec.encode(
+        projectWikiWorkshopCitationIndex(datasets.map((dataset) => ({
+          datasetId: workshopWikiDatasetId(dataset.packageId),
+          entries: dataset.documents,
+          editions: listedEditions(dataset),
+        }))),
+      )),
+    } : {}),
   };
 }
 
 /**
  * Writes the Datasets and points `wiki:current` at a catalog of them, with
  * the Workshop indexes while it lists a Workshop Dataset and the Workshop
- * search when one is given. Returns the catalog revision.
+ * search when one is given. `citations: false` leaves out the citation index,
+ * as a catalog written before it did. Returns the catalog revision.
  */
 export function publishWorkshopDatasets(
   store: MemoryWikiDatasetStore,
   datasets: readonly WorkshopDatasetFixture[],
-  options: Readonly<{ builtin?: readonly WikiCatalogDataset[]; search?: WorkshopSearch }> = {},
+  options: Readonly<{ builtin?: readonly WikiCatalogDataset[]; search?: WorkshopSearch; citations?: boolean }> = {},
 ): string {
-  const { builtin = [], search } = options;
+  const { builtin = [], search, citations = true } = options;
   const listed = writeWorkshopDatasets(store, datasets);
   const catalog = put(store, wikiDatasetKeys.catalog, wikiCatalogCodec.encode({
     fingerprint: canonicalJsonIdentity({ builtin, listed }).sha256,
     datasets: [...builtin, ...listed],
-    ...(listed.length === 0 ? {} : writeWorkshopIndexes(store, datasets)),
+    ...(listed.length === 0 ? {} : writeWorkshopIndexes(store, datasets, citations)),
     ...(search === undefined ? {} : { workshopSearch: writeSearch(store, search) }),
   }));
   store.pointer = wikiCurrentPointerCodec.encodeJson({ catalog });

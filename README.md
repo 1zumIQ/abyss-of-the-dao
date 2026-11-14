@@ -120,26 +120,27 @@ Example files contain placeholders that must be filled with development/Preview
 values.
 
 ```bash
-pnpm dev                         # All Cloudflare zones; ports 3000–3004
-pnpm dev:cloudflare               # Explicit Cloudflare equivalent
-pnpm dev:vercel                   # Linked Wiki, Scripts and Check IP Vercel zones
-pnpm dev:wiki                     # Wiki only
-pnpm dev:workshop:cloudflare      # Workshop Cloudflare runtime
-pnpm dev:scripts                  # Scripts with its zone enabled
-pnpm dev:check-ip                 # Check IP only
+pnpm dev                                    # All Cloudflare zones; ports 3000–3004
+pnpm -s daoyuan dev start --zone wiki       # Wiki only (repeat --zone for several)
+pnpm -s daoyuan dev start --zone workshop   # Workshop Cloudflare runtime
+pnpm -s daoyuan dev start --clean           # Free the ports and clear .next/dev first
+pnpm dev:vercel                             # Linked Wiki, Scripts and Check IP Vercel zones
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
 ```
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
 ownership. `dev:vercel` uses each app's linked Project and `vercel dev`. See the
 [remote development runbook](./docs/operations/cloud-development.md) for
-cloud container tooling and Preview configuration.
+cloud container tooling and Preview configuration. `dev start` streams the
+servers' output instead of writing a JSON envelope. A single zone still gets the
+local origins of all five, so its rewrites to zones that are not running fail.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
 `.env.example` templates belong in the respective app's untracked `.env.local`.
 The root template registers root build/tooling inputs; deployments do not inherit
-it implicitly. Wiki/Workshop currently use Workers; Scripts remains Vercel-only.
+it implicitly. Wiki, Workshop, Check IP and the Notification Worker run on
+Workers; Scripts remains Vercel-only.
 Secrets belong to the owning provider or ignored local files.
 
 | Purpose | Preview | Production |
@@ -285,6 +286,25 @@ export `@alias`, and an export only a declaration file names `@public`.
 for review; then delete the declarations the compiler or JavaScript lint reports as unused.
 `pnpm audit:duplicates` reports copy-pasted code with jscpd; it is advisory and
 skips generated output, tests and immutable published manifests.
+
+### Checks by change
+
+Run the narrowest row that matches, then let the hooks run: pre-commit runs
+`pnpm check:affected` and pre-push runs `pnpm verify:local`. Run repository-wide
+commands through the worktree slot when one is configured (below).
+
+| Change | Run before committing |
+| --- | --- |
+| Code inside one workspace | `pnpm --filter <package> typecheck`, `pnpm --filter <package> lint` and the focused tests: `pnpm --filter <package> exec vitest run --config vitest.config.ts <test file>` |
+| Route wiring, barrels, runtime composition or public entries | Add `pnpm validate:module-boundaries` ([why](./CONTRIBUTING.md#workshop-import-boundaries)) |
+| Added or removed exports, files or dependencies | Add `pnpm validate:unused` |
+| Workspace, build, runtime or deployment boundaries | `pnpm check` and `pnpm build:cloudflare` |
+| Database schema or migrations | `pnpm --filter @daoyuan/database test:unit`, `pnpm --filter @daoyuan/database db:check` and `pnpm --filter @daoyuan/database db:verify-current-lineage`; read [schema evolution](./docs/architecture/schema-evolution.md) first |
+| Persisted or cross-process JSON/API contracts | The focused tests of every reader and writer; read [schema evolution](./docs/architecture/schema-evolution.md) first and update the lineage row under "Wire lineages" in the owning workspace's `README.md` ([index](./docs/architecture/schema-evolution.md#3-registered-wire-lineages)) |
+| UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
+| Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
+| Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
+| Any workspace or root `README.md`, `AGENTS.md` or `.claude/` only | Nothing; Turbo task inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,

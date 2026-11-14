@@ -5,6 +5,7 @@ import {
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
   scriptReviewReportCleanupMessageCodec,
+  WORKSHOP_CLEANUP_OUTBOX_TOPICS,
 } from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type {
   WorkshopImageAssetMaintenanceOperations,
@@ -23,6 +24,7 @@ import {
   handleScriptReviewReportCleanupBatch,
   routeWorkshopCleanupQueueBatch,
 } from './cleanup-consumers';
+import { workshopCleanupQueueNames } from './cleanup-queue-topology';
 import {
   retryWorkshopQueueUntil,
   type WorkshopCloudflareQueueBatch,
@@ -495,5 +497,27 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       { DAOYUAN_ENVIRONMENT: 'production' },
       dependencies,
     )).rejects.toThrow('Workshop cleanup Queue source is invalid');
+  });
+
+  it('routes the physical Queue of every cleanup topic in both environments', async () => {
+    const dependencies = {
+      getAssetService: () => assetService({}),
+      getPublicationService: (): WorkshopPublicationCleanupService => ({
+        runCleanupById: async () => ({ status: 'completed' }),
+      }),
+      getScriptReviewReportCleanupService: (): ScriptReviewReportCleanupService => ({
+        runCleanup: async () => ({ status: 'completed' }),
+      }),
+      now: () => now,
+    };
+    for (const environment of ['preview', 'production'] as const) {
+      for (const topic of WORKSHOP_CLEANUP_OUTBOX_TOPICS) {
+        await expect(routeWorkshopCleanupQueueBatch(
+          queueBatch(workshopCleanupQueueNames[environment][topic], []),
+          { DAOYUAN_ENVIRONMENT: environment },
+          dependencies,
+        ), `${environment} ${topic}`).resolves.toBeUndefined();
+      }
+    }
   });
 });

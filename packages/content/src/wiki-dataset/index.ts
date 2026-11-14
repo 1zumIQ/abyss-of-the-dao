@@ -1,3 +1,4 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 // Type-only: the Dataset reader's closure stays out of the search runtime.
 import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
@@ -17,6 +18,8 @@ import {
   wikiEntryIdSchema,
   wikiEntryKindSchema,
   wikiEntryReferenceSchema,
+  type WikiDatasetId,
+  type WikiEntryId,
 } from './identity';
 
 /**
@@ -397,6 +400,103 @@ export const wikiWorkshopEntryIndexCodec = createSingleVersionEnvelopeCodec({
   dataSchema: z.object({ datasets: z.record(z.string(), wikiDatasetIdSchema) }),
 });
 
+const wikiWorkshopCiterSchema = z.object({
+  datasetId: wikiDatasetIdSchema,
+  id: wikiEntryIdSchema,
+  kind: wikiEntryKindSchema,
+  /** The edition's release SemVer; absent when the entry's selected document cites. */
+  version: wikiEntryWorkshopSourceSchema.shape.version.optional(),
+});
+type WikiWorkshopCiter = z.infer<typeof wikiWorkshopCiterSchema>;
+
+/** Orders cited entries and citers by Dataset ID, entry ID, then edition version, the selected document first. */
+function compareCitations(
+  left: Readonly<{ datasetId: string; id: string; version?: string }>,
+  right: Readonly<{ datasetId: string; id: string; version?: string }>,
+): number {
+  const versions = left.version === undefined || right.version === undefined
+    ? Number(left.version !== undefined) - Number(right.version !== undefined)
+    : compareUtf16CodeUnits(left.version, right.version);
+  return compareUtf16CodeUnits(left.datasetId, right.datasetId) || compareUtf16CodeUnits(left.id, right.id) || versions;
+}
+
+/** Reports the first item of `items` that is not after the one before it. */
+function refineSortedCitations(
+  context: z.RefinementCtx,
+  path: readonly PropertyKey[],
+  items: readonly Readonly<{ datasetId: string; id: string; version?: string }>[],
+): void {
+  items.forEach((item, index) => {
+    const previous = items[index - 1];
+    if (previous !== undefined && compareCitations(previous, item) > 0) {
+      context.addIssue({ code: 'custom', path: [...path, index], message: 'Citations must be sorted' });
+    }
+  });
+}
+
+const citationIdentity = ({ datasetId, id, version }: Readonly<{ datasetId: string; id: string; version?: string }>) =>
+  JSON.stringify([datasetId, id, version ?? null]);
+
+/**
+ * `wiki:resource:<revision>` named by a catalog: for each cited entry, the
+ * Workshop entries whose selected document cites it and the editions whose
+ * document cites it. A cited entry may be absent from the catalog.
+ */
+const wikiWorkshopCitationIndexDataSchema = z.object({
+  cited: z.array(z.object({
+    datasetId: wikiDatasetIdSchema,
+    id: wikiEntryIdSchema,
+    citedBy: z.array(wikiWorkshopCiterSchema),
+  })),
+}).superRefine((index, context) => {
+  refineUnique(context, ['cited'], index.cited.map(citationIdentity), 'Cited entries must be unique');
+  refineSortedCitations(context, ['cited'], index.cited);
+  index.cited.forEach(({ citedBy }, position) => {
+    refineUnique(context, ['cited', position, 'citedBy'], citedBy.map(citationIdentity), 'Citers must be unique');
+    refineSortedCitations(context, ['cited', position, 'citedBy'], citedBy);
+  });
+});
+export type WikiWorkshopCitationIndex = z.infer<typeof wikiWorkshopCitationIndexDataSchema>;
+
+export const wikiWorkshopCitationIndexCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
+  dataSchema: wikiWorkshopCitationIndexDataSchema,
+});
+
+/** Who cites whom among the selected and edition Workshop documents a catalog publishes. */
+export function projectWikiWorkshopCitationIndex(
+  datasets: readonly Readonly<{
+    datasetId: WikiDatasetId;
+    entries: readonly WikiEntryDocument[];
+    editions: readonly WikiEntryDocument[];
+  }>[],
+): WikiWorkshopCitationIndex {
+  const cited = new Map<string, { datasetId: WikiDatasetId; id: WikiEntryId; citedBy: Map<string, WikiWorkshopCiter> }>();
+  const record = (document: WikiEntryDocument, citer: WikiWorkshopCiter) => {
+    for (const { datasetId, id } of wikiEntryCitations(document)) {
+      const key = citationIdentity({ datasetId, id });
+      const row = cited.get(key) ?? { datasetId, id, citedBy: new Map() };
+      cited.set(key, row);
+      row.citedBy.set(citationIdentity(citer), citer);
+    }
+  };
+  for (const { datasetId, entries, editions } of datasets) {
+    for (const document of entries) record(document, { datasetId, id: document.id, kind: document.kind });
+    for (const document of editions) {
+      const source = wikiEntryOwnSource(document);
+      if (source.kind !== 'workshop') throw new TypeError('A Workshop edition document has a Workshop source');
+      record(document, { datasetId, id: document.id, kind: document.kind, version: source.version });
+    }
+  }
+  return {
+    cited: [...cited.values()].sort(compareCitations).map(({ datasetId, id, citedBy }) => ({
+      datasetId,
+      id,
+      citedBy: [...citedBy.values()].sort(compareCitations),
+    })),
+  };
+}
+
 /**
  * The packages a Workshop index lists, each once and sorted by package ID in
  * UTF-16 code units. An entry's Dataset ID is `workshopWikiDatasetId` of its
@@ -484,17 +584,19 @@ export const wikiCatalogDataSchema = z.object({
   /** Canonical hash of the selections this catalog projects. */
   fingerprint: wikiResourceRevisionSchema,
   datasets: z.array(wikiCatalogDatasetSchema),
-  /** The Workshop entry index; absent while the catalog lists no Workshop Dataset. */
+  /** The Workshop entry index; present exactly when the catalog lists a Workshop Dataset. */
   workshopEntries: wikiResourceRevisionSchema.optional(),
-  /** The Workshop character index; absent while the catalog lists no Workshop Dataset. */
+  /** The Workshop character index; absent without Workshop Datasets. Required with them once no stored catalog predates it. */
   workshopCharacters: wikiResourceRevisionSchema.optional(),
-  /** The Workshop Lore index; absent while the catalog lists no Workshop Dataset. */
+  /** The Workshop Lore index; absent without Workshop Datasets. Required with them once no stored catalog predates it. */
   workshopLore: wikiResourceRevisionSchema.optional(),
+  /** The Workshop citation index; absent without Workshop Datasets. Required with them once every environment publishes it. */
+  workshopCitations: wikiResourceRevisionSchema.optional(),
   /**
    * The search of every Workshop entry: a search manifest at
    * `wiki:resource:<manifest>` and its artifacts. Absent while the catalog
-   * lists no Workshop Dataset, and when the Workshop entries exceed what one
-   * search index admits.
+   * lists no Workshop Dataset; may be absent while it lists one, when the
+   * Workshop entries exceed what one search index admits.
    */
   workshopSearch: z.object({
     manifest: wikiResourceRevisionSchema,
@@ -509,6 +611,23 @@ export const wikiCatalogDataSchema = z.object({
     'Catalog Dataset IDs must be unique',
     'datasetId',
   );
+  const listsWorkshop = catalog.datasets.some(({ source }) => source === 'workshop');
+  const fields = ['workshopEntries', 'workshopCharacters', 'workshopLore', 'workshopSearch', 'workshopCitations'] as const;
+  for (const field of fields) {
+    const present = catalog[field] !== undefined;
+    // Search may be absent: the entries can exceed what one index admits. The
+    // other indexes may be absent while catalogs written before them are stored.
+    const required = field === 'workshopEntries';
+    if (listsWorkshop ? !present && required : present) {
+      context.addIssue({
+        code: 'custom',
+        path: [field],
+        message: listsWorkshop
+          ? 'A catalog that lists a Workshop Dataset names its Workshop indexes'
+          : 'A catalog without Workshop Datasets names no Workshop resource',
+      });
+    }
+  }
 });
 export type WikiCatalog = z.infer<typeof wikiCatalogDataSchema>;
 
