@@ -120,20 +120,20 @@ Example files contain placeholders that must be filled with development/Preview
 values.
 
 ```bash
-pnpm dev                         # All Cloudflare zones; ports 3000–3004
-pnpm dev:cloudflare               # Explicit Cloudflare equivalent
-pnpm dev:vercel                   # Linked Wiki, Scripts and Check IP Vercel zones
-pnpm dev:wiki                     # Wiki only
-pnpm dev:workshop:cloudflare      # Workshop Cloudflare runtime
-pnpm dev:scripts                  # Scripts with its zone enabled
-pnpm dev:check-ip                 # Check IP only
+pnpm dev                                    # All Cloudflare zones; ports 3000–3004
+pnpm -s daoyuan dev start --zone wiki       # Wiki only (repeat --zone for several)
+pnpm -s daoyuan dev start --zone workshop   # Workshop Cloudflare runtime
+pnpm -s daoyuan dev start --clean           # Free the ports and clear .next/dev first
+pnpm dev:vercel                             # Linked Wiki, Scripts and Check IP Vercel zones
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
 ```
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
 ownership. `dev:vercel` uses each app's linked Project and `vercel dev`. See the
 [remote development runbook](./docs/operations/cloud-development.md) for
-cloud container tooling and Preview configuration.
+cloud container tooling and Preview configuration. `dev start` streams the
+servers' output instead of writing a JSON envelope. A single zone still gets the
+local origins of all five, so its rewrites to zones that are not running fail.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
