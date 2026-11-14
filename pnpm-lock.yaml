@@ -1851,6 +1851,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/rules':
         specifier: workspace:*
         version: link:../rules
@@ -3951,6 +3954,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/tavern-runtime':
         specifier: workspace:*
         version: link:../tavern-runtime

@@ -43,6 +43,7 @@ export default {
       'domain.entry-index',
       'domain.tavern',
       'rules.transport',
+      'monitoring.failure-limits',
       'monitoring.sentry',
       'monitoring.sentry-error-data',
       'modal.embed.protocol',
@@ -62,14 +63,15 @@ export default {
     'tavern-runtime.controller.support': ['crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['content.workshop-identity', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
-    'tavern-runtime.host-operations.kernel': ['domain.tavern'],
+    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'monitoring.failure-limits'],
   },
   entryClosures: [
-    // Scripts loading the host-operations entry load only the kernel: no
-    // installation, controller or domain code, and no schema runtime.
+    // Scripts loading the host-operations entry load only the kernel and the
+    // reported-failure limits: no installation, controller or domain code, and
+    // no schema runtime.
     {
       entry: 'tavern-runtime.host-operations',
-      allowedRoots: ['packages/tavern-runtime/src/host-operations'],
+      allowedRoots: ['packages/tavern-runtime/src/host-operations', 'packages/monitoring/src/failure-limits.ts'],
       forbiddenPackages: ['zod'],
     },
   ],

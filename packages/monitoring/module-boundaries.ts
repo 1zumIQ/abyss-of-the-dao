@@ -3,7 +3,8 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: {
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
-      || key === './browser-failure-channel' || key === './request-lifetime' ? 'browser-safe'
+      || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits'
+      ? 'browser-safe'
       : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
     // Test fakes are test-support entries, which only unit tests may import.
     skip: (key) => key.startsWith('./testing/'),
@@ -17,13 +18,14 @@ export default {
     },
   ],
   allowedEdges: {
-    'monitoring.failure-phase': ['monitoring.redaction', 'monitoring.tracing'],
+    'monitoring.failure-phase': ['monitoring.failure-limits', 'monitoring.redaction', 'monitoring.tracing'],
     'monitoring.response-lifecycle': ['monitoring.failure-phase'],
     'monitoring.tracing': ['monitoring.redaction'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
-    'monitoring.sentry-error-data': ['monitoring.redaction', 'monitoring.sentry'],
-    'monitoring.cloudflare-sentry': ['monitoring.sentry-error-data', 'monitoring.sentry'],
+    'monitoring.sentry-error-data': ['monitoring.failure-limits', 'monitoring.redaction'],
+    'monitoring.cloudflare-sentry': ['monitoring.failure-limits', 'monitoring.sentry-error-data'],
     'monitoring.browser-sentry': [
+      'monitoring.failure-limits',
       'monitoring.sentry-error-data',
       'monitoring.error-reporting-preference',
       'monitoring.sentry',

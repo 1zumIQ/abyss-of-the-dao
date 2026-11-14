@@ -11,6 +11,7 @@ import {
   workshopAuthoringErrorCodeSchema,
   workshopAuthoringErrorPresentation,
 } from '@daoyuan/editor/domain/contracts';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
@@ -114,7 +115,6 @@ const authoringCheckSchema = z.object({
   observed: z.record(checkLabelSchema, z.unknown()),
 });
 const checkCounterSchema = z.number().int().nonnegative().safe();
-const MAX_CHECK_DEPTH = 4;
 const MAX_CHECK_COUNTERS = 16;
 
 /** An own data property only: accessors on caught errors are never invoked. */
@@ -125,13 +125,14 @@ function ownDataProperty(value: object, key: 'cause' | 'check'): unknown {
 
 /**
  * The fixed reason and integer operands of a rejected Draft comparison, from the
- * error or its causes. Hash operands stay on the error for the exception record.
+ * error or the causes its report covers. Hash operands stay on the error for the
+ * exception record.
  * A malformed error yields no projection rather than breaking the error boundary.
  */
 function projectAuthoringCheck(error: unknown): SanitizedWorkshopError | undefined {
   try {
     let current = error;
-    for (let depth = 0; depth < MAX_CHECK_DEPTH && current instanceof Error; depth += 1) {
+    for (let depth = 0; depth <= REPORTED_FAILURE_LIMITS.causes && current instanceof Error; depth += 1) {
       const parsed = authoringCheckSchema.safeParse(ownDataProperty(current, 'check'));
       if (parsed.success) {
         const entries: [string, number][] = [];

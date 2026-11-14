@@ -1,3 +1,5 @@
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+
 import { readFailureReason } from './errors';
 import { isHostRecord, readProperty } from './values';
 
@@ -44,7 +46,6 @@ export type HostFailureReport = Readonly<{
 
 export type HostFailureReporter = (report: HostFailureReport) => void;
 
-const CAUSE_DEPTH = 5;
 const REQUEST_ROWS = 16;
 const TEXT_LIMIT = 128;
 const UNCLASSIFIED_REASONS: ReadonlySet<string> = new Set(['unexpected-error', 'non-error-thrown']);
@@ -57,11 +58,11 @@ function isErrorLike(value: unknown): value is Error {
     && typeof read(value, 'message') === 'string';
 }
 
-/** The thrown value and its causes, nearest first. */
+/** The thrown value and the causes its report covers, nearest first. */
 function causeChain(error: unknown): unknown[] {
   const chain: unknown[] = [];
   let current = error;
-  while (chain.length < CAUSE_DEPTH && !chain.includes(current)) {
+  while (chain.length <= REPORTED_FAILURE_LIMITS.causes && !chain.includes(current)) {
     chain.push(current);
     if (typeof current !== 'object' || current === null) break;
     current = read(current, 'cause');

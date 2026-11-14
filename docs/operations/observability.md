@@ -97,7 +97,10 @@ to causes.
 Failed Tavern entry/regex projections retain that specific input;
 failed applies include their scope and relevant environment settings. Do not
 traverse all chats, characters, worldbooks, local storage or unrelated settings.
-SDK normalization depth is 8 and exception message length is 16 KiB. The browser
+SDK normalization depth is 8, exception message length is 16 KiB and LinkedErrors
+keeps five causes. These are `REPORTED_FAILURE_LIMITS` from
+`@daoyuan/monitoring/failure-limits`, which every Sentry client passes explicitly
+and every other reporter of a failure chain uses too. The browser
 keeps at most 30 request/navigation breadcrumbs; DOM and console breadcrumb
 collection are disabled. Default automatic PII collection remains disabled.
 
@@ -447,9 +450,10 @@ diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
 transfer through an owner's error mapping. It preserves the originating error for
 application classifiers while exposing only phase/time through `readFailurePhase`.
 The synchronous helper records diagnostics without creating spans for small
-synchronous operations. `readRuntimeFailureFacts` reports the original failure's
-error type, the documented Workers/Durable Object exception flags `retryable`,
-`overloaded` and `remote`, and the serialized `exception`; `serializeFailure`
+synchronous operations. The phase and the facts below are read from the error
+and the five causes its report covers. `readRuntimeFailureFacts` reports the
+original failure's error type, the documented Workers/Durable Object exception
+flags `retryable`, `overloaded` and `remote`, and the serialized `exception`; `serializeFailure`
 produces that exception on its own.
 Workshop uses the flags as the fallback classification (`cancelled`, `network_timeout`,
 `provider_capacity`, `provider_transient`) when no allowlisted code matches. Workshop retains its allowlisted error classification and

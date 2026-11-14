@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
 import { applyPersistenceEvidence, wireFailureEvidence, type ApplyWriteRecord } from './failure-diagnostic';
 
@@ -76,5 +77,16 @@ describe('wire failure evidence', () => {
       ],
       omittedRequestCount: 0,
     });
+  });
+
+  it('finds the host read on the last cause the failure report covers', () => {
+    let error: Error = Object.assign(new Error('timed out'), {
+      hostOperation: 'getWorldbook', timeoutMs: 30_000, elapsedMs: 30_005,
+    });
+    for (let index = 0; index < REPORTED_FAILURE_LIMITS.causes; index += 1) {
+      error = new Error(`wrapper ${index}`, { cause: error });
+    }
+    expect(wireFailureEvidence({ error }).hostRead).toMatchObject({ status: 'timed-out', operation: 'getWorldbook' });
+    expect(wireFailureEvidence({ error: new Error('beyond', { cause: error }) }).hostRead).toBeUndefined();
   });
 });

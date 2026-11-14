@@ -5,6 +5,7 @@ import {
   type WorkshopTavernFailureEvidenceV2,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
 import { WorkshopTavernAdapterError } from '../adapters';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
@@ -195,10 +196,10 @@ export function capturedLedgerEvidence(capture: Readonly<{
   } as const;
 }
 
-/** The first error in a bounded cause chain that names its host operation. */
+/** The first error among a failure and its reported causes that names its host operation. */
 function hostOperationFailure(error: unknown): Readonly<Record<string, unknown>> | null {
   let current = error;
-  for (let depth = 0; depth < 5; depth += 1) {
+  for (let depth = 0; depth <= REPORTED_FAILURE_LIMITS.causes; depth += 1) {
     if (typeof current !== 'object' || current === null) return null;
     if (Object.hasOwn(current, 'hostOperation')) return current as Readonly<Record<string, unknown>>;
     current = (current as { cause?: unknown }).cause;

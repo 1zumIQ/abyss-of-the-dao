@@ -9,6 +9,7 @@ export default {
       'i18n.core',
       'shared-auth.external-auth-host',
       'domain.tavern',
+      'monitoring.failure-limits',
       'rules.opening',
       'content.versioning',
       'content.workshop-identity',

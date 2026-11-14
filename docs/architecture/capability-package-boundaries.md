@@ -592,8 +592,15 @@ independent task-cache invalidation.
   graph, static-chunk closure and client syntax baseline from
   `@daoyuan/build-analysis`, which Verification's boundary validation also
   uses. E2E owns the pixel analysis of its Android modal runner.
-- Failure-chain serialization limits (cause depth, reported text caps) belong to
-  Monitoring.
+- Failure-chain serialization limits belong to Monitoring:
+  `REPORTED_FAILURE_LIMITS` in `@daoyuan/monitoring/failure-limits` bounds the
+  causes a report covers beyond the reported error, the serialization depth and
+  each reported string. Sentry clients, Workers Logs exception records, the
+  Local Preview Worker exception, operator and copyable failure text, and the
+  lookups that read a report's facts from its causes use it. Bounds of a
+  different quantity keep their owner: the Workshop failure record's projection
+  depth and length (rejected, not truncated) and the search depth of a
+  classifier that decides a response or retry.
 
 ### Entry-kind behavior
 
