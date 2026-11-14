@@ -25,6 +25,13 @@ export const workshopDymodPackageIdSchemaV1 = z.union([
   z.string().regex(WORKSHOP_MOD_PACKAGE_ID_PATTERN),
 ]);
 
+/** A package's type is the namespace of its ID; `null` for an ID outside the Workshop grammar. */
+export function workshopDymodPackageType(packageId: string): 'dlc' | 'mod' | null {
+  if (WORKSHOP_DLC_PACKAGE_ID_PATTERN.test(packageId)) return 'dlc';
+  if (WORKSHOP_MOD_PACKAGE_ID_PATTERN.test(packageId)) return 'mod';
+  return null;
+}
+
 export const workshopDymodEntryIdSchemaV1 = z.string().regex(WORKSHOP_RELEASE_ENTRY_ID_PATTERN);
 
 /** Entity names double as image index keys, so they share the image name capacity. */
