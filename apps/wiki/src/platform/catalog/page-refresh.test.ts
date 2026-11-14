@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetKeys, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import { workshopWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
@@ -154,6 +154,62 @@ describe('planWikiPageRefresh', () => {
     if (result.kind !== 'scoped') return;
     expect(result.routes.filter(route => route.startsWith(path))).toEqual([`${path}1.1.0`]);
     expect(result.pages).not.toContain(entryPages('characters', 1)[0]);
+  });
+
+  it('finds citing pages without reading unchanged entry documents', async () => {
+    const citesYun = <Document extends WikiEntryDocument>(document: Document): Document => ({
+      ...document,
+      sources: [
+        ...document.sources,
+        { kind: 'entry' as const, datasetId: workshopWikiDatasetId(MOD_PACKAGE_ID), id: yun.id, entryKind: 'character' as const },
+      ],
+    });
+    const citing = { ...template(citesYun(lin)), editions: [citesYun(workshopCharacter({ index: 1, title: 'Lin', version: '1.1.0' }))] };
+    const before = publishWorkshopDatasets(memory, [citing, mod(gate, yun)]);
+    const after = publishWorkshopDatasets(memory, [citing, mod(gate, { ...yun, title: 'Yun the Elder' })]);
+
+    const start = memory.reads.length;
+    const result = await plan(before, after);
+
+    expect(memory.reads.slice(start).filter((key) => key.startsWith(wikiDatasetKeys.entryPrefix))).toEqual([]);
+    expect(result.kind).toBe('scoped');
+    if (result.kind !== 'scoped') return;
+    expect(result.pages).toEqual(expect.arrayContaining(entryPages('characters', 1)));
+    // A citing selected document refreshes its entry's editions too.
+    expect(result.routes).toEqual(expect.arrayContaining([
+      `/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.2.0`,
+      `/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.1.0`,
+    ]));
+  });
+
+  it('refreshes everything when a citation changes and the catalog has no citation index', async () => {
+    const citing = {
+      ...lin,
+      sources: [
+        ...lin.sources,
+        { kind: 'entry' as const, datasetId: workshopWikiDatasetId(MOD_PACKAGE_ID), id: gate.id, entryKind: 'lore' as const },
+      ],
+    };
+    const before = publishWorkshopDatasets(memory, [template(citing), mod(gate)]);
+    const after = publishWorkshopDatasets(memory, [template(citing), mod({ ...gate, title: 'Sun Gate' })], { citations: false });
+
+    await expect(plan(before, after)).resolves.toEqual({ kind: 'all' });
+  });
+
+  it('refreshes the citers of a removed entry', async () => {
+    const citing = {
+      ...lin,
+      sources: [
+        ...lin.sources,
+        { kind: 'entry' as const, datasetId: workshopWikiDatasetId(MOD_PACKAGE_ID), id: gate.id, entryKind: 'lore' as const },
+      ],
+    };
+    const before = publishWorkshopDatasets(memory, [template(citing), mod(yun, gate)]);
+    const after = publishWorkshopDatasets(memory, [template(citing), mod(yun)]);
+
+    const result = await plan(before, after);
+
+    expect(result.kind === 'scoped' && result.pages).toEqual(expect.arrayContaining(entryPages('characters', 1)));
   });
 
   it('refreshes everything when a builtin Dataset changes', async () => {

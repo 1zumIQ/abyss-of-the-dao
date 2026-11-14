@@ -1,3 +1,4 @@
+import { secretsEqual } from '@daoyuan/crypto/secret';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 import { purgeWikiPages } from '#wiki/provider/page-cache';
@@ -26,7 +27,8 @@ const methodNotAllowed = () => answer(405);
  * the catalog pointer records as refreshed.
  */
 export async function POST(request: Request) {
-  if (request.headers.get(WIKI_PAGE_REFRESH_TOKEN_HEADER) !== wikiPageRefreshToken()) return answer(404);
+  const presented = request.headers.get(WIKI_PAGE_REFRESH_TOKEN_HEADER);
+  if (presented === null || !secretsEqual(presented, wikiPageRefreshToken())) return answer(404);
   let body: unknown;
   try {
     body = await request.json();

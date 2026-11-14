@@ -4,7 +4,7 @@ The target `@daoyuan/registry` capability owns private artifact resource authori
 
 ## Exact flow
 
-GET/HEAD exact `/workshop/api/registry/packages/:packageId/releases/:version/artifact` decodes canonical path and current Cookie or registered DPoP policy. Validated principal/current available package+release/artifact object/hash/length/subject limit/freshness/replay precedes capability. Anonymous/invalid/wrong-policy/replay is denied; arbitrary Authorization-header presence is not admission.
+GET/HEAD exact `/workshop/api/registry/packages/:packageId/releases/:version/artifact` decodes canonical path and current Cookie or registered DPoP policy. Validated principal/current available package+release/artifact object/hash/length/subject limit/freshness/replay precedes capability. Anonymous/invalid/wrong-policy/replay is denied; arbitrary Authorization-header presence is not admission. Admission is the authenticated consumer only: Workshop Governance account status (bans and penalties, which restrict publishing and review) does not gate downloads of available published releases, because their content is public Registry content.
 
 GET only signs exact-path GET-only URL for 300 seconds, returning 200 current Envelope; no cross-origin redirect. Client decodes matching package/version/artifact identity and requests bytes independently with credentials omit, no-referrer, no Cookie/Authorization/DPoP. It cannot choose pathname/Store/operation/TTL or receive provider token. HEAD performs authority/content preflight but neither signer nor count.
 

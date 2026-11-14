@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { SCRIPT_REVIEW_EXECUTION_DEADLINE_MS } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
 import { seedScriptReviewSubmission,
@@ -63,12 +64,55 @@ it('lists a pending attempt before its Workflow starts and stops allowing startu
   await expect(isPending()).resolves.toBe(false);
 
   await admit();
-  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'pending' }]);
+  await expect(execution.listUnsettledRuns()).resolves.toEqual([
+    { attemptId, status: 'pending', startedAt: null, createdAt: expect.any(Date) },
+  ]);
   await expect(isPending()).resolves.toBe(true);
 
   await inTransaction((transaction) => persistence.startAttempt(transaction, { attemptId, workflowRunId }));
-  await expect(execution.listUnsettledRuns()).resolves.toEqual([{ attemptId, status: 'running' }]);
+  await expect(execution.listUnsettledRuns()).resolves.toEqual([
+    { attemptId, status: 'running', startedAt: expect.any(Date), createdAt: expect.any(Date) },
+  ]);
   await expect(isPending()).resolves.toBe(false);
+});
+
+it('counts a running attempt\'s deadline from its start time', async () => {
+  await admit();
+  await inTransaction((transaction) => persistence.startAttempt(transaction, { attemptId, workflowRunId }));
+  const [run] = await recovery().listUnsettledRuns();
+  const started = await testDatabase.database.query<{ started_at: Date }>(
+    'select started_at from workshop_script_review_attempts where attempt_id = $1',
+    [attemptId],
+  );
+  expect(run?.startedAt?.getTime()).toBe(new Date(started.rows[0]!.started_at).getTime());
+  const beforeDeadline = { ...run!, createdAt: new Date(0) };
+  await expect(recovery().settleExpired(beforeDeadline)).resolves.toBe(false);
+  await expect(recovery().listUnsettledRuns()).resolves.toHaveLength(1);
+
+  const pastDeadline = {
+    ...run!,
+    startedAt: new Date(run!.startedAt!.getTime() - SCRIPT_REVIEW_EXECUTION_DEADLINE_MS),
+  };
+  await expect(recovery().settleExpired(pastDeadline)).resolves.toEqual({ settled: true });
+  const settled = await inTransaction((transaction) => persistence.readAttempt(transaction, attemptId));
+  expect(settled).toMatchObject({
+    ok: true,
+    value: { status: 'failed', failure: { code: 'SCRIPT_REVIEW_EXECUTION_ABANDONED', retryable: true } },
+  });
+});
+
+it('counts a pending attempt\'s deadline from its admission', async () => {
+  await admit();
+  const [run] = await recovery().listUnsettledRuns();
+  await expect(recovery().settleExpired(run!)).resolves.toBe(false);
+
+  const pastDeadline = {
+    ...run!,
+    createdAt: new Date(run!.createdAt.getTime() - SCRIPT_REVIEW_EXECUTION_DEADLINE_MS),
+  };
+  await expect(recovery().settleExpired(pastDeadline)).resolves.toEqual({ settled: true });
+  const settled = await inTransaction((transaction) => persistence.readAttempt(transaction, attemptId));
+  expect(settled).toMatchObject({ ok: true, value: { status: 'failed', failure: { stage: 'dispatch' } } });
 });
 
 it('reaches every unsettled attempt across batches when more than one batch is waiting', async () => {

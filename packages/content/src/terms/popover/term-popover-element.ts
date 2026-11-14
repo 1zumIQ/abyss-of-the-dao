@@ -48,6 +48,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
   private locale: Locale = 'en';
   private records: TermPopoverRecord[] = [];
   private currentRecordId = '';
+  private positionFrame: number | null = null;
 
   constructor() {
     super();
@@ -71,6 +72,10 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown, true);
     this.ownerDocument.defaultView?.removeEventListener('resize', this.handleViewportChange);
     this.ownerDocument.defaultView?.removeEventListener('scroll', this.handleViewportChange, true);
+    if (this.positionFrame !== null) {
+      this.ownerDocument.defaultView?.cancelAnimationFrame(this.positionFrame);
+      this.positionFrame = null;
+    }
   }
 
   configure(config: TermPopoverConfig): void {
@@ -105,8 +110,14 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     }
   };
 
+  // Capture-phase scroll fires for every scrolling element; one layout read per frame is enough.
   private handleViewportChange = (): void => {
-    this.position();
+    const view = this.ownerDocument.defaultView;
+    if (!view || this.positionFrame !== null) return;
+    this.positionFrame = view.requestAnimationFrame(() => {
+      this.positionFrame = null;
+      this.position();
+    });
   };
 
   private handleOpen = (): void => {

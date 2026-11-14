@@ -7,6 +7,7 @@ import {
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
   wikiWorkshopCharacterIndexCodec,
+  wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
   type WikiCatalog,
@@ -18,6 +19,7 @@ import {
   type WikiEntryDocument,
   type WikiResourceRevision,
   type WikiWorkshopCharacterIndex,
+  type WikiWorkshopCitationIndex,
   type WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
 import type { WikiDatasetId, WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
@@ -138,6 +140,11 @@ export type PinnedWikiCatalog = Readonly<{
   workshopCharacters(): Promise<WikiWorkshopCharacterIndex | null>;
   /** Every public Workshop Lore entry; null when the catalog publishes none. Decoded once per revision. */
   workshopLore(): Promise<WikiWorkshopLoreIndex | null>;
+  /**
+   * Who cites whom among the published Workshop entries; null when the
+   * catalog names no citation index. Decoded once per revision.
+   */
+  workshopCitations(): Promise<WikiWorkshopCitationIndex | null>;
   /** The Workshop search resources' stored text; null when the catalog publishes no Workshop search. */
   workshopSearch: Readonly<{
     manifest(): Promise<string>;
@@ -213,6 +220,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   );
   const characterIndexes = createBoundedCache<WikiWorkshopCharacterIndex>(CATALOG_CACHE_SIZE);
   const loreIndexes = createBoundedCache<WikiWorkshopLoreIndex>(CATALOG_CACHE_SIZE);
+  const citationIndexes = createBoundedCache<WikiWorkshopCitationIndex>(CATALOG_CACHE_SIZE);
   const resources = createBoundedCache<Readonly<{ decode: (text: string) => unknown; value: unknown }>>(
     RESOURCE_CACHE_SIZE,
   );
@@ -434,6 +442,11 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
           catalog.workshopCharacters,
         ),
         workshopLore: () => catalogResource(loreIndexes, wikiWorkshopLoreIndexCodec, catalog.workshopLore),
+        workshopCitations: () => catalogResource(
+          citationIndexes,
+          wikiWorkshopCitationIndexCodec,
+          catalog.workshopCitations,
+        ),
         workshopSearch: pinWorkshopSearch(catalog.workshopSearch),
       });
     });

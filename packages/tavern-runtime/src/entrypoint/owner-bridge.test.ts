@@ -1410,6 +1410,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       managedOrderIds: ['managed'],
     });
     await expect(mutationResult).rejects.toThrow(expectedError);
+    if (failure === 'identity' || failure === 'memory') {
+      await expect(mutationResult).rejects.toMatchObject({ reason: 'character-response-invalid' });
+    }
     if (failure === 'malformed-readback') {
       // The parser's message can quote the saved card, so it is not kept as the cause.
       const error: unknown = await mutationResult.catch((cause: unknown) => cause);

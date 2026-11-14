@@ -10,6 +10,7 @@ import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
 import {
   catalogManifestKeys,
+  forEachStoreOperation,
   listStoredKeys,
   manifestReferenceKeys,
   requireCurrentCatalogKey,
@@ -78,16 +79,16 @@ export async function retainWikiDatasets(options: Readonly<{
 
   const reachable = new Set<string>(retainedCatalogs);
   const manifests = new Set<string>();
-  for (const key of retainedCatalogs) {
+  await forEachStoreOperation(retainedCatalogs, async (key) => {
     const catalog = await requireStored(store, key, wikiCatalogCodec, 'retention');
     for (const manifest of catalogManifestKeys(catalog)) manifests.add(manifest);
     for (const resource of workshopResourceKeys(catalog)) reachable.add(resource);
-  }
-  for (const key of manifests) {
+  });
+  await forEachStoreOperation(manifests, async (key) => {
     reachable.add(key);
     const manifest = await requireStored(store, key, wikiDatasetManifestCodec, 'retention');
     for (const referenced of manifestReferenceKeys(manifest)) reachable.add(referenced);
-  }
+  });
 
   const expired = keys.filter(({ name, writtenAt }) => (
     parseWikiDatasetKey(name) !== null
@@ -96,7 +97,7 @@ export async function retainWikiDatasets(options: Readonly<{
     && writtenAt < cutoff
   ));
   const batch = expired.slice(0, options.maxDeletes ?? DEFAULT_MAX_DELETES);
-  for (const { name } of batch) await store.delete(name);
+  await forEachStoreOperation(batch, ({ name }) => store.delete(name));
   return {
     status: 'retained',
     scanned: keys.length,

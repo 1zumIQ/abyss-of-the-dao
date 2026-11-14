@@ -119,6 +119,6 @@ not a version upload; deploy each environment from its own current source baseli
 
 ## Verification
 
-`src/worker/worker.workerd.test.ts` runs the real Worker, Durable Objects, service binding and sockets in workerd through `testing/worker-harness.ts`: admission, tickets, account isolation, ballots and ranks, marks, expiry, administration and delivery after hibernation. UI and store tests drive a fake socket server. `pnpm test:e2e:notifications:preview` exercises publishing, audience visibility and voting through the local stack on the Preview database, with notification Durable Objects held locally.
+`src/worker/worker.workerd.test.ts` runs the real Worker, Durable Objects, service binding and sockets in workerd through `testing/worker-harness.ts`: admission, tickets, account isolation, ballots and ranks, marks, expiry, administration and delivery after a forced hibernation (Miniflare's eviction control, without waiting for idle eviction). UI and store tests drive a fake socket server. `pnpm test:e2e:notifications:preview` exercises publishing, audience visibility and voting through the local stack on the Preview database, with notification Durable Objects held locally.
 
 Unverified until deployed: real CPU per upgrade, the route precedence above, and behavior on devices.

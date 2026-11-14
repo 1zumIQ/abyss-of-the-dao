@@ -29,7 +29,7 @@ import {
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
-import { jsSafeNonnegativeIntegerCheck } from './shared';
+import { jsSafeNonnegativeIntegerCheck, storedEntryResourceKindCheck } from './shared';
 
 // These are PostgreSQL invariants and intentionally stay local to the schema
 // boundary. The generated migration freezes the same V1 literals permanently.
@@ -93,7 +93,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
         and ${table.declaredByteLength} between 1
           and ${sql.raw(String(WORKSHOP_IMAGE_UPLOAD_MAX_BYTES))}
         and ${table.declaredMediaType} in ('image/jpeg', 'image/png', 'image/webp'))
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and ${table.declaredByteLength} between 1
           and ${sql.raw(String(WORKSHOP_ENTRY_CONTENT_MAX_BYTES))}
         and ${table.declaredMediaType}
@@ -114,7 +114,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
         or (${table.state} in ('ready', 'attached', 'failed', 'expired')
           and ${table.reservedBytes} = 0)
       ))
-      or (${table.resourceKind} in ('regex_entry', 'script_entry') and (
+      or (${storedEntryResourceKindCheck(table.resourceKind)} and (
         (${table.state} = 'reserved'
           and ${table.reservedBytes} = ${table.declaredByteLength})
         or (${table.state} = 'processing'
@@ -127,7 +127,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     'workshop_upload_intents_resolved_object_shape',
     sql`((${table.resourceKind} = 'image'
         and ${table.resolvedPrivateObjectId} is null)
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and (${table.state} not in ('ready', 'attached')
           or ${table.resolvedPrivateObjectId} is not null)
         and (${table.state} not in ('reserved', 'processing')
@@ -144,7 +144,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
       and ((${table.resourceKind} = 'image'
           and ((${table.state} = 'attached') = (${table.attachedAssetId} is not null))
           and ${table.attachedEntryId} is null)
-        or (${table.resourceKind} in ('regex_entry', 'script_entry')
+        or (${storedEntryResourceKindCheck(table.resourceKind)}
           and ((${table.state} = 'attached') = (${table.attachedEntryId} is not null))
           and ${table.attachedAssetId} is null))) is true`,
   ),
@@ -153,7 +153,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     // Entry uploads stay open until their import attaches them; only the
     // maintenance backfill's synthetic entry uploads stay open a day.
     sql`(${table.uploadDeadlineAt} = ${table.createdAt} + interval '3 minutes'
-        or (${table.resourceKind} in ('regex_entry', 'script_entry')
+        or (${storedEntryResourceKindCheck(table.resourceKind)}
           and (${table.uploadDeadlineAt} = ${table.createdAt} + interval '1 hour'
             or ${table.uploadDeadlineAt} = ${table.createdAt} + interval '24 hours')))
       and (${table.readyAt} is null
@@ -277,7 +277,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
         and split_part(${table.pathname}, '/', 6) = ${table.privateObjectId}::text
         and split_part(${table.pathname}, '/', 7) = ${table.sha256} || '.webp'
         and split_part(${table.pathname}, '/', 8) = '')
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and ${table.pathname} = 'packages/' || ${table.packageRecordId}::text
           || '/entry-content/' || ${table.sha256} || '.json')) is true`,
   ),
@@ -296,7 +296,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
           ~ ('^data:image/webp' || chr(59)
             || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')
         and ${table.entryContentVersion} is null)
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and ${table.mimeType} = ${sql.raw(`'${WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE}'`)}
         and ${table.normalizerVersion} = ${sql.raw(`'${WORKSHOP_ENTRY_CONTENT_PROFILE}'`)}
         and ${table.width} is null
@@ -484,7 +484,7 @@ export const workshopDraftEntryContentReferences = pgTable(
     }),
     check(
       'workshop_draft_entry_content_references_kind',
-      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+      sql`${storedEntryResourceKindCheck(table.resourceKind)}`,
     ),
     foreignKey({
       name: 'workshop_draft_entry_content_draft_fk',
