@@ -10,12 +10,11 @@ import { z } from 'zod';
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  dlcPackageSchemaV1,
   draftStylePathSchemaV1,
   entryIdSchema,
   labelSchema,
-  modPackageSchemaV1,
   normalizedTextSchema,
+  packageIdSchemaV1,
   packageIdentitySchemaV1,
   packageSummaryInputSchema,
   packageTypeSchemaV1,
@@ -124,11 +123,6 @@ function validateReviewPreviewLength(
   }
 }
 
-const reviewPackageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
-
 /**
  * Browser-safe Review transport. Internal profile identifiers remain available
  * to persistence and audit code, but must be projected away before an RSC or
@@ -144,7 +138,7 @@ const reviewSubmissionOwnerTransportSchemaV1 = z.discriminatedUnion('kind', [
 
 export const reviewQueueItemTransportSchemaV1 = z.object({
   submissionId: reviewSubmissionIdSchema,
-  packageId: reviewPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   packageType: packageTypeSchemaV1,
   displayName: labelSchema,

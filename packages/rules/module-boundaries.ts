@@ -43,6 +43,7 @@ export default {
     ],
     'rules.findings': ['domain.mod-content', 'i18n.core'],
     'rules.manifest-semantics': [
+      'content.workshop-identity',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
@@ -80,6 +81,7 @@ export default {
     'rules.tavern-projection': ['domain.tavern', 'rule-engine.engine', 'rules.tavern-projection.kinds'],
     'rules.tavern-projection.kinds': ['domain.tavern'],
     'rules.transport': [
+      'content.workshop-identity',
       'crypto.ed25519',
       'crypto.errors',
       'crypto.sha256',

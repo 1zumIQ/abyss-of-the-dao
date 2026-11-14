@@ -4,9 +4,9 @@ import {
   workshopExactReleasePagePath,
   workshopPackagePagePath,
   workshopPackageTypeOf,
+  workshopPublisherIdOf,
 } from '@daoyuan/content/workshop-identity';
 import type { RegistryIndex, RegistryPackageV3 } from '@daoyuan/domain/registry/snapshot';
-import { publisherIdFromModPackageId } from '@daoyuan/domain/mod-content';
 import type {
   RegistryConsumerCacheInvalidation,
   RegistryConsumerCacheRefreshTarget,
@@ -29,7 +29,7 @@ export interface WorkshopRegistryConsumerCacheInvalidationService {
 
 function packagePublisherId(packageId: string): string | null {
   return workshopPackageTypeOf(packageId) === 'mod'
-    ? publisherIdFromModPackageId(packageId)
+    ? workshopPublisherIdOf(packageId)
     : null;
 }
 

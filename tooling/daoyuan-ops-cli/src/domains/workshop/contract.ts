@@ -1,6 +1,11 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { entryIdSchema, packageTitleSchema, packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
+import {
+  entryIdSchema,
+  newPackageLocalNameSchema,
+  packageTitleSchema,
+  packageTypeSchemaV1,
+} from '@daoyuan/domain/mod-content';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
@@ -15,7 +20,7 @@ export const workshopPackageCreateContract = defineOperationContract({
   input: z.strictObject({
     target: targetSchema,
     type: packageTypeSchemaV1.default('mod').describe('Package kind'),
-    slug: z.string().max(64).regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u).describe('Package slug'),
+    slug: newPackageLocalNameSchema.describe('Package slug'),
     displayName: packageTitleSchema.describe('Package display name'),
     clientRequestId: z.uuidv7().describe('Stable request ID; reuse it when retrying this creation'),
     apply: switchFlag('Create the package and initial draft'),

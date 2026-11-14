@@ -10,9 +10,8 @@ import { z } from 'zod';
 import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES, WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@daoyuan/domain/assets';
 import { workflowRunIdSchema } from '@daoyuan/schema/text';
 import {
-  dlcPackageSchemaV1,
-  modPackageSchemaV1,
   normalizedTextSchema,
+  packageIdSchemaV1,
   packageVersionSchema,
 } from '@daoyuan/domain/mod-content';
 import {
@@ -31,11 +30,6 @@ export const publicationAttemptIdSchema = z.uuidv7();
 export const publicationObjectIdSchema = z.uuidv7();
 export const blobCleanupBatchIdSchema = z.uuidv7();
 export const blobCleanupItemIdSchema = z.uuidv7();
-
-export const publicationPackageIdSchema = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
 
 export const publicationEnvironmentSchema = packageReleaseEnvironmentSchema;
 export const publicationPublicStoreIdentitySchema = z.enum([
@@ -292,7 +286,7 @@ export function publicationStoreIdentityForEnvironment(
 
 export const publicationObjectOwnerSchemaV1 = z.strictObject({
   packageRecordId: z.uuidv7(),
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
 });
 export type PublicationEnvironment = z.infer<typeof publicationEnvironmentSchema>;
