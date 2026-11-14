@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 
 import { startSharedMobileShellFixture } from './fixtures/mobile-shell/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
@@ -226,5 +226,51 @@ test.describe('mobile search composition', () => {
     await page.keyboard.press('Escape');
     await expect(input).toBeHidden();
     await expect(trigger).toBeFocused();
+  });
+});
+
+test.describe('mobile top bar slots', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  async function box(locator: Locator) {
+    const value = await locator.boundingBox();
+    expect(value).not.toBeNull();
+    return value!;
+  }
+
+  for (const variant of ['slots', 'slots-back'] as const) {
+    test(`keeps a long title on the bar's centre with every slot filled (${variant})`, async ({ page }) => {
+      await openFixture(page, `?scenario=${variant}`);
+      const bar = await box(page.getByRole('banner'));
+      const title = await box(page.getByRole('heading', { level: 1 }));
+      expect(title.x + title.width / 2).toBeCloseTo(bar.x + bar.width / 2, 0);
+      await expect(page.getByRole('banner').getByRole('status')).toContainText(/Not saved.*Tavern connected/);
+    });
+  }
+
+  test('aligns Back to top with the dock and the tab bar edge', async ({ page }) => {
+    await openFixture(page, '?scenario=slots');
+    await page.evaluate(() => window.scrollTo(0, 400));
+    const top = page.getByRole('button', { name: 'Back to top', exact: true });
+    await expect(top).toBeVisible();
+    await expect.poll(() => top.evaluate((node) => node.getAnimations().length)).toBe(0);
+
+    const dock = await box(page.getByRole('toolbar', { name: 'Page actions' }));
+    const topBox = await box(top);
+    const tabs = await box(page.getByRole('navigation', { name: 'Workshop tabs', includeHidden: true }));
+    expect(topBox.height).toBeCloseTo(dock.height, 1);
+    expect(topBox.y + topBox.height / 2).toBeCloseTo(dock.y + dock.height / 2, 1);
+    expect(topBox.x + topBox.width).toBeCloseTo(tabs.x + tabs.width, 1);
+    expect(dock.y + dock.height).toBeLessThan(tabs.y);
+    expect(dock.x + dock.width).toBeLessThanOrEqual(topBox.x);
+  });
+
+  test('moves Close Workshop to the top of the menu while a back link holds the lead', async ({ page }) => {
+    await openFixture(page, '?scenario=slots-back');
+    const banner = page.getByRole('banner');
+    await expect(banner.getByRole('link', { name: 'Back to directory' })).toBeVisible();
+    await expect(banner.getByRole('button', { name: 'Close Workshop' })).toHaveCount(0);
+    await menuTrigger(page).click();
+    await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveAccessibleName('Close Workshop');
   });
 });

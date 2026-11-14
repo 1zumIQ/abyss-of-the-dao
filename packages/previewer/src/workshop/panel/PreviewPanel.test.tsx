@@ -720,8 +720,10 @@ describe('PreviewPanel', () => {
       </LocaleProvider>
     );
     const view = renderWithNotices(renderPanel());
-    const mobile = within(screen.getByRole('banner'));
-    fireEvent.click(await mobile.findByRole('button', { name: "Save" }));
+    // Phones save from the shell's floating dock, not the top bar.
+    const mobile = within(await screen.findByRole('toolbar', { name: 'Page actions' }));
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: "Save" })).not.toBeInTheDocument();
+    fireEvent.click(mobile.getByRole('button', { name: "Save" }));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: "Open dependency preview" })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
