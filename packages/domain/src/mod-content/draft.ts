@@ -28,9 +28,9 @@ import {
   type EntryContentSourceV1,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
-import { assetPathSchemaV1 } from './manifest';
 import {
   assetIdSchema,
+  assetPathSchemaV1,
   blobIdSchema,
   displayTextSchema,
   entryIdSchema,

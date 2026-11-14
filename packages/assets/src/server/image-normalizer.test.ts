@@ -6,11 +6,13 @@ import sharp from 'sharp';
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+} from '@daoyuan/domain/normalized-image';
 import {
   normalizeWorkshopImage,
   WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,

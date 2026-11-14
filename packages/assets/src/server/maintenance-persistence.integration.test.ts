@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 
 import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   buildPrivateImageBlobPathname,

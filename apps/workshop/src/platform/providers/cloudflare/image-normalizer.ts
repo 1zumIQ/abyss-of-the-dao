@@ -9,12 +9,14 @@ import {
   WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type WorkshopImageFailurePhase,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import {
   type NormalizedWorkshopImage,
   type NormalizeWorkshopImageInput,

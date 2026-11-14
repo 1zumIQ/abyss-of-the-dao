@@ -23,6 +23,19 @@ import {
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 import {
+  refineNormalizedImageBlobId,
+  workshopImageBlurDataUrlSchema,
+  workshopNormalizedImageByteLengthSchema,
+  workshopNormalizedImageEdgeSchema,
+  workshopNormalizedImageMediaTypeSchema,
+} from '@daoyuan/domain/normalized-image';
+import {
+  assetIdSchema,
+  assetPathSchemaV1,
+  blobIdSchema,
+  sha256Schema,
+} from '@daoyuan/domain/mod-content/primitives';
+import {
   workshopNormalizedTextSchema as normalizedTextSchema,
   workshopNormalizedLabelSchema as labelSchema,
 } from './content-text';
@@ -67,10 +80,6 @@ export {
   workshopDymodWorldbookEntrySchemaV1,
 };
 
-export const workshopDymodAssetIdSchemaV1 = z.string().regex(
-  /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
-);
-
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_SIGNATURE_CONTEXT =
   'daoyuan.workshop.dymod' as const;
@@ -85,7 +94,8 @@ export const workshopDymodImageNormalizerVersionSchemaV1 = z.literal(
  * `.dymod` admits. The shipped archive profile v1 froze 16 MiB / 1 MiB / 8 MiB /
  * 10 MiB; `build-profile.ts` keeps those literals, records these as profile v2
  * and names the profile writers enforce (`DYMOD_ARCHIVE_WRITER_PROFILE`). See the
- * capacity budgets in `docs/compose/spec/workshop-content-capacities.md`.
+ * capacity budgets in `docs/compose/spec/workshop-content-capacities.md`. Each
+ * image's own caps are the normalized image's (`./normalized-image`).
  */
 export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   artifactBytes: 20 * 1024 * 1024,
@@ -100,17 +110,11 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   trustedPublicKeys: 32,
   releaseDocumentBytes: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   imageCount: 100,
-  imageMaxEdge: 4_096,
-  imageBytes: 8 * 1024 * 1024,
   releaseImageBytes: 100 * 1024 * 1024,
-  imageBlurDataURLChars: 2_048,
 } as const);
 
 const displayLabelSchema = workshopDymodDisplayLabelSchemaV1;
 const packageSummarySchema = labelSchema.max(120);
-const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
-const assetIdSchema = workshopDymodAssetIdSchemaV1;
-const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
 const signatureValueSchema = canonicalBase64UrlBytesSchema(64);
 const comparatorOperatorPrefix = /^[<>=~^]+/u;
@@ -199,20 +203,21 @@ const manifestFileSchema = z.strictObject({
 });
 const manifestAssetSchema = z.strictObject({
   label: displayLabelSchema,
-  path: z.string().max(240).regex(
-    /^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/u,
-  ),
+  path: assetPathSchemaV1,
   blobId: blobIdSchema,
 });
+/**
+ * Shipped Manifests never refined `blobId` against `sha256`; Rules judges that,
+ * so this accepted set stays unrefined.
+ */
 const manifestBlobSchema = z.strictObject({
   blobId: blobIdSchema,
   url: z.url().startsWith('https://'),
   sha256: sha256Schema,
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
-  height: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
-  byteLength: z.number().int().positive()
-    .max(WORKSHOP_DYMOD_LIMITS.imageBytes).safe(),
+  mimeType: workshopNormalizedImageMediaTypeSchema,
+  width: workshopNormalizedImageEdgeSchema,
+  height: workshopNormalizedImageEdgeSchema,
+  byteLength: workshopNormalizedImageByteLengthSchema,
 });
 
 export const workshopDymodManifestPayloadSchemaV1 = z.strictObject({
@@ -331,21 +336,16 @@ export function workshopReleaseDocumentEntrySchemaAt(version: WorkshopEntryConte
 
 const releaseAssetShapeV1 = {
   label: labelSchema.max(256),
-  path: z.string().max(240).regex(
-    /^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/u,
-  ),
+  path: assetPathSchemaV1,
   pathname: workshopDymodReleaseAssetPathnameSchemaV1,
   normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
-  blurDataURL: z.string().max(WORKSHOP_DYMOD_LIMITS.imageBlurDataURLChars).regex(
-    /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
-  ),
+  blurDataURL: workshopImageBlurDataUrlSchema,
   blobId: blobIdSchema,
   sha256: sha256Schema,
-  byteLength: z.number().int().positive()
-    .max(WORKSHOP_DYMOD_LIMITS.imageBytes).safe(),
-  mediaType: z.literal('image/webp'),
-  width: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
-  height: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
+  byteLength: workshopNormalizedImageByteLengthSchema,
+  mediaType: workshopNormalizedImageMediaTypeSchema,
+  width: workshopNormalizedImageEdgeSchema,
+  height: workshopNormalizedImageEdgeSchema,
 } as const;
 
 /**
@@ -364,13 +364,7 @@ function refineReleaseAsset(
   asset: Readonly<{ blobId: string; sha256: string; pathname: string }>,
   context: z.RefinementCtx,
 ): void {
-  if (asset.blobId !== `sha256:${asset.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'Release asset Blob ID must match its SHA-256',
-    });
-  }
+  refineNormalizedImageBlobId(asset, context);
   const identity = releaseAssetPathnameIdentity(asset.pathname);
   if (identity !== null && identity.sha256 !== asset.sha256) {
     context.addIssue({

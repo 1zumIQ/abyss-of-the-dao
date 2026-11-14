@@ -170,6 +170,7 @@ export default {
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.mod-content',
+      'domain.normalized-image',
       'domain.resolution',
       'domain.resource-references',
       'domain.submission',

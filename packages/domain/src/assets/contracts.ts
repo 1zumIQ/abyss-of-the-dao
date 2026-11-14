@@ -3,6 +3,16 @@ import {
   WORKSHOP_DYMOD_LIMITS,
   workshopDymodImageNormalizerVersionSchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  refineNormalizedImageBlobId,
+  workshopImageBlurDataUrlSchema,
+  workshopNormalizedImageByteLengthSchema,
+  workshopNormalizedImageEdgeSchema,
+  workshopNormalizedImageMediaTypeSchema,
+} from '@daoyuan/domain/normalized-image';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -24,15 +34,9 @@ const WorkshopImageProtocolSchemaVersion = 1 as const;
 export const WORKSHOP_RAW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const WORKSHOP_SOURCE_IMAGE_MAX_PIXELS = 40_000_000;
 export const WORKSHOP_SOURCE_IMAGE_MAX_EDGE = 8_192;
-export const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE =
-  WORKSHOP_DYMOD_LIMITS.imageMaxEdge;
-export const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES =
-  WORKSHOP_DYMOD_LIMITS.imageBytes;
 export const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
 export const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 export const WORKSHOP_IMAGE_LQIP_MAX_EDGE = 10;
-export const WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH =
-  WORKSHOP_DYMOD_LIMITS.imageBlurDataURLChars;
 export const WORKSHOP_RELEASE_MAX_IMAGE_COUNT =
   WORKSHOP_DYMOD_LIMITS.imageCount;
 export const WORKSHOP_RELEASE_MAX_IMAGE_BYTES =
@@ -47,7 +51,6 @@ export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
 ] as const;
 export const WORKSHOP_IMAGE_NORMALIZER_VERSION =
   WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION;
-export const WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE = 'image/webp' as const;
 export const WORKSHOP_COVER_ASSET_PATH = WORKSHOP_DYMOD_COVER_ASSET_PATH;
 
 const WORKSHOP_IMAGE_RESIZE_OPTIONS = Object.freeze({
@@ -140,12 +143,6 @@ export const workshopSourceImageMetadataSchema =
 
 export const workshopImageNormalizerVersionSchema =
   workshopDymodImageNormalizerVersionSchemaV1;
-export const workshopImageBlurDataUrlSchema = z.string()
-  .max(WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH)
-  .regex(
-    /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
-    'Image blurDataURL must be a Base64-encoded WebP data URL',
-  );
 
 export const workshopImageUploadIntentIdSchema = z.uuidv7();
 export const workshopImageUploadClientRequestIdSchema = z.uuidv7();
@@ -283,10 +280,10 @@ export const normalizedImageUploadSchemaV1 = createEnvelopeSchema(
     uploadIntentId: workshopImageUploadIntentIdSchema,
     status: z.literal('ready'),
     normalizerVersion: workshopImageNormalizerVersionSchema,
-    mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
-    width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-    height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-    byteLength: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
+    mimeType: workshopNormalizedImageMediaTypeSchema,
+    width: workshopNormalizedImageEdgeSchema,
+    height: workshopNormalizedImageEdgeSchema,
+    byteLength: workshopNormalizedImageByteLengthSchema,
     blurDataURL: workshopImageBlurDataUrlSchema,
   }),
 );
@@ -305,35 +302,21 @@ export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     status: z.literal('ready'),
-    mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
-    width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-    height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-    byteLength: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
+    mimeType: workshopNormalizedImageMediaTypeSchema,
+    width: workshopNormalizedImageEdgeSchema,
+    height: workshopNormalizedImageEdgeSchema,
+    byteLength: workshopNormalizedImageByteLengthSchema,
   }),
 );
-
-/** A normalized image Blob is addressed by its content hash. */
-export function refineNormalizedImageBlobId(
-  image: Readonly<{ blobId: string; sha256: string }>,
-  context: z.RefinementCtx,
-): void {
-  if (image.blobId !== `sha256:${image.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'blobId must be derived from the normalized image SHA-256',
-    });
-  }
-}
 
 export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blobId: blobIdSchema,
   sha256: sha256Schema,
-  mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
-  width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-  height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-  byteLength: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
+  mimeType: workshopNormalizedImageMediaTypeSchema,
+  width: workshopNormalizedImageEdgeSchema,
+  height: workshopNormalizedImageEdgeSchema,
+  byteLength: workshopNormalizedImageByteLengthSchema,
   blurDataURL: workshopImageBlurDataUrlSchema,
 }).superRefine(refineNormalizedImageBlobId);
 

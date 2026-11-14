@@ -21,10 +21,11 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   workshopImageBlurDataUrlSchema,
-} from '@daoyuan/domain/assets/contracts';
+  workshopNormalizedImageByteLengthSchema,
+  workshopNormalizedImageEdgeSchema,
+  workshopNormalizedImageMediaTypeSchema,
+} from '@daoyuan/domain/normalized-image';
 import {
   normalizedTextSchema,
   publisherIdSchema,
@@ -176,10 +177,10 @@ export function parseRegistryImageLocatorPathname(pathname: string): Readonly<{
 const registryReleaseThumbnailLocatorShapeV1 = {
   pathname: registryAssetPathnameSchemaV1,
   sha256: registrySha256Schema,
-  byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
-  mediaType: z.literal('image/webp'),
-  width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
-  height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
+  byteLength: workshopNormalizedImageByteLengthSchema,
+  mediaType: workshopNormalizedImageMediaTypeSchema,
+  width: workshopNormalizedImageEdgeSchema,
+  height: workshopNormalizedImageEdgeSchema,
   blurDataURL: workshopImageBlurDataUrlSchema,
 } as const;
 

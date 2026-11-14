@@ -5,11 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,

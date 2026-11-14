@@ -3,10 +3,8 @@ import {
   MODAL_ASSET_SCHEMA_VERSION,
   wikiModalAssetDataSchemaV4,
 } from '@daoyuan/content/modal/asset';
-import {
-  WORKSHOP_DYMOD_LIMITS,
-  workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/domain/dymod/contracts';
+import { workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
+import { workshopNormalizedImageEdgeSchema } from '@daoyuan/domain/normalized-image';
 import {
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
@@ -21,8 +19,6 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-const workshopModalImageDimensionSchemaV4 = z.number().int().positive()
-  .max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe();
 
 /**
  * Workshop modal images extend the shared image contract with the normalized
@@ -30,8 +26,8 @@ const workshopModalImageDimensionSchemaV4 = z.number().int().positive()
  * because images outside the release asset set have no trusted measurement.
  */
 export const workshopModalImageSchemaV4 = imageSchemaV2.extend({
-  width: workshopModalImageDimensionSchemaV4.optional(),
-  height: workshopModalImageDimensionSchemaV4.optional(),
+  width: workshopNormalizedImageEdgeSchema.optional(),
+  height: workshopNormalizedImageEdgeSchema.optional(),
 }).superRefine((image, context) => {
   if ((image.width === undefined) === (image.height === undefined)) return;
   context.addIssue({

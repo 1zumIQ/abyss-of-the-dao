@@ -3,7 +3,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 

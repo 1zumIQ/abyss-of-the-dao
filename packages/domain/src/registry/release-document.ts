@@ -10,11 +10,15 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_COVER_ASSET_PATH,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  workshopImageBlurDataUrlSchema,
   workshopImageNormalizerVersionSchema,
 } from '@daoyuan/domain/assets';
+import {
+  refineNormalizedImageBlobId,
+  workshopImageBlurDataUrlSchema,
+  workshopNormalizedImageByteLengthSchema,
+  workshopNormalizedImageEdgeSchema,
+  workshopNormalizedImageMediaTypeSchema,
+} from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
   blobIdSchema,
@@ -53,7 +57,6 @@ import {
   registryArtifactIdentitySchemaV1,
   registryAssetPathnameSchemaV1,
   registryAssetPathnameSchemaV2,
-  registryByteLengthSchema,
   registryRelationMapSchemaV1,
   parseRegistryImageLocatorPathname,
 } from './snapshot-common';
@@ -75,23 +78,17 @@ const releaseDocumentAssetBaseShape = {
   pathname: registryAssetPathnameSchemaV1,
   blobId: blobIdSchema,
   sha256: sha256Schema,
-  byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
-  mediaType: z.literal('image/webp'),
-  width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
-  height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
+  byteLength: workshopNormalizedImageByteLengthSchema,
+  mediaType: workshopNormalizedImageMediaTypeSchema,
+  width: workshopNormalizedImageEdgeSchema,
+  height: workshopNormalizedImageEdgeSchema,
 } as const;
 
 function addReleaseDocumentAssetIssues(
   asset: Readonly<{ blobId: string; sha256: string; pathname: string }>,
   context: z.RefinementCtx,
 ): void {
-  if (asset.blobId !== `sha256:${asset.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'ReleaseDocument asset Blob ID must match its SHA-256',
-    });
-  }
+  refineNormalizedImageBlobId(asset, context);
   if (parseRegistryImageLocatorPathname(asset.pathname)?.assetSha256 !== asset.sha256) {
     context.addIssue({
       code: 'custom',

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/assets';
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import {
   isWorkshopEntryResourceReference,
   materializeWorkshopEntryResource,

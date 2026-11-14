@@ -5,9 +5,7 @@ import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifie
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE } from '@daoyuan/domain/normalized-image';
 import {
   Uint8ArrayReader,
   Uint8ArrayWriter,

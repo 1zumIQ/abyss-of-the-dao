@@ -6,8 +6,10 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';

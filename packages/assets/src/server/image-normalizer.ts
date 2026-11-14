@@ -8,16 +8,18 @@ import {
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import type {
   NormalizedWorkshopImage,
   NormalizeWorkshopImageInput,

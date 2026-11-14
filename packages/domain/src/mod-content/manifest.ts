@@ -17,9 +17,11 @@ import {
   workshopDymodManifestPayloadSchemaV3,
   workshopDymodManifestPayloadSchemaV4,
 } from '@daoyuan/domain/dymod/contracts';
+import { workshopNormalizedImageMediaTypeSchema } from '@daoyuan/domain/normalized-image';
 
 import {
   assetIdSchema,
+  assetPathSchemaV1,
   blobIdSchema,
   displayLabelSchema,
   entryIdSchema,
@@ -83,21 +85,18 @@ const fileIndexSchemaV1 = z.strictObject({
   byteLength: z.number().int().nonnegative(),
 });
 
-export const assetPathSchemaV1 = z.string()
-  .max(240)
-  .regex(/^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/);
-
 const assetIndexSchemaV1 = z.strictObject({
   label: displayLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
 });
 
+/** Shipped without the normalized caps; the accepted set stays unchanged. */
 const blobIndexSchemaV1 = z.strictObject({
   blobId: blobIdSchema,
   url: z.url().startsWith('https://'),
   sha256: sha256Schema,
-  mimeType: z.literal('image/webp'),
+  mimeType: workshopNormalizedImageMediaTypeSchema,
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   byteLength: z.number().int().positive(),
