@@ -97,6 +97,92 @@ describe('Registry Queue consumer', () => {
     expect(pending.ack).toHaveBeenCalledOnce();
   });
 
+  it('refreshes consumer pages without waiting for Wiki startup and acknowledges once both settle', async () => {
+    const pending = message({ kind: 'request_committed', requestId });
+    const fixture = bindings();
+    fixture.writer.publishRequest.mockResolvedValue(committed(requestId, 'release_published'));
+    let finishWiki!: () => void;
+    fixture.values.startWikiWork.mockReturnValueOnce(new Promise(resolve => { finishWiki = () => resolve(true); }));
+
+    const consumed = consumeRegistryMetadataQueueBatch([pending], fixture.values);
+    await vi.waitFor(() => expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
+      kind: 'requests', requestIds: [requestId],
+    }));
+    expect(fixture.values.startWikiWork).toHaveBeenCalledExactlyOnceWith(requestId);
+    expect(pending.ack).not.toHaveBeenCalled();
+
+    finishWiki();
+    await consumed;
+    expect(pending.ack).toHaveBeenCalledOnce();
+    expect(pending.retry).not.toHaveBeenCalled();
+  });
+
+  it('acknowledges a refreshed message whose Wiki startup failed and reports it without retry', async () => {
+    const pending = message({ kind: 'request_committed', requestId });
+    const fixture = bindings();
+    fixture.writer.publishRequest.mockResolvedValue(committed(requestId, 'release_published'));
+    const wikiError = new Error('Workflow API unavailable');
+    fixture.values.startWikiWork.mockRejectedValueOnce(wikiError);
+
+    await consumeRegistryMetadataQueueBatch([pending], fixture.values);
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledOnce();
+    expect(reportWorkshopFailure).toHaveBeenCalledExactlyOnceWith(wikiError, expect.objectContaining({
+      operation: 'consume_registry_metadata_wiki_work', workItemId: requestId, retryable: false,
+    }));
+    expect(pending.ack).toHaveBeenCalledOnce();
+    expect(pending.retry).not.toHaveBeenCalled();
+  });
+
+  it('redelivers a failed refresh only after the Wiki startup beside it settles', async () => {
+    const pending = message({ kind: 'request_committed', requestId });
+    const fixture = bindings();
+    fixture.writer.publishRequest.mockResolvedValue(committed(requestId, 'release_published'));
+    const refreshError = new Error('consumer page refresh failed');
+    fixture.values.refreshConsumerPages.mockRejectedValueOnce(refreshError);
+    let failWiki!: () => void;
+    fixture.values.startWikiWork.mockReturnValueOnce(new Promise((_resolve, reject) => {
+      failWiki = () => reject(new Error('Workflow API unavailable'));
+    }));
+
+    const consumed = consumeRegistryMetadataQueueBatch([pending], fixture.values);
+    await vi.waitFor(() => expect(fixture.values.refreshConsumerPages).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(pending.retry).not.toHaveBeenCalled();
+
+    failWiki();
+    await consumed;
+    expect(pending.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 60 });
+    expect(pending.ack).not.toHaveBeenCalled();
+    expect(reportWorkshopFailure).toHaveBeenCalledWith(refreshError, expect.objectContaining({
+      operation: 'consume_registry_metadata_refresh', retryable: true,
+    }));
+  });
+
+  it('redelivers a failed request after the recovered request\'s Wiki startup settles', async () => {
+    const pending = message({ kind: 'request_committed', requestId });
+    const fixture = bindings();
+    fixture.writer.recoverReadySnapshot.mockResolvedValue(committed(recoveredId, 'release_published', 'recovered'));
+    const publishError = new Error('Registry writer unavailable');
+    fixture.writer.publishRequest.mockRejectedValueOnce(publishError);
+    let finishWiki!: () => void;
+    fixture.values.startWikiWork.mockReturnValueOnce(new Promise(resolve => { finishWiki = () => resolve(true); }));
+
+    const consumed = consumeRegistryMetadataQueueBatch([pending], fixture.values);
+    await vi.waitFor(() => expect(fixture.writer.publishRequest).toHaveBeenCalledExactlyOnceWith(requestId));
+    await Promise.resolve();
+    expect(pending.retry).not.toHaveBeenCalled();
+
+    finishWiki();
+    await consumed;
+    expect(fixture.values.startWikiWork).toHaveBeenCalledExactlyOnceWith(recoveredId);
+    expect(fixture.values.refreshConsumerPages).not.toHaveBeenCalled();
+    expect(pending.retry).toHaveBeenCalledOnce();
+    expect(pending.ack).not.toHaveBeenCalled();
+    expect(reportWorkshopFailure).toHaveBeenCalledWith(publishError, expect.objectContaining({
+      operation: 'consume_registry_publish_request', retryable: true,
+    }));
+  });
+
   it('retries an interrupted cache refresh after the ledger already finalized', async () => {
     const data = { kind: 'request_committed', requestId } as const;
     const first = message(data);
