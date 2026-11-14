@@ -1,26 +1,7 @@
 'use client';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@daoyuan/ui/dialog';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-  DrawerTrigger,
-} from '@daoyuan/ui/drawer';
-import {
-  SideDrawer,
-  SideDrawerClose,
-  SideDrawerContent,
-  SideDrawerDescription,
-  SideDrawerTitle,
-  SideDrawerTrigger,
-} from '@daoyuan/ui/side-drawer';
+import { DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
+import { DrawerContent, DrawerDescription, DrawerTitle } from '@daoyuan/ui/drawer';
+import { SideDrawerContent, SideDrawerDescription, SideDrawerTitle } from '@daoyuan/ui/side-drawer';
 import { cn } from '@daoyuan/ui/cn';
 import type { ComponentProps } from 'react';
 
@@ -209,13 +190,3 @@ export function WorkshopOverlayBody({ className, ...props }: ComponentProps<'div
 export function WorkshopOverlayFooter({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('c-workshop-overlay__footer', className)} {...props} />;
 }
-
-export {
-  Dialog as WorkshopModal,
-  DialogClose as WorkshopModalClose,
-  Drawer as WorkshopBottomDrawer,
-  DrawerTrigger as WorkshopBottomDrawerTrigger,
-  SideDrawer as WorkshopSideDrawer,
-  SideDrawerClose as WorkshopSideDrawerClose,
-  SideDrawerTrigger as WorkshopSideDrawerTrigger,
-};

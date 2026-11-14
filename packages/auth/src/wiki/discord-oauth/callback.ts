@@ -2,7 +2,7 @@ import 'server-only';
 
 import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
-import { createDiscordSessionToken } from '@daoyuan/auth/wiki/session';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { createEmbedGrant, type EmbedGrantRepository } from '@daoyuan/auth/wiki/embed-session';
 import { completeExternalEmbedAuthAttempt } from '@daoyuan/auth/wiki/external-embed';
 import { completeDpopConsumerAttempt, mintDpopConsumerGrant } from '@daoyuan/auth/wiki/dpop-consumer';

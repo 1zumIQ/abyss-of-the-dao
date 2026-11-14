@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { PUBLISHED_VERSION_KEYS, type VersionKey } from '@daoyuan/content/versioning';
-import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset';
+import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import type { PinnedWikiCatalog } from '@daoyuan/data/dataset-reader';
 
 /**

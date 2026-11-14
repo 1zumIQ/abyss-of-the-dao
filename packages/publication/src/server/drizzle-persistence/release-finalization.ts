@@ -23,7 +23,7 @@ import {
 } from '@daoyuan/assets/server/private-image-gc-transition';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   packageReleasePrivateDataSchema,
   type PackageReleasePrivateData,
@@ -31,7 +31,7 @@ import {
 } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssets,
   workshopPackageReleaseAssetLineage,

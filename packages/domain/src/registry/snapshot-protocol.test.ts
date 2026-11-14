@@ -3,14 +3,7 @@ import { encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   registryIndexWireSchemaV2,
   registryIndexWireSchemaV3,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   registryArtifactPathnameSchemaV1,
-  registryAssetPathnameSchemaV1,
-  registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   RegistrySnapshotFreshnessError,
   RegistrySnapshotSignatureVerificationError,
@@ -18,7 +11,6 @@ import {
   createRegistrySnapshotPayloadSignatureBytesV1,
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
-  registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotSignatureVerificationKey,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
@@ -35,6 +27,20 @@ import {
   registryIndexWireSchemaV1,
   RegistryIndexSchemaVersion,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  workshopDymodReleaseAssetPathnameSchemaV1,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
+  registryIndexPathnameSchemaV1,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/authority';
+import {
+  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/snapshot-limits';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { assert, describe, expect, it } from 'vitest';
@@ -1012,7 +1018,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     ],
     [
       'asset',
-      registryAssetPathnameSchemaV1,
+      workshopDymodReleaseAssetPathnameSchemaV1,
       `packages/${packageRecordId}/releases/2.0.0/assets/${sha('a')}.webp`,
       [
         `packages/${packageRecordId}/releases/2.0.0/artifact.dymod`,

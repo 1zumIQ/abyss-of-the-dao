@@ -9,18 +9,20 @@ import {
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
-  workshopWikiDatasetId,
-  workshopWikiEntryId,
   type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
-  type WikiDatasetId,
   type WikiDatasetPresentation,
   type WikiEntryDocument,
   type WikiResourceRevision,
   type WikiWorkshopCharacterSummary,
   type WikiWorkshopLoreSummary,
 } from '@daoyuan/content/wiki-dataset';
+import {
+  workshopWikiDatasetId,
+  workshopWikiEntryId,
+  type WikiDatasetId,
+} from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopSearch } from '@daoyuan/content/workshop-search-build';
 import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';

@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
 import type { EditorImportCandidate as ImportCandidate } from './import-candidates';
 

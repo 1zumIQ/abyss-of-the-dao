@@ -3,12 +3,11 @@ import { z } from 'zod';
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  draftStylePathSchemaV1,
   entryIdSchema,
-  normalizedTextSchema,
-  packageIdentitySchemaV1,
-  semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageIdentitySchemaV1, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,

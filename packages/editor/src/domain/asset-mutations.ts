@@ -2,7 +2,8 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
-import { assetIdSchema, assetPathSchemaV1, type ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {

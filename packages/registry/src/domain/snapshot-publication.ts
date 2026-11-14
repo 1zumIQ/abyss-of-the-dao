@@ -10,19 +10,15 @@ import { cardManifestDataSchemaV1 } from '@daoyuan/domain/card-manifest';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
-  packageIdSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
   parseRegistryReleaseLocatorPathnameV1,
   registryArtifactPathnameSchemaV1,
-  registryByteLengthSchema,
   registryPublisherSummarySchemaV1,
   registryPublisherSummarySchemaV2,
-  registrySha256Schema,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageReleaseSchemaV2,
   registryAvailablePackageReleaseSchemaV5,
@@ -44,6 +40,12 @@ import {
   registryCardManifestSchemaV1,
   registryWithdrawnPackageSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  registryByteLengthSchema,
+  registrySha256Schema,
+} from '@daoyuan/domain/registry/authority';
+import { REGISTRY_INDEX_MAX_CARD_MANIFESTS } from '@daoyuan/domain/registry/snapshot-limits';
 
 const RegistrySnapshotPublicationSourceSchemaVersion = 5 as const;
 export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =

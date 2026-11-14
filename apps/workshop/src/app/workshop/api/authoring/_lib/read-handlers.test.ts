@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
 
 const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),

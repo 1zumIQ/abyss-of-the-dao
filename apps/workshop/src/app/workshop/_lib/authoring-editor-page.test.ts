@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDraftEditorSection } from '@daoyuan/editor/authoring/domain';
 import { WorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';

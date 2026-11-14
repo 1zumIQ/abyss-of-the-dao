@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { RedisStore } from '@daoyuan/redis/server';
 import type {
   DpopAttemptCompletion,

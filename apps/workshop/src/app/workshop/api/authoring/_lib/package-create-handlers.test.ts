@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';

@@ -1,11 +1,13 @@
 import {
   assetIdSchema,
   blobIdSchema,
-  newPackageLocalNameSchema,
   packageTitleSchema,
-  packageVersionSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
+import {
+  newPackageLocalNameSchema,
+  packageVersionSchema,
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   WorkshopAuthoringCommandSchemaVersion,
   savedAuthoringDraftSchemaV1,

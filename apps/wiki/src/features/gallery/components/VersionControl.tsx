@@ -5,7 +5,7 @@ import { messages } from "./messages";
 import { useId } from 'react';
 import { VersionSelect } from '@/shared/shell/VersionSelect';
 import { ImageIcon } from 'lucide-react';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 export function VersionControl({
   version,

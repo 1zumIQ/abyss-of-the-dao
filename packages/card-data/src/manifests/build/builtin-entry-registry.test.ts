@@ -1,4 +1,4 @@
-import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS, CARD_MANIFEST_CORE_VERSIONS, type CardManifestCoreVersion } from '@daoyuan/content/versioning/cards';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -11,10 +11,6 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
-import {
-  CARD_MANIFEST_CORE_VERSIONS,
-  type CardManifestCoreVersion,
-} from '@daoyuan/card-data/manifests';
 import {
   BUILTIN_ENTRY_REGISTRY,
   builtinEntryRegistrySchemaV2,

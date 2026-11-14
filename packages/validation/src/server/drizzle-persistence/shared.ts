@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
-import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentCodec,

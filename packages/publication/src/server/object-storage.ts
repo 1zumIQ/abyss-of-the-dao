@@ -13,9 +13,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
-import {
-  WorkshopBlobPreconditionFailedError,
-} from '@daoyuan/blob/workshop/server';
+import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 
 /**
  * The identity a ledger, plan or cleanup item already decoded, or the digest

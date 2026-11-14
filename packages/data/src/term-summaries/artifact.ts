@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { TermRecord } from '@daoyuan/content/terms/index';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';

@@ -8,14 +8,16 @@ import {
 } from '@daoyuan/publication/domain/shared';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
-  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistrySnapshotDescriptorWireV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
 import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,

@@ -14,12 +14,14 @@ import type {
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import {
   resolvePrePublicationCandidate,
+  type PrePublicationPackageCandidateV1,
+} from '@daoyuan/domain/resolution';
+import {
   trustedCardManifestSchemaV1,
   trustedCatalogSnapshotDataSchemaV2,
-  type PrePublicationPackageCandidateV1,
   type TrustedCardManifestV1,
   type TrustedPackageV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 
 type RegistryCardManifestDriftFailureReason =
   | 'catalog_invalid'

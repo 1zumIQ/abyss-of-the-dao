@@ -4,10 +4,7 @@ import {
   WORLDS,
 } from '@daoyuan/content/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
-import {
-  DEFAULT_VERSION_KEY,
-  PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/content/versioning/policy';
+import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   createCurrentVersionedEnvelopeCodec,

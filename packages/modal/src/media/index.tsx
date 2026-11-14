@@ -18,7 +18,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useModalFrameOverlay } from '@daoyuan/modal/frame';
+import { useModalFrameOverlay } from '@daoyuan/modal/frame/overlay';
 
 export type ModalMediaImage = {
   url: string;

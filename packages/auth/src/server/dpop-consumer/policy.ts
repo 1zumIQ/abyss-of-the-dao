@@ -11,7 +11,6 @@ import {
 import { z } from 'zod';
 
 export const DPOP_CONSUMER_POLICY_SCHEMA_VERSION = 1 as const;
-export { DPOP_ACCESS_TOKEN_TTL_SECONDS, DPOP_GRANT_TTL_SECONDS };
 export const DPOP_PROOF_MAX_AGE_SECONDS = 60;
 export const DPOP_PROOF_CLOCK_SKEW_SECONDS = 5;
 export const DPOP_PROOF_REPLAY_TTL_SECONDS =

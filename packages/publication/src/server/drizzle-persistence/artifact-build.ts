@@ -11,7 +11,7 @@ import {
   type PublicationBuildData,
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPublicationBuilds,
   workshopReleasePublicationObjectLineage,

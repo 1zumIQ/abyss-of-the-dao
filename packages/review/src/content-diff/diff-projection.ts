@@ -2,20 +2,21 @@ import 'server-only';
 
 import { z } from 'zod';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
-import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import { compareUtf16CodeUnits, normalizedTextSchema } from '@daoyuan/schema/text';
 
 import {
   assetIdSchema,
   assetPathSchemaV1,
   blobIdSchema,
-  dlcPackageSchemaV1,
-  draftStylePathSchemaV1,
   entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
+} from '@daoyuan/domain/mod-content/primitives';
+import {
+  dlcPackageSchemaV1,
   modPackageSchemaV1,
   semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindSchemaAt,
@@ -35,7 +36,7 @@ import {
 const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
   relationId: z.string().min(1),
   relation: z.enum(['dependency', 'conflict']),
-  targetId: labelSchema,
+  targetId: workshopNormalizedLabelSchema,
   range: semverRangeSchema,
 });
 
@@ -49,7 +50,7 @@ const reviewDiffEntryProjectionSchemaV1 = z.strictObject({
 
 const reviewDiffAssetProjectionSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
-  label: labelSchema,
+  label: workshopNormalizedLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
 });
@@ -64,12 +65,12 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
   package: z.discriminatedUnion('type', [
     z.strictObject({
       ...dlcPackageSchemaV1.shape,
-      summary: labelSchema,
+      summary: workshopNormalizedLabelSchema,
       tags: submissionContentDataSchema.shape.tags,
     }),
     z.strictObject({
       ...modPackageSchemaV1.shape,
-      summary: labelSchema,
+      summary: workshopNormalizedLabelSchema,
       tags: submissionContentDataSchema.shape.tags,
     }),
   ]),

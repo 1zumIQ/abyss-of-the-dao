@@ -5,10 +5,8 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
-import {
-  createDiscordPublicAvatarUrl,
-  type VerifiedAuthSession,
-} from '@daoyuan/auth/contracts';
+import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
+import { createDiscordPublicAvatarUrl } from '@daoyuan/schema/discord-avatar';
 import { readVerifiedAuthSessionContext } from '@daoyuan/auth/server/principal';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {

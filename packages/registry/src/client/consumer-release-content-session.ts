@@ -6,12 +6,12 @@ import {
 } from '@daoyuan/registry/domain/contracts';
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-  RELEASE_DOCUMENT_MAX_ENTRIES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryAvailablePackageV6,
   registryReleaseRuntimeEntryCount,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   releaseDocumentMatchesEntryQuery,
   consumerReleaseEntryIdSchemaV1,

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { DatasetFortuneIndex } from '@daoyuan/data/server';
+import type { DatasetFortuneIndex } from '@daoyuan/data/artifacts';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { wikiCatalogSource } from '@/platform/catalog';
 import { fortuneDescriptionsCodec, type FortuneDescriptionsData, type FortuneSummaryData } from './contracts';

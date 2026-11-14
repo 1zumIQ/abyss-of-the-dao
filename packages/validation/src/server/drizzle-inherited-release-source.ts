@@ -1,8 +1,8 @@
 import 'server-only';
 
-import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
+import type { DraftAssetV1 } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssetLineage,
   workshopPackageReleaseAuthoringSnapshots,

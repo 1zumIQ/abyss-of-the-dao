@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopTavernApplyPlanSchemaV2,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
@@ -13,6 +12,7 @@ import {
 import {
   upgradeWorkshopCharacterPoolSupersededRegex,
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   createWorkshopDymodTransportVerifier,
@@ -26,6 +26,10 @@ import {
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+} from '@daoyuan/domain/normalized-image';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -41,12 +45,12 @@ import {
 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   encodeRegistryIndexWire,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV2,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
@@ -1516,6 +1520,34 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       plan: removedProfileFixture.plan,
       registrySnapshot: removedProfileFixture.registrySnapshot,
       artifacts: [removedProfileFixture.transfer],
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+      stage: 'artifacts',
+    });
+  });
+
+  it.each([
+    ['an edge over the normalized cap', { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 }],
+    ['bytes over the normalized cap', { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 }],
+    ['a Blob ID its SHA-256 does not name', { blobId: `sha256:${'0'.repeat(64)}` }],
+  ])('rejects a ReleaseDocument image with %s when decoding it', async (_case, change) => {
+    const releaseDocument = structuredClone(assetFixture.releaseDocument);
+    const [assetId, asset] = Object.entries(releaseDocument.assets)[0] ?? [];
+    if (assetId === undefined || asset === undefined) {
+      throw new TypeError('Expected image asset fixture');
+    }
+    const invalidDocument: unknown = {
+      ...releaseDocument,
+      assets: { ...releaseDocument.assets, [assetId]: { ...asset, ...change } },
+    };
+    const invalidFixture = await withReleaseDocument(assetFixture, invalidDocument);
+
+    expect(workshopReleaseDocumentPersistedSchema.safeParse(invalidDocument).success)
+      .toBe(false);
+    await expect(transportVerifier().verify({
+      plan: invalidFixture.plan,
+      registrySnapshot: invalidFixture.registrySnapshot,
+      artifacts: [invalidFixture.transfer],
     })).rejects.toMatchObject({
       code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
       stage: 'artifacts',

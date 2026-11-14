@@ -7,9 +7,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import {
   encodeRegistryCanonicalJson,
   decodeRegistrySnapshotDescriptorWire,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
-import { registryIndexPathnameV1 } from '@daoyuan/domain/registry/authority';
+import { registryIndexPathnameV1, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   workshopRegistryHeads,
   workshopRegistryObjects,

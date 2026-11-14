@@ -4,10 +4,8 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import {
-  dymodKeyIdSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_ARCHIVE_WRITER_PROFILE,

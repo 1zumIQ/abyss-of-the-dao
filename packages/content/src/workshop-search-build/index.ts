@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/search/build';
 import { canonicalizeCatalogSearchDocuments, type CatalogSearchDocument } from '@daoyuan/search/contracts';
 import { projectSearchDocument } from '@daoyuan/search/document';
-import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, wikiEntrySearchKey } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, wikiEntrySearchKey, WIKI_ENTRY_SEARCH_SCOPES, type WikiEntrySearchScope } from '@daoyuan/content/search';
 import {
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
   type WikiDatasetSearchReference,
@@ -21,10 +21,8 @@ import {
   type WikiCharacterFacets,
 } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
-  WORKSHOP_SEARCH_SCOPES,
   WORKSHOP_SEARCH_SOURCE,
   workshopSearchArtifactPolicy,
-  type WorkshopSearchScope,
 } from '@daoyuan/content/workshop-search';
 
 /**
@@ -56,7 +54,7 @@ export type WorkshopSearchEntry = Pick<
 /** The canonical documents of each Workshop search scope, in scope order. */
 export type WorkshopSearchDocuments = Readonly<{
   scopes: readonly Readonly<{
-    scope: WorkshopSearchScope;
+    scope: WikiEntrySearchScope;
     documents: readonly CatalogSearchDocument[];
     /** The hash the scope's manifest descriptor carries for these documents. */
     documentSetHash: `sha256:${string}`;
@@ -69,7 +67,7 @@ export type WorkshopSearch = Readonly<{
   searchRevision: `sha256:${string}`;
   /** One artifact per scope and kind, as a catalog references them. */
   artifacts: readonly Readonly<{
-    scope: WorkshopSearchScope;
+    scope: WikiEntrySearchScope;
     kind: WikiDatasetSearchReference['kind'];
     /** SHA-256 of `bytes`, the artifact's resource revision. */
     revision: string;
@@ -103,7 +101,7 @@ export async function projectWorkshopSearchDocuments(
   entries: readonly WorkshopSearchEntry[],
 ): Promise<WorkshopSearchDocuments> {
   const scopes = [];
-  for (const scope of WORKSHOP_SEARCH_SCOPES) {
+  for (const scope of WIKI_ENTRY_SEARCH_SCOPES) {
     const documents = canonicalizeCatalogSearchDocuments(
       entries
         .filter(({ kind }) => kind === CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope])

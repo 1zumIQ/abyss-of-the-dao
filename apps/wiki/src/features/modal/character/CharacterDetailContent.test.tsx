@@ -2,11 +2,8 @@ import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type {
-  CharacterRecord,
-  PortraitAsset,
-  PortraitVariant,
-} from '@daoyuan/content/character/domain';
+import type { PortraitVariant } from '@daoyuan/content/character/domain';
+import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import { SearchHighlightProvider } from '@/shared/search/SearchHighlight';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { buildVersionTermLinks, type CharacterTermLinkSource } from '@daoyuan/content/terms/domain';

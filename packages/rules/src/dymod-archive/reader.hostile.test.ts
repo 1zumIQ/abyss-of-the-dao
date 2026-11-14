@@ -30,7 +30,7 @@ import {
   buildDymodArchive,
   type BuiltDymodArchive,
 } from './builder';
-import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
+import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
 import { readDymodArchive, type ReadDymodArchiveOptions } from './reader';
 import {
   createDymodTestBuild,

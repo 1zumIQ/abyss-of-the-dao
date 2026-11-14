@@ -6,7 +6,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
-import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';

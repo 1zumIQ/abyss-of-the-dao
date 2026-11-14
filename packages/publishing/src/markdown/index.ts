@@ -14,8 +14,8 @@ import {
   hasFemalePortraitVariant,
   type CharacterLinkEntry,
   type CharacterNavigationEntry,
-  type CharacterRecord,
 } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
 import {
   LORE_CATEGORIES,
@@ -31,10 +31,10 @@ import {
 } from '@daoyuan/content/terms/domain';
 import type {
   WikiEntryDocument,
-  WikiEntryKind,
   WikiWorkshopCharacterIndex,
   WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   distinctWikiEntryKeywords,

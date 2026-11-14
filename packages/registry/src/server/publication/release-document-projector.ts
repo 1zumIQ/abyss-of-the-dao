@@ -22,7 +22,7 @@ import {
   type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
-import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { lowerWorkshopEntryOrdering, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
@@ -216,7 +216,7 @@ function requireFrozenPublicationFacts(
   const expectedPackageRelationTargets = [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
-  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))];
+  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))];
   if (!exactSet(
     Object.keys(read.relationPackageRecords),
     expectedPackageRelationTargets,

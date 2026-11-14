@@ -12,25 +12,29 @@ import { z } from 'zod';
 
 import {
   DYMOD_SIGNATURE_CONTEXT,
-  DymodManifestSchemaVersion,
-  dymodKeyIdSchema,
   dymodManifestWireSchema,
   dymodProtectedSignatureSchemaV1,
   dymodProtectedSignatureSchemaV2,
   dymodProtectedSignatureSchemaV3,
   dymodProtectedSignatureSchemaV4,
-  dymodSignatureSchemaV1,
-  manifestPayloadSchemaV1,
-  manifestPayloadSchemaV2,
-  manifestPayloadSchemaV3,
-  manifestPayloadSchemaV4,
   withDymodCryptographicJsonPrecondition,
   type DymodManifestWire,
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  DymodManifestSchemaVersion,
+  dymodKeyIdSchema,
+  dymodSignatureSchemaV1,
+  manifestPayloadSchemaV1,
   type DymodManifestV1,
   type DymodManifestV2,
   type DymodManifestV3,
   type DymodManifestV4,
-} from '@daoyuan/domain/dymod/manifest-wire';
+} from '@daoyuan/domain/mod-content/manifest';
+import {
+  workshopDymodManifestPayloadSchemaV2,
+  workshopDymodManifestPayloadSchemaV3,
+  workshopDymodManifestPayloadSchemaV4,
+} from '@daoyuan/domain/dymod/contracts';
 
 import type { DymodTrustDomain } from '@daoyuan/domain/dymod/key-registry';
 
@@ -91,15 +95,15 @@ const dymodManifestSigningInputSchemaV1 = withDymodCryptographicJsonPrecondition
   z.strictObject({ schemaVersion: z.literal(1), payload: manifestPayloadSchemaV1 }),
 );
 const dymodManifestSigningInputSchemaV2 = withDymodCryptographicJsonPrecondition(
-  z.strictObject({ schemaVersion: z.literal(2), payload: manifestPayloadSchemaV2 }),
+  z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2 }),
 );
 const dymodManifestSigningInputSchemaV3 = withDymodCryptographicJsonPrecondition(
-  z.strictObject({ schemaVersion: z.literal(3), payload: manifestPayloadSchemaV3 }),
+  z.strictObject({ schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3 }),
 );
 const dymodManifestSigningInputSchemaV4 = withDymodCryptographicJsonPrecondition(
   z.strictObject({
     schemaVersion: z.literal(DymodManifestSchemaVersion),
-    payload: manifestPayloadSchemaV4,
+    payload: workshopDymodManifestPayloadSchemaV4,
   }),
 );
 

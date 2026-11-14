@@ -7,8 +7,8 @@ import { z } from 'zod';
 import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import {
   DYMOD_MAX_MANIFEST_BYTES,
   dymodArtifactByteLengthSchema,

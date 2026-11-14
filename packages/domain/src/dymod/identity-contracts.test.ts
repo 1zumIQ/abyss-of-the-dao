@@ -2,15 +2,10 @@ import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 import {
-  IMAGE_NAME_MAX_LENGTH as publicImageNameMaxLength,
-} from '@daoyuan/content/images';
-import {
   IMAGE_NAME_MAX_LENGTH as lightImageNameMaxLength,
 } from '@daoyuan/content/images/limits';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
-  workshopDymodEntryIdSchemaV1,
-  workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from './identity-contracts';
 
@@ -54,39 +49,7 @@ describe('Workshop Dymod light identity contracts', () => {
     }
   });
 
-  it('keeps the exact package and entry identity grammar', () => {
-    const publisherId = `pub_v1_${'a'.repeat(32)}`;
-    const valid = [
-      'dlc:daoyuan.snow',
-      'dlc:daoyuan.snow_land2',
-      `mod:${publisherId}.snow`,
-      `mod:${publisherId}.snow_land2`,
-    ];
-    const invalid = [
-      'dlc:daoyuan.Snow',
-      'dlc:daoyuan.2snow',
-      `mod:${publisherId}.Snow`,
-      `mod:pub_v01_${'a'.repeat(32)}.snow`,
-      `mod:pub_v1_${'A'.repeat(32)}.snow`,
-    ];
-
-    for (const value of valid) {
-      expect(workshopDymodPackageIdSchemaV1.safeParse(value).success).toBe(true);
-    }
-    for (const value of invalid) {
-      expect(workshopDymodPackageIdSchemaV1.safeParse(value).success).toBe(false);
-    }
-
-    expect(workshopDymodEntryIdSchemaV1.safeParse(
-      'entry_01890d57-02d8-7cc1-98a1-123456789abc',
-    ).success).toBe(true);
-    expect(workshopDymodEntryIdSchemaV1.safeParse(
-      'entry_01890d57-02d8-4cc1-98a1-123456789abc',
-    ).success).toBe(false);
-  });
-
   it('keeps the normalized bounded entity display-name contract', () => {
-    expect(publicImageNameMaxLength).toBe(lightImageNameMaxLength);
     expect(workshopDymodEntityDisplayNameSchemaV1.safeParse(
       '名'.repeat(lightImageNameMaxLength),
     ).success).toBe(true);

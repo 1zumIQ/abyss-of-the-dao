@@ -4,9 +4,9 @@ import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/r
 
 import type {
   AuthoringDraftEntry,
-  AuthoringDraftSliceAddressV2,
   ReadonlyAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
+import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 
 import { WorkshopAuthoringError } from './contracts';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';

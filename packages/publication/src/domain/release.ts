@@ -12,15 +12,15 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
+  packageIdSchemaV1,
   assetIdSchema,
   assetPathSchemaV1,
   entryIdSchema,
-  labelSchema,
-  packageIdSchemaV1,
-  semverRangeSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -51,7 +51,7 @@ import {
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
-import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
@@ -101,7 +101,7 @@ const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
   z.strictObject({
     ...packageReleaseRelationIdentityShapeV1,
     targetKind: z.literal('component'),
-    targetId: cardComponentIdSchemaV1,
+    targetId: cardComponentIdSchema,
     targetPackageRecordId: z.null(),
   }),
   z.strictObject({
@@ -184,7 +184,7 @@ const packageReleasePrivateArtifactMetadataSchemaV1 = z.strictObject({
 const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
   ...packageReleasePublicObjectIdentityShapeV1,
   assetId: assetIdSchema,
-  label: labelSchema,
+  label: workshopNormalizedLabelSchema,
   virtualPath: assetPathSchemaV1,
   contentType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
   ...normalizedPrivateImageMetadataSchemaV1.shape,

@@ -3,6 +3,8 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_TYPE,
 } from '@daoyuan/auth/contracts';
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
@@ -12,8 +14,6 @@ import {
 } from './policy';
 import {
   DPOP_ACCESS_TOKEN_TYPE,
-  DPOP_GRANT_AUDIENCE,
-  DPOP_GRANT_TYPE,
   createDpopAccessTokenClaims,
   createDpopGrantClaims,
   deriveDpopAccessTokenKey,

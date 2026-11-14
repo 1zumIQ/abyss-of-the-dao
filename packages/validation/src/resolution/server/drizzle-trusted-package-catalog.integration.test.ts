@@ -21,7 +21,7 @@ import {
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -48,8 +48,8 @@ import { workshopDatabaseCatalogManifestSha256 } from '@daoyuan/database/tooling
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from './drizzle-trusted-package-catalog';
 

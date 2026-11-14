@@ -10,9 +10,7 @@ import {
   getLocalPreviewDiagnosticOverlayCopy,
   LocalPreviewDiagnosticOverlay,
 } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
-import {
-  LocalPreviewUnifiedDiff,
-} from '@daoyuan/previewer/ui/components/LocalPreviewUnifiedDiff';
+import { LocalPreviewUnifiedDiff } from '@daoyuan/previewer/ui/components/LocalPreviewUnifiedDiff';
 import {
   localPreviewOverlayToneV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
@@ -20,14 +18,13 @@ import {
   type LocalPreviewUnifiedDiffViewModelV1,
 } from '@daoyuan/previewer/view-model';
 import {
-  WorkshopBottomDrawer,
   WorkshopBottomDrawerContent,
   WorkshopBottomDrawerDescription,
   WorkshopBottomDrawerTitle,
-  WorkshopBottomDrawerTrigger,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Drawer, DrawerTrigger } from '@daoyuan/ui/drawer';
 
 import styles from './local-preview-workspace.module.css';
 
@@ -55,8 +52,8 @@ export function LocalPreviewInspectionDrawer({
     ? translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustmentsAdjustments", { value1: String(summary.changedNodes) })
     : translateCopy("localpreviewinspectiondrawer.openChecksAndAdjustments");
   return (
-    <WorkshopBottomDrawer>
-      <WorkshopBottomDrawerTrigger asChild>
+    <Drawer>
+      <DrawerTrigger asChild>
         <button
           aria-label={handleLabel}
           className={styles.verdictBar}
@@ -85,7 +82,7 @@ export function LocalPreviewInspectionDrawer({
             <ChevronUp aria-hidden="true" className={styles.verdictBar__chevron} size={16} />
           </span>
         </button>
-      </WorkshopBottomDrawerTrigger>
+      </DrawerTrigger>
       <WorkshopBottomDrawerContent
         aria-label={translateCopy("localpreviewinspectiondrawer.checksAndAdjustments")}
         closeLabel={translateCopy("localpreviewinspectiondrawer.closeChecksAndAdjustments")}
@@ -103,6 +100,6 @@ export function LocalPreviewInspectionDrawer({
           <LocalPreviewUnifiedDiff diff={diff} />
         </WorkshopOverlayBody>
       </WorkshopBottomDrawerContent>
-    </WorkshopBottomDrawer>
+    </Drawer>
   );
 }

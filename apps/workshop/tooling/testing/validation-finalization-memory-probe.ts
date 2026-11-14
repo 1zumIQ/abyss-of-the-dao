@@ -4,7 +4,7 @@ import {
   authoringDraftCodec,
   authoringDraftDataSchema,
   materializedAuthoringDraftDataSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   createValidTrustedCatalog,
   createValidValidationDraft,
@@ -25,7 +25,7 @@ import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';

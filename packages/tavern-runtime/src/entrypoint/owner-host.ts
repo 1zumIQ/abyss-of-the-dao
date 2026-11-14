@@ -5,10 +5,10 @@
  * each caller owns its requests, freshness and confirmation.
  */
 import {
-  WORKSHOP_TAVERN_READ_LIMITS,
   observableWorkshopTavernWorldbookSecondaryKeys,
   type WorkshopTavernWorldbookStrategyType,
 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   collectTavernHelperScriptIdsV1,
   inspectTavernHelperScriptTreesV1,

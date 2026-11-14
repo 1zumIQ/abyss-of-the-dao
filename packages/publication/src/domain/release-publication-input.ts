@@ -1,10 +1,7 @@
 import { z } from 'zod';
 
-import {
-  packageIdSchemaV1,
-  packageVersionSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { ruleVersionSchema } from '@daoyuan/rule-engine/engine';
 
 import {

@@ -11,13 +11,15 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   encodeWorkshopTavernSnapshotBytesV1,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   canonicalizeJson,
 } from '@daoyuan/schema/canonical-json';
@@ -37,14 +39,16 @@ import {
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistrySnapshotDescriptorWireV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
 import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,

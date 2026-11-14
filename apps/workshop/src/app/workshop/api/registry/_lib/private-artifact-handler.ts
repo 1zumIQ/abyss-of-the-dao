@@ -18,8 +18,8 @@ import {
   type ArtifactDownloadService,
 } from '@daoyuan/registry/server/artifact-download-service';
 import type { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {

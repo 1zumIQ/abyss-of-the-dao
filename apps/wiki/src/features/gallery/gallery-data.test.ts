@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { characterAffiliations, type CharacterRecord } from '@daoyuan/content/character/domain';
+import { characterAffiliations } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { createCatalogReader } from '@/shared/catalog/reader';

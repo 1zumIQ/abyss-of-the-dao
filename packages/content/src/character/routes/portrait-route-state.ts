@@ -3,9 +3,9 @@ import {
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
   normalizePortraitVariant,
-  type CharacterRecord,
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from './paths';
 
 export type PortraitRouteState = {

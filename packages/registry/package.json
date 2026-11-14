@@ -145,7 +145,6 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/workshop-governance": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",

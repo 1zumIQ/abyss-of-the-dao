@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { cardManifestDataSchemaV1, type CardManifestDataV1 } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   encodeRegistryIndexWire,
   encodeRegistryIndexWireAt,
@@ -37,7 +37,7 @@ import {
   type RegistryReleasePublishedMutationV5,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),

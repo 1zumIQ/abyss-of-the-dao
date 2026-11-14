@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import {
   createWorkshopValidationCatalogPort,
   type WorkshopValidationCatalogPort,

@@ -8,8 +8,8 @@ import { WorkshopWikiSummaryAgent } from './wiki-summary-agent';
 const mocks = vi.hoisted(() => ({ model: vi.fn(), report: vi.fn() }));
 
 vi.mock('@daoyuan/agent-runtime/model', () => ({ createAgentModel: mocks.model }));
-vi.mock('@daoyuan/workshop-observability/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server')>(),
+vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
   reportWorkshopFailure: mocks.report,
 }));
 

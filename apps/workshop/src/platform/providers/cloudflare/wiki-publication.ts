@@ -13,8 +13,8 @@ import {
   type WikiPublicationOrigin,
   type WikiPublicationWorkflowInput,
 } from '@daoyuan/wiki-authoring/publication';
-import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 type WikiPublicationBindings = Readonly<{
   WIKI_DATASETS?: KVNamespace;

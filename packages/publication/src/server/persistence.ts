@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 

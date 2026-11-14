@@ -2,10 +2,10 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
+import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
 import { dymodEntryDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
-import { normalizedTextSchema } from '@daoyuan/domain/mod-content';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import type { CompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type { PublicationFinalizationRead } from './persistence';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';

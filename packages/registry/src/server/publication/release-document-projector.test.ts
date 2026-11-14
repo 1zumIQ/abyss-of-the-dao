@@ -62,10 +62,10 @@ import {
 } from '@daoyuan/publication/server/persistence';
 import {
   createRegistrySnapshotPayloadSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV2,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
   decodeReleaseDocumentVersionedWire,

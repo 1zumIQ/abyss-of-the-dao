@@ -3,16 +3,9 @@ import 'server-only';
 import semver from 'semver';
 import { z } from 'zod';
 
-import {
-  builtinWikiDatasetId,
-  builtinWikiEntryId,
-  builtinWikiEntryNumber,
-  type WikiEntryCitation,
-  type WikiEntryDocument,
-  type WikiEntryKind,
-} from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryCitation, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
-import { WIKI_ENTRY_KINDS } from '@daoyuan/content/wiki-dataset/identity';
+import { WIKI_ENTRY_KINDS, builtinWikiDatasetId, builtinWikiEntryId, builtinWikiEntryNumber, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
 import { WIKI_SDK_REFERENCE_ROOT } from './sdk';
 

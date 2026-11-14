@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
-import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
 import { packageLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';

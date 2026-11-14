@@ -1,9 +1,7 @@
 import 'server-only';
 
-import type {
-  AuthoringDraftSliceAddressV2,
-  ReadonlyAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';

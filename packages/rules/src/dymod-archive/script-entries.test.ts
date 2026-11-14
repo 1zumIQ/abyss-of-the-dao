@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { DymodArchiveError } from '@daoyuan/domain/dymod/archive';
+import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
 
 import { buildDymodArchive, rebuildSignedDymodArchive } from './builder';
 import { readDymodArchive } from './reader';

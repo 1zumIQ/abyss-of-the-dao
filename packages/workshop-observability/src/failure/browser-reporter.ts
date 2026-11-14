@@ -8,11 +8,13 @@ import {
   createSanitizedWorkshopFailure,
   createWorkshopFailureId,
   reportCaughtWorkshopBrowserFailure,
+} from './index';
+import {
   sanitizedWorkshopFailureSchema,
   WORKSHOP_FAILURE_SCHEMA_VERSION,
   type SanitizedWorkshopFailure,
   type WorkshopFailureContext,
-} from './index';
+} from './contract';
 
 /**
  * Remote destinations installed only by the optional browser SDK bootstrap

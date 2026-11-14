@@ -38,11 +38,11 @@ import {
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-  type WorkshopHttpFailureOutcome,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 
 const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 

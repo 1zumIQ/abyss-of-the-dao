@@ -29,7 +29,7 @@ import {
   type WorkshopAuthoringStyleListV1,
   type WorkshopAuthoringStyleReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
-import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';

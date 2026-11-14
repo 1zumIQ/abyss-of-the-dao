@@ -5,12 +5,11 @@ import {
 import { z } from 'zod';
 
 import {
-  packageIdSchemaV1,
   packageReleaseEnvironmentSchema,
   packageReleaseIdSchema,
-  packageVersionSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/release-identity';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   legacySubmissionContentCodecV3,

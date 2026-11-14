@@ -2,9 +2,7 @@ import semver from 'semver';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { z } from 'zod';
 import {
-  WORKSHOP_DLC_PACKAGE_ID_PATTERN,
   WORKSHOP_DLC_PACKAGE_NAME_PATTERN,
-  WORKSHOP_MOD_PACKAGE_ID_PATTERN,
   WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
   WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
   WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN,
@@ -24,7 +22,9 @@ import {
   assetPathSchemaV1,
   blobIdSchema,
   displayLabelSchema,
+  dlcPackageIdSchemaV1,
   entryIdSchema,
+  modPackageIdSchemaV1,
   packageTitleSchema,
   sha256Schema,
 } from './primitives';
@@ -54,7 +54,7 @@ export const packageTypeSchemaV1 = z.enum(WORKSHOP_PACKAGE_TYPES);
 
 export const dlcPackageSchemaV1 = z.strictObject({
   type: z.literal('dlc'),
-  id: z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PATTERN),
+  id: dlcPackageIdSchemaV1,
   name: z.string().regex(WORKSHOP_DLC_PACKAGE_NAME_PATTERN),
   version: packageVersionSchema,
   displayName: packageTitleSchema,
@@ -62,17 +62,12 @@ export const dlcPackageSchemaV1 = z.strictObject({
 
 export const modPackageSchemaV1 = z.strictObject({
   type: z.literal('mod'),
-  id: z.string().regex(WORKSHOP_MOD_PACKAGE_ID_PATTERN),
+  id: modPackageIdSchemaV1,
   name: z.string().regex(WORKSHOP_MOD_PACKAGE_NAME_PATTERN),
   version: packageVersionSchema,
   displayName: packageTitleSchema,
   publisherId: publisherIdSchema,
 });
-
-export const packageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
 
 export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
   dlcPackageSchemaV1,
@@ -141,21 +136,15 @@ export const dymodManifestSchemaV1 = z.strictObject({
 export type DymodManifestV1 = z.infer<typeof dymodManifestSchemaV1>;
 export type ManifestPayloadV1 = z.infer<typeof manifestPayloadSchemaV1>;
 export type PackageIdentityV1 = z.infer<typeof packageIdentitySchemaV1>;
-
-export const manifestPayloadSchemaV2 = workshopDymodManifestPayloadSchemaV2;
-export const dymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2), payload: manifestPayloadSchemaV2, signature: dymodSignatureSchemaV1 });
+export const dymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2, signature: dymodSignatureSchemaV1 });
 export type DymodManifestV2 = z.infer<typeof dymodManifestSchemaV2>;
-export type ManifestPayloadV2 = z.infer<typeof manifestPayloadSchemaV2>;
-
-export const manifestPayloadSchemaV3 = workshopDymodManifestPayloadSchemaV3;
-export const dymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.literal(3), payload: manifestPayloadSchemaV3, signature: dymodSignatureSchemaV1 });
+export type ManifestPayloadV2 = z.infer<typeof workshopDymodManifestPayloadSchemaV2>;
+export const dymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3, signature: dymodSignatureSchemaV1 });
 export type DymodManifestV3 = z.infer<typeof dymodManifestSchemaV3>;
-export type ManifestPayloadV3 = z.infer<typeof manifestPayloadSchemaV3>;
-
-export const manifestPayloadSchemaV4 = workshopDymodManifestPayloadSchemaV4;
-export const dymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4), payload: manifestPayloadSchemaV4, signature: dymodSignatureSchemaV1 });
+export type ManifestPayloadV3 = z.infer<typeof workshopDymodManifestPayloadSchemaV3>;
+export const dymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV4, signature: dymodSignatureSchemaV1 });
 export type DymodManifestV4 = z.infer<typeof dymodManifestSchemaV4>;
-export type ManifestPayloadV4 = z.infer<typeof manifestPayloadSchemaV4>;
+export type ManifestPayloadV4 = z.infer<typeof workshopDymodManifestPayloadSchemaV4>;
 
 export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4]);
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;

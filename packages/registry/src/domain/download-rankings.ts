@@ -1,7 +1,7 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 const DownloadRankingSchemaVersion = 1 as const;
 export const PackageDownloadCountsMaxItems = 60 as const;

@@ -4,10 +4,9 @@ import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
-  type CharacterRecord,
-  type PortraitAsset,
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
+import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import { characterPathWithPortrait } from '@daoyuan/content/character/routes';
 import type { ManagedImage } from '@daoyuan/content/images';
 import {

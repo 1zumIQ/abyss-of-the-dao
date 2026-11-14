@@ -9,18 +9,16 @@ import {
   artifactDownloadCapabilityResponseCodec,
   registryArtifactDownloadApiPath,
 } from '@daoyuan/domain/registry/artifact-download';
-import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
+import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   decodeRegistryAvailablePackage,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { verifyWorkshopDymodRelease } from '@daoyuan/rules/transport/verifier';
 
 import { contentDigest, sameContent, type LocalRegexArtifact } from './artifact';

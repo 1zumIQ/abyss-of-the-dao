@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 
 import { buildDymodArchive } from './builder';
 import { decodeDymodArchiveVerificationContext } from './closure';

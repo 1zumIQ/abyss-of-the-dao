@@ -7,11 +7,13 @@ import type { WikiEntryEditorState } from '@daoyuan/wiki-authoring/server/entry-
 import {
   WIKI_REVISION_CONFLICT_CODE,
   wikiEntryEditorResponseSchema,
-  WIKI_ENTRY_TEXT_LIMITS,
   wikiEntryRevisionMutationResponseSchema,
   wikiPackageEntriesResponseSchema,
-  type WikiEntryContent,
 } from '@daoyuan/workshop-governance/administration/domain';
+import {
+  WIKI_ENTRY_TEXT_LIMITS,
+  type WikiEntryContent,
+} from '@daoyuan/content/wiki-dataset/entry-content';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 const editor = vi.hoisted(() => ({

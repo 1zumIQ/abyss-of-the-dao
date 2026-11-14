@@ -7,7 +7,7 @@ import {
   encodeDiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
-import { decryptDiscordSessionToken } from '@daoyuan/auth/wiki/session';
+import { decryptDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { createOAuthState, decryptOAuthState, oauthStateCookieName } from './oauth-state';
 import { startDiscordOAuth, startDiscordOAuthAttempt } from './start';
 import { completeDiscordOAuthCallback } from './callback';

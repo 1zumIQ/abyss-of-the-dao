@@ -7,8 +7,8 @@ import {
   registryIndexWireSchemaV1,
   registryIndexWireSchemaV3,
   type RegistryIndex,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2, identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 

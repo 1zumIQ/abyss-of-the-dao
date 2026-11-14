@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  IMAGE_NAME_MAX_LENGTH,
   imageIndexSchemaV2,
   imageNameSchema,
   MANAGED_IMAGE_OG_MAX_HEIGHT,
   MANAGED_IMAGE_OG_PROFILE_KEY,
   managedImageOgSize,
 } from './index';
+import { IMAGE_NAME_MAX_LENGTH } from './limits';
 
 const validIndex = {
   schemaVersion: 2,

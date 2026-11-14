@@ -10,16 +10,20 @@ import {
   authoringDraftDataSchema,
   materializedAuthoringDraftDataSchema,
   type AuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
-  createWorkshopRequestIdentity,
-  type WorkshopDatabaseTransaction,
 } from '@daoyuan/workshop-governance/identity/server';
+import {
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+} from '@daoyuan/workshop-governance/identity/server/config';
+import {
+  createWorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   projectAuthoringDraftToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
@@ -45,7 +49,7 @@ import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
@@ -54,8 +58,8 @@ import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draft-slice-storage';

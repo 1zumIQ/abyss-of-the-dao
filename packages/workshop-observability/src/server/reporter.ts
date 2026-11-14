@@ -2,15 +2,16 @@ import 'server-only';
 
 import {
   reportWorkshopHttpFailure,
-  sanitizedWorkshopFailureSchema,
   WorkshopHttpRejection,
-  type WorkshopFailureContext,
-  type WorkshopFailureSubsystem,
   type WorkshopHttpFailureOutcome,
 } from '@daoyuan/workshop-observability/failure';
+import {
+  sanitizedWorkshopFailureSchema,
+  type WorkshopFailureContext,
+  type WorkshopFailureSubsystem,
+} from '@daoyuan/workshop-observability/failure/contract';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
-export type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
 const reporterSymbol = Symbol.for('daoyuan.workshop.failure-reporter');
 

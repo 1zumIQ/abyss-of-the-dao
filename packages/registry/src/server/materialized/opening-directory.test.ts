@@ -8,9 +8,9 @@ import {
   identifyRegistryIndex,
   registryIndexWireSchemaV2,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { createWorkshopMaterializedRegistryRuntime } from './read-runtime';
 import { createMaterializedOpeningDirectoryReader } from './opening-directory';
 import type { WorkshopBlobReadStorePort } from '@daoyuan/blob/workshop';

@@ -41,7 +41,7 @@ export default {
       'domain.mod-content',
       'rules.tavern-projection',
     ],
-    'rules.findings': ['domain.mod-content', 'i18n.core'],
+    'rules.findings': ['domain.mod-content', 'i18n.core', 'domain.dymod', 'schema.text'],
     'rules.manifest-semantics': [
       'content.workshop-identity',
       'domain.dymod',
@@ -68,7 +68,7 @@ export default {
       'rules.entry.kinds',
       'rules.findings',
     ],
-    'rules.card-manifest-integrity': ['domain.card-manifest', 'domain.tavern'],
+    'rules.card-manifest-integrity': ['domain.card-manifest', 'domain.tavern', 'domain.mod-content'],
     'rules.opening': ['domain.opening'],
     'rules.tavern-apply': ['domain.dymod', 'domain.tavern', 'rules.tavern-apply.kinds', 'rules.tavern-projection'],
     'rules.tavern-apply.kinds': [
@@ -113,6 +113,7 @@ export default {
       'domain.resource-references',
       'rules.manifest-semantics',
       'schema.canonical-json',
+      'schema.text',
     ],
   },
   entryFamilies: {

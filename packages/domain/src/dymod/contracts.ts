@@ -34,11 +34,11 @@ import {
   assetPathSchemaV1,
   blobIdSchema,
   sha256Schema,
+  packageIdSchemaV1,
+  entryIdSchema,
 } from '@daoyuan/domain/mod-content/primitives';
-import {
-  workshopNormalizedTextSchema as normalizedTextSchema,
-  workshopNormalizedLabelSchema as labelSchema,
-} from './content-text';
+import { workshopNormalizedLabelSchema as labelSchema } from './content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -59,9 +59,7 @@ import {
   type WorkshopEntryDefaultSource,
 } from '@daoyuan/domain/entry-content/facts';
 import {
-  workshopDymodEntryIdSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
-  workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from './identity-contracts';
 
@@ -129,7 +127,7 @@ const publisherIdSchema = z.string().regex(WORKSHOP_PUBLISHER_ID_PATTERN);
 
 const dlcPackageSchema = z.strictObject({
   type: z.literal('dlc'),
-  id: workshopDymodPackageIdSchemaV1.refine(
+  id: packageIdSchemaV1.refine(
     (value) => workshopPackageTypeOf(value) === 'dlc',
   ),
   name: z.string().regex(WORKSHOP_DLC_PACKAGE_NAME_PATTERN),
@@ -138,7 +136,7 @@ const dlcPackageSchema = z.strictObject({
 });
 const modPackageSchema = z.strictObject({
   type: z.literal('mod'),
-  id: workshopDymodPackageIdSchemaV1.refine(
+  id: packageIdSchemaV1.refine(
     (value) => workshopPackageTypeOf(value) === 'mod',
   ),
   name: z.string().regex(WORKSHOP_MOD_PACKAGE_NAME_PATTERN),
@@ -153,7 +151,7 @@ const cardComponentIdSchema = normalizedTextSchema.regex(
 );
 const relationTargetIdSchema = z.union([
   cardComponentIdSchema,
-  workshopDymodPackageIdSchemaV1,
+  packageIdSchemaV1,
 ]);
 const relationMapSchema = z.record(relationTargetIdSchema, semverRangeSchema);
 
@@ -225,11 +223,11 @@ export const workshopDymodManifestPayloadSchemaV1 = z.strictObject({
   dependencies: relationMapSchema
     .refine((value) => Object.keys(value).length > 0),
   conflicts: relationMapSchema,
-  entries: z.record(workshopDymodEntryIdSchemaV1, workshopDymodManifestEntrySchemaV1)
+  entries: z.record(entryIdSchema, workshopDymodManifestEntrySchemaV1)
     .refine((value) => Object.keys(value).length > 0),
   ordering: z.strictObject({
-    worldbookOrder: z.array(workshopDymodEntryIdSchemaV1),
-    regexOrder: z.array(workshopDymodEntryIdSchemaV1),
+    worldbookOrder: z.array(entryIdSchema),
+    regexOrder: z.array(entryIdSchema),
     styleOrder: z.array(z.string().regex(
       /^assets\/[a-z][a-z0-9_-]*\.css$/u,
     )),
@@ -392,12 +390,12 @@ const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
   artifact: workshopTavernArtifactIdentitySchemaV1,
   dependencies: relationMapSchema,
   conflicts: relationMapSchema,
-  entries: z.record(workshopDymodEntryIdSchemaV1, workshopReleaseDocumentEntrySchemaV1)
+  entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1)
     .refine((entries) => Object.keys(entries).length > 0)
     .refine((entries) => Object.keys(entries).length <= 4_096),
   ordering: z.strictObject({
-    worldbookOrder: z.array(workshopDymodEntryIdSchemaV1),
-    regexOrder: z.array(workshopDymodEntryIdSchemaV1),
+    worldbookOrder: z.array(entryIdSchema),
+    regexOrder: z.array(entryIdSchema),
     styleOrder: z.array(z.string().regex(
       /^assets\/[a-z][a-z0-9_-]*\.css$/u,
     )),
@@ -502,9 +500,9 @@ export const workshopReleaseDocumentSchemaV1 = workshopReleaseDocumentBaseSchema
 export const workshopDymodManifestPayloadSchemaV2 = z.strictObject({
   ...workshopDymodManifestPayloadSchemaV1.shape,
   dependencies: relationMapSchema,
-  entries: z.record(workshopDymodEntryIdSchemaV1, workshopDymodManifestEntrySchemaV1),
+  entries: z.record(entryIdSchema, workshopDymodManifestEntrySchemaV1),
   openingPresets: openingPresetContentMapSchema,
-  ordering: workshopDymodManifestPayloadSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(workshopDymodEntryIdSchemaV1) }),
+  ordering: workshopDymodManifestPayloadSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
 }).superRefine(validateManifestRelations).superRefine(validateOpeningContent);
 
 function validateOpeningContent(value: { entries: Record<string, unknown>; dependencies: Record<string, string>; openingPresets: Record<string, unknown>; ordering: { openingPresetOrder: string[] } }, context: z.RefinementCtx): void {
@@ -525,7 +523,7 @@ function manifestPayloadShapeAt<V extends WorkshopEntryContentVersion>(version: 
   return {
     ...workshopDymodManifestPayloadSchemaV2.shape,
     contentVersion: z.literal(version),
-    entries: z.record(workshopDymodEntryIdSchemaV1, workshopEntryReferenceUnion(version, manifestEntryMember)),
+    entries: z.record(entryIdSchema, workshopEntryReferenceUnion(version, manifestEntryMember)),
     files: z.array(manifestFileSchema.extend({ path: archivePathSchemaAt(version) })),
     // Typed over every version, so the refinements accept each member.
     ordering: z.strictObject({
@@ -567,9 +565,9 @@ export const workshopDymodProtectedSignatureSchemaV4 = z.strictObject({ ...works
 export const workshopReleaseDocumentSchemaV2 = z.strictObject({
   ...workshopReleaseDocumentBaseSchemaV1.shape,
   schemaVersion: z.literal(2),
-  entries: z.record(workshopDymodEntryIdSchemaV1, workshopReleaseDocumentEntrySchemaV1).refine((entries) => Object.keys(entries).length <= 4_096),
+  entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1).refine((entries) => Object.keys(entries).length <= 4_096),
   openingPresets: openingPresetContentMapSchema,
-  ordering: workshopReleaseDocumentBaseSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(workshopDymodEntryIdSchemaV1) }),
+  ordering: workshopReleaseDocumentBaseSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
 }).superRefine(validateReleaseDocumentRefinementInput(1)).superRefine(validateOpeningContent);
 
 /**
@@ -582,7 +580,7 @@ function workshopReleaseDocumentSchemaAt<V extends WorkshopEntryContentVersion, 
     ...workshopReleaseDocumentSchemaV2.shape,
     schemaVersion: z.literal(schemaVersion),
     contentVersion: z.literal(version),
-    entries: z.record(workshopDymodEntryIdSchemaV1, workshopReleaseDocumentEntrySchemaAt(version))
+    entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaAt(version))
       .refine((entries) => Object.keys(entries).length <= 4_096),
     // Typed over every version, so the refinements accept each member.
     ordering: z.strictObject({

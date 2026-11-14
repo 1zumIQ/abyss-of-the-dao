@@ -4,11 +4,6 @@ import {
   IMAGE_NAME_MAX_LENGTH,
 } from './limits';
 
-export {
-  IMAGE_COMMENT_MAX_LENGTH,
-  IMAGE_NAME_MAX_LENGTH,
-} from './limits';
-
 export const IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
 
 const imageTextPattern = /^\S(?:[\s\S]*\S)?$/u;

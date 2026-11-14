@@ -10,14 +10,12 @@ import {
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
-import {
-  cardComponentIdSchemaV1,
-  compareBinaryText,
-} from '@daoyuan/domain/resolution';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageReleaseLineage,
@@ -74,7 +72,7 @@ function publicationRelationTargetIds(
   return [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
-  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))]
+  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))]
     .sort(compareBinaryText);
 }
 
@@ -174,7 +172,7 @@ async function lockPublicationPackageFacts(
     if (sourcePackage.deletedAt !== null) return failure('state_conflict');
     const dependencyTargetIds = Object.keys(
       build.data.signedManifest.manifest.payload.dependencies,
-    ).filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success);
+    ).filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success);
     const packageById = new Map(lockedPackages.flatMap((row) => (
       row.packageId === null ? [] : [[row.packageId, row] as const]
     )));
@@ -252,7 +250,7 @@ export async function lockCurrentEligibility(
   const packageDependencies = Object.entries(
     read.build.data.signedManifest.manifest.payload.dependencies,
   ).flatMap(([targetId, versionRange]) => {
-    if (cardComponentIdSchemaV1.safeParse(targetId).success) return [];
+    if (cardComponentIdSchema.safeParse(targetId).success) return [];
     const packageRecordId = read.relationPackageRecords[targetId];
     return packageRecordId === undefined
       ? []
@@ -260,7 +258,7 @@ export async function lockCurrentEligibility(
   });
   if (packageDependencies.length !== Object.keys(
     read.build.data.signedManifest.manifest.payload.dependencies,
-  ).filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success).length) {
+  ).filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success).length) {
     return failure('data_integrity');
   }
 

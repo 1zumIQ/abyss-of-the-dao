@@ -1,7 +1,7 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 
 const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });

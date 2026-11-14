@@ -8,7 +8,7 @@ import {
   type WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { publicationBuildPlanCodec } from '@daoyuan/publication/domain/build-plan';
 import {
   reviewDecisionDetailsCodec,

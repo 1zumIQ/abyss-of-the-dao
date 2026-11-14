@@ -14,13 +14,13 @@ import {
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 import {
-  WorkshopModal,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Dialog } from '@daoyuan/ui/dialog';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
@@ -304,7 +304,7 @@ export function EntryImagePicker({
         </p>
       ) : null}
       {dropErrorDetails && variant !== 'add-tile' ? <FailureDetails {...dropErrorDetails} /> : null}
-      <WorkshopModal open={open} onOpenChange={handleOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <WorkshopModalContent
           showCloseButton={!uploading}
           onEscapeKeyDown={(event) => {
@@ -393,7 +393,7 @@ export function EntryImagePicker({
             </div>
           </WorkshopOverlayBody>
         </WorkshopModalContent>
-      </WorkshopModal>
+      </Dialog>
     </div>
   );
 }

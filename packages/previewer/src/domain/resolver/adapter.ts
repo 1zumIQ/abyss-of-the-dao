@@ -3,7 +3,7 @@ import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { workshopDymodPackageIdSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type { WikiGenerationRequest, WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
 import { wikiAgentSettingsViewCodec, type WikiAgentSettingsView } from '@daoyuan/wiki-authoring/agent/settings';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
@@ -29,7 +29,7 @@ const GENERATION_MAX_ENTRY_IDS = 1_000;
 const generationCommandSchema = z.strictObject({
   schemaVersion: z.literal(1),
   data: z.strictObject({
-    packageId: workshopDymodPackageIdSchemaV1,
+    packageId: packageIdSchemaV1,
     /** Only these entries; by default every entry the automatic rule would write. */
     entryIds: z.array(wikiAuthoringUuidSchema).min(1).max(GENERATION_MAX_ENTRY_IDS).optional(),
     /** False plans: it reports what a run would write and starts nothing. */
@@ -60,7 +60,7 @@ export const wikiGenerationResponseSchema = z.strictObject({
     }),
     z.strictObject({
       status: z.literal('ready'),
-      packageId: workshopDymodPackageIdSchemaV1,
+      packageId: packageIdSchemaV1,
       model: z.string().min(1),
       sdkRevision: revisionSchema,
       runs: z.array(z.strictObject({

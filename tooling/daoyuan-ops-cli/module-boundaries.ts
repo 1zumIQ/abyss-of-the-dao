@@ -32,6 +32,7 @@ export default {
       'domain.entry-content.resource',
       'domain.mod-content',
       'domain.registry',
+      'domain.registry-limits',
       'response-store.cloudflare',
       'response-store.plan',
       'response-store.retention',

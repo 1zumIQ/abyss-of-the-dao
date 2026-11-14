@@ -10,8 +10,8 @@ import { encodeAuthoringDraftForStorage } from './draft-storage';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac39001';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39002';

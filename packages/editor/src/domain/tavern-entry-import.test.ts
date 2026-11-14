@@ -1,7 +1,7 @@
 import { attachCreatedResourceEntry } from './entry-resource-mutations';
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {

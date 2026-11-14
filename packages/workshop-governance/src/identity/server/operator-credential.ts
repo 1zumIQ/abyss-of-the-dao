@@ -2,7 +2,7 @@ import 'server-only';
 
 import { hasBearerSecret } from '@daoyuan/crypto/secret';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
-import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import { workshopProfileIdSchema } from '@daoyuan/workshop-governance/identity/domain';
 import { z } from 'zod';
 
 type WorkshopOperatorEnvironment = Readonly<Record<string, string | undefined>>;

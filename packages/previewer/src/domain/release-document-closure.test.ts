@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASES,
-  RELEASE_DOCUMENT_MAX_ENTRIES,
   encodeRegistryCanonicalJson,
   encodeRegistryIndexWire,
   registryAvailablePackageReleaseSchemaV1,
@@ -20,6 +19,7 @@ import {
   type RegistryPackageV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV3,

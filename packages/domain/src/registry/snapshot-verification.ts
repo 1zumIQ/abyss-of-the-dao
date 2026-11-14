@@ -3,24 +3,24 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { workshopPackageNameOf } from '@daoyuan/content/workshop-identity';
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistrySnapshotDescriptorSchemaVersion,
   parseRegistryImageLocatorPathname,
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  RegistrySnapshotDescriptorSchemaVersion,
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from './authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   verifyRegistryCanonicalWireBytes,
   verifyRegistryVersionedCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryVersionedCanonicalWireBytes,
 } from './snapshot-codec';
-import {
-  decodeRegistrySnapshotDescriptorWire,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
-} from './snapshot-descriptor';
+import { decodeRegistrySnapshotDescriptorWire } from './snapshot-descriptor';
 import {
   decodeRegistryAvailablePackage,
   decodeRegistryIndexVersionedWire,

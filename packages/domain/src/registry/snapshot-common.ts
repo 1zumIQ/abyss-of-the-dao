@@ -6,7 +6,6 @@ import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
-  workshopDymodReleaseAssetPathnameSchemaV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import {
   REGISTRY_OBJECT_PATHNAME_PREFIX_V1,
@@ -26,11 +25,8 @@ import {
   workshopNormalizedImageEdgeSchema,
   workshopNormalizedImageMediaTypeSchema,
 } from '@daoyuan/domain/normalized-image';
-import {
-  normalizedTextSchema,
-  publisherIdSchema,
-  semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { publisherIdSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   resolutionNodeIdSchemaV1,
@@ -38,31 +34,6 @@ import {
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
-
-export {
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
-  REGISTRY_INDEX_MAX_PACKAGES,
-  REGISTRY_INDEX_MAX_RELEASES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  REGISTRY_INDEX_MAX_RELATION_EDGES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_ENTRIES,
-} from '@daoyuan/domain/registry/snapshot-limits';
-
-export {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
-  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
-  RegistrySnapshotDescriptorSchemaVersion,
-  registryByteLengthSchema,
-  registryContentBaseUrlSchema,
-  registryGenerationSchema,
-  registryIndexPathnameSchemaV1,
-  registrySha256Schema,
-  registrySignatureSchemaV1,
-  registryTrustDomainSchema,
-} from '@daoyuan/domain/registry/authority';
 
 export const RegistryIndexSchemaVersion = 6 as const;
 export const ReleaseDocumentSchemaVersion = 4 as const;
@@ -95,10 +66,6 @@ export const registryArtifactPathnameSchemaV1 = z.string()
     WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
     'Artifact locator must use the immutable V1 release pathname',
   );
-
-export const registryAssetPathnameSchemaV1 = workshopDymodReleaseAssetPathnameSchemaV1;
-/** The package-shared image pathname of ReleaseDocument v4 and Index v6. */
-export const registryAssetPathnameSchemaV2 = workshopDymodReleaseAssetPathnameSchemaV2;
 
 type RegistryReleaseLocatorPartsV1 = Readonly<{
   packageRecordId: string;
@@ -175,7 +142,7 @@ export function parseRegistryImageLocatorPathname(pathname: string): Readonly<{
 }
 
 const registryReleaseThumbnailLocatorShapeV1 = {
-  pathname: registryAssetPathnameSchemaV1,
+  pathname: workshopDymodReleaseAssetPathnameSchemaV1,
   sha256: registrySha256Schema,
   byteLength: workshopNormalizedImageByteLengthSchema,
   mediaType: workshopNormalizedImageMediaTypeSchema,

@@ -11,7 +11,6 @@ export {
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
-  externalResolverNodeIdSchema,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
   scriptSourceBindingSchemaV1,
@@ -40,7 +39,6 @@ export { compareCardSourceNamesBinary } from './binary-text';
 export {
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   WORKSHOP_CHARACTER_POOL_SLOTS,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   type WorkshopCharacterPoolCoreVersion,
   type WorkshopCharacterPoolSlot,
   type WorkshopLegacyCharacterPools,

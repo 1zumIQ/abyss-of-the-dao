@@ -5,19 +5,21 @@ import {
   type ConsumerSubjectRuntimeConfig,
 } from '@daoyuan/auth/consumer-subject/config';
 import {
-  parseAuthSessionRuntimeConfigSchema,
   parseDpopConsumerRuntimeConfigSchema,
   parseDiscordOAuthRuntimeConfigSchema,
-  type AuthSessionRuntimeConfig,
   type DpopConsumerRuntimeConfig,
   type DiscordOAuthRuntimeConfig,
 } from '@daoyuan/auth/wiki/config';
+import {
+  parseAuthSessionRuntimeConfigSchema,
+  type AuthSessionRuntimeConfig,
+} from '@daoyuan/auth/session/config';
 
 export type {
-  AuthSessionRuntimeConfig,
   DpopConsumerRuntimeConfig,
   DiscordOAuthRuntimeConfig,
 } from '@daoyuan/auth/wiki/config';
+export type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 
 export class AuthConfigError extends Error {
   /** Names of the missing or malformed variables; values are never kept. */

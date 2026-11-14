@@ -1,5 +1,5 @@
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/entry-content/kind-content';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
 import type { EditorEntryKind } from './behavior';
 import { blankEntity, entitySummary } from './entity';
@@ -13,7 +13,7 @@ export function quickCharacterEntry<Entry extends Readonly<{ type: WorkshopEntry
 
 export const characterEditorKind: EditorEntryKind<'character'> = {
   requiresScriptEditing: false,
-  labelMaxLength: WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+  labelMaxLength: IMAGE_NAME_MAX_LENGTH,
   create: (creation) => ({ type: 'character', content: blankEntity(creation) }),
   summary: entitySummary,
   /** Default the current character name while preserving authored keywords. */

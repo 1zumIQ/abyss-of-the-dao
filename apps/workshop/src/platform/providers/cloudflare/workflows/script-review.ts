@@ -4,7 +4,7 @@ import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflo
 import type { AgentWorkflowEvent } from 'agents/workflows';
 
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability-server';
 import { createWorkshopScriptReviewAnalysis } from '@/platform/script-review/analysis';
 

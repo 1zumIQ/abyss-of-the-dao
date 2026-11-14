@@ -29,6 +29,7 @@ export default {
       'database.workshop.schema',
       'domain.card-manifest',
       'domain.entry-content.facts',
+      'domain.mod-content',
       'domain.registry',
       'schema.canonical-json',
       'schema.canonical-json-identity',

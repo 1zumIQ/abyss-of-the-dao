@@ -49,7 +49,7 @@ import {
   requireWorkshopAuthoringStyleSize,
 } from '@daoyuan/editor/domain/section-size';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,

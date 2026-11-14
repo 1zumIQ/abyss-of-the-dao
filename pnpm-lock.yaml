@@ -3304,9 +3304,6 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
-      '@daoyuan/workshop-governance':
-        specifier: workspace:*
-        version: link:../workshop-governance
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.5.4

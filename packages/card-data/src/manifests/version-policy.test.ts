@@ -10,7 +10,7 @@ import {
 import {
   CARD_MANIFEST_REGISTRY,
   CARD_MANIFEST_CORE_VERSIONS,
-} from './version-policy';
+} from '@daoyuan/content/versioning/cards';
 
 describe('CardManifest version policy', () => {
   it('keeps exact patch publications independent within the same Wiki series', async () => {

@@ -14,9 +14,11 @@ import {
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
-  WorkshopReadOnlyRequestIdentity,
   WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopReadOnlyRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import {
   buildPrivateImageBlobPathname,
   type ServerOwnedBlobPathname,

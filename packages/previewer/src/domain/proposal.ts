@@ -11,11 +11,10 @@ import {
 import { REGISTRY_PREVIEW_MAX_RELEASES } from '@daoyuan/domain/registry/snapshot';
 import {
   entryIdSchema,
-  packageIdSchemaV1,
-  packageTypeSchemaV1,
-  packageVersionSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {

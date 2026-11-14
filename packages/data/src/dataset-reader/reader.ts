@@ -12,16 +12,15 @@ import {
   type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
-  type WikiDatasetId,
   type WikiDatasetManifest,
   type WikiDatasetPresentation,
   type WikiDatasetSearchReference,
   type WikiEntryDocument,
-  type WikiEntryKind,
   type WikiResourceRevision,
   type WikiWorkshopCharacterIndex,
   type WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
+import type { WikiDatasetId, WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
 /**
  * Reads published Wiki Datasets: `wiki:current` names a catalog, the catalog

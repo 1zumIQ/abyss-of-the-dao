@@ -5,8 +5,6 @@
   "type": "module",
   "exports": {
     "./access/server": "./src/access/server/index.ts",
-    "./access/server/policy": "./src/access/server/policy.ts",
-    "./access/server/provider": "./src/access/server/provider.ts",
     "./access/ui": "./src/access/ui/index.ts",
     "./administration/domain": "./src/administration/domain/index.ts",
     "./administration/routes": "./src/administration/routes/index.ts",
@@ -30,8 +28,6 @@
     "./administration/ui/wiki/WikiEntryEditorData": "./src/administration/ui/wiki/WikiEntryEditorData.tsx",
     "./administration/ui/wiki/WikiPackageEntriesData": "./src/administration/ui/wiki/WikiPackageEntriesData.tsx",
     "./identity/domain": "./src/identity/domain/index.ts",
-    "./identity/domain/authorization": "./src/identity/domain/authorization.ts",
-    "./identity/domain/contracts": "./src/identity/domain/contracts.ts",
     "./identity/server": "./src/identity/server/index.ts",
     "./identity/server/actor-profile-lock": "./src/identity/server/actor-profile-lock.ts",
     "./identity/server/config": "./src/identity/server/config.ts",

@@ -3,10 +3,10 @@
 import { webcrypto } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
-import { WORKSHOP_SEARCH_SCOPES, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
 import type { WorkshopSearch } from '@daoyuan/content/workshop-search-build';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
@@ -259,9 +259,9 @@ describe('Workshop search resources', () => {
         bytes,
       ] as const),
     ]);
-    expect([...expected.keys()]).toHaveLength(1 + WORKSHOP_SEARCH_SCOPES.length * 2);
+    expect([...expected.keys()]).toHaveLength(1 + WIKI_ENTRY_SEARCH_SCOPES.length * 2);
     for (const [name, bytes] of expected) {
-      const response = await getSearchResourceResponse(locate, WORKSHOP_SEARCH_SCOPES, `${name}.${token}.json`);
+      const response = await getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, `${name}.${token}.json`);
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
       expect(await response.text()).toBe(bytes);
@@ -279,7 +279,7 @@ describe('Workshop search resources', () => {
       [`manifest.${unsearchedToken}.json`, 404],
       [`fortunes.orama.${token}.json`, 404],
     ] as const) {
-      const response = await getSearchResourceResponse(locate, WORKSHOP_SEARCH_SCOPES, resource);
+      const response = await getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, resource);
       expect(response.status).toBe(status);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
@@ -298,7 +298,7 @@ describe('Workshop search resources', () => {
     memory.values.set(wikiDatasetKeys.search(artifact.revision, artifact.scope), '{"broken":true}');
     const locate = createWorkshopSearchResourceLocator(reader());
     const kind = artifact.kind === 'documents' ? 'legacy' : 'orama';
-    await expect(getSearchResourceResponse(locate, WORKSHOP_SEARCH_SCOPES, `${artifact.scope}.${kind}.${token}.json`))
+    await expect(getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, `${artifact.scope}.${kind}.${token}.json`))
       .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: wikiDatasetKeys.catalog(token) });
   });
 
@@ -312,7 +312,7 @@ describe('Workshop search resources', () => {
       requested.push(pathname);
       const [prefix, resource] = [pathname.slice(0, pathname.lastIndexOf('/')), pathname.split('/').at(-1)];
       expect(prefix).toBe('/api/v1/workshop-search');
-      return getSearchResourceResponse(locate, WORKSHOP_SEARCH_SCOPES, resource);
+      return getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, resource);
     }));
     const identity = { sourceVersion: session.sourceVersion, scope: 'characters' } as const;
     const keys = [`character:${template.documents[0]!.id}`, `character:${sky.documents[0]!.id}`];

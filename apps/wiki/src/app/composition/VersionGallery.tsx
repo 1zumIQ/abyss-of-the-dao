@@ -3,7 +3,7 @@ import 'server-only';
 import type { Route } from 'next';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { GalleryClient } from '@/features/gallery/GalleryClient';
 import { loadVersionGalleryData } from '@/features/gallery/gallery-data';
 import { loadCatalogSearchSession } from '@/platform/catalog';

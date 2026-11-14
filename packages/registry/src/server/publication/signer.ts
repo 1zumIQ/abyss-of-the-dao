@@ -10,24 +10,13 @@ import { z } from 'zod';
 
 import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
-  RegistrySnapshotDescriptorSchemaVersion,
-  registryByteLengthSchema,
-  registryContentBaseUrlSchema,
-  registryGenerationSchema,
-  registrySha256Schema,
-  registrySignatureSchemaV1,
-  registryTrustDomainSchema,
   type RegistryTrustDomain,
   createRegistrySnapshotPayloadSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
   encodeRegistryCanonicalJson,
   type RegistryCanonicalIdentity,
 } from '@daoyuan/domain/registry/snapshot';
-import { registryIndexPathnameV1 } from '@daoyuan/domain/registry/authority';
+import { registryIndexPathnameV1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS, RegistrySnapshotDescriptorSchemaVersion, registryByteLengthSchema, registryContentBaseUrlSchema, registryGenerationSchema, registrySha256Schema, registrySignatureSchemaV1, registryTrustDomainSchema, registrySnapshotDescriptorWireSchemaV1, type RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 
 const registrySnapshotDescriptorSigningInputSchemaV1 = z.strictObject({
   trustDomain: registryTrustDomainSchema,

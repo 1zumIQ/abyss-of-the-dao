@@ -1,12 +1,9 @@
 import { decodeCanonicalBase64 } from '@daoyuan/schema/base64';
 import {
   resolveRuntimeEnvironment,
-  runtimeEnvironmentSchema,
   type RuntimeEnvironment,
   type RuntimeEnvironmentVariable,
 } from '@daoyuan/schema/runtime-environment';
-
-export const authEnvironmentSchema = runtimeEnvironmentSchema;
 
 export type AuthEnvironment = RuntimeEnvironment;
 
