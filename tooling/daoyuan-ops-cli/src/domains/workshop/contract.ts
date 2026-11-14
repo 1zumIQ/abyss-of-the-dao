@@ -1,6 +1,6 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { entryIdSchema, packageTitleSchema } from '@daoyuan/domain/mod-content';
+import { entryIdSchema, packageTitleSchema, packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
@@ -14,7 +14,7 @@ export const workshopPackageCreateContract = defineOperationContract({
   summary: 'Plan creating a package and its initial draft; with --apply, create them with a replayable request ID',
   input: z.strictObject({
     target: targetSchema,
-    type: z.enum(['mod', 'dlc']).default('mod').describe('Package kind'),
+    type: packageTypeSchemaV1.default('mod').describe('Package kind'),
     slug: z.string().max(64).regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u).describe('Package slug'),
     displayName: packageTitleSchema.describe('Package display name'),
     clientRequestId: z.uuidv7().describe('Stable request ID; reuse it when retrying this creation'),

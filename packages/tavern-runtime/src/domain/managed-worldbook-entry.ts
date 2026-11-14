@@ -1,6 +1,7 @@
 import { workshopTavernSnapshotWorldbookEntrySchemaV2 } from '@daoyuan/domain/tavern';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import type { WorkshopTavernHostWorldbookEntry } from './durable-state';
 
@@ -11,7 +12,7 @@ const identityFields = workshopTavernSnapshotWorldbookEntrySchemaV2
 const managedWorldbookIdentitySchema = z.object({
   ...identityFields,
   packageId: identityFields.packageId.refine(
-    (value) => value.startsWith('mod:') || value.startsWith('dlc:'),
+    (value) => workshopPackageTypeOf(value) !== undefined,
   ),
   kind: z.enum(['worldbook', 'character']),
 });
@@ -45,6 +46,7 @@ export function formatWorkshopTavernWorldbookEntryName(
   packageDisplayName: string,
   displayName: string,
 ): string {
-  const packageType = identity.packageId.startsWith('mod:') ? 'MOD' : 'DLC';
-  return `[${packageType}][${packageDisplayName}][${identity.version}][${displayName}]`;
+  const packageType = workshopPackageTypeOf(identity.packageId);
+  if (packageType === undefined) throw new TypeError('Expected a decoded Workshop entry identity');
+  return `[${packageType.toUpperCase()}][${packageDisplayName}][${identity.version}][${displayName}]`;
 }

@@ -60,7 +60,7 @@ export default {
       'tavern-runtime.domain',
     ],
     'tavern-runtime.controller.support': ['crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
-    'tavern-runtime.domain': ['domain.tavern'],
+    'tavern-runtime.domain': ['content.workshop-identity', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
     'tavern-runtime.host-operations.kernel': ['domain.tavern'],
   },

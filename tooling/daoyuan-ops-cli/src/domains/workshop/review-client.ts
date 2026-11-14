@@ -1,5 +1,7 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 import { z } from 'zod';
 
 const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });
@@ -8,8 +10,8 @@ const decisionSchema = z.discriminatedUnion('outcome', [
   z.looseObject({ outcome: z.literal('approved') }), z.looseObject({ outcome: z.literal('rejected') }),
 ]);
 const queueSchema = envelope(1, z.object({
-  allowedPackageTypes: z.array(z.enum(['mod', 'dlc'])),
-  items: z.array(z.object({ submissionId: z.uuidv7(), packageId: z.string(), version: z.string(), packageType: z.enum(['mod', 'dlc']), displayName: z.string(), submittedAt: z.iso.datetime({ offset: true }) })),
+  allowedPackageTypes: z.array(packageTypeSchemaV1),
+  items: z.array(z.object({ submissionId: z.uuidv7(), packageId: z.string(), version: z.string(), packageType: packageTypeSchemaV1, displayName: z.string(), submittedAt: z.iso.datetime({ offset: true }) })),
   nextCursor: reviewQueueCursorSchema.nullable(),
 }));
 const decisionResponseSchema = envelope(2, decisionSchema);
@@ -19,7 +21,7 @@ function encodeCursor(value: z.infer<typeof reviewQueueCursorSchema> | null) {
   return value === null ? null : Buffer.from(requireCanonicalJson(value), 'utf8').toString('base64url');
 }
 
-export async function listReviewSubmissions(client: OperatorClient, input: Readonly<{ packageType: 'all' | 'mod' | 'dlc'; limit: number; cursor: string | null }>) {
+export async function listReviewSubmissions(client: OperatorClient, input: Readonly<{ packageType: 'all' | WorkshopPackageType; limit: number; cursor: string | null }>) {
   const query = new URLSearchParams({ schemaVersion: '1', packageType: input.packageType, limit: String(input.limit) });
   if (input.cursor !== null) query.set('cursor', input.cursor);
   const page = (await client.json({ path: `/workshop/api/review/submissions?${query}`, schema: queueSchema })).data.data;

@@ -48,7 +48,6 @@ export const workshopDraftAssetPreviewTargetSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
   contentVersion: sha256Schema,
 });
-export const workshopPackageTypeSchema = z.enum(['dlc', 'mod']);
 export const workshopPackageSlugSchema = z.string()
   .max(WORKSHOP_PACKAGE_SLUG_MAX_LENGTH)
   .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);

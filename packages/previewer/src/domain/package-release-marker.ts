@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   entryIdSchema,
@@ -24,7 +25,7 @@ const packageReleaseMarkerIdentitySchema = z.strictObject({
   version: packageVersionSchema,
   artifactSha256Prefix: packageReleaseArtifactHashPrefixSchema,
 }).superRefine((identity, context) => {
-  if (!identity.packageId.startsWith(`${identity.packageType}:`)) {
+  if (workshopPackageTypeOf(identity.packageId) !== identity.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -52,7 +53,7 @@ const decodedPackageReleaseMarkerSchema = z.strictObject({
   artifactSha256Prefix: packageReleaseArtifactHashPrefixSchema,
   entryId: entryIdSchema,
 }).superRefine((marker, context) => {
-  if (!marker.packageId.startsWith(`${marker.namespace.toLowerCase()}:`)) {
+  if (workshopPackageTypeOf(marker.packageId) !== marker.namespace.toLowerCase()) {
     context.addIssue({
       code: 'custom',
       path: ['namespace'],

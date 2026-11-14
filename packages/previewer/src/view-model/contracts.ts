@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 
 import {
   localPreviewActualDiagnosticCodes,
@@ -170,7 +171,7 @@ const graphNodeSchema = z.object({
   nodeId: viewModelIdSchema,
   kind: nodeKindSchema,
   ownerId: ownerIdSchema,
-  packageType: z.enum(['dlc', 'mod']).nullable(),
+  packageType: packageTypeSchemaV1.nullable(),
   componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
   label: localPreviewViewModelNodeLabelSchemaV1,
   required: z.boolean(),

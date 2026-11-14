@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { reviewEntryContent } from '@daoyuan/review/content-diff';
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -158,10 +159,9 @@ export function projectReviewQueueTransport(
 ): ReviewQueueTransportV1 {
   const queue = reviewQueueReadModelSchemaV1.parse(rawQueue);
   return reviewQueueTransportSchemaV1.parse({
-    allowedPackageTypes: [
-      ...(hasWorkshopReviewCapability(viewer, 'mod') ? ['mod' as const] : []),
-      ...(hasWorkshopReviewCapability(viewer, 'dlc') ? ['dlc' as const] : []),
-    ],
+    allowedPackageTypes: WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
+      hasWorkshopReviewCapability(viewer, packageType)
+    )),
     items: queue.items.map((item) => (
       projectReviewQueueItemTransport(item)
     )),

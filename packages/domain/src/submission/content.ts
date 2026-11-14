@@ -4,6 +4,7 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 
 import {
@@ -246,7 +247,7 @@ const submissionReviewQueueSummaryDataSchemaV1 = z.object({
   version: packageVersionSchema.max(256),
   displayName: packageTitleSchema,
 }).superRefine(({ packageId, packageType }, context) => {
-  if (!packageId.startsWith(`${packageType}:`)) {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

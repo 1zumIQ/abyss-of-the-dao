@@ -2,12 +2,12 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
-import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { hasExplicitPrereleaseComparator, packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 
 import {
   dependencyDeclarationSchemaV1,
   packageIdSchemaV1,
-  packageTypeSchemaV1,
   packageNodeRefSchemaV1,
   componentNodeRefSchemaV1,
   cardCoreVersionSchemaV1,
@@ -56,7 +56,7 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
   conflicts: trustedPackageReleaseBaseSchemaV1.shape.conflicts,
   entries: trustedPackageEntryDefinitionsSchema,
 }).superRefine((candidate, context) => {
-  if (!candidate.id.startsWith(`${candidate.type}:`)) {
+  if (workshopPackageTypeOf(candidate.id) !== candidate.type) {
     context.addIssue({
       code: 'custom',
       path: ['type'],

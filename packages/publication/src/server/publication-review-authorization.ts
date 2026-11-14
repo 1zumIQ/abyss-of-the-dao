@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   hasWorkshopReviewCapability,
   type WorkshopActor,
@@ -9,12 +10,16 @@ import {
   publicationError,
 } from './publication-error';
 
+/**
+ * Stored package IDs are derived from the package type, so they always name
+ * one; an ID that names none grants no access.
+ */
 export function requirePublicationReviewAccess(
   actor: WorkshopActor,
   packageId: string,
 ): void {
-  const packageType = packageId.startsWith('dlc:') ? 'dlc' : 'mod';
-  if (hasWorkshopReviewCapability(actor, packageType)) return;
+  const packageType = workshopPackageTypeOf(packageId);
+  if (packageType !== undefined && hasWorkshopReviewCapability(actor, packageType)) return;
 
   throw publicationError('PUBLICATION_NOT_FOUND', {
     classification: 'publication_terminated',

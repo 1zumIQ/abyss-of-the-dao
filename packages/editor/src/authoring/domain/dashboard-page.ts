@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 
 import {
@@ -7,10 +8,13 @@ import {
   workshopAuthoringDashboardStageSchemaV1,
 } from './dashboard';
 
+/** The Creation Center's package type filters, in the order it shows them. */
+export const AUTHORING_DASHBOARD_TYPE_FILTERS = Object.freeze(['all', ...WORKSHOP_PACKAGE_TYPES] as const);
+
 export const workshopAuthoringDashboardQuerySchemaV1 = z.object({
   ownership: z.enum(['mine', 'others']).default('mine'),
   query: z.string().trim().transform((value) => value.normalize('NFC')).default(''),
-  type: z.enum(['all', 'mod', 'dlc']).default('all'),
+  type: z.enum(AUTHORING_DASHBOARD_TYPE_FILTERS).default('all'),
   stage: z.union([z.literal('all'), workshopAuthoringDashboardStageSchemaV1]).default('all'),
   sort: z.enum(['updated', 'name']).default('updated'),
   stat: z.enum(['all', 'owned', 'dlc', 'drafts', 'review', 'published']).default('all'),

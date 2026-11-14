@@ -58,6 +58,7 @@ export default {
       'workshop-observability.failure',
     ],
     'registry.ui.client': [
+      'content.workshop-identity',
       'modal.embed.ui.frame-host',
       'modal.embed.ui.modal-bridge',
       'modal.embed.ui.status',
@@ -136,6 +137,7 @@ export default {
       'workshop-client.shell',
     ],
     'registry.ui': [
+      'content.workshop-identity',
       'domain.dymod',
       'domain.opening',
       'i18n.react',

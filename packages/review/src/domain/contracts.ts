@@ -10,9 +10,11 @@ import {
   labelSchema,
   modPackageSchemaV1,
   normalizedTextSchema,
+  packageTypeSchemaV1,
   packageVersionSchema,
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   reviewFeedbackSchemaV1,
 } from './feedback';
@@ -183,7 +185,7 @@ export const reviewQueueCursorSchemaV1 = z.strictObject({
 });
 
 const listReviewQueueDataSchemaV1 = z.object({
-  packageType: z.enum(['all', 'dlc', 'mod']).default('all'),
+  packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
   cursor: reviewQueueCursorSchemaV1.nullable().default(null),
   limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(30),
 });
@@ -195,12 +197,12 @@ export const listReviewQueueQuerySchemaV1 = createEnvelopeSchema(
 
 export const reviewQueueItemSchemaV1 = z.strictObject({
   ...reviewSubmissionLineageSchemaV1.shape,
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: packageTypeSchemaV1,
   displayName: labelSchema,
   ownerProfileId: z.uuidv7().nullable(),
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType }, context) => {
-  if (!packageId.startsWith(`${packageType}:`)) {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

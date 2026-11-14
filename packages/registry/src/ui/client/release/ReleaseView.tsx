@@ -1,6 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import {
@@ -287,7 +288,7 @@ export function PackageWithoutInstallableReleaseView({
   links?: ReactNode;
   packageId: string;
   publisher: ConsumerPackagePageV1['detail']['publisher'];
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
 }>) {
   const t = useTranslations(registryMessages);
   return (

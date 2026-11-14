@@ -3,6 +3,7 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import {
@@ -14,6 +15,7 @@ import {
   authoringDraftEnvelopeSchemaV4,
   legacyAuthoringDraftCodecV3,
   packageIdSchemaV1,
+  packageTypeSchemaV1,
   packageVersionSchema,
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
@@ -66,7 +68,7 @@ export const validationAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
 export const validationSnapshotDataSchemaV1Base = z.object({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: packageTypeSchemaV1,
   workItemId: z.uuidv7(),
   draftId: z.uuidv7(),
   revision: z.number().int().nonnegative().safe(),
@@ -121,7 +123,7 @@ type AnyValidationSnapshotData =
   | z.infer<typeof storedValidationSnapshotDataSchemaBase>
   | z.infer<typeof validationSnapshotDataSchemaBase>;
 function refineValidationSnapshotDataSchemaV1(snapshot: AnyValidationSnapshotData, context: z.RefinementCtx): void {
-  if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
+  if (workshopPackageTypeOf(snapshot.packageId) !== snapshot.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

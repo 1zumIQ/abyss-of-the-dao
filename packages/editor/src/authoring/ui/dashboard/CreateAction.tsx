@@ -1,5 +1,6 @@
 'use client';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -26,7 +27,7 @@ type CreatePermission = Readonly<{
 }>;
 
 type CreateOption = Readonly<{
-  key: 'character' | 'mod' | 'dlc';
+  key: 'character' | WorkshopPackageType;
   label: string;
   href: Route;
 }>;

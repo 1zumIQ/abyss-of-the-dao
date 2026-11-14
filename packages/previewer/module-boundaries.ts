@@ -47,6 +47,7 @@ export default {
   ],
   allowedEdges: {
     'previewer.domain': [
+      'content.workshop-identity',
       'crypto.sha256',
       'domain.entry-content',
       'domain.entry-content.facts',
@@ -70,7 +71,14 @@ export default {
       'rules.tavern-projection',
       'schema.canonical-json',
     ],
-    'previewer.domain.resolver': ['domain.registry', 'domain.resolution', 'domain.tavern', 'previewer.domain', 'previewer.resolver-profile'],
+    'previewer.domain.resolver': [
+      'content.workshop-identity',
+      'domain.registry',
+      'domain.resolution',
+      'domain.tavern',
+      'previewer.domain',
+      'previewer.resolver-profile',
+    ],
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
       'i18n.core',
@@ -84,6 +92,7 @@ export default {
       'previewer.ui',
     ],
     'previewer.worker': [
+      'content.workshop-identity',
       'crypto.errors',
       'domain.entry-content',
       'domain.entry-content.facts',
@@ -100,7 +109,13 @@ export default {
       'schema.text',
       'schema.versioned-envelope',
     ],
-    'previewer.view-model': ['domain.dymod', 'domain.entry-content.facts', 'previewer.domain'],
+    'previewer.view-model': [
+      'content.workshop-identity',
+      'domain.dymod',
+      'domain.entry-content.facts',
+      'domain.mod-content',
+      'previewer.domain',
+    ],
     // Settings › Migration: the light section hook and its lazily loaded content.
     'previewer.workshop.maintenance': [
       'domain.tavern',

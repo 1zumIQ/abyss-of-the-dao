@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { workshopDraftAssetContentVersion } from '@daoyuan/editor/authoring/domain/contracts';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   type WorkshopAuthoringDashboardActionV1,
   type WorkshopAuthoringDashboardPackageV1,
@@ -45,7 +46,6 @@ import {
   authoringReleaseDescriptor,
   boundedAuthoringResponse,
   canMutateAuthoringPackage,
-  type AuthoringPackageType,
   type AuthoringWorkItemStatus,
 } from './draft-read-context';
 import {
@@ -67,7 +67,7 @@ import {
 type DashboardRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
-  packageType: AuthoringPackageType;
+  packageType: WorkshopPackageType;
   createdByProfileId: string;
   slug: string;
   ownerProfileId: string | null;

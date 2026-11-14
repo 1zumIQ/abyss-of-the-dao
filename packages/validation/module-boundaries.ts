@@ -23,6 +23,7 @@ export default {
   ],
   allowedEdges: {
     'validation.resolution.server': [
+      'content.workshop-identity',
       'card-data.manifests',
       'database.workshop.schema',
       'domain.entry-content',
@@ -31,6 +32,7 @@ export default {
       'workshop-governance.identity.server',
     ],
     'validation.server': [
+      'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',
       'domain.dymod',

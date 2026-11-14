@@ -377,7 +377,7 @@ describe('Workshop review operations authorization', () => {
     await review.listQueue(actor(['admin']), null, queueQuery);
     await expect(review.listQueue(actor(['admin'], { status: 'banned' }), null, queueQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
-    expect(seen).toEqual([['mod'], ['dlc', 'mod']]);
+    expect(seen).toEqual([['mod'], ['mod', 'dlc']]);
   });
 
   it('allows a current moderator to self-review an owned MOD', async () => {

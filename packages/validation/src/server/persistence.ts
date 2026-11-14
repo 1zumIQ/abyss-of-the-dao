@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type {
   SubmittedVersionV1,
   ValidationExecutionReportDataV1,
@@ -123,7 +124,7 @@ export type LockedSubmissionTarget = Readonly<{
   actor: WorkshopActor;
   packageRecordId: string;
   packageId: string;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   workItemId: string;
   draftId: string;

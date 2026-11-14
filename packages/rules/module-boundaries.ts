@@ -70,7 +70,13 @@ export default {
     'rules.card-manifest-integrity': ['domain.card-manifest', 'domain.tavern'],
     'rules.opening': ['domain.opening'],
     'rules.tavern-apply': ['domain.dymod', 'domain.tavern', 'rules.tavern-apply.kinds', 'rules.tavern-projection'],
-    'rules.tavern-apply.kinds': ['domain.dymod', 'domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],
+    'rules.tavern-apply.kinds': [
+      'content.workshop-identity',
+      'domain.dymod',
+      'domain.tavern',
+      'rules.tavern-projection',
+      'schema.canonical-json',
+    ],
     'rules.tavern-projection': ['domain.tavern', 'rule-engine.engine', 'rules.tavern-projection.kinds'],
     'rules.tavern-projection.kinds': ['domain.tavern'],
     'rules.transport': [
