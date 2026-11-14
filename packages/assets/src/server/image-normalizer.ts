@@ -64,8 +64,8 @@ const BLOCKED_UNTRUSTED_IMAGE_LOADERS = Object.freeze([
 sharp.block({ operation: [...BLOCKED_UNTRUSTED_IMAGE_LOADERS] });
 
 // libvips otherwise scales threads to the host CPU count for each 40 MP image.
-// Multiple database permits may still make progress concurrently; one thread per
-// pipeline keeps each permit's resident-memory ceiling predictable.
+// Multiple admitted normalizations may still make progress concurrently; one thread
+// per pipeline keeps each one's resident-memory ceiling predictable.
 sharp.concurrency(1);
 
 function normalizationDeadlineError(): WorkshopImageError {

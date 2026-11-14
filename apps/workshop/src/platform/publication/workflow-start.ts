@@ -23,11 +23,7 @@ export async function startCommittedPublicationWorkflow(
         'development',
         (operation) => withWorkshopDb((database) => database.transaction(operation), environment),
       );
-      await publication.settleTerminal({
-        ...pending,
-        workflowRunId: null,
-        attemptStatus: 'pending',
-      }, 'development_unsupported');
+      await publication.settleTerminal({ ...pending, attemptStatus: 'pending' }, 'development_unsupported');
       return;
     }
     await startWorkshopWorkflow({ kind: 'publication', ...pending }, bindings);

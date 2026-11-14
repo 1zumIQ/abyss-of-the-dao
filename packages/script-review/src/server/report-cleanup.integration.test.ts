@@ -28,7 +28,6 @@ const ids = Object.freeze({
   draft: '019b1022-8a8e-7a86-96e8-3d458ac36004',
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac36005',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac36006',
-  claimToken: '019b1022-8a8e-7a86-96e8-3d458ac36008',
   // The report fixture's attempt and submission, so its stored report belongs to them.
   submission: scriptReviewReportFixtureIds.submissionId,
   initialAttempt: scriptReviewReportFixtureIds.attemptId,
@@ -146,7 +145,7 @@ describe('Script Review report cleanup ledger', () => {
     ))).resolves.toEqual([]);
   });
 
-  it('admits only recorded descriptors and keeps settled rows as immutable history', async () => {
+  it('admits only pending handoffs and keeps settled rows as immutable history', async () => {
     const { report } = await writeReport();
     await seedAttempts(report);
     const insert = `
@@ -159,8 +158,12 @@ describe('Script Review report cleanup ledger', () => {
       ids.initialAttempt, ids.submission, ids.packageRecord,
       report.pathname, report.sha256, report.byteLength, report.etag,
     ];
-    await expect(rejection(insert, [...parameters.slice(0, 6), '"another-object"']))
-      .resolves.toContain('must copy a recorded report');
+    await expect(rejection(`
+      insert into workshop_script_review_report_cleanups (
+        attempt_id, submission_id, package_record_id,
+        report_pathname, report_sha256, report_byte_length, report_etag, state
+      ) values ($1, $2, $3, $4, $5, $6, $7, 'deleted')
+    `, parameters)).resolves.toContain('must start pending');
 
     await testDatabase.database.query(insert, parameters);
     await expect(rejection(`

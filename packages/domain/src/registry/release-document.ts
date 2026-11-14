@@ -308,10 +308,10 @@ type ReleaseDocumentWireV4 = z.infer<typeof releaseDocumentWireSchemaV4>;
 export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3 | ReleaseDocumentWireV4;
 
 export const releaseDocumentPersistedWireSchema = z.union([
+  releaseDocumentWireSchemaV4,
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV3,
-  releaseDocumentWireSchemaV4,
 ]);
 
 /** Entries representable by the shipped v1/v2 contracts; they never include scripts. */

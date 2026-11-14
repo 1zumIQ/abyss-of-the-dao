@@ -86,7 +86,7 @@ describe('Workshop authoring read HTTP handlers', () => {
     expect(parametersRead).toBe(false);
   });
 
-  it('returns a current versioned, private read model and strips server-only additions', async () => {
+  it('returns the reader\'s read model as a current versioned, private response', async () => {
     const basic = {
       draftId,
       revision: 4,
@@ -96,7 +96,7 @@ describe('Workshop authoring read HTTP handlers', () => {
       tags: ['story'],
       updatedAt: '2030-01-01T00:00:00.000Z',
     };
-    mocks.readBasic.mockResolvedValue({ ...basic, sameVersionAddition: true });
+    mocks.readBasic.mockResolvedValue(basic);
     const request = new Request(`${origin}/workshop/api/drafts/${draftId}/basic`);
 
     const response = await workshopAuthoringSectionReadHandlers.getBasic(

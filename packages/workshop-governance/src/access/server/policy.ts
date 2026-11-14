@@ -12,10 +12,18 @@ import type {
 } from './provider';
 import { reportWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
 
+type VerifiedSession = Awaited<ReturnType<typeof readVerifiedAuthSession>>;
+
 export type WorkshopAccessResult =
+  | Readonly<{ kind: 'allowed'; source: 'development' }>
   | Readonly<{
       kind: 'allowed';
-      source: 'development' | 'access-flag';
+      source: 'access-flag';
+      /**
+       * The session this check verified (null for an admitted anonymous
+       * request), so a caller that also authenticates the request reuses it.
+       */
+      session: VerifiedSession;
     }>
   | Readonly<{ kind: 'unauthenticated' }>
   | Readonly<{ kind: 'denied' }>
@@ -78,7 +86,7 @@ export function createWorkshopAccessPolicy(
       return ALLOWED_IN_DEVELOPMENT;
     }
 
-    let session: Awaited<ReturnType<typeof readVerifiedAuthSession>>;
+    let session: VerifiedSession;
     try {
       session = await dependencies.readSession(request, environment, {
         sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
@@ -95,7 +103,7 @@ export function createWorkshopAccessPolicy(
         environment,
       );
       return allowed
-        ? Object.freeze({ kind: 'allowed', source: 'access-flag' })
+        ? Object.freeze({ kind: 'allowed', source: 'access-flag', session })
         : DENIED;
     } catch (error) {
       return unavailable('flags', error);

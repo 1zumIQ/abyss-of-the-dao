@@ -93,7 +93,6 @@ export const dymodSigningKeyringConfigCodec = createVersionedEnvelopeCodec({
   schemaVersion: DymodSigningKeyringConfigSchemaVersion,
   dataSchema: dymodSigningKeyringConfigDataSchemaV1,
   persistedSchema: dymodSigningKeyringConfigSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 function createEd25519PublicKey(rawPublicKey: string): KeyObject {

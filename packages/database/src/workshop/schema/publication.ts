@@ -183,7 +183,6 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
     { onDelete: 'restrict' },
   ),
   status: workshopPublicationAttemptStatus('status').notNull().default('pending'),
-  workflowRunId: text('workflow_run_id'),
   failureEnvelope: jsonb('failure_envelope').$type<unknown>(),
   failureHash: text('failure_hash'),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
@@ -201,10 +200,7 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
   ),
   check(
     'workshop_publication_attempts_execution_shape',
-    sql`(${table.workflowRunId} is null
-        or char_length(${table.workflowRunId}) between 1 and 512)
-      and (${table.startedAt} is null or ${table.workflowRunId} is not null)
-      and (
+    sql`(
         (${table.status} = 'pending' and ${table.startedAt} is null
           and ${table.finishedAt} is null and ${table.failureEnvelope} is null)
         or (${table.status} = 'running' and ${table.startedAt} is not null
@@ -224,17 +220,9 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
   ),
   unique('workshop_publication_attempts_owner_unique')
     .on(table.releasePublicationId, table.attemptId),
-  unique('workshop_publication_attempts_fence_unique').on(
-    table.releasePublicationId,
-    table.attemptId,
-    table.workflowRunId,
-  ),
   uniqueIndex('workshop_publication_attempts_initial_unique')
     .on(table.releasePublicationId)
     .where(sql`${table.reason} = 'initial'`),
-  uniqueIndex('workshop_publication_attempts_workflow_run_unique')
-    .on(table.workflowRunId)
-    .where(sql`${table.workflowRunId} is not null`),
   uniqueIndex('workshop_publication_attempts_active_unique')
     .on(table.releasePublicationId)
     .where(sql`${table.status} in ('pending', 'running')`),
@@ -273,7 +261,6 @@ export const workshopReleasePublicationObjects = pgTable(
     etag: text('etag'),
     contentType: text('content_type'),
     updatedByAttemptId: uuid('updated_by_attempt_id').notNull(),
-    updatedByWorkflowRunId: text('updated_by_workflow_run_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
       .notNull()
       .defaultNow(),
@@ -398,16 +385,11 @@ export const workshopReleasePublicationObjects = pgTable(
       ],
     }).onDelete('cascade'),
     foreignKey({
-      name: 'workshop_release_publication_objects_attempt_fence_fk',
-      columns: [
-        table.releasePublicationId,
-        table.updatedByAttemptId,
-        table.updatedByWorkflowRunId,
-      ],
+      name: 'workshop_release_publication_objects_attempt_fk',
+      columns: [table.releasePublicationId, table.updatedByAttemptId],
       foreignColumns: [
         workshopPublicationAttempts.releasePublicationId,
         workshopPublicationAttempts.attemptId,
-        workshopPublicationAttempts.workflowRunId,
       ],
     }).onDelete('restrict'),
     foreignKey({
@@ -451,7 +433,6 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
   releasePublicationId: uuid('release_publication_id').notNull(),
   plannedReleaseId: uuid('planned_release_id').notNull(),
   attemptId: uuid('attempt_id').notNull(),
-  workflowRunId: text('workflow_run_id').notNull(),
   artifactObjectId: uuid('artifact_object_id').notNull(),
   buildPlanHash: text('build_plan_hash').notNull(),
   buildProfileHash: text('build_profile_hash').notNull(),
@@ -465,8 +446,7 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
 }, (table) => [
   check(
     'workshop_publication_builds_hashes',
-    sql`char_length(${table.workflowRunId}) between 1 and 512
-      and ${table.builtAt} >= ${table.createdAt}`,
+    sql`${table.builtAt} >= ${table.createdAt}`,
   ),
   foreignKey({
     name: 'workshop_publication_builds_publication_fk',
@@ -477,16 +457,11 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
     ],
   }).onDelete('cascade'),
   foreignKey({
-    name: 'workshop_publication_builds_attempt_fence_fk',
-    columns: [
-      table.releasePublicationId,
-      table.attemptId,
-      table.workflowRunId,
-    ],
+    name: 'workshop_publication_builds_attempt_fk',
+    columns: [table.releasePublicationId, table.attemptId],
     foreignColumns: [
       workshopPublicationAttempts.releasePublicationId,
       workshopPublicationAttempts.attemptId,
-      workshopPublicationAttempts.workflowRunId,
     ],
   }).onDelete('restrict'),
   foreignKey({

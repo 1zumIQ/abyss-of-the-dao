@@ -493,7 +493,7 @@ const trustedCatalogSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(
  * Frozen snapshots and plans keep the exact catalog envelope they hashed.
  * Readers decode either version; v1 releases read as entry-content 1.
  */
-export const trustedCatalogSnapshotEnvelopeSchema = z.union([
+export const trustedCatalogSnapshotEnvelopeSchema = z.discriminatedUnion('schemaVersion', [
   trustedCatalogSnapshotEnvelopeSchemaV1,
   trustedCatalogSnapshotEnvelopeSchemaV2,
 ]);
@@ -514,9 +514,7 @@ export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: TrustedCatalogSnapshotSchemaVersion,
   dataSchema: trustedCatalogSnapshotDataSchemaV2,
   persistedSchema: trustedCatalogSnapshotEnvelopeSchema,
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migrateTrustedCatalogSnapshotV1(persisted.data)
-    : persisted.data,
+  migrate: (persisted) => migrateTrustedCatalogSnapshotV1(persisted.data),
 });
 
 export const resolverIssueCodeSchemaV1 = z.enum([

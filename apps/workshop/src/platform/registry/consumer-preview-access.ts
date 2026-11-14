@@ -18,15 +18,17 @@ export function createConsumerPreviewAuthorizer(dependencies: Readonly<{
   admitSiteRequest: typeof admitWorkshopSiteRequest;
 }>) {
   return async (request: Request, resource: ArtifactConsumerResource, environment: Readonly<Record<string, string | undefined>>): Promise<ConsumerPreviewAccess> => {
-    // Cookie identities retain their original access-flag decision. A denied
-    // Cookie must never gain access by presenting a second DPoP credential.
+    // Cookie identities retain their access-flag decision. A denied Cookie
+    // must never gain access by presenting a second DPoP credential.
     const access = await (dependencies.readAccess ?? readWorkshopAccess)(request, environment);
     if (access.kind === 'denied' || access.kind === 'unavailable') return access;
-    const authentication = await dependencies.authenticate(request, resource, environment);
+    // The gate verified the Cookie once; the authenticator reuses that result.
+    // Development admission reads no session, so the authenticator reads it.
+    const session = access.kind === 'unauthenticated'
+      ? null
+      : access.source === 'access-flag' ? access.session : undefined;
+    const authentication = await dependencies.authenticate(request, resource, environment, session);
     if (authentication.kind !== 'authenticated') return authentication;
-    if (authentication.principal.transport === 'cookie' && access.kind !== 'allowed') {
-      return { kind: 'unauthenticated' };
-    }
     const limit = await dependencies.admitSiteRequest(authentication.principal.subject, environment);
     return limit.allowed ? { kind: 'allowed' } : { kind: 'limited', retryAfterSeconds: limit.retryAfterSeconds };
   };

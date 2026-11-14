@@ -11,7 +11,6 @@ const input = {
   releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37101',
   attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37102',
 };
-const address = { ...input, workflowRunId: 'run-workshop-execution-contract' };
 const objectId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
 const artifactFailure = {
   code: 'PUBLICATION_BUILD_FAILED',
@@ -39,12 +38,12 @@ describe('publication execution contracts', () => {
 
   it('does not allow an artifact failure to settle an attempt before it starts', () => {
     expect(publicationWorkflowFailureRecordSchema.safeParse({
-      address,
+      address: input,
       phase: 'register_attempt',
       failure: artifactFailure,
     }).success).toBe(false);
     expect(publicationWorkflowFailureRecordSchema.safeParse({
-      address,
+      address: input,
       phase: 'build_artifact',
       failure: artifactFailure,
     }).success).toBe(true);
