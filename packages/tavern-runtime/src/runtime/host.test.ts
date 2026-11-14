@@ -152,10 +152,10 @@ function installBridge(
   Object.assign(window as unknown as Record<string, unknown>, {
     [WORKSHOP_TAVERN_BRIDGE_KEY]: {
       getCurrentCharacterId,
-      getCurrentCharacterName: noArgs,
-      getWorldbookNames: noArgs,
-      getCharWorldbookNames: noArgs,
-      getWorldbook: noArgs,
+      getCurrentCharacterName: () => 'Character',
+      getWorldbookNames: () => [],
+      getCharWorldbookNames: () => ({ primary: null, additional: [] }),
+      getWorldbook: () => [],
       readWorkshopWorldbookSnapshot: () => ({ status: 'absent' }),
       captureWorkshopCharacterRegexes: () => ({
         target: { sessionIndex: 1, avatar: 'character.png' },
@@ -1154,6 +1154,9 @@ describe('Workshop Tavern parent host', () => {
         const reload = screen.getByText('Reload', { selector: 'button' });
         vi.useFakeTimers();
         const channels = FakeMessageChannel.instances.length;
+        const transportErrors = recovery === 'transport failure'
+          ? vi.spyOn(console, 'error').mockImplementation(() => undefined)
+          : null;
         if (recovery === 'bridge reload') {
           installBridge();
           runtime.registerBridge(registration('release-1'));
@@ -1180,6 +1183,13 @@ describe('Workshop Tavern parent host', () => {
         expect(modal.hidden).toBe(true);
         expect(iframe.isConnected).toBe(false);
         expect(childPort.peer?.closed).toBe(true);
+        if (transportErrors) {
+          expect(transportErrors).toHaveBeenCalledOnce();
+          expect(transportErrors).toHaveBeenCalledWith(
+            expect.stringContaining('Tavern port message transport failed'),
+            expect.objectContaining({ message: expect.stringContaining('port-messageerror') }),
+          );
+        }
       } finally {
         controller.finishMutationIfPending();
         settle();
@@ -1339,6 +1349,7 @@ describe('Workshop Tavern parent host', () => {
         expect(hasTerminalReplay).toBe(true);
       });
 
+      const frameErrors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       iframe.dispatchEvent(new Event('load'));
       vi.mocked(frameWindow.postMessage).mockClear();
       await vi.advanceTimersByTimeAsync(750);
@@ -1347,6 +1358,11 @@ describe('Workshop Tavern parent host', () => {
       const replayedTerminal = await waitForMutationTerminal(replay.childPort);
       expect(replayedTerminal).toEqual(firstTerminal);
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
+      expect(frameErrors).toHaveBeenCalledOnce();
+      expect(frameErrors).toHaveBeenCalledWith(
+        expect.stringContaining('Tavern frame loading failed'),
+        expect.objectContaining({ message: expect.stringContaining('frame-load-invalid') }),
+      );
     } finally {
       controller.finishMutationIfPending();
     }
