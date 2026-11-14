@@ -87,7 +87,7 @@ describe('workspace boundary registries', async () => {
     expect(full.entryClosures).toContainEqual({
       entryId: 'tavern-runtime.host-operations',
       entryFiles: ['packages/tavern-runtime/src/host-operations/index.ts'],
-      allowedRoots: ['packages/tavern-runtime/src/host-operations'],
+      allowedRoots: ['packages/tavern-runtime/src/host-operations', 'packages/monitoring/src/failure-limits.ts'],
       forbiddenPackages: ['zod'],
       declaredBy: 'packages/tavern-runtime',
     });

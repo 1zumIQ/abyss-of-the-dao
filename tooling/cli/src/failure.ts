@@ -1,6 +1,6 @@
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
 
-const MAX_DEPTH = 5;
 const MAX_CHILDREN = 10;
 // Command output can echo an Authorization header or a token-bearing assignment.
 // Authentication scheme names are case-insensitive.
@@ -21,7 +21,7 @@ function describe(value: unknown): string {
 
 function lines(error: unknown, indent: string, depth: number, seen: Set<unknown>): string[] {
   if (!(error instanceof Error)) return [];
-  if (depth >= MAX_DEPTH) return [`${indent}(further causes omitted)`];
+  if (depth >= REPORTED_FAILURE_LIMITS.causes) return [`${indent}(further causes omitted)`];
   const output: string[] = [];
   if (error instanceof AggregateError) {
     const children: unknown[] = error.errors;

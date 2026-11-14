@@ -98,6 +98,7 @@ export default {
       'domain.entry-content.facts',
       'domain.registry',
       'domain.tavern',
+      'monitoring.failure-limits',
       'previewer.domain',
       'previewer.domain.kinds',
       'previewer.domain.resolver',

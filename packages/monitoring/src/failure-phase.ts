@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
 import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -8,7 +9,6 @@ export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
 type RecordedPhase = Readonly<{ diagnostic: FailurePhase; origin: object }>;
 const phaseSymbol = Symbol.for('daoyuan.monitoring.failure-phase');
 type PhaseGlobal = typeof globalThis & { [phaseSymbol]?: WeakMap<object, RecordedPhase> };
-const MAX_CAUSE_DEPTH = 5;
 
 function phases(): WeakMap<object, RecordedPhase> {
   return (globalThis as PhaseGlobal)[phaseSymbol] ??= new WeakMap();
@@ -18,10 +18,11 @@ function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
 
+/** The error and the causes its report covers. */
 function errorChain(error: unknown): readonly object[] {
   const chain: object[] = [];
   let current = error;
-  while (isObject(current) && chain.length < MAX_CAUSE_DEPTH && !chain.includes(current)) {
+  while (isObject(current) && chain.length <= REPORTED_FAILURE_LIMITS.causes && !chain.includes(current)) {
     chain.push(current);
     try {
       const property = Object.getOwnPropertyDescriptor(current, 'cause');
@@ -124,9 +125,6 @@ export type RuntimeFailureFacts = Readonly<{
   exception?: SerializedFailure;
 }>;
 
-// Sentry's normalization depth and exception message limit.
-const MAX_DEPTH = 8;
-const MAX_TEXT_LENGTH = 16_384;
 const MAX_COLLECTION_ITEMS = 50;
 const ERROR_FIELDS: ReadonlySet<string> = new Set(['name', 'message', 'stack', 'cause']);
 const QUERY_ERROR_FIELDS: ReadonlySet<string> = new Set([...ERROR_FIELDS, 'params']);
@@ -151,7 +149,8 @@ function errorName(error: object): string {
 /** Redacts URL queries, then bounds the text. */
 function loggedText(value: string): string {
   const redacted = redactUrlQueries(value);
-  return redacted.length <= MAX_TEXT_LENGTH ? redacted : `${redacted.slice(0, MAX_TEXT_LENGTH)}…`;
+  const limit = REPORTED_FAILURE_LIMITS.textLength;
+  return redacted.length <= limit ? redacted : `${redacted.slice(0, limit)}…`;
 }
 
 // V8 exposes `stack` through one shared accessor and DOMException its `message`
@@ -183,7 +182,7 @@ function jsonValue(value: unknown, ancestors: readonly object[]): unknown {
   if (typeof value === 'bigint') return value.toString();
   if (typeof value !== 'object') return undefined;
   if (ancestors.includes(value)) return '[Circular]';
-  if (ancestors.length >= MAX_DEPTH) return '[Truncated]';
+  if (ancestors.length >= REPORTED_FAILURE_LIMITS.depth) return '[Truncated]';
   if (value instanceof Error) return serializeValue(value, ancestors);
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
   const nested = [...ancestors, value];
@@ -217,7 +216,8 @@ function ownProperties(
 
 function serializeCause(cause: unknown, ancestors: readonly object[]): SerializedFailure {
   if (isObject(cause) && ancestors.includes(cause)) return { name: 'Circular', message: '' };
-  return ancestors.length >= MAX_DEPTH ? { name: 'Truncated', message: '' } : serializeValue(cause, ancestors);
+  return ancestors.length >= REPORTED_FAILURE_LIMITS.depth
+    ? { name: 'Truncated', message: '' } : serializeValue(cause, ancestors);
 }
 
 function serializeValue(value: unknown, ancestors: readonly object[]): SerializedFailure {

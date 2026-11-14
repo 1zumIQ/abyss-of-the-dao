@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
   readFailureErrorChain,
   readFailurePhase,
@@ -64,6 +65,22 @@ describe('shared failure-phase diagnostics', () => {
     recordFailurePhase(mapped, 'outer', 99);
     expect(readFailurePhase(mapped)).toEqual({ phase: 'redis.read', durationMs: 12 });
     expect(readFailureErrorChain(mapped)).toEqual([source, cause]);
+  });
+
+  it('reads the phase and facts from the error and every cause its report covers', () => {
+    const origin = new TypeError('origin');
+    let reported: Error = origin;
+    for (let index = 0; index < REPORTED_FAILURE_LIMITS.causes; index += 1) {
+      reported = new Error(`wrapper ${index}`, { cause: reported });
+    }
+    const beyond = new Error('beyond', { cause: reported });
+    expect(readFailureErrorChain(reported)).toHaveLength(REPORTED_FAILURE_LIMITS.causes + 1);
+    expect(readRuntimeFailureFacts(reported).errorType).toBe('TypeError');
+    expect(readRuntimeFailureFacts(beyond).errorType).toBe('Error');
+
+    recordFailurePhase(origin, 'origin.read', 3);
+    expect(readFailurePhase(reported)).toEqual({ phase: 'origin.read', durationMs: 3 });
+    expect(readFailurePhase(beyond)).toBeUndefined();
   });
 
   it('does not attach failure diagnostics when only tracing an operation', async () => {
