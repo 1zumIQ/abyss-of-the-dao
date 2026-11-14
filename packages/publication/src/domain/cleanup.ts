@@ -2,10 +2,12 @@ import { WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN } from '@daoyuan/content/wor
 import { z } from 'zod';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   normalizedPrivateImageMetadataSchemaV1,
-  refineNormalizedImageBlobId,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  refineNormalizedImageBlobId,
+} from '@daoyuan/domain/normalized-image';
 import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 

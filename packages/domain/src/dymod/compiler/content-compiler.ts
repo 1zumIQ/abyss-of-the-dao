@@ -7,11 +7,14 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  isNormalizedImageBlobId,
+} from '@daoyuan/domain/normalized-image';
 import {
   normalizedTextSchema,
   projectPublishedWorldbookEntityV1,
@@ -185,7 +188,7 @@ function buildAssetClosure(
       blobsById.has(blob.blobId)
       || blobUrls.has(blob.url)
       || blobHashes.has(blob.sha256)
-      || blob.blobId !== `sha256:${blob.sha256}`
+      || !isNormalizedImageBlobId(blob)
       || !normalizedTextSchema.safeParse(blob.url).success
     ) {
       throw new DymodContentCompilerError('PUBLIC_BLOB_CLOSURE_INVALID');

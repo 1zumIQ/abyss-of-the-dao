@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
+} from '@daoyuan/domain/assets';
+import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
 import { WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE } from '@daoyuan/domain/entry-content/resource';
 
 import { projectPrivateAssetPreview } from './drizzle-persistence-primitives';

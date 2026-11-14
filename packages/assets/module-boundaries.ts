@@ -30,6 +30,7 @@ export default {
       'database.workshop.schema',
       'domain.assets',
       'domain.mod-content',
+      'domain.normalized-image',
       'schema.versioned-envelope',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',

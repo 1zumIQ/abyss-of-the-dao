@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 
 import {
@@ -16,10 +20,8 @@ import {
   normalizedImageUploadSchemaV1,
   normalizedPrivateImageMetadataSchemaV1,
   privateImagePreviewMetadataSchemaV1,
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,

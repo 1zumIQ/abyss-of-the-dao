@@ -1,5 +1,6 @@
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
+import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
@@ -331,7 +332,7 @@ export function validateManifestSemanticsV1(
     );
   }
   payload.blobs.forEach((blob, index) => {
-    if (blob.blobId !== `sha256:${blob.sha256}`) {
+    if (!isNormalizedImageBlobId(blob)) {
       addIssue(
         'asset_blob_mismatch',
         ['payload', 'blobs', index, 'blobId'],

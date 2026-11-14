@@ -119,6 +119,7 @@ export default {
       'domain.entry-content.facts',
       'domain.mod-content',
       'domain.modal-asset',
+      'domain.normalized-image',
       'domain.opening',
       'domain.registry',
       'domain.resolution',

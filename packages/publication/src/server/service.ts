@@ -9,9 +9,11 @@ import { DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerifica
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import {
   publicationBuildCodec,
   publicationBuildDataSchemaV5,

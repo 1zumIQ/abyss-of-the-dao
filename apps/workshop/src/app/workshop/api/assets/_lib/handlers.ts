@@ -2,7 +2,6 @@ import 'server-only';
 
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   attachNormalizedImageBodySchemaV1,
@@ -21,6 +20,9 @@ import {
   workshopPrivateImageObjectIdSchema,
   workshopSourceImageMediaTypeSchema,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import type {
   WorkshopImageAttachmentOperations,
 } from '@daoyuan/assets/server/attachment-operations';

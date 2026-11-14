@@ -6,12 +6,14 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
   assetPathSchemaV1,
