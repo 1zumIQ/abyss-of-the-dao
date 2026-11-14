@@ -141,6 +141,7 @@
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts",
+        "!frozen-fixtures.ts",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
