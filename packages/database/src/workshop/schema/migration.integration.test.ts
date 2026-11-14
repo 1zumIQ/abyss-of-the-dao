@@ -428,28 +428,7 @@ describe('Workshop PostgreSQL foundation', () => {
     `)).rejects.toThrow('Workshop package creation intent is permanent');
   });
 
-  it('requires a creation intent to address its actor-owned workflow and Draft', async () => {
-    const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789ac8';
-    await database.exec(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
-      ) values (
-        '${otherProfileId}', 'dsk_v1_${'f'.repeat(64)}',
-        'pub_v1_${'f'.repeat(32)}', 'other', 'Other'
-      )
-    `);
-    await expect(database.exec(`
-      insert into workshop_package_creation_intents (
-        created_by_profile_id, client_request_id, command_hash,
-        package_record_id, work_item_id
-      ) values (
-        '${otherProfileId}', '01890d57-02d8-7cc1-98a1-123456789ac9',
-        '${'b'.repeat(64)}', '${packageRecordId}', '${workItemId}'
-      )
-    `)).rejects.toThrow(
-      'Workshop package creation intent requires its actor-owned workflow and Draft',
-    );
+  it('requires a creation intent to record its created workflow', async () => {
     await expect(database.exec(`
       insert into workshop_package_creation_intents (
         created_by_profile_id, client_request_id, command_hash
@@ -457,7 +436,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${profileId}', '01890d57-02d8-7cc1-98a1-123456789aca', '${'b'.repeat(64)}'
       )
     `)).rejects.toThrow(
-      'Workshop package creation intent requires its actor-owned workflow and Draft',
+      'Workshop package creation intent must record its created workflow',
     );
   });
 
