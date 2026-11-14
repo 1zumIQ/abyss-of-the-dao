@@ -70,7 +70,7 @@ export default {
     'ui.dialog': ['ui.messages'],
     'ui.drawer': ['ui.messages'],
     'ui.feedback': ['ui.messages'],
-    'ui.mobile-shell': ['ui.messages'],
+    'ui.mobile-shell': ['ui.loading-icon', 'ui.messages'],
     'ui.page-scroll-progress': ['ui.messages'],
     'ui.side-drawer': ['ui.messages'],
     'ui.theme': ['ui.messages'],

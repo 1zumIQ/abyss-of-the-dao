@@ -208,28 +208,6 @@
 }
 
 /* Shared mobile shell chrome is visible at 40rem or narrower. */
-.c-ed-mobile-chrome__save {
-  display: flex;
-  min-block-size: var(--control-block-size-mobile);
-  align-items: center;
-  padding-inline: var(--space-1);
-}
-
-.c-ed-mobile-chrome__save > .c-ed-save--compact {
-  grid-column: auto;
-  min-height: auto;
-  padding-inline: 0;
-}
-
-.c-ed-mobile-chrome__save .c-ed-save__action {
-  display: inline-flex;
-  min-inline-size: var(--control-block-size-mobile);
-  min-block-size: var(--control-block-size-mobile);
-  align-items: center;
-  justify-content: center;
-  padding-inline: var(--space-2);
-}
-
 .c-ed-mobile-chrome__issues {
   border-radius: var(--radius-full);
   color: var(--gold-bright);
