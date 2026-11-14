@@ -13,13 +13,12 @@ import type { WikiPublicationDestination, WikiPublicationProvision } from '@daoy
 import {
   WIKI_DATASET_RETENTION_MS,
   wikiPublicationWorkflowInputCodec,
-  wikiSelectionFingerprint,
 } from '@daoyuan/wiki-authoring/publication';
 import {
   readWikiBuiltinSelections,
   selectWikiBuiltinDataset,
 } from '@daoyuan/wiki-authoring/server/builtin-selection';
-import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/publication-source';
+import { readWikiPublicationFingerprint } from '@daoyuan/wiki-authoring/server/publication-source';
 import { withWorkshopDb } from '@/platform/database';
 
 import { WORKSHOP_FAILURE_CODE, workshopDatabaseEnvironment } from '../database/provision';
@@ -91,9 +90,7 @@ export const workshopWikiPublication = {
   },
   readSelections: (database) => onDatabase(database, readWikiBuiltinSelections),
   select: (database, request) => onDatabase(database, (connection) => selectWikiBuiltinDataset(connection, request)),
-  readSelectionFingerprint: async (database) => (
-    wikiSelectionFingerprint(await onDatabase(database, readWikiPublicationSelections))
-  ),
+  readSelectionFingerprint: (database) => onDatabase(database, readWikiPublicationFingerprint),
   workflowParams: (run) => wikiPublicationWorkflowInputCodec.encode(
     run.task === 'publish' ? { task: 'publish', origin: 'operator' } : run,
   ),
