@@ -57,7 +57,6 @@ function analysisStep(step: ThinkWorkflowStep): ScriptReviewWorkflowStep {
   return Object.freeze({
     do: stepDo as ScriptReviewWorkflowStep['do'],
     prompt: (name, options) => step.prompt(name, options),
-    sleep: (name, duration) => step.sleep(name, duration),
   });
 }
 

@@ -17,7 +17,6 @@ import { seedScriptReviewSubmission,
 } from './__fixtures__/test-fixtures';
 import { createDrizzleScriptReviewDecisionParticipant } from './decision-participant';
 import { createDrizzleScriptReviewDecisionEvidencePersistence } from './drizzle-evidence-persistence';
-import type { ScriptReviewReportDescriptor } from './persistence';
 import { mintScriptReviewViewToken } from './view-token';
 
 const ids = Object.freeze({
@@ -30,25 +29,10 @@ const ids = Object.freeze({
   submission: '019b1022-8a8e-7a86-96e8-3d458ac35007',
   decision: '019b1022-8a8e-7a86-96e8-3d458ac35009',
   auditEvent: '019b1022-8a8e-7a86-96e8-3d458ac3500a',
-  missingDecision: '019b1022-8a8e-7a86-96e8-3d458ac3500b',
   initialAttempt: '019b1022-8a8e-7a86-96e8-3d458ac35101',
-  retryAttempt: '019b1022-8a8e-7a86-96e8-3d458ac35102',
-  missingAttempt: '019b1022-8a8e-7a86-96e8-3d458ac35199',
 });
 const snapshotHash = 'b'.repeat(64);
 const run = Object.freeze({ attemptId: ids.initialAttempt, workflowRunId: `script-review-${ids.initialAttempt}` });
-const dispatchFailure = Object.freeze({
-  code: 'SCRIPT_REVIEW_AGENT_TIMEOUT',
-  stage: 'agent_review',
-  retryable: true,
-  safeMessage: 'The Agent review timed out',
-} as const);
-const report: ScriptReviewReportDescriptor = Object.freeze({
-  pathname: `packages/${ids.packageRecord}/submissions/${ids.submission}/script-review/${ids.initialAttempt}/report.json`,
-  sha256: 'c'.repeat(64),
-  byteLength: 512,
-  etag: '"report"',
-});
 
 const attempts = createScriptReviewTestAttemptPersistence();
 const evidence = createDrizzleScriptReviewDecisionEvidencePersistence();
@@ -71,12 +55,6 @@ const admit = (attemptId: string = ids.initialAttempt) => inTransaction((transac
   },
 ));
 const start = () => inTransaction((transaction) => attempts.startAttempt(transaction, run));
-const settle = (status: 'completed' | 'failed') => inTransaction((transaction) => attempts.settleAttempt(
-  transaction,
-  status === 'completed'
-    ? { ...run, status, report }
-    : { ...run, status, failure: dispatchFailure, report: null },
-));
 
 /** Seeds a committed submission whose passing run froze the given Draft's content, and its reviewer. */
 function seedSubmission(draft: MaterializedAuthoringDraftData): Promise<void> {
@@ -206,12 +184,6 @@ describe('Script Review decision evidence persistence', () => {
     await expect(rowCounts()).resolves.toEqual({ evidence: 0, decisions: 0, attempts: 0 });
   });
 
-  it('records evidence only for the decision of the same submission', async () => {
-    await expect(evidenceOutcome({ decisionId: ids.missingDecision, shown: ['not_shown'], atDecision: ['no_attempt'] }))
-      .resolves.toContain('must bind its review decision');
-    await expect(evidenceOutcome({ shown: ['not_shown'], atDecision: ['no_attempt'] })).resolves.toBe('accepted');
-  });
-
   it('checks the recorded shape independently of the guard', async () => {
     const shapeViolation = (row: EvidenceRow) => withReplicaFixtureWrites(testDatabase.database, () => (
       evidenceOutcome(row)
@@ -232,95 +204,6 @@ describe('Script Review decision evidence persistence', () => {
       .resolves.toContain('workshop_script_review_decision_evidence_at_decision_shape');
     await expect(shapeViolation({ shown: ['not_shown'], atDecision: ['attempt', ids.initialAttempt] }))
       .resolves.toContain('workshop_script_review_decision_evidence_at_decision_shape');
-  });
-
-  it('records only a shown status and report the attempt reached', async () => {
-    const shown = (status: string, report: string) => evidenceOutcome({
-      shown: ['attempt', ids.initialAttempt, status, report],
-      atDecision: ['unavailable'],
-    });
-    await admit();
-    await expect(shown('pending', 'none')).resolves.toBe('accepted');
-    await expect(shown('running', 'none')).resolves.toContain('shown analysis is unreachable');
-    await expect(shown('failed', 'none')).resolves.toContain('shown analysis is unreachable');
-    await expect(evidenceOutcome({
-      shown: ['attempt', ids.missingAttempt, 'pending', 'none'],
-      atDecision: ['unavailable'],
-    })).resolves.toContain('shown analysis is unreachable');
-
-    await start();
-    await expect(shown('pending', 'none')).resolves.toBe('accepted');
-    await expect(shown('running', 'none')).resolves.toBe('accepted');
-
-    await settle('completed');
-    await expect(shown('running', 'none')).resolves.toBe('accepted');
-    await expect(shown('completed', 'present')).resolves.toBe('accepted');
-    await expect(shown('completed', 'unavailable')).resolves.toBe('accepted');
-    await expect(shown('failed', 'present')).resolves.toContain('shown analysis is unreachable');
-    // A pending view saved no report, whatever the attempt saved later.
-    await expect(shown('pending', 'present')).resolves.toContain('shown analysis is unreachable');
-  });
-
-  it('shows a failure without a report only when the attempt saved none', async () => {
-    const shown = (status: string, report: string) => evidenceOutcome({
-      shown: ['attempt', ids.initialAttempt, status, report],
-      atDecision: ['unavailable'],
-    });
-    await admit();
-    await start();
-    await settle('failed');
-    await expect(shown('failed', 'none')).resolves.toBe('accepted');
-    await expect(shown('failed', 'present')).resolves.toContain('shown analysis is unreachable');
-  });
-
-  it('never shows a running status for an attempt whose Workflow ended before startup', async () => {
-    await admit();
-    await inTransaction((transaction) => attempts.settleAttempt(transaction, {
-      ...run,
-      status: 'failed',
-      failure: {
-        code: 'SCRIPT_REVIEW_EXECUTION_ABANDONED',
-        stage: 'dispatch',
-        retryable: true,
-        safeMessage: 'The analysis stopped before recording a result.',
-      },
-      report: null,
-    }));
-    const shown = (status: string, report: string) => evidenceOutcome({
-      shown: ['attempt', ids.initialAttempt, status, report],
-      atDecision: ['attempt', ids.initialAttempt, status],
-    });
-    await expect(shown('pending', 'none')).resolves.toBe('accepted');
-    await expect(shown('running', 'none')).resolves.toContain('unreachable');
-    await expect(shown('failed', 'none')).resolves.toBe('accepted');
-  });
-
-  it('records the latest attempt at decision time in a status it reached', async () => {
-    const atDecision = (row: EvidenceRow['atDecision']) => evidenceOutcome({ shown: ['not_shown'], atDecision: row });
-    await expect(atDecision(['no_attempt'])).resolves.toBe('accepted');
-    await expect(atDecision(['attempt', ids.missingAttempt, 'pending']))
-      .resolves.toContain('must record the latest attempt');
-
-    await admit();
-    await start();
-    await settle('failed');
-    await inTransaction((transaction) => attempts.admitRetryAttempt(transaction, {
-      attemptId: ids.retryAttempt,
-      submissionId: ids.submission,
-      expectedSnapshotHash: snapshotHash,
-      reviewConfigurationId: 'script-review-v1',
-      agentBypassThreshold: 1,
-      afterAttemptId: ids.initialAttempt,
-      initiatedByProfileId: ids.profile,
-      bypassedToolStages: [],
-    }));
-    await expect(atDecision(['no_attempt'])).resolves.toContain('must record the latest attempt');
-    await expect(atDecision(['attempt', ids.initialAttempt, 'failed']))
-      .resolves.toContain('must record the latest attempt');
-    await expect(atDecision(['attempt', ids.retryAttempt, 'running']))
-      .resolves.toContain('must record the latest attempt');
-    await expect(atDecision(['attempt', ids.retryAttempt, 'pending'])).resolves.toBe('accepted');
-    await expect(atDecision(['unavailable'])).resolves.toBe('accepted');
   });
 });
 

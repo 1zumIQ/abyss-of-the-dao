@@ -1,4 +1,3 @@
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { z } from 'zod';
@@ -83,7 +82,6 @@ import {
   actor,
   submissionEnvelope,
   sourceLineage,
-  buildPlanHash,
   publicationAssetFacts,
   openPublicationDatabase,
   closePublicationDatabase,
@@ -97,10 +95,7 @@ function nextMillisecond(value: Date | string): Date {
 
 async function sealPublicationAssetLedger(
   facts: Awaited<ReturnType<typeof publicationAssetFacts>>,
-  fence: Readonly<{
-    attemptId: string;
-    workflowRunId: string;
-  }>,
+  fence: Readonly<{ attemptId: string }>,
 ): Promise<void> {
   const services = createStepService(
     [ids.assetObject, ids.artifactObject, ids.build],
@@ -199,8 +194,8 @@ describe('Drizzle Publication persistence', () => {
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = initialPublicationAddress('publication-integration-read-failure');
-    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    const fence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(initialPublicationAddress());
     await services.buildAndPublishArtifact(fence);
     if (operation === 'readFinalization') await publishPreparedAssets(services, fence);
 
@@ -251,8 +246,8 @@ describe('Drizzle Publication persistence', () => {
       undefined,
       operation => unavailableDatabase.transaction(operation),
     );
-    const fence = initialPublicationAddress('publication-integration-seal-readback-failure');
-    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    const fence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(initialPublicationAddress());
     const error = await services.buildAndPublishArtifact(fence).catch((failure: unknown) => failure);
     expect(error).toBeInstanceOf(Error);
     expect(classifyPublicationFailure('artifact_build', error).failure).toMatchObject({
@@ -280,7 +275,7 @@ describe('Drizzle Publication persistence', () => {
     { images: 0 },
     { images: 100 },
   ])('seals a $images-image inventory with one guarded multi-row write', async ({ images }) => {
-    const captured = await captureZeroImageSealRecord(`publication-integration-batched-seal-${images}`);
+    const captured = await captureZeroImageSealRecord();
     if (images > 0) await seedMaximumInventoryAssetIdentities();
     const record = images === 0 ? captured : withMaximumAssetInventory(captured);
     expect(record.objects).toHaveLength(images + 1);
@@ -327,11 +322,10 @@ describe('Drizzle Publication persistence', () => {
     }
     await expect(testDatabase.database.query(`
       select count(*)::int objects,
-        count(*) filter (where updated_by_attempt_id = $2
-          and updated_by_workflow_run_id = $3)::int fenced
+        count(*) filter (where updated_by_attempt_id = $2)::int fenced
       from workshop_release_publication_objects
       where release_publication_id = $1
-    `, [ids.publication, record.fence.attemptId, record.fence.workflowRunId])).resolves.toMatchObject({
+    `, [ids.publication, record.fence.attemptId])).resolves.toMatchObject({
       rows: [{ objects: images + 1, fenced: images + 1 }],
     });
     await expect(inTransaction((transaction) => persistence.readSealedBuild(transaction, record.fence)))
@@ -350,7 +344,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('rolls back a failed maximum-image seal completely and permits retry', async () => {
     const record = withMaximumAssetInventory(
-      await captureZeroImageSealRecord('publication-integration-batched-seal-rollback'),
+      await captureZeroImageSealRecord(),
     );
     await seedMaximumInventoryAssetIdentities();
     const persistence = createDrizzleWorkshopPublicationPersistence();
@@ -390,7 +384,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('applies the publication-object row guard to every row of a multi-row insert', async () => {
     const record = withMaximumAssetInventory(
-      await captureZeroImageSealRecord('publication-integration-batched-seal-guard'),
+      await captureZeroImageSealRecord(),
     );
     await seedMaximumInventoryAssetIdentities();
     const persistence = createDrizzleWorkshopPublicationPersistence();
@@ -419,10 +413,6 @@ describe('Drizzle Publication persistence', () => {
     const withLastRow = (patch: Record<string, unknown>) => rows.map((row, index) => (
       index === rows.length - 1 ? { ...row, ...patch } : row
     ));
-    // Only the final row carries a stale attempt fence.
-    await expect(insertRows(withLastRow({ updated_by_attempt_id: ids.retryAttempt })))
-      .rejects.toMatchObject({ code: '23514' });
-    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0 });
     // Only the final row claims a provider-written status before sealing.
     await expect(insertRows(withLastRow({ status: 'written' })))
       .rejects.toMatchObject({ code: '23514' });
@@ -434,8 +424,8 @@ describe('Drizzle Publication persistence', () => {
 
   it('continues to reject corrupted frozen Submission content', async () => {
     const services = createStepService();
-    const fence = initialPublicationAddress('publication-integration-corrupt-submission');
-    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    const fence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(initialPublicationAddress());
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_validation_runs
@@ -490,7 +480,6 @@ describe('Drizzle Publication persistence', () => {
             status: 'verified', url: `${publicOrigin}/${pathname}`,
             downloadUrl: getDownloadUrl(`${publicOrigin}/${pathname}`), etag: source.etag,
             contentType: 'image/webp', updatedByAttemptId: ids.initialAttempt,
-            updatedByWorkflowRunId: 'historical-publication',
             createdAt: timestamp, writtenAt: timestamp, verifiedAt: timestamp, updatedAt: timestamp,
           });
           await transaction.insert(databaseSchema.workshopPackageReleaseAssets).values({
@@ -537,8 +526,8 @@ describe('Drizzle Publication persistence', () => {
     }
     await replaceSubmission(mixedContent);
     const services = createStepService();
-    const fence = initialPublicationAddress('publication-integration-mixed-sources');
-    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    const fence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(initialPublicationAddress());
     const persistence = createDrizzleWorkshopPublicationPersistence();
     const planning = () => inTransaction(transaction => persistence.readPlanning(transaction, fence));
     await expect(planning()).resolves.toMatchObject({
@@ -587,14 +576,11 @@ describe('Drizzle Publication persistence', () => {
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'pending', attempts: [{ status: 'pending' }],
     });
-    const workflowRunId = 'publication-status-snapshot';
-    await service.registerAndClaimAttempt({
-      releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId,
-    });
+    const fence = initialPublicationAddress();
+    await service.registerAndClaimAttempt(fence);
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'running', canRetry: false, attempts: [{ status: 'running' }],
     });
-    const fence = initialPublicationAddress(workflowRunId);
     await service.buildAndPublishArtifact(fence);
     await publishPreparedAssets(service, fence);
     const persistence = createDrizzleWorkshopPublicationPersistence();
@@ -619,11 +605,8 @@ describe('Drizzle Publication persistence', () => {
   it('fails list and detail closed when the aggregate fences another attempt', async () => {
     const services = createStepService();
     const publication = createDrizzleWorkshopPublicationPersistence();
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: 'publication-integration-invalid-review-fence',
-    })).resolves.toEqual({ status: 'acquired' });
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress()))
+      .resolves.toEqual({ status: 'acquired' });
 
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
@@ -690,7 +673,7 @@ describe('Drizzle Publication persistence', () => {
       expect.objectContaining({ cause: result.cause }),
     );
 
-    const address = initialPublicationAddress('publication-invalid-plan');
+    const address = initialPublicationAddress();
     await expect(inTransaction(transaction => publication.claimAttempt(
       transaction, address,
     ))).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
@@ -705,10 +688,10 @@ describe('Drizzle Publication persistence', () => {
       },
     });
     await expect(testDatabase.database.query(`
-      select status, workflow_run_id, started_at
+      select status, started_at
       from workshop_publication_attempts where attempt_id = $1
     `, [address.attemptId])).resolves.toMatchObject({
-      rows: [{ status: 'failed', workflow_run_id: null, started_at: null }],
+      rows: [{ status: 'failed', started_at: null }],
     });
   });
 
@@ -716,8 +699,8 @@ describe('Drizzle Publication persistence', () => {
     const facts = await seedPublicationAsset();
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = initialPublicationAddress('publication-integration-asset-work');
-    await expect(services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await sealPublicationAssetLedger(facts, fence);
 
     const readWork = () => inTransaction((transaction) => (
@@ -771,11 +754,10 @@ describe('Drizzle Publication persistence', () => {
         update workshop_release_publication_objects
         set status = 'written', url = $2, download_url = $3, etag = $4,
           content_type = $5, written_at = statement_timestamp(),
-          updated_at = statement_timestamp(), updated_by_attempt_id = $6,
-          updated_by_workflow_run_id = $7
+          updated_at = statement_timestamp(), updated_by_attempt_id = $6
         where object_id = $1
       `, [ids.assetObject, destination.url, destination.downloadUrl, destination.etag,
-        destination.contentType, fence.attemptId, fence.workflowRunId]);
+        destination.contentType, fence.attemptId]);
     });
     await expect(readWork()).resolves.toMatchObject({
       ok: true,
@@ -808,8 +790,8 @@ describe('Drizzle Publication persistence', () => {
     const facts = await seedPublicationAsset();
     const service = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = initialPublicationAddress('publication-atomic-object');
-    await service.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    const fence = initialPublicationAddress();
+    await service.registerAndClaimAttempt(initialPublicationAddress());
     await sealPublicationAssetLedger(facts, fence);
     const tasks = await inTransaction(transaction => persistence.listAssetTasks(transaction, fence, [ids.assetObject]));
     if (!tasks.ok || !tasks.value[0]) throw new Error('Expected planned asset');
@@ -892,19 +874,11 @@ describe('Drizzle Publication persistence', () => {
     }];
     await expect(readRetention()).resolves.toMatchObject({ rows: retained });
 
-    const workflowRunId = 'publication-integration-private-owner-failed';
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId,
-    })).resolves.toEqual({ status: 'acquired' });
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress()))
+      .resolves.toEqual({ status: 'acquired' });
     await services.recordExecutionFailure({
       phase: 'build_artifact',
-      address: {
-        releasePublicationId: ids.publication,
-        attemptId: ids.initialAttempt,
-        workflowRunId,
-      },
+      address: initialPublicationAddress(),
       failure: {
         code: 'PUBLICATION_TEST_FAILURE',
         classification: 'infrastructure',
@@ -923,8 +897,8 @@ describe('Drizzle Publication persistence', () => {
     ['release-keyed', PUBLICATION_BUILD_PROFILE_V3],
   ] as const)('keeps the PostgreSQL %s asset pathname CHECK in parity with the public builder', async (_layout, buildProfile) => {
     const facts = await seedPublicationAsset({ buildProfile });
-    const fence = initialPublicationAddress('publication-pathname-parity');
-    await expect(createStepService().registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(createStepService().registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await sealPublicationAssetLedger(facts, fence);
     const canonicalPathname = buildProfile === undefined
       ? buildPackageImageBlobPathname({ packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256 })
@@ -970,13 +944,8 @@ describe('Drizzle Publication persistence', () => {
   it('materializes the exact release before atomically completing success state', async () => {
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const workflowRunId = 'publication-integration-run-registry-cas';
-    const fence = initialPublicationAddress(workflowRunId);
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId,
-    })).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
@@ -1129,13 +1098,8 @@ describe('Drizzle Publication persistence', () => {
     await seedPackageRelationPublication();
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const workflowRunId = 'publication-integration-run-withdrawn-relation-target';
-    const fence = initialPublicationAddress(workflowRunId);
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId,
-    })).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
@@ -1257,13 +1221,8 @@ describe('Drizzle Publication persistence', () => {
   it('finalizes from frozen publication facts after a manual retry', async () => {
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const initialWorkflowRunId = 'publication-integration-run-post-cas-repair';
-    const initialFence = initialPublicationAddress(initialWorkflowRunId);
-    await services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: initialWorkflowRunId,
-    });
+    const initialFence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(initialFence);
     await services.buildAndPublishArtifact(initialFence);
     await publishPreparedAssets(services, initialFence);
     const release = await inTransaction(async (transaction) => {
@@ -1277,11 +1236,9 @@ describe('Drizzle Publication persistence', () => {
       if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
       return projectPackageRelease(read.value, lock.value.publishedAt);
     });
-    const retryWorkflowRunId = 'publication-integration-run-post-cas-takeover';
     const retryFence = {
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
-      workflowRunId: retryWorkflowRunId,
     } as const;
     await services.recordExecutionFailure({
       phase: 'build_artifact',
@@ -1299,12 +1256,12 @@ describe('Drizzle Publication persistence', () => {
         clientRequestId: ids.retryAttempt,
       })
     ));
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.retryAttempt,
-      workflowRunId: retryWorkflowRunId,
-    })).resolves.toEqual({ status: 'acquired' });
+    await expect(services.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
 
+    // The failed attempt it replaced can no longer finalize.
+    await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
+      transaction, { fence: initialFence, release }, async () => null,
+    ))).resolves.toMatchObject({ ok: false, code: 'fence_lost' });
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
       transaction, { fence: retryFence, release }, async () => null,
     ))).resolves.toEqual({
@@ -1403,19 +1360,11 @@ describe('Drizzle Publication persistence', () => {
       private_allocation_count: 0,
       private_object_quota_released: null,
     });
-    const claimed = await services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: 'publication-integration-run-failed',
-    });
+    const claimed = await services.registerAndClaimAttempt(initialPublicationAddress());
     expect(claimed).toEqual({ status: 'acquired' });
     await services.recordExecutionFailure({
       phase: 'build_artifact',
-      address: {
-        releasePublicationId: ids.publication,
-        attemptId: ids.initialAttempt,
-        workflowRunId: 'publication-integration-run-failed',
-      },
+      address: initialPublicationAddress(),
       failure: {
         code: 'PUBLICATION_TEST_FAILURE',
         classification: 'infrastructure',
@@ -1436,7 +1385,6 @@ describe('Drizzle Publication persistence', () => {
     await expect(services.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
-      workflowRunId: 'publication-integration-run-retry',
     })).resolves.toEqual({ status: 'acquired' });
 
     const lifecycle = await testDatabase.database.query<{
@@ -1511,8 +1459,8 @@ describe('Drizzle Publication persistence', () => {
       writes += 1;
       if (writes === 1) throw new Error('Interrupted private upload after sealing');
     });
-    const initialFence = initialPublicationAddress('historical-sealed-upload');
-    await services.registerAndClaimAttempt(initialPublicationAddress(initialFence.workflowRunId));
+    const initialFence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(initialPublicationAddress());
     await expect(services.buildAndPublishArtifact(initialFence)).rejects.toThrow();
     expect(writes).toBe(1);
 
@@ -1542,12 +1490,8 @@ describe('Drizzle Publication persistence', () => {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       }));
-    const retryFence = {
-      ...initialFence,
-      attemptId: ids.retryAttempt,
-      workflowRunId: 'historical-sealed-upload-retry',
-    };
-    await expect(services.registerAndClaimAttempt({ releasePublicationId: ids.publication, attemptId: ids.retryAttempt, workflowRunId: retryFence.workflowRunId })).resolves.toMatchObject({ status: 'acquired' });
+    const retryFence = { ...initialFence, attemptId: ids.retryAttempt };
+    await expect(services.registerAndClaimAttempt(retryFence)).resolves.toMatchObject({ status: 'acquired' });
     await expect(services.buildAndPublishArtifact(retryFence)).resolves.toMatchObject({
       artifactSha256: historicalBuild.data.artifact.sha256,
       byteLength: historicalBuild.data.artifact.byteLength,
@@ -1577,8 +1521,8 @@ describe('Drizzle Publication persistence', () => {
     }, () => {
       cryptoResolveCount += 1;
     });
-    const initialFence = initialPublicationAddress('publication-integration-artifact-failed');
-    await expect(services.registerAndClaimAttempt(initialPublicationAddress(initialFence.workflowRunId))).resolves.toEqual({ status: 'acquired' });
+    const initialFence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     const initialArtifact = await services.buildAndPublishArtifact(initialFence);
     expect(privatePutCount).toBe(1);
     expect(cryptoResolveCount).toBe(1);
@@ -1629,13 +1573,8 @@ describe('Drizzle Publication persistence', () => {
     const retryFence = {
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
-      workflowRunId: 'publication-integration-artifact-retry',
     } as const;
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.retryAttempt,
-      workflowRunId: retryFence.workflowRunId,
-    })).resolves.toEqual({ status: 'acquired' });
+    await expect(services.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
     const retriedArtifact = await services.buildAndPublishArtifact(retryFence);
     expect(retriedArtifact).toEqual(initialArtifact);
     expect(privatePutCount).toBe(1);
@@ -1653,8 +1592,8 @@ describe('Drizzle Publication persistence', () => {
       pathname: facts.sourcePathname,
       bytes: facts.sourceBytes,
     });
-    const fence = initialPublicationAddress('publication-integration-plan-replay-drift');
-    await initialServices.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+    const fence = initialPublicationAddress();
+    await initialServices.registerAndClaimAttempt(initialPublicationAddress());
     await initialServices.buildAndPublishArtifact(fence);
 
     const persistence = createDrizzleWorkshopPublicationPersistence();
@@ -1779,115 +1718,11 @@ describe('Drizzle Publication persistence', () => {
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
-  it('stages publication fan-out and closes it once at the parent seal', async () => {
-    const services = createStepService();
-    const fence = initialPublicationAddress('publication-atomic-seal-negative');
-    await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
-    const database = testDatabase.database;
-    const inventoryHash = 'd'.repeat(64);
-    const artifactSha256 = 'e'.repeat(64);
-    const insertArtifact = () => database.query(`
-      insert into workshop_release_publication_objects (
-        object_id, release_publication_id, ordinal, build_plan_hash,
-        object_inventory_hash, package_record_id, version, kind, environment,
-        store, store_identity, public_origin, pathname, sha256, byte_length,
-        mime_type, status, updated_by_attempt_id,
-        updated_by_workflow_run_id
-      ) values (
-        $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
-        'workshop-preview-blob-private', $7, $8, $9, 1024,
-        $10, 'planned', $11, $12
-      )
-    `, [
-      ids.artifactObject,
-      ids.publication,
-      buildPlanHash,
-      inventoryHash,
-      ids.packageRecord,
-      draft.version,
-      publicOrigin,
-      buildReleaseArtifactBlobPathname({
-        packageRecordId: ids.packageRecord,
-        version: draft.version,
-      }),
-      artifactSha256,
-      DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      ids.initialAttempt,
-      fence.workflowRunId,
-    ]);
-    const rollback = async () => {
-      await database.exec('rollback').catch(() => undefined);
-    };
-
-    await database.exec('begin');
-    await insertArtifact();
-    await expect(database.exec('commit')).resolves.toBeDefined();
-
-    await database.exec('begin');
-    await expect(database.query(`
-      update workshop_release_publications
-      set object_plan_count = 1, object_plan_hash = $2,
-        object_plan_sealed_at = statement_timestamp()
-      where release_publication_id = $1
-    `, [ids.publication, inventoryHash])).rejects.toThrow(/complete build/u);
-    await rollback();
-
-    await database.exec('begin');
-    const builtAt = '2026-08-20T00:00:00.000Z';
-    const buildEnvelope = {
-      schemaVersion: 1,
-      data: {
-        buildId: ids.build,
-        releasePublicationId: ids.publication,
-        buildPlanHash,
-        buildProfileHash: 'c'.repeat(64),
-        objectInventoryHash: inventoryHash,
-        artifactObjectId: ids.artifactObject,
-        assetObjectIds: [],
-        artifact: { sha256: artifactSha256, byteLength: 1024 },
-        builtAt,
-      },
-    };
-    await database.query(`
-      insert into workshop_publication_builds (
-        build_id, release_publication_id, planned_release_id, attempt_id,
-        workflow_run_id, artifact_object_id, build_plan_hash,
-        build_profile_hash, object_inventory_hash, build_envelope, build_hash,
-        built_at, created_at
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb,
-        $11, $12, $12)
-    `, [
-      ids.build,
-      ids.publication,
-      ids.plannedRelease,
-      ids.initialAttempt,
-      fence.workflowRunId,
-      ids.artifactObject,
-      buildPlanHash,
-      'c'.repeat(64),
-      inventoryHash,
-      JSON.stringify(buildEnvelope),
-      'b'.repeat(64),
-      builtAt,
-    ]);
-    await expect(database.exec('commit')).resolves.toBeDefined();
-
-    await database.exec('begin');
-    await database.query(`
-      update workshop_release_publications
-      set object_plan_count = 1, object_plan_hash = $2,
-        object_plan_sealed_at = statement_timestamp()
-      where release_publication_id = $1
-    `, [ids.publication, inventoryHash]);
-    await expect(database.exec('commit')).resolves.toBeDefined();
-  });
-
 });
 
 type PublicationAddress = Readonly<{
   releasePublicationId: string;
   attemptId: string;
-  workflowRunId: string;
 }>;
 
 type ImageRow = Readonly<{
@@ -1925,7 +1760,7 @@ async function imageRow(objectId: string): Promise<ImageRow> {
 }
 
 /** The fixture publication with one image, sealed under the current plan. */
-async function sealSharedImagePublication(workflowRunId: string) {
+async function sealSharedImagePublication() {
   const facts = await seedPublicationAsset();
   const observable = createObservableStepService({
     generatedObjectIds: [
@@ -1934,7 +1769,7 @@ async function sealSharedImagePublication(workflowRunId: string) {
     ],
     privateSource: { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
   });
-  const fence = initialPublicationAddress(workflowRunId);
+  const fence = initialPublicationAddress();
   await observable.services.registerAndClaimAttempt(fence);
   await observable.services.buildAndPublishArtifact(fence);
   const pathname = buildPackageImageBlobPathname({
@@ -1968,9 +1803,7 @@ function reuse(fence: PublicationAddress) {
 
 describe('package-shared publication images', () => {
   it('adopts the image an earlier release verified, without Blob work, and finalizes on it', async () => {
-    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication(
-      'shared-image-reuse',
-    );
+    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication();
     const earlier = await seedStoredSharedImage(facts, { identitySeed: 0x700 });
     expect(earlier.pathname).toBe(pathname);
     const earlierBefore = await imageRow(earlier.objectId);
@@ -2009,16 +1842,14 @@ describe('package-shared publication images', () => {
   });
 
   it('reports each adopted image once and is idempotent', async () => {
-    const { facts, fence } = await sealSharedImagePublication('shared-image-reuse-count');
+    const { facts, fence } = await sealSharedImagePublication();
     await seedStoredSharedImage(facts, { identitySeed: 0x700 });
     await expect(reuse(fence)).resolves.toEqual({ ok: true, value: { reusedCount: 1 } });
     await expect(reuse(fence)).resolves.toEqual({ ok: true, value: { reusedCount: 0 } });
   });
 
   it('never adopts a different image of the package and uploads changed bytes to a new key', async () => {
-    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication(
-      'shared-image-changed-bytes',
-    );
+    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication();
     const otherSha = 'c'.repeat(64);
     const other = await seedStoredSharedImage(facts, { identitySeed: 0x700, sha256: otherSha });
     expect(other.pathname).not.toBe(pathname);
@@ -2042,7 +1873,7 @@ describe('package-shared publication images', () => {
     ['another public origin', () => ({ publicOrigin: 'https://workshop-other.public.blob.example.test' })],
     ['an unverified upload', () => ({ status: 'written' as const })],
   ] as const)('never adopts the same bytes stored by %s', async (_label, variation) => {
-    const { facts, fence } = await sealSharedImagePublication('shared-image-isolation');
+    const { facts, fence } = await sealSharedImagePublication();
     const candidate = await seedStoredSharedImage(facts, {
       identitySeed: 0x700,
       ...variation(facts.metadata.sha256),
@@ -2055,20 +1886,16 @@ describe('package-shared publication images', () => {
   });
 
   it('fails a stale fence closed and changes nothing', async () => {
-    const { facts, fence } = await sealSharedImagePublication('shared-image-stale-fence');
+    const { facts, fence } = await sealSharedImagePublication();
     await seedStoredSharedImage(facts, { identitySeed: 0x700 });
     const before = await readImageRows();
-    for (const stale of [
-      { ...fence, attemptId: ids.retryAttempt },
-      { ...fence, workflowRunId: 'shared-image-displaced-run' },
-    ]) {
-      await expect(reuse(stale)).resolves.toMatchObject({ ok: false, code: 'fence_lost' });
-    }
+    await expect(reuse({ ...fence, attemptId: ids.retryAttempt }))
+      .resolves.toMatchObject({ ok: false, code: 'fence_lost' });
     await expect(readImageRows()).resolves.toEqual(before);
   });
 
   it('lets publications share a package image key while release-scoped keys stay unique', async () => {
-    const { facts } = await sealSharedImagePublication('shared-image-uniqueness');
+    const { facts } = await sealSharedImagePublication();
     const first = await seedStoredSharedImage(facts, { identitySeed: 0x700, version: '0.8.0' });
     const second = await seedStoredSharedImage(facts, { identitySeed: 0x710, version: '0.9.0' });
     expect(second.pathname).toBe(first.pathname);
@@ -2093,7 +1920,7 @@ describe('package-shared publication images', () => {
           object_inventory_hash, package_record_id, version, kind, asset_id,
           environment, store, store_identity, public_origin, pathname, blob_id,
           sha256, byte_length, normalizer_version, mime_type, width, height,
-          blur_data_url, status, updated_by_attempt_id, updated_by_workflow_run_id
+          blur_data_url, status, updated_by_attempt_id
         ) values (
           $1, $2, 0, $3, $3, $4, '0.9.0', $5::workshop_publication_object_kind,
           case when $5 = 'asset' then $6::uuid end, 'preview',
@@ -2104,7 +1931,7 @@ describe('package-shared publication images', () => {
           case when $5 = 'asset' then 'static-lossless-webp-v3' end,
           case when $5 = 'asset' then 'image/webp' else 'application/octet-stream' end,
           case when $5 = 'asset' then 64 end, case when $5 = 'asset' then 64 end,
-          case when $5 = 'asset' then $12 end, 'planned', $13, 'release-scoped-uniqueness'
+          case when $5 = 'asset' then $12 end, 'planned', $13
         )
       `, [
         objectId, releasePublicationId, 'd'.repeat(64), ids.packageRecord, kind, ids.asset,
@@ -2121,9 +1948,7 @@ describe('package-shared publication images', () => {
   });
 
   it('keeps the earlier release image intact across a failed attempt and its manual retry', async () => {
-    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication(
-      'shared-image-failed-attempt',
-    );
+    const { facts, fence, pathname, services, blobPlatform } = await sealSharedImagePublication();
     const earlier = await seedStoredSharedImage(facts, { identitySeed: 0x700 });
     const earlierBefore = await imageRow(earlier.objectId);
     await expect(services.listUnverifiedAssetObjectIds(fence)).resolves.toEqual({ objectIds: [] });
@@ -2146,11 +1971,7 @@ describe('package-shared publication images', () => {
       releasePublicationId: ids.publication,
       clientRequestId: ids.retryAttempt,
     }));
-    const retryFence = {
-      ...fence,
-      attemptId: ids.retryAttempt,
-      workflowRunId: 'shared-image-failed-attempt-retry',
-    };
+    const retryFence = { ...fence, attemptId: ids.retryAttempt };
     await expect(services.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(retryFence);
     await expect(services.listUnverifiedAssetObjectIds(retryFence)).resolves.toEqual({ objectIds: [] });

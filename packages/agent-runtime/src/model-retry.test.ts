@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { agentModelRetryDelay, agentReplyLost } from '@daoyuan/agent-runtime/model-retry';
+import { agentReplyLost } from '@daoyuan/agent-runtime/model-retry';
 
 describe('agentReplyLost', () => {
   it.each([
@@ -20,11 +20,5 @@ describe('agentReplyLost', () => {
     ['no error', undefined],
   ])('leaves %s to the Workflow', (_name, error) => {
     expect(agentReplyLost(error)).toBe(false);
-  });
-});
-
-describe('agentModelRetryDelay', () => {
-  it('doubles from thirty seconds, as Workflows backs off', () => {
-    expect([0, 1, 2].map(agentModelRetryDelay)).toEqual(['30 seconds', '60 seconds', '120 seconds']);
   });
 });

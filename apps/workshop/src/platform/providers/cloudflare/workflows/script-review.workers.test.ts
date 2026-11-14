@@ -36,7 +36,7 @@ const event = {
   workflowName: 'WORKSHOP_SCRIPT_REVIEW_WORKFLOW',
 };
 function createStep() {
-  return { do: vi.fn(), prompt: vi.fn(), sleep: vi.fn() };
+  return { do: vi.fn(), prompt: vi.fn() };
 }
 
 function createWorkflow(env: unknown = {}) {

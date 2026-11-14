@@ -558,7 +558,6 @@ export const cardManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
   dataSchema: cardManifestDataSchemaV1,
   persistedSchema: cardManifestEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type CardCoreVersion = z.infer<typeof cardCoreVersionSchema>;

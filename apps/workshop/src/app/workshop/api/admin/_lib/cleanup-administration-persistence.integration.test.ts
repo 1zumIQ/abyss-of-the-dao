@@ -343,9 +343,6 @@ describe('Drizzle Workshop cleanup administration', () => {
         declaredMediaType: 'image/png',
         reservedBytes: 8 * 1024 * 1024,
         privateObjectId: ids.privateObject,
-        leaseId: ids.cleanupItem,
-        leaseAcquiredAt: new Date('2030-01-01T07:42:00.000Z'),
-        attemptCount: 1,
         uploadDeadlineAt,
         createdAt,
         updatedAt: new Date('2030-01-01T07:42:00.000Z'),
@@ -420,7 +417,6 @@ describe('Drizzle Workshop cleanup administration', () => {
       overdueMilliseconds: 0,
       scheduling: false,
     });
-    expect(result.items[0]).not.toHaveProperty('attemptCount');
   });
 
   it('projects an attached zero-reference canonical object as immediately due', async () => {

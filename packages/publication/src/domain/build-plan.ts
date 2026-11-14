@@ -173,18 +173,18 @@ export const publicationBuildPlanEnvelopeSchemaV1 = createEnvelopeSchema(
 
 const publicationBuildPlanEnvelopeSchemaV2 = createEnvelopeSchema(2, frozenPublicationPlanDataSchemaV2);
 /** Shipped plan versions frozen inside PublicationBuild v3. */
-export const publicationBuildPlanWireSchemaV1V2 = z.union([
+export const publicationBuildPlanWireSchemaV1V2 = z.discriminatedUnion('schemaVersion', [
   publicationBuildPlanEnvelopeSchemaV1, publicationBuildPlanEnvelopeSchemaV2,
 ]);
 const publicationBuildPlanEnvelopeSchemaV3 = createEnvelopeSchema(3, frozenPublicationPlanDataSchemaV3);
 /** Shipped plan versions frozen inside PublicationBuild v4. */
-export const publicationBuildPlanWireSchemaV1V3 = z.union([
+export const publicationBuildPlanWireSchemaV1V3 = z.discriminatedUnion('schemaVersion', [
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildPlanEnvelopeSchemaV2,
   publicationBuildPlanEnvelopeSchemaV3,
 ]);
 const publicationBuildPlanEnvelopeSchemaV4 = createEnvelopeSchema(4, frozenPublicationPlanDataSchemaV4);
-export const publicationBuildPlanWireSchema = z.union([
+export const publicationBuildPlanWireSchema = z.discriminatedUnion('schemaVersion', [
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildPlanEnvelopeSchemaV2,
   publicationBuildPlanEnvelopeSchemaV3,

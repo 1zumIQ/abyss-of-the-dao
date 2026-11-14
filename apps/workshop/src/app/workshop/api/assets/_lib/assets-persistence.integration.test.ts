@@ -45,7 +45,6 @@ const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37006';
 const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37007';
-const leaseId = '019b1022-8a8e-7a86-96e8-3d458ac37008';
 const assetId = '019b1022-8a8e-7a86-96e8-3d458ac3700a';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -311,7 +310,6 @@ describe('Editor and Assets attachment transactions', () => {
       uploadIntentId,
       privateObjectId,
       '019b1022-8a8e-7a86-96e8-3d458ac37141',
-      leaseId,
       assetId,
       '019b1022-8a8e-7a86-96e8-3d458ac37142',
     ][Symbol.iterator]();

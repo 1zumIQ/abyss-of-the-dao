@@ -120,7 +120,7 @@ claim/lease rules; they cannot attach an object while deletion owns it.
 
 Use the existing private-resource reservation and canonical-byte quota machinery
 for new uploads. JSON preparation uses its own bounded byte length; it does not
-acquire image normalization permits or reserve image-transcoding headroom.
+count against image normalization capacity or reserve image-transcoding headroom.
 Inherited resources allocate no new upload bytes, and adding snapshot references
 does not charge the same bytes again. Keep existing entry and package content
 limits at their owning validation/build boundaries; storing a small reference

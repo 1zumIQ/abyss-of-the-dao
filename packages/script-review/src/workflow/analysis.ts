@@ -3,7 +3,7 @@ import 'server-only';
 import type { z } from 'zod';
 
 import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
-import { AGENT_MODEL_RETRY, type AgentDuration } from '@daoyuan/agent-runtime/model-retry';
+import type { AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 import { agentModelId } from '@daoyuan/agent-runtime/settings';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
@@ -75,7 +75,6 @@ export type ScriptReviewWorkflowStep = Readonly<{
     name: string,
     options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
   ): Promise<z.infer<Schema>>;
-  sleep(name: string, duration: AgentDuration): Promise<void>;
 }>;
 
 export type ScriptReviewAnalysisOutcome = Readonly<{
@@ -92,7 +91,6 @@ const POLICIES = {
   // Short database transactions that should outlast a brief outage.
   persistence: { retries: { limit: 5, delay: '10 seconds', backoff: 'exponential' }, timeout: '1 minute' },
   stage: { retries: { limit: 2, delay: '30 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
-  model: { retries: AGENT_MODEL_RETRY, timeout: '15 minutes' },
   report: { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '2 minutes' },
 } as const satisfies Record<string, ScriptReviewStepPolicy>;
 
@@ -513,7 +511,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
 
       const classified = await attemptStage(
         'classification',
-        () => step.do('classify risk', POLICIES.model, traced('classification', () => (
+        () => step.do('classify risk', POLICIES.stage, traced('classification', () => (
           stages.classify({ ...stageInput, evidence, stages: toolStages })
         ))),
         (output) => buildScriptReviewClassification(output, scriptEntryIds),
@@ -556,7 +554,6 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
           ...prompt,
           timeout: agentPromptTimeout(timeoutMinutes),
         }),
-        sleep: (name, duration) => step.sleep(`review with agent: ${name}`, duration),
       };
       // An unavailable Agent, such as one without settings, fails its stage without running.
       const review: StageAttempt<ScriptReviewAgentReview> = agentConfiguration.kind === 'unavailable'

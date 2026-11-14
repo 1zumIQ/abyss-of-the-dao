@@ -281,7 +281,6 @@ export async function sealBuild(
         blurDataUrl: descriptor.kind === 'asset' ? descriptor.blurDataURL : null,
         status: 'planned' as const,
         updatedByAttemptId: record.fence.attemptId,
-        updatedByWorkflowRunId: record.fence.workflowRunId,
         createdAt: sql`statement_timestamp()`,
         updatedAt: sql`statement_timestamp()`,
       };
@@ -292,7 +291,6 @@ export async function sealBuild(
     releasePublicationId: candidateBuild.releasePublicationId,
     plannedReleaseId: candidateBuild.buildPlan.data.plannedReleaseId,
     attemptId: record.fence.attemptId,
-    workflowRunId: record.fence.workflowRunId,
     artifactObjectId: candidateBuild.artifactObjectId,
     buildPlanHash: candidateBuild.buildPlanHash,
     buildProfileHash: candidateBuild.buildProfileHash,

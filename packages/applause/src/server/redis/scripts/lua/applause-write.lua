@@ -22,18 +22,19 @@ local MAX_MINUTE_DELTA = 100000
 local MINUTE_MS = 60000
 local COUNT_DIMENSIONS = { "day", "week", "month", "year", "total" }
 
-local function canonical_integer_text(value, minimum, maximum)
-  if type(value) ~= "string" then
+-- The scripts' one integer validator: a JSON number, or the canonical
+-- decimal text Redis replies carry, that is an integer in [minimum, maximum].
+local function integer_in_range(value, minimum, maximum)
+  if type(value) == "string" then
+    if value ~= "0" and string.match(value, "^[1-9][0-9]*$") == nil then
+      return nil
+    end
+    value = tonumber(value)
+  end
+  if type(value) ~= "number" or value < minimum or value > maximum or value % 1 ~= 0 then
     return nil
   end
-  if value ~= "0" and string.match(value, "^[1-9][0-9]*$") == nil then
-    return nil
-  end
-  local parsed = tonumber(value)
-  if parsed == nil or parsed < minimum or parsed > maximum or parsed % 1 ~= 0 then
-    return nil
-  end
-  return parsed
+  return value
 end
 
 -- @include account-day-state
@@ -43,8 +44,8 @@ local function redis_time_ms()
   if type(time) ~= "table" or #time ~= 2 then
     return nil
   end
-  local seconds = canonical_integer_text(time[1], 1, math.floor(MAX_SAFE / 1000))
-  local microseconds = canonical_integer_text(time[2], 0, 999999)
+  local seconds = integer_in_range(time[1], 1, math.floor(MAX_SAFE / 1000))
+  local microseconds = integer_in_range(time[2], 0, 999999)
   if seconds == nil or microseconds == nil then
     return nil
   end
@@ -53,20 +54,6 @@ end
 
 local function retry_after_ms(reset_at, now)
   return math.max(1, reset_at - now)
-end
-
-local function canonical_stored_count(value)
-  if value == false or value == nil then
-    return 0
-  end
-  return canonical_integer_text(value, 0, MAX_SAFE)
-end
-
-local function valid_stored_integer(value)
-  return type(value) == "number"
-    and value >= 0
-    and value <= MAX_SAFE
-    and value % 1 == 0
 end
 
 local function encode_result(data)
@@ -136,10 +123,9 @@ for pair_index = 1, pair_count do
   if type(increment) ~= "table" then
     return failure_result()
   end
-  local id = increment.characterId
-  local delta = increment.delta
-  if not valid_stored_integer(id) or id < 1
-    or not valid_stored_integer(delta) or delta < 1 or delta > MAX_BATCH_DELTA then
+  local id = integer_in_range(increment.characterId, 1, MAX_SAFE)
+  local delta = integer_in_range(increment.delta, 1, MAX_BATCH_DELTA)
+  if id == nil or delta == nil then
     return failure_result()
   end
   local id_text = string.format("%.0f", id)
@@ -196,11 +182,11 @@ local stored = redis.call("HMGET", KEYS[1], unpack(fields))
 local minute = math.floor(now / MINUTE_MS)
 local batches, applied_delta = 0, 0
 if stored[1] ~= false then
-  local stored_minute = canonical_integer_text(stored[1], 0, minute)
+  local stored_minute = integer_in_range(stored[1], 0, minute)
   if stored_minute == nil then return failure_result() end
   if stored_minute == minute then
-    batches = canonical_integer_text(stored[2], 1, MAX_MINUTE_BATCHES)
-    applied_delta = canonical_integer_text(stored[3], 1, MAX_MINUTE_DELTA)
+    batches = integer_in_range(stored[2], 1, MAX_MINUTE_BATCHES)
+    applied_delta = integer_in_range(stored[3], 1, MAX_MINUTE_DELTA)
     if batches == nil or applied_delta == nil then return failure_result() end
   end
 elseif stored[2] ~= false or stored[3] ~= false then
@@ -225,7 +211,7 @@ for index = 1, pair_count do
   local delta = deltas[index]
   for count_index, dimension in ipairs(COUNT_DIMENSIONS) do
     local flat_index = BUDGET_FIELD_COUNT + (index - 1) * #COUNT_DIMENSIONS + count_index
-    local old = canonical_stored_count(stored[flat_index])
+    local old = stored[flat_index] == false and 0 or integer_in_range(stored[flat_index], 0, MAX_SAFE)
     if old == nil or old + delta > MAX_SAFE then return failure_result() end
     local updated = old + delta
     writes[#writes + 1] = fields[flat_index]

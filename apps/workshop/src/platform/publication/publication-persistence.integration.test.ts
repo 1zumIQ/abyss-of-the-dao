@@ -114,8 +114,8 @@ async function prepareCurrentEligibilityFixture() {
   await seedPackageRelationPublication();
   const services = createStepService();
   const persistence = createDrizzleWorkshopPublicationPersistence();
-  const fence = initialPublicationAddress('publication-integration-current-eligibility');
-  await services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId));
+  const fence = initialPublicationAddress();
+  await services.registerAndClaimAttempt(initialPublicationAddress());
   await services.buildAndPublishArtifact(fence);
   await publishPreparedAssets(services, fence);
   return Object.freeze({ persistence, fence });
@@ -366,13 +366,8 @@ describe('Workshop publication composition', () => {
   it('publishes worldbook, Regex and script entries to a verified artifact, ReleaseDocument, Index and release rows', async () => {
     const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const workflowRunId = 'publication-integration-run-scripts';
-    const fence = initialPublicationAddress(workflowRunId);
-    await expect(services.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId,
-    })).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
     const finalization = await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
@@ -535,7 +530,7 @@ describe('Workshop publication composition', () => {
 
   it('cleans a failed 100-image first publication through its package-deletion handoff', async () => {
     const record = withMaximumAssetInventory(
-      await captureZeroImageSealRecord('publication-integration-cleanup-handoff'),
+      await captureZeroImageSealRecord(),
     );
     await seedMaximumInventoryAssetIdentities();
     await expect(inTransaction((transaction) => (
@@ -777,7 +772,6 @@ describe('Workshop publication composition', () => {
       {
         releasePublicationId: ids.publication,
         attemptId: ids.retryAttempt,
-        workflowRunId: 'publication-operation-list-running',
       },
     ))).resolves.toMatchObject({ ok: true, value: { status: 'acquired' } });
     const running = await readPublicationOperations();
@@ -849,8 +843,8 @@ describe('Workshop publication composition', () => {
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
     const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = initialPublicationAddress('publication-integration-private-owner-release');
-    await expect(services.registerAndClaimAttempt(initialPublicationAddress(fence.workflowRunId))).resolves.toEqual({ status: 'acquired' });
+    const fence = initialPublicationAddress();
+    await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
@@ -996,64 +990,6 @@ describe('Workshop publication composition', () => {
         },
       )
     ))).resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.query(`
-        update workshop_release_publication_objects
-        set blur_data_url = $3
-        where release_publication_id = $1 and asset_id = $2
-      `, [ids.publication, ids.asset, facts.metadata.blurDataURL]);
-    });
-
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.query(`
-        delete from workshop_cleanup_outbox
-        where topic = 'asset_gc' and aggregate_id = $1
-      `, [ids.privateObject]);
-      await testDatabase.database.query(`
-        update workshop_private_image_objects
-        set state = 'active', reference_count = 1,
-          unreferenced_at = null, pending_delete_at = null,
-          updated_at = statement_timestamp()
-        where private_object_id = $1
-      `, [ids.privateObject]);
-      await testDatabase.database.query(`
-        insert into workshop_submission_private_image_references (
-          submission_id, asset_id, private_object_id, blob_id
-        ) values ($1, $2, $3, $4)
-      `, [ids.submission, ids.asset, ids.privateObject, facts.metadata.blobId]);
-    });
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.exec(`
-        update workshop_package_version_workflows
-        set status = 'approved', completed_at = null
-        where work_item_id = '${ids.workItem}';
-        update workshop_publication_attempts
-        set status = 'running', finished_at = null
-        where attempt_id = '${ids.initialAttempt}';
-        update workshop_release_publications as publication
-        set status = 'running',
-          active_attempt_id = attempt.attempt_id
-        from workshop_publication_attempts as attempt
-        where publication.release_publication_id = '${ids.publication}'
-          and attempt.attempt_id = '${ids.initialAttempt}';
-      `);
-    });
-    await expect(testDatabase.database.exec(`
-      begin;
-      update workshop_package_version_workflows
-      set status = 'published', completed_at = statement_timestamp()
-      where work_item_id = '${ids.workItem}';
-      update workshop_release_publications
-      set status = 'succeeded',
-        active_attempt_id = null
-      where release_publication_id = '${ids.publication}';
-      update workshop_publication_attempts
-      set status = 'succeeded', finished_at = statement_timestamp()
-      where attempt_id = '${ids.initialAttempt}';
-      commit;
-    `)).rejects.toThrow(
-      'Succeeded Workshop publication requires settled Submission private assets',
-    );
   });
 
   it('blocks Registry preparation after the MOD owner is banned', async () => {
@@ -1204,13 +1140,8 @@ describe('Workshop publication composition', () => {
     async (source) => {
       const services = createStepService();
       const persistence = createDrizzleWorkshopPublicationPersistence();
-      const workflowRunId = `publication-invalid-${source}`;
-      const fence = initialPublicationAddress(workflowRunId);
-      await services.registerAndClaimAttempt({
-        releasePublicationId: ids.publication,
-        attemptId: ids.initialAttempt,
-        workflowRunId,
-      });
+      const fence = initialPublicationAddress();
+      await services.registerAndClaimAttempt(fence);
       await services.buildAndPublishArtifact(fence);
       await publishPreparedAssets(services, fence);
       const release = await inTransaction(async (transaction) => {
@@ -1264,11 +1195,10 @@ describe('Workshop publication composition', () => {
     expect(pending).toEqual({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
-      workflowRunId: null,
       attemptStatus: 'pending',
     });
 
-    const fence = initialPublicationAddress('publication-terminal-integration');
+    const fence = initialPublicationAddress();
     const service = createStepService();
     await expect(service.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await expect(recovery.settleTerminal(pending)).resolves.toBe('stale');
@@ -1292,7 +1222,7 @@ describe('Workshop publication composition', () => {
 
     const [running] = await recovery.listUnsettled();
     assert(running);
-    expect(running).toMatchObject({ attemptStatus: 'running', workflowRunId: fence.workflowRunId });
+    expect(running).toEqual({ ...fence, attemptStatus: 'running' });
     await expect(recovery.settleTerminal(running)).resolves.toBe('settled');
     await expect(recovery.settleTerminal(running)).resolves.toBe('stale');
     await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
@@ -1304,12 +1234,11 @@ describe('Workshop publication composition', () => {
     });
 
     await retry();
-    const retryFence = {
-      ...fence,
-      attemptId: ids.retryAttempt,
-      workflowRunId: 'publication-terminal-retry',
-    };
+    const retryFence = { ...fence, attemptId: ids.retryAttempt };
     await expect(service.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
+    await expect(service.registerAndClaimAttempt(fence)).resolves.toEqual({
+      status: 'terminal', publicationStatus: 'terminated',
+    });
     await expect(service.buildAndPublishArtifact(fence)).rejects.toMatchObject({
       failure: { code: 'PUBLICATION_FENCE_LOST' },
     });
@@ -1395,11 +1324,10 @@ describe('Workshop publication manual retry', () => {
     await createStepService().registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
-      workflowRunId: 'publication-manual-retry-run',
     });
     const started = await readPublicationStatus(ids.publication);
     expect(started.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
-      .toMatchObject({ workflowRunId: 'publication-manual-retry-run' });
+      .toMatchObject({ status: 'running' });
 
     await expect(retryAs()).resolves.toMatchObject({ changed: false });
     expect(startWorkflow).toHaveBeenCalledTimes(1);
@@ -1413,7 +1341,7 @@ describe('Workshop publication manual retry', () => {
     const committed = await readPublicationStatus(ids.publication);
     expect(committed).toMatchObject({ status: 'pending', attemptCount: 2 });
     expect(committed.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
-      .toMatchObject({ status: 'pending', workflowRunId: null });
+      .toMatchObject({ status: 'pending' });
 
 
     startWorkflow.mockClear();

@@ -1,19 +1,16 @@
 import 'server-only';
 
-import { workshopAuthoringEditorReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import { readAuthoringEditorShell } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 
-import {
-  workshopAuthoringDataResponse,
-  workshopAuthoringHttpError,
-} from './http';
+import { workshopAuthoringHttpError } from './http';
 import {
   preflightAuthoringRead,
   reportAuthoringReadError,
+  workshopAuthoringReadResponse,
   type DynamicParameters,
 } from './read-http';
 
@@ -37,10 +34,7 @@ export async function getWorkshopAuthoringEditor(
       process.env,
     );
     return outcome?.result
-      ? workshopAuthoringDataResponse(
-          workshopAuthoringEditorReadModelSchemaV1,
-          outcome.result,
-        )
+      ? workshopAuthoringReadResponse('editor shell', outcome.result)
       : workshopAuthoringHttpError('NOT_FOUND', 404);
   } catch (error) {
     return reportAuthoringReadError(error, 'get_editor_shell', request);

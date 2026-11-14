@@ -167,16 +167,12 @@ const migrationPayloadV1Schema = z.object({
 const migrationPayloadCodec = createVersionedEnvelopeCodec({
   schemaVersion: MIGRATION_SCHEMA_VERSION,
   dataSchema: migrationPayloadDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     migrationPayloadV1Schema,
     createEnvelopeSchema(2, migrationPayloadDataV2Schema),
     createEnvelopeSchema(MIGRATION_SCHEMA_VERSION, migrationPayloadDataSchema),
   ]),
-  migrate: (persisted) => (
-    persisted.schemaVersion === MIGRATION_SCHEMA_VERSION
-      ? persisted.data
-      : { ...persisted.data, favorites: favoriteIdsFromNames(persisted.data.favorites) }
-  ),
+  migrate: (persisted) => ({ ...persisted.data, favorites: favoriteIdsFromNames(persisted.data.favorites) }),
 });
 
 export function createMigrationPayload(input: {

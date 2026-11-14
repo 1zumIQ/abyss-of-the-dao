@@ -10,7 +10,6 @@ const deadlineAt = new Date('2026-11-13T12:03:00.000Z');
 const run = {
   validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
   status: 'queued',
-  workflowRunId: null,
   deadlineAt,
 } satisfies UnsettledValidationRun;
 

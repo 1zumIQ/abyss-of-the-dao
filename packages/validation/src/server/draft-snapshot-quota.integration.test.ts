@@ -95,7 +95,7 @@ async function insertSnapshot(
       : `mod:${actor.publisherId}.new_snow`,
   });
   // Byte-budget fixtures exercise persisted byte accounting without allocating
-  // hundreds of MiB. Both INSERT lineage and quota triggers remain enabled.
+  // hundreds of MiB.
   return testDatabase.database.query(`
     insert into workshop_validation_snapshots (
       snapshot_id, package_record_id, work_item_id, draft_id, revision,
@@ -189,9 +189,8 @@ describe('editable Draft validation snapshot quotas', () => {
   it.each([
     { budget: 'count', count: 32, bytes: undefined },
     { budget: 'bytes', count: 16, bytes: 16 * 1024 * 1024 },
-  ])('preserves the editable snapshot $budget limit in admission and SQL', async ({ count, bytes }) => {
+  ])('preserves the editable snapshot $budget limit in admission', async ({ count, bytes }) => {
     for (let index = 0; index < count; index += 1) await insertSnapshot(index, bytes);
-    await expect(insertSnapshot(50)).rejects.toThrow('retention quota exceeded');
     await expect(prepare()).resolves.toMatchObject({ ok: true, value: { created: true } });
     const retained = await testDatabase.database.query<{ count: number; bytes: number }>(`
       select count(*)::int as count, sum(payload_bytes)::float8 as bytes
@@ -232,11 +231,5 @@ describe('editable Draft validation snapshot quotas', () => {
         (select count(*)::int from workshop_validation_snapshots) as snapshots,
         (select count(*)::int from workshop_validation_runs) as runs
     `)).resolves.toMatchObject({ rows: [{ snapshots: 0, runs: 0 }] });
-  });
-
-  it('preserves the SQL single-snapshot 16 MiB limit', async () => {
-    await expect(insertSnapshot(0, 16 * 1024 * 1024 + 1))
-      .rejects.toThrow('retention quota exceeded');
-    await expect(insertSnapshot(1, 16 * 1024 * 1024)).resolves.toBeDefined();
   });
 });

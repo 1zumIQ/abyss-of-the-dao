@@ -36,8 +36,6 @@ import { jsSafeNonnegativeIntegerCheck } from './shared';
 const WORKSHOP_IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
-const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 // The domain resource bound: the 3 MiB authoring entry budget plus the exact
 // 19-byte `,"contentVersion":N` tag a canonical resource adds to its entry.
 const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = 3 * 1024 * 1024 + 19;
@@ -59,9 +57,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   // Entry content is content-addressed: a ready upload either owns its planned
   // object or resolves to an equal live object already stored in the package.
   resolvedPrivateObjectId: uuid('resolved_private_object_id'),
-  leaseId: uuid('lease_id'),
-  leaseAcquiredAt: timestamp('lease_acquired_at', { withTimezone: true, mode: 'date' }),
-  attemptCount: integer('attempt_count').notNull().default(0),
   failureCode: text('failure_code'),
   uploadDeadlineAt: timestamp('upload_deadline_at', {
     withTimezone: true,
@@ -79,19 +74,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
-
-  check(
-    'workshop_upload_intents_lease_shape',
-    sql`(${table.leaseId} is null) = (${table.leaseAcquiredAt} is null)
-      and ((${table.state} = 'processing') = (${table.leaseId} is not null))
-      and (${table.leaseAcquiredAt} is null
-        or ${table.leaseAcquiredAt} < ${table.uploadDeadlineAt})`,
-  ),
-  check(
-    'workshop_upload_intents_attempt_count',
-    sql`${table.attemptCount} >= 0
-      and (${table.state} <> 'processing' or ${table.attemptCount} > 0)`,
-  ),
   check(
     'workshop_upload_intents_failure_shape',
     sql`((${table.state} = 'failed') = (${table.failureCode} is not null))
@@ -238,55 +220,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     .on(table.uploadDeadlineAt)
     .where(sql`${table.state} in ('reserved', 'processing', 'ready')`),
 ]);
-
-/**
- * Fixed database-backed permits bound one-to-one to normalization leases.
- *
- * Slot ordinals turn both limits into unique constraints, so independent
- * function instances cannot over-admit work after reading the same capacity
- * snapshot. Capacity is reclaimed from the parent upload intent's absolute
- * deadline, so permits do not introduce a second lifetime policy.
- */
-export const workshopImageNormalizationPermits = pgTable(
-  'workshop_image_normalization_permits',
-  {
-    permitId: uuid('permit_id').primaryKey(),
-    uploadIntentId: uuid('upload_intent_id').notNull(),
-    ownerProfileId: uuid('owner_profile_id').notNull(),
-    environment: workshopBlobEnvironment('environment').notNull(),
-    globalSlot: smallint('global_slot').notNull(),
-    ownerSlot: smallint('owner_slot').notNull(),
-    acquiredAt: timestamp('acquired_at', { withTimezone: true, mode: 'date' }).notNull(),
-  },
-  (table) => [
-    check(
-      'workshop_image_normalization_permits_global_slot',
-      sql`${table.globalSlot} between 1
-        and ${sql.raw(String(WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY))}`,
-    ),
-    check(
-      'workshop_image_normalization_permits_owner_slot',
-      sql`${table.ownerSlot} between 1
-        and ${sql.raw(String(WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY))}`,
-    ),
-    foreignKey({
-      name: 'workshop_image_normalization_permits_intent_fk',
-      columns: [table.uploadIntentId],
-      foreignColumns: [workshopImageUploadIntents.uploadIntentId],
-    }).onDelete('cascade'),
-    foreignKey({
-      name: 'workshop_image_normalization_permits_owner_fk',
-      columns: [table.ownerProfileId],
-      foreignColumns: [workshopPublisherProfiles.profileId],
-    }).onDelete('restrict'),
-    unique('workshop_image_normalization_permits_intent_unique')
-      .on(table.uploadIntentId),
-    unique('workshop_image_normalization_permits_global_slot_unique')
-      .on(table.environment, table.globalSlot),
-    unique('workshop_image_normalization_permits_owner_slot_unique')
-      .on(table.environment, table.ownerProfileId, table.ownerSlot),
-  ],
-);
 
 export const workshopPrivateImageObjects = pgTable('workshop_private_image_objects', {
   privateObjectId: uuid('private_object_id').primaryKey(),
