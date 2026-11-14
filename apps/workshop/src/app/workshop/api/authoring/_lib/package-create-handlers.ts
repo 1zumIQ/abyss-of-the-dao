@@ -2,9 +2,7 @@ import 'server-only';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import {
-  createPackageDraftCommandSchemaV1,
-} from '@daoyuan/editor/authoring/domain/contracts';
+import { createPackageDraftCommandSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import {
   WorkshopAuthoringError,
 } from '@daoyuan/editor/domain/contracts';

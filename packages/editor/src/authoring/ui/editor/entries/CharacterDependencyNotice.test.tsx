@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
 
 import { DraftEditorProvider, useDraftSection } from '../../state';
 import { CharacterDependencyNotice } from './CharacterDependencyNotice';

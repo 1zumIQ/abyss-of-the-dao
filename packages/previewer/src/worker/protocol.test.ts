@@ -5,9 +5,7 @@ import {
 } from '@daoyuan/domain/tavern';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import {
-  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-} from '@daoyuan/previewer/domain';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,

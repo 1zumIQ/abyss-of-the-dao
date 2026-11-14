@@ -29,6 +29,7 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.assets',
+      'domain.dymod',
       'domain.mod-content',
       'domain.normalized-image',
       'schema.versioned-envelope',

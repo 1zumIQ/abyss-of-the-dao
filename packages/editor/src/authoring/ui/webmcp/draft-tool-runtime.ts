@@ -11,7 +11,7 @@ import {
 import {
   workshopAuthoringEntrySummarySchema,
   type WorkshopAuthoringEditorReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,

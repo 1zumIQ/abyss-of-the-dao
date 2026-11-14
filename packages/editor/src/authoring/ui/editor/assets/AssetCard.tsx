@@ -8,7 +8,7 @@ import { memo } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
@@ -69,7 +69,7 @@ function AssetCardContent({
         <p className="c-assets-card__meta">{asset.width} × {asset.height} · {formatBytes(asset.byteLength)} · WebP</p>
       </div>
       <div className="c-assets-card__actions">
-        {asset.path === WORKSHOP_COVER_ASSET_PATH ? (
+        {asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH ? (
           <span className="c-assets-hint c-assets-card__hint">{translateCopy("assetcardcontent.manageTheCoverInBasicInformation")}</span>
         ) : (
           <>

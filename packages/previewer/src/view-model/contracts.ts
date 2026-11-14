@@ -2,14 +2,16 @@ import { z } from 'zod';
 import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
 
+import { localPreviewActualDiagnosticCodes } from '@daoyuan/previewer/domain/actual-state';
 import {
-  localPreviewActualDiagnosticCodes,
   localPreviewCheckDiagnosticCodes,
   localPreviewNoVerdictReasons,
-  localPreviewClosureBudgetNamesV1,
-  localPreviewResolutionDiagnosticCodes,
   localPreviewVerdictDiagnosticEffectV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/verdict';
+import {
+  localPreviewClosureBudgetNamesV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
+import { localPreviewResolutionDiagnosticCodes } from '@daoyuan/previewer/domain/proposal';
 import {
   workshopTavernApplyPlanFailureReasonsV1,
   workshopTavernApplyEvidenceEntryKindsV1,

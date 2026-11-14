@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
-import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain';
+import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   WorkshopPreviewWorkerRuntime,
   type WorkshopPreviewWorkerTimer,

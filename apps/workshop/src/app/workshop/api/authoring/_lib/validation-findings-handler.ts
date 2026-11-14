@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
-import { workshopAuthoringValidationFindingsPageSchemaV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import { workshopAuthoringValidationFindingsPageSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import { readAuthoringValidationFindings } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';

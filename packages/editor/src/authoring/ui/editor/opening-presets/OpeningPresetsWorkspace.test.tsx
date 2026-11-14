@@ -6,7 +6,7 @@ import { openingPresetContentSchema, type OpeningPresetContent } from '@daoyuan/
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { getOpeningPresets } from '../../api/opening-presets';
 import { DraftEditorProvider } from '../../state';

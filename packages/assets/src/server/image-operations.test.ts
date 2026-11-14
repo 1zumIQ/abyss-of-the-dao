@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
@@ -12,6 +11,7 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
@@ -77,7 +77,7 @@ const normalizeCommand = Object.freeze({
 const normalizedBytes = Buffer.from([2]);
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
 const normalizedMetadata: NormalizedPrivateImageMetadataV1 = Object.freeze({
-  normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
   blobId: `sha256:${normalizedSha256}`,
   sha256: normalizedSha256,
   mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,

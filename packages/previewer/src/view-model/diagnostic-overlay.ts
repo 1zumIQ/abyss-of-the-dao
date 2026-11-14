@@ -3,7 +3,7 @@ import {
   type LocalPreviewNoVerdictReason,
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/verdict';
 import type { LocalPreviewActualDiagnosticV1 } from '@daoyuan/previewer/domain/actual-state';
 
 import {

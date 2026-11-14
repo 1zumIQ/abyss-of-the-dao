@@ -6,8 +6,6 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
 } from '@daoyuan/domain/assets';
@@ -46,6 +44,7 @@ import {
 import {
   workshopDymodEntryDocumentPathSchemaAt,
   workshopDymodEntryDocumentPathSchemaV1,
+  WORKSHOP_DYMOD_LIMITS,
 } from '@daoyuan/domain/dymod/contracts';
 import {
   DYMOD_MAX_ARCHIVE_ENTRIES,
@@ -258,7 +257,7 @@ const packageReleasePrivateDataSchemaV1Base = z.object({
   entries: z.array(packageReleaseEntrySchemaV1).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
   artifact: packageReleasePrivateArtifactMetadataSchemaV1,
   assets: z.array(packageReleaseAssetMetadataSchemaV1)
-    .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
+    .max(WORKSHOP_DYMOD_LIMITS.imageCount),
   publishedAt: z.iso.datetime({ offset: true }),
 });
 const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
@@ -472,7 +471,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     || release.assets.length !== Object.keys(manifestAssets).length
     || release.assets.length !== manifestBlobs.size
     || release.assets.reduce((total, asset) => total + asset.byteLength, 0)
-      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
     || requireCanonicalJson(assetObjectIds) !== requireCanonicalJson(build.assetObjectIds)
   ) {
     context.addIssue({

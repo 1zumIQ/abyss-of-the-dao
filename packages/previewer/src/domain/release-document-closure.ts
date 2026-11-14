@@ -13,8 +13,6 @@ import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document'
 
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
-export type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
-
 /**
  * The one closure budget a preview verifies. It derives from the Tavern host
  * protocol so a previewable installation is always appliable, and the view

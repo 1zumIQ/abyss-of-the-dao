@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { DYMOD_MAX_README_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { dymodTestPackageRecordId, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
@@ -334,7 +334,7 @@ describe('publication artifact builder', () => {
             displayName: 'Dense entry',
             worldbook: {
               ...createDymodTestWorldbook(),
-              content: `![cover](${WORKSHOP_COVER_ASSET_PATH})\n`.repeat(references),
+              content: `![cover](${WORKSHOP_DYMOD_COVER_ASSET_PATH})\n`.repeat(references),
             },
             images: [],
           },
@@ -361,14 +361,14 @@ describe('publication artifact builder', () => {
 
     const artifactText = Buffer.from(built.artifactBytes).toString('utf8');
     expect(artifactText.split(`.webp)\\n`).length - 1).toBe(references);
-    expect(artifactText).not.toContain(`](${WORKSHOP_COVER_ASSET_PATH})`);
+    expect(artifactText).not.toContain(`](${WORKSHOP_DYMOD_COVER_ASSET_PATH})`);
   });
 
   it('builds from planned cover metadata and pathname without provider evidence', async () => {
     const built = await buildPublicationArtifact(coverOnlyFixture());
 
     expect(built.manifest.payload.assets[coverAssetId]).toMatchObject({
-      path: WORKSHOP_COVER_ASSET_PATH,
+      path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
       blobId: `sha256:${coverSha256}`,
     });
   });

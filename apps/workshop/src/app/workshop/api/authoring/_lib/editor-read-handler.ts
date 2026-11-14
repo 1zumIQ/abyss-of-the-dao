@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopAuthoringEditorReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import { workshopAuthoringEditorReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import { readAuthoringEditorShell } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';

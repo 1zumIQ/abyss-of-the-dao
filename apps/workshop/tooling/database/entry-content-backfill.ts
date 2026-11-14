@@ -53,12 +53,14 @@ import {
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   decodeAuthoringDraftFromStorage,
+  encodeValidatedAuthoringDraftForStorage,
+  parseAuthoringDraftForStorage,
+} from '@daoyuan/editor/drafts/draft-storage';
+import {
   decodeAuthoringDraftSliceFromStorage,
   encodeAuthoringDraftSliceForStorage,
-  encodeValidatedAuthoringDraftForStorage,
   materializeAuthoringDraftFromStorage,
-  parseAuthoringDraftForStorage,
-} from '@daoyuan/editor/drafts';
+} from '@daoyuan/editor/drafts/draft-slice-storage';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';

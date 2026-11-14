@@ -10,16 +10,20 @@ import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 import {
   localPreviewPackageContentEntryDetailSchemaV1,
   localPreviewPackageContentKeyV1,
-  type LocalPreviewActualEntryV1,
-  type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewPackageContentOperationV1,
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentSelectedEntryDetailV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import { type LocalPreviewActualEntryV1 } from '@daoyuan/previewer/domain/actual-state';
+import {
+  type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedEntryV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
   type HydratedReleaseDocumentClosureV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/release-document-closure';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { localPreviewViewModelProfileV1 } from './profile';

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopAuthoringEntrySourceCodec } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import { workshopAuthoringEntrySourceCodec } from '@daoyuan/editor/authoring/domain';
 import {
   materializeAuthoringEntrySource,
   readAuthoringEntryResourceReference,

@@ -28,8 +28,8 @@ import {
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
   type WorkshopAuthoringAssetDescriptorV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
-import { workshopDraftAssetContentVersion } from '@daoyuan/editor/authoring/domain/contracts';
+  workshopDraftAssetContentVersion,
+} from '@daoyuan/editor/authoring/domain';
 import {
   requireWorkshopAuthoringOpeningPresetsSize,
   workshopAuthoringCanonicalDocumentByteLength,

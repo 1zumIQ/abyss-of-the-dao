@@ -23,7 +23,7 @@ import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
   sha256CanonicalJson,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/canonical';
 import {
   storedReviewSnapshot,
   createReviewTestCatalog as createValidTrustedCatalog,

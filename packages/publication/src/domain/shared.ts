@@ -7,7 +7,8 @@ import {
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { z } from 'zod';
 
-import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES, WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@daoyuan/domain/assets';
+import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { workflowRunIdSchema } from '@daoyuan/schema/text';
 import {
   normalizedTextSchema,
@@ -111,7 +112,7 @@ export const publicationFailureCodec = createSingleVersionEnvelopeCodec({
 });
 export const publicationFailureEnvelopeSchemaV1 = publicationFailureCodec.currentSchema;
 
-export const PUBLICATION_MAX_ASSET_OBJECTS = WORKSHOP_RELEASE_MAX_IMAGE_COUNT;
+export const PUBLICATION_MAX_ASSET_OBJECTS = WORKSHOP_DYMOD_LIMITS.imageCount;
 export const PUBLICATION_MAX_OBJECTS = PUBLICATION_MAX_ASSET_OBJECTS + 1;
 const PUBLICATION_OBJECT_PATHNAME_MAX_BYTES = 512;
 const PUBLICATION_OBJECT_URL_MAX_BYTES = WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES;

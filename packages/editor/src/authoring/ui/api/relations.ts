@@ -5,11 +5,9 @@ import {
 import {
   workshopAuthoringEditorRelationsSchemaV1,
   type WorkshopAuthoringEditorRelationsV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
-import {
   workshopDraftResolutionPreviewSchemaV1,
   type WorkshopDraftResolutionPreviewV1,
-} from '@daoyuan/editor/authoring/domain/resolution-preview';
+} from '@daoyuan/editor/authoring/domain';
 import {
   registryTargetsApiPath,
   registryTargetsResponseEnvelopeSchemaV1,

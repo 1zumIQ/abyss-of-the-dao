@@ -35,23 +35,35 @@ import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fi
 
 import {
   createLocalPreviewActualStateV1,
+  deepFreezeLocalPreviewValue,
+} from '@daoyuan/previewer/domain/actual-state';
+import {
   applyLocalPreviewDirectSwitchActionV1,
+  createLocalPreviewProposalStateV1,
+  executeLocalPreviewProposalActionV1,
+  type LocalPreviewProposalStateV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
-  deepFreezeLocalPreviewValue,
-  createLocalPreviewProposalStateV1,
-  createLocalSnapshotFromWorkshopTavern,
-  executeLocalPreviewProposalActionV1,
-  evaluateLocalPreviewVerdictV1,
   synchronizeLocalPreviewPackageContentSwitchesV1,
-  type LocalCardManifestBindingV1,
-  type HydratedReleaseDocumentClosureV1,
   type LocalPreviewPackageContentStateV1,
-  type LocalPreviewProposalStateV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import {
+  createLocalSnapshotFromWorkshopTavern,
+} from '@daoyuan/previewer/domain/tavern-local-snapshot';
+import { evaluateLocalPreviewVerdictV1 } from '@daoyuan/previewer/domain/verdict';
+import {
+  type LocalCardManifestBindingV1,
   type LocalRegexImplementationGroupBindingV1,
+} from '@daoyuan/previewer/domain/card-manifest-binding';
+import {
+  type HydratedReleaseDocumentClosureV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
+import {
   type InstalledPackageRecognitionV1,
-  type LocalSnapshotV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/installed-package-recognition';
+import { type LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   encodeRegistryCanonicalJson,
   RegistryIndexSchemaVersion,

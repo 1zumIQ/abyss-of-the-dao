@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
-} from '@daoyuan/domain/assets';
-import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import { WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE } from '@daoyuan/domain/entry-content/resource';
 
 import { projectPrivateAssetPreview } from './drizzle-persistence-primitives';
@@ -17,7 +15,7 @@ const row = {
   blobId: `sha256:${sha256}`,
   sha256,
   mimeType: 'image/webp',
-  normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
   width: 4,
   height: 3,
   byteLength: 12,

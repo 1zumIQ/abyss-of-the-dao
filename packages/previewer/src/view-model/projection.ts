@@ -5,29 +5,41 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   analyzeLocalPreviewHistoricalRelationsV1,
   createLocalPreviewDiffV1,
+  type LocalPreviewDiffV1,
+} from '@daoyuan/previewer/domain';
+import {
   createLocalPreviewProposalStateV1,
-  deepFreezeLocalPreviewValue,
-  evaluateLocalPreviewVerdictV1,
-  hasLocalPreviewPackageWorkspaceChangesV1,
-  isLocalSnapshotCoverageComplete,
-  isLocalPreviewRepairAvailableV1,
-  isLocalPreviewVerdictApplicableV1,
   localPreviewProposalVisibleStateEqualV1,
   rebaseLocalPreviewExactReleaseV1,
-  resolveLocalEntryEffectiveEnabledV1,
-  type HydratedReleaseDocumentClosureV1,
-  type LocalExecutionGatesV1,
-  type LocalPreviewActualPackageV1,
-  type LocalPreviewActualStateV1,
-  type LocalPreviewDiffV1,
-  type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedPackageV1,
-  type LocalPreviewResolutionReasonV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualPackageV1,
+  type LocalPreviewActualStateV1,
+} from '@daoyuan/previewer/domain/actual-state';
+import {
+  evaluateLocalPreviewVerdictV1,
+  isLocalPreviewRepairAvailableV1,
+  isLocalPreviewVerdictApplicableV1,
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/verdict';
+import {
+  hasLocalPreviewPackageWorkspaceChangesV1,
+  type LocalPreviewPackageContentInventoryV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import {
+  isLocalSnapshotCoverageComplete,
+  resolveLocalEntryEffectiveEnabledV1,
+  type LocalExecutionGatesV1,
+} from '@daoyuan/previewer/domain/local-snapshot';
+import {
+  type HydratedReleaseDocumentClosureV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
+import { type LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import {
   localPreviewProjectionSchemaV1,
@@ -52,7 +64,9 @@ import {
   localPreviewViewModelNodeId,
   uniqueSortedViewModelText,
 } from './shared';
-import type { LocalPreviewClosureUsageV1 } from '@daoyuan/previewer/domain';
+import type {
+  LocalPreviewClosureUsageV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
 import type {
   LocalPreviewTavernApplyRejectionV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
