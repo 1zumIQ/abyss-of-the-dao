@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
+import { createRegistrySnapshotProtectedSignatureBytesV1 } from '@daoyuan/domain/registry/snapshot';
 import {
-  createRegistrySnapshotProtectedSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
 import type {
   WorkshopBlobMetadata,
   WorkshopBlobRead,

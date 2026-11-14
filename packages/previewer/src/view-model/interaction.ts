@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,

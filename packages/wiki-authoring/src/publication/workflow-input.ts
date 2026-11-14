@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -25,7 +26,7 @@ const wikiPublicationOriginSchema = z.enum([
 export type WikiPublicationOrigin = z.infer<typeof wikiPublicationOriginSchema>;
 
 const wikiTakedownEntrySchema = z.object({
-  packageId: z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN),
+  packageId: packageIdSchemaV1,
   /** The bare entry UUID. */
   entryId: z.string().regex(WORKSHOP_UUID_PATTERN),
 });

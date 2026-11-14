@@ -14,21 +14,25 @@ import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  assertNoLegacyInlineEntryContent,
   blobIdSchema,
-  draftStylePathSchemaV1,
   displayLabelSchema,
   entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
-  packageIdSchemaV1,
-  packageIdentitySchemaV1,
   packageSummarySchema,
   packageTitleSchema,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import {
+  assertNoLegacyInlineEntryContent,
+  draftStylePathSchemaV1,
+} from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import {
+  packageIdentitySchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -71,11 +75,11 @@ export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,
   summary: packageSummarySchema,
   tags: workshopPackageTagsSchema,
-  dependencies: z.record(labelSchema, semverRangeSchema).refine(
+  dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema).refine(
     (relations) => Object.keys(relations).length > 0,
     { message: 'A submission must declare at least one dependency' },
   ),
-  conflicts: z.record(labelSchema, semverRangeSchema),
+  conflicts: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
   entries: z.record(entryIdSchema, submissionEntrySchemaV1).refine(
     (entries) => Object.keys(entries).length > 0,
     { message: 'A submission must contain at least one entry' },
@@ -110,7 +114,7 @@ function refineSubmissionRuntimeContent(content: SubmissionContentRefinementInpu
 }
 
 export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.extend({
-  dependencies: z.record(labelSchema, semverRangeSchema),
+  dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
   entries: z.record(entryIdSchema, submissionEntrySchemaV1),
   openingPresets: openingPresetContentMapSchema,
   ordering: submissionContentDataSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
@@ -123,7 +127,7 @@ export const submissionContentEnvelopeSchemaV2 = createEnvelopeSchema(2, submiss
  */
 function submissionContentDataSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return submissionContentDataSchemaV1.extend({
-    dependencies: z.record(labelSchema, semverRangeSchema),
+    dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopEntryUnion(version, 'released')),
     openingPresets: openingPresetContentMapSchema,
@@ -152,7 +156,7 @@ export const submissionContentDataSchema = submissionContentDataSchemaAt(CURRENT
  */
 function submissionContentDataSchemaV4At<V extends WorkshopEntryContentVersion>(version: V) {
   return submissionContentDataSchemaV1.extend({
-    dependencies: z.record(labelSchema, semverRangeSchema),
+    dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopAuthoringEntryUnion(version, 'released')),
     openingPresets: openingPresetContentMapSchema,

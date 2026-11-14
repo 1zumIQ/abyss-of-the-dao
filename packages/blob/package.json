@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     "./workshop": "./src/workshop/index.ts",
-    "./workshop/server": "./src/workshop/server/index.ts",
     "./workshop/server/errors": "./src/workshop/server/errors.ts",
     "./workshop/server/r2-presigner": "./src/workshop/server/r2-presigner.ts",
     "./workshop/server/r2-runtime-config": "./src/workshop/server/r2-runtime-config.ts"

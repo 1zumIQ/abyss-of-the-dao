@@ -4,10 +4,8 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
-import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  WORKSHOP_TAVERN_READ_LIMITS,
-} from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,

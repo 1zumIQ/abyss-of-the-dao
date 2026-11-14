@@ -19,7 +19,7 @@ import {
   type RegistryReleasePublishedMutationV5,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { buildRegistryReleaseDocumentBlobPathname, readWorkshopBlobWithinLimit, type ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {

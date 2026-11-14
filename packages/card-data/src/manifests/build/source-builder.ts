@@ -18,6 +18,7 @@ import { workshopDymodRegexEntrySchemaV1 } from '@daoyuan/domain/dymod/contracts
 import {
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernRegexSchemaV1,
@@ -38,7 +39,6 @@ import {
   type CardSourceDescriptorV1,
   type CardSourceType,
   type ManagedEntryDefinitionV1,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   type WorkshopLegacyCharacterPools,
 } from '@daoyuan/domain/card-manifest';
 import {

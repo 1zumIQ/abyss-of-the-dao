@@ -2,7 +2,8 @@ import 'server-only';
 
 import { z } from 'zod';
 import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { packageIdSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   hasWorkshopReviewCapability,
   requireWorkshopCapability,

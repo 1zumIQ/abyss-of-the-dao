@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NextResponse } from 'next/server';
-import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
   clearAuthCookies,
   clearEmbedProbeCookie,
@@ -11,7 +11,7 @@ import {
   setEmbedProbeCookie,
   setOAuthStateCookie,
 } from './cookies';
-import { AUTH_SESSION_TTL_SECONDS } from './session';
+import { AUTH_SESSION_TTL_SECONDS } from '@daoyuan/auth/session/server';
 
 function config(secureCookies: boolean): AuthSessionRuntimeConfig {
   return {

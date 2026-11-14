@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Flame, Moon } from 'lucide-react';
 
-import { versionPath } from '@daoyuan/content/versioning/normalization';
+import { versionPath } from '@daoyuan/content/versioning';
 import {
   MobileShellChrome,
   MobileShellTopBarBack,

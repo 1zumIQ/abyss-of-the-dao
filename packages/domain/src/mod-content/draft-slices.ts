@@ -22,7 +22,8 @@ import {
   type AuthoringDraftData,
   type AuthoringDraftEntry,
 } from './draft';
-import { entryIdSchema, normalizedTextSchema } from './primitives';
+import { entryIdSchema } from './primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 export const AuthoringDraftSliceSchemaVersion = 4 as const;
 export type AuthoringDraftSlicePersistedSchemaVersion = 1 | 2 | 3 | 4;

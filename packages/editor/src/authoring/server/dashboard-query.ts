@@ -8,14 +8,15 @@ import {
   type WorkshopAuthoringDashboardStageV1,
 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets/contracts';
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { BlobId } from '@daoyuan/domain/mod-content/primitives';
-import { hasWorkshopCapability, requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
 import {
+  hasWorkshopCapability,
+  requireWorkshopCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
-} from '@daoyuan/workshop-governance/identity/domain/contracts';
+} from '@daoyuan/workshop-governance/identity/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submissionContentDataSchemaV1,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 import {
   reviewSubmissionDetailReadModelSchemaV2,

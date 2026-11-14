@@ -1,11 +1,9 @@
 import 'server-only';
 
-import {
-  characterPrimaryPortraitFor,
-  type CharacterRecord,
-} from '@daoyuan/content/character/domain';
+import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 import type {
   ApplauseRankingsBoardData,

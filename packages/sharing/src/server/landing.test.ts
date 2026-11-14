@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { generatedCatalogSource } from '@daoyuan/data/server';
 import { findCharacterByName, loadCharacterTermSummary } from '@daoyuan/data/server/catalog';

@@ -22,13 +22,13 @@ import {
   workshopMutationFailureDetails,
 } from '@daoyuan/workshop-client/shell/client-http';
 import {
-  WIKI_ENTRY_TEXT_LIMITS,
   WIKI_REVISION_CONFLICT_CODE,
   type WikiEntryEditorView,
   type WikiEntryRevisionCommand,
   type WikiEntryRevisionContentView,
   type WikiEntryRevisionView,
 } from '@daoyuan/workshop-governance/administration/domain';
+import { WIKI_ENTRY_TEXT_LIMITS } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
   wikiEntryAdministrationRoute,
   wikiPackageAdministrationRoute,

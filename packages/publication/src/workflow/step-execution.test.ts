@@ -10,7 +10,7 @@ import {
   type PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
 
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 

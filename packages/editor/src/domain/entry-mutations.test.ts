@@ -1,8 +1,8 @@
 import { attachCreatedResourceEntry } from './entry-resource-mutations';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { describe, expect, it } from 'vitest';
-import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images';
-import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
@@ -131,7 +131,7 @@ describe('Draft entry mutation contracts', () => {
         draftId,
         expectedRevision: 0,
         type: 'regex',
-        label: 'r'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
+        label: 'r'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH),
       },
     }).success).toBe(true);
     expect(createDraftEntryCommandSchema.safeParse({
@@ -140,7 +140,7 @@ describe('Draft entry mutation contracts', () => {
         draftId,
         expectedRevision: 0,
         type: 'regex',
-        label: 'r'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH + 1),
+        label: 'r'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
   });

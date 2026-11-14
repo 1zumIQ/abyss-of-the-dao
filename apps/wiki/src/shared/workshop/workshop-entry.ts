@@ -1,4 +1,5 @@
-import type { WikiEntryDocument, WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { characterTermLink, loreTermLink, type CatalogTermLinks } from '@daoyuan/content/terms/domain';
 

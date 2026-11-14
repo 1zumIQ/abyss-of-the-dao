@@ -1,14 +1,10 @@
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
-import {
-  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
-  WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
-} from '@daoyuan/domain/mod-content';
-import {
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
-  worldbookEntityDisplayNameSchemaV1,
-} from '@daoyuan/domain/entry-content/kind-content';
+import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 
 import { deriveTavernWorldbookImportDisplayName } from '@daoyuan/editor/domain/kinds';
 import {
@@ -139,7 +135,7 @@ describe('parseTavernJsonImport', () => {
     const comments = [
       memo('人物详情：辟易川', 1_945),
       memo('半步超脱', 1_746),
-      memo('边界', WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
+      memo('边界', WORKSHOP_CONTENT_NAME_MAX_LENGTH),
     ];
     const preview = parseTavernJsonImport(JSON.stringify({
       entries: Object.fromEntries(comments.map((comment, uid) => [uid, {
@@ -161,16 +157,16 @@ describe('parseTavernJsonImport', () => {
     for (const comment of comments) {
       const displayName = deriveTavernWorldbookImportDisplayName(comment);
       expect(comment.startsWith(displayName)).toBe(true);
-      expect(displayName.length).toBeLessThanOrEqual(WORKSHOP_IMAGE_NAME_MAX_LENGTH);
-      expect(worldbookEntityDisplayNameSchemaV1.parse(displayName)).toBe(displayName);
+      expect(displayName.length).toBeLessThanOrEqual(IMAGE_NAME_MAX_LENGTH);
+      expect(workshopDymodEntityDisplayNameSchemaV1.parse(displayName)).toBe(displayName);
     }
-    expect(deriveTavernWorldbookImportDisplayName(`${'名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH - 1)}😀尾`))
-      .toBe('名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH - 1));
+    expect(deriveTavernWorldbookImportDisplayName(`${'名'.repeat(IMAGE_NAME_MAX_LENGTH - 1)}😀尾`))
+      .toBe('名'.repeat(IMAGE_NAME_MAX_LENGTH - 1));
   });
 
   it('rejects an imported memo above the entry text capacity', () => {
     const preview = parseTavernJsonImport(JSON.stringify({
-      entries: { 1: { uid: 1, comment: '注'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH + 1), content: '内容' } },
+      entries: { 1: { uid: 1, comment: '注'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1), content: '内容' } },
     }), { mode: 'append', existingEntries: [] });
 
     expect(preview.canImport).toBe(false);

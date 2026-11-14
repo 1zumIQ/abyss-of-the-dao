@@ -1,6 +1,7 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { entryIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import { z } from 'zod';
 

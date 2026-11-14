@@ -73,8 +73,6 @@ export {
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
 } from './regex';
-export { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
-export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 export * from './maintenance';
 
 // This published v1 protocol is a compatibility boundary shared by the

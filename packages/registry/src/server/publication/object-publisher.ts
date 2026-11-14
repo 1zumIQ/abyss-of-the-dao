@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto';
 import { verifyPublicationObjectStream } from '@daoyuan/publication/server/object-storage';
 
 import {
-  registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   assertReleaseDocumentMatchesIndexReleaseV1,
   type VerifiedRegistryIndex,
@@ -14,7 +13,7 @@ import {
   type VerifiedRegistryCanonicalWireBytes,
   type RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
-import { registryIndexPathnameV1 } from '@daoyuan/domain/registry/authority';
+import { registryIndexPathnameV1, registryIndexPathnameSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { verifyOpeningDirectoryCanonicalBytes, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
   releaseDocumentPersistedWireSchema,

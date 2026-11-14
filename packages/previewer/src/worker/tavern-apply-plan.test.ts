@@ -7,7 +7,6 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -20,6 +19,7 @@ import {
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernMarkerSourceVectorsV1,

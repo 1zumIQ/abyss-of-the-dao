@@ -19,7 +19,7 @@ import {
   workshopDraftStyleLocatorSchema,
   type WorkshopDraftLocator,
 } from '@daoyuan/editor/domain/contracts';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {

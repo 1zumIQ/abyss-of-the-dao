@@ -4,7 +4,7 @@ import {
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/normalized-image';
-import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   attachNormalizedImageCommandSchemaV1,

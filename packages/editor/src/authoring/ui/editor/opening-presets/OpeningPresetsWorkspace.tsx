@@ -4,10 +4,10 @@ import { messages } from './messages';
 
 
 import {
-  OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH,
   OPENING_PRESETS_PER_PACKAGE,
   type OpeningPresetContent,
 } from '@daoyuan/domain/opening/contracts';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import type { DirectorySource } from '@daoyuan/domain/opening/directory';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -92,7 +92,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
     const entryId = `entry_${uuidV7()}`;
     const content = structuredClone(selected);
     const suffixLength = translateCopy("openingpresetsworkspace.copy", { value1: '' }).length;
-    content.displayName = translateCopy("openingpresetsworkspace.copy", { value1: content.displayName.slice(0, OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH - suffixLength).replace(/[\uD800-\uDBFF]$/u, '') });
+    content.displayName = translateCopy("openingpresetsworkspace.copy", { value1: content.displayName.slice(0, IMAGE_NAME_MAX_LENGTH - suffixLength).replace(/[\uD800-\uDBFF]$/u, '') });
     const order = [...collection.openingPresetOrder];
     order.splice(order.indexOf(selectedId) + 1, 0, entryId);
     controller.update({ openingPresets: { ...collection.openingPresets, [entryId]: content }, openingPresetOrder: order });

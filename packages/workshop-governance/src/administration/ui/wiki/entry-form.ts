@@ -2,11 +2,11 @@ import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacetField,
 } from '@daoyuan/content/wiki-dataset/character-facets';
+import type { WikiEntryEditorView } from '@daoyuan/workshop-governance/administration/domain';
 import {
   wikiEntryContentSchema,
   type WikiEntryContent,
-  type WikiEntryEditorView,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/content/wiki-dataset/entry-content';
 
 /** The editor's text fields. Lists are edited one item per line. */
 export type WikiEntryForm = Readonly<{

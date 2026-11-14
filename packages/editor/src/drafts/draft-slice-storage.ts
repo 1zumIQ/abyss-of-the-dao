@@ -6,17 +6,19 @@ import {
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
   authoringDraftEnvelopeSchemaV3,
+  type AuthoringDraftData,
+} from '@daoyuan/domain/mod-content/draft';
+import {
   applyAuthoringDraftSlices,
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
   authoringDraftSliceData,
   parseAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
-  type AuthoringDraftData,
   type AuthoringDraftSliceDataV1,
   type AuthoringDraftSlicePersistedSchemaVersion,
   type ParsedAuthoringDraftSliceV1,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft-slices';
 import { lowerWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 

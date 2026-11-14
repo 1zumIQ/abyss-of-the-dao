@@ -6,11 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   RegistryIndexSchemaVersion,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
   identifyRegistryIndex,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import {

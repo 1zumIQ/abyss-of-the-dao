@@ -5,11 +5,8 @@ import { z } from 'zod';
 import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/script-review/server/persistence';
 
-import {
-  type ScriptReviewEvidence,
-  type ScriptReviewPreAgentStages,
-  type ScriptReviewToolStage,
-} from './stages';
+import type { ScriptReviewEvidence, ScriptReviewPreAgentStages } from './stages';
+import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 
 /**
  * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow,

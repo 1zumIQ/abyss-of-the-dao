@@ -8,8 +8,11 @@ import {
   type AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
 import { AuthoringDraftSliceIntegrityError } from '@daoyuan/editor/drafts/draft-slice-storage';
-import { hasWorkshopCapability, hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  hasWorkshopCapability,
+  hasWorkshopPackageMutationCapability,
+} from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,

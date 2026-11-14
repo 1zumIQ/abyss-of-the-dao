@@ -5,7 +5,7 @@ import {
   type RegistryMetadataQueueMessageDataV1,
 } from '@daoyuan/registry/domain/metadata-queue-message';
 import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
-import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopRegistryMaintenanceService } from './maintenance';

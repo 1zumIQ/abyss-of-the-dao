@@ -2,15 +2,17 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
   WorkshopCallerLockedRequestIdentity,
-  WorkshopReadOnlyRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopReadOnlyRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
 import { reviewDecisionReadModelSchemaV1 } from '@daoyuan/review/domain';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   PUBLICATION_BUILD_PROFILE_V3,
   PUBLICATION_BUILD_PROFILE_V4,
@@ -38,8 +40,8 @@ import {
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   inLoggedTransaction,
   type QueryLogEntry,

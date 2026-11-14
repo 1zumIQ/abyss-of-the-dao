@@ -7,20 +7,22 @@ import { workshopCreatedPackageDraftHttpResponseSchemaV1 } from '@/app/workshop/
 import { createWorkshopDraftSectionCommands } from '@daoyuan/editor/authoring/server/section-commands';
 import { createdDraftEntrySchemaV1 } from '@daoyuan/editor/domain/entry-mutations';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 import {
-  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
-  createWorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server';
+import {
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+} from '@daoyuan/workshop-governance/identity/server/config';
+import {
+  createWorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 
 const origin = 'https://daoyuan.example';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac1';

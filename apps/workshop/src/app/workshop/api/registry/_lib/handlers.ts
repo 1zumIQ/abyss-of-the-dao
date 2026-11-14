@@ -8,7 +8,7 @@ import {
   hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   WorkshopRegistryProtocolSchemaVersion,
   WorkshopRegistryPackageListResponseSchemaVersion,
@@ -40,7 +40,7 @@ import {
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   encodeWorkshopBrowserJson,
   workshopEncodedBrowserJsonResponse,

@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { draftStylePathSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   getReviewSubmissionCommandSchemaV1,

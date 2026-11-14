@@ -6,14 +6,16 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   RegistrySnapshotFreshnessError,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   registryIndexWireSchemaV4,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/authority';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
 

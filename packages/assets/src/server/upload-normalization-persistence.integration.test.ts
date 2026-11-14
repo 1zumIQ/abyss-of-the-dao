@@ -22,16 +22,14 @@ import {
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
-import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import {
   buildPrivateImageBlobPathname,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {

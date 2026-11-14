@@ -14,11 +14,11 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { withDymodCryptographicJsonPrecondition } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
-  withDymodCryptographicJsonPrecondition,
-} from '@daoyuan/domain/dymod/manifest-wire';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   dymodRawPublicKeyValueSchema,
   dymodTrustDomainSchema,

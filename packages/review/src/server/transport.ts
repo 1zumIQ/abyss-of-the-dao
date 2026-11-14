@@ -5,7 +5,7 @@ import { WORKSHOP_PACKAGE_TYPES, workshopPublisherIdOf } from '@daoyuan/content/
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   isWorkshopEntityEntry,
   workshopEntryDefaultEnabled,
@@ -17,7 +17,7 @@ import {
   type ReviewDiffDataTransport,
   type ReviewDiffDataV1,
 } from '@daoyuan/domain/content-diff';
-import { ResolverVersion } from '@daoyuan/domain/resolution';
+import { ResolverVersion } from '@daoyuan/domain/resolution/contracts';
 import { createReadmePreview } from '@daoyuan/registry/domain/readme-preview';
 import {
   hasWorkshopReviewCapability,

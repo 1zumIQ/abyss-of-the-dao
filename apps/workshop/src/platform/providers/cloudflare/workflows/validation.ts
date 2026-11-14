@@ -24,7 +24,7 @@ import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability-server';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
 import { createReportedStepFailures } from './step-failures';
 

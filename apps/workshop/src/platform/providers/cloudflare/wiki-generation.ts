@@ -14,7 +14,7 @@ import {
   readWikiGenerationTargets,
   readWikiPackageOfRegistryRequest,
 } from '@daoyuan/wiki-authoring/server/generation-source';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { withWorkshopDb } from '@/platform/database';
 

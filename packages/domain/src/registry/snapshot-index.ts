@@ -29,16 +29,16 @@ import { z } from 'zod';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
-  packageIdSchemaV1,
   packageVersionSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';
 import {
   packageSummarySchema,
   packageTitleSchema,
-} from '@daoyuan/domain/mod-content';
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -52,12 +52,6 @@ import {
 type CurrentEntryKind = WorkshopEntryKindAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION>;
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
-  REGISTRY_INDEX_MAX_PACKAGES,
-  REGISTRY_INDEX_MAX_RELATION_EDGES,
-  REGISTRY_INDEX_MAX_RELEASES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RegistryIndexSchemaVersion,
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
@@ -71,9 +65,16 @@ import {
   registryReleaseDocumentLocatorSchemaV1,
   registryReleaseThumbnailLocatorSchemaV1,
   registryReleaseThumbnailLocatorSchemaV2,
-  registrySha256Schema,
   registryOpeningDirectoryLocatorSchemaV1,
 } from './snapshot-common';
+import { REGISTRY_INDEX_MAX_CANONICAL_BYTES, registrySha256Schema } from './authority';
+import {
+  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
+  REGISTRY_INDEX_MAX_PACKAGES,
+  REGISTRY_INDEX_MAX_RELATION_EDGES,
+  REGISTRY_INDEX_MAX_RELEASES,
+  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
+} from '@daoyuan/domain/registry/snapshot-limits';
 import {
   identifyRegistryCanonicalJson,
   UnsupportedRegistryWireSchemaVersionError,

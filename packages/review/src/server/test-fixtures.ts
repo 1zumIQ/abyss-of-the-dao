@@ -4,12 +4,12 @@ import {
   legacyAuthoringDraftCodecV3 as authoringDraftCodec,
   materializedAuthoringDraftDataSchema as authoringDraftDataSchema,
   type MaterializedAuthoringDraftData as AuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   storedValidationSnapshotDataSchema,
   validationSnapshotDataSchemaV3,

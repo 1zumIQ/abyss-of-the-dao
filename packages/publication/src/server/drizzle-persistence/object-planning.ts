@@ -18,7 +18,7 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   publicationObjectUrl,
 } from '@daoyuan/publication/domain/shared';
@@ -34,7 +34,7 @@ import {
   validationAssetSourceSchemaV1,
   type ValidationAssetSourceV1,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import {
   workshopPackageReleaseAssetLineage,

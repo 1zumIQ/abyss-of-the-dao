@@ -1,6 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernObservableV2ToV1,
   workshopTavernObservableHashPayloadV1,
@@ -10,6 +9,7 @@ import {
 import {
   upgradeWorkshopCharacterPoolSupersededRegex,
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   projectWorkshopDymodRegexObservableV2,

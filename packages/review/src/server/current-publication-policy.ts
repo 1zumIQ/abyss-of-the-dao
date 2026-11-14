@@ -3,8 +3,8 @@ import 'server-only';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
-  type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 

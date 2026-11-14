@@ -49,7 +49,7 @@ export default {
     ],
     // Agent settings and the review SDK manifest are Script Review's own policy
     // and contract over the shared Agent settings and SDK mechanics.
-    'script-review.domain': ['agent-runtime.sdk', 'agent-runtime.settings', 'domain.mod-content'],
+    'script-review.domain': ['agent-runtime.sdk', 'agent-runtime.settings', 'domain.mod-content', 'domain.dymod'],
     'script-review.server': [
       'domain.entry-content.resource',
       'blob.workshop',

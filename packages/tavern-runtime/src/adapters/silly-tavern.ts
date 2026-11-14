@@ -2,7 +2,6 @@ import {
   WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  WORKSHOP_TAVERN_READ_LIMITS,
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernEnvironmentSchemaV2,
   workshopTavernObservedRegexSchemaV1,
@@ -21,6 +20,7 @@ import {
   type WorkshopTavernUnusableRegexV1,
   type WorkshopTavernUnusableWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   inspectTavernHelperScriptTreesV1,
   workshopTavernObservedScriptSchemaV1,

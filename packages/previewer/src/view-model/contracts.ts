@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
-import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
 import { localPreviewActualDiagnosticCodes } from '@daoyuan/previewer/domain/actual-state';
 import {

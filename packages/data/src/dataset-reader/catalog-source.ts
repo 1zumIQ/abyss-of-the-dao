@@ -1,13 +1,12 @@
 import 'server-only';
 
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
+import { WIKI_DATASET_RESOURCES, wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import {
-  WIKI_DATASET_RESOURCES,
   builtinWikiDatasetId,
   builtinWikiEntryId,
-  wikiDatasetKeys,
   type WikiEntryKind,
-} from '@daoyuan/content/wiki-dataset';
+} from '@daoyuan/content/wiki-dataset/identity';
 import {
   catalogChangelogCodec,
   datasetFortuneIndexCodec,

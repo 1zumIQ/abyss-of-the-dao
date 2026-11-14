@@ -12,8 +12,7 @@ import {
 import type {
   AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
-import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import { hasWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import type { ValidationExecutionReportDataV1 } from '@daoyuan/validation/domain';
 import {

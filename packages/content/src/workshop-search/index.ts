@@ -27,12 +27,10 @@ import { WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
 /** The `sourceVersion` of the Workshop search resources. */
 export const WORKSHOP_SEARCH_SOURCE = 'workshop' as const;
-export const WORKSHOP_SEARCH_SCOPES = WIKI_ENTRY_SEARCH_SCOPES;
-export type WorkshopSearchScope = WikiEntrySearchScope;
 const workshopSourceSchema = z.literal(WORKSHOP_SEARCH_SOURCE);
-const workshopScopeSchema = z.enum(WORKSHOP_SEARCH_SCOPES);
+const workshopScopeSchema = z.enum(WIKI_ENTRY_SEARCH_SCOPES);
 
-function workshopSearchKeyIssue(scope: WorkshopSearchScope, key: string): string | null {
+function workshopSearchKeyIssue(scope: WikiEntrySearchScope, key: string): string | null {
   const entry = wikiEntryOfSearchKey(key);
   const kind = CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope];
   return entry?.kind === kind && entry.id.startsWith(WORKSHOP_WIKI_ID_PREFIX)

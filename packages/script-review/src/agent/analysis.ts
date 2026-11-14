@@ -21,8 +21,8 @@ import {
 import {
   createUnconfiguredScriptReviewStages,
   type ScriptReviewStageInput,
-  type ScriptReviewToolStage,
 } from '@daoyuan/script-review/workflow/stages';
+import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import { createScriptReviewToolStages } from '@daoyuan/script-review/workflow/tool-stages';
 
 import type { ScriptReviewAgent } from './agent';

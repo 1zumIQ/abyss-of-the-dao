@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { DymodArchiveError } from '@daoyuan/domain/dymod/archive';
-import { DymodContentCompilerError } from '@daoyuan/domain/dymod/compiler';
+import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
+import { DymodContentCompilerError } from '@daoyuan/domain/dymod/payload-limits';
 import {
   DymodSignatureVerificationError,
   DymodSigningKeyUnavailableError,
@@ -12,7 +12,7 @@ import {
   WorkshopBlobOperationTimeoutError,
   WorkshopBlobProviderConfigurationError,
   WorkshopBlobRateLimitedError,
-} from '@daoyuan/blob/workshop/server';
+} from '@daoyuan/blob/workshop/server/errors';
 import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
 
 import {

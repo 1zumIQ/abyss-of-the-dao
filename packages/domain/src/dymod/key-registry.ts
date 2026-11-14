@@ -5,11 +5,8 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import {
-  dymodKeyIdSchema,
-  dymodSignatureAlgorithmSchema,
-  withDymodCryptographicJsonPrecondition,
-} from './manifest-wire';
+import { withDymodCryptographicJsonPrecondition } from './manifest-wire';
+import { dymodKeyIdSchema, dymodSignatureAlgorithmSchema } from '@daoyuan/domain/mod-content/manifest';
 
 const DymodPublicKeyRegistrySchemaVersion = 1 as const;
 export const DYMOD_MAX_TRUSTED_PUBLIC_KEYS = 32;

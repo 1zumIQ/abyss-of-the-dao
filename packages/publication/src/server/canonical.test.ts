@@ -8,7 +8,7 @@ import {
 import {
   publicationFailureCodec,
 } from '@daoyuan/publication/domain/shared';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 
 import {
   decodePersistedPublicationBuildPlan,

@@ -26,7 +26,7 @@ import {
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   submissionContentCodec,
   submissionContentDataSchema,

@@ -19,8 +19,6 @@ import {
   wikiEntryReferenceSchema,
 } from './identity';
 
-export * from './identity';
-
 /**
  * Wiki Dataset contract: the only interface between the publishing Workshop
  * and the reading Wiki. Immutable resources live in Workers KV under a key

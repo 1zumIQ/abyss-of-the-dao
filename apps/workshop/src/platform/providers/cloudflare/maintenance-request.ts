@@ -13,7 +13,7 @@ import {
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';

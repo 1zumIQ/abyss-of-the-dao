@@ -7,7 +7,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
 import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/server/execution-recovery';
 import { createWorkshopValidationReconciler } from '@daoyuan/validation/server/workflow-start';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { withWorkshopDb } from '@/platform/database';
 import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';

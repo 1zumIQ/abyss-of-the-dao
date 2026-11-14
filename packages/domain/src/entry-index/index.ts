@@ -1,10 +1,9 @@
 import {
   workshopDymodEntityDisplayNameSchemaV1,
-  workshopDymodEntryIdSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
-  workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_CONTENT_LIMITS,
   workshopContentKeywordsSchema,
@@ -38,10 +37,10 @@ const canonicalHttpOriginSchema = z.string()
   }, 'Expected one canonical HTTP(S) origin');
 
 export const workshopEntryIndexEntrySchemaV1 = z.object({
-  packageId: workshopDymodPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   packageDisplayName: workshopDymodPackageDisplayNameSchemaV1,
   version: workshopDymodVersionSchemaV1,
-  entryId: workshopDymodEntryIdSchemaV1,
+  entryId: entryIdSchema,
   kind: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   displayName: workshopDymodEntityDisplayNameSchemaV1,
   // Installed entries carry the same keyword constraints as their source.

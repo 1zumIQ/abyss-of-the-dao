@@ -8,7 +8,7 @@ import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/dra
 
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   validationExecutionReportMatchesLineage,
 } from '@daoyuan/validation/domain';

@@ -17,11 +17,11 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/normalized-image';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
-  normalizedTextSchema,
   packageIdentitySchemaV1,
   type DymodManifestWire,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   validateManifestSemanticsV1,
 } from '@daoyuan/rules/manifest-semantics';
@@ -41,16 +41,14 @@ import {
 import {
   dymodManifestCodec,
 } from '@daoyuan/domain/dymod/manifest-codec';
-import {
-  resolvePrePublicationCandidate,
-  trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+import { resolvePrePublicationCandidate } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 
 import {
   compareDymodUtf8Paths,
   DymodArchiveError,
   isDymodArchivePayloadPath,
-} from '@daoyuan/domain/dymod/archive';
+} from '@daoyuan/domain/dymod/archive-profile';
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 

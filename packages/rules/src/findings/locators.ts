@@ -1,9 +1,6 @@
-import {
-  assetIdSchema,
-  draftStylePathSchemaV1,
-  entryIdSchema,
-  labelSchema,
-} from '@daoyuan/domain/mod-content';
+import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   type ValidationLocatorV1,
 } from './';
@@ -41,7 +38,7 @@ export function locatorForSubmissionPath(
   if (
     (area === 'dependencies' || area === 'conflicts')
     && typeof targetId === 'string'
-    && labelSchema.safeParse(targetId).success
+    && workshopNormalizedLabelSchema.safeParse(targetId).success
   ) {
     return {
       area: 'relations',

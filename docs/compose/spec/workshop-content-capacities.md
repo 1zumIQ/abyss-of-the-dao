@@ -14,7 +14,7 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 | Worldbook content and Regex find/replace text (installed and observed) | 4,194,304 | `WORKSHOP_CONTENT_LIMITS.text` |
 | Worldbook keywords and Regex trim strings (installability, install, observation, runtime entry index) | 1,024 items × 16,384 | `WORKSHOP_CONTENT_LIMITS.keywords` / `keyword` |
 | Packages / logical entries in one installation closure (install plan, preview profile, runtime entry index) | 768 / 10,240 | `WORKSHOP_CONTENT_LIMITS.packages` / `entries` |
-| Worldbook `comment`, `outlet_name`, `group`, `automation_id`; Regex `scriptName`; authoring, release and preview entry titles/labels | 65,536 | `WORKSHOP_CONTENT_LIMITS.name` (`WORKSHOP_CONTENT_NAME_MAX_LENGTH`, Workshop `WORKSHOP_ENTRY_TEXT_MAX_LENGTH`) |
+| Worldbook `comment`, `outlet_name`, `group`, `automation_id`; Regex `scriptName`; authoring, release and preview entry titles/labels | 65,536 | `WORKSHOP_CONTENT_LIMITS.name` (`WORKSHOP_CONTENT_NAME_MAX_LENGTH`) |
 | Workshop description text | 16,384 | `WORKSHOP_DESCRIPTION_MAX_LENGTH` |
 | Entity, image theme and tag names | 256 | `IMAGE_NAME_MAX_LENGTH` |
 | Image comments | 4,096 | `IMAGE_COMMENT_MAX_LENGTH` |

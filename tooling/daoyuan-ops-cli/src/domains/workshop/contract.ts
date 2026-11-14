@@ -1,12 +1,11 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import { entryIdSchema, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
-  entryIdSchema,
   newPackageLocalNameSchema,
-  packageTitleSchema,
   packageTypeSchemaV1,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';

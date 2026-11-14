@@ -13,7 +13,7 @@ import type {
   WorkshopPublicationCleanupService,
 } from '@daoyuan/publication/server/cleanup-service';
 import type { ScriptReviewReportCleanupService } from '@daoyuan/script-review/server/report-cleanup';
-import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {

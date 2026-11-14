@@ -2,9 +2,7 @@ import 'server-only';
 
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
-import {
-  cardComponentIdSchemaV1,
-} from '@daoyuan/domain/resolution';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -40,7 +38,7 @@ function projectRelations(
     entries: Readonly<Record<string, string>>,
   ) => {
     for (const [targetId, versionRange] of Object.entries(entries)) {
-      const componentId = cardComponentIdSchemaV1.safeParse(targetId);
+      const componentId = cardComponentIdSchema.safeParse(targetId);
       if (componentId.success) {
         relations.push({
           relationKind,

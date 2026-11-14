@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  createSanitizedWorkshopFailure,
-  type SanitizedWorkshopFailure,
-} from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { enrichWorkshopFailureContext } from '@daoyuan/workshop-observability/server/failure-phase';
 

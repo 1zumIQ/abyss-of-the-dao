@@ -3,10 +3,10 @@ import 'server-only';
 import {
   loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
   type PublishedCardManifestReviewedSnapshot,
   type PublishedCardManifestSnapshot,
 } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 export type WorkshopRegistryCardCatalogLoader = () => Promise<
   readonly PublishedCardManifestSnapshot[]
@@ -50,7 +50,7 @@ export function createPublishedWorkshopRegistryCardCatalogLoaders(
 }
 
 const publishedCatalogLoaders = createPublishedWorkshopRegistryCardCatalogLoaders({
-  coreVersions: publishedCardCoreVersions,
+  coreVersions: CARD_MANIFEST_CORE_VERSIONS,
   loadSnapshot: loadPublishedCardManifestSnapshot,
   loadReviewedSnapshot: loadPublishedCardManifestReviewedSnapshot,
 });

@@ -12,8 +12,8 @@ import {
 } from '@daoyuan/publication/server/registry-publication-business-port';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceDataV5,

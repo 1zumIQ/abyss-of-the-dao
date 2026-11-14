@@ -22,13 +22,13 @@ import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
-  WorkshopModal,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Dialog } from '@daoyuan/ui/dialog';
 
 import './image-quick-upload.css';
 
@@ -236,7 +236,7 @@ export function ImageQuickUpload({
       >
         {translateCopy("imagequickupload.upload")}
       </Button>
-      <WorkshopModal open={open} onOpenChange={changeOpen}>
+      <Dialog open={open} onOpenChange={changeOpen}>
         {open ? (
           <WorkshopModalContent
             className="c-image-upload__dialog"
@@ -254,7 +254,7 @@ export function ImageQuickUpload({
             <WorkshopOverlayBody>{content}</WorkshopOverlayBody>
           </WorkshopModalContent>
         ) : null}
-      </WorkshopModal>
+      </Dialog>
     </>
   );
 }

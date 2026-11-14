@@ -15,15 +15,15 @@ import {
 } from '@daoyuan/registry/client';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-
 import {
-  WorkshopPreviewBootstrapError,
-} from '@daoyuan/previewer/workshop/client/errors';
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
+
+import { WorkshopPreviewBootstrapError } from '@daoyuan/previewer/workshop/client/errors';
 import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,

@@ -3,15 +3,15 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_DISCOVERY_PATH_V1,
   registryIndexPathnameV1,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
+  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/authority';
 
 const PUBLIC_BLOB_ORIGIN = 'https://workshop-http-semantics.invalid';

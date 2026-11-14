@@ -16,7 +16,7 @@ import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   rejectedRevisionReadModelSchemaV1,
   type CreateAuthorRejectedRevisionRequestCommandV1,

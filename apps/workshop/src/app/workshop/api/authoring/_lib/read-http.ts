@@ -2,7 +2,10 @@ import 'server-only';
 
 import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
-import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';

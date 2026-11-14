@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 /**
  * Whether the public Wiki lists a package's Dataset, which is when the Wiki

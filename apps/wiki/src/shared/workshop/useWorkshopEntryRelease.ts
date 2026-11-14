@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryEditionPath } from '@daoyuan/content/wiki-dataset/routes';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { useToast } from '@daoyuan/ui/toast';

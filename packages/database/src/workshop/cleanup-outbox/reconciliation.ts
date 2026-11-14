@@ -2,11 +2,8 @@ import 'server-only';
 
 import pMapImport from 'p-map';
 
-import { WORKSHOP_CLEANUP_TOPIC_OWNERS } from './messages';
-import {
-  readWorkshopCleanupOutboxPage,
-  type WorkshopCleanupOutboxTopic,
-} from './outbox';
+import { WORKSHOP_CLEANUP_TOPIC_OWNERS, type WorkshopCleanupOutboxTopic } from './messages';
+import { readWorkshopCleanupOutboxPage } from './outbox';
 import {
   publishWorkshopCleanupOutboxRow,
   type WorkshopCleanupOutboxDelivery,

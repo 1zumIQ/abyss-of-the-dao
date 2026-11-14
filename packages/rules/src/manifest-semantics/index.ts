@@ -10,11 +10,8 @@ import {
   dymodManifestWireSchema,
   type DymodManifestWire,
 } from '@daoyuan/domain/mod-content/manifest';
-import {
-  assetIdSchema,
-  entryIdSchema,
-  labelSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   type ValidationFindingV1,
@@ -86,7 +83,7 @@ function locatorFromPath(path: readonly (string | number)[]): ValidationLocatorV
   if (
     (area === 'dependencies' || area === 'conflicts')
     && typeof targetId === 'string'
-    && labelSchema.safeParse(targetId).success
+    && workshopNormalizedLabelSchema.safeParse(targetId).success
   ) {
     return {
       area: 'relations',

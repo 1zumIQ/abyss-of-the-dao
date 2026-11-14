@@ -23,11 +23,9 @@ import {
   packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
-import {
-  cardComponentIdSchemaV1,
-  packageIdSchemaV1,
-} from '@daoyuan/domain/resolution/contracts';
+} from '@daoyuan/domain/mod-content/manifest';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   compareBinaryText,
   findSelectedDependencyPathToCore,
@@ -67,14 +65,14 @@ import {
 import { WorkshopRegistryError } from './errors';
 
 import {
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  registryContentBaseUrlSchema,
   registryArtifactIdentitySchemaV1,
   registryPackageAvailabilitySchemaV1,
   registryRelationMapSchemaV1,
   registryReleaseAvailabilitySchemaV1,
   registryReleaseDocumentLocatorSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV6,
   RegistryAvailablePackageV6,
@@ -1000,7 +998,7 @@ function componentTargetCandidates(
     }
   }
   return [...components.entries()].map(([rawTargetId, component]) => {
-    const targetId = cardComponentIdSchemaV1.parse(rawTargetId);
+    const targetId = cardComponentIdSchema.parse(rawTargetId);
     const versions = [...component.versions].sort(semver.rcompare);
     const latestVersion = versions[0];
     if (latestVersion === undefined) {

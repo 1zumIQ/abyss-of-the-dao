@@ -9,10 +9,13 @@ import {
 import { createWorkshopTavernBridgeClient } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useSafeAreaOwner } from '@daoyuan/workshop-client/shell/use-embed-mode';
 import {
-  WorkshopBottomDrawer, WorkshopBottomDrawerTrigger, WorkshopBottomDrawerContent,
-  WorkshopBottomDrawerTitle, WorkshopBottomDrawerDescription,
-  WorkshopOverlayHeader, WorkshopOverlayBody,
+  WorkshopBottomDrawerContent,
+  WorkshopBottomDrawerTitle,
+  WorkshopBottomDrawerDescription,
+  WorkshopOverlayHeader,
+  WorkshopOverlayBody,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Drawer, DrawerTrigger } from '@daoyuan/ui/drawer';
 
 // Only the remote application boundary is replaced. Connection, dismissal,
 // mobile chrome and its geometry use the same implementations as Workshop.
@@ -67,10 +70,10 @@ function ViewportClient() {
           <button type="button" onClick={() => bridge.dismissModal()}>Return to Tavern</button>
           <p aria-live="polite">{action}</p>
           <button type="button" onClick={() => setAction('Final action completed')}>Final action</button>
-          <WorkshopBottomDrawer>
-            <WorkshopBottomDrawerTrigger asChild>
+          <Drawer>
+            <DrawerTrigger asChild>
               <button type="button" className="verdictBar" aria-label="Open checks and adjustments">Checks and adjustments</button>
-            </WorkshopBottomDrawerTrigger>
+            </DrawerTrigger>
             <WorkshopBottomDrawerContent aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
               <WorkshopOverlayHeader>
                 <WorkshopBottomDrawerTitle>Checks and adjustments</WorkshopBottomDrawerTitle>
@@ -83,7 +86,7 @@ function ViewportClient() {
                 <p aria-live="polite">{action}</p>
               </WorkshopOverlayBody>
             </WorkshopBottomDrawerContent>
-          </WorkshopBottomDrawer>
+          </Drawer>
         </main>
       </MobileShell>
     </div>

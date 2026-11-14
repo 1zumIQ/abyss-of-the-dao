@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { WikiSummaryAgent, type WikiSummaryAgentDelivery } from '@daoyuan/wiki-authoring/agent/summary-agent';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { WIKI_AGENT_MODEL_ACCESS, WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
 

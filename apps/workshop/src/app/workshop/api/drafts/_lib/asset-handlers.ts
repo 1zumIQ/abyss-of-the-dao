@@ -21,7 +21,7 @@ import {
 } from '@daoyuan/editor/authoring/server/asset-mutations';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
-import { assetIdSchema } from '@daoyuan/domain/mod-content';
+import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';

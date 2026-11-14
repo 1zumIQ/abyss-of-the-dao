@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
   renderAgentMarkdownSitemap,

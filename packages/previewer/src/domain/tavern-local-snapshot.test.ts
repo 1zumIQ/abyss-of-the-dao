@@ -4,8 +4,8 @@ import {
   encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
-  WORKSHOP_TAVERN_READ_LIMITS,
 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { decodeLocalSnapshotBytes } from './local-snapshot';

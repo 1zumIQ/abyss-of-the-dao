@@ -4,7 +4,8 @@ import { wikiEntrySearchKey } from '@daoyuan/content/search';
 import { useCallback, useDeferredValue, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain';
+import { AFFILIATIONS } from '@daoyuan/content/character/domain';
+import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import {
   galleryHasFemalePortrait,
   galleryHasSpecialPortrait,

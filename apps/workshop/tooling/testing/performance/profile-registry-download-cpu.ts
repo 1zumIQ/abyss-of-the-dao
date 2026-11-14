@@ -7,9 +7,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   decodeRegistryIndexWire,
   identifyRegistryIndex,
@@ -19,7 +17,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV2 } from '@daoyuan/registry/domain';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
-import { registryIndexPathnameV1 } from '@daoyuan/domain/registry/authority';
+import { registryIndexPathnameV1, REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { createArtifactDownloadService } from '@daoyuan/registry/server/artifact-download-service';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';

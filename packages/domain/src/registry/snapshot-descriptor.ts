@@ -19,12 +19,6 @@ import {
  * Keeping this as a strict public boundary lets publishers construct signing
  * bytes without inventing a placeholder signature first.
  */
-export {
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/authority';
-export type {
-  RegistrySnapshotDescriptorWireV1,
-} from '@daoyuan/domain/registry/authority';
 
 export type RegistrySnapshotDescriptor = RegistrySnapshotDescriptorWireV1;
 

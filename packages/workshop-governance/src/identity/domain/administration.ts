@@ -4,11 +4,9 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import {
-  labelSchema,
-  normalizedTextSchema,
-  publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 
 import {
   workshopProfileStatusSchema,
@@ -34,7 +32,7 @@ export const WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE =
 export const WORKSHOP_OPERATOR_ROLE_GRANT_REASON =
   'Privileged CLI role grant' as const;
 
-const workshopAdminReasonSchema = labelSchema
+const workshopAdminReasonSchema = workshopNormalizedLabelSchema
   .max(WORKSHOP_ADMIN_REASON_MAX_CHARS);
 
 const canonicalRoleOrder = Object.freeze({

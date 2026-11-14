@@ -6,12 +6,9 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
-import { sha256Schema } from '@daoyuan/domain/mod-content';
-import {
-  packageIdSchemaV1,
-  resolutionNodeIdSchemaV1,
-} from '@daoyuan/domain/resolution/contracts';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { resolutionNodeIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,

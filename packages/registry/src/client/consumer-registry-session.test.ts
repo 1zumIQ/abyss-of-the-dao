@@ -4,8 +4,8 @@ import * as publicIndexQuery from '@daoyuan/registry/domain/public-index-query';
 import {
   decodeRegistryIndexWire,
   migrateRegistrySnapshotDescriptorWireToCurrent,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   WorkshopConsumerReleaseContentError,

@@ -24,7 +24,7 @@ vi.mock('@/platform/script-review/analysis', () => ({
 vi.mock('@/platform/providers/cloudflare/observability-server', () => ({
   registerWorkshopObservability: mocks.register,
 }));
-vi.mock('@daoyuan/workshop-observability/server', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 

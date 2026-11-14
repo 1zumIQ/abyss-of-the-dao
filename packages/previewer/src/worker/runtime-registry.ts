@@ -15,10 +15,8 @@ import {
   type LocalPreviewResolverV1,
 } from '@daoyuan/previewer/domain/resolver/adapter';
 import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
-import {
-  RegistrySnapshotFreshnessError,
-  type RegistrySnapshotDescriptorWireV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
+import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import { RegistryAcceptanceError, RegistryNotReadyError } from './runtime-errors';

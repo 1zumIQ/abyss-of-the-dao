@@ -1,10 +1,8 @@
 'use client';
 
 import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
-import {
-  WORKSHOP_TAVERN_READ_LIMITS,
-  type WorkshopTavernFailureDiagnostic,
-} from '@daoyuan/domain/tavern';
+import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import {
   WorkshopTavernBridgeActionError,

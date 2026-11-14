@@ -9,17 +9,18 @@ import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
+  sha256Schema,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import {
   authoringDraftCodec,
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
   authoringDraftEnvelopeSchemaV3,
   authoringDraftEnvelopeSchemaV4,
   legacyAuthoringDraftCodecV3,
-  packageIdSchemaV1,
-  packageTypeSchemaV1,
-  packageVersionSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   trustedCatalogSnapshotEnvelopeSchema,
   trustedCatalogSnapshotEnvelopeSchemaV1,

@@ -8,7 +8,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   refineNormalizedImageBlobId,
 } from '@daoyuan/domain/normalized-image';
-import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content';
+import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
