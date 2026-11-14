@@ -586,9 +586,9 @@ export const wikiCatalogDataSchema = z.object({
   datasets: z.array(wikiCatalogDatasetSchema),
   /** The Workshop entry index; present exactly when the catalog lists a Workshop Dataset. */
   workshopEntries: wikiResourceRevisionSchema.optional(),
-  /** The Workshop character index; present exactly when the catalog lists a Workshop Dataset. */
+  /** The Workshop character index; absent without Workshop Datasets. Required with them once no stored catalog predates it. */
   workshopCharacters: wikiResourceRevisionSchema.optional(),
-  /** The Workshop Lore index; present exactly when the catalog lists a Workshop Dataset. */
+  /** The Workshop Lore index; absent without Workshop Datasets. Required with them once no stored catalog predates it. */
   workshopLore: wikiResourceRevisionSchema.optional(),
   /** The Workshop citation index; absent without Workshop Datasets. Required with them once every environment publishes it. */
   workshopCitations: wikiResourceRevisionSchema.optional(),
@@ -616,8 +616,8 @@ export const wikiCatalogDataSchema = z.object({
   for (const field of fields) {
     const present = catalog[field] !== undefined;
     // Search may be absent: the entries can exceed what one index admits. The
-    // citation index may be absent while catalogs written before it are in service.
-    const required = field !== 'workshopSearch' && field !== 'workshopCitations';
+    // other indexes may be absent while catalogs written before them are stored.
+    const required = field === 'workshopEntries';
     if (listsWorkshop ? !present && required : present) {
       context.addIssue({
         code: 'custom',
