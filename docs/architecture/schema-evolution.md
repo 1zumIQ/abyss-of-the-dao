@@ -50,15 +50,19 @@ table, each for a reason that no single owning transaction covers:
 
 | Guard | Reason it stays |
 | --- | --- |
-| Delete branches of submissions, review decisions, Script Review attempts and decision evidence, release publications, attempts, builds and objects, frozen entry-content references, package identities, version workflows and package audit events | Append-only history: a row leaves only through its owner's cascade, once the owning row is gone. |
+| Delete branches of submissions, review decisions, Script Review attempts and decision evidence, validation runs and snapshot private sources, release publications, attempts, builds and objects, frozen entry-content references, package identities, version workflows and package audit events | Append-only history: a row leaves only through its owner's cascade, once the owning row is gone. |
 | `workshop_guard_registry_object_cleanup_delete` | Append-only history: a ReleaseDocument object leaves only after every Registry request of its planned release, and a request leaves only while it never published. |
 | `workshop_guard_submission_private_reference` | Submission image references leave with their submission, or once its publication succeeded. |
-| `workshop_guard_validation_snapshot_delete`, `workshop_guard_validation_run_execution`, `workshop_guard_snapshot_private_source_delete` and the snapshot delete branch of `workshop_guard_frozen_entry_content_reference` | Retention pruning selects snapshots without locking their Drafts, runs or submissions, so each delete re-checks that its snapshot is still prunable. |
 | `workshop_guard_snapshot_private_source` and the snapshot insert branch of `workshop_guard_frozen_entry_content_reference` | A snapshot's first run seals its sources; only the entry-content backfill writes after it. |
 | `workshop_guard_image_upload_intent_update`, `workshop_guard_private_image_object_update`, `workshop_guard_package_creation_intent` | Package and Draft lineage clears only after the referenced row is gone (`ON DELETE SET NULL`). Activating a private object also locks its processing upload, because the entry-content backfill activates objects without that lock. |
-| `workshop_validate_image_upload_intent_insert` | Binds each upload, the quota and ownership root of its private object, to a live Draft of its package and to the MOD owner. |
 | `workshop_guard_authoring_draft_slice`, `workshop_assert_draft_current_revision_slice` | Every Draft save path writes slices; the transaction fence ties each slice to its Draft's revision CAS. |
 | `workshop_sync_*` reference, allocation and usage triggers, `workshop_advance_trusted_catalog_revision` | Derived counts, usage and the trusted catalog revision that many writers maintain. |
+
+Validation snapshots themselves have no delete guard. Retention pruning locks
+the Drafts it prunes, skipping those another transaction holds, and deletes
+only snapshots that are still unsubmitted and idle in that statement; runs
+and submissions start only under their Draft's lock. A submitted snapshot
+leaves only through its submission, whose guard rejects the delete.
 
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
