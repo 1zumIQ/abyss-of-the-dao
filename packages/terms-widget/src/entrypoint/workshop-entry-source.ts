@@ -1,9 +1,11 @@
 import {
   workshopEntryIndexCodecV1,
-  workshopExactReleasePagePath,
-  workshopModalEntryEmbedPath,
   type WorkshopEntryIndexEnvelopeV1,
 } from '@daoyuan/domain/entry-index';
+import {
+  workshopExactReleasePagePath,
+  workshopModalEntryEmbedPath,
+} from '@daoyuan/content/workshop-identity';
 import type { TermRecord } from '@daoyuan/content/terms/index';
 import type { HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';

@@ -3,7 +3,8 @@
  * publisher IDs, and the IDs Wiki Datasets give their entries. Every schema,
  * route parser and key builder takes its pattern from here; none restates one.
  * It also holds the one route-segment decoder and Workshop package page path
- * that both the Wiki and Workshop use. Schema-free, so a request proxy and
+ * that both the Wiki and Workshop use, and the paths of the Workshop pages
+ * that other zones link to or frame. Schema-free, so a request proxy and
  * browser code can import it alone; the pathnames of published release
  * objects, which need SemVer and Zod, are in `./release-object-pathname`.
  */
@@ -93,11 +94,38 @@ export function decodeCanonicalWorkshopRouteSegment(value: string): string | nul
 }
 
 /**
- * Workshop's own package page, owned by the Workshop Worker. Encodes a
- * package ID the caller has already validated; it does not validate again.
+ * Workshop's pages that other zones and capabilities link to, frame or
+ * compare, owned by the Workshop Worker. The path builders encode IDs and
+ * versions the caller has already decoded; they do not validate again.
  */
 export function workshopPackagePagePath(
   packageId: string,
 ): `${typeof ZONE_PATHS.workshop.basePath}/packages/${string}` {
   return `${ZONE_PATHS.workshop.basePath}/packages/${encodeURIComponent(packageId)}`;
 }
+
+export function workshopExactReleasePagePath(
+  packageId: string,
+  version: string,
+): `${typeof ZONE_PATHS.workshop.basePath}/packages/${string}/releases/${string}` {
+  return `${workshopPackagePagePath(packageId)}/releases/${encodeURIComponent(version)}`;
+}
+
+const WORKSHOP_EMBED_ROOT = `${ZONE_PATHS.workshop.basePath}/embed` as const;
+
+/** The embed page of one release entry, which the Terms Widget and the Registry's preview frame. */
+export function workshopModalEntryEmbedPath(
+  packageId: string,
+  version: string,
+  entryId: string,
+): string {
+  return `${WORKSHOP_EMBED_ROOT}/packages/${encodeURIComponent(packageId)}`
+    + `/releases/${encodeURIComponent(version)}/entries/${encodeURIComponent(entryId)}`;
+}
+
+/** The embed page that hands Character Creator the opening-preset directory. */
+export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/opening-presets` as const;
+
+/** The paths a Workshop embed reports when its content is missing or failed to render. */
+export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;
+export const WORKSHOP_EMBED_ERROR_PATH = `${WORKSHOP_EMBED_ROOT}/error` as const;

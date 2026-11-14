@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import {
+  WORKSHOP_OPENING_PRESETS_EMBED_PATH,
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
-} from '@daoyuan/domain/entry-index';
+  workshopPackagePagePath,
+} from '@daoyuan/content/workshop-identity';
 
 import {
   registryReleaseHistoryApiPath,
@@ -22,7 +23,7 @@ const HOST = '127.0.0.1';
 const REQUEST_DEADLINE_MILLISECONDS = 5_000;
 const CONFIGURATIONS_PATH = '/workshop/configurations';
 const EMBED_SHELL_PATHS = [
-  '/workshop/embed/opening-presets',
+  WORKSHOP_OPENING_PRESETS_EMBED_PATH,
   workshopModalEntryEmbedPath(PUBLIC_ROUTE_FIXTURE_PACKAGE_ID, '1.0.0', 'entry_01890d57-02d8-7cc1-98a1-123456789abc'),
 ] as const;
 const AUTHORING_DOCUMENTS = ['authoring-guide.md', 'mvu-fields.md'] as const;

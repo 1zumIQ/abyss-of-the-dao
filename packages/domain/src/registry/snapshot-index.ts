@@ -6,6 +6,7 @@ import {
 import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
+  registryOpeningDirectoryPathnameV1,
 } from '@daoyuan/domain/registry/authority';
 import {
   cardManifestDataSchemaV1,
@@ -659,7 +660,7 @@ function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSc
     cardManifests: index.cardManifests.map(expandRegistryCardManifest),
     openingDirectory: {
       ...index.openingDirectory,
-      pathname: `workshop-static/registry/v1/opening-directories/${index.openingDirectory.sha256}.json`,
+      pathname: registryOpeningDirectoryPathnameV1(index.openingDirectory.sha256),
     },
     packages: index.packages.map((pkg) => {
       if (pkg.availability === 'withdrawn') {

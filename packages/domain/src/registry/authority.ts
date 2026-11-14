@@ -37,10 +37,31 @@ export const registryContentBaseUrlSchema = z.url()
     }
   }, 'Registry content base URL must be a canonical HTTPS directory URL');
 
+/**
+ * Every Registry snapshot object (the current pointer, Indexes and opening
+ * directories) is stored below this pathname, and the main origin serves it
+ * at the same path, inside Workshop's asset prefix. It has no regular
+ * expression syntax characters, so the pathname patterns embed it as is.
+ * Database's `workshop_registry_objects` check constraints restate it.
+ */
+export const REGISTRY_OBJECT_PATHNAME_PREFIX_V1 = 'workshop-static/registry/v1/';
+/** The mutable pointer to the current signed snapshot descriptor. */
+export const REGISTRY_CURRENT_PATHNAME_V1 = `${REGISTRY_OBJECT_PATHNAME_PREFIX_V1}current.json`;
+/** Where every client discovers the Registry: the current pointer's path on the main origin. */
+export const REGISTRY_DISCOVERY_PATH_V1 = `/${REGISTRY_CURRENT_PATHNAME_V1}`;
+
+export function registryIndexPathnameV1(sha256: string): string {
+  return `${REGISTRY_OBJECT_PATHNAME_PREFIX_V1}indexes/${sha256}.json`;
+}
+
+export function registryOpeningDirectoryPathnameV1(sha256: string): string {
+  return `${REGISTRY_OBJECT_PATHNAME_PREFIX_V1}opening-directories/${sha256}.json`;
+}
+
 export const registryIndexPathnameSchemaV1 = z.string()
   .max(512)
   .regex(
-    /^workshop-static\/registry\/v1\/indexes\/[0-9a-f]{64}\.json$/u,
+    new RegExp(`^${REGISTRY_OBJECT_PATHNAME_PREFIX_V1}indexes/[0-9a-f]{64}\\.json$`, 'u'),
     'Registry Index locator must use the V1 hash-addressed pathname',
   );
 

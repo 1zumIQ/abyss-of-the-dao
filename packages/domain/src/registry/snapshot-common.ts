@@ -9,7 +9,9 @@ import {
   workshopDymodReleaseAssetPathnameSchemaV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import {
+  REGISTRY_OBJECT_PATHNAME_PREFIX_V1,
   registryByteLengthSchema,
+  registryOpeningDirectoryPathnameV1,
   registrySha256Schema,
   registryTrustDomainSchema,
 } from '@daoyuan/domain/registry/authority';
@@ -284,14 +286,14 @@ export type RegistryArtifactIdentityV1 = z.infer<
 
 export const OPENING_DIRECTORY_MAX_CANONICAL_BYTES = 8 * 1_024 * 1_024;
 export const registryOpeningDirectoryPathnameSchemaV1 = z.string().regex(
-  /^workshop-static\/registry\/v1\/opening-directories\/[0-9a-f]{64}\.json$/u,
+  new RegExp(`^${REGISTRY_OBJECT_PATHNAME_PREFIX_V1}opening-directories/[0-9a-f]{64}\\.json$`, 'u'),
 );
 export const registryOpeningDirectoryLocatorSchemaV1 = z.strictObject({
   pathname: registryOpeningDirectoryPathnameSchemaV1,
   sha256: registrySha256Schema,
   byteLength: registryByteLengthSchema.max(OPENING_DIRECTORY_MAX_CANONICAL_BYTES),
 }).superRefine((value, context) => {
-  if (value.pathname !== `workshop-static/registry/v1/opening-directories/${value.sha256}.json`) {
+  if (value.pathname !== registryOpeningDirectoryPathnameV1(value.sha256)) {
     context.addIssue({ code: 'custom', path: ['pathname'], message: 'Opening directory pathname must contain its SHA-256' });
   }
 });

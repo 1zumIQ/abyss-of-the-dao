@@ -1,7 +1,10 @@
 import 'server-only';
 
-import { workshopPackagePagePath, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { workshopExactReleasePagePath } from '@daoyuan/domain/entry-index';
+import {
+  workshopExactReleasePagePath,
+  workshopPackagePagePath,
+  workshopPackageTypeOf,
+} from '@daoyuan/content/workshop-identity';
 import type { RegistryIndex, RegistryPackageV3 } from '@daoyuan/domain/registry/snapshot';
 import { publisherIdFromModPackageId } from '@daoyuan/domain/mod-content';
 import type {

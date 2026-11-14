@@ -139,8 +139,6 @@ export default {
       'content.workshop-identity',
     ],
     'domain.entry-index': [
-      'content.workshop-identity',
-      'content.zones',
       'domain.dymod',
       'schema.text',
       'schema.versioned-envelope',
