@@ -30,17 +30,35 @@ maintain, and exact JavaScript-number boundaries. A codec cannot replace those
 guarantees. SQL does not repeat a cross-table, quota or finalization check that
 the owning TypeScript transaction already makes under its locks and CAS fences.
 The forward `20261105101157_contract_codec_validation` migration
-removes the duplicate format checks without rewriting stored JSON, and
+removes the duplicate format checks without rewriting stored JSON.
 `20261113175339_contract_redundant_trigger_checks` drops the deferred validators
-and cross-table trigger queries that repeated TypeScript checks. Guards fence an
-execution by its business identity and status; they no longer compare a stored
-Workflow run ID, which `20261113190212_contract_workshop_execution_state` drops.
+and cross-table trigger queries that repeated TypeScript checks, and
+`20261114003020_contract_remaining_guard_checks` drops the remaining ones, from
+Registry, Script Review and Blob cleanup to package deletion. Guards fence
+an execution by its business identity and status; they no longer compare a
+stored Workflow run ID, which `20261113190212_contract_workshop_execution_state`
+drops.
 Private-image references likewise key their object foreign keys by object
 identity alone: insert guards already bind the package, and package deletion
 detaches objects by nulling their package, which a package-bound key rejected.
 The forward `20261107191011_contract_private_image_package_keys` migration
 replaces those keys and drops the package-scoped unique constraints that only
 backed them.
+
+Every other Workshop trigger reads only its own row. These guards read another
+table, each for a reason that no single owning transaction covers:
+
+| Guard | Reason it stays |
+| --- | --- |
+| Delete branches of submissions, review decisions, Script Review attempts and decision evidence, release publications, attempts, builds and objects, frozen entry-content references, package identities, version workflows and package audit events | Append-only history: a row leaves only through its owner's cascade, once the owning row is gone. |
+| `workshop_guard_registry_object_cleanup_delete` | Append-only history: a ReleaseDocument object leaves only after every Registry request of its planned release, and a request leaves only while it never published. |
+| `workshop_guard_submission_private_reference` | Submission image references leave with their submission, or once its publication succeeded. |
+| `workshop_guard_validation_snapshot_delete`, `workshop_guard_validation_run_execution`, `workshop_guard_snapshot_private_source_delete` and the snapshot delete branch of `workshop_guard_frozen_entry_content_reference` | Retention pruning selects snapshots without locking their Drafts, runs or submissions, so each delete re-checks that its snapshot is still prunable. |
+| `workshop_guard_snapshot_private_source` and the snapshot insert branch of `workshop_guard_frozen_entry_content_reference` | A snapshot's first run seals its sources; only the entry-content backfill writes after it. |
+| `workshop_guard_image_upload_intent_update`, `workshop_guard_private_image_object_update`, `workshop_guard_package_creation_intent` | Package and Draft lineage clears only after the referenced row is gone (`ON DELETE SET NULL`). Activating a private object also locks its processing upload, because the entry-content backfill activates objects without that lock. |
+| `workshop_validate_image_upload_intent_insert` | Binds each upload, the quota and ownership root of its private object, to a live Draft of its package and to the MOD owner. |
+| `workshop_guard_authoring_draft_slice`, `workshop_assert_draft_current_revision_slice` | Every Draft save path writes slices; the transaction fence ties each slice to its Draft's revision CAS. |
+| `workshop_sync_*` reference, allocation and usage triggers, `workshop_advance_trusted_catalog_revision` | Derived counts, usage and the trusted catalog revision that many writers maintain. |
 
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
@@ -58,9 +76,11 @@ length. Signed descriptors, retained bytes and the conditional pointer write
 keep their existing contracts.
 
 Apply `20261112051845_contract_workshop_execution_ownership`,
-`20261113175339_contract_redundant_trigger_checks` and
-`20261113190212_contract_workshop_execution_state` in one maintenance window
-with the matching Workshop release:
+`20261113175339_contract_redundant_trigger_checks`,
+`20261113190212_contract_workshop_execution_state` and
+`20261114003020_contract_remaining_guard_checks` in one Production maintenance
+window with the matching Workshop release. Preview applies the last one as an
+ordinary forward migration with the release that adds it:
 
 1. Pause admission of Validation, Publication, Script Review, Registry and
    cleanup producers. Let the old Workflows and Queues finish the work they
@@ -76,7 +96,11 @@ with the matching Workshop release:
    upload-intent lease and attempt counter, and the normalization permit
    table, and rewrites the guards and views that named them. Old writers set
    and compared those columns, so keep them stopped after it commits; an
-   upload still processing finishes or expires at its own deadline.
+   upload still processing finishes or expires at its own deadline. The
+   remaining-guard migration then drops the cross-table re-checks, including
+   package deletion's handoff check, and expects the new release's package
+   deletion, which removes Registry requests before their ReleaseDocument
+   objects.
 3. Start the matching Worker, check readiness, and reopen admission.
 
 The drain retires queued messages and Workflow checkpoints from the old
@@ -380,7 +404,7 @@ Database preflight/catalog CLI observations now emit v2 reports with nullable Ne
 | Script Review retry command and response | initial single-version v1 | `POST …/script-review/attempts`: client request ID (the new attempt's ID), the failed attempt seen and canonical skipped tool stages; the response names the attempt, whether it is new and its stages. Errors use the Workshop transport codes plus `SCRIPT_REVIEW_NOT_FOUND`, `SCRIPT_REVIEW_RETRY_CONFLICT` and `SCRIPT_REVIEW_DATA_INTEGRITY_FAILED` in a single-version v1 error Envelope. `script-review/domain/transport` |
 | Script Review decision record and attempt initiation | no Envelope: immutable database rows | `workshop_script_review_decision_evidence` holds one insert-only row per decision (view shown and latest attempt at the decision as typed columns) and `workshop_script_review_attempts` gained the initiating administrator and skipped tool stages of retries, both added by an expand migration; earlier retry rows keep both null and read as no skipped stages, and decisions before the record have no row. Script Review decodes rows with its owning Zod schemas; the analysis view carries the record as `scriptReviewDecisionRecordSchemaV1`. A Workflow run replaying a start step recorded before the columns existed reads no skipped stages, which matches those attempts. `script-review/domain/decision-evidence` |
 | Script Review report cleanup message | initial single-version v1 | The `script_review_report_cleanup` cleanup outbox payload and Queue message: `{ outboxId, packageRecordId }` for one deleted unpublished package, decoded by `scriptReviewReportCleanupMessageCodec` beside the other cleanup lanes' codecs, with frozen v1 bytes pinned in its test. A redelivered or resent message carries the same bytes; a future version needs a reader for queued v1 messages until their 14-day retention and every pending outbox row have passed. |
-| Script Review report cleanup ledger | no Envelope: guarded database rows | `workshop_script_review_report_cleanups` holds one row per report object an unpublished package's deletion handed off, with typed columns copied from the attempt's report descriptor. Its guard admits only a descriptor an attempt recorded, allows only `pending` to `deleted` or `blocked` and keeps identities and settled rows unchanged; rows are never deleted. Columns change only through forward migrations. |
+| Script Review report cleanup ledger | no Envelope: guarded database rows | `workshop_script_review_report_cleanups` holds one row per report object an unpublished package's deletion handed off, with typed columns copied from the report descriptors of the attempt rows that deletion locks. Its guard admits only `pending` rows, allows only `pending` to `deleted` or `blocked` and keeps identities and settled rows unchanged; rows are never deleted. Columns change only through forward migrations. |
 | LocalSnapshotProvider target | proposed v1, not implemented | Records target boundary only; not proof of runtime assembly |
 
 Review detail optional `initialSections` is emitted only when the page explicitly queries it, reuses section pagination, and is not persisted. Metadata refreshes omit it and use existing section reads. Unsupported queries surface their errors without retrying a legacy URL. See [HTTP lifecycle](../compose/spec/workshop-hot-path-performance.md#review-http-lifecycle-and-compatibility).

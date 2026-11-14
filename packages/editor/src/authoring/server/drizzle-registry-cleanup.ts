@@ -374,7 +374,10 @@ export async function persistRegistryCleanupHandoff(
   return true;
 }
 
-/** Deletes only the pre-publication ledger rows locked and classified above. */
+/**
+ * Deletes only the pre-publication ledger rows locked and classified above.
+ * A ReleaseDocument object may leave only after the requests of its release.
+ */
 export async function deleteRegistryCleanupLedger(
   transaction: WorkshopDatabaseTransaction,
   handoff: Extract<LockedRegistryCleanupHandoff, { disposition: 'cleanup' }>,
@@ -385,14 +388,14 @@ export async function deleteRegistryCleanupLedger(
       handoff.snapshotIds,
     ));
   }
+  await transaction.delete(workshopRegistryPublicationRequests).where(inArray(
+    workshopRegistryPublicationRequests.requestId,
+    handoff.requestIds,
+  ));
   if (handoff.releaseDocumentObjectIds.length > 0) {
     await transaction.delete(workshopRegistryObjects).where(inArray(
       workshopRegistryObjects.objectId,
       handoff.releaseDocumentObjectIds,
     ));
   }
-  await transaction.delete(workshopRegistryPublicationRequests).where(inArray(
-    workshopRegistryPublicationRequests.requestId,
-    handoff.requestIds,
-  ));
 }

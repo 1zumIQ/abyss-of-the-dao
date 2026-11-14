@@ -145,7 +145,7 @@ describe('Script Review report cleanup ledger', () => {
     ))).resolves.toEqual([]);
   });
 
-  it('admits only recorded descriptors and keeps settled rows as immutable history', async () => {
+  it('admits only pending handoffs and keeps settled rows as immutable history', async () => {
     const { report } = await writeReport();
     await seedAttempts(report);
     const insert = `
@@ -158,8 +158,12 @@ describe('Script Review report cleanup ledger', () => {
       ids.initialAttempt, ids.submission, ids.packageRecord,
       report.pathname, report.sha256, report.byteLength, report.etag,
     ];
-    await expect(rejection(insert, [...parameters.slice(0, 6), '"another-object"']))
-      .resolves.toContain('must copy a recorded report');
+    await expect(rejection(`
+      insert into workshop_script_review_report_cleanups (
+        attempt_id, submission_id, package_record_id,
+        report_pathname, report_sha256, report_byte_length, report_etag, state
+      ) values ($1, $2, $3, $4, $5, $6, $7, 'deleted')
+    `, parameters)).resolves.toContain('must start pending');
 
     await testDatabase.database.query(insert, parameters);
     await expect(rejection(`
