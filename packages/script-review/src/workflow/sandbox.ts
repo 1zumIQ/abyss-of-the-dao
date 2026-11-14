@@ -25,7 +25,7 @@ export const SCRIPT_REVIEW_TOOLS = Object.freeze([
 
 /**
  * The runner protocol between the Worker and the Sandbox image, a current-only
- * lineage (schema-evolution §3): each job travels on the runner's standard
+ * lineage (this package's README): each job travels on the runner's standard
  * input and its result on standard output, and nothing is persisted. A
  * container may run another build's image, so either side rejects another
  * version and the stage throws for the core's retries.
