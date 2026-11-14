@@ -300,11 +300,11 @@ commands through the worktree slot when one is configured (below).
 | Added or removed exports, files or dependencies | Add `pnpm validate:unused` |
 | Workspace, build, runtime or deployment boundaries | `pnpm check` and `pnpm build:cloudflare` |
 | Database schema or migrations | `pnpm --filter @daoyuan/database test:unit`, `pnpm --filter @daoyuan/database db:check` and `pnpm --filter @daoyuan/database db:verify-current-lineage`; read [schema evolution](./docs/architecture/schema-evolution.md) first |
-| Persisted or cross-process JSON/API contracts | The focused tests of every reader and writer; read [schema evolution](./docs/architecture/schema-evolution.md) first |
+| Persisted or cross-process JSON/API contracts | The focused tests of every reader and writer; read [schema evolution](./docs/architecture/schema-evolution.md) first and update the lineage row under "Wire lineages" in the owning workspace's `README.md` ([index](./docs/architecture/schema-evolution.md#3-registered-wire-lineages)) |
 | UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
-| README, `AGENTS.md` or `.claude/` only | Nothing; Turbo task inputs exclude these files |
+| Any workspace or root `README.md`, `AGENTS.md` or `.claude/` only | Nothing; Turbo task inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
