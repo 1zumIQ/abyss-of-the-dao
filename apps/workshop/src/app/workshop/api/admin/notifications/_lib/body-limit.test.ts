@@ -19,7 +19,7 @@ function setup() {
     requireAccess: async () => undefined,
     evaluateMutation: () => ({ ok: true }),
     parseJson: parseWorkshopJson,
-    backend: { create, edit: vi.fn(), get: vi.fn(), list: vi.fn(), remove: vi.fn() },
+    backend: { announcements: vi.fn(), create, edit: vi.fn(), get: vi.fn(), messages: vi.fn(), remove: vi.fn() },
   });
   return { handlers, create };
 }

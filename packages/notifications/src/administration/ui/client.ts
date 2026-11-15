@@ -1,11 +1,17 @@
 'use client';
 import {
+  adminAnnouncementPageCodec,
+  adminMessagePageCodec,
   adminNotificationCodec,
-  adminNotificationListCodec,
   deleteNotificationResultCodec,
+  formatAdminNotificationCursor,
   notificationErrorCodec,
+  type AdminAnnouncementPage,
+  type AdminAnnouncementQuery,
+  type AdminMessagePage,
+  type AdminMessageQuery,
   type AdminNotification,
-  type AdminNotificationList,
+  type AdminNotificationCursor,
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
 import type {
@@ -34,7 +40,8 @@ export class NotificationAdministrationClientError extends Error implements Noti
 }
 
 export type NotificationOperation =
-  | 'list_notifications'
+  | 'list_announcements'
+  | 'list_messages'
   | 'read_notification'
   | 'publish_notification'
   | 'edit_notification'
@@ -94,8 +101,21 @@ export function createNotificationAdministrationClient(host: Pick<
     }
   }
 
-  async function loadNotifications(page: number): Promise<AdminNotificationList> {
-    return request(`${base}?page=${page}`, (raw) => adminNotificationListCodec.decode(raw).data);
+  /** A list URL that names only the parameters away from their defaults. */
+  function listPath(path: string, parameters: Readonly<Record<string, string | null>>, cursor: AdminNotificationCursor | null): string {
+    const search = new URLSearchParams();
+    for (const [name, value] of Object.entries(parameters)) if (value !== null) search.set(name, value);
+    if (cursor) search.set('cursor', formatAdminNotificationCursor(cursor));
+    const query = search.toString();
+    return query === '' ? path : `${path}?${query}`;
+  }
+
+  async function loadAnnouncements(query: AdminAnnouncementQuery): Promise<AdminAnnouncementPage> {
+    const path = listPath(base, { q: query.search === '' ? null : query.search, polls: query.polls === 'all' ? null : query.polls }, query.cursor);
+    return request(path, (raw) => adminAnnouncementPageCodec.decode(raw).data);
+  }
+  async function loadMessages(query: AdminMessageQuery): Promise<AdminMessagePage> {
+    return request(listPath(`${base}/messages`, {}, query.cursor), (raw) => adminMessagePageCodec.decode(raw).data);
   }
   async function loadNotification(id: string): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
@@ -115,11 +135,12 @@ export function createNotificationAdministrationClient(host: Pick<
   function failureDetails(error: unknown, operation: NotificationOperation): NotificationAdministrationFailureDetails | null {
     if (!(error instanceof NotificationAdministrationClientError)) return null;
     const details = host.describeFailure(error, operation);
-    return operation === 'list_notifications' || operation === 'read_notification' ? { ...details, outcome: null } : details;
+    return operation.startsWith('list_') || operation === 'read_notification' ? { ...details, outcome: null } : details;
   }
 
   return Object.freeze({
-    loadNotifications,
+    loadAnnouncements,
+    loadMessages,
     loadNotification,
     publishNotification,
     editNotification,

@@ -3,8 +3,13 @@ import 'server-only';
 import { z } from 'zod';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
+  NOTIFICATION_ADMIN_PAGE_SIZE,
   NOTIFICATION_PAGE_SIZE,
   NOTIFICATION_WINDOW_SIZE,
+  adminAnnouncementPageCodec,
+  adminAnnouncementQueryCodec,
+  adminMessagePageCodec,
+  adminMessageQueryCodec,
   adminNotificationCodec,
   adminNotificationListCodec,
   createNotificationCommandCodec,
@@ -15,6 +20,7 @@ import {
   notificationFeedRequestSchema,
   notificationPollSchema,
   type AdminNotification,
+  type AdminNotificationCursor,
   type NotificationContent,
   type NotificationDetailResponse,
   type NotificationFeedPage,
@@ -83,6 +89,19 @@ function toAdmin(stored: StoredNotification): AdminNotification {
   };
 }
 
+/** A LIKE pattern matching the text anywhere, with its wildcards escaped by a backslash. */
+function containsPattern(text: string): string {
+  return `%${text.replace(/[\\%_]/gu, (character) => `\\${character}`)}%`;
+}
+
+type AdminFilter = Readonly<{ clauses: string[]; bindings: (string | number)[] }>;
+
+function cursorFilter(cursor: AdminNotificationCursor | null): AdminFilter {
+  return cursor === null
+    ? { clauses: [], bindings: [] }
+    : { clauses: ['(published_at, id) < (?, ?)'], bindings: [cursor.publishedAt, cursor.id] };
+}
+
 function accountTag(account: string): string {
   return `a:${account}`;
 }
@@ -117,6 +136,9 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS notifications_order ON notifications (sort_at DESC, id DESC);
       CREATE INDEX IF NOT EXISTS notifications_audience ON notifications (recipient, sort_at DESC, id DESC);
+      -- Administration lists announcements and personal messages apart, by publication time.
+      CREATE INDEX IF NOT EXISTS notifications_announcements ON notifications (published_at DESC, id DESC) WHERE recipient IS NULL;
+      CREATE INDEX IF NOT EXISTS notifications_personal ON notifications (published_at DESC, id DESC) WHERE recipient IS NOT NULL;
       CREATE TABLE IF NOT EXISTS ballot_selections (
         notification_id TEXT NOT NULL,
         poll_id TEXT NOT NULL,
@@ -287,6 +309,89 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       page,
       hasMore: rows.length > NOTIFICATION_PAGE_SIZE,
     });
+  }
+
+  /**
+   * Site-wide notices by publication time, so an open poll no longer rises above newer
+   * notices. Read share is not reported: marks live in each reader's own object.
+   */
+  adminAnnouncements(rawQuery: unknown): unknown {
+    return this.adminResult('admin_announcements', undefined, () => {
+      const { data: query } = adminAnnouncementQueryCodec.decode(rawQuery);
+      const now = Date.now();
+      const clauses = ['recipient IS NULL'];
+      const bindings: (string | number)[] = [];
+      if (query.search !== '') { clauses.push("title LIKE ? ESCAPE '\\'"); bindings.push(containsPattern(query.search)); }
+      if (query.polls === 'none') clauses.push('poll_count = 0');
+      if (query.polls === 'open') { clauses.push('poll_count > 0 AND closes_at > ?'); bindings.push(now); }
+      if (query.polls === 'ended') { clauses.push('poll_count > 0 AND closes_at <= ?'); bindings.push(now); }
+      const rows = this.adminPage<RowColumns>(ROW_COLUMNS, { clauses, bindings }, query.cursor);
+      return adminAnnouncementPageCodec.encode({
+        ...rows,
+        items: rows.items.map((row) => ({
+          id: row.id,
+          title: row.title,
+          pollCount: row.poll_count,
+          closesAt: row.closes_at,
+          publishedAt: row.published_at,
+          edited: row.revision > 1,
+        })),
+        now,
+        tabs: this.adminTabs(),
+      });
+    });
+  }
+
+  /** Personal notices by publication time. */
+  adminMessages(rawQuery: unknown): unknown {
+    return this.adminResult('admin_messages', undefined, () => {
+      const { data: query } = adminMessageQueryCodec.decode(rawQuery);
+      const rows = this.adminPage<RowColumns>(ROW_COLUMNS, { clauses: ['recipient IS NOT NULL'], bindings: [] }, query.cursor);
+      return adminMessagePageCodec.encode({
+        ...rows,
+        items: rows.items.map((row) => ({ id: row.id, title: row.title, publishedAt: row.published_at })),
+        now: Date.now(),
+        tabs: this.adminTabs(),
+      });
+    });
+  }
+
+  /**
+   * One administration page: the rows after the cursor, the next cursor and the matching
+   * total. The audience clause comes first and literally, so its partial index serves the order.
+   */
+  private adminPage<Row extends Readonly<{ id: string; published_at: number }>>(
+    columns: string,
+    filter: AdminFilter,
+    cursor: AdminNotificationCursor | null,
+  ): Readonly<{ items: Row[]; next: AdminNotificationCursor | null; total: number }> {
+    const sql = this.ctx.storage.sql;
+    const after = cursorFilter(cursor);
+    const where = (clauses: readonly string[]) => clauses.join(' AND ');
+    const rows = sql.exec<Row>(
+      `SELECT ${columns} FROM notifications WHERE ${where([...filter.clauses, ...after.clauses])}
+       ORDER BY published_at DESC, id DESC LIMIT ?`,
+      ...filter.bindings, ...after.bindings, NOTIFICATION_ADMIN_PAGE_SIZE + 1,
+    ).toArray();
+    const total = sql.exec<Readonly<{ total: number }>>(
+      `SELECT COUNT(*) AS total FROM notifications WHERE ${where(filter.clauses)}`,
+      ...filter.bindings,
+    ).one().total;
+    const items = rows.slice(0, NOTIFICATION_ADMIN_PAGE_SIZE);
+    const last = items.at(-1);
+    return {
+      items,
+      next: rows.length > NOTIFICATION_ADMIN_PAGE_SIZE && last ? { publishedAt: last.published_at, id: last.id } : null,
+      total,
+    };
+  }
+
+  private adminTabs() {
+    const sql = this.ctx.storage.sql;
+    const count = (audience: string) => sql.exec<Readonly<{ total: number }>>(
+      `SELECT COUNT(*) AS total FROM notifications WHERE ${audience}`,
+    ).one().total;
+    return { announcements: count('recipient IS NULL'), personal: count('recipient IS NOT NULL') };
   }
 
   adminGet(id: string): unknown {

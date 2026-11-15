@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminNotificationListCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { adminAnnouncementPageCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 
 import { WorkshopNotificationAdministration } from './WorkshopNotificationAdministration';
 
@@ -32,22 +32,24 @@ describe('Workshop notification administration', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('reads the Workshop administration API inside the administration frame', async () => {
+  it('reads the Workshop administration API inside the administration frame, with its action in the page head', async () => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     const requests: string[] = [];
     vi.stubGlobal('fetch', async (path: string) => {
       requests.push(path);
       return requests.length === 1
-        ? Response.json(adminNotificationListCodec.encode({ items: [], page: 0, hasMore: false }))
+        ? Response.json(adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0 } }))
         : Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } });
     });
-    render(<NuqsTestingAdapter><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
+    render(<NuqsTestingAdapter hasMemory><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
 
     expect(await screen.findByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
-    expect(requests).toEqual(['/workshop/api/admin/notifications?page=0']);
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(screen.getByRole('button', { name: 'New announcement' })).toBeVisible();
+    expect(requests).toEqual(['/workshop/api/admin/notifications']);
+    fireEvent.click(screen.getByRole('button', { name: 'Voting open' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be refreshed');
+    expect(requests.at(-1)).toBe('/workshop/api/admin/notifications?polls=open');
     fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Operation：list_notifications');
+    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Operation：list_announcements');
   });
 });

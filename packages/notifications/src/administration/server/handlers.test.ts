@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminNotificationCodec, createNotificationCommandCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -18,7 +18,8 @@ const notice = { id, title: 'Site update', body: 'News', polls: [], closesAt: nu
 const command = createNotificationCommandCodec.encode({ notificationId: id, title: notice.title, body: notice.body, polls: [], closesAt: null, audience: { type: 'global' } });
 
 function setup(overrides: Partial<Parameters<typeof createNotificationAdministrationHandlers>[0]> = {}) {
-  const backend = { list: vi.fn(async () => null), get: vi.fn(async () => adminNotificationCodec.encode(notice)), create: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
+  const page = adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0 } });
+  const backend = { announcements: vi.fn(async (): Promise<unknown> => page), messages: vi.fn(async (): Promise<unknown> => null), get: vi.fn(async () => adminNotificationCodec.encode(notice)), create: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
   const requireAccess = vi.fn(async () => undefined);
   const reports: NotificationAdministrationFailureReport[] = [];
   const handlers = createNotificationAdministrationHandlers({
@@ -43,7 +44,25 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
 const createRequest = () => new Request('https://example.com/workshop/api/admin/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) });
 const deleteRequest = () => new Request(`https://example.com/workshop/api/admin/notifications/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: deleteNotificationCommandCodec.encodeJson({ expectedContentRevision: 1 }) });
 
+const listRequest = (query: string) => new Request(`https://example.com/workshop/api/admin/notifications${query}`);
+
 describe('notification administration HTTP boundary', () => {
+  it('reads list searches, filters and cursors from the URL and forwards them as versioned queries', async () => {
+    const { handlers, backend } = setup();
+    expect((await handlers.announcements(listRequest(''))).status).toBe(200);
+    expect(backend.announcements).toHaveBeenLastCalledWith(adminAnnouncementQueryCodec.encode({ search: '', polls: 'all', cursor: null }));
+    const cursor = { publishedAt: 1_700_000_000_000, id };
+    const search = new URLSearchParams({ q: ' 版本 ', polls: 'open', cursor: `${cursor.publishedAt}.${id}` });
+    expect((await handlers.announcements(listRequest(`?${search}`))).status).toBe(200);
+    expect(backend.announcements).toHaveBeenLastCalledWith(adminAnnouncementQueryCodec.encode({ search: '版本', polls: 'open', cursor }));
+    await handlers.messages(listRequest(`/messages?cursor=${cursor.publishedAt}.${id}`));
+    expect(backend.messages).toHaveBeenLastCalledWith(adminMessageQueryCodec.encode({ cursor }));
+  });
+  it.each(['?page=1', '?polls=soon', '?cursor=tomorrow', '?q=a&q=b', `?q=${'x'.repeat(129)}`])('rejects the list query %s before storage', async (query) => {
+    const { handlers, backend } = setup();
+    expect((await handlers.announcements(listRequest(query))).status).toBe(400);
+    expect(backend.announcements).not.toHaveBeenCalled();
+  });
   it('fails closed when the delivery is disabled', async () => {
     const { handlers, backend, requireAccess } = setup({ environment: {} });
     expect((await handlers.create(createRequest())).status).toBe(404);
