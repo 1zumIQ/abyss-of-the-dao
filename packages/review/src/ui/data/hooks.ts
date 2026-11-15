@@ -30,11 +30,14 @@ export function reviewPublicationRefreshInterval(
   return status === 'pending' || status === 'running' ? 5_000 : 0;
 }
 
+/** Publication tasks refresh every five seconds while one of them is waiting or publishing. */
 export function reviewPublicationOperationsRefreshInterval(
-  operations: Readonly<{ items: readonly Readonly<{ status: string }>[] }> | undefined,
+  tasks: Readonly<{
+    items: readonly Readonly<{ operation: Readonly<{ status: string }> }>[];
+  }> | undefined,
 ): number {
-  return operations?.items.some(
-    (operation) => operation.status === 'pending' || operation.status === 'running',
+  return tasks?.items.some(
+    ({ operation }) => operation.status === 'pending' || operation.status === 'running',
   ) ? 5_000 : 0;
 }
 

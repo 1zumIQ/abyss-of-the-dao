@@ -5,6 +5,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 const mocks = vi.hoisted(() => ({
   readPublicationStatus: vi.fn(),
   listPublicationOperations: vi.fn(),
+  readPublicationApprovals: vi.fn(),
 }));
 
 import { createWorkshopPublicationReviewReads } from './publication-read-operations';
@@ -62,6 +63,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.readPublicationStatus.mockResolvedValue(status());
   mocks.listPublicationOperations.mockResolvedValue({ items: [], nextCursor: null });
+  mocks.readPublicationApprovals.mockResolvedValue([]);
 });
 
 describe('Workshop publication review operations', () => {
@@ -155,5 +157,79 @@ describe('Workshop publication request behavior', () => {
       canRetry: false,
       attempts: [{ failure }],
     });
+  });
+});
+
+describe('Workshop publication desk tasks', () => {
+  const publisher = { publisherId: `pub_v1_${'a'.repeat(32)}`, displayName: 'Snow Studio', username: 'snowstudio' };
+  const reviewer = { publisherId: `pub_v1_${'c'.repeat(32)}`, displayName: 'Moderator', username: 'moderator' };
+  const otherPublication = '01890d57-02d8-7cc1-98a1-123456789a05';
+  const submission = '01890d57-02d8-7cc1-98a1-123456789a06';
+
+  function operation(releasePublicationId: string) {
+    return {
+      releasePublicationId,
+      latestAttemptId: ids.attempt,
+      packageId: `mod:${publisher.publisherId}.example`,
+      packageType: 'mod',
+      version: '1.0.0',
+      status: 'pending',
+      canRetry: false,
+      failure: null,
+      createdAt: '2026-07-19T01:00:00.000Z',
+      updatedAt: '2026-07-19T01:00:00.000Z',
+    } as const;
+  }
+
+  it('names each task by its work and the approval that started it', async () => {
+    mocks.listPublicationOperations.mockResolvedValue({
+      items: [operation(ids.publication), operation(otherPublication)],
+      nextCursor: null,
+    });
+    mocks.readPublicationApprovals.mockResolvedValue([{
+      releasePublicationId: ids.publication,
+      submissionId: submission,
+      displayName: 'Snow',
+      publisher,
+      decidedAt: '2026-07-19T00:59:00.000Z',
+      reviewer,
+    }]);
+
+    const tasks = await listWorkshopPublicationOperations(actor(['moderator']), {
+      packageType: 'all', cursor: null, limit: 20,
+    });
+
+    expect(mocks.readPublicationApprovals).toHaveBeenCalledWith([ids.publication, otherPublication]);
+    // The second publication's package was deleted between the reads, so it leaves the page.
+    expect(tasks.items).toEqual([{
+      operation: operation(ids.publication),
+      approval: {
+        submissionId: submission,
+        displayName: 'Snow',
+        publisher,
+        decidedAt: '2026-07-19T00:59:00.000Z',
+        reviewer,
+      },
+    }]);
+    expect(JSON.stringify(tasks)).not.toContain(ids.profile);
+  });
+
+  it('fails closed when an approval names a publisher for official DLC', async () => {
+    mocks.listPublicationOperations.mockResolvedValue({
+      items: [{ ...operation(ids.publication), packageId: 'dlc:daoyuan.example', packageType: 'dlc' }],
+      nextCursor: null,
+    });
+    mocks.readPublicationApprovals.mockResolvedValue([{
+      releasePublicationId: ids.publication,
+      submissionId: submission,
+      displayName: 'Snow',
+      publisher,
+      decidedAt: '2026-07-19T00:59:00.000Z',
+      reviewer,
+    }]);
+
+    await expect(listWorkshopPublicationOperations(actor(['admin']), {
+      packageType: 'all', cursor: null, limit: 20,
+    })).rejects.toMatchObject({ code: 'PUBLICATION_INPUT_INVALID' });
   });
 });
