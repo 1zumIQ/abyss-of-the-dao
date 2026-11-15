@@ -3,6 +3,12 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   "en": {
+    "reviewframe.reviewDesk": "Review desk",
+    "reviewframe.backToTheReviewDesk": "Back to the review desk",
+    "reviewsubmissiondata.thisSubmissionCouldNotBeFound": "This submission could not be found",
+    "reviewsubmissiondata.itMayHaveBeenWithdrawnWithItsWorkOr": "It may have been removed with its work, or the link is incomplete. Waiting submissions are on the review desk.",
+    "reviewpublicationdata.thisPublicationRecordCouldNotBeFound": "This publication record could not be found",
+    "reviewpublicationdata.itMayHaveBeenRemovedWithItsWorkOr": "It may have been removed with its work, or the link is incomplete. Publications in progress are on the review desk.",
     "reviewerrorview.reviewDataIsTemporarilyUnavailable": "Review data is temporarily unavailable",
     "reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf": "Try again later. If the problem continues, include this page link in your report.",
     "reviewassetssectiondata.imageAsset": "Image asset",
@@ -72,6 +78,12 @@ export const messages = defineMessages({
     "stalereasonlabels.dependencyDirectoryUpdated": "dependency directory"
   },
   "zh": {
+    "reviewframe.reviewDesk": "审核工作台",
+    "reviewframe.backToTheReviewDesk": "返回审核工作台",
+    "reviewsubmissiondata.thisSubmissionCouldNotBeFound": "找不到这次提交",
+    "reviewsubmissiondata.itMayHaveBeenWithdrawnWithItsWorkOr": "它可能已随作品一并移除，或链接不完整。待审核的提交都在审核工作台上。",
+    "reviewpublicationdata.thisPublicationRecordCouldNotBeFound": "找不到这条发布记录",
+    "reviewpublicationdata.itMayHaveBeenRemovedWithItsWorkOr": "它可能已随作品一并移除，或链接不完整。进行中的发布都在审核工作台上。",
     "reviewerrorview.reviewDataIsTemporarilyUnavailable": "审核数据暂时不可用",
     "reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf": "请稍后重试；若问题持续，请附上本页链接反馈。",
     "reviewassetssectiondata.imageAsset": "图片资源",
