@@ -199,7 +199,13 @@ function WorkMenu({
       onReadModelChanged={onReadModelChanged}
       packageId={item.packageId}
       packageRecordId={item.packageRecordId}
-      targetLabel={item.title}
+      work={{
+        title: item.title,
+        publisherName: item.publisherDisplayName,
+        packageType: item.packageType,
+        latestVersion: item.latestVersion,
+        releaseCount: item.releaseCount,
+      }}
     >
       {(moderation) => (
         <AdministrationRowMenu

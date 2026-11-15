@@ -221,6 +221,13 @@ export function PublisherDetail({
                       onReadModelChanged={onReadModelChanged}
                       packageId={group.packageId}
                       packageRecordId={group.packageRecordId}
+                      work={{
+                        title: group.packageId,
+                        publisherName: publisher.displayName,
+                        packageType: 'mod',
+                        latestVersion: group.releases[0]!.version,
+                        releaseCount: group.releases.length,
+                      }}
                     />
                   </div>
                 </div>

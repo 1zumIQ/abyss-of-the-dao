@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
@@ -24,6 +24,13 @@ vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => 
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39501';
 const packageId = 'dlc:daoyuan.snow';
+const work = {
+  title: '雪域扩展',
+  publisherName: null,
+  packageType: 'dlc',
+  latestVersion: '1.2.0',
+  releaseCount: 3,
+} as const;
 const mutationIds = [
   '019b1022-8a8e-7a86-96e8-3d458ac39502',
   '019b1022-8a8e-7a86-96e8-3d458ac39503',
@@ -68,19 +75,20 @@ function renderAction() {
       onReadModelChanged={mocks.readModelChanged}
       packageId={packageId}
       packageRecordId={packageRecordId}
+      work={work}
     />,
   );
 }
 
 function openAndFill(reason = 'Policy violation') {
-  fireEvent.click(screen.getByRole('button', { name: `Unlist ${packageId}` }));
+  fireEvent.click(screen.getByRole('button', { name: `Unlist ${work.title}` }));
   const textarea = screen.getByRole('textbox', { name: "Unlisting reason" });
   fireEvent.change(textarea, { target: { value: reason } });
   return textarea;
 }
 
 function submit() {
-  fireEvent.click(screen.getByRole('button', { name: `Confirm unlisting ${packageId}` }));
+  fireEvent.click(screen.getByRole('button', { name: `Confirm unlisting ${work.title}` }));
 }
 
 beforeEach(() => {
@@ -94,8 +102,8 @@ describe('PackageModerationAction', () => {
   it('closes a portal dialog and disables its trigger when data becomes stale', () => {
     const view = renderAction();
     openAndFill();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Unlist ${packageId}`);
-    expect(screen.getByRole('heading', { name: `Unlist ${packageId}` })).toBeVisible();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Unlist ${work.title}?`);
+    expect(screen.getByRole('heading', { name: `Unlist ${work.title}?` })).toBeVisible();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     view.rerender(
@@ -107,11 +115,12 @@ describe('PackageModerationAction', () => {
         onReadModelChanged={mocks.readModelChanged}
         packageId={packageId}
         packageRecordId={packageRecordId}
+        work={work}
       />,
     );
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Unlist ${packageId}` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: `Unlist ${work.title}` })).toBeDisabled();
     view.rerender(
       <PackageModerationAction
         availability="available"
@@ -120,10 +129,11 @@ describe('PackageModerationAction', () => {
         onReadModelChanged={mocks.readModelChanged}
         packageId={packageId}
         packageRecordId={packageRecordId}
+        work={work}
       />,
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Unlist ${packageId}` })).toBeEnabled();
+    expect(screen.getByRole('button', { name: `Unlist ${work.title}` })).toBeEnabled();
   });
 
   it('reuses the v1 mutation ID only while an exact retry outcome is unknown', async () => {
@@ -203,13 +213,14 @@ describe('PackageModerationAction', () => {
         onReadModelChanged={mocks.readModelChanged}
         packageId={packageId}
         packageRecordId={packageRecordId}
+        work={work}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: `Restore ${packageId}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Restore ${work.title}` }));
     fireEvent.change(screen.getByRole('textbox', { name: "Restoration reason" }), {
       target: { value: 'Appeal accepted' },
     });
-    fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${packageId}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${work.title}` }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
@@ -269,7 +280,7 @@ describe('PackageModerationAction', () => {
     }));
     renderAction();
     const textarea = openAndFill();
-    const submitButton = screen.getByRole('button', { name: `Confirm unlisting ${packageId}` });
+    const submitButton = screen.getByRole('button', { name: `Confirm unlisting ${work.title}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       /Versions and files are kept/u,
@@ -311,13 +322,29 @@ describe('PackageModerationAction', () => {
     expect(textarea).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('marks an empty reason invalid before anything is sent', async () => {
+  it('keeps confirming disabled until the reason has text', () => {
     renderAction();
     const textarea = openAndFill(' ');
-    submit();
-    await waitFor(() => expect(textarea).toHaveAttribute('aria-invalid', 'true'));
+    const confirm = screen.getByRole('button', { name: `Confirm unlisting ${work.title}` });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByText('1 / 1000')).toBeVisible();
+
+    fireEvent.change(textarea, { target: { value: 'Policy violation' } });
+    expect(confirm).toBeEnabled();
+    expect(screen.getByText('16 / 1000')).toBeVisible();
     expect(mocks.sendMutation).not.toHaveBeenCalled();
-    expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument();
+  });
+
+  it('names the work and what unlisting does in its target card', () => {
+    renderAction();
+    openAndFill();
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Official · DLC · v1.2.0 · 3 versions')).toBeVisible();
+    expect(within(dialog).getByTitle(packageId)).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Copy package ID' })).toBeVisible();
+    const effects = within(dialog).getByRole('list', { name: 'What this does' });
+    expect(within(effects).getAllByRole('listitem')).toHaveLength(3);
+    expect(effects).toHaveTextContent(/All 3 versions and their files are kept/u);
   });
 
   it('keeps the failure details of a state conflict while reloading', async () => {
