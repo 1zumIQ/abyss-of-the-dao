@@ -45,32 +45,42 @@ export function AdministrationFilter<Value extends string>({
 
 const identityTones = ['gold', 'jade', 'ink'] as const;
 
+type IdentityTone = (typeof identityTones)[number];
+
 /** A stable avatar tone per key, so one account keeps its colour on every list. */
-function identityTone(key: string): (typeof identityTones)[number] {
+function identityTone(key: string): IdentityTone {
   let hash = 0;
   for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
   return identityTones[hash % identityTones.length]!;
 }
 
-/** Identity cell: an avatar, a title that names the account or work and links to it, one line of context. */
+/**
+ * Identity cell: an avatar, a title that names the account or work, one line of context. The title
+ * links when the thing has a page; a thing without a name of its own shows an icon instead of an initial.
+ */
 export function AdministrationIdentity({
   title,
   href,
   context,
-  toneKey,
+  ...cover
 }: Readonly<{
   title: string;
-  href: Route;
+  href?: Route;
   context: ReactNode;
-  toneKey: string;
-}>) {
+} & ({ toneKey: string } | { icon: ReactNode; tone: IdentityTone })>) {
   return (
     <div className="c-admin-ident">
-      <span aria-hidden="true" className="c-admin-ident__cover" data-tone={identityTone(toneKey)}>
-        {Array.from(title)[0]}
+      <span
+        aria-hidden="true"
+        className="c-admin-ident__cover"
+        data-tone={'icon' in cover ? cover.tone : identityTone(cover.toneKey)}
+      >
+        {'icon' in cover ? cover.icon : Array.from(title)[0]}
       </span>
       <div className="c-admin-ident__text">
-        <NavigationLink className="c-admin-ident__title" href={href}>{title}</NavigationLink>
+        {href
+          ? <NavigationLink className="c-admin-ident__title" href={href}>{title}</NavigationLink>
+          : <span className="c-admin-ident__title">{title}</span>}
         <span className="c-admin-ident__sub">{context}</span>
       </div>
     </div>
