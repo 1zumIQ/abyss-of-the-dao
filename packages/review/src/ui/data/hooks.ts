@@ -5,6 +5,7 @@ import useSWRImmutable from 'swr/immutable';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
+  type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV2,
   reviewSubmissionSectionQuerySchemaV2,
@@ -14,6 +15,7 @@ import type {
 } from '@daoyuan/publication/domain/browser-transport';
 
 import {
+  getReviewDecisions,
   getReviewPublication,
   getReviewPublicationOperations,
   getReviewQueue,
@@ -67,6 +69,17 @@ export function useReviewQueue(query: ListReviewQueueQueryV1) {
   >(
     reviewDataKeys.queue(query),
     () => getReviewQueue(query),
+    { keepPreviousData: true },
+  );
+}
+
+export function useReviewDecisions(query: ListReviewDecisionsQueryV1) {
+  return useSWR<
+    Awaited<ReturnType<typeof getReviewDecisions>>,
+    WorkshopDataError
+  >(
+    reviewDataKeys.decisions(query),
+    () => getReviewDecisions(query),
     { keepPreviousData: true },
   );
 }

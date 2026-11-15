@@ -1,12 +1,15 @@
 'use client';
 import {
+  reviewDecisionsResponseSchemaV1,
   reviewPublicationTasksResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
   reviewDiffDataTransportCodec,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionEntryRawTransportCodec,
   reviewSubmissionSectionTransportCodec,
+  type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
+  type ReviewDecisionsTransportV1,
   type ReviewPublicationTasksV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransport,
@@ -25,6 +28,7 @@ import {
   type WorkshopPublicationStatusDataV1,
 } from '@daoyuan/publication/domain/browser-transport';
 import {
+  reviewDecisionsApiPath,
   reviewPublicationApiPath,
   reviewPublicationOperationsApiPath,
   reviewQueueApiPath,
@@ -40,6 +44,16 @@ export async function getReviewQueue(
   return (await requestWorkshopData(
     reviewQueueApiPath(query),
     reviewQueueTransportResponseSchemaV1,
+  )).data;
+}
+
+/** The desk's recent decisions, newest first. */
+export async function getReviewDecisions(
+  query: ListReviewDecisionsQueryV1,
+): Promise<ReviewDecisionsTransportV1> {
+  return (await requestWorkshopData(
+    reviewDecisionsApiPath(query),
+    reviewDecisionsResponseSchemaV1,
   )).data;
 }
 

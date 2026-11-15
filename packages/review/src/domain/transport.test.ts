@@ -65,12 +65,19 @@ const lineage = Object.freeze({
 });
 function internalQueue(): ReviewQueueReadModelV1 {
   return {
+    lanes: { waiting: 1, overdue: 1, stale: 0, scripts: 1 },
     items: [{
-      ...lineage,
-      packageType: 'mod',
-      displayName: 'Snow',
-      ownerProfileId: ids.otherViewer,
-      submittedAt: '2026-07-19T00:00:00.000Z',
+      submission: {
+        ...lineage,
+        packageType: 'mod',
+        displayName: 'Snow',
+        ownerProfileId: ids.otherViewer,
+        submittedAt: '2026-07-19T00:00:00.000Z',
+      },
+      publisher: { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
+      baseVersion: '0.9.0',
+      checks: { warningCount: 2, infoCount: 0, staleReasons: [] },
+      contents: { imageCount: 1, scriptCount: 1, regexCount: 0 },
     }],
     nextCursor: null,
   };
@@ -143,8 +150,11 @@ describe('Workshop review browser transport', () => {
     }));
 
     expect(queue.items[0]).toMatchObject({
-      owner: { kind: 'community', publisherId },
+      submission: { owner: { kind: 'community', publisherId } },
+      publisher: { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
+      baseVersion: '0.9.0',
     });
+    expect(queue.lanes).toEqual({ waiting: 1, overdue: 1, stale: 0, scripts: 1 });
     expect(queue.allowedPackageTypes).toEqual(['mod']);
     expect(serialized).not.toContain('profileId');
     expect(serialized).not.toContain(ids.viewer);
@@ -189,7 +199,10 @@ describe('Workshop review browser transport', () => {
         additiveDataField: true,
         items: [{
           ...projectReviewQueueTransport(internalQueue(), viewer()).items[0],
-          ownerProfileId: ids.otherViewer,
+          submission: {
+            ...projectReviewQueueTransport(internalQueue(), viewer()).items[0]!.submission,
+            ownerProfileId: ids.otherViewer,
+          },
         }],
       },
     })).toEqual({
@@ -199,6 +212,24 @@ describe('Workshop review browser transport', () => {
     expect(reviewQueueTransportResponseSchemaV1.safeParse({
       schemaVersion: 2,
       data: projectReviewQueueTransport(internalQueue(), viewer()),
+    }).success).toBe(false);
+  });
+
+  it('rejects the shipped queue bytes, which the desk refreshes past', () => {
+    // A first-party page projection (schema-evolution.md §2.1): the queue changed in place, so
+    // bytes from the shipped writer, flat rows without lanes, publisher names or checks, fail
+    // closed and the desk reloads.
+    expect(reviewQueueTransportResponseSchemaV1.safeParse(JSON.parse(
+      `{"schemaVersion":1,"data":{"allowedPackageTypes":["mod"],"items":[{"submissionId":"${lineage.submissionId}","packageId":"mod:${publisherId}.snow","version":"1.0.0","packageType":"mod","displayName":"Snow","owner":{"kind":"community","publisherId":"${publisherId}"},"submittedAt":"2026-07-19T00:00:00.000Z"}],"nextCursor":null}}`,
+    )).success).toBe(false);
+  });
+
+  it('names a MOD row by its publisher and an official DLC row by none', () => {
+    const queue = projectReviewQueueTransport(internalQueue(), viewer(['admin']));
+    const row = queue.items[0]!;
+    expect(reviewQueueTransportResponseSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { ...queue, items: [{ ...row, publisher: null }] },
     }).success).toBe(false);
   });
 
