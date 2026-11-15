@@ -9,6 +9,8 @@ import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { messages as dataMessages } from './data/messages';
 
+import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
+
 import {
   ManagementPage,
   type AdministrationSection,
@@ -36,12 +38,14 @@ export function AdministrationPage({
   title,
   lead,
   section,
+  search,
   children,
 }: Readonly<{
   title: string;
   lead: string;
   section?: AdministrationSection;
+  search?: MobileShellSearchRegistration;
   children: ReactNode;
 }>) {
-  return <ManagementPage title={title} lead={lead} section={section}>{children}</ManagementPage>;
+  return <ManagementPage title={title} lead={lead} section={section} search={search}>{children}</ManagementPage>;
 }

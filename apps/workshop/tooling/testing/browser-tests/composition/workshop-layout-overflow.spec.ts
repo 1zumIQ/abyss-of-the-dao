@@ -121,13 +121,13 @@ for (const width of [320, 360, 390, 412, 1280]) {
 for (const width of [390, 1280]) {
   for (const [path, title, content] of [
     ['/review-desk', 'Review queue', { role: 'navigation', name: 'Review type filter' }],
-    ['/content-management', 'Content management', { role: 'form', name: 'Content filters' }],
+    ['/works', 'Works', { role: 'search', name: 'Works search' }],
   ] as const) {
     test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {
       await open(page, width, path);
       const body = await box(page.getByRole(content.role, { name: content.name, exact: true }));
       const heading = page.getByRole('heading', { level: 1, name: title, exact: true });
-      // Mobile content management moves its header into the top bar, so content follows the main padding instead.
+      // Mobile administration pages move their header into the top bar, so content follows the main padding instead.
       const reference = await heading.isVisible()
         ? await heading.locator('xpath=ancestor::header[1]').evaluate((element) => element.getBoundingClientRect().bottom)
         : await page.getByRole('main').evaluate((element) => element.getBoundingClientRect().top + parseFloat(getComputedStyle(element).paddingTop));

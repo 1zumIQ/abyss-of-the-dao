@@ -1,4 +1,5 @@
 type PublisherListIdentity = Readonly<{
+  search: string;
   status: string;
   role: string;
   cursor: string | null;
@@ -20,6 +21,7 @@ type PublisherReleaseIdentity = Readonly<{
 }>;
 
 type PackageGovernanceIdentity = Readonly<{
+  search: string;
   packageType: string;
   deletion: string;
   cursor: Readonly<{ firstPublishedAt: string; packageId: string }> | null;
@@ -70,6 +72,7 @@ export const administrationDataKeys = Object.freeze({
       'workshop-data',
       'administration',
       'publishers',
+      query.search,
       query.status,
       query.role,
       query.cursor,
@@ -102,6 +105,7 @@ export const administrationDataKeys = Object.freeze({
       'workshop-data',
       'administration',
       'packages',
+      query.search,
       query.packageType,
       query.deletion,
       query.cursor?.firstPublishedAt ?? null,

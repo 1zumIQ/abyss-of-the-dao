@@ -28,7 +28,10 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
-function renderAdminPage(section: 'card-manifests' | 'cleanup' | 'packages' | 'publishers') {
+function renderAdminPage(
+  section: 'card-manifests' | 'cleanup' | 'packages' | 'publishers',
+  search?: ComponentProps<typeof AdministrationPage>['search'],
+) {
   return render(
     <MobileShell
       tabs={[]}
@@ -37,8 +40,9 @@ function renderAdminPage(section: 'card-manifests' | 'cleanup' | 'packages' | 'p
     >
       <AdministrationPage
         lead="Administration description"
+        search={search}
         section={section}
-        title="Content management"
+        title="Works"
       >
         <p>Administration content</p>
       </AdministrationPage>
@@ -65,11 +69,11 @@ describe('AdministrationPage', () => {
     renderAdminPage('packages');
 
     const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
-    const contentLink = within(navigation).getByRole('link', { name: "Content management" });
+    const contentLink = within(navigation).getByRole('link', { name: "Works" });
 
     expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(contentLink).toHaveAttribute('aria-current', 'page');
-    const publisherLink = within(navigation).getByRole('link', { name: "Publisher management" });
+    const publisherLink = within(navigation).getByRole('link', { name: "Publishers" });
     const cleanupLink = within(navigation).getByRole('link', { name: "Cleanup issues" });
     const cardManifestLink = within(navigation).getByRole('link', { name: "Card manifests" });
     expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
@@ -92,8 +96,8 @@ describe('AdministrationPage', () => {
     ]);
     expect(groups).toEqual([
       ['Moderation', ['Review desk']],
-      ['Content', ['Content management', 'Card manifests']],
-      ['Accounts', ['Publisher management']],
+      ['Content', ['Works', 'Card manifests']],
+      ['Accounts', ['Publishers']],
       ['Operations', ['Cleanup issues', 'Notifications']],
     ]);
     expect(within(navigation).getByRole('link', { name: "Cleanup issues" })).toHaveAttribute('aria-current', 'page');
@@ -110,9 +114,19 @@ describe('AdministrationPage', () => {
     const menu = screen.getByRole('menu');
 
     mockPush.mockClear();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: "Publisher management" }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Publishers" }));
     await flushPendingUpdates();
     expect(mockPush).toHaveBeenCalledWith('/workshop/admin/publishers');
+  });
+
+  it('carries the list search in the mobile top bar', async () => {
+    const onValueChange = vi.fn();
+    renderAdminPage('packages', { label: 'Search works', value: '', onValueChange });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search works' }));
+    await flushPendingUpdates();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search works' }), { target: { value: '雪' } });
+    expect(onValueChange).toHaveBeenCalledWith('雪');
   });
 
   it('opens administration destinations in a new window from the menu in embed mode', async () => {
@@ -126,7 +140,7 @@ describe('AdministrationPage', () => {
       { button: 0, ctrlKey: false },
     );
     await flushPendingUpdates();
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: "Content management" }));
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: "Works" }));
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalled();

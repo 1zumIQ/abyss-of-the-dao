@@ -7,6 +7,7 @@ import {
   WorkshopPublisherAdministrationError,
   requireWorkshopCapability,
   workshopActorSchema,
+  workshopAdminSearchPattern,
   workshopPublisherAdministrationAuditCodec,
   workshopPublisherReleaseHistoryItemSchemaV1,
   workshopSecurityAuditCodec,
@@ -31,6 +32,7 @@ import {
   eq,
   exists,
   gt,
+  ilike,
   inArray,
   isNull,
   lt,
@@ -753,7 +755,15 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
   > = {
     async listPublishers(transaction, actorProfileId, query) {
       await readCurrentAdmin(transaction, actorProfileId);
+      const searchPattern = query.search ? workshopAdminSearchPattern(query.search) : null;
       const conditions = [
+        searchPattern === null
+          ? undefined
+          : or(
+              ilike(workshopPublisherProfiles.lastKnownDisplayName, searchPattern),
+              ilike(workshopPublisherProfiles.lastKnownUsername, searchPattern),
+              ilike(workshopPublisherProfiles.publisherId, searchPattern),
+            ),
         query.status === 'all'
           ? undefined
           : eq(workshopPublisherProfiles.status, query.status),

@@ -12,6 +12,7 @@ import type {
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
+import { useAdministrationSearch } from '../administration-list';
 import { PackageGovernance } from '../package-governance';
 import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPackages } from './hooks';
@@ -28,43 +29,57 @@ export function PackagesData({
       cursor: cursors.packages,
       deletion: query.deletion,
       packageType: query.packageType,
+      search: query.search,
     }),
+  });
+  const search = useAdministrationSearch({
+    hrefFor: (text) => packageGovernanceRoute({
+      deletion: query.deletion,
+      packageType: query.packageType,
+      search: text,
+    }),
+    label: translateCopy("administrationpackagesdata.searchWorks"),
+    placeholder: translateCopy("administrationpackagesdata.searchTitlePublisherOrPackageId"),
+    value: query.search,
   });
   const state = useAdministrationPackages({ ...query, cursor: pages.cursors.packages });
   const returnTo = packageGovernanceRoute({
     cursor: pages.cursors.packages,
     deletion: query.deletion,
     packageType: query.packageType,
+    search: query.search,
   });
 
   return (
     <AdministrationPage
       lead={translateCopy("administrationpackagesdata.viewAndManagePublishedModsAndDlcUnlistingAnd")}
+      search={search}
       section="packages"
-      title={translateCopy("administrationpackagesdata.contentManagement")}
+      title={translateCopy("administrationpackagesdata.works")}
     >
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpackagesdata.loadingPublishedContentAndListingStatus")}
-        loadingTitle={translateCopy("administrationpackagesdata.loadingContentManagement")}
+        loadingTitle={translateCopy("administrationpackagesdata.loadingWorks")}
         returnTo={returnTo}
         state={state}
       >
         {(packages, actionsDisabled) => (
           <PackageGovernance
             actionsDisabled={actionsDisabled}
-            deletion={query.deletion}
             onReadModelChanged={() => Promise.all(
               administrationDataInvalidations.packageChanged({
                 ...query,
                 cursor: pages.cursors.packages,
               }).map((key) => mutate(key)),
             )}
-            packageType={query.packageType}
             packages={packages}
             pager={pages.pager('packages', {
+              caption: translateCopy("administrationpackagesdata.newestFirstPerPage", { count: query.limit }),
               nextCursor: packages.nextCursor,
               pending: state.isLoading,
             })}
+            query={query}
+            search={search}
           />
         )}
       </AdministrationDataState>

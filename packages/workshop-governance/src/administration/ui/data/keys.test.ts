@@ -19,6 +19,7 @@ describe('Administration SWR resource keys', () => {
       ),
     ]);
     const packagesQuery = {
+      search: '',
       packageType: 'all',
       deletion: 'all',
       cursor: null,

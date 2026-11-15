@@ -2,171 +2,247 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { packageTypeBadgeVariant, availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
-import { Button } from '@daoyuan/ui/button';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@daoyuan/ui/native-select';
+import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
+import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
+import { ArrowDown, BookOpen, ExternalLink, EyeOff, Layers, RotateCcw } from 'lucide-react';
+import type { Route } from 'next';
 import type { ReactNode } from 'react';
-import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 
 import type {
-  WorkshopPackageGovernanceDeletionFilter,
+  ListWorkshopPackageGovernanceQueryV1,
   WorkshopPackageGovernanceReadModelV1,
-  WorkshopPackageGovernanceTypeFilter,
 } from '@daoyuan/workshop-governance/moderation/domain';
-import { FilterForm } from '@daoyuan/workshop-client/shell/FilterForm';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
-import { formatAdministrationDateTime } from './format';
+import {
+  AdministrationFilter,
+  AdministrationIdentity,
+  AdministrationList,
+  AdministrationResultCount,
+  AdministrationRowMenu,
+  AdministrationRowMenuAction,
+  AdministrationRowMenuCopy,
+  AdministrationRowMenuLink,
+  AdministrationRowMenuSeparator,
+  AdministrationSearchField,
+  AdministrationStackRow,
+  AdministrationToolbar,
+} from './administration-list';
+import { formatAdministrationDate } from './format';
 import {
   packageGovernanceRoute,
   packageReleaseGovernanceRoute,
   wikiPackageAdministrationRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
 
+type WorkshopPackageGovernanceItemV1 = WorkshopPackageGovernanceReadModelV1['items'][number];
 
-
+/** Works list: search, type and status filters, then one row per published work with its menu. */
 export function PackageGovernance({
   actionsDisabled = false,
-  deletion,
   onReadModelChanged,
-  packageType,
   packages,
   pager,
+  query,
+  search,
 }: Readonly<{
   actionsDisabled?: boolean;
-  deletion: WorkshopPackageGovernanceDeletionFilter;
   onReadModelChanged?: () => void | Promise<unknown>;
-  packageType: WorkshopPackageGovernanceTypeFilter;
   packages: WorkshopPackageGovernanceReadModelV1;
   pager?: ReactNode;
+  /** The list query the URL holds; filters keep its search and return to the first page. */
+  query: Pick<ListWorkshopPackageGovernanceQueryV1, 'deletion' | 'packageType' | 'search'>;
+  search: MobileShellSearchRegistration;
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const packageTypeLabels = Object.freeze({
-  dlc: translateCopy("officialDlc"),
-  mod: translateCopy("communityMod"),
-});
+  const context = (item: WorkshopPackageGovernanceItemV1) => (
+    item.publisherDisplayName === null
+      ? translateCopy("packagegovernance.officialDlc")
+      : translateCopy("packagegovernance.byPublisher", { publisher: item.publisherDisplayName })
+  );
+  const status = (item: WorkshopPackageGovernanceItemV1) => (
+    <Badge variant={availabilityBadgeVariant(item.availability)}>
+      {item.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
+    </Badge>
+  );
+
   return (
-    <section aria-label={translateCopy("packagegovernance.publishedPackages")} className="l-stack">
-      <Button asChild variant="outline">
-        <NavigationLink href="/workshop/dashboard">
-          {translateCopy("packagegovernance.openAuthoringDashboard")}
-        </NavigationLink>
-      </Button>
-      <FilterForm
-        action={packageGovernanceRoute()}
-        className="c-toolbar c-admin-filters"
-        hrefFor={(field) => packageGovernanceRoute({
-          packageType: field('packageType', ['all', ...WORKSHOP_PACKAGE_TYPES]),
-          deletion: field('deletion', ['all', 'active', 'deleted']),
-        })}
-      >
-        <Field>
-          <FieldLabel htmlFor="admin-package-type">{translateCopy("contentType")}</FieldLabel>
-          <NativeSelect defaultValue={packageType} id="admin-package-type" name="packageType">
-            <NativeSelectOption value="all">{translateCopy("allTypes")}</NativeSelectOption>
-            {WORKSHOP_PACKAGE_TYPES.map((type) => (
-              <NativeSelectOption key={type} value={type}>{packageTypeLabels[type]}</NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="admin-package-deletion">{translateCopy("listingStatus")}</FieldLabel>
-          <NativeSelect defaultValue={deletion} id="admin-package-deletion" name="deletion">
-            <NativeSelectOption value="all">{translateCopy("allStatuses")}</NativeSelectOption>
-            <NativeSelectOption value="active">{translateCopy("available")}</NativeSelectOption>
-            <NativeSelectOption value="deleted">{translateCopy("unlisted")}</NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
-      </FilterForm>
+    <section aria-label={translateCopy("packagegovernance.works")} className="l-stack">
+      <AdministrationToolbar>
+        <AdministrationSearchField search={search} />
+        <AdministrationFilter
+          label={translateCopy("packagegovernance.type")}
+          options={([
+            ['all', translateCopy("packagegovernance.all")],
+            ['dlc', translateCopy("packagegovernance.dlc")],
+            ['mod', translateCopy("packagegovernance.mod")],
+          ] as const).map(([value, label]) => ({
+            value,
+            label,
+            href: packageGovernanceRoute({ deletion: query.deletion, packageType: value, search: query.search }),
+          }))}
+          value={query.packageType}
+        />
+        <AdministrationFilter
+          label={translateCopy("packagegovernance.status")}
+          options={([
+            ['all', translateCopy("packagegovernance.all")],
+            ['active', translateCopy("available")],
+            ['deleted', translateCopy("unlisted")],
+          ] as const).map(([value, label]) => ({
+            value,
+            label,
+            href: packageGovernanceRoute({ deletion: value, packageType: query.packageType, search: query.search }),
+          }))}
+          value={query.deletion}
+        />
+        <AdministrationResultCount count={packages.items.length} />
+      </AdministrationToolbar>
 
       {packages.items.length === 0 ? (
         <div className="c-empty">
-          <p className="c-empty__title">{translateCopy("noMatchingContent")}</p>
+          <p className="c-empty__title">{translateCopy("packagegovernance.noMatchingWorks")}</p>
           <p className="c-empty__description">
-            {translateCopy("noPublishedContentMatchesTheseFiltersChangeTheContent")}</p>
+            {translateCopy("packagegovernance.changeTheSearchTypeOrStatus")}</p>
         </div>
       ) : (
-        <div className="c-rowlist">
-          {packages.items.map((item) => (
-            <div className="c-rowlist__row" key={item.packageRecordId}>
-              <div className="c-rowlist__main">
-                <div className="c-rowlist__title">
-                  <h3 className="c-rowlist__name c-mono" title={item.packageId}>{item.packageId}</h3>
-                  <Badge variant={packageTypeBadgeVariant(item.packageType)}>
-                    {packageTypeLabels[item.packageType]}
-                  </Badge>
-                  <Badge variant={availabilityBadgeVariant(item.availability)}>
-                    {item.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
-                  </Badge>
-                </div>
-                <p className="c-rowlist__id">
-                  {item.ownerPublisherId === null
-                    ? translateCopy("packagegovernance.officialPlatformContent")
-                    : translateCopy("cleanuprow.publisher", { value1: String(item.ownerPublisherId) })}
-                </p>
-                <dl className="c-admin-facts">
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("latestVersion")}</dt>
-                    <dd>v{item.latestRelease.version}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("publicationTime")}</dt>
-                    <dd>{formatAdministrationDateTime(item.latestRelease.publishedAt, locale)}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("versionCount")}</dt>
-                    <dd>{item.releaseCount}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("firstPublication")}</dt>
-                    <dd>{formatAdministrationDateTime(item.firstPublishedAt, locale)}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("statusUpdated")}</dt>
-                    <dd>{formatAdministrationDateTime(item.availabilityUpdatedAt, locale)}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("unlistedAt")}</dt>
-                    <dd>
-                      {item.availability === 'withdrawn'
-                        ? formatAdministrationDateTime(item.availabilityUpdatedAt, locale)
-                        : '—'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-              <div className="c-rowlist__actions">
-                <Button asChild variant="outline">
-                  <NavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
-                    {translateCopy("manageVersions")}</NavigationLink>
-                </Button>
-                <Button asChild variant="outline">
-                  <NavigationLink href={wikiPackageAdministrationRoute(item.packageId)}>
-                    {translateCopy("packagegovernance.wikiEntries")}</NavigationLink>
-                </Button>
-                <PackageModerationAction
-                  disabled={actionsDisabled}
-                  availability={item.availability}
-                  availabilityRevision={item.availabilityRevision}
-                  availabilityUpdatedAt={item.availabilityUpdatedAt}
-                  onReadModelChanged={onReadModelChanged}
-                  packageId={item.packageId}
-                  packageRecordId={item.packageRecordId}
-                />
-              </div>
-            </div>
+        <AdministrationList
+          label={translateCopy("packagegovernance.works")}
+          rows={packages.items.map((item) => (
+            <AdministrationStackRow
+              key={item.packageRecordId}
+              context={translateCopy("packagegovernance.contextWithVersion", {
+                context: context(item),
+                version: item.latestVersion,
+              })}
+              end={status(item)}
+              href={packageReleaseGovernanceRoute(item.packageRecordId)}
+              title={item.title}
+              toneKey={item.packageId}
+            />
           ))}
-        </div>
+          table={(
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{translateCopy("packagegovernance.work")}</th>
+                  <th scope="col">{translateCopy("packagegovernance.latest")}</th>
+                  <th data-align="end" scope="col">{translateCopy("packagegovernance.versions")}</th>
+                  <th aria-sort="descending" scope="col">
+                    {translateCopy("packagegovernance.firstPublished")}<ArrowDown aria-hidden="true" />
+                  </th>
+                  <th scope="col">{translateCopy("packagegovernance.status")}</th>
+                  <th data-cell="actions" scope="col">
+                    <span className="sr-only">{translateCopy("packagegovernance.actions")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {packages.items.map((item) => (
+                  <tr key={item.packageRecordId}>
+                    <td data-cell="primary">
+                      <AdministrationIdentity
+                        context={context(item)}
+                        href={packageReleaseGovernanceRoute(item.packageRecordId)}
+                        title={item.title}
+                        toneKey={item.packageId}
+                      />
+                    </td>
+                    <td>v{item.latestVersion}</td>
+                    <td data-align="end">{item.releaseCount}</td>
+                    <td>{formatAdministrationDate(item.firstPublishedAt, locale)}</td>
+                    <td>{status(item)}</td>
+                    <td data-cell="actions">
+                      <div className="c-admin-table__actions">
+                        <WorkMenu
+                          actionsDisabled={actionsDisabled}
+                          item={item}
+                          onReadModelChanged={onReadModelChanged}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        />
       )}
 
       {pager}
     </section>
+  );
+}
+
+/** A work's ⋯ menu: its pages, its ID, and unlisting or restoring it through the reason dialog. */
+function WorkMenu({
+  actionsDisabled,
+  item,
+  onReadModelChanged,
+}: Readonly<{
+  actionsDisabled: boolean;
+  item: WorkshopPackageGovernanceItemV1;
+  onReadModelChanged?: () => void | Promise<unknown>;
+}>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <PackageModerationAction
+      availability={item.availability}
+      availabilityRevision={item.availabilityRevision}
+      availabilityUpdatedAt={item.availabilityUpdatedAt}
+      disabled={actionsDisabled}
+      onReadModelChanged={onReadModelChanged}
+      packageId={item.packageId}
+      packageRecordId={item.packageRecordId}
+      targetLabel={item.title}
+    >
+      {(moderation) => (
+        <AdministrationRowMenu
+          disabled={actionsDisabled}
+          label={translateCopy("packagegovernance.moreFor", { title: item.title })}
+        >
+          <AdministrationRowMenuLink
+            href={packageReleaseGovernanceRoute(item.packageRecordId)}
+            icon={<Layers aria-hidden="true" />}
+          >
+            {translateCopy("packagegovernance.versions")}
+          </AdministrationRowMenuLink>
+          <AdministrationRowMenuLink
+            href={wikiPackageAdministrationRoute(item.packageId)}
+            icon={<BookOpen aria-hidden="true" />}
+          >
+            {translateCopy("packagegovernance.wikiEntries")}
+          </AdministrationRowMenuLink>
+          {item.availability === 'available' ? (
+            <AdministrationRowMenuLink
+              href={workshopPackagePagePath(item.packageId) as Route}
+              icon={<ExternalLink aria-hidden="true" />}
+            >
+              {translateCopy("packagegovernance.openInPublicDirectory")}
+            </AdministrationRowMenuLink>
+          ) : null}
+          <AdministrationRowMenuCopy
+            label={translateCopy("packagegovernance.copyPackageId")}
+            operation="copy-administration-package-id"
+            value={item.packageId}
+          />
+          <AdministrationRowMenuSeparator />
+          <AdministrationRowMenuAction
+            disabled={moderation.disabled}
+            icon={moderation.action === 'soft-delete'
+              ? <EyeOff aria-hidden="true" />
+              : <RotateCcw aria-hidden="true" />}
+            onSelect={moderation.open}
+            tone={moderation.action === 'soft-delete' ? 'danger' : undefined}
+          >
+            {moderation.action === 'soft-delete'
+              ? translateCopy("packagegovernance.unlist")
+              : translateCopy("packagegovernance.restore")}
+          </AdministrationRowMenuAction>
+        </AdministrationRowMenu>
+      )}
+    </PackageModerationAction>
   );
 }
