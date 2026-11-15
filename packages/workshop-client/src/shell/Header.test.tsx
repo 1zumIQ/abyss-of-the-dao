@@ -10,7 +10,6 @@ import {
 } from '@testing-library/react';
 import {
   AUTH_SESSION_CHANNEL_NAME,
-  LEGACY_AUTH_SESSION_CHANNEL_NAME,
   DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_HOST_SOURCE,
   decodeDiscordAuthStartRequest,
@@ -557,10 +556,7 @@ describe('Header', () => {
 
     await act(async () => {
       authenticated = false;
-      getBroadcastChannel(LEGACY_AUTH_SESSION_CHANNEL_NAME).dispatch({
-        schemaVersion: 1,
-        type: 'session-changed',
-      });
+      getBroadcastChannel(AUTH_SESSION_CHANNEL_NAME).dispatch(encodeAuthSessionBroadcast());
     });
     await waitFor(() => expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument());

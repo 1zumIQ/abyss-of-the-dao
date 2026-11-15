@@ -378,13 +378,14 @@ describe('current review read codecs', () => {
 });
 
 describe('role-only review decision transport', () => {
-  it('reads shipped Chinese role labels and writes the role-only v2 response', () => {
-    const frozenV1 = '{"schemaVersion":1,"data":{"reviewer":{"role":"moderator","label":"审核员"},"decidedAt":"2026-08-28T00:00:00.000Z","outcome":"rejected","reason":"Needs changes","feedbackCount":0}}';
-    const decoded = decodeFrozenBytes(reviewDecisionTransportCodec, frozenV1);
+  it('round-trips the current-only v2 response and rejects v1 and future responses', () => {
+    const current = '{"schemaVersion":2,"data":{"reviewer":{"role":"moderator"},"decidedAt":"2026-08-28T00:00:00.000Z","outcome":"rejected","reason":"Needs changes","feedbackCount":0}}';
+    const decoded = decodeFrozenBytes(reviewDecisionTransportCodec, current);
     expect(decoded.data.reviewer).toEqual({ role: 'moderator' });
-    expect(reviewDecisionTransportCodec.encode(decoded.data)).toMatchObject({
-      schemaVersion: 2, data: { reviewer: { role: 'moderator' } },
-    });
+    expect(reviewDecisionTransportCodec.encode(decoded.data)).toEqual(JSON.parse(current));
+    // No server writes v1 any more and no response is persisted; a stale one fails closed.
+    const retiredV1 = '{"schemaVersion":1,"data":{"reviewer":{"role":"moderator","label":"审核员"},"decidedAt":"2026-08-28T00:00:00.000Z","outcome":"rejected","reason":"Needs changes","feedbackCount":0}}';
+    expect(reviewDecisionTransportCodec.safeDecodeJson(retiredV1).success).toBe(false);
     expect(reviewDecisionTransportCodec.safeDecode({ ...decoded, schemaVersion: 3 }).success).toBe(false);
   });
 });

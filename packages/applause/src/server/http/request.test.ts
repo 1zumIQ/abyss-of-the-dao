@@ -40,10 +40,14 @@ describe('parseApplausePostRequest', () => {
     });
   });
 
-  it('accepts legacy flat v1 and strips additive unknown fields while normalizing', async () => {
+  it('rejects the retired flat v1 body and strips additive unknown fields', async () => {
     await expect(parseApplausePostRequest(post(JSON.stringify({
       schemaVersion: 1,
-      increments: [{ characterId, delta: 1, futureIncrementField: true }],
+      increments: [{ characterId, delta: 1 }],
+    })))).resolves.toMatchObject({ ok: false, status: 400 });
+    await expect(parseApplausePostRequest(post(JSON.stringify({
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: { increments: [{ characterId, delta: 1, futureIncrementField: true }] },
       futureRootField: true,
     })))).resolves.toEqual({
       ok: true,
@@ -58,18 +62,22 @@ describe('parseApplausePostRequest', () => {
   it('accepts exactly 100 total delta and rejects 101 without changing schema version', async () => {
     const secondId = ACTIVE_APPLAUSE_CHARACTERS[1].characterId;
     await expect(parseApplausePostRequest(post(JSON.stringify({
-      schemaVersion: 1,
-      increments: [
-        { characterId, delta: 60 },
-        { characterId: secondId, delta: 40 },
-      ],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        increments: [
+          { characterId, delta: 60 },
+          { characterId: secondId, delta: 40 },
+        ],
+      },
     })))).resolves.toMatchObject({ ok: true, totalDelta: 100 });
     await expect(parseApplausePostRequest(post(JSON.stringify({
-      schemaVersion: 1,
-      increments: [
-        { characterId, delta: 100 },
-        { characterId: secondId, delta: 1 },
-      ],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        increments: [
+          { characterId, delta: 100 },
+          { characterId: secondId, delta: 1 },
+        ],
+      },
     })))).resolves.toMatchObject({ ok: false, status: 413 });
   });
 
@@ -125,17 +133,21 @@ describe('parseApplausePostRequest', () => {
 
   it('rejects invalid UTF-8, shape, duplicate ids and hard limits', async () => {
     expect(await parseApplausePostRequest(post(new Uint8Array([0xff])))).toMatchObject({ ok: false, status: 400 });
-    expect(await parseApplausePostRequest(post(JSON.stringify({ schemaVersion: 1, increments: [], extra: true })))).toMatchObject({ ok: false, status: 400 });
+    expect(await parseApplausePostRequest(post(JSON.stringify({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { increments: [] }, extra: true })))).toMatchObject({ ok: false, status: 400 });
     expect(await parseApplausePostRequest(post(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId, delta: 1 }, { characterId, delta: 1 }],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        increments: [{ characterId, delta: 1 }, { characterId, delta: 1 }],
+      },
     })))).toMatchObject({ ok: false, status: 400 });
     expect(await parseApplausePostRequest(post(JSON.stringify({
-      schemaVersion: 1,
-      increments: [
-        { characterId, delta: 100 },
-        { characterId: ACTIVE_APPLAUSE_CHARACTERS[1].characterId, delta: 1 },
-      ],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        increments: [
+          { characterId, delta: 100 },
+          { characterId: ACTIVE_APPLAUSE_CHARACTERS[1].characterId, delta: 1 },
+        ],
+      },
     })))).toMatchObject({ ok: false, status: 413 });
     expect(await parseApplausePostRequest(post(JSON.stringify({
       schemaVersion: 4,

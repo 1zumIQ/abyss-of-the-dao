@@ -267,7 +267,6 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
   }
 
   return {
-    schemaVersion: 2,
     reviewState: 'candidate',
     entries: [...identities.values()].map((identity) => {
       const bindingsByLocator = new Map<string, {

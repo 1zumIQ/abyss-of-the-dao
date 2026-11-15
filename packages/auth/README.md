@@ -16,12 +16,14 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Auth session response/session-changed | v2 | Read v1/unversioned legacy. `auth/contracts` |
+| Auth session response | v2 | Read unversioned legacy. `auth/contracts` |
+| Auth session-changed broadcast | v2 on `daoyuan:auth` | Current-only. Production has written only v2 on the current channel since 20a638e49 (`main-cf` 4e74b9418, 2026-07-17); flat v1 travelled only on `daoyuan:auth:v1` between tabs of older builds, which no deployed Wiki or Workshop build opens. A straggler is ignored; the next visible-tab session read catches up. `auth/contracts`, `auth/browser` |
 | Auth session JWE | current-only v3 with current legalVersion | Old v1/v2 requires login; no retained session secret. `auth/session/server` |
 | OAuth state | current-only v5 with legalVersion | Reject v1–v4/legacy; restart login. Wiki discord-oauth/server |
 | Ordinary OAuth start | v1 JSON or form `request` encoded by same codec | Keep shipped JSON POST/201. Form writes state Cookie and returns 303; popup form requires requestId. GET/flat/old consent reject. `auth/contracts`, Wiki start route |
-| Popup result/result channel | result v2, optional verified-state requestId; existing outer channel ID | Keep unversioned popup/v1 channel and shipped v2 without ID. Unbound source requires exact origin/surface/random requestId/real other Window; legacy without ID requires already-bound source. Final grant/session verification remains. Wiki callback response |
-| Other Auth errors/messages | v2 | Read v1/legacy. `auth/contracts` |
+| Popup result/result channel | result v2, optional verified-state requestId; existing outer channel ID | Current-only v2, including shipped v2 without ID. Production has written only v2 under the current names since 20a638e49 (`main-cf` 4e74b9418, 2026-07-17); unversioned results, the `daoyuan:discord-auth-result:v1` type, flat v1 on `daoyuan:auth-result-channel:v1` and the `daoyuan:auth-result:v1` sessionStorage key were in-flight sign-in state lasting one popup or redirect round trip. Scripts and Tavern bundles use only the external bridge lineages. A straggler is ignored and the user signs in again. Unbound source requires exact origin/surface/random requestId/real other Window; v2 without ID requires already-bound source. Final grant/session verification remains. Wiki callback response |
+| Pending redirect sessionStorage | v2 | Current-only on the same evidence as the popup result: the unversioned record under `daoyuan:auth-pending-redirect:v1` lasted one redirect round trip and is no longer read or cleared. `auth/contracts`, `auth/browser` |
+| Other Auth errors/messages | v2 | Embed bootstrap request reads unversioned legacy; the error response has shipped only v2. `auth/contracts` |
 | Embed Cookie probe | v1 | Shipped first version. `auth/contracts` |
 | External bridge capability/open | shipped v2 unchanged | Independently released host/cached frame keeps v2 reachable; attempt TTL does not retire bridge. `auth/contracts` and Auth's host bridge, bound by the owning Widget/Tavern runtime |
 | External bridge recovery navigation | independent shipped Envelope v1 unchanged | Retain v1 historical reader for independently released host/cached frame/old-page recovery; do not infer v2 from capability/open lineage |

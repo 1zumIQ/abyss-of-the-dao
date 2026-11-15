@@ -357,15 +357,6 @@ function addRegistrySnapshotPublicationSourceBudgetIssue(
   }
 }
 
-const registrySnapshotPublicationSourceDataSchemaV1 = z.unknown()
-  .superRefine((data, context) => {
-    addRegistrySnapshotPublicationSourceBudgetIssue({
-      schemaVersion: 1,
-      data,
-    }, context);
-  })
-  .pipe(registrySnapshotPublicationSourceDataSchemaV1Base);
-
 const registrySnapshotPublicationSourcePersistedSchemaV1 = z.unknown()
   .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
   .pipe(createEnvelopeSchema(
@@ -385,7 +376,6 @@ const registrySnapshotPublicationSourceDataSchemaV2Base = z.discriminatedUnion('
   registryPublisherProfileChangedMutationSchemaV1, registrySnapshotRenewalMutationSchemaV1,
 ]);
 const registrySnapshotPublicationSourceDataSchemaV2 = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue).pipe(registrySnapshotPublicationSourceDataSchemaV2Base);
-export const registrySnapshotPublicationSourceEnvelopeSchemaV1 = createEnvelopeSchema(1, registrySnapshotPublicationSourceDataSchemaV1);
 const registrySnapshotPublicationSourceEnvelopeSchemaV2 = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue).pipe(createEnvelopeSchema(2, registrySnapshotPublicationSourceDataSchemaV2));
 export const registryReleasePublishedPackageSchemaV2 = z.discriminatedUnion('type', [
   registryReleasePublishedDlcPackageSchemaV1,
@@ -494,17 +484,6 @@ function migrateRegistrySnapshotPublicationSourceV3(
   return source;
 }
 
-/**
- * Source v4 thumbnails are release-keyed, which Index v6 still reads as is.
- * Its frozen bytes keep their own source hash; the decoded projection is
- * already a v5 value.
- */
-function migrateRegistrySnapshotPublicationSourceV4(
-  source: z.infer<typeof registrySnapshotPublicationSourceDataSchemaV4Base>,
-): RegistrySnapshotPublicationSourceDataV5 {
-  return source;
-}
-
 export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
   dataSchema: registrySnapshotPublicationSourceDataSchemaV5,
@@ -516,7 +495,10 @@ export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCod
     registrySnapshotPublicationSourceEnvelopeSchemaV4,
   ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion === 4) return migrateRegistrySnapshotPublicationSourceV4(persisted.data);
+    // Source v4 thumbnails are release-keyed, which Index v6 still reads as
+    // is. Its frozen bytes keep their own source hash; the decoded data is
+    // already a v5 value.
+    if (persisted.schemaVersion === 4) return persisted.data;
     if (persisted.schemaVersion !== 1) return migrateRegistrySnapshotPublicationSourceV3(persisted.data);
     const source = persisted.data;
     if (source.kind === 'release_published') return migrateRegistrySnapshotPublicationSourceV3({ ...source,

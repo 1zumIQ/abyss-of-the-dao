@@ -14,7 +14,6 @@ import {
 import { readImageAssetManifest, writeImageAssetManifest, type ImageAssetManifest } from './image-manifest';
 import {
   IMAGE_ASSET_MANIFEST_PATH,
-  readImageAssetManifestForSync,
   readSourceImageEntries,
   resolveImageSyncVersions,
   syncImageAssetsWithSummary,
@@ -53,9 +52,9 @@ export function selectImageSyncVersions(
 export const catalogImages = {
   manifestPath: IMAGE_ASSET_MANIFEST_PATH,
   selectVersions: selectImageSyncVersions,
-  readCatalog: (versions, all) => ({
+  readCatalog: (versions) => ({
     entries: readSourceImageEntries(versions as readonly ConcreteVersionKey[]),
-    current: readImageAssetManifestForSync(IMAGE_ASSET_MANIFEST_PATH, all),
+    current: readImageAssetManifest(IMAGE_ASSET_MANIFEST_PATH),
   }),
   sync: ({ entries, current, ...options }, context) => syncImageAssetsWithSummary({
     ...options,

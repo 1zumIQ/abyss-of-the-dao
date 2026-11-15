@@ -1,13 +1,11 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { z } from 'zod';
 
-const LEGACY_TERM_SUMMARY_SCHEMA_VERSION = 1 as const;
 export const TERM_SUMMARY_SCHEMA_VERSION = 2 as const;
 export const TERM_SUMMARY_GENERATED_BY_BASELINE = 'no-llm-baseline';
 export const TERM_SUMMARY_GENERATED_BY_LLM = 'llm';
@@ -60,27 +58,13 @@ const termSummaryRecordSchema = z.object({
 
 const termSummaryRecordsSchema = z.record(z.string(), termSummaryRecordSchema)
   .superRefine(validateTermSummaryRecordKeys);
-const termSummaryDataFields = {
+const termSummaryDataSchema = z.object({
   version: versionKeySchema,
   promptVersion: z.number().int().nonnegative(),
   maxSummaryChars: z.number().int().positive(),
   generatedAt: canonicalTimestampSchema,
   records: termSummaryRecordsSchema,
-} as const;
-
-const termSummaryDataSchema = z.object(termSummaryDataFields);
-const legacyTermSummaryFileSchema = z.object({
-  schemaVersion: z.literal(LEGACY_TERM_SUMMARY_SCHEMA_VERSION),
-  ...termSummaryDataFields,
 });
-const currentTermSummaryFileSchema = createEnvelopeSchema(
-  TERM_SUMMARY_SCHEMA_VERSION,
-  termSummaryDataSchema,
-);
-const persistedTermSummaryFileSchema = z.discriminatedUnion('schemaVersion', [
-  legacyTermSummaryFileSchema,
-  currentTermSummaryFileSchema,
-]);
 
 export type TermSummaryQualityIssue = z.infer<typeof termSummaryQualityIssueSchema>;
 export type TermSummaryRecord = z.infer<typeof termSummaryRecordSchema>;
@@ -90,23 +74,12 @@ export type TermSummaryEnvelope = SchemaEnvelope<
   typeof TERM_SUMMARY_SCHEMA_VERSION,
   TermSummaryFile
 >;
-type PersistedTermSummaryFile = z.infer<typeof persistedTermSummaryFileSchema>;
 
-export const termSummaryFileCodec = createVersionedEnvelopeCodec<
-  typeof TERM_SUMMARY_SCHEMA_VERSION,
-  TermSummaryFile,
-  PersistedTermSummaryFile
->({
+// The flat v1 reader is retired: README "Wire lineages" records why no v1
+// bytes can reach this codec.
+export const termSummaryFileCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
   dataSchema: termSummaryDataSchema,
-  persistedSchema: persistedTermSummaryFileSchema,
-  migrate: (persisted) => ({
-    version: persisted.version,
-    promptVersion: persisted.promptVersion,
-    maxSummaryChars: persisted.maxSummaryChars,
-    generatedAt: persisted.generatedAt,
-    records: persisted.records,
-  }),
 });
 
 /**

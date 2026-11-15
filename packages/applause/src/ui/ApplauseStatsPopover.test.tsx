@@ -79,18 +79,22 @@ function rankingResponses() {
   }));
   return {
     weekly: {
-      schemaVersion: 1,
-      asOf: TIMESTAMP,
-      timezone: 'Asia/Shanghai',
-      periods: { week: periods.week },
-      characters: characters.map(({ characterId, counts }) => ({ characterId, week: counts.week })),
+      schemaVersion: 3,
+      data: {
+        asOf: TIMESTAMP,
+        timezone: 'Asia/Shanghai',
+        periods: { week: periods.week },
+        characters: characters.map(({ characterId, counts }) => ({ characterId, week: counts.week })),
+      },
     },
     full: {
-      schemaVersion: 1,
-      asOf: TIMESTAMP,
-      timezone: 'Asia/Shanghai',
-      periods,
-      characters,
+      schemaVersion: 3,
+      data: {
+        asOf: TIMESTAMP,
+        timezone: 'Asia/Shanghai',
+        periods,
+        characters,
+      },
     },
   } as const;
 }
@@ -132,8 +136,11 @@ describe('ApplauseStatsPopover', () => {
       const payload = url.endsWith('/rankings/weekly')
         ? {
             ...responses.weekly,
-            asOf: new Date(wallStart + mono).toISOString(),
-            periods: { week: getBeijingPeriods(new Date(wallStart + mono)).week },
+            data: {
+              ...responses.weekly.data,
+              asOf: new Date(wallStart + mono).toISOString(),
+              periods: { week: getBeijingPeriods(new Date(wallStart + mono)).week },
+            },
           }
         : responses.full;
       return new Response(JSON.stringify(payload), {

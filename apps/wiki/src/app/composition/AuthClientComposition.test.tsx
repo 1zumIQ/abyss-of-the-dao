@@ -27,18 +27,17 @@ import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
-  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
-  LEGACY_AUTH_POPUP_MESSAGE_TYPE,
-  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   decodeDiscordAuthStartRequest,
   decodeEmbedCookieProbeRequest,
   encodeAuthResultChannelMessage,
+  encodeAuthSessionBroadcast,
   encodeAuthSessionResponse,
   encodeAuthResultMessage,
   encodeDpopAttemptCreateResponse,
@@ -219,7 +218,7 @@ function mockAuthSessionChannel() {
     });
   };
   return {
-    emit: (data: unknown) => emit('daoyuan:auth:v1', data),
+    emitSessionChanged: () => emit(AUTH_SESSION_CHANNEL_NAME, encodeAuthSessionBroadcast()),
     emitResult: (data: unknown) => emit(AUTH_RESULT_CHANNEL_NAME, data),
     restore: () => vi.unstubAllGlobals(),
   };
@@ -1026,7 +1025,7 @@ describe('AuthProvider', () => {
       await waitFor(() => expect(resolveResult).toBeDefined());
 
       await act(async () => {
-        channel.emit({ schemaVersion: 1, type: 'session-changed' });
+        channel.emitSessionChanged();
         await Promise.resolve();
       });
       await waitFor(() => {
@@ -1882,31 +1881,6 @@ describe('AuthProvider', () => {
     expect(submittedStarts).toHaveLength(2);
   });
 
-  it('falls back to legacy redirect storage when current records are corrupt', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ authenticated: false }));
-    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, '{');
-    window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, '{');
-    window.sessionStorage.setItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify({
-      surface: 'settings',
-      returnTo: '/v52',
-    }));
-    window.sessionStorage.setItem(LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
-      type: LEGACY_AUTH_POPUP_MESSAGE_TYPE,
-      ok: false,
-      error: 'failed',
-    }));
-
-    renderProvider();
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t sign in');
-    expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
-  });
-
   it('loads real settings quota and refreshes it when the same account signs in again', async () => {
     const channel = mockAuthSessionChannel();
     let activeStore: ApplauseStorePort | undefined;
@@ -1923,7 +1897,7 @@ describe('AuthProvider', () => {
       renderProvider(null, (store) => { activeStore = store; });
       await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
       expect(await screen.findByText('137', { exact: true })).toBeInTheDocument();
-      await act(async () => channel.emit({ schemaVersion: 1, type: 'session-changed' }));
+      await act(async () => channel.emitSessionChanged());
       expect(await screen.findByText('98', { exact: true })).toBeInTheDocument();
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(2);
       expect(fetchMock.mock.calls.filter(([input]) => (
