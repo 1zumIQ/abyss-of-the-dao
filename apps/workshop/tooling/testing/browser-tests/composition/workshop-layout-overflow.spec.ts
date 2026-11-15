@@ -119,7 +119,7 @@ for (const width of [320, 360, 390, 412, 1280]) {
 
 for (const width of [390, 1280]) {
   for (const [path, title, content] of [
-    ['/review-desk', 'Review queue', { role: 'navigation', name: 'Review type filter' }],
+    ['/review-desk', 'Review desk', { role: 'group', name: 'Triage' }],
     ['/works', 'Works', { role: 'search', name: 'Works search' }],
   ] as const) {
     test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {

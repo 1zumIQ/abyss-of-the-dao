@@ -8,6 +8,7 @@ describe('Review SWR resource keys', () => {
       schemaVersion: 1 as const,
       data: {
         packageType: 'mod' as const,
+        lane: 'overdue' as const,
         cursor: {
           submittedAt: '2026-07-24T00:00:00.000Z',
           submissionId: '01984120-276b-7000-8000-000000000001',
@@ -21,6 +22,7 @@ describe('Review SWR resource keys', () => {
       'review',
       'queue',
       'mod',
+      'overdue',
       '2026-07-24T00:00:00.000Z',
       '01984120-276b-7000-8000-000000000001',
       30,

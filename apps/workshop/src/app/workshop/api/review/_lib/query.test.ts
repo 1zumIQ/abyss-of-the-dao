@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { encodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
-import { reviewQueueCursorSchemaV1 } from '@daoyuan/review/domain';
+import { reviewDecisionsCursorSchemaV1, reviewQueueCursorSchemaV1 } from '@daoyuan/review/domain';
 
-import { parseWorkshopReviewQueueQuery } from './query';
+import { parseWorkshopReviewDecisionsQuery, parseWorkshopReviewQueueQuery } from './query';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const cursor = {
@@ -19,15 +19,15 @@ describe('Workshop review queue query', () => {
   it('projects strict URL parameters into the V1 query envelope', () => {
     expect(parseWorkshopReviewQueueQuery(queueRequest())).toEqual({
       schemaVersion: 1,
-      data: { packageType: 'all', cursor: null, limit: 30 },
+      data: { packageType: 'all', lane: 'all', cursor: null, limit: 30 },
     });
 
     const encodedCursor = encodeCanonicalCursor(cursor, reviewQueueCursorSchemaV1);
     expect(parseWorkshopReviewQueueQuery(queueRequest(
-      `?schemaVersion=1&packageType=mod&limit=100&cursor=${encodedCursor}`,
+      `?schemaVersion=1&packageType=mod&lane=overdue&limit=100&cursor=${encodedCursor}`,
     ))).toEqual({
       schemaVersion: 1,
-      data: { packageType: 'mod', cursor, limit: 100 },
+      data: { packageType: 'mod', lane: 'overdue', cursor, limit: 100 },
     });
   });
 
@@ -41,6 +41,7 @@ describe('Workshop review queue query', () => {
     '?limit=101',
     '?cursor=',
     '?cursor=not+base64url',
+    '?lane=late',
   ])('rejects a non-canonical or unknown query: %s', (query) => {
     expect(parseWorkshopReviewQueueQuery(queueRequest(query))).toBeNull();
   });
@@ -60,4 +61,28 @@ describe('Workshop review queue query', () => {
       queueRequest(`?cursor=${unknownField}`),
     )).toBeNull();
   });
+});
+
+describe('Workshop review decisions query', () => {
+  function decisionsRequest(query = ''): Request {
+    return new Request(`https://daoyuan.example/workshop/api/review/decisions${query}`);
+  }
+
+  it('projects a type filter, cursor and page size into the V1 query envelope', () => {
+    const decisionsCursor = { decidedAt: '2026-07-19T00:00:00.000Z', decisionId: submissionId };
+    const encodedCursor = encodeCanonicalCursor(decisionsCursor, reviewDecisionsCursorSchemaV1);
+    expect(parseWorkshopReviewDecisionsQuery(decisionsRequest(
+      `?packageType=dlc&limit=10&cursor=${encodedCursor}`,
+    ))).toEqual({
+      schemaVersion: 1,
+      data: { packageType: 'dlc', cursor: decisionsCursor, limit: 10 },
+    });
+  });
+
+  it.each(['?lane=all', '?packageType=mod&packageType=dlc', '?limit=0', '?cursor=x'])(
+    'rejects an unknown or malformed query: %s',
+    (query) => {
+      expect(parseWorkshopReviewDecisionsQuery(decisionsRequest(query))).toBeNull();
+    },
+  );
 });

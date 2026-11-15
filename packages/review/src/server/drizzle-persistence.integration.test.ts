@@ -211,6 +211,19 @@ const approvalPublicationPlan = createWorkshopApprovalPublicationPlanFactory({
   buildProfile: PUBLICATION_BUILD_PROFILE_V4,
 });
 
+/** The current rule set and catalog the fixture submission was validated against. */
+const currentQueueChecks = {
+  currentRulesetVersion: rulesetVersion,
+  currentCatalogHash: snapshot.catalogHash,
+} as const;
+const queueReadQuery = {
+  packageType: 'all',
+  lane: 'all',
+  cursor: null,
+  limit: 30,
+  ...currentQueueChecks,
+} as const;
+
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: PGlite;
 
@@ -1163,12 +1176,17 @@ describe('Drizzle Workshop review persistence', () => {
       queries,
       (transaction) => persistence.listQueue(transaction, {
         packageType: 'all',
+        lane: 'all',
         cursor: null,
         limit: 30,
         allowedPackageTypes: ['mod'],
+        ...currentQueueChecks,
       }),
     );
-    expect(queue).toMatchObject({ ok: true, value: { items: [{ submissionId: ids.submission }] } });
+    expect(queue).toMatchObject({
+      ok: true,
+      value: { items: [{ submission: { submissionId: ids.submission } }] },
+    });
     const queueQuery = queries.find(({ query }) =>
       query.includes('"workshop_submissions"."review_queue_summary_envelope"'));
     expect(queueQuery?.query).not.toContain(
@@ -1212,7 +1230,7 @@ describe('Drizzle Workshop review persistence', () => {
     await database.exec('set session_replication_role = origin');
     const poisonedQueue = await inTransaction((transaction) => persistence.listQueue(
       transaction,
-      { packageType: 'all', cursor: null, limit: 30, allowedPackageTypes: ['mod'] },
+      { ...queueReadQuery, allowedPackageTypes: ['mod'] },
     ));
     const poisonedDetail = await inTransaction((transaction) => persistence.readSubmission(
       transaction,
@@ -1222,9 +1240,11 @@ describe('Drizzle Workshop review persistence', () => {
       ok: true,
       value: {
         items: [{
-          submissionId: ids.submission,
-          displayName: content.package.displayName,
-          contentHash: 'f'.repeat(64),
+          submission: {
+            submissionId: ids.submission,
+            displayName: content.package.displayName,
+            contentHash: 'f'.repeat(64),
+          },
         }],
       },
     });
@@ -1253,6 +1273,64 @@ describe('Drizzle Workshop review persistence', () => {
     `, [ids.submission])).rejects.toThrow('Workshop submissions are immutable');
   });
 
+  it('names the publisher, the kind of submission and its checks in each queue row', async () => {
+    const persistence = createTestReviewPersistence();
+    const queue = await inTransaction((transaction) => persistence.listQueue(transaction, {
+      ...queueReadQuery,
+      allowedPackageTypes: ['mod'],
+    }));
+    expect(queue).toMatchObject({
+      ok: true,
+      value: {
+        lanes: { waiting: 1, overdue: expect.any(Number), stale: 0, scripts: 0 },
+        items: [{
+          submission: { submissionId: ids.submission },
+          publisher: { publisherId: ownerPublisherId, displayName: 'Owner', username: 'owner' },
+          baseVersion: null,
+          checks: { warningCount: 0, infoCount: 0, staleReasons: [] },
+          contents: { imageCount: 0, scriptCount: 0, regexCount: 0 },
+        }],
+      },
+    });
+  });
+
+  it('filters the queue by triage lane and counts every lane', async () => {
+    const persistence = createTestReviewPersistence();
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_submissions set submitted_at = now() - interval '49 hours'
+        where submission_id = $1
+      `, [ids.submission]);
+    });
+    const list = (
+      lane: 'all' | 'overdue' | 'stale' | 'scripts',
+      checks: Readonly<{ currentRulesetVersion: string; currentCatalogHash: string }> = currentQueueChecks,
+    ) => (
+      inTransaction((transaction) => persistence.listQueue(transaction, {
+        ...queueReadQuery,
+        ...checks,
+        lane,
+        allowedPackageTypes: ['mod'],
+      }))
+    );
+
+    await expect(list('overdue')).resolves.toMatchObject({
+      ok: true,
+      value: { lanes: { waiting: 1, overdue: 1, stale: 0, scripts: 0 }, items: [{}] },
+    });
+    await expect(list('scripts')).resolves.toMatchObject({ ok: true, value: { items: [] } });
+    await expect(list('stale')).resolves.toMatchObject({ ok: true, value: { items: [] } });
+
+    const changed = { currentRulesetVersion: 'workshop-v999', currentCatalogHash: 'e'.repeat(64) };
+    await expect(list('stale', changed)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        lanes: { stale: 1 },
+        items: [{ checks: { staleReasons: ['ruleset_changed', 'catalog_changed'] } }],
+      },
+    });
+  });
+
   it('uses the exact PostgreSQL timestamp in queue keyset cursors', async () => {
     const persistence = createTestReviewPersistence();
     await withReplicaFixtureWrites(database, async () => {
@@ -1265,37 +1343,37 @@ describe('Drizzle Workshop review persistence', () => {
 
     const firstPage = await inTransaction((transaction) => persistence.listQueue(
       transaction,
-      { packageType: 'all', cursor: null, limit: 30, allowedPackageTypes: ['mod'] },
+      { ...queueReadQuery, allowedPackageTypes: ['mod'] },
     ));
     expect(firstPage).toMatchObject({
       ok: true,
-      value: { items: [{ submittedAt: '2026-07-19T00:00:00.001200Z' }] },
+      value: { items: [{ submission: { submittedAt: '2026-07-19T00:00:00.001200Z' } }] },
     });
 
     const nextPage = await inTransaction(
       (transaction) => persistence.listQueue(transaction, {
-        packageType: 'all',
+        ...queueReadQuery,
+        // Oldest first: a cursor just before the row's microsecond timestamp still includes it.
         cursor: {
-          submittedAt: '2026-07-19T00:00:00.001500Z',
+          submittedAt: '2026-07-19T00:00:00.000900Z',
           submissionId: ids.submission,
         },
-        limit: 30,
         allowedPackageTypes: ['mod'],
       }),
     );
     expect(nextPage).toMatchObject({
       ok: true,
-      value: { items: [{ submissionId: ids.submission }] },
+      value: { items: [{ submission: { submissionId: ids.submission } }] },
     });
+    await expect(inTransaction((transaction) => persistence.listQueue(transaction, {
+      ...queueReadQuery,
+      cursor: { submittedAt: '2026-07-19T00:00:00.001200Z', submissionId: ids.submission },
+      allowedPackageTypes: ['mod'],
+    }))).resolves.toMatchObject({ ok: true, value: { items: [] } });
 
     await expect(inTransaction((transaction) => persistence.listQueue(
       transaction,
-      {
-        packageType: 'dlc',
-        cursor: null,
-        limit: 30,
-        allowedPackageTypes: ['mod'],
-      },
+      { ...queueReadQuery, packageType: 'dlc', allowedPackageTypes: ['mod'] },
     ))).resolves.toEqual({ ok: false, code: 'REVIEW_FORBIDDEN' });
   });
 
@@ -1400,6 +1478,50 @@ describe('Drizzle Workshop review persistence', () => {
     await expect(inTransaction((transaction) => (
       readPersistence.readReviewPublicationApprovals(transaction, [ids.plannedRelease])
     ))).resolves.toEqual([]);
+  });
+
+  it('lists recent decisions newest first with their work and reviewer', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    const persistence = createTestReviewPersistence();
+    const decisionsQuery = { packageType: 'all', cursor: null, limit: 30 } as const;
+    await expect(inTransaction((transaction) => persistence.listDecisions(transaction, {
+      ...decisionsQuery,
+      allowedPackageTypes: ['mod'],
+    }))).resolves.toEqual({
+      ok: true,
+      value: {
+        items: [{
+          decisionId: ids.decision,
+          submissionId: ids.submission,
+          packageId,
+          packageType: 'mod',
+          version: content.package.version,
+          displayName: content.package.displayName,
+          publisher: { publisherId: ownerPublisherId, displayName: 'Owner', username: 'owner' },
+          outcome: 'approved',
+          decidedAt: expect.any(String),
+          reviewer: { publisherId: reviewerPublisherId, displayName: 'Reviewer', username: 'reviewer' },
+        }],
+        nextCursor: null,
+      },
+    });
+    await expect(inTransaction((transaction) => persistence.listDecisions(transaction, {
+      ...decisionsQuery,
+      packageType: 'dlc',
+      allowedPackageTypes: ['mod'],
+    }))).resolves.toEqual({ ok: false, code: 'REVIEW_FORBIDDEN' });
+
+    // Decisions older than the Decided window leave the tab.
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_review_decisions set decided_at = now() - interval '31 days'
+        where decision_id = $1
+      `, [ids.decision]);
+    });
+    await expect(inTransaction((transaction) => persistence.listDecisions(transaction, {
+      ...decisionsQuery,
+      allowedPackageTypes: ['mod'],
+    }))).resolves.toMatchObject({ ok: true, value: { items: [] } });
   });
 
   it('reads every valid approved publication state and rejects mismatched pairs', async () => {

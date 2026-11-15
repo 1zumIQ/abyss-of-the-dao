@@ -1,9 +1,14 @@
 'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { ChevronRight } from 'lucide-react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 
+import { reviewDeskViewPath, type ReviewDeskView } from '@daoyuan/review/ui/routes';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+
+import { messages } from './messages';
 
 /*
  * The desk's lists in the administration list vocabulary: a table on wider screens and stacked
@@ -59,6 +64,85 @@ export function DeskList({
       <div className="c-admin-table">{table}</div>
       <ul aria-label={label} className="c-admin-stack">{rows}</ul>
     </div>
+  );
+}
+
+/**
+ * The desk's tabs, as links so each is a page of its own; the current one is marked and a tab may
+ * carry a count or a note beside its label. The type filter carries over between tabs.
+ */
+export function DeskTabs({
+  view,
+  packageType,
+  waitingCount,
+}: Readonly<{
+  view: ReviewDeskView;
+  packageType: 'all' | WorkshopPackageType;
+  waitingCount?: number;
+}>) {
+  const translateCopy = useTranslations(messages);
+  const tabs: readonly Readonly<{ view: ReviewDeskView; label: string; note?: string; attention?: boolean }>[] = [
+    {
+      view: 'waiting',
+      label: translateCopy('desktabs.waiting'),
+      ...(waitingCount === undefined ? {} : { note: String(waitingCount), attention: waitingCount > 0 }),
+    },
+    { view: 'publishing', label: translateCopy('desktabs.publishing') },
+    { view: 'decided', label: translateCopy('desktabs.decided'), note: translateCopy('desktabs.lastThirtyDays') },
+  ];
+  return (
+    <nav aria-label={translateCopy('desktabs.reviewDesk')} className="c-admin-detail-tabs">
+      {tabs.map((tab) => (
+        <NavigationLink
+          aria-current={tab.view === view ? 'page' : undefined}
+          href={reviewDeskViewPath(tab.view, packageType)}
+          key={tab.view}
+        >
+          {tab.label}
+          {tab.note === undefined ? null : (
+            <span className="c-admin-detail-tabs__count" data-tone={tab.attention ? 'attention' : undefined}>
+              {tab.note}
+            </span>
+          )}
+        </NavigationLink>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * The type filter over the types the viewer reviews: a reviewer is offered MOD only, an
+ * administrator MOD and DLC. A filter is a view of the list, not a page of its own, so Back
+ * leaves the desk.
+ */
+export function DeskTypeFilter({
+  allowedPackageTypes,
+  packageType,
+  hrefFor,
+}: Readonly<{
+  allowedPackageTypes: readonly WorkshopPackageType[];
+  packageType: 'all' | WorkshopPackageType;
+  hrefFor: (packageType: 'all' | WorkshopPackageType) => Route;
+}>) {
+  const translateCopy = useTranslations(messages);
+  const typeLabels = Object.freeze({
+    dlc: translateCopy('typelabels.officialDlc'),
+    mod: translateCopy('typelabels.communityMod'),
+  });
+  return (
+    <nav aria-label={translateCopy('reviewqueue.reviewTypeFilter')} className="c-segmented">
+      {(['all', ...allowedPackageTypes] as const).map((type) => (
+        <NavigationLink
+          aria-current={packageType === type ? 'page' : undefined}
+          className="c-segmented__item"
+          href={hrefFor(type)}
+          key={type}
+          replace
+        >
+          {type === 'all' ? translateCopy('reviewqueue.all') : typeLabels[type]}
+        </NavigationLink>
+      ))}
+    </nav>
   );
 }
 

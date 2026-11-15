@@ -260,6 +260,7 @@ function persistenceMock(
   };
   return {
     listQueue: unused,
+    listDecisions: unused,
     readSubmission: unused,
     readSubmissionAccess: unused,
     lockDecisionTarget: unused,
@@ -324,7 +325,7 @@ function service(
 
 const queueQuery = {
   schemaVersion: 1 as const,
-  data: { packageType: 'all' as const, cursor: null, limit: 30 },
+  data: { packageType: 'all' as const, lane: 'all' as const, cursor: null, limit: 30 },
 };
 
 describe('Workshop review operations authorization', () => {
@@ -367,7 +368,10 @@ describe('Workshop review operations authorization', () => {
     const review = service(persistenceMock({
       listQueue: async (_transaction, query) => {
         seen.push(query.allowedPackageTypes);
-        return { ok: true, value: { items: [], nextCursor: null } };
+        return {
+          ok: true,
+          value: { lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 }, items: [], nextCursor: null },
+        };
       },
     }));
 
@@ -377,6 +381,51 @@ describe('Workshop review operations authorization', () => {
     await review.listQueue(actor(['admin']), null, queueQuery);
     await expect(review.listQueue(actor(['admin'], { status: 'banned' }), null, queueQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
+    expect(seen).toEqual([['mod'], ['mod', 'dlc']]);
+  });
+
+  it('flags queue checks against the current rule set and catalog', async () => {
+    const seen: Array<Readonly<{ currentRulesetVersion: string; currentCatalogHash: string }>> = [];
+    const catalog = frozenCatalog();
+    const review = service(persistenceMock({
+      listQueue: async (_transaction, query) => {
+        seen.push(query);
+        return {
+          ok: true,
+          value: { lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 }, items: [], nextCursor: null },
+        };
+      },
+    }), { catalog });
+
+    await review.listQueue(actor(['moderator']), null, {
+      ...queueQuery,
+      data: { ...queueQuery.data, lane: 'stale' },
+    });
+    expect(seen).toEqual([expect.objectContaining({
+      lane: 'stale',
+      currentRulesetVersion: report.rulesetVersion,
+      currentCatalogHash: catalog.catalogHash,
+    })]);
+  });
+
+  it('lists decisions only of the package types the actor reviews', async () => {
+    const seen: Array<readonly ('dlc' | 'mod')[]> = [];
+    const review = service(persistenceMock({
+      listDecisions: async (_transaction, query) => {
+        seen.push(query.allowedPackageTypes);
+        return { ok: true, value: { items: [], nextCursor: null } };
+      },
+    }));
+    const decisionsQuery = {
+      schemaVersion: 1 as const,
+      data: { packageType: 'all' as const, cursor: null, limit: 30 },
+    };
+
+    await expect(review.listDecisions(actor([]), null, decisionsQuery))
+      .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
+    await expect(review.listDecisions(actor(['moderator']), null, decisionsQuery))
+      .resolves.toEqual({ allowedPackageTypes: ['mod'], items: [], nextCursor: null });
+    await review.listDecisions(actor(['admin']), null, decisionsQuery);
     expect(seen).toEqual([['mod'], ['mod', 'dlc']]);
   });
 

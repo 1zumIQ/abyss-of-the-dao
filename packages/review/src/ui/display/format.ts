@@ -31,6 +31,22 @@ export function formatRelativeTime(value: string, now: Date = new Date(), locale
   return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }).format(date);
 }
 
+/**
+ * How long a submission has waited, in its largest whole unit: minutes under an hour, hours
+ * under a day, then days. Clock skew into the future reads as no wait.
+ */
+export function formatWaitingDuration(since: string, now: Date = new Date(), locale: Locale = DEFAULT_LOCALE): string {
+  const waited = Math.max(0, now.getTime() - new Date(since).getTime());
+  const [value, unit] = waited < HOUR_MS
+    ? [Math.floor(waited / MINUTE_MS), 'minute'] as const
+    : waited < DAY_MS
+      ? [Math.floor(waited / HOUR_MS), 'hour'] as const
+      : [Math.floor(waited / DAY_MS), 'day'] as const;
+  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    style: 'unit', unit, unitDisplay: 'long',
+  }).format(value);
+}
+
 /** Absolute timestamp for relative-time tooltips. */
 export function formatAbsoluteTime(value: string, locale: Locale = DEFAULT_LOCALE): string {
   return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
