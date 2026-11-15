@@ -55,6 +55,7 @@ import {
 } from './SubmissionModalData';
 import { ValidationData } from './ValidationData';
 import { ReviewFrameFailure, reviewDeskCrumbs } from './review-frame';
+import { ReviewPresenceNotice, useReviewSubmissionPresence } from './review-presence';
 import { useReviewSectionSelection } from './use-review-section-selection';
 
 /** Map historical section queries to flat section anchors; deep links scroll on the initial page. */
@@ -109,6 +110,11 @@ export function SubmissionData({
     ? detail.decision.releasePublication.releasePublicationId
     : null;
   const publicationState = useReviewPublication(publicationId);
+  // Other reviewers on an undecided submission: the second decision fails.
+  const presentReviewers = useReviewSubmissionPresence(
+    submissionId,
+    detail !== null && detail.decision === null,
+  );
   // Rejected submissions load precise feedback with the decision instead of requiring page-by-page navigation.
   const feedbackState = useReviewSubmissionSection(
     submissionId,
@@ -354,6 +360,7 @@ export function SubmissionData({
           summary={detail.summary}
           tags={detail.tags}
         />
+        {detail.decision === null ? <ReviewPresenceNotice others={presentReviewers} /> : null}
         <IndexNav
           diffCount={diffCount}
           summary={detail.contentSummary}

@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   readSubmission: vi.fn(),
   readSubmissionAsset: vi.fn(),
   openPreview: vi.fn(),
+  renewPresence: vi.fn(),
+  leavePresence: vi.fn(),
 }));
 
 vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', async (importOriginal) => ({
@@ -74,12 +76,20 @@ vi.mock('@daoyuan/review/server/asset-preview', () => ({
   createWorkshopReviewAssetPreviewPort: () => ({ open: mocks.openPreview }),
 }));
 
+vi.mock('@daoyuan/review/server/presence', () => ({
+  createDrizzleWorkshopReviewPresenceOperations: () => ({
+    renew: mocks.renewPresence,
+    leave: mocks.leavePresence,
+  }),
+}));
+
 vi.mock('#workshop/provider/blob-read', () => ({
   createWorkshopBlobReadPlatform: () => ({ kind: 'read-only-blob-platform' }),
 }));
 
 import { workshopReviewAssetPreviewHttpHandler } from './asset-preview-handler';
 import { workshopReviewDecisionHttpHandler } from './decision-handler';
+import { workshopReviewPresenceHttpHandlers } from './presence-handler';
 import { workshopReviewReadHttpHandlers } from './read-handlers';
 
 const ids = {
@@ -572,5 +582,60 @@ describe('review detail initial-section query', () => {
     );
     expect(response.status).toBe(400);
     expect((await response.json()).data.code).toBe('INVALID_REQUEST');
+  });
+});
+
+describe('Workshop review presence handlers', () => {
+  function presenceRequest(method: 'PUT' | 'DELETE', init: RequestInit = {}): Request {
+    return request(`/workshop/api/review/submissions/${ids.submissionId}/presence`, {
+      method,
+      headers: { Origin: 'https://daoyuan.example', 'Sec-Fetch-Site': 'same-origin' },
+      ...init,
+    });
+  }
+
+  it('renews the viewer and names the other reviewers in a private response', async () => {
+    const others = [{ publisherId, displayName: '墨轩', username: 'moxuan' }];
+    mocks.renewPresence.mockResolvedValueOnce({ others });
+
+    const response = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT'),
+      submissionParameters(),
+    );
+
+    expect(response.status).toBe(200);
+    expectPrivateResponse(response);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: { others } });
+    expect(mocks.renewPresence).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
+  });
+
+  it('leaves without a body', async () => {
+    const response = await workshopReviewPresenceHttpHandlers.leave(
+      presenceRequest('DELETE'),
+      submissionParameters(),
+    );
+
+    expect(response.status).toBe(204);
+    expect(mocks.leavePresence).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
+  });
+
+  it('rejects a cross-site heartbeat, a body and a hidden submission', async () => {
+    const crossSite = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT', { headers: { Origin: 'https://elsewhere.example', 'Sec-Fetch-Site': 'cross-site' } }),
+      submissionParameters(),
+    );
+    expect(crossSite.status).toBe(403);
+    const withBody = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT', { body: '{}' }),
+      submissionParameters(),
+    );
+    expect(withBody.status).toBe(400);
+    mocks.renewPresence.mockRejectedValueOnce(new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'hidden'));
+    const hidden = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT'),
+      submissionParameters(),
+    );
+    expect(hidden.status).toBe(404);
+    expect(mocks.renewPresence).toHaveBeenCalledTimes(1);
   });
 });

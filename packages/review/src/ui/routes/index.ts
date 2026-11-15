@@ -196,6 +196,11 @@ export function reviewSubmissionDiffApiPath(submissionId: string): string {
   return `${reviewSubmissionApiPath(submissionId)}/diff`;
 }
 
+/** The viewer's presence on a submission page: PUT renews it, DELETE leaves. */
+export function reviewSubmissionPresenceApiPath(submissionId: string): string {
+  return `${reviewSubmissionApiPath(submissionId)}/presence`;
+}
+
 export function reviewSubmissionEntryApiPath(
   submissionId: string,
   entryId: string,

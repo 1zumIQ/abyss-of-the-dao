@@ -70,6 +70,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import { hashPersistedReviewEnvelope } from './canonical';
+import { decodePresentReviewers, presentReviewersSql } from './presence';
 import type {
   ReviewPersistenceResult,
   ReviewSubmissionAccessRead,
@@ -522,7 +523,8 @@ function queueLaneConditions(query: QueueLaneQuery): Readonly<Record<
 /**
  * Waiting submissions oldest first, a queue being served in order, filtered to one triage lane,
  * with every lane's count under the same type filter. Each row joins its publisher and base
- * release and counts its retained resources; full submission content stays out of this read.
+ * release, counts its retained resources and names the reviewers who have it open; full
+ * submission content stays out of this read.
  */
 async function listQueue(
   transaction: WorkshopDatabaseTransaction,
@@ -592,6 +594,7 @@ async function listQueue(
     imageCount: queueImageCount,
     scriptCount: queueEntryResourceCount('script_entry'),
     regexCount: queueEntryResourceCount('regex_entry'),
+    reviewers: presentReviewersSql(),
   }).from(workshopSubmissions).innerJoin(
     workshopValidationRuns,
     eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
@@ -680,6 +683,7 @@ async function listQueue(
           scriptCount: row.scriptCount,
           regexCount: row.regexCount,
         },
+        reviewers: decodePresentReviewers(row.reviewers),
       });
     });
     const last = items.at(-1)?.submission;

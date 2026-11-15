@@ -18,6 +18,7 @@ import {
   reviewSubmissionIdSchema,
   WorkshopReviewProtocolSchemaVersion,
 } from './contracts';
+import { reviewPresenceReviewersSchemaV1 } from './presence';
 import { reviewAllowedPackageTypesSchemaV1 } from './transport';
 
 /** The most publication tasks one desk page lists, matching the publication operations read. */
@@ -131,6 +132,19 @@ export const reviewDecisionsResponseSchemaV1 = createEnvelopeSchema(
   reviewDecisionsTransportSchemaV1,
 );
 
+/**
+ * A submission page's heartbeat reply: the other reviewers who have the submission open, most
+ * recently seen first. A new first-party page projection; a decided submission records no one.
+ */
+export const reviewSubmissionPresenceSchemaV1 = z.strictObject({
+  others: reviewPresenceReviewersSchemaV1,
+});
+
+export const reviewSubmissionPresenceResponseSchemaV1 = createEnvelopeSchema(
+  WorkshopReviewProtocolSchemaVersion,
+  reviewSubmissionPresenceSchemaV1,
+);
+
 export type ListReviewDecisionsQueryV1 = z.infer<typeof listReviewDecisionsQuerySchemaV1>;
 export type ReviewDecidedItemV1 = z.infer<typeof reviewDecidedItemSchemaV1>;
 export type ReviewDecisionsReadModelV1 = z.infer<typeof reviewDecisionsReadModelSchemaV1>;
@@ -138,3 +152,4 @@ export type ReviewDecisionsTransportV1 = z.infer<typeof reviewDecisionsTransport
 export type ReviewPublicationApprovalV1 = z.infer<typeof reviewPublicationApprovalSchemaV1>;
 export type ReviewPublicationTaskV1 = z.infer<typeof reviewPublicationTaskSchemaV1>;
 export type ReviewPublicationTasksV1 = z.infer<typeof reviewPublicationTasksSchemaV1>;
+export type ReviewSubmissionPresenceV1 = z.infer<typeof reviewSubmissionPresenceSchemaV1>;

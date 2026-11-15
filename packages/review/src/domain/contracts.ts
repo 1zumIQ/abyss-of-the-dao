@@ -16,6 +16,7 @@ import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/
 import {
   reviewFeedbackSchemaV1,
 } from './feedback';
+import { reviewPresenceReviewersSchemaV1 } from './presence';
 import {
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';
@@ -236,9 +237,9 @@ const reviewCountSchema = z.number().int().nonnegative().safe();
 /**
  * What a queue row shows beside the submission, all read in the queue's one query: the work's
  * publisher (official DLC has none), the released version an update builds on (null for a new
- * work), the submission-time validation counts and why they no longer hold, and how many images,
- * Tavern Helper scripts and regex scripts the submission carries. A passing report gates every
- * submission, so it carries no errors.
+ * work), the submission-time validation counts and why they no longer hold, how many images,
+ * Tavern Helper scripts and regex scripts the submission carries, and the reviewers who have it
+ * open. A passing report gates every submission, so it carries no errors.
  */
 export const reviewQueueRowSchemaV1 = z.strictObject({
   submission: reviewQueueItemSchemaV1,
@@ -254,6 +255,7 @@ export const reviewQueueRowSchemaV1 = z.strictObject({
     scriptCount: reviewCountSchema,
     regexCount: reviewCountSchema,
   }),
+  reviewers: reviewPresenceReviewersSchemaV1,
 }).superRefine(({ submission, publisher }, context) => {
   if ((submission.packageType === 'dlc') !== (publisher === null)) {
     context.addIssue({

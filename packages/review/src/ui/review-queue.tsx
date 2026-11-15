@@ -21,7 +21,7 @@ import {
   reviewSubmissionPagePath,
 } from '@daoyuan/review/ui/routes';
 
-import { DeskList, DeskStackRow, DeskTypeFilter, DeskWork } from './desk-list';
+import { DeskAvatar, DeskList, DeskStackRow, DeskTypeFilter, DeskWork } from './desk-list';
 import { formatAbsoluteTime, formatWaitingDuration } from './display/format';
 
 type ReviewQueueProps = Readonly<{
@@ -95,6 +95,14 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
   const counted = (count: number, one: Parameters<typeof translateCopy>[0], other: Parameters<typeof translateCopy>[0]) => (
     translateCopy(count === 1 ? one : other, { count })
   );
+  const reviewerName = (reviewer: ReviewQueueRowTransportV1['reviewers'][number]) => (
+    reviewer.viewer ? translateCopy('reviewqueue.you') : `${reviewer.displayName} @${reviewer.username}`
+  );
+  const reviewing = (row: ReviewQueueRowTransportV1) => (
+    row.reviewers.length === 0
+      ? null
+      : translateCopy('reviewqueue.reviewing', { value1: row.reviewers.map(reviewerName).join(', ') })
+  );
   const contents = (row: ReviewQueueRowTransportV1) => {
     const parts = [
       row.contents.imageCount > 0 ? counted(row.contents.imageCount, 'reviewqueue.image', 'reviewqueue.images') : null,
@@ -145,7 +153,12 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
           label={translateCopy('reviewqueue.waitingSubmissions')}
           rows={queue.items.map((row) => (
             <DeskStackRow
-              context={`v${row.submission.version} · ${kindLabel(row)} · ${publisherName(row)}`}
+              context={[
+                `v${row.submission.version}`,
+                kindLabel(row),
+                publisherName(row),
+                reviewing(row),
+              ].filter((part) => part !== null).join(' · ')}
               end={(
                 <span className={overdue(row) ? 'c-review-desk__overdue' : undefined}>
                   {formatWaitingDuration(row.submission.submittedAt, now, locale)}
@@ -166,6 +179,7 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
                   <th scope="col">{translateCopy('reviewqueue.checks')}</th>
                   <th scope="col">{translateCopy('reviewqueue.contents')}</th>
                   <th aria-sort="descending" scope="col">{translateCopy('reviewqueue.waitingColumn')}</th>
+                  <th scope="col">{translateCopy('reviewqueue.reviewer')}</th>
                   <th data-cell="actions" scope="col">
                     <span className="sr-only">{translateCopy('reviewqueue.actions')}</span>
                   </th>
@@ -214,6 +228,23 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
                         <span className={overdue(row) ? 'c-review-desk__overdue' : undefined}>
                           {formatWaitingDuration(row.submission.submittedAt, now, locale)}
                         </span>
+                      </td>
+                      <td>
+                        {row.reviewers.length === 0 ? (
+                          <span className="c-admin-table__none">
+                            <span aria-hidden="true">—</span>
+                            <span className="sr-only">{translateCopy('reviewqueue.noOneHasItOpen')}</span>
+                          </span>
+                        ) : (
+                          <ul className="c-review-desk__reviewers">
+                            {row.reviewers.map((reviewer) => (
+                              <li key={reviewer.publisherId}>
+                                <DeskAvatar name={reviewer.displayName} toneKey={reviewer.publisherId} />
+                                {reviewerName(reviewer)}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </td>
                       <td data-cell="actions">
                         <div className="c-admin-table__actions">

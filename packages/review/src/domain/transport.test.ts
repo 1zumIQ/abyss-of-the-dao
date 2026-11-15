@@ -42,6 +42,7 @@ const ids = Object.freeze({
 });
 const hash = 'a'.repeat(64);
 const publisherId = `pub_v1_${'b'.repeat(32)}`;
+const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
 function viewer(roles: WorkshopActor['roles'] = ['moderator']): WorkshopActor {
   return {
     profileId: ids.viewer,
@@ -78,6 +79,10 @@ function internalQueue(): ReviewQueueReadModelV1 {
       baseVersion: '0.9.0',
       checks: { warningCount: 2, infoCount: 0, staleReasons: [] },
       contents: { imageCount: 1, scriptCount: 1, regexCount: 0 },
+      reviewers: [
+        { publisherId: otherPublisherId, displayName: '墨轩', username: 'moxuan' },
+        { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
+      ],
     }],
     nextCursor: null,
   };
@@ -159,6 +164,13 @@ describe('Workshop review browser transport', () => {
     expect(serialized).not.toContain('profileId');
     expect(serialized).not.toContain(ids.viewer);
     expect(serialized).not.toContain(ids.otherViewer);
+  });
+
+  it('marks the viewer among the reviewers who have a submission open', () => {
+    expect(projectReviewQueueTransport(internalQueue(), viewer()).items[0]?.reviewers).toEqual([
+      { publisherId: otherPublisherId, displayName: '墨轩', username: 'moxuan', viewer: false },
+      { publisherId, displayName: 'Snow Studio', username: 'snowstudio', viewer: true },
+    ]);
   });
 
   it('projects queue filters from the current reviewer capabilities', () => {
