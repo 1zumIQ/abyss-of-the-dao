@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adminAnnouncementPageCodec,
+  adminAnnouncementQueryCodec,
   adminNotificationCodec,
   adminNotificationListCodec,
+  formatAdminNotificationCursor,
+  parseAdminNotificationCursor,
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
@@ -41,6 +45,11 @@ const boundaries = [
   ['admin details', adminNotificationCodec, admin],
   ['admin list', adminNotificationListCodec, { items: [{ id, title: content.title, audience: 'global' }], page: 0, hasMore: false }],
   ['error', notificationErrorCodec, { code: 'POLL_CLOSED' }],
+  ['announcement query', adminAnnouncementQueryCodec, { search: '版本', polls: 'open', cursor: { publishedAt: 1_000, id } }],
+  ['announcement page', adminAnnouncementPageCodec, {
+    items: [{ id, title: content.title, sender: null, pollCount: 1, closesAt: 2_000, publishedAt: 1_000, edited: false }],
+    total: 1, next: null, now: 1_500, tabs: { announcements: 1, personal: 0, senders: 0, pausedSenders: 0 },
+  }],
 ] as const;
 
 describe('notification boundary codecs', () => {
@@ -48,6 +57,14 @@ describe('notification boundary codecs', () => {
     // DTO shapes belong here; shared Envelope framing is tested by its owner.
     const encoded = { schemaVersion: 1, data: value };
     expect(codec.decode(encoded).data).toEqual(value);
+  });
+
+  it('round-trips a list cursor through its URL form and refuses anything else', () => {
+    const cursor = { publishedAt: 1_700_000_000_000, id };
+    expect(parseAdminNotificationCursor(formatAdminNotificationCursor(cursor))).toEqual(cursor);
+    for (const value of ['', '1700000000000', `x.${id}`, `-1.${id}`, `1.${id}.1`, '1.not-a-uuid-at-all-but-36-chars-long']) {
+      expect(parseAdminNotificationCursor(value)).toBeNull();
+    }
   });
 
   it('strips unknown fields from details, including recipient identity', () => {
