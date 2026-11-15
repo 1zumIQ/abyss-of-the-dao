@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
 import { wikiAgentSettingsViewCodec } from '@daoyuan/wiki-authoring/agent/settings';
+import { wikiGenerationResponseSchema } from '@daoyuan/workshop-governance/administration/domain';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   createWikiGenerationHttpHandlers,
-  wikiGenerationResponseSchema,
   type WikiGenerationHandlerDependencies,
 } from './handlers';
 
@@ -62,7 +62,8 @@ describe('Wiki generation start', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(wikiGenerationResponseSchema.parse(await response.json()).data).toEqual(ready);
     expect(subject.start).toHaveBeenCalledWith({
-      packageId: 'dlc:daoyuan.example', entryIds: [ENTRY], apply: true, actorProfileId: ACTOR,
+      packageId: 'dlc:daoyuan.example', entryIds: [ENTRY], apply: true,
+      origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null },
     });
   });
 

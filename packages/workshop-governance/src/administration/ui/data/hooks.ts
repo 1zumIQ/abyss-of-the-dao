@@ -18,6 +18,7 @@ import type {
 
 import {
   getAdministrationCardManifest,
+  getAdministrationNavigation,
   getAdministrationPrivateObjectCleanup,
   getAdministrationPublicationCleanup,
   getAdministrationScriptReviewReportCleanup,
@@ -32,6 +33,17 @@ import { administrationDataKeys } from './keys';
 
 /** Shared list hook retains the previous page while its key changes, keeping list and pagination mounted. */
 const listOptions = Object.freeze({ keepPreviousData: true });
+
+/** The rail's read; one request serves every page of the frame, revalidated on focus. */
+export function useAdministrationNavigation() {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationNavigation>>,
+    WorkshopDataError
+  >(
+    administrationDataKeys.navigation(),
+    () => getAdministrationNavigation(),
+  );
+}
 
 export function useAdministrationPublishers(
   query: ListWorkshopPublishersQueryV1,

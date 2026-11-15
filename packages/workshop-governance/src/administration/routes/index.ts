@@ -1,7 +1,6 @@
 import type { Route } from 'next';
 
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type {
   WorkshopPackageReleaseGovernanceCursorV1,
   WorkshopPackageGovernanceCursorV1,
@@ -10,6 +9,9 @@ import type {
 } from '@daoyuan/workshop-governance/moderation/domain';
 import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
 import type {
+  WikiPackageEntriesFilter,
+  WikiQueueQuery,
+  WikiRunsQuery,
   WorkshopPrivateObjectCleanupCursorV1,
   WorkshopPublicationCleanupCursorV1,
   WorkshopScriptReviewReportCleanupCursorV1,
@@ -18,6 +20,7 @@ import type {
 
 type PublisherAdministrationListRouteQuery = Readonly<{
   cursor?: string | null;
+  search?: string;
   role?: 'admin' | 'all' | 'moderator';
   status?: 'active' | 'all' | 'banned';
 }>;
@@ -25,15 +28,15 @@ type PublisherAdministrationListRouteQuery = Readonly<{
 type PublisherAdministrationDetailRouteQuery = Readonly<{
   punishmentCursorEventId?: string;
   punishmentCursorOccurredAt?: string;
-  releaseCursorPackageId?: string;
-  releaseCursorPublishedAt?: string;
-  releaseCursorVersion?: string;
   roleCursorEventId?: string;
   roleCursorOccurredAt?: string;
+  workCursorLastPublishedAt?: string;
+  workCursorPackageId?: string;
 }>;
 
 type PackageGovernanceRouteQuery = Readonly<{
   cursor?: WorkshopPackageGovernanceCursorV1 | null;
+  search?: string;
   deletion?: WorkshopPackageGovernanceDeletionFilter;
   packageType?: WorkshopPackageGovernanceTypeFilter;
 }>;
@@ -62,6 +65,7 @@ export function publisherAdministrationListRoute(
   query: PublisherAdministrationListRouteQuery = {},
 ): Route {
   return withSearch('/workshop/admin/publishers', {
+    q: query.search || undefined,
     status: query.status === undefined || query.status === 'all' ? undefined : query.status,
     role: query.role === undefined || query.role === 'all' ? undefined : query.role,
     cursor: query.cursor ?? undefined,
@@ -83,10 +87,40 @@ export function cardManifestAdministrationRoute(coreVersion?: string): Route {
   return withSearch('/workshop/admin/card-manifests', { coreVersion });
 }
 
-/** The Wiki entries of a package, by its package ID. */
-export function wikiPackageAdministrationRoute(rawPackageId: string): Route {
-  const packageId = packageIdSchemaV1.parse(rawPackageId);
-  return `/workshop/admin/wiki/packages/${encodeURIComponent(packageId)}` as Route;
+/** A work's Wiki entries tab, beside its versions, with the tab's search and filters. */
+export function wikiPackageAdministrationRoute(
+  rawPackageRecordId: string,
+  query: Partial<WikiPackageEntriesFilter> = {},
+): Route {
+  const packageRecordId = workshopModerationPackageRecordIdSchema.parse(rawPackageRecordId);
+  return withSearch(`/workshop/admin/packages/${encodeURIComponent(packageRecordId)}/wiki`, {
+    q: query.search || undefined,
+    kind: query.kind === undefined || query.kind === 'all' ? undefined : query.kind,
+    show: query.show === undefined || query.show === 'all' ? undefined : query.show,
+  });
+}
+
+/** The Wiki destination's queues, with the queue, search, filters and page in the URL. */
+export function wikiAdministrationRoute(query: Partial<WikiQueueQuery> = {}): Route {
+  return withSearch('/workshop/admin/wiki', {
+    queue: query.queue === undefined || query.queue === 'unreviewed' ? undefined : query.queue,
+    q: query.search || undefined,
+    work: query.packageRecordId ?? undefined,
+    kind: query.kind === undefined || query.kind === 'all' ? undefined : query.kind,
+    model: query.model ?? undefined,
+    cursorSortAt: query.cursor?.sortAt,
+    cursorEntryId: query.cursor?.entryId,
+  });
+}
+
+/** The Wiki destination's generation runs, with the search, status filter and page in the URL. */
+export function wikiRunsAdministrationRoute(query: Partial<WikiRunsQuery> = {}): Route {
+  return withSearch('/workshop/admin/wiki/runs', {
+    q: query.search || undefined,
+    status: query.status === undefined || query.status === 'all' ? undefined : query.status,
+    cursorStartedAt: query.cursor?.startedAt,
+    cursorRunId: query.cursor?.runId,
+  });
 }
 
 /** The Wiki editor of one released entry, by its bare entry UUID. */
@@ -99,6 +133,7 @@ export function packageGovernanceRoute(
   query: PackageGovernanceRouteQuery = {},
 ): Route {
   return withSearch('/workshop/admin/packages', {
+    q: query.search || undefined,
     packageType: query.packageType === undefined || query.packageType === 'all'
       ? undefined
       : query.packageType,

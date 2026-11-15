@@ -11,8 +11,7 @@ import { z } from 'zod';
 
 import {
   cleanupReprocessCommandCodec,
-  WorkshopCleanupAdministrationSchemaVersion,
-  workshopCleanupReprocessResultSchema,
+  type workshopCleanupReprocessResultSchema,
 } from '@daoyuan/workshop-governance/administration/domain';
 import { HighRiskConfirmDialog } from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
 import {
@@ -23,23 +22,26 @@ import {
 } from '@daoyuan/workshop-client/shell/client-http';
 import { AdministrationNotice, type AdministrationNoticeState } from './administration-notice';
 
-const cleanupReprocessUiResponseSchema = z.object({
-  schemaVersion: z.literal(WorkshopCleanupAdministrationSchemaVersion),
-  data: z.object({ result: workshopCleanupReprocessResultSchema }),
-});
-
-
+/**
+ * A lane's own reprocess response codec. Lanes answer at different schema
+ * versions, so the action never assumes one.
+ */
+export type CleanupReprocessResponseSchema = z.ZodType<Readonly<{
+  data: Readonly<{ result: z.infer<typeof workshopCleanupReprocessResultSchema> }>;
+}>>;
 
 export function CleanupReprocessAction({
   disabled = false,
   onReadModelChanged,
   pathname,
+  responseSchema,
   scheduling,
   targetLabel,
 }: Readonly<{
   disabled?: boolean;
   onReadModelChanged?: () => void | Promise<unknown>;
   pathname: string;
+  responseSchema: CleanupReprocessResponseSchema;
   scheduling: boolean;
   targetLabel: string;
 }>) {
@@ -69,7 +71,7 @@ export function CleanupReprocessAction({
         body: cleanupReprocessCommandCodec.encode({
           clientRequestId: clientRequestId.current,
         }),
-        responseSchema: cleanupReprocessUiResponseSchema,
+        responseSchema,
         operationLabel: translateCopy("cleanupreprocessaction.cleanupReprocessing"),
       });
       setCommitted(true);

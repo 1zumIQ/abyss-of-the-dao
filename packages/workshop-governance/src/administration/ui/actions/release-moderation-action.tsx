@@ -1,10 +1,11 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
-
 import { Button } from '@daoyuan/ui/button';
+import { Archive, BookOpen, Eye, EyeOff, EyeClosed } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import {
   workshopPackageReleaseModerationHttpResponseCodec,
@@ -18,34 +19,59 @@ import {
 import { AdministrationNotice } from './administration-notice';
 import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
 import { useModerationReasonAction } from './moderation-reason-action';
+import { formatAdministrationDate } from '../format';
 import { ModerationReasonDialog } from './moderation-reason-dialog';
+import { moderationWorkOwner, type ModerationWork } from './moderation-target';
 
+/** What a trigger needs to offer the action: withdrawing an available version or restoring a withdrawn one. */
+type ReleaseModerationTrigger = Readonly<{
+  action: 'yank' | 'restore';
+  /** Names the action and its version, e.g. "Withdraw 青云宗扩展 v0.9.4". */
+  accessibleLabel: string;
+  disabled: boolean;
+  label: string;
+  open: () => void;
+}>;
+
+/**
+ * Withdraws or restores one version after a confirmed reason. The trigger defaults to a button; a
+ * row passes its own through `children`, and the dialog and outcome notice stay mounted beside it.
+ */
 export function ReleaseModerationAction({
   availability,
   availabilityRevision,
   availabilityUpdatedAt,
+  children,
   disabled = false,
   onReadModelChanged,
   packageId,
   packageRecordId,
+  publishedAt,
   releaseId,
   version,
+  work,
 }: Readonly<{
   availability: 'available' | 'yanked';
   availabilityRevision: number;
   availabilityUpdatedAt: string;
+  children?: (trigger: ReleaseModerationTrigger) => ReactNode;
   disabled?: boolean;
   onReadModelChanged?: () => void | Promise<unknown>;
   packageId: string;
   packageRecordId: string;
+  publishedAt: string;
   releaseId: string;
   version: string;
+  /** Names the version's work in the dialog's title and target card. */
+  work: Pick<ModerationWork, 'publisherName' | 'title'>;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const { action, nextAvailability } = releaseModerationTransition(availability);
+  const withdrawing = action === 'yank';
   const reasonId = `release-reason-${releaseId}`;
-  const targetLabel = `${packageId} v${version}`;
-  const actionTitle = action === 'yank'
+  const targetLabel = `${work.title} v${version}`;
+  const actionTitle = withdrawing
     ? translateCopy("releasemoderationaction.withdrawVersion", { value1: targetLabel })
     : translateCopy("releasemoderationaction.restoreVersion", { value1: targetLabel });
   const {
@@ -106,21 +132,44 @@ export function ReleaseModerationAction({
     }),
   });
 
+  const label = withdrawing
+    ? translateCopy("releasemoderationaction.withdraw")
+    : translateCopy("packagemoderationaction.restore");
+  const trigger: ReleaseModerationTrigger = {
+    action,
+    accessibleLabel: `${label} ${targetLabel}`,
+    disabled,
+    label,
+    open: () => changeOpen(true),
+  };
+
   return (
     <>
-      <Button
-        aria-label={`${action === 'yank' ? translateCopy("releasemoderationaction.withdraw") : translateCopy("packagemoderationaction.restore")} ${targetLabel}`}
-        disabled={disabled}
-        onClick={() => changeOpen(true)}
-        type="button"
-        variant={action === 'yank' ? 'destructive' : 'outline'}
-      >
-        {action === 'yank' ? translateCopy("releasemoderationaction.withdraw") : translateCopy("packagemoderationaction.restore")}
-      </Button>
+      {children ? children(trigger) : (
+        <Button
+          aria-label={trigger.accessibleLabel}
+          disabled={disabled}
+          onClick={trigger.open}
+          type="button"
+          variant={withdrawing ? 'destructive' : 'outline'}
+        >
+          {label}
+        </Button>
+      )}
       <ModerationReasonDialog
-        confirmLabel={action === 'yank' ? translateCopy("releasemoderationaction.confirmWithdrawal") : translateCopy("packagemoderationaction.confirmRestoration")}
-        confirmVariant={action === 'yank' ? 'destructive' : 'default'}
+        confirmLabel={withdrawing ? translateCopy("releasemoderationaction.confirmWithdrawal") : translateCopy("packagemoderationaction.confirmRestoration")}
+        confirmVariant={withdrawing ? 'destructive' : 'default'}
         description={translateCopy("releasemoderationaction.thisActionChangesOnlyWhetherThisVersionIsPublic")}
+        effects={withdrawing
+          ? [
+              { icon: <EyeOff aria-hidden="true" />, text: translateCopy("releasemoderationaction.effectLeavesDirectory") },
+              { icon: <BookOpen aria-hidden="true" />, text: translateCopy("releasemoderationaction.effectWikiHidden") },
+              { icon: <Archive aria-hidden="true" />, text: translateCopy("releasemoderationaction.effectFilesKept") },
+            ]
+          : [
+              { icon: <Eye aria-hidden="true" />, text: translateCopy("releasemoderationaction.effectReturns") },
+              { icon: <EyeClosed aria-hidden="true" />, text: translateCopy("releasemoderationaction.effectUnlistedWorkStays") },
+            ]}
         error={error}
         errorDetails={errorDetails}
         reasonInvalid={reasonInvalid}
@@ -131,9 +180,27 @@ export function ReleaseModerationAction({
         pendingLabel={translateCopy("packagemoderationaction.submitting")}
         reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}
         reasonId={reasonId}
-        reasonLabel={action === 'yank' ? translateCopy("releasemoderationaction.withdrawalReason") : translateCopy("packagemoderationaction.restorationReason")}
-        targetLabel={targetLabel}
-        title={actionTitle}
+        reasonLabel={withdrawing ? translateCopy("releasemoderationaction.withdrawalReason") : translateCopy("packagemoderationaction.restorationReason")}
+        reasonPlaceholder={withdrawing
+          ? translateCopy("releasemoderationaction.withdrawalPlaceholder")
+          : translateCopy("releasemoderationaction.restorationPlaceholder")}
+        target={{
+          title: targetLabel,
+          context: translateCopy("moderationtarget.versionContext", {
+            owner: moderationWorkOwner(work, locale),
+            date: formatAdministrationDate(publishedAt, locale),
+          }),
+          cover: { toneKey: packageId },
+          id: {
+            copyLabel: translateCopy("releasegovernance.copyVersionId"),
+            label: translateCopy("moderationtarget.versionId"),
+            operation: 'copy-administration-release-id',
+            value: releaseId,
+          },
+        }}
+        title={withdrawing
+          ? translateCopy("releasemoderationaction.withdrawVersionTitle", { value1: targetLabel })
+          : translateCopy("releasemoderationaction.restoreVersionTitle", { value1: targetLabel })}
       />
       <AdministrationNotice notice={notice} />
     </>

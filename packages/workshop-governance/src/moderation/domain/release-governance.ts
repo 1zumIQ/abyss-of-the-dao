@@ -5,9 +5,9 @@ import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   packageTypeSchemaV1,
   packageVersionSchema,
-  publisherIdSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopPublisherReferenceSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   workshopModerationPackageRecordIdSchema,
@@ -38,23 +38,39 @@ export const listWorkshopPackageReleaseGovernanceQuerySchemaV1 = z.object({
     .default(WORKSHOP_PACKAGE_RELEASE_GOVERNANCE_MAX_ITEMS),
 });
 
+/**
+ * The work a version page belongs to: named like a Works row by its latest release and its
+ * publisher, with its version count and the availability token moderation needs.
+ */
 export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: packageIdSchemaV1,
   packageType: packageTypeSchemaV1,
-  ownerPublisherId: publisherIdSchema.nullable(),
+  /** The display name of the latest release. */
+  title: packageTitleSchema,
+  /** Null for official DLC, which has no publisher. */
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),
+  latestVersion: packageVersionSchema,
+  releaseCount: z.number().int().positive().safe(),
+  /**
+   * The character and Worldbook entries of the highest available release, which the Wiki entries
+   * tab lists; zero while every release is withdrawn.
+   */
+  wikiEntryCount: z.number().int().nonnegative().safe(),
   availability: workshopPackageAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
+  /** The operator who unlisted the work, at `availabilityUpdatedAt`; null while it is available. */
+  unlistedBy: workshopPublisherReferenceSchemaV1.nullable(),
 }).superRefine((pkg, context) => {
-  const ownerMatchesType = pkg.packageType === 'dlc'
-    ? pkg.ownerPublisherId === null
-    : pkg.ownerPublisherId !== null;
-  if (!ownerMatchesType) {
+  const publisherMatchesType = pkg.packageType === 'dlc'
+    ? pkg.publisher === null
+    : pkg.publisher !== null;
+  if (!publisherMatchesType) {
     context.addIssue({
       code: 'custom',
-      path: ['ownerPublisherId'],
+      path: ['publisher'],
       message: 'DLC governance packages are ownerless while MOD packages require a publisher',
     });
   }
@@ -73,6 +89,13 @@ export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
       message: 'Available package revisions must be even and withdrawn revisions odd',
     });
   }
+  if (withdrawn !== (pkg.unlistedBy !== null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['unlistedBy'],
+      message: 'Exactly the withdrawn packages name the operator who unlisted them',
+    });
+  }
 });
 
 export const workshopPackageReleaseGovernanceItemSchemaV1 = z.object({
@@ -82,14 +105,15 @@ export const workshopPackageReleaseGovernanceItemSchemaV1 = z.object({
   availability: workshopPackageReleaseAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
-  yankedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** The operator who withdrew the version, at `availabilityUpdatedAt`; null while it is available. */
+  withdrawnBy: workshopPublisherReferenceSchemaV1.nullable(),
 }).superRefine((release, context) => {
   const yanked = release.availability === 'yanked';
-  if (yanked !== (release.yankedAt !== null)) {
+  if (yanked !== (release.withdrawnBy !== null)) {
     context.addIssue({
       code: 'custom',
-      path: ['availability'],
-      message: 'Release governance availability and yank state must agree',
+      path: ['withdrawnBy'],
+      message: 'Exactly the yanked releases name the operator who withdrew them',
     });
   }
   if ((release.availabilityRevision % 2 === 0) !== !yanked) {
@@ -97,16 +121,6 @@ export const workshopPackageReleaseGovernanceItemSchemaV1 = z.object({
       code: 'custom',
       path: ['availabilityRevision'],
       message: 'Available release revisions must be even and yanked revisions odd',
-    });
-  }
-  if (
-    release.yankedAt !== null
-    && Date.parse(release.yankedAt) !== Date.parse(release.availabilityUpdatedAt)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['yankedAt'],
-      message: 'Release yank time must match its availability transition',
     });
   }
   if (

@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublisherDetailReadModelV1 } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
-import { PublisherSecurityActions } from './publisher-security-actions';
+import { PublisherAccountMenu } from './publisher-security-actions';
 
 const shell = vi.hoisted(() => ({
   readModelChanged: vi.fn(),
@@ -55,37 +56,45 @@ beforeEach(() => {
   });
 });
 
-function prepare(operation = 'status:ban') {
-  render(<PublisherSecurityActions publisher={publisher} />);
-  fireEvent.change(screen.getByRole('combobox', { name: "Action" }), {
-    target: { value: operation },
-  });
-  fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
-    target: { value: 'Security review requires this change' },
-  });
-  const trigger = screen.getByRole('button', { name: "Continue" });
-  trigger.focus();
-  fireEvent.click(trigger);
+const reason = 'Security review requires this change';
+
+const menuItems = {
+  status: 'Ban publisher…',
+  moderator: 'Revoke reviewer role…',
+  admin: 'Revoke administrator role…',
+} as const;
+
+async function choose(operation: keyof typeof menuItems = 'status') {
+  const trigger = screen.getByRole('button', { name: 'Manage account' });
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  await flushPendingUpdates();
+  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: menuItems[operation] }));
+  await flushPendingUpdates();
   return trigger;
 }
 
-describe('PublisherSecurityActions high-risk policy', () => {
-  it('does not mutate before confirmation and restores focus after abort', async () => {
-    const trigger = prepare();
-    const dialog = screen.getByRole('dialog', { name: "Ban publisher?" });
+async function prepare(operation: keyof typeof menuItems = 'status') {
+  render(<PublisherAccountMenu publisher={publisher} />);
+  return choose(operation);
+}
 
-    expect(dialog).toHaveAccessibleDescription(
-      new RegExp(`Target: Snow（@snow，${publisherId}）`, 'u'),
-    );
-    expect(dialog).toHaveAccessibleDescription(
-      /can no longer make changes in Workshop/u,
-    );
-    expect(dialog).toHaveAccessibleDescription(
-      /ban is recorded permanently/u,
-    );
-    expect(dialog).toHaveAccessibleDescription(
-      /banning your own account/u,
-    );
+function fillReason(value = reason) {
+  fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), { target: { value } });
+}
+
+describe('PublisherAccountMenu', () => {
+  it('names the account and what the action does before anything is sent', async () => {
+    const trigger = await prepare();
+    const dialog = screen.getByRole('dialog', { name: "Ban Snow?" });
+
+    expect(within(dialog).getByText('Snow')).toBeVisible();
+    expect(within(dialog).getByText(/@snow/u)).toBeVisible();
+    expect(within(dialog).getByTitle(publisherId)).toBeVisible();
+    const effects = within(dialog).getByRole('list', { name: 'What this does' });
+    expect(effects).toHaveTextContent(/can no longer make changes in Workshop/u);
+    expect(effects).toHaveTextContent(/ban is recorded permanently/u);
+    expect(effects).toHaveTextContent(/banning your own account/u);
+    expect(within(dialog).getByRole('button', { name: "Confirm ban Snow" })).toBeDisabled();
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole('button', { name: "Cancel" }));
@@ -93,9 +102,10 @@ describe('PublisherSecurityActions high-risk policy', () => {
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
 
-  it('submits the prepared action only from the explicit confirmation button', async () => {
-    prepare();
-    fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
+  it('submits the chosen action with its reason from the confirmation button', async () => {
+    await prepare();
+    fillReason();
+    fireEvent.click(screen.getByRole('button', { name: "Confirm ban Snow" }));
 
     await waitFor(() => expect(shell.sendWorkshopMutation).toHaveBeenCalledTimes(1));
     expect(shell.sendWorkshopMutation).toHaveBeenCalledWith(expect.objectContaining({
@@ -104,20 +114,19 @@ describe('PublisherSecurityActions high-risk policy', () => {
         schemaVersion: 1,
         data: expect.objectContaining({
           publisherId,
-          reason: 'Security review requires this change',
+          reason,
           status: 'banned',
         }),
       }),
     }));
   });
 
-  it('adds a specific self-lockout warning before revoking the viewer admin role', () => {
-    prepare('role:revoke:admin');
+  it('adds a specific self-lockout warning before revoking the viewer admin role', async () => {
+    await prepare('admin');
 
-    expect(screen.getByRole('dialog', { name: "Revoke administrator role?" }))
-      .toHaveAccessibleDescription(
-        /removing your own administrator access/u,
-      );
+    expect(within(screen.getByRole('dialog', { name: "Revoke Snow’s administrator role?" }))
+      .getByRole('list', { name: 'What this does' }))
+      .toHaveTextContent(/removing your own administrator access/u);
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
 
@@ -135,15 +144,12 @@ describe('PublisherSecurityActions high-risk policy', () => {
         null,
         false,
       ));
-    prepare();
+    await prepare();
+    fillReason();
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      if (attempt > 1) {
-        // The confirmation dialog closes after the failure settles.
-        const trigger = await screen.findByRole('button', { name: "Continue" });
-        await waitFor(() => expect(trigger).toBeEnabled());
-        fireEvent.click(trigger);
-      }
-      fireEvent.click(await screen.findByRole('button', { name: "Confirm ban" }));
+      const confirm = screen.getByRole('button', { name: "Confirm ban Snow" });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      fireEvent.click(confirm);
       await waitFor(() => expect(shell.sendWorkshopMutation).toHaveBeenCalledTimes(attempt));
     }
 
@@ -156,40 +162,35 @@ describe('PublisherSecurityActions high-risk policy', () => {
   it('keeps a committed result when the projection refresh fails', async () => {
     shell.readModelChanged.mockRejectedValueOnce(new Error('refresh unavailable'));
     render(
-      <PublisherSecurityActions
+      <PublisherAccountMenu
         onReadModelChanged={shell.readModelChanged}
         publisher={publisher}
       />,
     );
-    fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
-      target: { value: 'Security review requires this change' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: "Continue" }));
-    fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
+    await choose();
+    fillReason();
+    fireEvent.click(screen.getByRole('button', { name: "Confirm ban Snow" }));
 
     expect(await screen.findByText(
       "Saved. Refresh to see the latest status.",
     )).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(shell.sendWorkshopMutation).toHaveBeenCalledOnce();
   });
 
-  it('discards a prepared action when the read model becomes stale', () => {
-    const view = render(<PublisherSecurityActions publisher={publisher} />);
-    fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
-      target: { value: 'Security review requires this change' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: "Continue" }));
-    expect(screen.getByRole('dialog', { name: "Ban publisher?" }))
-      .toBeInTheDocument();
+  it('closes an open action when the read model becomes stale', async () => {
+    const view = render(<PublisherAccountMenu publisher={publisher} />);
+    await choose();
+    fillReason();
+    expect(screen.getByRole('dialog', { name: "Ban Snow?" })).toBeInTheDocument();
 
-    view.rerender(
-      <PublisherSecurityActions disabled publisher={publisher} />,
-    );
+    view.rerender(<PublisherAccountMenu disabled publisher={publisher} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Manage account' })).toBeDisabled();
 
-    view.rerender(<PublisherSecurityActions publisher={publisher} />);
+    view.rerender(<PublisherAccountMenu publisher={publisher} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await choose();
     expect(screen.getByRole('textbox', { name: "Reason" })).toHaveValue('');
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });

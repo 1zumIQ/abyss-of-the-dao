@@ -7,10 +7,10 @@ import {
 } from '@/app/workshop/_lib/read-only-request-identity';
 import {
   getWorkshopPublicationStatusCommandSchemaV1,
-  workshopPublicationOperationsResponseSchema,
   workshopPublicationStatusResponseSchemaV1,
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
 } from '@daoyuan/publication/domain/browser-transport';
+import { reviewPublicationTasksResponseSchemaV1 } from '@daoyuan/review/domain';
 import {
   listWorkshopPublicationOperations,
   readWorkshopPublicationStatus,
@@ -103,7 +103,7 @@ export async function listWorkshopPublicationOperationsHttpHandler(
     const actor = await workshopReadOnlyRequestIdentity.readActor(request, process.env);
     if (!actor) throw authenticationRequired();
     const operations = await listWorkshopPublicationOperations(actor, query);
-    return workshopBrowserJsonResponse(workshopPublicationOperationsResponseSchema, {
+    return workshopBrowserJsonResponse(reviewPublicationTasksResponseSchemaV1, {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: operations,
     }, { headers: WORKSHOP_API_NO_STORE_HEADERS });

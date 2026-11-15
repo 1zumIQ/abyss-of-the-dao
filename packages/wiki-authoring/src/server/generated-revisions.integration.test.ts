@@ -177,6 +177,28 @@ describe('selectGeneratedWikiEntryRevision', () => {
     expect(await headBody()).toBe('By hand');
   });
 
+  it('rewrites an Agent page of the same release only when asked, and never a newer or a human one', async () => {
+    selected(await generate(r3, 'From R3'));
+    expect(await generate(r3, 'Again R3')).toEqual({ status: 'superseded', reason: 'newer_source' });
+    selected(await generate(r3, 'Rewritten R3', { rewrite: true }));
+    expect(await headBody()).toBe('Rewritten R3');
+    // A rewrite never reaches back past the head's newer release.
+    expect(await generate(r2, 'Older R2', { rewrite: true })).toEqual({ status: 'superseded', reason: 'newer_source' });
+
+    const head = await testDatabase.execute((database) => readWikiEntryEditorState(database, entryId));
+    const hidden = await testDatabase.execute((database) => setWikiEntryVisibility(database, {
+      operationId: randomUUID(), entryId, base: head!.head!.revisionId, actorProfileId: editor, visibility: 'hidden',
+      reason: 'Spoils the ending',
+    }));
+    expect(hidden.status).toBe('selected');
+    expect(await generate(r3, 'Hidden R3', { rewrite: true })).toEqual({ status: 'superseded', reason: 'hidden' });
+    const [stored] = (await fixtures.query(
+      'select visibility_reason from workshop_wiki_entry_revisions where revision_id = $1',
+      [hidden.status === 'selected' ? hidden.revision.revisionId : null],
+    )).rows as { visibility_reason: string | null }[];
+    expect(stored?.visibility_reason).toBe('Spoils the ending');
+  });
+
   it('finds the revision a replayed operation committed and refuses another kind or entry', async () => {
     const operationId = randomUUID();
     const first = selected(await generate(r3, 'From R3', { operationId }));
@@ -209,13 +231,15 @@ describe('readWikiGenerationTargets', () => {
       version: '3.1.0',
       fallback: false,
       entries: [
-        { entryId, kind: 'lore', refusal: null },
-        { entryId: other, kind: 'lore', refusal: null },
+        { entryId, kind: 'lore', refusal: null, headFromRelease: false },
+        { entryId: other, kind: 'lore', refusal: null, headFromRelease: false },
       ],
     }]);
 
     selected(await generate(found!.releases[0]!.releaseId, 'From R3.1'));
-    expect((await targets())?.releases[0]?.entries[0]).toEqual({ entryId, kind: 'lore', refusal: 'newer_source' });
+    expect((await targets())?.releases[0]?.entries[0]).toEqual({
+      entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true,
+    });
   });
 
   it('falls back to the next release once the highest is yanked, and knows no unknown package', async () => {
@@ -268,8 +292,8 @@ describe('readWikiGenerationTargets', () => {
       // The head's source is yanked, so nothing is public until the fallback is selected.
       expect(await publicEntryIds()).toEqual([]);
       expect((await targets())?.releases).toEqual([
-        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, kind: 'lore', refusal: null }] },
-        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, kind: 'lore', refusal: null }] },
+        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, kind: 'lore', refusal: null, headFromRelease: false }] },
+        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, kind: 'lore', refusal: null, headFromRelease: false }] },
       ]);
 
       selected(await generate(r3, 'From R3'));
@@ -277,7 +301,9 @@ describe('readWikiGenerationTargets', () => {
       expect(await publicEntryIds()).toEqual([entryId]);
       expect(await editorState()).toMatchObject({ public: true, latestRelease: { version: '3.5.0', containsEntry: false } });
       // The fallback is written; a rerun leaves it alone.
-      expect((await targets())?.releases[1]?.entries).toEqual([{ entryId, kind: 'lore', refusal: 'newer_source' }]);
+      expect((await targets())?.releases[1]?.entries).toEqual([
+        { entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true },
+      ]);
     });
 
     it('removes the entry when the omitting release was published after the yank', async () => {

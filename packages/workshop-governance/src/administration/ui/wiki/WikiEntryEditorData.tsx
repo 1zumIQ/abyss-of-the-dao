@@ -16,6 +16,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
+import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
   WorkshopMutationError,
@@ -30,6 +31,7 @@ import {
 } from '@daoyuan/workshop-governance/administration/domain';
 import { WIKI_ENTRY_TEXT_LIMITS } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
+  packageGovernanceRoute,
   wikiEntryAdministrationRoute,
   wikiPackageAdministrationRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
@@ -37,8 +39,14 @@ import {
 import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
 import { AdministrationDataState } from '../data/AdministrationDataState';
+import { messages as dataMessages } from '../data/messages';
 import { formatAdministrationDateTime } from '../format';
-import { getWikiEntryRevision, selectWikiEntryRevision, useWikiEntryEditor } from './client';
+import {
+  getWikiEntryRevision,
+  selectWikiEntryRevision,
+  useWikiEntryEditor,
+  wikiAdministrationDataKeys,
+} from './client';
 import {
   initialWikiEntryForm,
   wikiEntryContentOfForm,
@@ -262,22 +270,32 @@ function WikiEntryEditor({
     if (operation.current?.intent !== intent) operation.current = { intent, operationId: uuidV7() };
     setPending(true);
     try {
-      const result = await selectWikiEntryRevision(view.entryId, {
-        operationId: operation.current.operationId,
-        base,
-        action,
-      });
+      let result: Awaited<ReturnType<typeof selectWikiEntryRevision>>;
+      try {
+        result = await selectWikiEntryRevision(view.entryId, {
+          operationId: operation.current.operationId,
+          base,
+          action,
+        });
+      } catch (error) {
+        if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) operation.current = null;
+        if (isConflict(error)) {
+          setFeedback(notice('error', 'notice.conflict'));
+          // A failed reload leaves the conflict notice; the form still holds the text.
+          await reload().catch(() => undefined);
+        } else {
+          setFeedback(notice('error', 'notice.failed', error));
+        }
+        return;
+      }
       operation.current = null;
       setBase(result.revisionId);
       setFeedback(notice('success', result.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
-      await reload();
-    } catch (error) {
-      if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) operation.current = null;
-      if (isConflict(error)) {
-        setFeedback(notice('error', 'notice.conflict'));
+      try {
         await reload();
-      } else {
-        setFeedback(notice('error', 'notice.failed', error));
+      } catch (error) {
+        // The revision is selected; only the page could not follow it.
+        setFeedback(notice('error', 'notice.savedReloadFailed', error));
       }
     } finally {
       setPending(false);
@@ -294,8 +312,8 @@ function WikiEntryEditor({
   }
 
   function restore(revisionId: string): void {
-    // A restore is selected on the server; the form then follows the new head.
-    void run({ type: 'restore', revisionId }).then(() => reload());
+    // A restore is selected on the server; the reload after it brings the new head.
+    void run({ type: 'restore', revisionId });
   }
 
   const stale = headId !== base;
@@ -304,7 +322,7 @@ function WikiEntryEditor({
   return (
     <div className="l-stack">
       <Button asChild variant="outline">
-        <NavigationLink href={wikiPackageAdministrationRoute(view.packageId)}>
+        <NavigationLink href={wikiPackageAdministrationRoute(view.packageRecordId)}>
           {t('editor.backToPackage')}
         </NavigationLink>
       </Button>
@@ -432,17 +450,24 @@ function WikiEntryEditor({
 
 export function WikiEntryEditorData({ entryId }: Readonly<{ entryId: string }>) {
   const t = useTranslations(messages);
+  const dataCopy = useTranslations(dataMessages);
   const state = useWikiEntryEditor(entryId);
+  const reloadData = useWorkshopDataReload();
+  const reload = () => reloadData([wikiAdministrationDataKeys.entry(entryId)]);
   return (
     <AdministrationPage lead={t('editor.lead')} section="packages" title={t('editor.title')}>
       <AdministrationDataState
         loadingDescription={t('editor.loadingDescription')}
         loadingTitle={t('editor.loadingTitle')}
-        notFoundWhenMissing
+        missing={{
+          title: dataCopy('administrationmissing.wikiEntryTitle'),
+          requested: entryId,
+          back: { href: packageGovernanceRoute(), label: dataCopy('administrationmissing.backToWorks') },
+        }}
         returnTo={wikiEntryAdministrationRoute(entryId)}
         state={state}
       >
-        {(view) => <WikiEntryEditor key={view.entryId} reload={state.mutate} view={view} />}
+        {(view) => <WikiEntryEditor key={view.entryId} reload={reload} view={view} />}
       </AdministrationDataState>
     </AdministrationPage>
   );

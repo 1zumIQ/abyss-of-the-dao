@@ -5,9 +5,12 @@ import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/
 import {
   packageTypeSchemaV1,
   packageVersionSchema,
-  publisherIdSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
+import {
+  workshopAdminSearchSchemaV1,
+  workshopPublisherDisplayNameSchemaV1,
+} from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   workshopPackageAvailabilityRevisionSchema,
@@ -32,6 +35,8 @@ export const workshopPackageGovernanceCursorSchemaV1 = z.object({
 });
 
 export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
+  /** Matches the work's title, its publisher's name or its package ID. */
+  search: workshopAdminSearchSchemaV1.default(''),
   packageType: workshopPackageGovernanceTypeFilterSchema.default('all'),
   deletion: workshopPackageGovernanceDeletionFilterSchema.default('all'),
   cursor: workshopPackageGovernanceCursorSchemaV1.nullable().default(null),
@@ -39,32 +44,29 @@ export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
     .default(50),
 });
 
-const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
-  version: packageVersionSchema,
-  publishedAt: z.iso.datetime({ offset: true }),
-});
-
+/** One published work: named by its latest release and its publisher, with the availability token moderation needs. */
 export const workshopPackageGovernanceItemSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: packageIdSchemaV1,
   packageType: packageTypeSchemaV1,
-  ownerPublisherId: publisherIdSchema.nullable(),
+  /** The display name of the latest release. */
+  title: packageTitleSchema,
+  /** Null for official DLC, which has no publisher. */
+  publisherDisplayName: workshopPublisherDisplayNameSchemaV1.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),
+  latestVersion: packageVersionSchema,
+  releaseCount: z.number().int().positive().safe(),
   availability: workshopPackageAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
-  deletedAt: z.iso.datetime({ offset: true }).nullable(),
-  updatedAt: z.iso.datetime({ offset: true }),
-  latestRelease: workshopPackageGovernanceReleaseSummarySchemaV1,
-  releaseCount: z.number().int().positive().safe(),
 }).superRefine((item, context) => {
-  const ownerMatchesType = item.packageType === 'dlc'
-    ? item.ownerPublisherId === null
-    : item.ownerPublisherId !== null;
-  if (!ownerMatchesType) {
+  const publisherMatchesType = item.packageType === 'dlc'
+    ? item.publisherDisplayName === null
+    : item.publisherDisplayName !== null;
+  if (!publisherMatchesType) {
     context.addIssue({
       code: 'custom',
-      path: ['ownerPublisherId'],
+      path: ['publisherDisplayName'],
       message: 'DLC governance rows are ownerless while MOD rows require a publisher',
     });
   }
@@ -75,36 +77,11 @@ export const workshopPackageGovernanceItemSchemaV1 = z.object({
       message: 'Governance package identity must match its package type',
     });
   }
-  const withdrawn = item.availability === 'withdrawn';
-  if (withdrawn !== (item.deletedAt !== null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['availability'],
-      message: 'Governance availability and deletion state must agree',
-    });
-  }
-  if ((item.availabilityRevision % 2 === 0) !== !withdrawn) {
+  if ((item.availabilityRevision % 2 === 0) !== (item.availability === 'available')) {
     context.addIssue({
       code: 'custom',
       path: ['availabilityRevision'],
       message: 'Available governance revisions must be even and withdrawn revisions odd',
-    });
-  }
-  if (
-    item.deletedAt !== null
-    && Date.parse(item.deletedAt) !== Date.parse(item.availabilityUpdatedAt)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['deletedAt'],
-      message: 'Governance withdrawal time must match its availability transition',
-    });
-  }
-  if (Date.parse(item.updatedAt) < Date.parse(item.availabilityUpdatedAt)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'Governance update time cannot predate its availability transition',
     });
   }
 });

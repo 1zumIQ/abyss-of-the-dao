@@ -1,6 +1,7 @@
 'use client';
 import {
   cardManifestAdministrationResponseCodec,
+  workshopAdministrationNavigationResponseCodec,
   workshopPrivateObjectCleanupListResponseCodec,
   workshopPublicationCleanupListResponseCodec,
   workshopScriptReviewReportCleanupListResponseCodec,
@@ -10,6 +11,7 @@ import {
   type ListWorkshopPublicationCleanupQueryV1,
   type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
+  type WorkshopAdministrationNavigationViewV1,
   type WorkshopPrivateObjectCleanupReadModelV2,
   type WorkshopPublicationCleanupReadModelV2,
   type WorkshopScriptReviewReportCleanupReadModelV2,
@@ -22,15 +24,15 @@ import {
   workshopPublisherDetailResponseSchemaV1,
   workshopPublisherListResponseSchemaV1,
   workshopPublisherPunishmentHistoryResponseSchemaV1,
-  workshopPublisherReleaseHistoryResponseSchemaV1,
+  workshopPublisherWorksResponseSchemaV1,
   workshopPublisherRoleHistoryResponseSchemaV1,
   type ListWorkshopAdminHistoryQueryV1,
-  type ListWorkshopPublisherReleasesQueryV1,
+  type ListWorkshopPublisherWorksQueryV1,
   type ListWorkshopPublishersQueryV1,
   type WorkshopPublisherDetailReadModelV1,
   type WorkshopPublisherListReadModelV1,
   type WorkshopPublisherPunishmentHistoryReadModelV1,
-  type WorkshopPublisherReleaseHistoryReadModelV1,
+  type WorkshopPublisherWorksReadModelV1,
   type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
@@ -44,15 +46,15 @@ import {
 
 export type PublisherAdministrationDetailQueries = Readonly<{
   punishments: ListWorkshopAdminHistoryQueryV1;
-  releases: ListWorkshopPublisherReleasesQueryV1;
   roles: ListWorkshopAdminHistoryQueryV1;
+  works: ListWorkshopPublisherWorksQueryV1;
 }>;
 
 export type PublisherAdministrationDetailData = Readonly<{
   publisher: WorkshopPublisherDetailReadModelV1;
   punishments: WorkshopPublisherPunishmentHistoryReadModelV1;
-  releases: WorkshopPublisherReleaseHistoryReadModelV1;
   roleHistory: WorkshopPublisherRoleHistoryReadModelV1;
+  works: WorkshopPublisherWorksReadModelV1;
 }>;
 
 function withSearch(pathname: string, search: URLSearchParams): string {
@@ -62,6 +64,7 @@ function withSearch(pathname: string, search: URLSearchParams): string {
 
 function publisherListPath(query: ListWorkshopPublishersQueryV1): string {
   const search = new URLSearchParams();
+  if (query.search) search.set('q', query.search);
   if (query.status !== 'all') search.set('status', query.status);
   if (query.role !== 'all') search.set('role', query.role);
   if (query.cursor) search.set('cursor', query.cursor);
@@ -82,15 +85,14 @@ function historyPath(
   return withSearch(pathname, search);
 }
 
-function releaseHistoryPath(
+function worksPath(
   pathname: string,
-  query: ListWorkshopPublisherReleasesQueryV1,
+  query: ListWorkshopPublisherWorksQueryV1,
 ): string {
   const search = new URLSearchParams();
   if (query.cursor) {
-    search.set('cursorPublishedAt', query.cursor.publishedAt);
+    search.set('cursorLastPublishedAt', query.cursor.lastPublishedAt);
     search.set('cursorPackageId', query.cursor.packageId);
-    search.set('cursorVersion', query.cursor.version);
   }
   if (query.limit !== 50) search.set('limit', String(query.limit));
   return withSearch(pathname, search);
@@ -110,15 +112,15 @@ export async function getAdministrationPublisherDetail(
   queries: PublisherAdministrationDetailQueries,
 ): Promise<PublisherAdministrationDetailData> {
   const base = `/workshop/api/admin/publishers/${encodeURIComponent(publisherId)}`;
-  const [publisher, punishments, releases, roleHistory] = await Promise.all([
+  const [publisher, punishments, works, roleHistory] = await Promise.all([
     requestWorkshopData(base, workshopPublisherDetailResponseSchemaV1),
     requestWorkshopData(
       historyPath(`${base}/punishments`, queries.punishments),
       workshopPublisherPunishmentHistoryResponseSchemaV1,
     ),
     requestWorkshopData(
-      releaseHistoryPath(`${base}/releases`, queries.releases),
-      workshopPublisherReleaseHistoryResponseSchemaV1,
+      worksPath(`${base}/works`, queries.works),
+      workshopPublisherWorksResponseSchemaV1,
     ),
     requestWorkshopData(
       historyPath(
@@ -131,8 +133,8 @@ export async function getAdministrationPublisherDetail(
   return {
     publisher: publisher.data,
     punishments: punishments.data,
-    releases: releases.data,
     roleHistory: roleHistory.data,
+    works: works.data,
   };
 }
 
@@ -140,6 +142,7 @@ function packageGovernancePath(
   query: ListWorkshopPackageGovernanceQueryV1,
 ): string {
   const search = new URLSearchParams();
+  if (query.search) search.set('q', query.search);
   if (query.packageType !== 'all') search.set('packageType', query.packageType);
   if (query.deletion !== 'all') search.set('deletion', query.deletion);
   if (query.cursor) {
@@ -278,5 +281,13 @@ export async function getAdministrationScriptReviewReportCleanup(
   return (await requestWorkshopData(
     scriptReviewReportCleanupPath(query),
     workshopScriptReviewReportCleanupListResponseCodec.decodedSchema,
+  )).data;
+}
+
+/** The management rail's destinations and queue counts for the signed-in viewer. */
+export async function getAdministrationNavigation(): Promise<WorkshopAdministrationNavigationViewV1> {
+  return (await requestWorkshopData(
+    '/workshop/api/admin/navigation',
+    workshopAdministrationNavigationResponseCodec.decodedSchema,
   )).data;
 }

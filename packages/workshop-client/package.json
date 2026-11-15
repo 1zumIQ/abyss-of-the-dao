@@ -25,7 +25,6 @@
     "./shell/LandingPageIntro": "./src/shell/LandingPageIntro.tsx",
     "./shell/ListPager": "./src/shell/ListPager.tsx",
     "./shell/LoginAction": "./src/shell/LoginAction.tsx",
-    "./shell/FilterForm": "./src/shell/FilterForm.tsx",
     "./shell/NavigationLink": "./src/shell/NavigationLink.tsx",
     "./shell/ReturnLink": "./src/shell/ReturnLink.tsx",
     "./shell/WorkshopHistoryTracker": "./src/shell/WorkshopHistoryTracker.tsx",

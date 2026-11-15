@@ -25,6 +25,10 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+}));
+
 vi.mock('./hooks', () => ({
   useAdministrationPackages: (query: ListWorkshopPackageGovernanceQueryV1) => {
     mocks.queries.push(query);
@@ -50,7 +54,7 @@ vi.mock('../package-governance', () => ({
   },
 }));
 
-const query = { packageType: 'all', deletion: 'all', cursor: null, limit: 50 } as const;
+const query = { search: '', packageType: 'all', deletion: 'all', cursor: null, limit: 50 } as const;
 
 beforeEach(() => {
   mocks.state.error = new Error('refresh unavailable');
@@ -87,6 +91,20 @@ describe('PackagesData stale revalidation state', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Reload latest/u }));
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PackagesData list frame', () => {
+  it('names the order and page size beside the pager and hands the list its search', () => {
+    mocks.state.error = undefined;
+    render(<PackagesData query={{ ...query, search: '雪' }} />);
+
+    expect(screen.getByText('Newest first · 50 per page')).toBeInTheDocument();
+    expect(mocks.governance).toHaveBeenLastCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ search: '雪' }),
+      search: expect.objectContaining({ label: 'Search works', value: '雪' }),
+    }));
+    expect(mocks.queries.at(-1)).toMatchObject({ search: '雪' });
   });
 });
 
