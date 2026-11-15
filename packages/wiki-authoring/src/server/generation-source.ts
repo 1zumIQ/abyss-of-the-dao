@@ -48,6 +48,8 @@ export type WikiGenerationRelease = Readonly<{
     entryId: string;
     kind: WikiEntryKind;
     refusal: WikiAutomaticSelectionRefusal | null;
+    /** Whether the entry's head was written from this release, which only a rewrite replaces. */
+    headFromRelease: boolean;
   }>[];
 }>;
 
@@ -100,6 +102,7 @@ export function readWikiGenerationTargets(
         kind: workshopPackageReleaseEntries.kind,
         visibility: wikiEntryRevisions.visibility,
         contentAuthor: wikiEntryRevisions.contentAuthor,
+        sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
         sourceVersion: headSource.version,
         sourceYankedAt: headSource.yankedAt,
       })
@@ -148,7 +151,12 @@ export function readWikiGenerationTargets(
               sourceVersion: row.sourceVersion,
               sourceAvailable: row.sourceYankedAt === null,
             };
-          return { entryId: row.entryId, kind, refusal: automaticWikiSelectionRefusal(head, release.version) };
+          return {
+            entryId: row.entryId,
+            kind,
+            refusal: automaticWikiSelectionRefusal(head, release.version),
+            headFromRelease: row.sourceReleaseId === release.releaseId,
+          };
         }),
     });
     const fallbacks = available

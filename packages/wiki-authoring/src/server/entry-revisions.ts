@@ -150,6 +150,8 @@ type NewRevision = Readonly<{
   contentModel: string | null;
   contentWritingRuleRevision: string | null;
   visibility: 'listed' | 'hidden';
+  /** Why an editor hid the entry; only a hide records one. */
+  visibilityReason?: string | null;
 }>;
 type Unselected = Exclude<WikiRevisionOutcome | WikiGeneratedRevisionOutcome, { status: 'selected' }>;
 
@@ -404,7 +406,11 @@ export function restoreWikiEntryRevision(
  */
 export function setWikiEntryVisibility(
   database: WorkshopDatabase,
-  input: WikiRevisionOperation & Readonly<{ visibility: 'listed' | 'hidden' }>,
+  input: WikiRevisionOperation & Readonly<{
+    visibility: 'listed' | 'hidden';
+    /** Why the editor hides the entry, kept on the hiding revision. */
+    reason?: string;
+  }>,
 ): Promise<WikiRevisionOutcome> {
   return selectRevision(database, input, (head) => {
     if (head === null) throw new Unselectable({ status: 'not_found' });
@@ -417,6 +423,7 @@ export function setWikiEntryVisibility(
       contentModel: head.contentModel,
       contentWritingRuleRevision: head.contentWritingRuleRevision,
       visibility: input.visibility,
+      visibilityReason: input.visibility === 'hidden' ? input.reason ?? null : null,
     });
   });
 }
@@ -443,6 +450,11 @@ export function selectGeneratedWikiEntryRevision(
     writingRuleRevision: string;
     /** The operator who started the run; null for an automatic one. */
     actorProfileId: string | null;
+    /**
+     * Whether the result may replace a listed Agent head that was written from
+     * this same release, which the automatic rule otherwise keeps.
+     */
+    rewrite?: boolean;
   }>,
 ): Promise<WikiGeneratedRevisionOutcome> {
   const { content } = input;
@@ -461,7 +473,9 @@ export function selectGeneratedWikiEntryRevision(
         sourceVersion: headSource.version,
         sourceAvailable: headSource.yankedAt === null,
       }, source.version);
-      if (refusal !== null) throw new Unselectable({ status: 'superseded', reason: refusal });
+      const rewritten = input.rewrite === true && refusal === 'newer_source'
+        && head.sourceReleaseId === input.releaseId;
+      if (refusal !== null && !rewritten) throw new Unselectable({ status: 'superseded', reason: refusal });
     }
     return {
       contentAuthor: 'agent',

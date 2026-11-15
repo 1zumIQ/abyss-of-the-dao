@@ -18,6 +18,8 @@ import type { WikiGenerationTargets } from '@daoyuan/wiki-authoring/server/gener
 
 const RUN = '019b1022-8a8e-7a86-96e8-3d458ac37f00';
 const RELEASE = '019b1022-8a8e-7a86-96e8-3d458ac37f0a';
+const REQUEST = '019b1022-8a8e-7a86-96e8-3d458ac37f0b';
+const ACTOR = '019b1022-8a8e-7a86-96e8-3d458ac37f0c';
 const SDK_REVISION = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const entryId = (number: number) => `019b1022-8a8e-7a86-96e8-${number.toString(16).padStart(12, '0')}`;
 const A = entryId(1);
@@ -65,7 +67,8 @@ describe('the generation Workflow input', () => {
     const frozen = `{"schemaVersion":1,"data":{"runId":"${RUN}","lane":1,"packageId":"dlc:daoyuan.pack","releaseId":"${RELEASE}","version":"1.2.0","actorProfileId":null,"groups":[["${A}","${B}"]]}}`;
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen)).toMatchObject({
       success: true,
-      data: { data: { runId: RUN, lane: 1, actorProfileId: null, groups: [[A, B]] } },
+      // An input queued before rewrites existed reads as no rewrite.
+      data: { data: { runId: RUN, lane: 1, actorProfileId: null, groups: [[A, B]], rewrite: false } },
     });
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace('"lane":1', '"lane":4')).success).toBe(false);
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace(`[["${A}","${B}"]]`, '[[]]')).success).toBe(false);
@@ -90,9 +93,9 @@ describe('startWikiGeneration', () => {
       version: '1.2.0',
       fallback: false,
       entries: [
-        { entryId: A, kind: 'character', refusal: null },
-        { entryId: B, kind: 'lore', refusal: 'human' },
-        { entryId: C, kind: 'lore', refusal: null },
+        { entryId: A, kind: 'character', refusal: null, headFromRelease: false },
+        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: false },
+        { entryId: C, kind: 'lore', refusal: null, headFromRelease: false },
       ],
     }],
   };
@@ -104,11 +107,24 @@ describe('startWikiGeneration', () => {
       readSdkManifest: vi.fn(async () => ({ contract: 2, network: { allow: [] }, revision: SDK_REVISION, trusted: [] })),
       readTargets: vi.fn(async () => targets),
       newRunId: vi.fn(() => RUN),
+      recordRun: vi.fn<WikiGenerationStartRuntime['recordRun']>(async () => undefined),
+      failLane: vi.fn<WikiGenerationStartRuntime['failLane']>(async () => undefined),
       startLane: vi.fn(async (input: WikiGenerationWorkflowInput) => `run-${input.lane}`),
     } satisfies WikiGenerationStartRuntime;
-    return { ...mocks, ...overrides, startLane: mocks.startLane, newRunId: mocks.newRunId };
+    return {
+      ...mocks,
+      ...overrides,
+      startLane: mocks.startLane,
+      newRunId: mocks.newRunId,
+      recordRun: mocks.recordRun,
+      failLane: mocks.failLane,
+    };
   }
-  const request = { packageId: 'dlc:daoyuan.pack', actorProfileId: null, apply: true };
+  const request = {
+    packageId: 'dlc:daoyuan.pack',
+    origin: { trigger: 'source_event', registryRequestId: REQUEST },
+    apply: true,
+  } as const;
 
   it('starts one lane for the entries the automatic rule would write, with the run\'s settings', async () => {
     const deps = runtime();
@@ -128,7 +144,49 @@ describe('startWikiGeneration', () => {
     });
     expect(deps.startLane).toHaveBeenCalledWith({
       runId: RUN, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: RELEASE, version: '1.2.0', actorProfileId: null, groups: [[A, C]],
+      rewrite: false,
     }, settings);
+    // The run is recorded, with what it skips and why, before its lane starts.
+    expect(deps.recordRun).toHaveBeenCalledWith({
+      runId: RUN,
+      releaseId: RELEASE,
+      origin: { trigger: 'source_event', registryRequestId: REQUEST },
+      scope: 'release',
+      rewrite: false,
+      fallback: false,
+      model: 'anthropic:direct/writer@default',
+      sdkRevision: SDK_REVISION,
+      lanes: [[A, C]],
+      skipped: [{ entryId: B, reason: 'human' }],
+    });
+    expect(deps.recordRun.mock.invocationCallOrder[0]).toBeLessThan(deps.startLane.mock.invocationCallOrder[0]!);
+  });
+
+  it('rewrites an Agent page of the same release only when asked, as the operator who asked', async () => {
+    const own: WikiGenerationTargets = {
+      ...targets,
+      releases: [{ ...targets.releases[0]!, entries: [
+        { entryId: A, kind: 'character', refusal: 'newer_source', headFromRelease: true },
+        { entryId: C, kind: 'lore', refusal: 'newer_source', headFromRelease: false },
+      ] }],
+    };
+    const deps = runtime({ readTargets: async () => own });
+    const manual = { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null } as const;
+    const plain = await startWikiGeneration({ ...request, origin: manual, apply: false }, deps);
+    expect(plain).toMatchObject({ runs: [{ entries: 0, kept: { newer_source: 2 } }] });
+
+    await startWikiGeneration({ ...request, origin: manual, rewrite: true }, deps);
+    expect(deps.recordRun).toHaveBeenCalledWith(expect.objectContaining({
+      origin: manual, rewrite: true, lanes: [[A]], skipped: [{ entryId: C, reason: 'newer_source' }],
+    }));
+    expect(deps.startLane).toHaveBeenCalledWith(expect.objectContaining({ actorProfileId: ACTOR, rewrite: true }), settings);
+  });
+
+  it('fails the recorded lane of a Workflow that did not start', async () => {
+    const deps = runtime();
+    deps.startLane.mockRejectedValueOnce(new Error('Agent unreachable'));
+    await expect(startWikiGeneration(request, deps)).rejects.toThrow('Agent unreachable');
+    expect(deps.failLane).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason: 'not_started' });
   });
 
   it('only plans without apply, and narrows to the entries asked for', async () => {
@@ -149,7 +207,7 @@ describe('startWikiGeneration', () => {
         ...targets,
         releases: [
           ...targets.releases,
-          { releaseId: older, version: '1.1.0', fallback: true, entries: [{ entryId: B, kind: 'lore', refusal: null }] },
+          { releaseId: older, version: '1.1.0', fallback: true, entries: [{ entryId: B, kind: 'lore', refusal: null, headFromRelease: false }] },
         ],
       }),
     });
@@ -245,6 +303,8 @@ describe('runWikiGenerationLane', () => {
       }),
       startPublication: vi.fn(async () => undefined),
       readUsage: vi.fn(async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 })),
+      settle: vi.fn<WikiGenerationLaneRuntime['settle']>(async () => undefined),
+      failPending: vi.fn<WikiGenerationLaneRuntime['failPending']>(async () => undefined),
       release: vi.fn(async () => undefined),
       now: () => 1_000,
     } satisfies WikiGenerationLaneRuntime;
@@ -263,7 +323,7 @@ describe('runWikiGenerationLane', () => {
     };
     const payload = wikiGenerationWorkflowInputCodec.encode({
       runId: RUN, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: RELEASE, version: '1.2.0', actorProfileId: null,
-      groups: options.groups ?? [[A, B]],
+      groups: options.groups ?? [[A, B]], rewrite: false,
     });
     return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages };
   }
@@ -290,9 +350,11 @@ describe('runWikiGenerationLane', () => {
     const { files, context } = runtime.prepareAgent.mock.calls[0]![0];
     expect(files.map(({ path }) => path)).toContain(`entries/${A}.md`);
     expect(context).toMatchObject({ referenceVersion: 'v54', entries: [{ entryId: A, kind: 'character', name: '李青' }, { entryId: B, kind: 'lore' }, { entryId: C }] });
+    // Each group's outcomes are recorded as soon as the group ends.
+    expect(runtime.settle).toHaveBeenCalledWith(RUN, result.status === 'completed' ? result.entries : []);
     expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({
       entryId: A, releaseId: RELEASE, images: [image], model: 'anthropic:direct/writer@default',
-      writingRuleRevision: SDK_REVISION, actorProfileId: null,
+      writingRuleRevision: SDK_REVISION, actorProfileId: null, rewrite: false,
       content: expect.objectContaining({
         body: '  # 李青\r\n<%= getvar("realm") %>\r\n',
         summary: '摘要', facets: { realm: '金丹' }, extras: { 剑意: '三重' },
@@ -394,6 +456,7 @@ describe('runWikiGenerationLane', () => {
     const { run, runtime } = lane([], { overrides });
     expect(await run()).toMatchObject({ status: 'unavailable', reason });
     expect(runtime.select).not.toHaveBeenCalled();
+    expect(runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason });
     expect(runtime.release).toHaveBeenCalledOnce();
   });
 
@@ -401,6 +464,7 @@ describe('runWikiGenerationLane', () => {
     const { run, runtime } = lane([], { overrides: { loadRelease: async () => null } });
     await expect(run()).rejects.toThrow('Release 1.2.0 of dlc:daoyuan.pack is not available');
     expect(runtime.release).toHaveBeenCalledTimes(1);
+    expect(runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason: 'interrupted' });
 
     const step = { do: vi.fn(), prompt: vi.fn() };
     await expect(runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime)).rejects.toBeInstanceOf(WikiGenerationInputError);
