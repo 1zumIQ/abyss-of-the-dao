@@ -16,4 +16,5 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Share/migration payload | share v2; migration v3 entry-ID favorites | Share reads flat v1; migration reads flat v1 and v2 names through the same registry mapping. Preserve browser keys. sharing/preferences codecs |
+| Share payload (Redis `share:<id>`) | v2 | Current-only. Production has written only v2 since 7fa53c092 (`main-cf` c41e68ed5, 2026-07-17), and every share key is created with the unchanged 30-day `SET NX EX` TTL and never extended, so the last flat v1 key expired by 2026-08-16. A stale or corrupt value reads as a missing share. `server/share-repository` |
+| Migration payload | v3 entry-ID favorites | Migration reads flat v1 and v2 names through the same registry mapping. Preserve browser keys. preferences codecs |

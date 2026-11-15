@@ -49,18 +49,20 @@ describe('applause client response validation', () => {
     expect(isApplauseResponseIdentityAllowed(undefined, undefined)).toBe(true);
   });
 
-  it('accepts a legacy flat full ranking response and retains future characters', () => {
+  it('retains future characters and rejects a retired flat full ranking response', () => {
     const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
       characterId: character.characterId,
       counts,
     }));
-    expect(parseApplauseRankingResponse({
-      schemaVersion: 1,
+    const data = {
       asOf: '2026-07-10T12:00:00.000Z',
       timezone: 'Asia/Shanghai',
       periods,
       characters: [...characters, { characterId: 999_999, counts }],
-    })?.characters).toEqual([...characters, { characterId: 999_999, counts }]);
+    };
+    expect(parseApplauseRankingResponse({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data })?.characters)
+      .toEqual([...characters, { characterId: 999_999, counts }]);
+    expect(parseApplauseRankingResponse({ schemaVersion: 1, ...data })).toBeNull();
   });
 
   it('decodes the current ranking envelope and strips additive unknown fields', () => {
@@ -104,46 +106,39 @@ describe('applause client response validation', () => {
     { periods: { ...periods, day: '2026-07-09' } },
   ])('rejects malformed, incomplete, or inconsistent full response %p', (patch) => {
     expect(parseApplauseRankingResponse({
-      schemaVersion: 1,
-      asOf: '2026-07-10T12:00:00.000Z',
-      timezone: 'Asia/Shanghai',
-      periods,
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-        characterId: character.characterId,
-        counts,
-      })),
-      ...patch,
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        asOf: '2026-07-10T12:00:00.000Z',
+        timezone: 'Asia/Shanghai',
+        periods,
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+          characterId: character.characterId,
+          counts,
+        })),
+        ...patch,
+      },
     })).toBeNull();
   });
 
-  it('accepts legacy flat and Envelope v2 weekly bodies, migrating the featured Top N away', () => {
+  it('retains future weekly characters and rejects retired flat and featured v2 bodies', () => {
     const asOf = '2026-07-10T12:00:00.000Z';
     const characters = weeklyCharacters();
     const future = { characterId: 999_999, week: 2 };
-    const legacy = {
-      schemaVersion: 1,
+    const data = {
       asOf,
       timezone: 'Asia/Shanghai',
       periods: { week: '2026-W28' },
       characters: [...characters, future],
-      featuredTopByVersion: { v52: { state: 'ready', source: 'current' } },
     };
-    const v2 = {
-      schemaVersion: 2,
-      data: {
-        asOf,
-        timezone: 'Asia/Shanghai',
-        periods: { week: '2026-W28' },
-        characters: [...characters, future],
-        featuredTopByVersion: { v52: { state: 'ready', source: 'current' } },
-      },
-    };
+    const featuredTopByVersion = { v52: { state: 'ready', source: 'current' } };
 
-    for (const response of [legacy, v2]) {
-      const parsed = parseApplauseWeeklyResponse(response);
-      expect(parsed?.characters).toEqual([...characters, future]);
-      expect(parsed).not.toHaveProperty('featuredTopByVersion');
-    }
+    expect(parseApplauseWeeklyResponse({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data })?.characters)
+      .toEqual([...characters, future]);
+    expect(parseApplauseWeeklyResponse({ schemaVersion: 1, ...data, featuredTopByVersion })).toBeNull();
+    expect(parseApplauseWeeklyResponse({
+      schemaVersion: 2,
+      data: { ...data, featuredTopByVersion },
+    })).toBeNull();
   });
 
   it('decodes the current weekly envelope and strips additive unknown fields', () => {
@@ -200,27 +195,18 @@ describe('applause client response validation', () => {
       { characterId: ACTIVE_APPLAUSE_CHARACTERS[1].characterId, delta: 2 },
       { characterId: first.characterId, delta: 1 },
     ];
-    const response = {
-      schemaVersion: 1,
+    const data = {
       appliedAt: '2026-07-10T12:00:00.000Z',
       timezone: 'Asia/Shanghai',
       periods,
       applied: expected.map((increment) => ({ ...increment, counts })),
     };
-    expect(parseApplausePostResponse(response, expected)).not.toBeNull();
-    expect(parseApplausePostResponse({
-      ...response,
-      applied: [...response.applied].reverse(),
-    }, expected)).toBeNull();
-
+    expect(parseApplausePostResponse({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data }, expected))
+      .not.toBeNull();
     expect(parseApplausePostResponse({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
-      data: {
-        appliedAt: response.appliedAt,
-        timezone: response.timezone,
-        periods: response.periods,
-        applied: response.applied,
-      },
-    }, expected)).not.toBeNull();
+      data: { ...data, applied: [...data.applied].reverse() },
+    }, expected)).toBeNull();
+    expect(parseApplausePostResponse({ schemaVersion: 1, ...data }, expected)).toBeNull();
   });
 });

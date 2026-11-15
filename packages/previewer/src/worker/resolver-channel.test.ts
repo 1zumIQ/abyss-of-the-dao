@@ -135,8 +135,8 @@ describe('Local Preview nested resolver channel', () => {
   it('answers an addressed request the resolver Worker cannot decode', async () => {
     const subject = createResolverChannel(resolvedKernel, {
       alterRequest: (message) => {
-        const envelope = message as { schemaVersion: number; data: Record<string, unknown> };
-        return { ...envelope, data: { ...envelope.data, input: { schemaVersion: 99 } } };
+        const request = message as Record<string, unknown>;
+        return { ...request, input: { schemaVersion: 99 } };
       },
     });
 
@@ -150,7 +150,7 @@ describe('Local Preview nested resolver channel', () => {
 
   it('ends an unaddressable request and keeps its crash location through the page reply', async () => {
     const subject = createResolverChannel(resolvedKernel, {
-      alterRequest: () => ({ schemaVersion: 2 }),
+      alterRequest: () => ({ kind: 'solve' }),
     });
 
     const error = await failure(subject.solve(solverInput));

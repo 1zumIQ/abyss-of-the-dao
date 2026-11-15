@@ -356,8 +356,8 @@ backing-store and edge invalidation. A rejected scoped refresh reports
 `refresh_scoped_consumer_cache` and falls back to one full refresh. If that
 fails, Queue redelivers.
 
-The optional `X-DaoYuan-Registry-Cache-Refresh` header carries a v1 Envelope
-with bounded Registry request IDs. The consumer uses those IDs for releases
+The optional `X-DaoYuan-Registry-Cache-Refresh` header carries strict plain
+JSON, without an Envelope, with bounded Registry request IDs. The consumer uses those IDs for releases
 and metadata alike. The bearer check runs first; malformed scope returns 400.
 A headerless request performs the existing full refresh.
 
@@ -446,7 +446,7 @@ that changed while leaving independent cached responses available.
 
 | Responsibility | Source |
 | --- | --- |
-| Public API lifetime/tag vocabulary and refresh Envelope | [`public-cache-policy.ts`](../../packages/registry/src/domain/public-cache-policy.ts), [`consumer-cache-invalidation.ts`](../../packages/registry/src/domain/consumer-cache-invalidation.ts) |
+| Public API lifetime/tag vocabulary and refresh header | [`public-cache-policy.ts`](../../packages/registry/src/domain/public-cache-policy.ts), [`consumer-cache-invalidation.ts`](../../packages/registry/src/domain/consumer-cache-invalidation.ts) |
 | SSR package/publisher/directory projection dependencies | [`public-index-query.ts`](../../packages/registry/src/domain/public-index-query.ts), [request-owned page reads](../../apps/workshop/src/app/workshop/_lib/public-registry.ts) |
 | Exact HTTP overview/content projection dependencies | [`public-reader.ts`](../../packages/registry/src/server/materialized/public-reader.ts) |
 | Release mutation and publisher-family convergence | [`index-composer.ts`](../../packages/registry/src/server/publication/index-composer.ts) |
