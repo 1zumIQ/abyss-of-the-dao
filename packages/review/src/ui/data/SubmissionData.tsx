@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
@@ -25,7 +25,6 @@ import {
 } from '@daoyuan/review/ui/routes';
 import { PublicationRetry } from '@daoyuan/review/ui/client/publication-retry';
 import {
-  ReviewDataFailure,
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
 import { ReviewDecisionForm } from '@daoyuan/review/ui/client/decision-form';
@@ -55,6 +54,7 @@ import {
   isModalTarget,
 } from './SubmissionModalData';
 import { ValidationData } from './ValidationData';
+import { ReviewFrameFailure, reviewDeskCrumbs } from './review-frame';
 import { useReviewSectionSelection } from './use-review-section-selection';
 
 /** Map historical section queries to flat section anchors; deep links scroll on the initial page. */
@@ -97,6 +97,8 @@ export function SubmissionData({
   submissionId: string;
 }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  const crumbs = reviewDeskCrumbs(locale);
   const [sectionQuery, selectSection] = useReviewSectionSelection(
     submissionId,
     initialSectionQuery,
@@ -206,15 +208,24 @@ export function SubmissionData({
 
   if (error) {
     return (
-      <ReviewDataFailure
-        error={error}
-        notFoundWhenMissing={error === detailState.error && !detail}
-        onRetry={() => {
-          void detailState.mutate();
-          if (publicationId) void publicationState.mutate();
-        }}
-        returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
-      />
+      <ReviewPage
+        crumbs={crumbs}
+        lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title={translateCopy("reviewsubmissiondata.reviewSubmission")}
+      >
+        <ReviewFrameFailure
+          error={error}
+          missing={error === detailState.error && !detail ? {
+            title: translateCopy("reviewsubmissiondata.thisSubmissionCouldNotBeFound"),
+            description: translateCopy("reviewsubmissiondata.itMayHaveBeenWithdrawnWithItsWorkOr"),
+          } : undefined}
+          onRetry={() => {
+            void detailState.mutate();
+            if (publicationId) void publicationState.mutate();
+          }}
+          returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
+        />
+      </ReviewPage>
     );
   }
 
@@ -224,6 +235,7 @@ export function SubmissionData({
     return (
       <ReviewPage
         busy
+        crumbs={crumbs}
         lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
         title={translateCopy("reviewsubmissiondata.reviewSubmission")}
       >
@@ -249,18 +261,24 @@ export function SubmissionData({
     )
   ) {
     return (
-      <ReviewDataFailure
-        fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
-        contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
-        error={publicationState.error ?? new WorkshopDataError(
-          'decode',
-          'The publication data does not match the review submission.',
-          null,
-          'REVIEW_DATA_INTEGRITY_FAILED',
-        )}
-        onRetry={publicationState.mutate}
-        returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
-      />
+      <ReviewPage
+        crumbs={crumbs}
+        lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title={`${submission.displayName} v${submission.version}`}
+      >
+        <ReviewFrameFailure
+          fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
+          contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
+          error={publicationState.error ?? new WorkshopDataError(
+            'decode',
+            'The publication data does not match the review submission.',
+            null,
+            'REVIEW_DATA_INTEGRITY_FAILED',
+          )}
+          onRetry={publicationState.mutate}
+          returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
+        />
+      </ReviewPage>
     );
   }
 
@@ -398,6 +416,7 @@ export function SubmissionData({
   return (
     <ReviewPage
       busy={busy}
+      crumbs={crumbs}
       lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
       title={`${submission.displayName} v${submission.version}`}
     >
