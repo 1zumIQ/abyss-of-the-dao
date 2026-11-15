@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTH_FAILURE_ID_HEADER, DAOYUAN_WIKI_LEGAL_VERSION, decodeAuthErrorResponse } from '@daoyuan/auth/contracts';
+import { AUTH_FAILURE_ID_HEADER, DAOYUAN_WIKI_LEGAL_VERSION, encodeAuthErrorResponse } from '@daoyuan/auth/contracts';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 
@@ -63,6 +63,6 @@ describe('GET /api/auth/discord/avatar', () => {
     expect(output).toHaveBeenCalledOnce();
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
-    expect(decodeAuthErrorResponse(await response.json())).toEqual({ error: 'AUTH_UNAVAILABLE' });
+    expect(await response.json()).toEqual(encodeAuthErrorResponse('AUTH_UNAVAILABLE'));
   });
 });

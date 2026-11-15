@@ -85,8 +85,8 @@ import {
 } from './tavern-apply-evidence';
 
 import {
-  workshopTavernApplyPlanWorkerResponseSchemaV1,
-  type WorkshopTavernApplyPlanWorkerResponseV1,
+  workshopTavernApplyPlanWorkerResponseSchema,
+  type WorkshopTavernApplyPlanWorkerResponse,
 } from './tavern-apply-protocol';
 
 type TavernPlanBaseInput = Readonly<{
@@ -118,7 +118,7 @@ type TavernRemovalPlanInput = TavernPlanBaseInput & Readonly<{
 type TavernPlanInput = TavernProposalPlanInput | TavernRemovalPlanInput;
 
 type TavernLogicalApplyPlan = Readonly<{
-  plan: WorkshopTavernApplyPlanWorkerResponseV1['plan'];
+  plan: WorkshopTavernApplyPlanWorkerResponse['plan'];
   releaseDocuments: readonly Readonly<{
     release: WorkshopTavernReleaseIdentityV1;
     hydrated: HydratedReleaseDocumentV1;
@@ -1934,13 +1934,13 @@ export function createWorkshopTavernApplyPlanDraft(
   return { plan, releaseDocuments };
 }
 
-const applyPlanResponseFieldsSchema = workshopTavernApplyPlanWorkerResponseSchemaV1.omit({ plan: true });
+const applyPlanResponseFieldsSchema = workshopTavernApplyPlanWorkerResponseSchema.omit({ plan: true });
 
 /** Each response owns its buffers so a transfer cannot detach cached evidence. */
 export function createWorkshopTavernApplyPlanResponse(
-  request: Pick<WorkshopTavernApplyPlanWorkerResponseV1, 'requestId' | 'sessionRevision'>,
+  request: Pick<WorkshopTavernApplyPlanWorkerResponse, 'requestId' | 'sessionRevision'>,
   draft: TavernLogicalApplyPlan,
-): WorkshopTavernApplyPlanWorkerResponseV1 {
+): WorkshopTavernApplyPlanWorkerResponse {
   const releaseDocuments = draft.releaseDocuments.map(({ release, hydrated }) => ({
     release,
     bytes: hydrated.canonicalBytes,

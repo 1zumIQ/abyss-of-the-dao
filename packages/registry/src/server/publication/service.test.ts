@@ -40,7 +40,6 @@ import {
 import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   registrySnapshotPublicationSourceCodec,
-  registrySnapshotPublicationSourceEnvelopeSchemaV1,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import type {
   RegistryPostCasReconciliationState,
@@ -217,6 +216,13 @@ const inventoryHash = 'b'.repeat(64);
 type Transaction = Readonly<{ id: number }>;
 type PointerMode = 'normal' | 'lost-response' | 'previous-conflict' | 'unknown-conflict';
 
+
+/** Validates frozen v1 source bytes through the codec's own historical branch. */
+function parseV1PublicationSourceEnvelope(value: unknown) {
+  const persisted = registrySnapshotPublicationSourceCodec.persistedSchema.parse(value);
+  if (persisted.schemaVersion !== 1) throw new Error('Expected a v1 publication source');
+  return persisted;
+}
 
 function sha256Canonical(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
@@ -1079,7 +1085,7 @@ function createHarness(options: Readonly<{
       };
       // Model bytes frozen by the previous deployment. The real persistence
       // reader checks their original hash and separately normalizes the data.
-      const sourceEnvelope = registrySnapshotPublicationSourceEnvelopeSchemaV1.parse({
+      const sourceEnvelope = parseV1PublicationSourceEnvelope({
         schemaVersion: 1,
         data: {
           ...source,
@@ -1100,7 +1106,7 @@ function createHarness(options: Readonly<{
     restoreV1IndexPlan: async () => {
       if (request === null) throw new Error('missing request');
       const requestId = request.requestId;
-      const source = registrySnapshotPublicationSourceEnvelopeSchemaV1.parse(request.sourceEnvelope).data;
+      const source = parseV1PublicationSourceEnvelope(request.sourceEnvelope).data;
       if (source.kind !== 'release_published') throw new Error('missing release source');
       const index = await identifyRegistryCanonicalJson(registryIndexWireSchemaV1, {
         schemaVersion: 1,

@@ -25,7 +25,7 @@ import {
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
 import {
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
 } from '@daoyuan/previewer/worker/protocol';
 
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
@@ -132,7 +132,7 @@ function createPreview(
       tavernApply: null,
     },
   };
-  return createPreviewContextFixture(workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return createPreviewContextFixture(workshopPreviewWorkerViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,

@@ -17,33 +17,37 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
   const periods = getBeijingPeriods(new Date(asOf));
   const weekId = periods.week;
   const weeklyResponse = {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods: { week: weekId },
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-      characterId: character.characterId,
-      week: character.characterId === rankedCharacterId ? 10 : 0,
-    })),
+    schemaVersion: 3,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods: { week: weekId },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+        characterId: character.characterId,
+        week: character.characterId === rankedCharacterId ? 10 : 0,
+      })),
+    },
   };
   const fullResponse = {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods,
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => {
-      const ranked = character.characterId === rankedCharacterId;
-      return {
-        characterId: character.characterId,
-        counts: {
-          day: ranked ? 1 : 0,
-          week: ranked ? 10 : 0,
-          month: ranked ? 100 : 0,
-          year: ranked ? 1_000 : 0,
-          total: ranked ? 10_000 : 0,
-        },
-      };
-    }),
+    schemaVersion: 3,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods,
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => {
+        const ranked = character.characterId === rankedCharacterId;
+        return {
+          characterId: character.characterId,
+          counts: {
+            day: ranked ? 1 : 0,
+            week: ranked ? 10 : 0,
+            month: ranked ? 100 : 0,
+            year: ranked ? 1_000 : 0,
+            total: ranked ? 10_000 : 0,
+          },
+        };
+      }),
+    },
   };
   const env: ApplauseClientEnvironment = {
     fetch: vi.fn(async (input) => {

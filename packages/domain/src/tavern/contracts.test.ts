@@ -14,7 +14,6 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-  WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
   decodeWorkshopTavernSnapshotBytes,
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV2,
@@ -1915,9 +1914,6 @@ describe('Workshop Tavern protocol codecs', () => {
   });
 
   it('models only locally provable extension and Regex execution state', () => {
-    expect(WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE)
-      .toBe('>=1.17.0');
-
     const installed = {
       id: 'JS-Slash-Runner',
       versionRange: '>=4.8.14',

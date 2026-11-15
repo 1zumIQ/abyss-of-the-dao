@@ -110,7 +110,6 @@ export default {
       'rules.tavern-projection',
       'schema.canonical-json',
       'schema.text',
-      'schema.versioned-envelope',
     ],
     'previewer.view-model': [
       'content.workshop-identity',

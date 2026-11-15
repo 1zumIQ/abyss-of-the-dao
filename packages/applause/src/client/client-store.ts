@@ -34,7 +34,6 @@ import {
 } from '@daoyuan/content/character/registry';
 import {
   APPLAUSE_QUOTA_CHANNEL_NAME,
-  APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS,
   APPLAUSE_QUOTA_STORAGE_KEY,
   characterQuotaAuthorityToValue,
   encodeApplauseQuotaBroadcastMessage,
@@ -473,16 +472,8 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private restoreQuotaSession(): void {
     let raw: string | null = null;
-    let readLegacy = false;
     try {
       raw = this.quotaStorage?.getItem(APPLAUSE_QUOTA_STORAGE_KEY) ?? null;
-      for (const legacyKey of APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS) {
-        if (!raw) {
-          raw = this.quotaStorage?.getItem(legacyKey) ?? null;
-          readLegacy = Boolean(raw);
-        }
-        this.quotaStorage?.removeItem(legacyKey);
-      }
     } catch {
       return;
     }
@@ -491,16 +482,6 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!record) {
       this.removeQuotaSession();
       return;
-    }
-    if (readLegacy) {
-      try {
-        this.quotaStorage?.setItem(
-          APPLAUSE_QUOTA_STORAGE_KEY,
-          encodeApplauseQuotaSessionRecord(record),
-        );
-      } catch {
-        // Lazy migration is best-effort; the normalized in-memory value is authoritative.
-      }
     }
     this.restoredQuotaSession = record;
   }
