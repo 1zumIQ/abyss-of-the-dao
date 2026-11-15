@@ -55,6 +55,7 @@ export default {
       'ui.field',
       'ui.input',
       'ui.mobile-shell',
+      'ui.native-select',
       'ui.textarea',
       'workshop-client.data',
       'workshop-client.navigation',

@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   "en": {
     "administrationcardmanifestdata.checkPublishedCardManifestsComponentEntryRelationsAndContent": "Check published card manifests, components, and checksums.",
-    "administrationcardmanifestdata.cardManifestChecks": "Card manifest checks",
+    "administrationcardmanifestdata.cardManifestChecks": "Card manifests",
     "administrationcardmanifestdata.loadingCardManifests": "Loading card manifests…",
     "administrationcardmanifestdata.loadingCoreVersionsComponentRelationsAndChecksums": "Loading core versions, component relations, and checksums.",
     "administrationcleanupdata.viewLongRunningCleanupItemsWithNoActiveTask": "Find stalled cleanup tasks that need attention.",
@@ -61,7 +61,7 @@ export const messages = defineMessages({
   },
   "zh": {
     "administrationcardmanifestdata.checkPublishedCardManifestsComponentEntryRelationsAndContent": "查看已发布角色卡的清单、组件和校验值。",
-    "administrationcardmanifestdata.cardManifestChecks": "卡片清单检查",
+    "administrationcardmanifestdata.cardManifestChecks": "卡片清单",
     "administrationcardmanifestdata.loadingCardManifests": "正在读取卡片清单…",
     "administrationcardmanifestdata.loadingCoreVersionsComponentRelationsAndChecksums": "正在加载核心版本、组件关系与校验值。",
     "administrationcleanupdata.viewLongRunningCleanupItemsWithNoActiveTask": "查看需要处理的清理任务。",
