@@ -227,9 +227,9 @@ describe('notification management', () => {
 
   it('recovers after signing in again when a publication first detects session expiry', async () => {
     let lists = 0;
-    vi.stubGlobal('fetch', async (_path: string, options?: RequestInit) => {
+    vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
       if (options?.method === 'POST') return Response.json(notificationErrorCodec.encode({ code: 'UNAUTHENTICATED' }), { status: 401 });
-      lists++;
+      if (isList(path)) lists++;
       return announcements();
     });
     const view = mount();
