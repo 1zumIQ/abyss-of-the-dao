@@ -309,3 +309,166 @@
   border: 0.0625rem solid var(--text-faint);
   background: none;
 }
+
+/* High-volume lists: a checkbox column, and a selection bar above the toolbar while rows are
+   selected. "Select all matching" widens the selection from the page to the whole filtered set. */
+.c-notification-admin-check {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.c-notification-admin-bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-lg);
+  background: var(--gold-softer);
+  font-size: var(--text-sm);
+}
+
+.c-notification-admin-bulkbar__count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-notification-admin-bulkbar__link {
+  padding: 0;
+  border: 0;
+  color: var(--gold-bright);
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.c-notification-admin-bulkbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* A filter chip opens a menu of values; gold while it narrows the list. */
+.c-notification-admin-chip {
+  display: inline-flex;
+  height: 2.25rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-notification-admin-chip:hover {
+  border-color: var(--line-strong);
+}
+
+.c-notification-admin-chip[data-active="true"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-notification-admin-chip svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Who sent it: a person, an Agent or a workflow, with its kind in small type. */
+.c-notification-admin-sender {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-notification-admin-sender__name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-notification-admin-sender__kind {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* One message's facts and body inside the host's side drawer. */
+.c-notification-admin-facts {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.c-notification-admin-facts dt {
+  color: var(--text-faint);
+}
+
+.c-notification-admin-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.c-notification-admin-body {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.c-notification-admin-id {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+}
+
+.c-notification-admin-id__label {
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.c-notification-admin-id__value {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-notification-admin-message {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+}

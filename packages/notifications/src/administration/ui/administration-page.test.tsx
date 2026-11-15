@@ -3,12 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   adminAnnouncementPageCodec,
-  adminMessagePageCodec,
+  adminMessageListCodec,
   adminNotificationCodec,
   deleteNotificationResultCodec,
   notificationErrorCodec,
   type AdminAnnouncementPage,
-  type AdminMessagePage,
+  type AdminMessageList,
 } from '@daoyuan/notifications/contracts';
 import {
   ADMINISTRATION_TEST_API_PATH,
@@ -21,14 +21,14 @@ import { NotificationAdministrationPage } from './administration-page';
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const NOW = Date.UTC(2026, 10, 15, 12);
 const notification = { id, title: 'Community update', body: 'News', polls: [], closesAt: null, audience: 'global' as const, publishedAt: NOW - 1_000, contentRevision: 2 };
-const announcement = { id, title: notification.title, pollCount: 0, closesAt: null, publishedAt: notification.publishedAt, edited: true };
+const announcement = { id, title: notification.title, sender: null, pollCount: 0, closesAt: null, publishedAt: notification.publishedAt, edited: true };
 const tabs = { announcements: 12, personal: 18_406 };
 
 function announcements(items: AdminAnnouncementPage['items'] = [announcement], overrides: Partial<AdminAnnouncementPage> = {}): Response {
   return Response.json(adminAnnouncementPageCodec.encode({ items, total: items.length, next: null, now: NOW, tabs, ...overrides }));
 }
-function personal(items: AdminMessagePage['items'] = []): Response {
-  return Response.json(adminMessagePageCodec.encode({ items, total: items.length, next: null, now: NOW, tabs }));
+function personal(items: AdminMessageList['items'] = []): Response {
+  return Response.json(adminMessageListCodec.encode({ items, total: items.length, next: null, now: NOW, tabs, senders: [] }));
 }
 const unavailable = (headers: Record<string, string> = {}) => Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers });
 
@@ -102,12 +102,12 @@ describe('notification management', () => {
 
   it('lists announcements by publication with their polls, tab counts and an editor for a new one', async () => {
     const requests: string[] = [];
-    const poll = { id: '0b3f6f4a-6d5c-4f5d-9a51-6a0f3f5b7c10', title: 'Pick a theme', pollCount: 2, closesAt: NOW + 86_400_000, publishedAt: NOW - 5_000, edited: false };
+    const poll = { id: '0b3f6f4a-6d5c-4f5d-9a51-6a0f3f5b7c10', title: 'Pick a theme', sender: { key: 'administrator:pub_v1_baize', kind: 'administrator' as const, name: '白泽', username: 'baize' }, pollCount: 2, closesAt: NOW + 86_400_000, publishedAt: NOW - 5_000, edited: false };
     vi.stubGlobal('fetch', async (path: string) => { requests.push(path); return announcements([announcement, poll]); });
     mount();
     const table = await screen.findByRole('table', { name: 'Announcements' });
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows.map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual([`${notification.title}Edited`, poll.title]);
+    expect(rows.map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual([`${notification.title}Edited`, `${poll.title}by 白泽`]);
     expect(within(rows[1]!).getByText(/2 polls · open until/u)).toBeVisible();
     expect(within(rows[0]!).getByText('No poll')).toBeVisible();
     expect(within(rows[0]!).getByText(/Not counted/u)).toBeInTheDocument();
@@ -149,7 +149,7 @@ describe('notification management', () => {
 
   it('switches to the personal list and drops the announcement filters', async () => {
     const requests: string[] = [];
-    const message = { id, title: 'Your work was approved', publishedAt: NOW - 60_000 };
+    const message = { id, title: 'Your work was approved', publishedAt: NOW - 60_000, recipientDiscordId: null, sender: null, batchId: null, read: null, recipient: null };
     vi.stubGlobal('fetch', async (path: string) => {
       requests.push(path);
       return path.includes('/messages') ? personal([message]) : announcements();

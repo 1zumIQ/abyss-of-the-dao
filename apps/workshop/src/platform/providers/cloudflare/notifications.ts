@@ -12,7 +12,8 @@ export const notificationAdministrationBackend: NotificationAdministrationBacken
   announcements: (query) => administration().announcements(query),
   messages: (query) => administration().messages(query),
   get: (id) => administration().get(id),
-  create: (command) => administration().create(command),
+  send: (request) => administration().send(request),
+  retract: (request) => administration().retract(request),
   edit: (id, command) => administration().edit(id, command),
   remove: (id, command) => administration().remove(id, command),
 };

@@ -27,8 +27,12 @@ describe('notification failure correlation', () => {
     const url = new URL(String(fetch.mock.lastCall?.[0]), 'https://admin.test');
     expect(url.pathname).toBe(ADMINISTRATION_TEST_API_PATH);
     expect(Object.fromEntries(url.searchParams)).toEqual({ q: '版本 更新', polls: 'open', cursor: `${cursor.publishedAt}.${cursor.id}` });
-    await client.loadMessages({ cursor: null }).catch(() => undefined);
+    const everything = { search: '', sender: null, sent: 'all', read: 'any' } as const;
+    await client.loadMessages({ ...everything, cursor: null }).catch(() => undefined);
     expect(fetch).toHaveBeenLastCalledWith(`${ADMINISTRATION_TEST_API_PATH}/messages`, expect.anything());
+    await client.loadMessages({ search: '@qingfeng', sender: 'workflow:review', sent: '7d', read: 'unread', cursor: null }).catch(() => undefined);
+    expect(Object.fromEntries(new URL(String(fetch.mock.lastCall?.[0]), 'https://admin.test').searchParams))
+      .toEqual({ q: '@qingfeng', sender: 'workflow:review', sent: '7d', read: 'unread' });
     // Expected rejections are not reported.
     expect(reportedAdministrationFailures).toEqual([]);
   });
@@ -39,7 +43,7 @@ describe('notification failure correlation', () => {
       { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
     )));
 
-    const error = await client.loadMessages({ cursor: null }).catch((caught: unknown) => caught);
+    const error = await client.loadMessages({ search: '', sender: null, sent: 'all', read: 'any', cursor: null }).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: 'UNAVAILABLE', failureId });
     if (scenario === 'decode') expect(error).toMatchObject({ cause: expect.any(SyntaxError) });
     expect(reportedAdministrationFailures).toEqual([{ error, failureId }]);

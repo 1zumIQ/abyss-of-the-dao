@@ -43,8 +43,8 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
   const date = useAdministrationDateFormat();
   const number = useAdministrationNumberFormat();
   const { client } = useNotificationAdministration();
-  const { search } = url;
-  const polls = adminAnnouncementPollFilterSchema.catch('all').parse(url.polls);
+  const search = url.values.q ?? '';
+  const polls = adminAnnouncementPollFilterSchema.catch('all').parse(url.values.polls ?? 'all');
   const pages = useCursorPages<AdminNotificationCursor>(JSON.stringify([search, polls]));
   const state = useSWR(
     ['notification-administration', 'announcements', search, polls, pages.cursor],
@@ -91,7 +91,11 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
             <td data-cell="primary">
               <div className="c-notification-admin-ident">
                 <span className="c-notification-admin-ident__title">{announcement.title}</span>
-                {announcement.edited ? <span className="c-notification-admin-ident__sub">{copy('edited')}</span> : null}
+                {announcement.sender || announcement.edited ? <span className="c-notification-admin-ident__sub">
+                  {announcement.sender
+                    ? copy(announcement.edited ? 'bylineEdited' : 'byline', { name: announcement.sender.name })
+                    : copy('edited')}
+                </span> : null}
               </div>
             </td>
             <td><PollState announcement={announcement} now={data.now} /></td>

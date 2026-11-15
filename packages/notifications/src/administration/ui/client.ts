@@ -1,18 +1,21 @@
 'use client';
 import {
   adminAnnouncementPageCodec,
-  adminMessagePageCodec,
+  adminMessageListCodec,
   adminNotificationCodec,
   deleteNotificationResultCodec,
   formatAdminNotificationCursor,
   notificationErrorCodec,
+  retractNotificationsCommandCodec,
+  retractNotificationsResultCodec,
   type AdminAnnouncementPage,
   type AdminAnnouncementQuery,
-  type AdminMessagePage,
-  type AdminMessageQuery,
+  type AdminMessageFilter,
+  type AdminMessageList,
   type AdminNotification,
   type AdminNotificationCursor,
   type NotificationErrorCode,
+  type RetractNotificationsCommand,
 } from '@daoyuan/notifications/contracts';
 import type {
   NotificationAdministrationFailureDetails,
@@ -42,6 +45,7 @@ export class NotificationAdministrationClientError extends Error implements Noti
 export type NotificationOperation =
   | 'list_announcements'
   | 'list_messages'
+  | 'retract_notifications'
   | 'read_notification'
   | 'publish_notification'
   | 'edit_notification'
@@ -114,8 +118,17 @@ export function createNotificationAdministrationClient(host: Pick<
     const path = listPath(base, { q: query.search === '' ? null : query.search, polls: query.polls === 'all' ? null : query.polls }, query.cursor);
     return request(path, (raw) => adminAnnouncementPageCodec.decode(raw).data);
   }
-  async function loadMessages(query: AdminMessageQuery): Promise<AdminMessagePage> {
-    return request(listPath(`${base}/messages`, {}, query.cursor), (raw) => adminMessagePageCodec.decode(raw).data);
+  async function loadMessages(query: AdminMessageFilter & Readonly<{ cursor: AdminNotificationCursor | null }>): Promise<AdminMessageList> {
+    const path = listPath(`${base}/messages`, {
+      q: query.search === '' ? null : query.search,
+      sender: query.sender,
+      sent: query.sent === 'all' ? null : query.sent,
+      read: query.read === 'any' ? null : query.read,
+    }, query.cursor);
+    return request(path, (raw) => adminMessageListCodec.decode(raw).data);
+  }
+  async function retractNotifications(command: RetractNotificationsCommand) {
+    return request(`${base}/retractions`, (raw) => retractNotificationsResultCodec.decode(raw).data, 'POST', retractNotificationsCommandCodec.encode(command));
   }
   async function loadNotification(id: string): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
@@ -141,6 +154,7 @@ export function createNotificationAdministrationClient(host: Pick<
   return Object.freeze({
     loadAnnouncements,
     loadMessages,
+    retractNotifications,
     loadNotification,
     publishNotification,
     editNotification,

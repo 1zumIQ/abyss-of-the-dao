@@ -14,7 +14,7 @@ import { AdministrationTabs, useAdministrationNumberFormat } from './administrat
 import { AnnouncementList } from './announcement-list';
 import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
-import { accessFailureOf, type AccessFailure, type NotificationListTabs } from './list-state';
+import { accessFailureOf, NOTIFICATION_LIST_PARAMETERS, type AccessFailure, type NotificationListTabs } from './list-state';
 import { MessageList } from './message-list';
 import { messages } from './messages';
 import './notification-management.css';
@@ -35,9 +35,9 @@ type NotificationTab = (typeof NOTIFICATION_TABS)[number];
 /** The URL keeps the open list and its search and filters; every other list's filters drop on switching. */
 const listParsers = {
   tab: parseAsStringLiteral(NOTIFICATION_TABS).withDefault('announcements'),
-  q: parseAsString,
-  polls: parseAsString,
+  ...Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name) => [name, parseAsString])) as Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], typeof parseAsString>,
 };
+const clearedFilters = Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name) => [name, null]));
 
 function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure }>) {
   const copy = useTranslations(messages);
@@ -68,7 +68,7 @@ function NotificationManagement() {
   const { client, host: { Frame, FailureDetails } } = useNotificationAdministration();
   const { deleteNotification, loadNotification, failureDetails: notificationFailureDetails } = client;
   const { mutate } = useSWRConfig();
-  const [{ tab, q, polls }, setList] = useQueryStates(listParsers, { history: 'replace', shallow: true });
+  const [{ tab, ...values }, setList] = useQueryStates(listParsers, { history: 'replace', shallow: true });
   const [editor, setEditor] = useState<AdminNotification | 'new' | null>(null);
   const [notice, setNotice] = useState<'saved' | 'deleted' | null>(null);
   const [opening, setOpening] = useState(false);
@@ -130,7 +130,7 @@ function NotificationManagement() {
         { value: 'announcements', label: copy('tabAnnouncements'), count: number(counts.announcements ?? 0) },
         { value: 'personal', label: copy('tabPersonal'), count: number(counts.personal ?? 0) },
       ]}
-      onChange={(next) => { setNotice(null); setOpeningError(null); void setList({ tab: next === 'announcements' ? null : next, q: null, polls: null }); }}
+      onChange={(next) => { setNotice(null); setOpeningError(null); void setList({ ...clearedFilters, tab: next === 'announcements' ? null : next }); }}
     />
   </div>;
 
@@ -142,7 +142,7 @@ function NotificationManagement() {
       : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
   const deleteDetails = notificationFailureDetails(deleteError, 'delete_notification');
   const openingDetails = notificationFailureDetails(openingError, 'read_notification');
-  const url = { search: q ?? '', polls: polls ?? 'all', update: (change: Readonly<{ q?: string | null; polls?: string | null }>) => { void setList(change); } };
+  const url = { values, update: (change: Partial<Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], string | null>>) => { void setList(change); } };
   const listProps = { url, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
   return <Frame
     title={copy('title')}

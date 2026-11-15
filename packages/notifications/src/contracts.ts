@@ -182,6 +182,50 @@ export function parseAdminNotificationCursor(value: string): AdminNotificationCu
 
 const adminNotificationSearchSchema = wellFormedUnicodeTextSchema.trim().max(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS);
 export const adminAnnouncementPollFilterSchema = z.enum(['all', 'open', 'ended', 'none']);
+const discordIdSchema = z.string().regex(/^\d{17,20}$/);
+
+/** Recipients of one send; each gets a copy of their own. */
+export const NOTIFICATION_SEND_RECIPIENT_LIMIT = 500;
+/** Accounts one recipient search resolves to; more matches narrow nothing further. */
+export const NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT = 100;
+
+/** Who sends: an administrator writing in the form, or an Agent or workflow. */
+export const notificationSenderKindSchema = z.enum(['administrator', 'agent', 'workflow']);
+export const notificationSenderKeySchema = z.string().regex(/^[a-z]+:[A-Za-z0-9_.-]{1,120}$/u);
+export const notificationSenderSchema = z.object({
+  /** Stable across renames, e.g. `administrator:<publisher ID>`. */
+  key: notificationSenderKeySchema,
+  kind: notificationSenderKindSchema,
+  name: wellFormedUnicodeTextSchema.trim().min(1).max(100),
+  username: wellFormedUnicodeTextSchema.trim().min(1).max(80).nullable(),
+});
+
+function uniqueValues(values: readonly string[]): boolean {
+  return new Set(values).size === values.length;
+}
+
+/**
+ * One send as Workshop hands it to the Worker, with the sender it authenticated and the
+ * recipients it resolved. The batch ID names the send: a retry with it returns the first result.
+ */
+export const notificationSendRequestSchema = notificationContentSchema.safeExtend({
+  batchId: notificationIdSchema,
+  sender: notificationSenderSchema,
+  audience: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('global') }),
+    z.object({
+      type: z.literal('people'),
+      recipientDiscordIds: z.array(discordIdSchema).min(1).max(NOTIFICATION_SEND_RECIPIENT_LIMIT)
+        .refine(uniqueValues, { message: 'Recipients must be unique' }),
+    }),
+  ]),
+});
+export const notificationSendResultSchema = z.object({
+  batchId: notificationIdSchema,
+  count: z.number().int().min(1).max(NOTIFICATION_SEND_RECIPIENT_LIMIT),
+  /** The send's first notification, which the shipped single-notice publish answers with. */
+  first: adminNotificationSchema,
+});
 
 /** Row counts the tab bar shows beside each list. */
 const adminNotificationTabsSchema = z.object({
@@ -197,6 +241,8 @@ export const adminAnnouncementQuerySchema = z.object({
 const adminAnnouncementSchema = z.object({
   id: notificationIdSchema,
   title: notificationTitleSchema,
+  /** Unknown for notices published before senders were recorded. */
+  sender: notificationSenderSchema.nullable(),
   pollCount: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
   closesAt: notificationTimestampSchema.nullable(),
   publishedAt: notificationTimestampSchema,
@@ -213,20 +259,74 @@ export const adminAnnouncementPageSchema = z.object({
   tabs: adminNotificationTabsSchema,
 });
 
-export const adminMessageQuerySchema = z.object({
+export const adminMessageSentFilterSchema = z.enum(['24h', '7d', '30d', 'all']);
+export const adminMessageReadFilterSchema = z.enum(['any', 'unread', 'read', 'dismissed']);
+/** How long ago each Sent filter reaches. */
+export const NOTIFICATION_ADMIN_SENT_WINDOWS = Object.freeze({ '24h': 86_400_000, '7d': 604_800_000, '30d': 2_592_000_000, all: null });
+
+/** The personal messages a search and the filters select, as the browser names them. */
+export const adminMessageFilterSchema = z.object({
+  search: adminNotificationSearchSchema,
+  sender: notificationSenderKeySchema.nullable(),
+  sent: adminMessageSentFilterSchema,
+  read: adminMessageReadFilterSchema,
+});
+/** The same selection with the accounts Workshop found for the search's recipient names. */
+const adminMessageSelectionSchema = adminMessageFilterSchema.safeExtend({
+  recipientDiscordIds: z.array(discordIdSchema).max(NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
+});
+export const adminMessageQuerySchema = adminMessageSelectionSchema.safeExtend({
   cursor: adminNotificationCursorSchema.nullable(),
 });
+/** The recipient's marks; unknown for messages sent before marks reached the feed. */
+export const adminMessageReadStateSchema = z.enum(['unread', 'read', 'dismissed']);
 const adminMessageSchema = z.object({
   id: notificationIdSchema,
   title: notificationTitleSchema,
   publishedAt: notificationTimestampSchema,
+  /** Unknown for messages sent before recipients were recorded by Discord account. */
+  recipientDiscordId: discordIdSchema.nullable(),
+  sender: notificationSenderSchema.nullable(),
+  batchId: notificationIdSchema.nullable(),
+  read: adminMessageReadStateSchema.nullable(),
 });
+const ADMIN_SENDER_LIMIT = 100;
 export const adminMessagePageSchema = z.object({
   items: z.array(adminMessageSchema).max(NOTIFICATION_ADMIN_PAGE_SIZE),
   total: countSchema,
   next: adminNotificationCursorSchema.nullable(),
   now: notificationTimestampSchema,
   tabs: adminNotificationTabsSchema,
+  /** Every recorded sender, for the Sender filter. */
+  senders: z.array(notificationSenderSchema).max(ADMIN_SENDER_LIMIT),
+});
+
+/** A recipient as administration shows them: the profile behind the Discord account. */
+const adminNotificationPersonSchema = z.object({
+  publisherId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(100),
+  username: z.string().min(1).max(80),
+});
+/** The Workshop's personal list response: the Worker's page with each recipient's profile where one is known. */
+export const adminMessageListSchema = adminMessagePageSchema.safeExtend({
+  items: z.array(adminMessageSchema.safeExtend({ recipient: adminNotificationPersonSchema.nullable() })).max(NOTIFICATION_ADMIN_PAGE_SIZE),
+});
+
+const retractTargetSchema = <Filter extends z.ZodType>(filter: Filter) => z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('ids'),
+    ids: z.array(notificationIdSchema).min(1).max(NOTIFICATION_ADMIN_PAGE_SIZE).refine(uniqueValues, { message: 'IDs must be unique' }),
+  }),
+  z.object({ type: z.literal('filter'), filter }),
+  z.object({ type: z.literal('batch'), batchId: notificationIdSchema }),
+]);
+/** Personal messages to retract: picked rows, everything a list filter matches, or one send. */
+export const retractNotificationsCommandSchema = z.object({ target: retractTargetSchema(adminMessageFilterSchema) });
+const retractNotificationsRequestSchema = z.object({ target: retractTargetSchema(adminMessageSelectionSchema) });
+export const retractNotificationsResultSchema = z.object({
+  retracted: countSchema,
+  /** More matched than one request retracts; the caller repeats it. */
+  remaining: z.boolean(),
 });
 
 export const notificationErrorCodeSchema = z.enum([
@@ -264,6 +364,12 @@ export const adminAnnouncementQueryCodec = createCurrentVersionedEnvelopeCodec({
 export const adminAnnouncementPageCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminAnnouncementPageSchema });
 export const adminMessageQueryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminMessageQuerySchema });
 export const adminMessagePageCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminMessagePageSchema });
+export const adminMessageListCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminMessageListSchema });
+export const notificationSendRequestCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationSendRequestSchema });
+export const notificationSendResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationSendResultSchema });
+export const retractNotificationsCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: retractNotificationsCommandSchema });
+export const retractNotificationsRequestCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: retractNotificationsRequestSchema });
+export const retractNotificationsResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: retractNotificationsResultSchema });
 
 export type NotificationOptionImage = z.infer<typeof notificationOptionImageSchema>;
 export type NotificationPoll = z.infer<typeof notificationPollSchema>;
@@ -282,6 +388,13 @@ export type AdminAnnouncementQuery = z.infer<typeof adminAnnouncementQuerySchema
 export type AdminAnnouncementPage = z.infer<typeof adminAnnouncementPageSchema>;
 export type AdminMessageQuery = z.infer<typeof adminMessageQuerySchema>;
 export type AdminMessagePage = z.infer<typeof adminMessagePageSchema>;
+export type AdminMessageList = z.infer<typeof adminMessageListSchema>;
+export type AdminMessageFilter = z.infer<typeof adminMessageFilterSchema>;
+export type AdminMessageReadState = z.infer<typeof adminMessageReadStateSchema>;
+export type NotificationSender = z.infer<typeof notificationSenderSchema>;
+export type NotificationSendRequest = z.infer<typeof notificationSendRequestSchema>;
+export type RetractNotificationsCommand = z.infer<typeof retractNotificationsCommandSchema>;
+export type RetractNotificationsRequest = z.infer<typeof retractNotificationsRequestSchema>;
 export type NotificationReadStage = z.infer<typeof notificationReadStageSchema>;
 
 /** Facts that place a notification in reminder order; each reader derives its own. */
