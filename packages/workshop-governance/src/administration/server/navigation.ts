@@ -1,14 +1,7 @@
 import 'server-only';
 
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-
 import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  workshopPackageVersionWorkflows,
-  workshopPackages,
-  workshopSubmissions,
-} from '@daoyuan/database/workshop/schema';
 import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import {
   WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT,
@@ -31,7 +24,7 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
 /** The queue counts the rail shows, each reading at most `limit` rows. */
 export type WorkshopAdministrationNavigationReaders<Transaction> = Readonly<{
-  /** Submissions awaiting review of the given package types. */
+  /** Submissions awaiting review of the given package types, counted by Review. */
   countPendingReviews: (
     transaction: Transaction,
     packageTypes: readonly WorkshopPackageType[],
@@ -100,42 +93,11 @@ export function createWorkshopAdministrationNavigationRead<Transaction>(options:
 }
 
 /**
- * Counts the Review desk's queue with the predicate its list uses: a live package's submission whose
- * version workflow awaits review.
- */
-async function countPendingReviews(
-  transaction: WorkshopDatabaseTransaction,
-  packageTypes: readonly WorkshopPackageType[],
-  limit: number,
-): Promise<number> {
-  if (packageTypes.length === 0) return 0;
-  const rows = await transaction.select({ id: workshopSubmissions.submissionId })
-    .from(workshopSubmissions)
-    .innerJoin(
-      workshopPackages,
-      eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-    )
-    .innerJoin(
-      workshopPackageVersionWorkflows,
-      and(
-        eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-        eq(workshopPackageVersionWorkflows.packageRecordId, workshopSubmissions.packageRecordId),
-      ),
-    )
-    .where(and(
-      isNull(workshopPackages.deletedAt),
-      eq(workshopPackageVersionWorkflows.status, 'awaiting_review'),
-      inArray(workshopPackages.type, [...packageTypes]),
-    ))
-    .limit(limit);
-  return rows.length;
-}
-
-/**
- * The Drizzle counts; Script Review supplies its report cleanup ledger's read and Wiki authoring
- * its generation runs' read.
+ * The Drizzle counts; Review supplies its waiting submissions' count, Script Review its report
+ * cleanup ledger's read and Wiki authoring its generation runs' read.
  */
 export function createDrizzleWorkshopAdministrationNavigationReaders(
+  reviewReaders: Pick<WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction>, 'countPendingReviews'>,
   scriptReviewReaders: Pick<
     WorkshopScriptReviewReportCleanupCollaborators,
     'listOverdueScriptReviewReportCleanupPackages'
@@ -143,7 +105,7 @@ export function createDrizzleWorkshopAdministrationNavigationReaders(
   wikiReaders: Pick<WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction>, 'countFailedWikiRuns'>,
 ): WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    countPendingReviews,
+    countPendingReviews: reviewReaders.countPendingReviews,
     countFailedWikiRuns: wikiReaders.countFailedWikiRuns,
     countStalledCleanup: (transaction, environment, now, limit) => countStalledCleanupIssues(
       scriptReviewReaders,
