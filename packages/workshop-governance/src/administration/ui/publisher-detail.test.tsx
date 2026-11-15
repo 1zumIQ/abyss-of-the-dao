@@ -12,6 +12,9 @@ import type {
   WorkshopPublisherWorksReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 
+import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
+
+import { ManagementNavigationAccessProvider } from './administration-navigation';
 import { PublisherDetail } from './publisher-detail';
 
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
@@ -227,6 +230,36 @@ describe('PublisherDetail', () => {
     expect(ban).toHaveTextContent('Banned');
     expect(ban).toHaveTextContent('Repeated spam');
     expect(within(ban!).getByRole('link', { name: '白泽' })).toBeVisible();
+  });
+
+  it('offers Manage account only to a viewer the navigation read lets change accounts', () => {
+    const navigation = (destinations: WorkshopAdministrationNavigationViewV1['destinations']) => ({
+      access: 'reviewer' as const,
+      destinations,
+      counts: { pendingReviews: null, stalledCleanup: null, failedWikiRuns: null },
+    });
+    const detail = (
+      <PublisherDetail
+        pagers={{ punishments: null, roles: null, works: null }}
+        publisher={publisher}
+        punishments={punishments}
+        roleHistory={roleHistory}
+        works={works}
+      />
+    );
+    const view = render(
+      <ManagementNavigationAccessProvider value={navigation(['review', 'packages', 'wiki'])}>
+        {detail}
+      </ManagementNavigationAccessProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Manage account' })).not.toBeInTheDocument();
+
+    view.rerender(
+      <ManagementNavigationAccessProvider value={navigation(['review', 'packages', 'wiki', 'publishers'])}>
+        {detail}
+      </ManagementNavigationAccessProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Manage account' })).toBeVisible();
   });
 
   it('opens each account action from Manage account in its own reason dialog', async () => {
