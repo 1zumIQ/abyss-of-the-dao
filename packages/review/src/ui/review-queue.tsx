@@ -21,7 +21,13 @@ import {
   reviewSubmissionPagePath,
 } from '@daoyuan/review/ui/routes';
 
-import { DeskAvatar, DeskList, DeskStackRow, DeskTypeFilter, DeskWork } from './desk-list';
+import {
+  AdministrationCoverMark,
+  AdministrationIdentity,
+  AdministrationList,
+  AdministrationStackRow,
+} from '@daoyuan/workshop-governance/administration/ui/administration-list';
+import { DeskTypeFilter } from './desk-list';
 import { formatAbsoluteTime, formatWaitingDuration } from './display/format';
 
 type ReviewQueueProps = Readonly<{
@@ -149,10 +155,10 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
           </p>
         </div>
       ) : (
-        <DeskList
+        <AdministrationList
           label={translateCopy('reviewqueue.waitingSubmissions')}
           rows={queue.items.map((row) => (
-            <DeskStackRow
+            <AdministrationStackRow
               context={[
                 `v${row.submission.version}`,
                 kindLabel(row),
@@ -192,7 +198,7 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
                   return (
                     <tr key={row.submission.submissionId}>
                       <td data-cell="primary">
-                        <DeskWork
+                        <AdministrationIdentity
                           context={row.publisher
                             ? translateCopy('reviewqueue.byPublisher', { value1: row.publisher.displayName })
                             : translateCopy('reviewqueue.official')}
@@ -239,7 +245,10 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
                           <ul className="c-review-desk__reviewers">
                             {row.reviewers.map((reviewer) => (
                               <li key={reviewer.publisherId}>
-                                <DeskAvatar name={reviewer.displayName} toneKey={reviewer.publisherId} />
+                                <AdministrationCoverMark
+                                  cover={{ shape: 'round', toneKey: reviewer.publisherId }}
+                                  title={reviewer.displayName}
+                                />
                                 {reviewerName(reviewer)}
                               </li>
                             ))}

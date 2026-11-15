@@ -351,7 +351,10 @@ Capability extraction status:
   through the UI image adapter context.
 - Notification management is complete in `@daoyuan/notifications/administration/*`;
   Workshop binds its route adapter and supplies the page host (administration
-  frame, sign-in, failure presentation, session and reporting).
+  frame, sign-in, failure presentation, session and reporting). Its lists draw
+  the shared `c-admin-*` list and tab classes, whose stylesheets the host loads,
+  since the Wiki's closure reaches Notifications and must not reach Workshop
+  governance; the Review desk uses the components themselves.
 - Workshop has no `modules/*` directory: every business capability lives in its
   package, and `src/platform` holds only configured bindings.
 

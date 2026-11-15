@@ -218,7 +218,7 @@
   white-space: nowrap;
 }
 
-/* Detail tabs are links, one per sub-route; counts sit beside the label. */
+/* Detail tabs are links, one per sub-route, or buttons a page switches; counts sit beside the label. */
 .c-admin-detail-tabs {
   display: flex;
   gap: var(--space-1);
@@ -226,25 +226,29 @@
   border-bottom: 0.0625rem solid var(--line);
 }
 
-.c-admin-detail-tabs a {
+.c-admin-detail-tabs :is(a, button) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: -0.0625rem;
   padding: var(--space-3);
+  border: 0;
   border-bottom: 0.125rem solid transparent;
   color: var(--text-muted);
+  background: none;
+  font: inherit;
   font-size: var(--text-sm);
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 
-.c-admin-detail-tabs a:hover {
+.c-admin-detail-tabs :is(a, button):hover {
   color: var(--text);
 }
 
-.c-admin-detail-tabs a[aria-current="page"] {
+.c-admin-detail-tabs :is(a, button)[aria-current="page"] {
   border-color: var(--gold);
   color: var(--text);
 }
@@ -284,7 +288,7 @@
 }
 
 @media (forced-colors: active) {
-  .c-admin-detail-tabs a[aria-current="page"] {
+  .c-admin-detail-tabs :is(a, button)[aria-current="page"] {
     border-color: Highlight;
   }
 }
