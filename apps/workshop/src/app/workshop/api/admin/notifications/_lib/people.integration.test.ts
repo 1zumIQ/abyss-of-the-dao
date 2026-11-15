@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { workshopPublisherProfiles } from '@daoyuan/database/workshop/schema';
+import { workshopPublisherProfiles, workshopRoleGrants } from '@daoyuan/database/workshop/schema';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
@@ -23,6 +23,11 @@ beforeEach(async () => {
       discordSubjectKey: `dsk_v1_${String(index).repeat(64)}`,
       publicDisplayName: profile.lastKnownDisplayName,
     })));
+    await database.insert(workshopRoleGrants).values([
+      { roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c001', profileId: profiles[0]!.profileId, role: 'moderator', grantSource: 'operator' },
+      { roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c002', profileId: profiles[1]!.profileId, role: 'moderator', grantSource: 'operator', grantedAt: new Date('2026-01-01T00:00:00Z'), revokedAt: new Date('2026-02-01T00:00:00Z'), revokedByProfileId: profiles[0]!.profileId },
+      { roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c003', profileId: profiles[2]!.profileId, role: 'moderator', grantSource: 'operator' },
+    ]);
   });
 });
 
@@ -38,6 +43,13 @@ describe('notification people directory', () => {
     ]);
     await expect(people.search('@MOX')).resolves.toMatchObject([{ discordId: '100000000000000002' }]);
     await expect(people.search('%')).resolves.toEqual([]);
+  });
+
+  it('lists the current holders of a role who can receive notifications', async () => {
+    const people = createWorkshopNotificationPeople(testDatabase.execute);
+    // The revoked grant and the profile without a Discord account are left out.
+    await expect(people.roleMembers('moderator')).resolves.toMatchObject([{ discordId: '100000000000000001' }]);
+    await expect(people.roleMembers('admin')).resolves.toEqual([]);
   });
 
   it('names recipients by Discord account and senders by publisher ID', async () => {

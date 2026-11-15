@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -56,6 +56,7 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
     people: {
       byDiscordIds: vi.fn(async (ids: readonly string[]) => [qingfeng].filter((person) => ids.includes(person.discordId))),
       search: vi.fn(async (text: string) => (text === '清风' ? [qingfeng] : [])),
+      roleMembers: vi.fn(async (role: 'moderator' | 'admin') => (role === 'admin' ? [qingfeng] : [])),
     },
     backend,
     ...overrides,
@@ -127,6 +128,25 @@ describe('notification administration HTTP boundary', () => {
     }));
     const { items } = adminMessageListCodec.decode(await response.json()).data;
     expect(items.map((item) => item.recipient)).toEqual([{ publisherId: 'pub_v1_qingfeng', displayName: '清风', username: 'qingfeng' }, null]);
+  });
+  it('sends a role to its current members, refuses an empty role and names the sender', async () => {
+    const { handlers, backend } = setup();
+    const content = { title: 'Rota', body: '', polls: [], closesAt: null, batchId: OTHER };
+    const sendRequest = (audience: object) => new Request('https://example.com/workshop/api/admin/notifications/sends', {
+      method: 'POST', body: JSON.stringify(sendNotificationCommandCodec.encode({ ...content, audience } as never)),
+    });
+    expect((await handlers.send(sendRequest({ type: 'role', role: 'admin' }))).status).toBe(200);
+    expect(backend.send).toHaveBeenLastCalledWith(notificationSendRequestCodec.encode({
+      ...content, sender, audience: { type: 'people', recipientDiscordIds: [ALICE] },
+    }));
+    expect((await handlers.send(sendRequest({ type: 'role', role: 'moderator' }))).status).toBe(400);
+    expect(backend.send).toHaveBeenCalledOnce();
+  });
+  it('answers the recipient directory with matches, role sizes and the sender', async () => {
+    const { handlers } = setup();
+    const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
+    expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ people: [qingfeng], roles: { moderator: 0, admin: 1 }, sender });
+    expect((await handlers.recipients(listRequest('/people?role=admin'))).status).toBe(400);
   });
   it('retracts a filter with the same recipients the list matched', async () => {
     const { handlers, backend } = setup();

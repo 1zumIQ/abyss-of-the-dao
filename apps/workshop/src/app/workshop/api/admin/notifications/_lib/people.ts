@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { and, eq, ilike, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, eq, ilike, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import { workshopPublisherProfiles } from '@daoyuan/database/workshop/schema';
+import { workshopPublisherProfiles, workshopRoleGrants } from '@daoyuan/database/workshop/schema';
 import type { NotificationPeopleDirectory } from '@daoyuan/notifications/administration/server';
 import { workshopAdminSearchPattern } from '@daoyuan/workshop-governance/identity/domain';
 
@@ -53,6 +53,19 @@ export function createWorkshopNotificationPeople(database: WorkshopDatabaseExecu
         ))
         .orderBy(workshopPublisherProfiles.lastKnownDisplayName)
         .limit(PEOPLE_SEARCH_LIMIT));
+      return rows.map(toPerson).filter((person) => person !== null);
+    },
+
+    async roleMembers(role) {
+      const rows = await database((db) => db.selectDistinct(profileColumns).from(workshopPublisherProfiles)
+        .innerJoin(workshopRoleGrants, eq(workshopRoleGrants.profileId, workshopPublisherProfiles.profileId))
+        .where(and(
+          eq(workshopRoleGrants.role, role),
+          isNull(workshopRoleGrants.revokedAt),
+          eq(workshopPublisherProfiles.status, 'active'),
+          isNotNull(workshopPublisherProfiles.discordAccountId),
+        ))
+        .orderBy(workshopPublisherProfiles.lastKnownDisplayName, workshopPublisherProfiles.publisherId));
       return rows.map(toPerson).filter((person) => person !== null);
     },
 
