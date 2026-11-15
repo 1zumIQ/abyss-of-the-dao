@@ -8,6 +8,8 @@ import {
   type NotificationAdministrationHost,
 } from '@daoyuan/notifications/administration/ui';
 import { AdministrationPage, AdministrationReturnActions } from '@daoyuan/workshop-governance/administration/ui/admin-page';
+// The notification lists draw the shared administration list classes; the frame brings the tabs'.
+import '@daoyuan/workshop-governance/administration/ui/administration-list.css';
 import { workshopMutationFailureFactsDetails } from '@daoyuan/workshop-client/shell/client-http';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';

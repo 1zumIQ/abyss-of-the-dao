@@ -18,7 +18,11 @@ import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { DeskList, DeskStackRow, DeskWork } from './desk-list';
+import {
+  AdministrationIdentity,
+  AdministrationList,
+  AdministrationStackRow,
+} from '@daoyuan/workshop-governance/administration/ui/administration-list';
 import {
   getPublicationStatusPresentation,
   PublicationFailureNotice,
@@ -61,12 +65,12 @@ export function PublicationOperations({
           <p className="c-empty__title">{translateCopy("publicationoperations.noPublicationTasksNeedAttention")}</p>
         </div>
       ) : (
-        <DeskList
+        <AdministrationList
           label={translateCopy("publicationoperations.publicationTasks")}
           rows={operations.items.map((task) => {
             const presentation = getPublicationStatusPresentation(task.operation.status, locale);
             return (
-              <DeskStackRow
+              <AdministrationStackRow
                 context={byline(task)}
                 end={<Badge variant={presentation.variant}>{presentation.label}</Badge>}
                 href={reviewPublicationPagePath(task.operation.releasePublicationId)}
@@ -97,7 +101,7 @@ export function PublicationOperations({
                   return (
                     <tr key={operation.releasePublicationId}>
                       <td data-cell="primary">
-                        <DeskWork
+                        <AdministrationIdentity
                           context={byline(task)}
                           title={approval.displayName}
                           toneKey={operation.packageId}

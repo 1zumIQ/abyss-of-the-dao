@@ -19,7 +19,12 @@ import {
   reviewSubmissionPagePath,
 } from '@daoyuan/review/ui/routes';
 
-import { DeskList, DeskStackRow, DeskTypeFilter, DeskWork } from './desk-list';
+import {
+  AdministrationIdentity,
+  AdministrationList,
+  AdministrationStackRow,
+} from '@daoyuan/workshop-governance/administration/ui/administration-list';
+import { DeskTypeFilter } from './desk-list';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
 
 /**
@@ -62,10 +67,10 @@ export function ReviewDecisions({
           <p className="c-empty__title">{translateCopy('reviewdecisions.noDecisionsInTheLastThirtyDays')}</p>
         </div>
       ) : (
-        <DeskList
+        <AdministrationList
           label={translateCopy('reviewdecisions.recentDecisions')}
           rows={decisions.items.map((item) => (
-            <DeskStackRow
+            <AdministrationStackRow
               context={`v${item.version} · ${publisherName(item)} · ${item.reviewer.displayName}`}
               end={outcome(item)}
               href={reviewSubmissionPagePath(item.submissionId, null)}
@@ -94,7 +99,7 @@ export function ReviewDecisions({
                   return (
                     <tr key={item.decisionId}>
                       <td data-cell="primary">
-                        <DeskWork
+                        <AdministrationIdentity
                           context={item.publisher
                             ? translateCopy('reviewqueue.byPublisher', { value1: item.publisher.displayName })
                             : translateCopy('reviewqueue.official')}

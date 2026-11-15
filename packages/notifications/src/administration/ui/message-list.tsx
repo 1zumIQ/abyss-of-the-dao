@@ -60,7 +60,7 @@ function ChipFilter<Value extends string>({ label, value, options, onChange }: R
   const current = options.find((option) => option.value === value) ?? options[0];
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <button className="c-notification-admin-chip" data-active={value !== options[0]?.value} type="button">
+      <button className="c-admin-chip" data-active={value !== options[0]?.value} type="button">
         {label}: <span>{current?.label}</span><ChevronDown aria-hidden="true" />
       </button>
     </DropdownMenuTrigger>
@@ -75,9 +75,9 @@ function ChipFilter<Value extends string>({ label, value, options, onChange }: R
 function SenderName({ sender }: Readonly<{ sender: NotificationSender | null }>) {
   const copy = useTranslations(messages);
   if (!sender) return <span className="c-notification-admin-ident__sub">{copy('unknownSender')}</span>;
-  return <span className="c-notification-admin-sender">
-    <span className="c-notification-admin-sender__name">{sender.name}</span>
-    <span className="c-notification-admin-sender__kind">{copy(`senderKind.${sender.kind}`)}</span>
+  return <span className="c-admin-sender">
+    <span className="c-admin-sender__name">{sender.name}</span>
+    <span className="c-admin-sender__kind">{copy(`senderKind.${sender.kind}`)}</span>
   </span>;
 }
 
@@ -105,7 +105,7 @@ function IdChip({ label, value }: Readonly<{ label: string; value: string }>) {
     <span className="c-notification-admin-id__value">{value}</span>
     <button
       aria-label={copy('copyLabel', { label })}
-      className="c-notification-admin-icon-button"
+      className="c-admin-icon-button"
       type="button"
       onClick={() => { void writeClipboardText(value, { operation: 'copy_notification_id' }).then((result) => setCopied(result.ok)); }}
     ><Copy aria-hidden="true" /></button>
@@ -235,14 +235,14 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
     {data ? <>
       {renderTabs(data.tabs)}
       {retracted !== null ? <p className="c-workshop-notice" data-tone="success" role="status">{copy('retracted', { count: number(retracted) })}</p> : null}
-      {selectionCount > 0 ? <div aria-label={copy('selection')} className="c-notification-admin-bulkbar" role="region">
-        <span className="c-notification-admin-bulkbar__count">
+      {selectionCount > 0 ? <div aria-label={copy('selection')} className="c-admin-bulkbar" role="region">
+        <span className="c-admin-bulkbar__count">
           {selected.all ? copy('allSelected', { count: number(data.total) }) : copy('selected', { count: number(selectionCount) })}
         </span>
         {!selected.all && pageChecked && data.total > pageIds.length
-          ? <button className="c-notification-admin-bulkbar__link" type="button" onClick={() => select(selected.ids, true)}>{copy('selectAll', { count: number(data.total) })}</button>
+          ? <button className="c-admin-bulkbar__link" type="button" onClick={() => select(selected.ids, true)}>{copy('selectAll', { count: number(data.total) })}</button>
           : null}
-        <div className="c-notification-admin-bulkbar__actions">
+        <div className="c-admin-bulkbar__actions">
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => askRetract(
             selected.all ? { type: 'filter', filter } : { type: 'ids', ids: [...selected.ids] },
             selectionCount,
@@ -293,7 +293,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
               <input
                 aria-label={copy('selectPage')}
                 checked={pageChecked || selected.all}
-                className="c-notification-admin-check"
+                className="c-admin-check"
                 type="checkbox"
                 onChange={() => select(pageChecked || selected.all ? new Set() : new Set(pageIds))}
               />
@@ -315,7 +315,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
                 <input
                   aria-label={copy('selectMessage', { title: message.title, recipient })}
                   checked={checked}
-                  className="c-notification-admin-check"
+                  className="c-admin-check"
                   type="checkbox"
                   onChange={() => {
                     const ids = new Set(selected.all ? pageIds : selected.ids);
