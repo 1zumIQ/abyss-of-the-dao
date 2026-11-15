@@ -9,11 +9,11 @@ describe('PackageTags', () => {
   it('shows controlled labels and omits an empty container', () => {
     const view = render(<PackageTags tags={['story', 'visual']} />);
 
-    const tags = within(screen.getByRole('list', { name: "Theme tags" }));
+    const tags = within(screen.getByRole('list', { name: "Themes" }));
     expect(tags.getByText('Story')).toBeVisible();
     expect(tags.getByText('Visuals')).toBeVisible();
 
     view.rerender(<PackageTags tags={[]} />);
-    expect(screen.queryByRole('list', { name: "Theme tags" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: "Themes" })).not.toBeInTheDocument();
   });
 });

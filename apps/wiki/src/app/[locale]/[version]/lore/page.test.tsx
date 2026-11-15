@@ -51,7 +51,7 @@ describe('lore index route', () => {
       params: Promise.resolve({ version: 'v51' }),
     }));
 
-    expect(screen.getByRole('status')).toHaveTextContent("Loading lore content");
+    expect(screen.getByRole('status')).toHaveTextContent("Loading lore");
   });
 
   it('returns not found for invalid versions', async () => {

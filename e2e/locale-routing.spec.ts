@@ -26,12 +26,12 @@ const zones: readonly [Zone, Zone] = [
     name: 'Wiki',
     baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
     routes: [
-      { path: '/v54', heading: { en: 'Daoyuan character catalog', zh: '《道渊》人物小全' }, loading: { en: 'Loading character list…', zh: '正在加载人物列表…' } },
+      { path: '/v54', heading: { en: 'Daoyuan character catalog', zh: '《道渊》人物小全' }, loading: { en: 'Loading characters…', zh: '人物加载中…' } },
       { path: '/changelog', heading: { en: 'Version changelog', zh: '版本更新日志' } },
     ],
     noJavaScript: { browserLocale: 'en-US', cookie: 'zh' },
     navigation: {
-      name: { en: 'Daoyuan WIKI main navigation', zh: '道渊 WIKI 主导航' },
+      name: { en: 'Main navigation', zh: '主导航' },
       target: { en: 'Changelog', zh: '更新日志' },
     },
     search: { en: 'Search characters', zh: '搜索人物' },
@@ -225,8 +225,8 @@ test.describe('cross-zone and modal locale routing', () => {
     const response = await page.goto('/workshop/packages/mod%3Adaoyuan.acceptance-missing');
     expect(response?.status()).toBe(404);
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
-    await expect(page.getByRole('heading', { name: '没有找到这个公开内容', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: '返回公开目录', exact: true })).toHaveAttribute('href', '/workshop');
+    await expect(page.getByRole('heading', { name: '未找到内容', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: '返回目录', exact: true })).toHaveAttribute('href', '/workshop');
   });
 
   test('preserves Chinese and public URLs across Wiki and Workshop', async ({ page, context, baseURL }) => {
@@ -240,7 +240,7 @@ test.describe('cross-zone and modal locale routing', () => {
     await page.getByRole('navigation', { name: '工坊快捷入口', exact: true })
       .getByRole('link', { name: '本地预览', exact: true }).click();
     await expectRoute(page, workshop, workshop.routes[1], 'zh');
-    await page.getByRole('link', { name: '返回道渊 WIKI', exact: true }).click();
+    await page.getByRole('link', { name: '返回 WIKI', exact: true }).click();
     const homeRoute = { ...wiki.routes[0], path: `/${DEFAULT_VERSION_KEY}` };
     await expectRoute(page, wiki, homeRoute, 'zh');
     await expectLocaleFrames(page, 'zh', [wiki.routes[0], homeRoute, ...workshop.routes]);

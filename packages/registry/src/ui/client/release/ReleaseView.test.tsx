@@ -180,7 +180,7 @@ describe('ReleaseView', () => {
     renderReleaseView();
 
     const composition = screen.getByRole('navigation', { name: "Content breakdown" });
-    expect(screen.getByRole('list', { name: "Theme tags" })).toHaveTextContent(/Character.*Gameplay/);
+    expect(screen.getByRole('list', { name: "Themes" })).toHaveTextContent(/Character.*Gameplay/);
     const chips = within(composition).getAllByRole('link');
     expect(chips.map((chip) => chip.textContent)).toEqual([
       "1Image assets",
@@ -220,7 +220,7 @@ describe('ReleaseView', () => {
     releaseContent.open.mockReturnValue(new Promise(() => undefined));
     renderReleaseView({ availability: 'yanked' });
 
-    expect(screen.getByText(/This version was withdrawn/)).toBeInTheDocument();
+    expect(screen.getByText(/Version withdrawn/)).toBeInTheDocument();
     expect(screen.getByText(/used or uninstalled/i)).toBeInTheDocument();
     expect(screen.queryByText(/remove.*local preview/i)).not.toBeInTheDocument();
   });

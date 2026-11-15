@@ -84,7 +84,7 @@ for (const withoutOpener of [false, true]) {
       }
       if (!popup.isClosed()) {
         await expect(popup.getByRole('heading', { name: "Discord connected" })).toBeVisible();
-        await expect(popup.getByRole('button', { name: "Return to the original page" })).toBeVisible();
+        await expect(popup.getByRole('button', { name: "Return" })).toBeVisible();
         await returnFromNativePopup(popup, page);
         await expect.poll(() => popup.isClosed()).toBe(true);
         await page.bringToFront();
@@ -322,7 +322,7 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     expect(invalidCallback?.status()).toBe(400);
     await expect(popup.getByRole('heading', { name: /failed/i })).toBeVisible();
     await expect(popup.getByText(/expired/i)).toBeVisible();
-    const returnButton = popup.getByRole('button', { name: "Return to the original page" });
+    const returnButton = popup.getByRole('button', { name: "Return" });
     await expect(returnButton).toBeVisible();
     expect(popup.isClosed()).toBe(false);
     await expect(embed.getByRole('status')).not.toContainText('Signed in: ');
@@ -365,7 +365,7 @@ async function returnFromNativePopup(popup: Page, host: Page): Promise<void> {
   const closed = popup.waitForEvent('close', { timeout: 8_000 });
   const [closure, click] = await Promise.allSettled([
     closed,
-    popup.getByRole('button', { name: "Return to the original page" }).click({ noWaitAfter: true }),
+    popup.getByRole('button', { name: "Return" }).click({ noWaitAfter: true }),
   ]);
   if (closure.status === 'rejected') throw closure.reason;
   if (click.status === 'rejected' && (!(click.reason instanceof Error)

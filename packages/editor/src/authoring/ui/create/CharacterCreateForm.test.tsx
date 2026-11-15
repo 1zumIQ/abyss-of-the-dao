@@ -19,20 +19,20 @@ beforeEach(() => {
 describe('quick character creation', () => {
   it('opens associated validation details from the input without submitting', async () => {
     render(<CharacterCreateForm />);
-    const input = screen.getByRole('textbox', { name: "Character name" });
+    const input = screen.getByRole('textbox', { name: "Name" });
     fireEvent.change(input, { target: { value: '小_雪' } });
     fireEvent.blur(input);
     expect(input).toHaveAccessibleDescription();
-    fireEvent.click(screen.getByRole('button', { name: "View Character name error" }));
-    expect(await screen.findByRole('dialog', { name: "Character name error" })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: "View Name error" }));
+    expect(await screen.findByRole('dialog', { name: "Name error" })).toBeVisible();
     expect(api.createWorkshopCharacter).not.toHaveBeenCalled();
   });
   it('only requires a character name and opens its draft', async () => {
     api.createWorkshopCharacter.mockResolvedValue({ draftId: '01890d57-02d8-7cc1-98a1-123456789a01' });
     render(<CharacterCreateForm />);
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
-    fireEvent.change(screen.getByRole('textbox', { name: "Character name" }), { target: { value: '小雪' } });
-    fireEvent.click(screen.getByRole('button', { name: "Start creating" }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), { target: { value: '小雪' } });
+    fireEvent.click(screen.getByRole('button', { name: "Create" }));
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/workshop/drafts/01890d57-02d8-7cc1-98a1-123456789a01/basic'));
     expect(api.createWorkshopCharacter).toHaveBeenCalledWith({ characterName: '小雪', clientRequestId: expect.stringMatching(uuidV7Pattern) });
   });
@@ -40,10 +40,10 @@ describe('quick character creation', () => {
   it('keeps the same creation intent after a lost response', async () => {
     api.createWorkshopCharacter.mockRejectedValue(new Error('response lost'));
     render(<CharacterCreateForm />);
-    fireEvent.change(screen.getByRole('textbox', { name: "Character name" }), { target: { value: '小雪' } });
-    fireEvent.click(screen.getByRole('button', { name: "Start creating" }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), { target: { value: '小雪' } });
+    fireEvent.click(screen.getByRole('button', { name: "Create" }));
     await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: "Start creating" }));
+    fireEvent.click(screen.getByRole('button', { name: "Create" }));
     await waitFor(() => expect(api.createWorkshopCharacter).toHaveBeenCalledTimes(2));
     const original = api.createWorkshopCharacter.mock.calls[0]![0];
     expect(original).toEqual({
@@ -55,8 +55,8 @@ describe('quick character creation', () => {
 
   it('blocks creation when the required character name is empty', () => {
     render(<CharacterCreateForm />);
-    fireEvent.click(screen.getByRole('button', { name: "Start creating" }));
-    expect(screen.getByRole('textbox', { name: "Character name" })).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(screen.getByRole('button', { name: "Create" }));
+    expect(screen.getByRole('textbox', { name: "Name" })).toHaveAttribute('aria-invalid', 'true');
     expect(api.createWorkshopCharacter).not.toHaveBeenCalled();
   });
 });

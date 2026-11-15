@@ -29,7 +29,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await page.setViewportSize(viewport);
     await page.goto(fixture.origin);
     const inspector = page.getByRole('region', { name: '滚动测试包', exact: true });
-    await inspector.getByRole('button', { name: "View content changes" }).first().click();
+    await inspector.getByRole('button', { name: "View changes" }).first().click();
     await expect(inspector.getByRole('heading', { name: "Content", exact: true })).toBeVisible();
 
     const bounds = await inspector.boundingBox();
@@ -55,13 +55,13 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion });
     await page.goto(fixture.origin);
-    const toggle = page.getByRole('button', { name: 'View content changes', exact: true }).first();
+    const toggle = page.getByRole('button', { name: 'View changes', exact: true }).first();
     for (const delay of [10, 60]) {
       await toggle.dblclick({ delay });
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await expect(page.getByRole('heading', { name: 'Content', exact: true })).toHaveCount(0);
     }
-    const neighbor = page.getByRole('button', { name: 'View content changes', exact: true }).nth(1);
+    const neighbor = page.getByRole('button', { name: 'View changes', exact: true }).nth(1);
     await neighbor.click();
     await expect(neighbor).toHaveAttribute('aria-expanded', 'true');
     const bounds = await toggle.boundingBox();
@@ -81,8 +81,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const inspector = page.getByRole('region', { name: '滚动测试包', exact: true });
     const first = inspector.getByRole('article').filter({ has: page.getByRole('heading', { name: '条目 1', exact: true, level: 4 }) }).first();
     const second = inspector.getByRole('article').filter({ has: page.getByRole('heading', { name: '条目 2', exact: true, level: 4 }) }).first();
-    const firstToggle = first.getByRole('button', { name: 'View content changes', exact: true });
-    const secondToggle = second.getByRole('button', { name: 'View content changes', exact: true });
+    const firstToggle = first.getByRole('button', { name: 'View changes', exact: true });
+    const secondToggle = second.getByRole('button', { name: 'View changes', exact: true });
 
     await firstToggle.focus();
     await page.keyboard.press('Enter');
@@ -110,7 +110,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect.poll(() => pending.length).toBe(4);
     await pending[3]!.fulfill({ status: 200, body: '' });
     await expect(second.getByRole('heading', { name: 'Content', exact: true })).toBeVisible();
-    await second.getByRole('button', { name: 'Collapse content changes', exact: true }).click();
+    await second.getByRole('button', { name: 'Hide changes', exact: true }).click();
     await expect(inspector.getByRole('heading', { name: 'Content', exact: true })).toHaveCount(0);
   });
 }

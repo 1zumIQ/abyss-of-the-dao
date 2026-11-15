@@ -80,12 +80,12 @@ describe('notification authoring', () => {
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
     expect(screen.getByRole('textbox', { name: /^Title$/ })).toHaveFocus();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rejected update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Title')).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
     const original = sendNotificationCommandCodec.decode(requests[0]).data;
@@ -111,9 +111,9 @@ describe('notification authoring', () => {
     await user.paste('Keep this message for the recipient.');
     await pickRecipient();
     fireEvent.click(screen.getByRole('button', { name: 'Send to 1 people' }));
-    await screen.findByRole('button', { name: 'Try again' });
+    await screen.findByRole('button', { name: 'Retry' });
     expect(screen.getByLabelText('Title')).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
     expect(sendNotificationCommandCodec.decode(requests[0]).data).toMatchObject({
@@ -138,8 +138,8 @@ describe('notification authoring', () => {
     await pickRecipient();
     fireEvent.click(screen.getByRole('button', { name: 'Send to 1 people' }));
     await screen.findByRole('alert');
-    expect(screen.queryByRole('button', { name: 'Refresh notification' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
@@ -188,11 +188,11 @@ describe('notification authoring', () => {
     }));
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected title' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not confirm whether your changes were saved/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn’t confirm saving/i);
     expect(screen.getByLabelText('Title')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Refresh notification' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByLabelText('Title')).toBeEnabled());
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
@@ -206,15 +206,15 @@ describe('notification authoring', () => {
     )));
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/could not confirm whether the notification was published/i);
+    expect(alert).toHaveTextContent(/couldn’t confirm publishing/i);
     fireEvent.click(within(alert).getByText('Diagnostics'));
     const report = within(alert).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
     expect(report).toHaveTextContent('Operation：publish_notification');
     expect(report).toHaveTextContent('Outcome：unconfirmed');
     expect(report).toHaveTextContent('HTTP status: 503');
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
   it('preserves published IDs, structure and an unchanged past cutoff when correcting wording', async () => {
     let submitted: unknown;
@@ -227,7 +227,7 @@ describe('notification authoring', () => {
     expect(screen.queryByRole('button', { name: 'Add option' })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Deadline/)).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Nighttime' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(submitted).toBeDefined());
     const value = editNotificationCommandCodec.decode(submitted).data;
     expect(value.closesAt).toBe(notice.closesAt);
@@ -248,16 +248,16 @@ describe('notification authoring', () => {
     vi.stubGlobal('fetch', fetch);
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My correction' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Title')).toHaveValue('My correction');
     expect(fetch).toHaveBeenCalledOnce();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue(latest.title));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rebased correction' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(commands).toHaveLength(2));
     expect(editNotificationCommandCodec.decode(commands[1]).data).toMatchObject({
       title: 'Rebased correction',
@@ -286,7 +286,7 @@ describe('notification authoring', () => {
     await user.click(images);
     await user.paste('https://media.example.com/theme-1/a.png\n\nhttps://media.example.com/theme-1/b.png ');
     fireEvent.change(screen.getByLabelText(/^Deadline/), { target: { value: '2030-01-01T00:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const value = sendNotificationCommandCodec.decode(submitted).data;
     expect(value.polls[0]?.type).toBe('multiple');
@@ -316,7 +316,7 @@ describe('notification authoring', () => {
     expect(screen.getByLabelText(/Option 1 images/)).toHaveValue('https://media.example.com/night.png');
     expect(screen.getByRole('textbox', { name: /Option 1 images/ })).toBeVisible();
     fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Nighttime' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(submitted).toBeDefined());
     const value = editNotificationCommandCodec.decode(submitted).data;
     expect(value.polls[0]?.options).toEqual([
@@ -349,7 +349,7 @@ describe('notification authoring', () => {
     expect(preview.getByRole('radio', { name: 'Night' })).toBeDisabled();
     expect(preview.getByRole('radio', { name: 'Day' })).toBeDisabled();
     expect(fetch).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Side by side' }));
+    await user.click(screen.getByRole('button', { name: 'Split' }));
     expect(screen.getByRole('textbox', { name: 'Body (Markdown)' })).toHaveTextContent('**Updated message**');
     expect(preview.getByText('Updated message')).toBeVisible();
     await user.click(screen.getByRole('button', { name: /^Source$/ }));
@@ -364,9 +364,9 @@ describe('notification authoring', () => {
     vi.stubGlobal('fetch', withDirectory(async () => Response.json(notificationErrorCodec.encode({ code }), { status })));
     render(<PermissionAwareForm />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Community update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
-    expect(screen.queryByRole('button', { name: 'Publish notification' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
   });
 
   it('withdraws editing controls if refreshing a conflict loses access', async () => {
@@ -374,10 +374,10 @@ describe('notification authoring', () => {
       ? Response.json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 })
       : Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 }));
     render(<PermissionAwareForm editing />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Refresh notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Access denied'));
-    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
 });

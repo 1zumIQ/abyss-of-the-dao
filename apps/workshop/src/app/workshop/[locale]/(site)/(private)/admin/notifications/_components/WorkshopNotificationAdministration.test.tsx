@@ -47,7 +47,7 @@ describe('Workshop notification administration', () => {
     expect(screen.getByRole('button', { name: 'New announcement' })).toBeVisible();
     expect(requests).toEqual(['/workshop/api/admin/notifications']);
     fireEvent.click(screen.getByRole('button', { name: 'Voting open' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not be refreshed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh');
     expect(requests.at(-1)).toBe('/workshop/api/admin/notifications?polls=open');
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Operation：list_announcements');

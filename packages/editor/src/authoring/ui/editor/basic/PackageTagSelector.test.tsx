@@ -35,7 +35,7 @@ describe('PackageTagSelector', () => {
     const onValue = vi.fn();
     render(<Harness onValue={onValue} />);
 
-    expect(screen.getByRole('group', { name: "Topic tags" })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: "Tags" })).toBeInTheDocument();
     expect(screen.getAllByRole('checkbox')).toHaveLength(6);
     fireEvent.click(screen.getByRole('checkbox', { name: "Other" }));
     fireEvent.click(screen.getByRole('checkbox', { name: "Story" }));

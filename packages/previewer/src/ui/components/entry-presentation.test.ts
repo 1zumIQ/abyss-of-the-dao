@@ -42,7 +42,7 @@ describe('script entry presentation', () => {
   it('separates an enabled script from one Helper is running', () => {
     expect(entryFacts(scriptEntry({ notRunning: true }))).toEqual([{
       label: 'Running',
-      value: 'Enabled, but not running: this character\'s scripts are turned off in Tavern Helper',
+      value: 'Enabled, not running: character scripts are off in Tavern Helper',
     }]);
     expect(entryFacts(scriptEntry())).toEqual([expect.objectContaining({ summary: true })]);
   });
@@ -59,7 +59,7 @@ describe('script entry presentation', () => {
       },
     }))).toEqual([{
       label: 'Content',
-      value: 'Local changes, including script variables and buttons, are replaced by the selected version',
+      value: 'Local changes (including script variables and buttons) will be replaced by this version',
     }]);
   });
 });

@@ -28,7 +28,7 @@ describe.each(['en', 'zh'] as const)('graph accessibility text in %s', (locale) 
 
     expect(text).toContain(node.label.name);
     expect(text).toMatch(locale === 'en' ? /action required/i : /需要处理/u);
-    expect(text).toMatch(locale === 'en' ? /update available.*v2\.0\.0/i : /更新.*v2\.0\.0/u);
+    expect(text).toMatch(locale === 'en' ? /v2\.0\.0 available/i : /更新.*v2\.0\.0/u);
     expect(text).not.toContain(node.ownerId);
     expect(text).not.toContain('package:');
   });
@@ -83,7 +83,7 @@ describe.each(['en', 'zh'] as const)('graph accessibility text in %s', (locale) 
 
   it.each([
     ['activate', true, /can activate/i, /可以激活/u],
-    ['switch-role-pool', false, /cannot switch/i, /当前无法切换/u],
+    ['switch-role-pool', false, /cannot switch/i, /无法切换/u],
   ] as const)('announces the %s choice and its capability', (action, actionable, english, chinese) => {
     const choice = {
       nodeId: 'component:daoyuan.private',

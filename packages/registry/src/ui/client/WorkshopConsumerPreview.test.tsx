@@ -76,7 +76,7 @@ describe('consumer preview login and request lifecycle', () => {
   it('does not render a valid envelope for a different requested identity', async () => {
     auth.fetchConsumer.mockResolvedValueOnce(Response.json(asset('dlc:daoyuan.other')));
     render(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: "Try again" })).toBeVisible();
+    expect(await screen.findByRole('button', { name: "Retry" })).toBeVisible();
     expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
   });
   it('hides the prior entry immediately when the requested route changes', async () => {

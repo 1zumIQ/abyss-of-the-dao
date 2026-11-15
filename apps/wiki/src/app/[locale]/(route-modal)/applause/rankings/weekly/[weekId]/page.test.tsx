@@ -73,7 +73,7 @@ describe('weekly rankings board page', () => {
     expect(markup).toContain('甲');
     expect(markup).toContain('乙');
     expect(markup).not.toContain('丙');
-    expect(markup).not.toContain('Rankings data is currently unavailable');
+    expect(markup).not.toContain('Rankings unavailable');
     expect(tryResolveRankingsBoardMock).toHaveBeenCalledWith('weekly', '2026-W99');
   });
 
@@ -84,7 +84,7 @@ describe('weekly rankings board page', () => {
       await RankingsPeriodBoard({ kind: 'weekly', periodId: '2026-W27' }),
     );
 
-    expect(markup).toContain('Rankings data is currently unavailable');
+    expect(markup).toContain('Rankings unavailable');
     expect(markup).toContain("Weekly rankings · 2026-W27");
   });
 });

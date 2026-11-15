@@ -189,14 +189,14 @@ describe('Authoring validation findings', () => {
     const view = render(renderRun(editor()));
 
     expect(await screen.findByText('first page')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Load more issues/ }));
-    const pending = await screen.findByRole('button', { name: /^Loading more issues/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Load more/ }));
+    const pending = await screen.findByRole('button', { name: /^Loading issues/ });
     expect(pending).toBeDisabled();
     fireEvent.click(pending);
     expect(api.getValidationFindings.mock.calls).toEqual([[draftId, 0], [draftId, 1]]);
     await act(async () => { finishSecondPage(); });
     expect(await screen.findByText('second page')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Load more issues/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Load more/ })).not.toBeInTheDocument();
 
     currentRunId = secondRunId;
     view.rerender(renderRun(editor(validation(secondRunId))));

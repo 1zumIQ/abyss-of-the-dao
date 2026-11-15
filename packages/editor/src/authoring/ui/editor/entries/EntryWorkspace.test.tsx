@@ -201,7 +201,7 @@ function entryWithImages(): WorkshopAuthoringEntryReadModel {
 function preparePortraitUpload() {
   const asset = {
     assetId: portraitAssetId,
-    label: '条目图片',
+    label: '图片',
     path: 'assets/image-test.webp',
     source: 'draft_private' as const,
     mimeType: 'image/webp' as const,
@@ -269,7 +269,7 @@ function renderWorkspace(options: Readonly<{
         <AutosaveStatus compact />
         {options.onNavigate ? (
           <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
-            {"Basic information"}</a>
+            {"Basic info"}</a>
         ) : null}
       </DraftEditorProvider>
     </SWRConfig>,
@@ -315,21 +315,21 @@ describe('EntryWorkspace bulk deletion', () => {
   it('selects only visible entries and clears selection when filters change', async () => {
     const user = userEvent.setup();
     renderWorkspace();
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
-    const selectAll = screen.getByRole('checkbox', { name: "Select all current results" });
+    await user.click(screen.getByRole('button', { name: "Select" }));
+    const selectAll = screen.getByRole('checkbox', { name: "Select all results" });
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
     expect(selectAll).toBePartiallyChecked();
     await user.click(selectAll);
-    expect(screen.getByRole('button', { name: "Delete selected (5)" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Delete (5)" })).toBeEnabled();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: "Filter entry types" }), 'regex');
-    expect(screen.getByRole('button', { name: "Delete selected (0)" })).toBeDisabled();
+    await user.selectOptions(screen.getByRole('combobox', { name: "Filter types" }), 'regex');
+    expect(screen.getByRole('button', { name: "Delete (0)" })).toBeDisabled();
     await user.click(selectAll);
-    expect(screen.getByRole('button', { name: "Delete selected (2)" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Delete (2)" })).toBeEnabled();
     await user.type(screen.getByRole('textbox', { name: "Search entries" }), 'Regex A');
-    expect(screen.getByRole('button', { name: "Delete selected (0)" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Delete (0)" })).toBeDisabled();
     await user.click(selectAll);
-    expect(screen.getByRole('button', { name: "Delete selected (1)" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Delete (1)" })).toBeEnabled();
     await user.clear(screen.getByRole('textbox', { name: "Search entries" }));
     expect(selectAll).not.toBeChecked();
   });
@@ -337,17 +337,17 @@ describe('EntryWorkspace bulk deletion', () => {
   it('keeps selection on cancelled confirmation and restores focus on exit', async () => {
     const user = userEvent.setup();
     renderWorkspace();
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
+    await user.click(screen.getByRole('button', { name: "Select" }));
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
-    const remove = screen.getByRole('button', { name: "Delete selected (1)" });
+    const remove = screen.getByRole('button', { name: "Delete (1)" });
     await user.click(remove);
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Cancel" }));
     await waitFor(() => expect(remove).toHaveFocus());
     expect(screen.getByRole('checkbox', { name: "Select A" })).toBeChecked();
     expect(api.deleteEntries).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: "Exit bulk selection" }));
-    await waitFor(() => expect(screen.getByRole('button', { name: "Bulk selection" })).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: "Exit selection" }));
+    await waitFor(() => expect(screen.getByRole('button', { name: "Select" })).toHaveFocus());
     expect(screen.getByRole('button', { name: "Move A down" })).toBeEnabled();
   });
 
@@ -359,21 +359,21 @@ describe('EntryWorkspace bulk deletion', () => {
     api.reorderEntries.mockResolvedValue({ revision: 3, changed: true });
     api.deleteEntries.mockResolvedValue({ revision: 4, changed: true });
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
-    fireEvent.change(screen.getByRole('textbox', { name: "Worldbook name" }), { target: { value: 'Changed A' } });
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), { target: { value: 'Changed A' } });
     fireEvent.click(screen.getByRole('button', { name: "Move A down" }));
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
-    expect(screen.queryByRole('textbox', { name: "Worldbook name" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "Select" }));
+    expect(screen.queryByRole('textbox', { name: "Name" })).not.toBeInTheDocument();
     expect(new URL(window.location.href).searchParams.has('entry')).toBe(false);
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
     await user.click(screen.getByRole('checkbox', { name: "Select Regex A" }));
-    await user.click(screen.getByRole('button', { name: "Delete selected (2)" }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete entries (2)" }));
+    await user.click(screen.getByRole('button', { name: "Delete (2)" }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete 2 entries" }));
 
-    await waitFor(() => expect(screen.getByRole('status', { name: "Entry action results" })).toHaveTextContent("Deleted 2 entries"));
+    await waitFor(() => expect(screen.getByRole('status', { name: "Action results" })).toHaveTextContent("Deleted 2 entries"));
     expect(api.deleteEntries).toHaveBeenCalledExactlyOnceWith({ draftId, expectedRevision: 3, entryIds: [entryA, regexA] });
     expect(screen.queryByRole('button', { name: /^WorldbookA$/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /WorldbookC/i })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: "Bulk selection" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: "Select" })).toHaveFocus());
   });
 
   it('locks collection controls until the mutation and reload finish', async () => {
@@ -381,14 +381,14 @@ describe('EntryWorkspace bulk deletion', () => {
     const response = deferred<{ revision: number; changed: boolean }>();
     api.deleteEntries.mockReturnValue(response.promise);
     renderWorkspace();
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
+    await user.click(screen.getByRole('button', { name: "Select" }));
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
-    await user.click(screen.getByRole('button', { name: "Delete selected (1)" }));
+    await user.click(screen.getByRole('button', { name: "Delete (1)" }));
     const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: "Delete entries (1)" }));
-    expect(within(dialog).getByRole('button', { name: "Delete entries (1)" })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: "Delete 1 entries" }));
+    expect(within(dialog).getByRole('button', { name: "Delete 1 entries" })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: "Search entries", hidden: true })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Exit bulk selection", hidden: true })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Exit selection", hidden: true })).toBeDisabled();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await act(async () => response.resolve({ revision: 2, changed: true }));
@@ -399,14 +399,14 @@ describe('EntryWorkspace bulk deletion', () => {
     const user = userEvent.setup();
     api.deleteEntries.mockRejectedValueOnce(new Error('删除服务暂时不可用'));
     renderWorkspace();
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
+    await user.click(screen.getByRole('button', { name: "Select" }));
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
-    await user.click(screen.getByRole('button', { name: "Delete selected (1)" }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete entries (1)" }));
+    await user.click(screen.getByRole('button', { name: "Delete (1)" }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete 1 entries" }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes("The selected entries could not be deleted"))).toBe(true);
+    expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes("Couldn’t delete the entries"))).toBe(true);
     expect(screen.getByRole('checkbox', { name: "Select A" })).toBeChecked();
-    expect(screen.getByRole('button', { name: "Delete selected (1)" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Delete (1)" })).toBeEnabled();
   });
 
   it('reports a committed deletion whose reload fails and blocks further writes', async () => {
@@ -414,30 +414,30 @@ describe('EntryWorkspace bulk deletion', () => {
     api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
     api.getEntryList.mockRejectedValue(new Error('列表不可用'));
     renderWorkspace();
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
+    await user.click(screen.getByRole('button', { name: "Select" }));
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
-    await user.click(screen.getByRole('button', { name: "Delete selected (1)" }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete entries (1)" }));
-    await waitFor(() => expect(screen.getByRole('alert', { name: "Entry action results" })).toHaveTextContent("Entries deleted"));
-    expect(screen.getByRole('alert', { name: "Entry action results" })).toHaveTextContent("Reload");
-    expect(screen.getByRole('button', { name: "Bulk selection" })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: "Delete (1)" }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete 1 entries" }));
+    await waitFor(() => expect(screen.getByRole('alert', { name: "Action results" })).toHaveTextContent("Entries deleted"));
+    expect(screen.getByRole('alert', { name: "Action results" })).toHaveTextContent("Reload");
+    expect(screen.getByRole('button', { name: "Select" })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: "New entry name" })).toBeDisabled();
     expect(api.deleteEntries).toHaveBeenCalledTimes(1);
   });
 
   it('does not offer deletion for read-only drafts', () => {
     renderWorkspace({ editable: false });
-    expect(screen.getByRole('button', { name: "Bulk selection" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Select" })).toBeDisabled();
   });
 
   it('keeps the current editor open if its pending changes cannot be saved', async () => {
     const user = userEvent.setup();
     api.updateEntry.mockRejectedValue(new Error('Save unavailable'));
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
-    fireEvent.change(screen.getByRole('textbox', { name: "Worldbook name" }), { target: { value: '未保存内容' } });
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
-    expect(screen.getByRole('textbox', { name: "Worldbook name" })).toHaveValue("未保存内容");
-    expect(screen.queryByRole('checkbox', { name: "Select all current results" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), { target: { value: '未保存内容' } });
+    await user.click(screen.getByRole('button', { name: "Select" }));
+    expect(screen.getByRole('textbox', { name: "Name" })).toHaveValue("未保存内容");
+    expect(screen.queryByRole('checkbox', { name: "Select all results" })).not.toBeInTheDocument();
     expect(api.deleteEntries).not.toHaveBeenCalled();
   });
 
@@ -445,13 +445,13 @@ describe('EntryWorkspace bulk deletion', () => {
     const user = userEvent.setup();
     api.deleteEntries.mockRejectedValue(new DraftRevisionConflictError());
     renderWorkspace();
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
+    await user.click(screen.getByRole('button', { name: "Select" }));
     await user.click(screen.getByRole('checkbox', { name: "Select A" }));
-    await user.click(screen.getByRole('button', { name: "Delete selected (1)" }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete entries (1)" }));
+    await user.click(screen.getByRole('button', { name: "Delete (1)" }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete 1 entries" }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('checkbox', { name: "Select A" })).toBeChecked();
-    expect(screen.getByRole('button', { name: "Delete selected (1)" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Delete (1)" })).toBeDisabled();
     expect(api.deleteEntries).toHaveBeenCalledTimes(1);
   });
 
@@ -460,12 +460,12 @@ describe('EntryWorkspace bulk deletion', () => {
     api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
     api.getEntryList.mockResolvedValue(entryList(2, []));
     renderWorkspace();
-    await user.click(screen.getByRole('button', { name: "Bulk selection" }));
-    await user.click(screen.getByRole('checkbox', { name: "Select all current results" }));
-    await user.click(screen.getByRole('button', { name: "Delete selected (5)" }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete entries (5)" }));
+    await user.click(screen.getByRole('button', { name: "Select" }));
+    await user.click(screen.getByRole('checkbox', { name: "Select all results" }));
+    await user.click(screen.getByRole('button', { name: "Delete (5)" }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Delete 5 entries" }));
     await screen.findByText("No matching entries.");
-    expect(screen.getByRole('button', { name: "Bulk selection" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Select" })).toBeDisabled();
     await waitFor(() => expect(screen.getByRole('complementary')).toHaveFocus());
     expect(screen.getByRole('textbox', { name: "New entry name" })).toBeEnabled();
   });
@@ -478,28 +478,28 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getRelationsSection.mockReturnValue(response.promise);
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
 
-    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: "Set dependency" })).not.toBeInTheDocument();
     await act(async () => response.resolve({ draftId, revision: 1, dependencies: {}, conflicts: {} }));
-    expect(await screen.findByRole('link', { name: "Set character pool dependency" })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: "Set dependency" })).toHaveAttribute(
       'href',
       `/workshop/drafts/${draftId}/relations`,
     );
 
-    await user.click(screen.getByRole('switch', { name: "Enable entry" }));
+    await user.click(screen.getByRole('switch', { name: "Enabled" }));
 
-    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: "Set dependency" })).not.toBeInTheDocument();
   });
 
   it('does not apply editable-draft dependency advice to a read-only character', () => {
     renderWorkspace({ editable: false, initialEntry: characterEntryReadModel(entryB, '雪', 1) });
-    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: "Set dependency" })).not.toBeInTheDocument();
   });
 
   it('keeps character naming guidance inside the accessible help hint', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
 
-    const help = screen.getByRole('button', { name: "View help for Character name" });
+    const help = screen.getByRole('button', { name: "View help for Name" });
     act(() => {
       help.focus();
     });
@@ -525,11 +525,11 @@ describe('EntryWorkspace ordering coordination', () => {
     }];
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
     fireEvent.click(screen.getByRole('button', { name: "Preview" }));
-    await screen.findByLabelText("Injected content Markdown preview");
+    await screen.findByLabelText("Content preview");
 
     fireEvent.click(screen.getByRole('button', { name: '正文资源引用无效' }));
 
-    const source = await screen.findByLabelText("Injected content");
+    const source = await screen.findByLabelText("Content");
     await waitFor(() => expect(source).toHaveFocus());
     expect(screen.getByRole('button', { name: "Source" })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -539,7 +539,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
 
     const editor = screen.getByRole('article', { name: 'A' });
-    const displayName = screen.getByRole('textbox', { name: "Worldbook name" });
+    const displayName = screen.getByRole('textbox', { name: "Name" });
     await user.type(displayName, ' ');
 
     expect(displayName).toHaveValue('A ');
@@ -551,8 +551,8 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it.each([
-    ['Worldbook name', () => entryReadModel(entryA, 'A', 1)],
-    ['Character name', () => characterEntryReadModel(entryB, 'B', 1)],
+    ['Name', () => entryReadModel(entryA, 'A', 1)],
+    ['Name', () => characterEntryReadModel(entryB, 'B', 1)],
   ] as const)('leaves an unchanged %s saved after blur', async (label, fixture) => {
     vi.useFakeTimers();
     renderWorkspace({ initialEntry: fixture() });
@@ -561,7 +561,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.focus(name);
     fireEvent.blur(name);
 
-    expect(screen.queryByRole('button', { name: 'Save changes now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save now' })).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(api.updateEntry).not.toHaveBeenCalled();
   });
@@ -569,17 +569,17 @@ describe('EntryWorkspace ordering coordination', () => {
   it('keeps unsaved selected content while searching and filtering the entry browser', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
-    const name = screen.getByRole('textbox', { name: 'Worldbook name' });
+    const name = screen.getByRole('textbox', { name: 'Name' });
     await user.type(name, ' edited');
 
     const search = screen.getByRole('textbox', { name: 'Search entries' });
     await user.type(search, 'Regex A');
     expect(search).toHaveFocus();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter entry types' }), 'regex');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter types' }), 'regex');
     expect(name).toHaveValue('A edited');
     expect(screen.getByRole('article', { name: 'A edited' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Save changes now' }));
+    await user.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entryId: entryA,
       entry: expect.objectContaining({ content: expect.objectContaining({ displayName: 'A edited' }) }),
@@ -595,18 +595,18 @@ describe('EntryWorkspace ordering coordination', () => {
 
     const row = within(screen.getByRole('region', { name: "Worldbook and character order" }))
       .getByRole('button', { name: /^Worldbook/ui, pressed: true });
-    expect(within(row).getByRole('img', { name: /pending issues/ui })).toBeInTheDocument();
+    expect(within(row).getByRole('img', { name: /\d+ issues/ui })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: "Disable recursion" }));
 
-    expect(within(row).queryByRole('img', { name: /pending issues/ui })).not.toBeInTheDocument();
+    expect(within(row).queryByRole('img', { name: /\d+ issues/ui })).not.toBeInTheDocument();
     expect(row).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('shows current entry JSON only while the read-only data view is open', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
-    const summary = screen.getByText(/View entry data/ui);
+    const summary = screen.getByText(/View data/ui);
     expect(screen.queryByText(/"displayName":/u)).not.toBeInTheDocument();
 
     await user.click(summary);
@@ -614,7 +614,7 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.click(summary);
     await waitFor(() => expect(screen.queryByText(/"displayName":/u)).not.toBeInTheDocument());
 
-    await user.type(screen.getByRole('textbox', { name: "Worldbook name" }), ' edited');
+    await user.type(screen.getByRole('textbox', { name: "Name" }), ' edited');
     await user.click(summary);
 
     expect(await screen.findByText(/"displayName": "A edited"/u)).toBeInTheDocument();
@@ -634,7 +634,7 @@ describe('EntryWorkspace ordering coordination', () => {
     const issueLink = within(notice).getByRole('button', { name: /activation/i });
     await user.click(issueLink);
 
-    const preventRecursionCheckbox = screen.getByRole('checkbox', { name: "Stop scanning after activation" });
+    const preventRecursionCheckbox = screen.getByRole('checkbox', { name: "Prevent recursion" });
     expect(preventRecursionCheckbox).toHaveFocus();
   });
 
@@ -649,10 +649,10 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.click(within(editor).getByRole('button', { name: "Disable recursion" }));
 
     expect(within(editor).queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: "Stop scanning after activation" })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: "Do not scan this entry's content" })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: "Prevent recursion" })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: "Exclude from recursion" })).toBeChecked();
 
-    await user.click(screen.getByRole('button', { name: "Save changes now" }));
+    await user.click(screen.getByRole('button', { name: "Save now" }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -681,7 +681,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: model });
 
     const editor = screen.getByRole('article', { name: 'A' });
-    await user.click(within(editor).getByRole('button', { name: "Disable recursion for all entries" }));
+    await user.click(within(editor).getByRole('button', { name: "Disable recursion for all" }));
 
     await waitFor(() => expect(api.disableEntryRecursion).toHaveBeenCalledWith({
       draftId,
@@ -689,20 +689,20 @@ describe('EntryWorkspace ordering coordination', () => {
     }));
     await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, entryA));
     await waitFor(() => expect(within(editor).queryByRole('status')).not.toBeInTheDocument());
-    expect(screen.getByRole('checkbox', { name: "Stop scanning after activation" })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: "Prevent recursion" })).toBeChecked();
   });
 
   it('focuses invalid character naming feedback and clears it after correction', async () => {
     const invalidName = '雪_夜';
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
-    const displayName = screen.getByRole('textbox', { name: "Character name" });
+    const displayName = screen.getByRole('textbox', { name: "Name" });
 
     await user.clear(displayName);
     await user.type(displayName, invalidName);
     await user.tab();
 
-    const issue = screen.getByRole('button', { name: /Character name.*colon/i });
+    const issue = screen.getByRole('button', { name: /colons and underscores/i });
     await user.click(issue);
     expect(displayName).toHaveFocus();
     expect(displayName).toHaveValue(invalidName);
@@ -711,7 +711,7 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.type(displayName, '艾琳·夜风');
     await user.tab();
 
-    expect(screen.queryByRole('button', { name: /Character name.*colon/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /colons and underscores/i })).not.toBeInTheDocument();
     expect(displayName).toHaveValue('艾琳·夜风');
   });
 
@@ -722,7 +722,7 @@ describe('EntryWorkspace ordering coordination', () => {
     model.entry.content.worldbook.secondary_keys = ['冬季'];
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: model });
-    const name = screen.getByRole('textbox', { name: "Character name" });
+    const name = screen.getByRole('textbox', { name: "Name" });
 
     await user.clear(name);
     await user.type(name, '艾琳');
@@ -733,7 +733,7 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(screen.getByRole('button', { name: "Delete Keyword 雪" })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: "Delete Keyword 艾琳" })).toHaveLength(1);
     expect(screen.getByRole('button', { name: "Delete Keyword 艾" })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: "Save changes now" }));
+    await user.click(screen.getByRole('button', { name: "Save now" }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -754,8 +754,8 @@ describe('EntryWorkspace ordering coordination', () => {
     model.entry.content.worldbook.keys = ['冬季'];
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: model });
-    expect(screen.queryByRole('button', { name: "Save changes now" })).not.toBeInTheDocument();
-    const name = screen.getByRole('textbox', { name: "Character name" });
+    expect(screen.queryByRole('button', { name: "Save now" })).not.toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: "Name" });
 
     await user.click(name);
     await user.tab();
@@ -767,7 +767,7 @@ describe('EntryWorkspace ordering coordination', () => {
   it('does not create name keys when renaming a normal worldbook', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
-    const name = screen.getByRole('textbox', { name: "Worldbook name" });
+    const name = screen.getByRole('textbox', { name: "Name" });
     await user.clear(name);
     await user.type(name, '普通世界书');
     await user.tab();
@@ -781,7 +781,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntry.mockResolvedValue(entryReadModel(entryB, 'B', 2));
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
-    fireEvent.click(screen.getByRole('button', { name: "Convert to worldbook" }));
+    fireEvent.click(screen.getByRole('button', { name: "To worldbook" }));
 
     await waitFor(() => expect(api.convertEntry).toHaveBeenCalledWith({
       draftId,
@@ -794,7 +794,7 @@ describe('EntryWorkspace ordering coordination', () => {
   it('converts a Worldbook to Character through the same discriminant-only command', async () => {
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
 
-    fireEvent.click(screen.getByRole('button', { name: "Convert to character" }));
+    fireEvent.click(screen.getByRole('button', { name: "To character" }));
 
     await waitFor(() => expect(api.convertEntry).toHaveBeenCalledWith({
       draftId,
@@ -827,7 +827,7 @@ describe('EntryWorkspace ordering coordination', () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: fixture() });
 
-    await user.click(screen.getByRole('button', { name: "Add entry image" }));
+    await user.click(screen.getByRole('button', { name: "Add image" }));
     await user.click(await screen.findByRole('option', { name: "No image" }));
 
     expect(screen.getByRole('button', { name: "Entry image 1" })).toBeInTheDocument();
@@ -846,7 +846,7 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(comment).toHaveValue('Night scene');
     expect(tags).toHaveValue('');
 
-    await user.click(screen.getByRole('button', { name: "Save changes now" }));
+    await user.click(screen.getByRole('button', { name: "Save now" }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       draftId,
       entryId: fixture().entryId,
@@ -870,12 +870,12 @@ describe('EntryWorkspace ordering coordination', () => {
     preparePortraitUpload();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
-    fireEvent.click(screen.getByRole('button', { name: "Add entry image" }));
-    expect(screen.getByRole('button', { name: "Select entry image" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Add image" }));
+    expect(screen.getByRole('button', { name: "Select image" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Upload" })).toBeDisabled();
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(screen.getByRole('button', { name: "Select entry image" }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Select image" }), {
       dataTransfer: { files: [file] },
     });
     expect(screen.getByText('portrait.png')).toBeInTheDocument();
@@ -887,12 +887,12 @@ describe('EntryWorkspace ordering coordination', () => {
       expectedRevision: 1,
       operation: {
         kind: 'create',
-        label: "Entry images",
+        label: "Images",
         path: expect.stringMatching(/^assets\/image-[0-9a-f-]+\.webp$/u),
       },
       onProgress: expect.any(Function),
     }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: "Select entry image" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Select image" })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: "Entry image 1" })).toBeInTheDocument();
   });
 
@@ -901,7 +901,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(screen.getByRole('button', { name: "Add entry image" }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Add image" }), {
       dataTransfer: { files: [file] },
     });
 
@@ -924,14 +924,14 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(screen.getByRole('button', { name: "Add entry image" }), {
+    fireEvent.drop(screen.getByRole('button', { name: "Add image" }), {
       dataTransfer: { files: [file] },
     });
 
     expect(await screen.findByRole('button', { name: "Entry image 1" })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: "Save failed; click to retry" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Save failed. Click to retry." }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole('button', { name: "Save failed; click to retry" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Save failed. Click to retry." })).not.toBeInTheDocument();
   });
 
   it('persists image order and deletion through the shared entry controller', async () => {
@@ -939,7 +939,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Move image 1 down" }));
 
-    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save now" }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -956,7 +956,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.click(screen.getByRole('button', { name: "Image 1" }));
     fireEvent.click(screen.getByRole('button', { name: "Delete image 1" }));
 
-    fireEvent.click(screen.getByRole('button', { name: "Save changes now" }));
+    fireEvent.click(screen.getByRole('button', { name: "Save now" }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -993,7 +993,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.click(screen.getByRole('button', { name: "Move A down" }));
     expect(displayedEntryLabels().slice(0, 3)).toEqual(['B', 'A', 'C']);
 
-    fireEvent.click(screen.getByRole('link', { name: "Basic information" }));
+    fireEvent.click(screen.getByRole('link', { name: "Basic info" }));
 
     await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledWith({
       draftId,
@@ -1037,7 +1037,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ onNavigate });
 
     fireEvent.click(screen.getByRole('button', { name: "Move A down" }));
-    fireEvent.click(screen.getByRole('link', { name: "Basic information" }));
+    fireEvent.click(screen.getByRole('link', { name: "Basic info" }));
 
     await waitFor(() => expect(screen.getByTestId('coordinator')).toHaveAttribute(
       'data-blocked',
@@ -1106,7 +1106,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Move A down" }));
     fireEvent.click(screen.getByRole('button', { name: "Import Tavern JSON" }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: {
         value: JSON.stringify({
           entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } },
@@ -1114,10 +1114,10 @@ describe('EntryWorkspace ordering coordination', () => {
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
-    fireEvent.click(screen.getByRole('button', { name: "Preview conversion results" }));
-    fireEvent.click(screen.getByRole('button', { name: "Continue replacement" }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: "Replace existing entries?" }))
-      .getByRole('button', { name: "Confirm replacement" }));
+    fireEvent.click(screen.getByRole('button', { name: "Preview" }));
+    fireEvent.click(screen.getByRole('button', { name: "Continue" }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: "Replace entries?" }))
+      .getByRole('button', { name: "Replace" }));
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledWith({
       draftId,
@@ -1140,7 +1140,7 @@ describe('EntryWorkspace ordering coordination', () => {
     await waitFor(() => expect(screen.queryByRole('article', { name: 'A' }))
       .not.toBeInTheDocument());
     expect(screen.getByRole('status', { name: "Import results" }))
-      .toHaveTextContent('Replaced and imported 1 entries');
+      .toHaveTextContent('Replaced with 1 imported entries');
   });
 
   it('shows a later ordering failure instead of an earlier successful import', async () => {
@@ -1149,42 +1149,42 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace();
 
     await user.click(screen.getByRole('button', { name: "Import Tavern JSON" }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: {
         value: JSON.stringify({
           entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } },
         }),
       },
     });
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Preview" }));
     await user.click(screen.getByRole('button', { name: "Append (1)" }));
     expect(await screen.findByRole('status', { name: "Import results" })).toHaveTextContent('Appended');
 
     await user.click(screen.getByRole('button', { name: "Move A down" }));
-    await user.click(screen.getByRole('button', { name: "Save changes now" }));
+    await user.click(screen.getByRole('button', { name: "Save now" }));
 
-    const workspace = screen.getByRole('region', { name: "Content entries" });
+    const workspace = screen.getByRole('region', { name: "Entries" });
     const error = await within(workspace).findByRole('alert');
-    expect(error).toHaveTextContent(/updated on another page.*Reload/u);
+    expect(error).toHaveTextContent(/Updated on another page.*Reload/u);
     expect(error).not.toHaveTextContent('Appended');
     await user.click(within(workspace).getByRole('button', { name: /View .* error/ui }));
-    expect(screen.getByRole('dialog')).toHaveTextContent(/updated on another page.*Reload/u);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Updated on another page.*Reload/u);
     await user.keyboard('{Escape}');
   });
 
   it('reports a committed import separately when its authoritative list refresh fails', async () => {
-    api.getEntryList.mockRejectedValue(new Error("Read failed"));
+    api.getEntryList.mockRejectedValue(new Error("Couldn’t load"));
     renderWorkspace();
 
     fireEvent.click(screen.getByRole('button', { name: "Import Tavern JSON" }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: {
         value: JSON.stringify({
           entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } },
         }),
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    fireEvent.click(screen.getByRole('button', { name: "Preview" }));
     fireEvent.click(screen.getByRole('button', { name: "Append (1)" }));
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledOnce());
@@ -1256,9 +1256,9 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
 
     fireEvent.click(screen.getByRole('button', { name: "Move A down" }));
-    fireEvent.click(screen.getByRole('button', { name: "Delete entry" }));
+    fireEvent.click(screen.getByRole('button', { name: "Delete" }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
-      name: "Delete entry",
+      name: "Delete",
     }));
 
     await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledWith({
@@ -1337,9 +1337,9 @@ describe('EntryWorkspace ordering coordination', () => {
     ]));
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
 
-    fireEvent.click(screen.getByRole('button', { name: "Delete entry" }));
+    fireEvent.click(screen.getByRole('button', { name: "Delete" }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
-      name: "Delete entry",
+      name: "Delete",
     }));
     await waitForWithFakeTimers(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
 
@@ -1400,13 +1400,13 @@ describe('EntryEditor single character', () => {
     const user = userEvent.setup();
     renderSingleCharacter();
 
-    const name = screen.getByRole('textbox', { name: "Character name" });
+    const name = screen.getByRole('textbox', { name: "Name" });
     await user.clear(name);
     await user.type(name, '白露');
     await user.tab();
     expect(screen.getByRole('button', { name: "Delete Keyword 白露" })).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: "Primary keywords" }), '旅人{Enter}');
-    const content = screen.getByRole('textbox', { name: "Injected content" });
+    const content = screen.getByRole('textbox', { name: "Content" });
     await user.click(content);
     await user.paste('她是一位远行的旅人。');
     await user.click(screen.getByRole('button', { name: '保存角色' }));
@@ -1424,24 +1424,24 @@ describe('EntryEditor single character', () => {
         }),
       }),
     })));
-    expect(screen.getByRole('button', { name: "Add entry image" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Add image" })).toBeEnabled();
     expect(screen.queryByText(/Entry ID/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Delete entry" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Convert to worldbook" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Delete" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "To worldbook" })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: "Secondary keywords" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: "Entry name / note" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: "Name / note" })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: "Always active" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: "Insertion position" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Advanced settings")).not.toBeInTheDocument();
-    expect(screen.queryByText("View entry data (read-only)")).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: "Position" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+    expect(screen.queryByText("View data")).not.toBeInTheDocument();
   });
 
   it('keeps character fields and image changes read-only when editing is unavailable', () => {
     renderSingleCharacter(false);
-    expect(screen.getByRole('textbox', { name: "Character name" })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: "Name" })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: "Primary keywords" })).toBeDisabled();
-    expect(screen.getByRole('textbox', { name: "Injected content" })).toHaveAttribute('aria-readonly', 'true');
-    expect(screen.getByRole('button', { name: "Add entry image" })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: "Content" })).toHaveAttribute('aria-readonly', 'true');
+    expect(screen.getByRole('button', { name: "Add image" })).toBeDisabled();
   });
 });
 
@@ -1503,24 +1503,24 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
 
   it('offers script creation and import only while script editing is available', () => {
     const { unmount } = renderWorkspace();
-    expect(within(screen.getByRole('combobox', { name: 'New entry type' }))
+    expect(within(screen.getByRole('combobox', { name: 'Type' }))
       .queryByRole('option', { name: 'Script' })).not.toBeInTheDocument();
     unmount();
 
     renderWorkspace({ scriptEditingEnabled: true });
-    expect(within(screen.getByRole('combobox', { name: 'New entry type' }))
+    expect(within(screen.getByRole('combobox', { name: 'Type' }))
       .getByRole('option', { name: 'Script' })).toBeInTheDocument();
   });
 
   it('keeps the entry search and type filter when the section remounts after a section switch', () => {
     const { unmount } = renderWorkspace();
     fireEvent.change(screen.getByRole('textbox', { name: "Search entries" }), { target: { value: 'Regex' } });
-    fireEvent.change(screen.getByRole('combobox', { name: "Filter entry types" }), { target: { value: 'regex' } });
+    fireEvent.change(screen.getByRole('combobox', { name: "Filter types" }), { target: { value: 'regex' } });
     unmount();
 
     renderWorkspace();
     expect(screen.getByRole('textbox', { name: "Search entries" })).toHaveValue('Regex');
-    expect(screen.getByRole('combobox', { name: "Filter entry types" })).toHaveValue('regex');
+    expect(screen.getByRole('combobox', { name: "Filter types" })).toHaveValue('regex');
 
   });
 
@@ -1532,13 +1532,13 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     api.getEntryList.mockResolvedValue(scriptList(2));
     renderWorkspace({ scriptEditingEnabled: true });
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'New entry type' }), 'script');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'script');
     expect(screen.queryByRole('textbox', { name: 'New entry name' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import file' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Paste Tavern JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste JSON' }), {
       target: { value: JSON.stringify(exportedScript) },
     });
-    await user.click(screen.getByRole('button', { name: 'Preview conversion results' }));
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
     await user.click(screen.getByRole('button', { name: 'Append (1)' }));
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledExactlyOnceWith({
@@ -1566,7 +1566,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     await user.clear(name);
     await user.type(name, 'Rounds');
     await user.click(screen.getByRole('switch', { name: 'Enabled by default' }));
-    await user.click(screen.getByRole('button', { name: 'Save changes now' }));
+    await user.click(screen.getByRole('button', { name: 'Save now' }));
 
     await waitFor(() => expect(api.updateEntryMetadata).toHaveBeenLastCalledWith({
       draftId, entryId: scriptId, expectedRevision: expect.any(Number), name: 'Rounds', enabled: true,
@@ -1589,7 +1589,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     Object.defineProperty(file, 'arrayBuffer', {
       value: async () => new TextEncoder().encode(JSON.stringify(exportedScript)).buffer,
     });
-    await user.upload(screen.getByLabelText('Replace resource'), file);
+    await user.upload(screen.getByLabelText('Replace'), file);
 
     await waitFor(() => expect(api.attachEntryContent).toHaveBeenCalledWith({
       prepared: preparedScript(intentId),
@@ -1613,10 +1613,10 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
       initialEntry: scriptReadModel(),
     });
 
-    expect(screen.getByText('Script editing is not available right now. This script is read-only.'))
+    expect(screen.getByText('Script editing is unavailable. This script is read-only.'))
       .toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Choose replacement file' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose file' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move Round counter down' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move Status bar up' })).toBeDisabled();
     expect(api.updateEntryMetadata).not.toHaveBeenCalled();
@@ -1632,9 +1632,9 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
 
     expect(screen.getByRole('button', { name: /^Script\s*Round counter$/u })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Move A down' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete entry' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));
     expect(api.deleteEntry).not.toHaveBeenCalled();
@@ -1651,7 +1651,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   it('does not delete a script when the draft is read-only', () => {
     renderWorkspace({ editable: false, initialList: scriptList(), initialEntry: scriptReadModel() });
 
-    expect(screen.getByRole('button', { name: 'Delete entry' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
   it('does not delete a script if pending order changes cannot be saved', async () => {
@@ -1659,11 +1659,11 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     renderWorkspace({ initialList: scriptList(), initialEntry: scriptReadModel() });
 
     fireEvent.click(screen.getByRole('button', { name: 'Move A down' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete entry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete entry' })).toBeEnabled());
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' })).toBeEnabled());
     expect(api.deleteEntry).not.toHaveBeenCalled();
   });
 });

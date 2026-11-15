@@ -179,7 +179,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     expect(failure).toHaveTextContent(message('failure.title', { stage: message('stage.classification') }));
     expect(failure).toHaveTextContent('SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE');
     expect(failure).toHaveTextContent(message('failure.retryable'));
-    expect(failure).toHaveTextContent(locale === 'zh' ? '风险分类暂时不可用' : 'Risk classification is unavailable');
+    expect(failure).toHaveTextContent(locale === 'zh' ? '风险分类不可用' : 'Risk classification unavailable');
     expect(failure).not.toHaveTextContent(scriptReviewClassificationFailureFixture.safeMessage);
     expect(panel).toHaveTextContent(message('completion.incomplete'));
     expect(section(message('comments.heading', { count: 0 }))).toHaveTextContent(message('comments.noneIncomplete'));
@@ -251,10 +251,10 @@ describe('ScriptReviewReportPanel system failures', () => {
       code: 'SCRIPT_REVIEW_FUTURE_FAILURE', stage: 'dispatch', retryable: true, safeMessage: diagnostic,
     } });
     const notice = within(panel).getByRole('alert');
-    expect(notice).toHaveTextContent('此分析步骤未完成');
+    expect(notice).toHaveTextContent('此步骤未完成');
     expect(notice).not.toHaveTextContent(diagnostic);
     act(() => { setClientLocale('en'); });
-    expect(notice).toHaveTextContent('This analysis step did not complete');
+    expect(notice).toHaveTextContent('This step did not complete');
     expect(notice).not.toHaveTextContent(diagnostic);
   });
 
@@ -386,7 +386,7 @@ describe('ScriptReviewReportPanel code context', () => {
     const article = renderWithSource(async () => source.replace('// two', `// ${RLO}two`));
     await waitFor(() => expect(within(article).getByText('⟨U+202E⟩')).toBeInTheDocument());
     expect(article.textContent).not.toContain(RLO);
-    expect(article).toHaveTextContent('Contains hidden or bidirectional characters');
+    expect(article).toHaveTextContent('Hidden or bidirectional characters');
   });
 
   it.each(['en', 'zh'] as const)('expands and collapses leading, middle and trailing source gaps in %s', async (locale) => {

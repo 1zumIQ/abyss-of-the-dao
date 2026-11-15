@@ -218,7 +218,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     expect(recheck.ui?.error.retryable).toBe(true);
     expect(presentWorkshopPreviewUiMessage(recheck.ui!.error.message, 'en')).toMatch(/Check again/u);
     expect(reread.ui?.error.retryable).toBe(false);
-    expect(presentWorkshopPreviewUiMessage(reread.ui!.error.message, 'en')).toMatch(/Read the current character again/u);
+    expect(presentWorkshopPreviewUiMessage(reread.ui!.error.message, 'en')).toMatch(/Read the character again/u);
     expect(reread.report?.projection).toMatchObject({ reason: 'regex-ownership-ambiguous', retryable: false });
   });
 
@@ -293,8 +293,8 @@ describe('local input and download recovery', () => {
     expect(local.report).not.toBeNull();
   });
   it.each([
-    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'Export'],
-    ['LOCAL_SNAPSHOT_INVALID_JSON', 'Export'],
+    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'Re-export'],
+    ['LOCAL_SNAPSHOT_INVALID_JSON', 'Re-export'],
     ['LOCAL_SNAPSHOT_FILE_READ_FAILED', 'Select it again'],
     ['LOCAL_SNAPSHOT_CARD_INVALID', 'exported'],
   ] as const)('keeps %s actionable without remote reporting', (reason, fragment) => {
@@ -368,7 +368,7 @@ describe('local input and download recovery', () => {
         profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
       },
     }));
-    expect(text(result, 'zh')).toBe('内容过多：内容条目数已达 10,241（上限 10,240）。请减少已安装的扩展或内容后重新检查。');
+    expect(text(result, 'zh')).toBe('内容过多：内容条目数已达 10,241（上限 10,240）。请减少扩展或内容后重新检查。');
   });
 
   it('describes a graph-dimension overflow with countable content', () => {
@@ -422,7 +422,7 @@ describe('local input and download recovery', () => {
     ['permission-denied', 'permission'],
     ['release-unavailable', "directory"],
     ['rate-limited', '12 seconds'],
-    ['download-expired', 'downloading again'],
+    ['download-expired', 'Download again'],
   ] as const)('retains %s recovery and response diagnostics', (reason, fragment) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPrivateArtifactReadError(reason, 'capability', {
       status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4',
@@ -442,4 +442,30 @@ it('preserves HTTP correlation without duplicate reporting and still reports unr
   const local = new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'artifact', { status: 503, detail: 'http' });
   local.failureId = options.failureId;
   expect(classifyWorkshopPreviewFailure(local).report).not.toBeNull();
+});
+
+describe('unsupported browser presentation', () => {
+  const error = new WorkshopPreviewBootstrapError('browser-capabilities', {
+    missingCapabilities: ['Worker', 'WebAssembly'],
+  });
+
+  it.each(['en', 'zh'] as const)('names the missing features in the %s notice without offering a retry', (locale) => {
+    const result = classifyWorkshopPreviewFailure(error);
+
+    expect(text(result, locale)).toContain('Worker, WebAssembly');
+    expect(result.ui?.error).toMatchObject({ retryable: false, stage: 'browser-capabilities' });
+  });
+
+  it('carries the missing features into the copyable diagnostic and the report', () => {
+    const result = classifyWorkshopPreviewFailure(error);
+
+    expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
+      .toContain('Reason：Worker:WebAssembly');
+    expect(result.report?.error).toBe(error);
+    expect(result.report?.projection).toMatchObject({
+      code: 'BROWSER_CAPABILITIES_MISSING',
+      reason: 'Worker:WebAssembly',
+      retryable: false,
+    });
+  });
 });

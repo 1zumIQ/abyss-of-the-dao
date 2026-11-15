@@ -58,9 +58,9 @@ describe('BasicInformationForm package tags', () => {
       </DraftEditorProvider>,
     );
     await act(async () => undefined);
-    expect(screen.queryByRole('textbox', { name: "Work name" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: "Name" })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: "Short description" }), { target: { value: '角色简介' } });
+    fireEvent.change(screen.getByRole('textbox', { name: "Summary" }), { target: { value: '角色简介' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, {
       version: '1.0.0', displayName: 'Snow', summary: '角色简介', tags: [],
@@ -80,7 +80,7 @@ describe('BasicInformationForm package tags', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription();
     fireEvent.click(screen.getByRole('button', { name: "View Version error" }));
-    expect(screen.getByRole('dialog', { name: "Version error" })).toHaveTextContent('three-part version number');
+    expect(screen.getByRole('dialog', { name: "Version error" })).toHaveTextContent('three-part version');
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, {
       version: 'v1', displayName: 'Snow', summary: 'A package', tags: [],

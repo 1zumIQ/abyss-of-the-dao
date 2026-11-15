@@ -49,6 +49,6 @@ describe('applause rankings landing page', () => {
     const markup = await renderToString(await ApplauseRankingsLandingPage());
 
     expect(redirectMock).not.toHaveBeenCalled();
-    expect(markup).toContain('Rankings data is currently unavailable');
+    expect(markup).toContain('Rankings unavailable');
   });
 });
