@@ -20,6 +20,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
 import './administration-navigation.css';
+import { AdministrationCrumbs, type AdministrationCrumb } from './administration-detail';
 
 import {
   MobileShellChrome,
@@ -177,6 +178,8 @@ export function ManagementPage({
   search,
   busy = false,
   entityHead = false,
+  actions,
+  crumbs,
   children,
 }: Readonly<{
   title: string;
@@ -190,6 +193,10 @@ export function ManagementPage({
    * and only the phone top bar carries the title.
    */
   entityHead?: boolean;
+  /** The page's own actions, at the end of the page head (a primary action, a version picker). */
+  actions?: ReactNode;
+  /** The lists above this page, outermost first, shown over the title. */
+  crumbs?: readonly AdministrationCrumb[];
   children?: ReactNode;
 }>) {
   const mobileMenu = useManagementNavigationMenu(section);
@@ -203,13 +210,21 @@ export function ManagementPage({
         {entityHead ? (
           <MobileShellChrome menu={mobileMenu} search={search} title={title} />
         ) : (
-          <LandingPageIntro
-            title={title}
-            description={lead}
-            mobileHidden
-            mobileMenu={mobileMenu}
-            mobileSearch={search}
-          />
+          <>
+            {crumbs && crumbs.length > 0 ? (
+              <div className="c-admin-layout__crumbs">
+                <AdministrationCrumbs crumbs={crumbs} current={title} />
+              </div>
+            ) : null}
+            <LandingPageIntro
+              actions={actions}
+              title={title}
+              description={lead}
+              mobileHidden
+              mobileMenu={mobileMenu}
+              mobileSearch={search}
+            />
+          </>
         )}
         {children}
       </div>

@@ -30,27 +30,17 @@ export function AdministrationEntityHead({
   /** Who the entity belongs to, e.g. "by 清风 @qingfeng". */
   by?: ReactNode;
   /** The lists above this page, outermost first; the page itself closes the trail. */
-  crumbs: readonly Readonly<{ href: Route; label: string }>[];
+  crumbs: readonly AdministrationCrumb[];
   /** Badges and the ID chip. */
   tags: ReactNode;
   title: string;
 }> & AdministrationCover) {
-  const translateCopy = useTranslations(messages);
   return (
     <div className="c-admin-entity">
       <div className="c-admin-entity__main">
         <AdministrationCoverMark cover={cover} title={title} />
         <div className="c-admin-entity__copy">
-          <nav aria-label={translateCopy('administrationdetail.breadcrumb')}>
-            <ol className="c-admin-crumbs">
-              {crumbs.map((crumb) => (
-                <li key={crumb.href}>
-                  <NavigationLink href={crumb.href}>{crumb.label}</NavigationLink>
-                </li>
-              ))}
-              <li aria-current="page"><span>{title}</span></li>
-            </ol>
-          </nav>
+          <AdministrationCrumbs crumbs={crumbs} current={title} />
           <h1 className="c-admin-entity__title">{title}</h1>
           {by ? <p className="c-admin-entity__by">{by}</p> : null}
           <div className="c-admin-entity__tags">{tags}</div>
@@ -58,6 +48,29 @@ export function AdministrationEntityHead({
       </div>
       {actions ? <div className="c-admin-entity__actions">{actions}</div> : null}
     </div>
+  );
+}
+
+/** A crumb: one of the lists or pages above the current one. */
+export type AdministrationCrumb = Readonly<{ href: Route; label: string }>;
+
+/** The trail back to the lists above a page, outermost first; the current page closes it. */
+export function AdministrationCrumbs({
+  crumbs,
+  current,
+}: Readonly<{ crumbs: readonly AdministrationCrumb[]; current: string }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <nav aria-label={translateCopy('administrationdetail.breadcrumb')}>
+      <ol className="c-admin-crumbs">
+        {crumbs.map((crumb) => (
+          <li key={crumb.href}>
+            <NavigationLink href={crumb.href}>{crumb.label}</NavigationLink>
+          </li>
+        ))}
+        <li aria-current="page"><span>{current}</span></li>
+      </ol>
+    </nav>
   );
 }
 
