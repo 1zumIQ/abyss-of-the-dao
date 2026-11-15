@@ -50,8 +50,8 @@ for (const width of [1440, 390]) {
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto(`${server.origin}/character`);
       await expect(page).toHaveTitle('Stable feedback fixture');
-      const input = page.getByRole('textbox', { name: "Character name", exact: true });
-      const submit = page.getByRole('button', { name: "Start creating", exact: true });
+      const input = page.getByRole('textbox', { name: "Name", exact: true });
+      const submit = page.getByRole('button', { name: "Create", exact: true });
       await expect(input).toBeVisible();
       await settle(page);
       const originalInput = await bounds(input);
@@ -62,7 +62,7 @@ for (const width of [1440, 390]) {
       await unchanged(input, originalInput);
       await unchanged(submit, originalButton);
       await screenshot(page, 'help', width);
-      const help = page.getByRole('button', { name: /Character work title/ });
+      const help = page.getByRole('button', { name: /Work title/ });
       await help.focus();
       await expect(page.getByRole('tooltip')).toContainText("Work title:");
       await settle(page);
@@ -89,8 +89,8 @@ for (const width of [1440, 390]) {
     for (const kind of ['character', 'package'] as const) {
       test(`opened ${kind} help wraps a legal unbroken value without moving controls`, async ({ page }) => {
         await page.goto(`${server.origin}/${kind}`);
-        const input = page.getByRole('textbox', { name: kind === 'character' ? "Character name" : "Package ID", exact: true });
-        const submit = page.getByRole('button', { name: kind === 'character' ? "Start creating" : "Create MOD", exact: true });
+        const input = page.getByRole('textbox', { name: kind === 'character' ? "Name" : "Package ID", exact: true });
+        const submit = page.getByRole('button', { name: kind === 'character' ? "Create" : "Create MOD", exact: true });
         const value = 'a'.repeat(kind === 'character' ? 100 : 64);
         await input.fill(value);
         await input.press('Tab');
@@ -99,7 +99,7 @@ for (const width of [1440, 390]) {
         await settle(page);
         const originalInput = await bounds(input);
         const originalButton = await bounds(submit);
-        const helpLabel = kind === 'character' ? 'Character work title' : 'Package identifier';
+        const helpLabel = kind === 'character' ? 'Work title' : 'Package identifier';
         const help = page.getByRole('button', { name: `View help for ${helpLabel}`, exact: true });
         await help.focus();
         await expect(page.getByRole('tooltip')).toContainText(value);
@@ -117,8 +117,8 @@ for (const width of [1440, 390]) {
 
     test('input errors expose accessible pointer and keyboard details without shifting', async ({ page }) => {
       await page.goto(`${server.origin}/character`);
-      const input = page.getByRole('textbox', { name: "Character name", exact: true });
-      const submit = page.getByRole('button', { name: "Start creating", exact: true });
+      const input = page.getByRole('textbox', { name: "Name", exact: true });
+      const submit = page.getByRole('button', { name: "Create", exact: true });
       await expect(input).toBeVisible();
       await settle(page);
       const originalInput = await bounds(input);
@@ -129,7 +129,7 @@ for (const width of [1440, 390]) {
       const errorMessage = await page.getByRole('alert').innerText();
       expect(errorMessage).toMatch(/\S/u);
       await expect(input).toHaveAccessibleDescription(errorMessage);
-      const hint = page.getByRole('button', { name: 'View Character name error', exact: true });
+      const hint = page.getByRole('button', { name: 'View Name error', exact: true });
       await expect(hint).toBeVisible();
       // Blur creates the hint after the browser chooses its first Tab target.
       await input.focus();
@@ -140,7 +140,7 @@ for (const width of [1440, 390]) {
       await unchanged(submit, originalButton);
       await screenshot(page, 'input', width);
       await hint.press('Enter');
-      const details = page.getByRole('dialog', { name: 'Character name error', exact: true });
+      const details = page.getByRole('dialog', { name: 'Name error', exact: true });
       await expect(details).toBeVisible();
       await expect(details).toContainText(errorMessage);
       await unchanged(submit, originalButton);
@@ -165,22 +165,22 @@ for (const width of [1440, 390]) {
     test('operation success preserves the preset list and creation controls', async ({ page }) => {
       await page.goto(`${server.origin}/success`);
       const list = page.getByRole('list', { name: "Preset order" });
-      const create = page.getByRole('button', { name: "Create complete opening", exact: true });
+      const create = page.getByRole('button', { name: "New complete opening", exact: true });
       await expect(list).toBeVisible();
       await settle(page);
       const originalList = await bounds(list);
       const originalButton = await bounds(create);
       await screenshot(page, 'success-initial', width);
       await page.getByRole('button', { name: "Move preset 青丘 down", exact: true }).click();
-      await expect(page.getByRole('status', { name: "Opening preset actions" }).filter({ hasText: "Completed" })).toBeVisible();
+      await expect(page.getByRole('status', { name: "Preset actions" }).filter({ hasText: "Completed" })).toBeVisible();
       await expect(list.getByRole('listitem').first()).toContainText('山门');
       await settle(page);
       await unchanged(list, originalList);
       await unchanged(create, originalButton);
       await noHorizontalOverflow(page);
       await screenshot(page, 'success', width);
-      await page.getByRole('button', { name: 'View Opening preset actions feedback', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'Opening preset actions feedback', exact: true })).toContainText('Preset order updated');
+      await page.getByRole('button', { name: 'View Preset actions feedback', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Preset actions feedback', exact: true })).toContainText('Order updated');
       await unchanged(list, originalList);
       await screenshot(page, 'success-open', width);
     });

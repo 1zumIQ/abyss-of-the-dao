@@ -99,7 +99,7 @@ describe('DraftEditorMobileChrome', () => {
     expect(screen.getByRole('heading', { name: /勇敢妞妞/ })).toBeInTheDocument();
 
     const menu = await openEditorMenu();
-    expect(within(menu).getByRole('menuitem', { name: "Basic information, current section" }))
+    expect(within(menu).getByRole('menuitem', { name: "Basic info, current" }))
       .toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
@@ -108,7 +108,7 @@ describe('DraftEditorMobileChrome', () => {
   });
 
   it.each([
-    ['Return to creation center', '/workshop/dashboard'],
+    ['Back to creation center', '/workshop/dashboard'],
     ['README', '/workshop/drafts/draft-1/readme'],
   ])('saves pending edits before navigating to %s', async (label, destination) => {
     let finishSave: ((result: { revision: number; changed: boolean }) => void) | undefined;
@@ -138,12 +138,12 @@ describe('DraftEditorMobileChrome', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
     const menu = await openEditorMenu();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: "Return to creation center" }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Back to creation center" }));
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalledWith('/workshop/dashboard');
     const retryMenu = await openEditorMenu();
-    fireEvent.click(within(retryMenu).getByRole('menuitem', { name: "Return to creation center" }));
+    fireEvent.click(within(retryMenu).getByRole('menuitem', { name: "Back to creation center" }));
     await flushPendingUpdates();
     expect(screen.getByRole('dialog', { name: "Version conflict" })).toBeVisible();
   });
@@ -160,7 +160,7 @@ describe('DraftEditorMobileChrome', () => {
 
     expect(mockPush).not.toHaveBeenCalled();
     const retryMenu = await openEditorMenu();
-    expect(within(retryMenu).getByRole('menuitem', { name: 'Basic information, current section' })).toBeVisible();
+    expect(within(retryMenu).getByRole('menuitem', { name: 'Basic info, current' })).toBeVisible();
     fireEvent.click(within(retryMenu).getByRole('menuitem', { name: 'README' }));
     await flushPendingUpdates();
     expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');

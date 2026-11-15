@@ -35,13 +35,13 @@ describe('review validation finding localization', () => {
       summary: { gate: 'blocked', errorCount: 1, warningCount: 2, infoCount: 0 },
     }} /></LocaleProvider>);
 
-    expect(screen.getByText(/Line 3, column 5:.*not frozen.*@main/u)).toBeInTheDocument();
+    expect(screen.getByText(/Line 3, column 5:.*frozen.*@main/u)).toBeInTheDocument();
     expect(screen.getByText(/Enter a work description.*length limit/u)).toBeInTheDocument();
     expect(screen.queryByText(diagnostic)).not.toBeInTheDocument();
     act(() => { setClientLocale('zh'); });
-    expect(screen.getByText(/第 3 行第 5 列.*不随本次提交冻结.*@main/u)).toBeInTheDocument();
+    expect(screen.getByText(/第 3 行第 5 列.*不随提交冻结.*@main/u)).toBeInTheDocument();
     expect(screen.getByText(/作品简介.*长度/u)).toBeInTheDocument();
-    expect(screen.getByText(/第 3 行第 5 列.*标出的位置.*修正/u)).toBeInTheDocument();
+    expect(screen.getByText(/第 3 行第 5 列.*修正标出位置/u)).toBeInTheDocument();
     expect(screen.queryByText(diagnostic)).not.toBeInTheDocument();
     expect(screen.getAllByRole('link').some((link) => link.getAttribute('href')?.includes('entry_test'))).toBe(true);
   });

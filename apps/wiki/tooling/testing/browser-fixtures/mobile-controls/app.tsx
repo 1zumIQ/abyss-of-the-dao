@@ -32,21 +32,21 @@ document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
 const previewMessages = defineMessages({
   en: {
     title: 'Desktop topbar · version selection',
-    description: 'Open the version beside Characters, then expand Older versions. Choose an older release to keep it visible in the compact list.',
+    description: 'Open the version beside Characters, then expand Older versions. A chosen older release stays in the compact list.',
     details: 'Character detail version',
-    current: 'Current gallery version: {version}',
+    current: 'Gallery version: {version}',
     notifications: 'Notifications',
     mobile: 'Open mobile controls fixture',
-    theme: 'Switch light and dark themes',
+    theme: 'Toggle theme',
   },
   zh: {
     title: '桌面顶栏 · 版本选择',
-    description: '点击顶栏「人物」旁的版本号，再展开「历史版本」。选中旧版本后，它会保留在收起后的列表中。',
+    description: '点击「人物」旁的版本号，再展开「历史版本」。选中的旧版本会保留在收起后的列表中。',
     details: '人物详情版本',
-    current: '当前图鉴版本：{version}',
+    current: '图鉴版本：{version}',
     notifications: '通知',
     mobile: '打开手机菜单 fixture',
-    theme: '切换明暗主题',
+    theme: '切换主题',
   },
 });
 
@@ -122,7 +122,7 @@ function App() {
     label: 'Wiki controls',
     items: [
       { kind: 'custom' as const, key: 'quick-toggles', content: (
-        <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="Character quick options">
+        <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="Quick options">
           <PortraitVariantButton id="fixture-female" active={female} onActiveChange={setFemale} disabled={false} />
           <SpecialPortraitButton id="fixture-special" active={special} onActiveChange={setSpecial} disabled={false} />
           <FavoritesOnlyButton id="fixture-favorites" favoritesOnly={favorites} onFavoritesOnlyChange={setFavorites} />

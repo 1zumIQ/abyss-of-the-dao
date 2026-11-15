@@ -25,7 +25,7 @@ describe('Workshop access gate', () => {
       homeOrigin={homeOrigin}
       allowAccountSwitch
     />);
-    expect(screen.getByRole('button', { name: 'Switch Discord account' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch account' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', returnTo);
   });
 
@@ -39,7 +39,7 @@ describe('Workshop access gate', () => {
     expect(screen.getByRole('heading', { name: /Sign in/u })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in with Discord' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', returnTo);
-    expect(screen.getByRole('link', { name: 'Return to home' }))
+    expect(screen.getByRole('link', { name: 'Home' }))
       .toHaveAttribute('href', `${homeOrigin}/`);
   });
 
@@ -49,7 +49,7 @@ describe('Workshop access gate', () => {
       returnTo="https://untrusted.example/workshop"
       homeOrigin={homeOrigin}
     />);
-    expect(screen.getByRole('heading', { name: /temporarily unavailable/u })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Workshop unavailable/u })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Discord/u })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/workshop');
   });
@@ -60,9 +60,9 @@ describe('Workshop access gate', () => {
       returnTo="/workshop"
       homeOrigin={homeOrigin}
     /></LocaleProvider>);
-    expect(screen.getByRole('heading', { name: '工坊暂时不可用' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '工坊暂不可用' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '重试' })).toHaveAttribute('href', '/workshop');
-    expect(screen.getByRole('link', { name: '返回首页' }))
+    expect(screen.getByRole('link', { name: '首页' }))
       .toHaveAttribute('href', `${homeOrigin}/`);
   });
 
@@ -73,6 +73,6 @@ describe('Workshop access gate', () => {
       homeOrigin={null}
     />);
 
-    expect(screen.queryByRole('link', { name: 'Return to home' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Home' })).not.toBeInTheDocument();
   });
 });

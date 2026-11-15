@@ -79,7 +79,7 @@ describe('CharacterCardApplausePill', () => {
 
     expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
     expect(screen.getByRole('button', {
-      name: `View popularity statistics for ${character.name}, this week: Rank 1`,
+      name: `View ${character.name} popularity, this week: Rank 1`,
     })).toBeInTheDocument();
   });
 
@@ -99,17 +99,17 @@ describe('CharacterCardApplausePill', () => {
     );
 
     const statsButton = await screen.findByRole('button', {
-      name: `View popularity statistics for ${character.name}, this week: Rank 1`,
+      name: `View ${character.name} popularity, this week: Rank 1`,
     });
     fireEvent.click(statsButton);
 
     await screen.findByRole('dialog', {
-      name: `${character.name} popularity statistics`,
+      name: `${character.name} popularity`,
     });
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', {
-      name: `${character.name} popularity statistics`,
+      name: `${character.name} popularity`,
     })).not.toBeInTheDocument();
     expect(statsButton).toHaveFocus();
   });
@@ -130,6 +130,6 @@ describe('CharacterCardApplausePill', () => {
     );
 
     expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /View popularity statistics for .*/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^View .* popularity, this week:/ })).not.toBeInTheDocument();
   });
 });

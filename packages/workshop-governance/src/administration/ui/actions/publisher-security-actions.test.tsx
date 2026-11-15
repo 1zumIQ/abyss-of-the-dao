@@ -57,13 +57,13 @@ beforeEach(() => {
 
 function prepare(operation = 'status:ban') {
   render(<PublisherSecurityActions publisher={publisher} />);
-  fireEvent.change(screen.getByRole('combobox', { name: "Action to perform" }), {
+  fireEvent.change(screen.getByRole('combobox', { name: "Action" }), {
     target: { value: operation },
   });
   fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
     target: { value: 'Security review requires this change' },
   });
-  const trigger = screen.getByRole('button', { name: "Continue to confirmation" });
+  const trigger = screen.getByRole('button', { name: "Continue" });
   trigger.focus();
   fireEvent.click(trigger);
   return trigger;
@@ -78,7 +78,7 @@ describe('PublisherSecurityActions high-risk policy', () => {
       new RegExp(`Target: Snow（@snow，${publisherId}）`, 'u'),
     );
     expect(dialog).toHaveAccessibleDescription(
-      /no longer be able to make changes in Workshop/u,
+      /can no longer make changes in Workshop/u,
     );
     expect(dialog).toHaveAccessibleDescription(
       /ban is recorded permanently/u,
@@ -116,7 +116,7 @@ describe('PublisherSecurityActions high-risk policy', () => {
 
     expect(screen.getByRole('dialog', { name: "Revoke administrator role?" }))
       .toHaveAccessibleDescription(
-        /removing your own administration access/u,
+        /removing your own administrator access/u,
       );
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
@@ -139,7 +139,7 @@ describe('PublisherSecurityActions high-risk policy', () => {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       if (attempt > 1) {
         // The confirmation dialog closes after the failure settles.
-        const trigger = await screen.findByRole('button', { name: "Continue to confirmation" });
+        const trigger = await screen.findByRole('button', { name: "Continue" });
         await waitFor(() => expect(trigger).toBeEnabled());
         fireEvent.click(trigger);
       }
@@ -164,11 +164,11 @@ describe('PublisherSecurityActions high-risk policy', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
       target: { value: 'Security review requires this change' },
     });
-    fireEvent.click(screen.getByRole('button', { name: "Continue to confirmation" }));
+    fireEvent.click(screen.getByRole('button', { name: "Continue" }));
     fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
 
     expect(await screen.findByText(
-      "Changes saved. Refresh to check the latest account status.",
+      "Saved. Refresh to see the latest status.",
     )).toBeInTheDocument();
     expect(shell.sendWorkshopMutation).toHaveBeenCalledOnce();
   });
@@ -178,7 +178,7 @@ describe('PublisherSecurityActions high-risk policy', () => {
     fireEvent.change(screen.getByRole('textbox', { name: "Reason" }), {
       target: { value: 'Security review requires this change' },
     });
-    fireEvent.click(screen.getByRole('button', { name: "Continue to confirmation" }));
+    fireEvent.click(screen.getByRole('button', { name: "Continue" }));
     expect(screen.getByRole('dialog', { name: "Ban publisher?" }))
       .toBeInTheDocument();
 
@@ -186,7 +186,7 @@ describe('PublisherSecurityActions high-risk policy', () => {
       <PublisherSecurityActions disabled publisher={publisher} />,
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Continue to confirmation" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Continue" })).toBeDisabled();
 
     view.rerender(<PublisherSecurityActions publisher={publisher} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

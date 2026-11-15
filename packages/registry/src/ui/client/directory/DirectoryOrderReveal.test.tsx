@@ -45,26 +45,26 @@ describe('directory order reveal', () => {
 
     expect(screen.getByText('grid content')).toBeVisible();
     // Locate the exiting aria-hidden reveal skeleton by its screen-reader text.
-    expect(screen.getByText("Arranging directory content")).toBeInTheDocument();
+    expect(screen.getByText("Sorting…")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(REVEAL_WINDOW_MS);
     });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sorting…")).not.toBeInTheDocument();
     expect(screen.getByText('grid content')).toBeVisible();
 
     // Rerendering after settlement does not replay the skeleton.
     view.rerender(reveal(false));
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sorting…")).not.toBeInTheDocument();
   });
 
   it('skips the skeleton entirely on pure client mounts with the seed already present', () => {
     renderReveal(false);
 
     expect(screen.getByText('grid content')).toBeVisible();
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sorting…")).not.toBeInTheDocument();
   });
 
   it('re-enters the skeleton when the wait returns and reveals again when it clears', () => {
@@ -105,11 +105,11 @@ describe('directory order reveal', () => {
       vi.advanceTimersByTime(REVEAL_WINDOW_MS - 1);
     });
     // Locate the exiting aria-hidden skeleton within the window by its screen-reader text.
-    expect(screen.getByText("Arranging directory content")).toBeInTheDocument();
+    expect(screen.getByText("Sorting…")).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sorting…")).not.toBeInTheDocument();
   });
 
   it('ships the skeleton and a hidden grid in the SSR markup', () => {

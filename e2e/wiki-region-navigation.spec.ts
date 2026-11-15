@@ -175,7 +175,7 @@ test.describe('production Wiki region navigation', () => {
       await waitForHydratedShell(page);
       await markDocument(page);
       const documentRequests = captureDocumentRequests(page);
-      const tabs = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+      const tabs = page.getByRole('navigation', { name: 'Mobile navigation' });
 
       const lore = page.getByRole('main', { name: 'Lore', exact: true });
       for (const { link, path, content } of [

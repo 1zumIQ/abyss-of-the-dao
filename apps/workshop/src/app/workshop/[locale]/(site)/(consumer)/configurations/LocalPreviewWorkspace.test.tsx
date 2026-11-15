@@ -259,10 +259,10 @@ describe('LocalPreviewWorkspace', () => {
 
     renderWithNotices(<LocalPreviewWorkspaceView preview={degradedPreview} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('directory temporarily unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent('Directory unavailable');
     const details = screen.getByRole('alert');
-    expect(details).toHaveTextContent("Directory content could not be verified");
-    expect(details).toHaveTextContent("Checks failed. This adjustment was not applied; retry.");
+    expect(details).toHaveTextContent("Couldn't verify directory content");
+    expect(details).toHaveTextContent("Checks failed; nothing was applied. Retry.");
   });
 
   it('passes the selected File directly to the shared local session', async () => {
@@ -306,7 +306,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(await screen.findByText('Loaded: 桃幽.json')).toBeInTheDocument();
 
     selectFile(new File(['{}'], '晚雪.json', { type: 'application/json' }));
-    expect(await screen.findByLabelText("Reading locally")).toBeDisabled();
+    expect(await screen.findByLabelText("Reading")).toBeDisabled();
 
     const pageHide = new Event('pagehide');
     Object.defineProperty(pageHide, 'persisted', { value: true });
@@ -331,7 +331,7 @@ describe('LocalPreviewWorkspace', () => {
     // ELK layout is asynchronous. Wait for the canvas before checking nodes and allow
     // extra time under concurrent verification load.
     await screen.findByRole('application', {
-      name: "Local configuration content and dependencies",
+      name: "Content and dependencies",
     }, { timeout: 15_000 });
     expect(screen.getByText("Loaded")).toBeInTheDocument();
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
@@ -350,10 +350,10 @@ describe('LocalPreviewWorkspace', () => {
     const preview = createPreview(cardState, 'last-known-good');
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+    await screen.findByRole('application', { name: "Content and dependencies" });
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Undo adjustment/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Undo/i }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
     await flushPendingUpdates();
   });
@@ -370,10 +370,10 @@ describe('LocalPreviewWorkspace', () => {
     }));
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+    await screen.findByRole('application', { name: "Content and dependencies" });
 
-    expect(screen.getByLabelText("Select again after refreshing")).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Undo adjustment/i })).toBeDisabled();
+    expect(screen.getByLabelText("Reselect after refresh")).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Undo/i })).toBeDisabled();
     await flushPendingUpdates();
   });
 
@@ -393,7 +393,7 @@ describe('LocalPreviewWorkspace', () => {
 
       expect(screen.queryByLabelText("Select JSON file")).not.toBeInTheDocument();
       expect(screen.queryByText("No file selected")).not.toBeInTheDocument();
-      expect(screen.queryByText("SillyTavern character card JSON, up to 16 MiB"))
+      expect(screen.queryByText("SillyTavern card JSON, max 16 MiB"))
         .not.toBeInTheDocument();
     } finally {
       if (originalParent) {
@@ -421,7 +421,7 @@ describe('LocalPreviewWorkspace', () => {
       }} />);
 
       expect(screen.getByRole('alert'))
-        .toHaveTextContent('Installation content is temporarily unavailable');
+        .toHaveTextContent('Installation content unavailable');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
       fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -453,18 +453,18 @@ describe('LocalPreviewWorkspace', () => {
     });
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+    await screen.findByRole('application', { name: "Content and dependencies" });
 
     // The setup bar normally displays the picker detail row.
-    expect(screen.getByText("Replacing the file resets the current adjustments.")).toBeInTheDocument();
+    expect(screen.getByText("Replacing the file resets adjustments.")).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: "Resolve automatically",
+      name: "Auto-resolve",
     }));
 
     // Feedback temporarily replaces the detail row without changing layout height.
     expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
-    expect(screen.queryByText("Replacing the file resets the current adjustments."))
+    expect(screen.queryByText("Replacing the file resets adjustments."))
       .not.toBeInTheDocument();
     await flushPendingUpdates();
   });
@@ -495,7 +495,7 @@ describe('LocalPreviewWorkspace', () => {
       vi.useFakeTimers();
 
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: "Resolve automatically" }));
+        fireEvent.click(screen.getByRole('button', { name: "Auto-resolve" }));
       });
       expect(screen.getByText("Adjusted automatically.")).toHaveAttribute('role', 'status');
 
@@ -554,9 +554,9 @@ describe('LocalPreviewWorkspace', () => {
       </WorkshopBrowserAuthProvider>,
     );
 
-    await screen.findByRole('application', { name: "Local configuration content and dependencies" });
+    await screen.findByRole('application', { name: "Content and dependencies" });
 
-    const mobileButton = screen.getByRole('button', { name: "Select again after refreshing" });
+    const mobileButton = screen.getByRole('button', { name: "Reselect after refresh" });
     expect(mobileButton).toBeDisabled();
     await flushPendingUpdates();
   });

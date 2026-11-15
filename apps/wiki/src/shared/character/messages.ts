@@ -9,7 +9,7 @@ export const messages = defineMessages({
     genderValue: "Gender: {p0}",
     expand: "Expand",
     collapse: "Collapse",
-    noInformation: "No information available",
+    noInformation: "No information",
     aliases: "Aliases",
     world: "World",
     affiliation: "Sect / faction",

@@ -199,7 +199,7 @@ describe('PreviewPanel', () => {
     await screen.findByRole('region', { name: "Preview" });
 
     expect(screen.getByRole('region', { name: "Preview" })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "View full preview" }))
+    expect(screen.getByRole('link', { name: "Full preview" }))
       .toHaveAttribute('href', '/workshop/configurations');
     const toggle = screen.getByRole('button', { name: "Expand preview" });
     const controlledContent = document.getElementById(
@@ -216,10 +216,10 @@ describe('PreviewPanel', () => {
       .toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByRole('region', { name: "Shared dependency graph" }))
       .toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: "View full preview" })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: "Full preview" })).toHaveLength(1);
     expect(screen.queryByLabelText("Select JSON file")).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Select character card" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: "Select content in the graph to view details" }))
+    expect(screen.queryByRole('heading', { name: "Select an item to view details" }))
       .not.toBeInTheDocument();
     expect(screen.getAllByText("Select a character card").length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent(/Checks passed|No conflicts/iu);
@@ -498,14 +498,14 @@ describe('PreviewPanel', () => {
     renderWithNotices(<PreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
 
-    fireEvent.click(screen.getByRole('button', { name: "Resolve automatically" }));
+    fireEvent.click(screen.getByRole('button', { name: "Auto-resolve" }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
     await screen.findByRole('region', { name: "Shared dependency graph" });
-    expect(screen.getAllByRole('button', { name: "Resolve automatically" })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: "Auto-resolve" })).toHaveLength(1);
   });
 
   it('hides the repair action when the verdict is already determined', async () => {
@@ -520,7 +520,7 @@ describe('PreviewPanel', () => {
     renderWithNotices(<PreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
 
-    expect(screen.queryByRole('button', { name: "Resolve automatically" }))
+    expect(screen.queryByRole('button', { name: "Auto-resolve" }))
       .not.toBeInTheDocument();
   });
 
@@ -536,10 +536,10 @@ describe('PreviewPanel', () => {
     renderWithNotices(<PreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
     fireEvent.click(await screen.findByRole('button', {
-      name: "Resolve automatically",
+      name: "Auto-resolve",
     }));
 
-    expect(await screen.findByText("No automatic adjustments available."))
+    expect(await screen.findByText("Nothing to adjust."))
       .toBeInTheDocument();
   });
 
@@ -619,13 +619,13 @@ describe('PreviewPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: "Collapse preview" }));
 
       expect(screen.getByRole('button', {
-        name: status === 'prepared' ? "Confirm save to SillyTavern" : "Verifying",
+        name: status === 'prepared' ? "Confirm save" : "Verifying",
       })).toBeInTheDocument();
       expect(preview.actions.start).not.toHaveBeenCalled();
       expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
       if (status === 'prepared') {
         expect(screen.getByRole('dialog'))
-          .toHaveTextContent(/No pending adjustments/u);
+          .toHaveTextContent(/No changes/u);
       }
     },
   );
@@ -663,7 +663,7 @@ describe('PreviewPanel', () => {
     await screen.findByRole('region', { name: "Preview" });
 
     expect(screen.getByRole('button', { name: "Expand preview" })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: "Save to SillyTavern" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Save" })).not.toBeInTheDocument();
     expect(testState.preview?.actions.activateTavernBridge).not.toHaveBeenCalled();
     expect(testState.preview?.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
@@ -683,7 +683,7 @@ describe('PreviewPanel', () => {
     expect(screen.getByRole('button', { name: "Expand preview" }))
       .toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('alert'))
-      .toHaveTextContent("Installation content is temporarily unavailable");
+      .toHaveTextContent("Installation content unavailable");
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
     await screen.findByRole('region', { name: "Shared dependency graph" });
     expect(screen.getAllByRole('alert')).toHaveLength(1);
@@ -722,14 +722,14 @@ describe('PreviewPanel', () => {
     const view = renderWithNotices(renderPanel());
     // Phones save from the shell's floating dock, not the top bar.
     const mobile = within(await screen.findByRole('toolbar', { name: 'Page actions' }));
-    expect(within(screen.getByRole('banner')).queryByRole('button', { name: "Save to SillyTavern" })).not.toBeInTheDocument();
-    fireEvent.click(mobile.getByRole('button', { name: "Save to SillyTavern" }));
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: "Save" })).not.toBeInTheDocument();
+    fireEvent.click(mobile.getByRole('button', { name: "Save" }));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: "Open dependency preview" })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: "Preview" }))
-      .getByRole('button', { name: "Save to SillyTavern" })).toBeEnabled();
+      .getByRole('button', { name: "Save" })).toBeEnabled();
 
     testState.preview = {
       ...testState.preview,
@@ -742,7 +742,7 @@ describe('PreviewPanel', () => {
       },
     };
     view.rerender(renderPanel());
-    fireEvent.click(mobile.getByRole('button', { name: "Confirm save to SillyTavern" }));
+    fireEvent.click(mobile.getByRole('button', { name: "Confirm save" }));
     expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith('preview_0123456789');
     expect(preview.actions.start).not.toHaveBeenCalled();
     const notice = screen.getByRole('dialog');
@@ -751,7 +751,7 @@ describe('PreviewPanel', () => {
       act(() => setClientLocale('zh'));
 
       expect(notice).toHaveTextContent(/2 项调整.*3 个条目/u);
-      expect(notice).toHaveTextContent(/确认后将应用/u);
+      expect(notice).toHaveTextContent(/确认后应用/u);
       expect(notice).not.toHaveTextContent(/adjustments|entries|confirm to apply/i);
     } finally {
       act(() => setClientLocale('en'));

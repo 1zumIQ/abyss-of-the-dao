@@ -574,7 +574,7 @@ describe('CharacterDetailContent', () => {
     const highlight = screen.getByRole('mark');
     expect(highlight).toHaveTextContent('身份：玉灵宫圣女');
 
-    await user.click(within(highlight).getByRole('button', { name: "View share comment" }));
+    await user.click(within(highlight).getByRole('button', { name: "View comment" }));
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
   });
 
@@ -592,7 +592,7 @@ describe('CharacterDetailContent', () => {
     );
 
     const highlight = screen.getByRole('mark');
-    await user.click(within(highlight).getByRole('button', { name: '查看分享评论' }));
+    await user.click(within(highlight).getByRole('button', { name: '查看评论' }));
     expect(await screen.findByRole('status')).toHaveTextContent('这个人什么都没有说喵~');
     expect(screen.getByRole('status')).not.toHaveTextContent('This person has nothing to say');
   });
@@ -632,7 +632,7 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.queryByRole('mark')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "View share comment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "View comment" })).not.toBeInTheDocument();
   });
 
   it('prefers the full shared fragment before suffix fallback when both are present', () => {
@@ -688,7 +688,7 @@ describe('CharacterDetailContent', () => {
     const highlight = screen.getByRole('mark');
     expect(highlight).toHaveTextContent('空明幻体');
 
-    await user.click(within(highlight).getByRole('button', { name: "View share comment" }));
+    await user.click(within(highlight).getByRole('button', { name: "View comment" }));
     expect(await screen.findByRole('status')).toHaveTextContent('A+B');
   });
 
@@ -720,7 +720,7 @@ describe('CharacterDetailContent', () => {
 
     const highlight = screen.getByRole('mark');
     expect(highlight).toHaveTextContent('空明幻体');
-    expect(screen.getAllByRole('button', { name: "View share comment" })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: "View comment" })).toHaveLength(1);
   });
 
 });

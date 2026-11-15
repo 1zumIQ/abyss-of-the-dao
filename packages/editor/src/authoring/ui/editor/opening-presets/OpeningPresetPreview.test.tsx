@@ -24,18 +24,18 @@ describe('OpeningPresetPreview', () => {
       protagonist: { race: '狐族', appearance: '', spiritRoot: '火灵根', fortunes: [{ name: '天生剑骨', description: '剑道修行顺遂' }], techniques: [{ name: '归元诀', description: '凝气归元', proficiency: 0 }] },
       companions: [{ name: '阿离' }],
     } }} />);
-    const atoms = within(screen.getByRole('region', { name: "Options at each step" }));
+    const atoms = within(screen.getByRole('region', { name: "Options by step" }));
     expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText('阿离')).toBeTruthy();
     expect(atoms.getByText("Character · Race")).toBeTruthy();
     expect(atoms.queryByText("Character · Appearance")).toBeNull();
     fireEvent.click(atoms.getByText("Technique 1"));
     expect(atoms.getByText('归元诀')).toBeTruthy();
     expect(atoms.getByText('0')).toBeTruthy();
-    fireEvent.change(screen.getByRole('combobox', { name: "Preview player mode" }), { target: { value: 'normal' } });
-    const skipped = within(screen.getByRole('region', { name: "Items skipped by mode" }));
+    fireEvent.change(screen.getByRole('combobox', { name: "Player mode" }), { target: { value: 'normal' } });
+    const skipped = within(screen.getByRole('region', { name: "Skipped by mode" }));
     expect(skipped.getByText(/Character · Spiritual root: Spiritual roots must be rolled/ui)).toBeTruthy();
-    expect(skipped.getByText(/Custom fortunes are not available/u)).toBeTruthy();
-    expect(skipped.getByText(/does not allow adding companions/u)).toBeTruthy();
+    expect(skipped.getByText(/Custom fortunes unavailable/u)).toBeTruthy();
+    expect(skipped.getByText(/Can’t add companions/u)).toBeTruthy();
     expect(atoms.getByText("Character · Spiritual root")).toBeTruthy();
     expect(atoms.getByText("Fortune 1")).toBeTruthy();
     expect(within(screen.getByRole('region', { name: "Loaded result" })).queryByText('阿离')).toBeNull();
@@ -43,11 +43,11 @@ describe('OpeningPresetPreview', () => {
 
   it('previews companion-only partial data without inventing a name and explains the missing target', () => {
     render(<OpeningPresetPreview entryId={entryId} source={source} value={{ displayName: '道侣衣着', scope: 'partial', values: { companion: { clothing: '月白长衫' } } }} />);
-    expect(within(screen.getByRole('region', { name: "Items skipped by mode" })).getByText(/player has selected a companion/ui)).toBeTruthy();
-    const atoms = within(screen.getByRole('region', { name: "Options at each step" }));
-    fireEvent.click(atoms.getByText("Dao companion · Clothing"));
-    expect(within(atoms.getByRole('group', { name: "Dao companion · Clothing" })).getByText('月白长衫')).toBeTruthy();
-    expect(atoms.queryByText("Dao companion · 姓名")).toBeNull();
+    expect(within(screen.getByRole('region', { name: "Skipped by mode" })).getByText(/player has selected a companion/ui)).toBeTruthy();
+    const atoms = within(screen.getByRole('region', { name: "Options by step" }));
+    fireEvent.click(atoms.getByText("Companion · Clothing"));
+    expect(within(atoms.getByRole('group', { name: "Companion · Clothing" })).getByText('月白长衫')).toBeTruthy();
+    expect(atoms.queryByText("Companion · 姓名")).toBeNull();
   });
 
   it('shows a localized mode restriction while preserving selectable authored content', () => {
@@ -56,10 +56,10 @@ describe('OpeningPresetPreview', () => {
       companions: [{ name: '阿离' }],
       companion: { clothing: '月白长衫' },
     } });
-    fireEvent.change(screen.getByRole('combobox', { name: '预览玩家模式' }), { target: { value: 'normal' } });
-    const skipped = screen.getByRole('region', { name: '模式跳过项' });
+    fireEvent.change(screen.getByRole('combobox', { name: '玩家模式' }), { target: { value: 'normal' } });
+    const skipped = screen.getByRole('region', { name: '跳过项' });
     expect(skipped).toHaveTextContent(/人物 · 灵根：.*抽取灵根/);
-    const choices = within(screen.getByRole('region', { name: '各步骤可选内容' }));
+    const choices = within(screen.getByRole('region', { name: '各步可选内容' }));
     fireEvent.click(choices.getByText('人物 · 灵根'));
     expect(choices.getByRole('group', { name: '人物 · 灵根' })).toHaveTextContent('火灵根');
     expect(within(screen.getByRole('region', { name: '载入效果' })).queryByText('阿离')).toBeNull();
@@ -71,13 +71,13 @@ describe('OpeningPresetPreview', () => {
       value: { displayName: '重复功法', scope: 'partial', values: { protagonist: { techniques: [{ name: '归元诀', description: '第一份' }, { name: '归元诀', description: '第二份' }] } } },
     },
     {
-      name: 'unrecognized custom refinement', guidance: /预设名称：.*检查此项内容的格式/,
+      name: 'unrecognized custom refinement', guidance: /预设名称：.*检查格式/,
       value: { displayName: ' 首尾空格 ', scope: 'partial', values: { protagonist: { name: '林青' } } },
     },
   ] satisfies Array<{ name: string; guidance: RegExp; value: OpeningPresetContent }>)('localizes $name validation in Chinese', ({ value, guidance }) => {
     renderChinesePreview(value);
     const issue = screen.getByRole('status');
     expect(issue).toHaveTextContent(guidance);
-    expect(screen.queryByRole('region', { name: '各步骤可选内容' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '各步可选内容' })).toBeNull();
   });
 });

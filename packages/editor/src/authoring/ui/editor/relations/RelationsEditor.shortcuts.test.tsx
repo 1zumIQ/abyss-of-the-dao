@@ -84,7 +84,7 @@ describe('common relation shortcuts', () => {
     shortcut.focus();
     await userEvent.setup().keyboard('{Enter}');
 
-    const range = screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i });
+    const range = screen.getByRole('textbox', { name: /Version range for.*DaoYuan Core/i });
     expect(range).toHaveValue('*');
     await waitFor(() => expect(range).toHaveFocus());
   });
@@ -114,7 +114,7 @@ describe('common relation shortcuts', () => {
     expect(shortcut).toBeDisabled();
     expect(shortcut).toHaveTextContent(/Added/ui);
     fireEvent.click(shortcut);
-    expect(screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i })).toHaveValue('>=5.2.0 <7');
+    expect(screen.getByRole('textbox', { name: /Version range for.*DaoYuan Core/i })).toHaveValue('>=5.2.0 <7');
   });
 
   it('explains opposite-group declarations without moving or overwriting them', async () => {
@@ -125,13 +125,13 @@ describe('common relation shortcuts', () => {
     expect(character).toHaveAccessibleDescription(/Conflict.*Remove/ui);
     expect(statusbar).toBeDisabled();
     expect(statusbar).toHaveAccessibleDescription(/Dependency.*Remove/i);
-    expect(screen.getByRole('textbox', { name: /Applicable version range.*Workshop Character Pool Injection/i })).toHaveValue('*');
+    expect(screen.getByRole('textbox', { name: /Version range for.*Workshop Character Pool Injection/i })).toHaveValue('*');
   });
 
   it('keeps shortcuts disabled in a readonly draft with a visible explanation', () => {
     renderEditor(undefined, false);
     expect(screen.getByRole('button', { name: /DaoYuan Core/ui })).toBeDisabled();
-    expect(screen.getByText(/current draft is read-only/ui)).toBeVisible();
+    expect(screen.getByText(/draft is read-only/ui)).toBeVisible();
   });
 
   it('does not accept a similarly named component or a package with the same id', async () => {
@@ -152,7 +152,7 @@ describe('common relation shortcuts', () => {
     renderEditor();
     const core = screen.getByRole('button', { name: /DaoYuan Core/ui });
     expect(core).toBeDisabled();
-    expect(core).toHaveTextContent(/Loading versions/ui);
+    expect(core).toHaveTextContent(/Loading…/ui);
     await act(async () => { finish?.([component('daoyuan.core')]); });
     await waitFor(() => expect(core).toBeEnabled());
   });
@@ -170,7 +170,7 @@ describe('common relation shortcuts', () => {
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByRole('button', { name: /^DaoYuan Core/ui })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: /^DaoYuan Core/ui }));
-    expect(screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i })).toHaveValue('*');
+    expect(screen.getByRole('textbox', { name: /Version range for.*DaoYuan Core/i })).toHaveValue('*');
   });
 });
 
@@ -182,13 +182,13 @@ describe('manual relation input', () => {
     renderEditor();
     const dependencies = screen.getByRole('region', { name: "Dependency" });
     fireEvent.click(within(dependencies).getByRole('button', { name: /Add dependency/i }));
-    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search public directory" }), {
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search directory" }), {
       target: { value: 'missing.target' },
     });
 
-    expect(within(dependencies).queryByText(/No published works/i)).not.toBeInTheDocument();
+    expect(within(dependencies).queryByText(/Nothing found/i)).not.toBeInTheDocument();
     expect(within(dependencies).getByText(/Searching/i)).toBeVisible();
-    expect(await within(dependencies).findByText(/No published works/i)).toBeVisible();
+    expect(await within(dependencies).findByText(/Nothing found/i)).toBeVisible();
     expect(within(dependencies).queryByText(/Searching/i)).not.toBeInTheDocument();
   });
 
@@ -201,18 +201,18 @@ describe('manual relation input', () => {
     renderEditor();
     const dependencies = screen.getByRole('region', { name: "Dependency" });
     fireEvent.click(within(dependencies).getByRole('button', { name: /Add dependency/i }));
-    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search public directory" }), {
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search directory" }), {
       target: { value: 'daoyuan.extra' },
     });
     fireEvent.click(await within(dependencies).findByRole('option', { name: /daoyuan.extra/u }));
-    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Version selection method" }), { target: { value: mode } });
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Version type" }), { target: { value: mode } });
     if (mode === 'custom') {
-      fireEvent.change(within(dependencies).getByRole('textbox', { name: "Applicable version range" }), { target: { value: expected } });
+      fireEvent.change(within(dependencies).getByRole('textbox', { name: "Version range" }), { target: { value: expected } });
     } else {
-      fireEvent.change(within(dependencies).getByRole('combobox', { name: "Applicable versions" }), { target: { value: '5.2.0' } });
+      fireEvent.change(within(dependencies).getByRole('combobox', { name: "Versions" }), { target: { value: '5.2.0' } });
     }
     fireEvent.click(within(dependencies).getAllByRole('button', { name: /Add dependency/i })[1]!);
-    expect(screen.getByRole('textbox', { name: /Applicable version range.*daoyuan.extra/i })).toHaveValue(expected);
+    expect(screen.getByRole('textbox', { name: /Version range for.*daoyuan.extra/i })).toHaveValue(expected);
   });
 
   it('autosaves an unfinished existing range without overwriting unrelated declarations', async () => {
@@ -220,7 +220,7 @@ describe('manual relation input', () => {
       dependencies: { 'daoyuan.core': '^5.2.0', 'daoyuan.extra': '^1.0.0' },
       conflicts: { [statusbarId]: '*' },
     });
-    const range = screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i });
+    const range = screen.getByRole('textbox', { name: /Version range for.*DaoYuan Core/i });
     vi.useFakeTimers();
     fireEvent.change(range, { target: { value: '^' } });
     fireEvent.blur(range);
@@ -246,33 +246,33 @@ describe('manual relation input', () => {
     renderEditor();
     const dependencies = screen.getByRole('region', { name: "Dependency" });
     await user.click(within(dependencies).getByRole('button', { name: /Add dependency/i }));
-    const search = within(dependencies).getByRole('combobox', { name: "Search public directory" });
+    const search = within(dependencies).getByRole('combobox', { name: "Search directory" });
     fireEvent.change(search, { target: { value: 'retry.target' } });
-    await user.click(await screen.findByRole('button', { name: "View Public directory search error" }));
+    await user.click(await screen.findByRole('button', { name: "View Directory search error" }));
     expect(search).toHaveAccessibleDescription();
     failed = false;
-    await user.click(screen.getByRole('button', { name: "Retry search" }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: "View Public directory search error" })).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: "View Directory search error" })).not.toBeInTheDocument());
     await user.click(search);
     expect(await screen.findByRole('option', { name: /retry.target/u })).toBeVisible();
-    expect(screen.queryByRole('button', { name: "View Public directory search error" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "View Directory search error" })).not.toBeInTheDocument();
   });
 
   it('explains a repeated declaration without treating a valid custom range as invalid', async () => {
     renderEditor({ dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {} });
     const dependencies = screen.getByRole('region', { name: "Dependency" });
     fireEvent.click(within(dependencies).getByRole('button', { name: /Add dependency/i }));
-    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search public directory" }), {
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search directory" }), {
       target: { value: 'daoyuan.core' },
     });
     fireEvent.click(await within(dependencies).findByRole('option', { name: /daoyuan.core/u }));
-    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Version selection method" }), { target: { value: 'custom' } });
-    const range = within(dependencies).getByRole('textbox', { name: "Applicable version range" });
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Version type" }), { target: { value: 'custom' } });
+    const range = within(dependencies).getByRole('textbox', { name: "Version range" });
     fireEvent.change(range, { target: { value: 'invalid-range' } });
     expect(range).toBeInvalid();
-    expect(range).toHaveAccessibleDescription(/valid version range/);
-    fireEvent.click(screen.getByRole('button', { name: "View Applicable version range error" }));
-    expect(screen.getByRole('dialog', { name: "Applicable version range error" })).toHaveTextContent('valid version range');
+    expect(range).toHaveAccessibleDescription(/valid range/);
+    fireEvent.click(screen.getByRole('button', { name: "View Version range error" }));
+    expect(screen.getByRole('dialog', { name: "Version range error" })).toHaveTextContent('valid range');
     fireEvent.change(range, { target: { value: '>=5.2.0 <7.0.0' } });
     expect(range).not.toBeInvalid();
     expect(within(dependencies).getByText(/Already added/u)).toBeVisible();
@@ -296,23 +296,23 @@ describe('dependency preview feedback', () => {
     });
     renderEditor();
     const preview = screen.getByRole('region', { name: "Dependency checks" });
-    expect(await within(preview).findByText("Issues found")).toBeVisible();
-    expect(within(preview).getByText(/Dependency mod:pub.child.*missing/ui)).toBeVisible();
+    expect(await within(preview).findByText("Has issues")).toBeVisible();
+    expect(within(preview).getByText(/mod:pub.child.*missing/ui)).toBeVisible();
     expect(within(preview).queryByText('Private resolver diagnostic')).not.toBeInTheDocument();
   });
 
   it('shows pending preview as checking, without reporting a dependency error', async () => {
     renderEditor();
     const preview = screen.getByRole('region', { name: "Dependency checks" });
-    expect(within(preview).getByText("Checking")).toBeVisible();
+    expect(within(preview).getByText("Checking…")).toBeVisible();
   });
 
   it('distinguishes an unavailable check from a completed graph failure and supports retry', async () => {
     api.getDraftResolutionPreview.mockRejectedValue(new Error('Offline'));
     renderEditor();
     const preview = screen.getByRole('region', { name: "Dependency checks" });
-    expect(await within(preview).findByText("Checks unavailable")).toBeVisible();
-    expect(within(preview).queryByText("Issues found")).not.toBeInTheDocument();
-    expect(within(preview).getByRole('button', { name: "Retry checks" })).toBeEnabled();
+    expect(await within(preview).findByText("Unavailable")).toBeVisible();
+    expect(within(preview).queryByText("Has issues")).not.toBeInTheDocument();
+    expect(within(preview).getByRole('button', { name: "Retry" })).toBeEnabled();
   });
 });

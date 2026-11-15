@@ -314,8 +314,8 @@ describe('consumer directory Registry takeover', () => {
     fireEvent.click(filters.getByRole('radio', { name: "Character" }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Alpha Story' })).not.toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Beta Character' })).toBeInTheDocument();
-    fireEvent.click(filters.getByRole('radio', { name: "Official DLC" }));
-    await screen.findByText("No matching content");
+    fireEvent.click(filters.getByRole('radio', { name: "DLC" }));
+    await screen.findByText("No matches");
     fireEvent.click(filters.getByRole('radio', { name: "All types" }));
     await screen.findByRole('heading', { name: 'Beta Character' });
   });
@@ -359,7 +359,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     expect(screen.getByRole('status'))
-      .toHaveTextContent("Arranging directory content");
+      .toHaveTextContent("Sorting…");
     expect(screen.queryByRole('heading', { name: "Finding public content" }))
       .not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Registry Pinned/ }))
@@ -375,9 +375,9 @@ describe('consumer directory Registry takeover', () => {
       );
     });
     await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
-    expect(screen.getByText("Public directory temporarily unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Directory unavailable")).toBeInTheDocument();
     expect(screen.getByText(
-      "The directory could not be loaded. Try again later.",
+      "Couldn't load the directory. Try again later.",
     ))
       .toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Server Next/ }))
@@ -390,7 +390,7 @@ describe('consumer directory Registry takeover', () => {
       ),
     });
     fireEvent.click(screen.getByRole('button', {
-      name: "Reload public directory",
+      name: "Reload directory",
     }));
 
     expect(mockedRegistry.retry).toHaveBeenCalledOnce();
@@ -437,7 +437,7 @@ describe('consumer directory Registry takeover', () => {
     // and later additions would otherwise reorder visible entries.
     await screen.findByRole('heading', { name: /^First Page/, hidden: true });
     await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
-    expect(screen.getByText("Arranging directory content")).toBeInTheDocument();
+    expect(screen.getByText("Sorting…")).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^First Page/, hidden: true })).not.toBeVisible();
     // Filter and sort controls remain interactive while waiting.
     expect(screen.getByRole('complementary', { name: "Directory filters" })).toBeInTheDocument();
@@ -493,11 +493,11 @@ describe('consumer directory Registry takeover', () => {
         : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) });
     });
     render(<NuqsTestingAdapter><ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} /></NuqsTestingAdapter>);
-    await screen.findByRole('button', { name: "Retry loading" });
+    await screen.findByRole('button', { name: "Retry" });
     expect(screen.getByRole('heading', { name: 'First Page' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
     unavailable = false;
-    fireEvent.click(screen.getByRole('button', { name: "Retry loading" }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
     await screen.findByRole('heading', { name: 'Second Page' });
     expect(screen.getAllByRole('heading', { name: 'First Page' })).toHaveLength(1);
   });
@@ -526,7 +526,7 @@ describe('consumer directory Registry takeover', () => {
       expect(screen.getByRole('heading', { name: 'Pinned Publisher' }))
         .toBeInTheDocument();
     });
-    expect(screen.queryByText("Public content not found")).not.toBeInTheDocument();
+    expect(screen.queryByText("Content not found")).not.toBeInTheDocument();
   });
 
   it('retains the real 404 fallback when pinned recovery fails', async () => {
@@ -540,10 +540,10 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Check the link, or browse the directory for other content."))
+      expect(screen.getByText("Check the link or browse the directory."))
         .toBeInTheDocument();
     });
-    expect(screen.getByText("Public content not found")).toBeInTheDocument();
+    expect(screen.getByText("Content not found")).toBeInTheDocument();
   });
 
   it('recovers package and exact-release 404s from the Registry-pinned Index', async () => {
@@ -633,7 +633,7 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByRole('heading', { name: 'Recovered Release' }))
       .toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText("Public content not found")).toBeInTheDocument();
+      expect(screen.getByText("Content not found")).toBeInTheDocument();
     });
     expect(screen.queryByRole('heading', { name: 'Recovered Release' }))
       .not.toBeInTheDocument();
@@ -747,6 +747,6 @@ describe('directory route fallbacks', () => {
 
     expect(screen.getByRole('complementary', { name: 'Directory filters' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Arranging directory content');
+    expect(screen.getByRole('status')).toHaveTextContent('Sorting…');
   });
 });

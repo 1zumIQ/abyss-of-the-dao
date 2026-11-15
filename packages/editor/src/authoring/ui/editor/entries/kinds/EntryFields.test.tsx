@@ -68,7 +68,7 @@ describe('entry enabled switches', () => {
   it('toggles the worldbook enabled value with the keyboard', async () => {
     const onValue = vi.fn();
     render(<WorldbookHarness onValue={onValue} />);
-    const toggle = screen.getByRole('switch', { name: 'Enable entry' });
+    const toggle = screen.getByRole('switch', { name: 'Enabled' });
     const initial = toggle.getAttribute('aria-checked') === 'true';
     toggle.focus();
     await userEvent.keyboard(' ');
@@ -81,9 +81,9 @@ describe('WorldbookFields advanced group summaries', () => {
   it('keeps the advanced area and each settings group collapsed until requested', () => {
     render(<WorldbookHarness />);
 
-    const activation = screen.getByRole('checkbox', { name: "Do not scan this entry's content", hidden: true });
+    const activation = screen.getByRole('checkbox', { name: "Exclude from recursion", hidden: true });
     expect(activation).not.toBeVisible();
-    fireEvent.click(screen.getByText("Advanced settings"));
+    fireEvent.click(screen.getByText("Advanced"));
     fireEvent.click(screen.getByText("Activation and recursion"));
     expect(activation).toBeVisible();
   });
@@ -94,14 +94,14 @@ describe('WorldbookFields content editing', () => {
     render(<WorldbookHarness />);
 
     expect(screen.getByRole('button', { name: "Source" })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText("Injected content")).toBeInTheDocument();
+    expect(screen.getByLabelText("Content")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Preview" }));
 
     await screen.findByText(/Line one/u);
-    expect(screen.getByLabelText("Injected content Markdown preview"))
+    expect(screen.getByLabelText("Content preview"))
       .toHaveTextContent(/Line one\s+Line two/u);
-    expect(screen.queryByLabelText("Injected content")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Content")).not.toBeInTheDocument();
   });
 
   it('returns from preview and focuses source through the owning field handle', async () => {
@@ -116,11 +116,11 @@ describe('WorldbookFields content editing', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: "Preview" }));
-    await screen.findByLabelText("Injected content Markdown preview");
+    await screen.findByLabelText("Content preview");
 
     act(() => ref.current?.focusContent({ line: 2, column: 3 }));
 
-    const source = await screen.findByLabelText("Injected content");
+    const source = await screen.findByLabelText("Content");
     await waitFor(() => expect(source).toHaveFocus());
     expect(screen.getByRole('button', { name: "Source" })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -131,7 +131,7 @@ describe('WorldbookFields insertion position', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
-    const position = screen.getByRole('combobox', { name: "Insertion position" });
+    const position = screen.getByRole('combobox', { name: "Position" });
     expect(position).toHaveTextContent("After character definition");
 
     fireEvent.pointerDown(position, {
@@ -163,7 +163,7 @@ describe('WorldbookFields Tavern activation semantics', () => {
     expect(current.constant).toBe(true);
     expect(current.extensions.vectorized).toBe(false);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: "Enable semantic matching" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: "Semantic matching" }));
     expect(current.constant).toBe(false);
     expect(current.extensions.vectorized).toBe(true);
   });
@@ -174,7 +174,7 @@ describe('WorldbookFields Draft numeric input', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: "Insertion order" });
+    const input = screen.getByRole('textbox', { name: "Order" });
     fireEvent.change(input, { target: { value: '' } });
 
     expect(current.insertion_order).toBe('');
@@ -187,7 +187,7 @@ describe('WorldbookFields Draft numeric input', () => {
     initial.extensions = { ...initial.extensions, scan_depth: 12 };
     render(<WorldbookHarness initial={initial} onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: "Recent messages to scan" });
+    const input = screen.getByRole('textbox', { name: "Scan depth" });
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.extensions.scan_depth).toBe('1e');
 
@@ -200,7 +200,7 @@ describe('WorldbookFields Draft numeric input', () => {
   it('preserves partial and invalid strings while deriving feedback after touch', () => {
     let current = worldbookContent();
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
-    const input = screen.getByRole('textbox', { name: "Insertion order" });
+    const input = screen.getByRole('textbox', { name: "Order" });
 
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.insertion_order).toBe('1e');
@@ -209,8 +209,8 @@ describe('WorldbookFields Draft numeric input', () => {
     fireEvent.blur(input);
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription();
-    fireEvent.click(screen.getByRole('button', { name: "View Insertion order error" }));
-    expect(screen.getByRole('dialog', { name: "Insertion order error" })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: "View Order error" }));
+    expect(screen.getByRole('dialog', { name: "Order error" })).toBeVisible();
 
     fireEvent.change(input, { target: { value: '12' } });
     expect(current.insertion_order).toBe('12');

@@ -305,7 +305,7 @@ describe('Workshop list pages', () => {
     const page = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as {
       props: { breadcrumbs: unknown };
     };
-    expect(page.props.breadcrumbs).toEqual([{ label: 'Workshop Lore', href: '/lore/workshop' }, { label: 'Sky Sect' }]);
+    expect(page.props.breadcrumbs).toEqual([{ label: 'Workshop lore', href: '/lore/workshop' }, { label: 'Sky Sect' }]);
   });
 
   it('hand an entry page its package\'s other entries, its neighbours and the Workshop Lore directory', async () => {
