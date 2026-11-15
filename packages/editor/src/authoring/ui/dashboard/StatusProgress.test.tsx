@@ -30,7 +30,7 @@ describe('StatusProgress', () => {
   it('renders a labelled, numbered and semantically current failed stage', () => {
     render(<StatusProgress stage="rejected" />);
 
-    const progress = screen.getByRole('list', { name: "Publication progress: Rejected" });
+    const progress = screen.getByRole('list', { name: "Progress: Rejected" });
     const steps = within(progress).getAllByRole('listitem');
 
     expect(steps).toHaveLength(3);

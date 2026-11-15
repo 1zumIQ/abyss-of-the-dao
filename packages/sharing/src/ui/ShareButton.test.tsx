@@ -68,11 +68,11 @@ describe('ShareButton', () => {
     renderShareButton(<ShareButton characterName="苏媚" version="v50" portrait="female" />);
 
     await user.click(screen.getByRole('button', { name: "Share" }));
-    await user.type(screen.getByPlaceholderText("Add a custom message (optional)…"), '秘密内容');
+    await user.type(screen.getByPlaceholderText("Message (optional)…"), '秘密内容');
     await user.click(screen.getByRole('button', { name: "Share to Discord and copy link" }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/abc123xyz)'));
-    expect(screen.getByText("Link copied to clipboard")).toBeInTheDocument();
+    expect(screen.getByText("Link copied")).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledWith({
       name: '苏媚',
       version: 'v50',
@@ -109,7 +109,7 @@ describe('ShareButton', () => {
 
     await user.click(screen.getByRole('button', { name: "Share selected lore" }));
     expect(screen.getByLabelText("Selected lore excerpt")).toHaveTextContent('功法/能力：空明幻体');
-    await user.type(screen.getByPlaceholderText("Add a custom message (optional)…"), '这段很关键');
+    await user.type(screen.getByPlaceholderText("Message (optional)…"), '这段很关键');
     await user.click(screen.getByRole('button', { name: "Share to Discord and copy link" }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[林若悠 character lore excerpt - Daoyuan WIKI](https://example.test/share/frag123xyz)'));
@@ -141,12 +141,12 @@ describe('ShareButton', () => {
 
     const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Share link' });
     expect(manual.value).toBe('[苏媚 - Daoyuan WIKI](https://example.test/share/abc123xyz)');
-    expect(screen.getByRole('status')).toHaveTextContent('The link was created');
-    expect(screen.queryByText('Failed to create share link. Try again later.')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Link created');
+    expect(screen.queryByText('Couldn’t create link. Try again later.')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
 
-    expect(await screen.findByText('Link copied to clipboard')).toBeInTheDocument();
+    expect(await screen.findByText('Link copied')).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledOnce();
     expect(writeText).toHaveBeenCalledTimes(2);
   });
@@ -166,7 +166,7 @@ describe('ShareButton', () => {
 
     renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
     await user.click(screen.getByRole('button', { name: 'Share' }));
-    const draft = screen.getByPlaceholderText('Add a custom message (optional)…');
+    const draft = screen.getByPlaceholderText('Message (optional)…');
     await user.type(draft, 'old message');
     await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
 
@@ -184,7 +184,7 @@ describe('ShareButton', () => {
     expect(screen.queryByRole('textbox', { name: 'Share link' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
 
-    expect(await screen.findByText('Link copied to clipboard')).toBeInTheDocument();
+    expect(await screen.findByText('Link copied')).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledTimes(2);
     expect(mockCreateShareAction).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'old message edited' }));
     expect(writeText).toHaveBeenLastCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/new456xyz)');
@@ -207,7 +207,7 @@ describe('ShareButton', () => {
 
     renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
     await user.click(screen.getByRole('button', { name: 'Share' }));
-    const draft = screen.getByPlaceholderText('Add a custom message (optional)…');
+    const draft = screen.getByPlaceholderText('Message (optional)…');
     await user.type(draft, 'old message');
     await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
@@ -222,7 +222,7 @@ describe('ShareButton', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Share to Discord and copy link' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
 
-    expect(await screen.findByText('Link copied to clipboard')).toBeInTheDocument();
+    expect(await screen.findByText('Link copied')).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledOnce();
     expect(mockCreateShareAction).toHaveBeenCalledWith(expect.objectContaining({ message: 'old message' }));
     expect(writeText).toHaveBeenLastCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/old123xyz)');
@@ -238,7 +238,7 @@ describe('ShareButton', () => {
     await user.click(screen.getByRole('button', { name: 'Share' }));
     await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
 
-    expect(await screen.findByText('Failed to create share link. Try again later.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t create link. Try again later.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Share link' })).not.toBeInTheDocument();
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -250,7 +250,7 @@ describe('ShareButton', () => {
 
     await user.click(trigger);
     const dialog = screen.getByRole('dialog', { name: /苏媚/ });
-    const draft = screen.getByPlaceholderText('Add a custom message (optional)…');
+    const draft = screen.getByPlaceholderText('Message (optional)…');
     expect(draft).toHaveFocus();
 
     for (let index = 0; index < 4; index += 1) {

@@ -472,7 +472,7 @@ describe('CharacterModalShell', () => {
     try {
       const markup = renderToString(renderShellElement({ characterSequenceVersion: 'v51' }));
 
-      expect(markup).not.toContain("Return to the previous item");
+      expect(markup).not.toContain("Back");
       expect(getItemSpy).not.toHaveBeenCalledWith(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
     } finally {
       getItemSpy.mockRestore();
@@ -796,7 +796,7 @@ describe('CharacterModalShell', () => {
         vi.advanceTimersByTime(840);
       });
 
-      fireEvent.click(screen.getByRole('button', { name: "View share comment" }));
+      fireEvent.click(screen.getByRole('button', { name: "View comment" }));
       expect(screen.getByText('这段很关键')).toBeInTheDocument();
 
       content.scrollTop = 1;
@@ -1209,12 +1209,12 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration('v49');
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
+      await user.click(screen.getByRole('button', { name: "Back" }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(goSpy).not.toHaveBeenCalled();
@@ -1698,7 +1698,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
@@ -1908,7 +1908,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Back" })).not.toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
@@ -1941,7 +1941,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
@@ -1978,7 +1978,7 @@ describe('CharacterModalShell', () => {
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
+      await user.click(screen.getByRole('button', { name: "Back" }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
@@ -2003,7 +2003,7 @@ describe('CharacterModalShell', () => {
     const linkedRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, huo] });
     await waitForPreferenceHydration();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     });
 

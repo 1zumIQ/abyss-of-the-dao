@@ -23,7 +23,7 @@ for (const transport of ['cookie', 'dpop'] as const) {
       await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
       await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
       const popupPromise = context.waitForEvent('page');
-      await app.getByRole('button', { name: 'Continue Discord sign-in', exact: true }).click();
+      await app.getByRole('button', { name: 'Continue sign-in', exact: true }).click();
       const popup = await popupPromise;
       await popup.getByRole('link', { name: 'Authorize Discord', exact: true }).click();
       await expect(app.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
@@ -49,7 +49,7 @@ for (const transport of ['cookie', 'dpop'] as const) {
       await app.getByRole('button', { name: 'Sign out', exact: true }).click();
       await expect(app.getByRole('button', { name: "Sign in with Discord", exact: true })).toBeVisible();
       await app.getByRole('button', { name: 'Close', exact: true }).click();
-      await expect(preview.getByRole('heading', { name: "Sign in to continue previewing", exact: true })).toBeVisible();
+      await expect(preview.getByRole('heading', { name: "Sign in to preview", exact: true })).toBeVisible();
       fixture.releasePreview();
       await expect.poll(fixture.previewWaiting).toBe(false);
       const lateResponse = await (await pendingRequest).response();

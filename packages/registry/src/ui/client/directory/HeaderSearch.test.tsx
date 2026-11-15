@@ -59,7 +59,7 @@ describe('HeaderSearch', () => {
         <HeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    const clear = screen.getByRole('button', { name: "Clear filters" });
+    const clear = screen.getByRole('button', { name: "Clear" });
     fireEvent.click(clear);
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams as URLSearchParams;
@@ -73,14 +73,14 @@ describe('HeaderSearch', () => {
         <HeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    expect(screen.queryByRole('button', { name: "Clear filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Clear" })).not.toBeInTheDocument();
 
     render(
       <NuqsTestingAdapter searchParams="?query=shan+hai" hasMemory>
         <HeaderSearch directory={false} />
       </NuqsTestingAdapter>,
     );
-    expect(screen.queryByRole('button', { name: "Clear filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Clear" })).not.toBeInTheDocument();
   });
 
   it('keeps publisher search on the publisher route even before hydration', () => {

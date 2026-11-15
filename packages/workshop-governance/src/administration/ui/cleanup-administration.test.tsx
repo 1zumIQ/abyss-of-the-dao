@@ -101,7 +101,7 @@ describe('ScriptReviewReportCleanupSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
-    expect(await screen.findByText(/cleanup task state changed/u)).toBeInTheDocument();
+    expect(await screen.findByText(/Cleanup task changed/u)).toBeInTheDocument();
     expect(onReadModelChanged).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'Retry cleanup' })).toBeEnabled();
     fireEvent.click(screen.getByText('Diagnostics'));
@@ -128,7 +128,7 @@ describe('ScriptReviewReportCleanupSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
-    expect(await screen.findByText(/task was registered.*Refresh/u)).toBeInTheDocument();
+    expect(await screen.findByText(/Scheduled\. Refresh/u)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scheduled' })).toBeDisabled();
     expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument();
     expect(fetchMutation).toHaveBeenCalledOnce();
@@ -232,7 +232,7 @@ describe('cleanup lanes', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
-    expect(await screen.findByText('Reprocessing scheduled.')).toBeInTheDocument();
+    expect(await screen.findByText('Retry scheduled.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scheduled' })).toBeDisabled();
   });
 });

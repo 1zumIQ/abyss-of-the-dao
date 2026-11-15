@@ -148,6 +148,7 @@ export default {
       'rules.findings',
       'ui.badge',
       'ui.button',
+      'ui.embed-random-id',
       'ui.field',
       'ui.input',
       'ui.loading-icon',

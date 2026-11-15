@@ -39,7 +39,7 @@ beforeEach(() => {
 });
 
 function selectRejection() {
-  fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Reject' }));
 }
 
 describe('ReviewDecisionForm command outcome', () => {
@@ -51,10 +51,10 @@ describe('ReviewDecisionForm command outcome', () => {
       </LocaleProvider>,
     );
     selectRejection();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Overall rejection reason' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rejection reason' }), {
       target: { value: '请补充摘要' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add location issue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add issue by location' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Issue description' }), {
       target: { value: '请明确文本位置' },
     });
@@ -63,12 +63,12 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Start line' }), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm rejection' }));
 
-    expect(screen.getByText(/Complete all four text positions/u)).toBeInTheDocument();
+    expect(screen.getByText(/Fill all four positions/u)).toBeInTheDocument();
     expect(screen.queryByText('Text positions must be complete positive integers')).not.toBeInTheDocument();
     act(() => { setClientLocale('zh'); });
-    expect(screen.getByText(/请用正整数填写全部四个文本位置字段/u)).toBeInTheDocument();
-    expect(screen.queryByText(/Complete all four text positions/u)).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' })).toHaveValue('请补充摘要');
+    expect(screen.getByText(/四个位置均须填写正整数/u)).toBeInTheDocument();
+    expect(screen.queryByText(/Fill all four positions/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '驳回原因' })).toHaveValue('请补充摘要');
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     unmount();
     setClientLocale('en');
@@ -78,14 +78,14 @@ describe('ReviewDecisionForm command outcome', () => {
     render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
       submissionId={submissionId} targetLabel={targetLabel} />);
     const approveTab = screen.getByRole('tab', { name: 'Approve and publish' });
-    const rejectTab = screen.getByRole('tab', { name: 'Reject and request revisions' });
+    const rejectTab = screen.getByRole('tab', { name: 'Reject' });
     expect(approveTab).toHaveAttribute('aria-selected', 'true');
     expect(rejectTab).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Approve and publish');
-    expect(screen.queryByRole('tabpanel', { name: 'Reject and request revisions' }))
+    expect(screen.queryByRole('tabpanel', { name: 'Reject' }))
       .not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Review notes (optional)' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Notes (optional)' }), {
       target: { value: '保留批准备注' },
     });
     approveTab.focus();
@@ -93,29 +93,29 @@ describe('ReviewDecisionForm command outcome', () => {
     expect(rejectTab).toHaveFocus();
     expect(rejectTab).toHaveAttribute('aria-selected', 'true');
     expect(approveTab).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Reject and request revisions');
-    expect(screen.queryByRole('textbox', { name: 'Review notes (optional)' }))
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Reject');
+    expect(screen.queryByRole('textbox', { name: 'Notes (optional)' }))
       .not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Overall rejection reason' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rejection reason' }), {
       target: { value: '保留驳回原因' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add location issue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add issue by location' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Issue description' }), {
       target: { value: '保留定位反馈' },
     });
     fireEvent.keyDown(rejectTab, { key: 'Home' });
     expect(approveTab).toHaveFocus();
-    expect(screen.getByRole('textbox', { name: 'Review notes (optional)' }))
+    expect(screen.getByRole('textbox', { name: 'Notes (optional)' }))
       .toHaveValue('保留批准备注');
 
     fireEvent.keyDown(approveTab, { key: 'End' });
     expect(rejectTab).toHaveFocus();
-    expect(screen.getByRole('textbox', { name: 'Overall rejection reason' }))
+    expect(screen.getByRole('textbox', { name: 'Rejection reason' }))
       .toHaveValue('保留驳回原因');
     expect(screen.getByRole('textbox', { name: 'Issue description' }))
       .toHaveValue('保留定位反馈');
-    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Reject and request revisions');
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Reject');
   });
 
   it('distinguishes current approval failure from historical dependency evidence and retains the note', async () => {
@@ -125,17 +125,17 @@ describe('ReviewDecisionForm command outcome', () => {
     ));
     render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
       submissionId={submissionId} targetLabel={targetLabel} />);
-    fireEvent.change(screen.getByRole('textbox', { name: "Review notes (optional)" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Notes (optional)" }), {
       target: { value: '保留这段审核备注' },
     });
     fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
-    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval" }));
 
-    const message = await screen.findByText(/Approval failed the latest checks/u);
-    expect(message).toHaveTextContent(/report shows results from submission time/u);
+    const message = await screen.findByText(/Latest checks failed/u);
+    expect(message).toHaveTextContent(/report shows submission-time results/u);
     expect(message).toHaveTextContent(/If dependencies need changes.*reject.*author to revise/u);
     expect(message).not.toHaveTextContent(/Reload|refresh/iu);
-    expect(screen.getByRole('textbox', { name: "Review notes (optional)" })).toHaveValue('保留这段审核备注');
+    expect(screen.getByRole('textbox', { name: "Notes (optional)" })).toHaveValue('保留这段审核备注');
     expect(screen.getByRole('button', { name: "Approve and publish" })).toBeEnabled();
     selectRejection();
     expect(screen.getByRole('button', { name: "Confirm rejection" })).toBeEnabled();
@@ -153,10 +153,10 @@ describe('ReviewDecisionForm command outcome', () => {
     render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
       submissionId={submissionId} targetLabel={targetLabel} />);
     selectRejection();
-    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Rejection reason" }), {
       target: { value: '请补充作品简介' },
     });
-    fireEvent.click(screen.getByRole('button', { name: "Add location issue" }));
+    fireEvent.click(screen.getByRole('button', { name: "Add issue by location" }));
     fireEvent.change(screen.getByRole('textbox', { name: "Issue description" }), {
       target: { value: '这个字段需要补充' },
     });
@@ -167,20 +167,20 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 
-    const message = await screen.findByText(/decision was not saved/u);
+    const message = await screen.findByText(/Not saved\. Check the feedback location/u);
     expect(message).toHaveTextContent(/Check the feedback location/u);
-    expect(message).toHaveTextContent(/overall rejection reason/u);
-    expect(screen.getByRole('textbox', { name: "Overall rejection reason" })).toHaveValue('请补充作品简介');
+    expect(message).toHaveTextContent(/rejection reason/u);
+    expect(screen.getByRole('textbox', { name: "Rejection reason" })).toHaveValue('请补充作品简介');
     expect(screen.getByRole('textbox', { name: "Issue description" })).toHaveValue('这个字段需要补充');
     expect(screen.getByRole('textbox', { name: "Field path" })).toHaveValue('/missing_field');
     expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
     expect(screen.queryByText('private locator detail')).not.toBeInTheDocument();
     expect(mocks.mutate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove location issue 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove issue 1' }));
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
-    expect(await screen.findByRole('button', { name: "Rejection decision saved" })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: "Rejected" })).toBeDisabled();
     expect(mocks.sendMutation.mock.calls[1]?.[0].body).toMatchObject({
       data: { action: 'reject', reason: '请补充作品简介', feedback: [] },
     });
@@ -202,9 +202,9 @@ describe('ReviewDecisionForm command outcome', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
-    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval" }));
 
-    expect(await screen.findByText(/author is not eligible.*cannot be approved/u))
+    expect(await screen.findByText(/author can't publish.*can't be approved/u))
       .toBeInTheDocument();
     selectRejection();
     expect(screen.getByRole('button', { name: 'Confirm rejection' })).toBeEnabled();
@@ -224,7 +224,7 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
 
-    fireEvent.change(screen.getByRole('textbox', { name: "Review notes (optional)" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Notes (optional)" }), {
       target: { value: 'Looks good' },
     });
     fireEvent.click(screen.getByRole('button', {
@@ -232,14 +232,14 @@ describe('ReviewDecisionForm command outcome', () => {
     }));
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', {
-      name: "Confirm approval and publication",
+      name: "Confirm approval",
     }));
 
     expect(await screen.findByText(
       /Approved.*Refresh to see the result/u,
     )).toBeInTheDocument();
     const committedButton = screen.getByRole('button', {
-      name: "Approval decision saved",
+      name: "Approved",
     });
     expect(committedButton).toBeDisabled();
     fireEvent.click(committedButton);
@@ -250,10 +250,10 @@ describe('ReviewDecisionForm command outcome', () => {
     });
 
     fireEvent.click(screen.getByRole('button', {
-      name: "Reload saved decision",
+      name: "Reload decision",
     }));
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Reload saved decision' }))
+      expect(screen.queryByRole('button', { name: 'Reload decision' }))
         .not.toBeInTheDocument();
     });
 
@@ -276,7 +276,7 @@ describe('ReviewDecisionForm command outcome', () => {
     trigger.focus();
     fireEvent.click(trigger);
 
-    const dialog = screen.getByRole('dialog', { name: "Approve and start publication?" });
+    const dialog = screen.getByRole('dialog', { name: "Approve and publish?" });
     expect(dialog).toHaveAccessibleDescription(
       new RegExp(`Target: ${targetLabel}`, 'u'),
     );
@@ -298,7 +298,7 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.click(screen.getByRole('button', {
       name: "Approve and publish",
     }));
-    expect(screen.getByRole('dialog', { name: "Approve and start publication?" }))
+    expect(screen.getByRole('dialog', { name: "Approve and publish?" }))
       .toBeInTheDocument();
 
     view.rerender(
@@ -312,7 +312,7 @@ describe('ReviewDecisionForm command outcome', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: "Approve and start publication?" }))
+      expect(screen.queryByRole('dialog', { name: "Approve and publish?" }))
         .not.toBeInTheDocument();
     });
     expect(screen.getByRole('button', {
@@ -326,7 +326,7 @@ describe('ReviewDecisionForm command outcome', () => {
         targetLabel={targetLabel}
       />,
     );
-    expect(screen.queryByRole('dialog', { name: "Approve and start publication?" }))
+    expect(screen.queryByRole('dialog', { name: "Approve and publish?" }))
       .not.toBeInTheDocument();
     expect(mocks.sendMutation).not.toHaveBeenCalled();
   });
@@ -343,12 +343,12 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
     selectRejection();
-    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Rejection reason" }), {
       target: { value: 'The dependency evidence must be corrected.' },
     });
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
 
-    const dialog = screen.getByRole('dialog', { name: "Reject and request revisions?" });
+    const dialog = screen.getByRole('dialog', { name: "Reject this submission?" });
     expect(dialog).toHaveAccessibleDescription(expect.stringContaining(targetLabel));
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: "Confirm rejection" }));
@@ -364,7 +364,7 @@ describe('ReviewDecisionForm command outcome', () => {
   });
 
   it.each([
-    ['approval', 'approve', "Approve and publish", "Confirm approval and publication"],
+    ['approval', 'approve', "Approve and publish", "Confirm approval"],
     ['rejection', 'reject', "Confirm rejection", "Confirm rejection"],
   ] as const)('sends the analysis view token shown when the %s was prepared', async (
     _name,
@@ -386,7 +386,7 @@ describe('ReviewDecisionForm command outcome', () => {
     const view = render(form('analysis_view_shown'));
     if (action === 'reject') {
       selectRejection();
-      fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
+      fireEvent.change(screen.getByRole('textbox', { name: "Rejection reason" }), {
         target: { value: 'Needs another revision.' },
       });
     }
@@ -406,7 +406,7 @@ describe('ReviewDecisionForm command outcome', () => {
     render(<ReviewDecisionForm analysisViewToken={null} locatorOptions={locatorOptions}
       mutationToken={mutationToken} submissionId={submissionId} targetLabel={targetLabel} />);
     fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
-    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval" }));
 
     await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledTimes(1));
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data).not.toHaveProperty('analysisViewToken');
@@ -422,7 +422,7 @@ describe('ReviewDecisionForm command outcome', () => {
     render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
       onDecisionCommitted={onDecisionCommitted} submissionId={submissionId} targetLabel={targetLabel} />);
     fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
-    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval" }));
 
     await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledTimes(1));
     expect(onDecisionCommitted).not.toHaveBeenCalled();
@@ -431,8 +431,8 @@ describe('ReviewDecisionForm command outcome', () => {
     expect(await screen.findByText("Approved. Publication is starting.")).toBeInTheDocument();
     expect(onDecisionCommitted).toHaveBeenCalledOnce();
     expect(screen.queryByText(/Refresh to see the result/u)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Reload saved decision" })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Approval decision saved" })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: "Reload decision" })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Approved" })).toBeDisabled();
   });
 
   it('hands focus to adjacent feedback and then back to the add control', async () => {
@@ -445,23 +445,23 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
     selectRejection();
-    const add = screen.getByRole('button', { name: "Add location issue" });
+    const add = screen.getByRole('button', { name: "Add issue by location" });
     fireEvent.click(add);
     fireEvent.click(add);
 
     const firstRemove = screen.getByRole('button', {
-      name: 'Remove location issue 1',
+      name: 'Remove issue 1',
     });
     firstRemove.focus();
     fireEvent.click(firstRemove);
 
     await waitFor(() => {
       expect(screen.getByRole('button', {
-        name: 'Remove location issue 1',
+        name: 'Remove issue 1',
       })).toHaveFocus();
     });
     fireEvent.click(screen.getByRole('button', {
-      name: 'Remove location issue 1',
+      name: 'Remove issue 1',
     }));
     await waitFor(() => expect(add).toHaveFocus());
   });

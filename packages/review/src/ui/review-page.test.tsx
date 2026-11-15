@@ -76,7 +76,7 @@ describe('ReviewPage navigation', () => {
       name: "Administration navigation",
     });
     for (const name of ['Works', 'Publishers', 'Cleanup issues', 'Card manifests']) {
-      const link = within(navigation).getByRole('link', { name: `${name}(opens in a new window)` });
+      const link = within(navigation).getByRole('link', { name: `${name}(new window)` });
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }

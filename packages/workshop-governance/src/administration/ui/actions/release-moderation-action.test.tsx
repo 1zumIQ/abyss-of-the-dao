@@ -107,7 +107,7 @@ describe('ReleaseModerationAction', () => {
     expect(screen.getByRole('heading', { name: `Withdraw ${targetLabel}?` })).toBeVisible();
 
     submit();
-    await screen.findByText('The network connection failed and the outcome is unconfirmed. Retry with the same content.');
+    await screen.findByText('Network failed; the result is unconfirmed. Retry with the same content.');
     submit();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -144,7 +144,7 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText("The version state changed. Load the latest state and confirm again.");
+    await screen.findByText("Version changed. Reload and confirm again.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
 
@@ -198,9 +198,9 @@ describe('ReleaseModerationAction', () => {
     const button = screen.getByRole('button', { name: `Confirm withdrawal ${targetLabel}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      /files are kept/u,
+      /Files are kept/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
+    expect(textarea).toHaveAccessibleDescription(/reason is saved/u);
     fireEvent.click(button);
     fireEvent.submit(button.closest('form') as HTMLFormElement);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
@@ -220,7 +220,7 @@ describe('ReleaseModerationAction', () => {
     submit();
 
     expect(await screen.findByText(
-      "Version status saved. Refresh to check the latest result.",
+      "Saved. Refresh to see the latest result.",
     )).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -233,7 +233,7 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText("The returned state differs from the current request. Reload the latest state to confirm the outcome.");
+    await screen.findByText("The result doesn't match this request. Reload to confirm.");
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 

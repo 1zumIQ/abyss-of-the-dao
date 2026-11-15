@@ -37,19 +37,19 @@ function renderNavigation(singleCharacter: boolean) {
 describe('editor navigation status', () => {
   it('shows character edits and entry/image issues on the combined character destination', () => {
     renderNavigation(true);
-    const destination = screen.getByRole('link', { name: /Character content/i });
+    const destination = screen.getByRole('link', { name: /^Character/i });
     expect(within(destination).getByLabelText("2 issues")).toBeInTheDocument();
-    expect(within(destination).queryByLabelText("Unsaved changes")).not.toBeInTheDocument();
+    expect(within(destination).queryByLabelText("Unsaved")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "Modify character content" }));
-    expect(within(destination).getByLabelText("Unsaved changes")).toBeInTheDocument();
+    expect(within(destination).getByLabelText("Unsaved")).toBeInTheDocument();
   });
 
   it('keeps full-editor statuses on their individual destinations', () => {
     renderNavigation(false);
     fireEvent.click(screen.getByRole('button', { name: "Modify character content" }));
-    expect(within(screen.getByRole('link', { name: /Content entries/i })).getByLabelText("Unsaved changes")).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: /Content entries/i })).getByLabelText("1 issues")).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: /^Entries/i })).getByLabelText("Unsaved")).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: /^Entries/i })).getByLabelText("1 issues")).toBeInTheDocument();
     expect(within(screen.getByRole('link', { name: /Images and styles/i })).getByLabelText("1 issues")).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: "Basic information" })).queryByLabelText("Unsaved changes")).not.toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: "Basic info" })).queryByLabelText("Unsaved")).not.toBeInTheDocument();
   });
 });

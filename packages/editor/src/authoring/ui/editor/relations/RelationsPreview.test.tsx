@@ -59,25 +59,25 @@ describe('RelationsPreview refresh', () => {
       }],
     };
     render(<LocaleProvider initialLocale="en">{preview(1)}</LocaleProvider>);
-    expect(screen.getByText(/No version of mod:pub.child satisfies \^2.0.0/u)).toBeInTheDocument();
+    expect(screen.getByText(/No mod:pub.child version satisfies \^2.0.0/u)).toBeInTheDocument();
     act(() => { setClientLocale('zh'); });
-    expect(screen.getByText(/mod:pub.child.*mod:pub.parent.*\^2.0.0.*调整范围/u)).toBeInTheDocument();
+    expect(screen.getByText(/mod:pub.child.*mod:pub.parent.*\^2.0.0.*请调整/u)).toBeInTheDocument();
     expect(screen.queryByText('Private internal English resolver diagnostic')).not.toBeInTheDocument();
   });
 
   it('keeps the current results and expanded details during revalidation', () => {
     const view = render(preview(1));
-    fireEvent.click(screen.getByText(/View dependency details/i));
+    fireEvent.click(screen.getByText(/^Details$/i));
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
 
     projection.isValidating = true;
     view.rerender(preview(1));
-    expect(screen.getByText("Checking")).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText("Checking…")).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
 
     projection.isValidating = false;
     view.rerender(preview(1));
-    expect(screen.getByText("Checks passed")).toBeInTheDocument();
+    expect(screen.getByText("Passed")).toBeInTheDocument();
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
   });
 
@@ -86,7 +86,7 @@ describe('RelationsPreview refresh', () => {
     projection.isValidating = true;
     view.rerender(preview(revision));
     expect(screen.queryByText("DaoYuan Core 5.2.0")).not.toBeInTheDocument();
-    expect(screen.queryByText(/View dependency details/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Details$/i)).not.toBeInTheDocument();
   });
 
   it('withdraws failed results and restores them after retry', async () => {
@@ -94,15 +94,15 @@ describe('RelationsPreview refresh', () => {
     projection.error = new Error('Unavailable');
     view.rerender(preview(1));
     expect(screen.queryByText("DaoYuan Core 5.2.0")).not.toBeInTheDocument();
-    const retry = screen.getByRole('button', { name: "Retry checks" });
+    const retry = screen.getByRole('button', { name: "Retry" });
     expect(retry).toBeEnabled();
     await act(async () => { fireEvent.click(retry); });
     expect(projection.mutate).toHaveBeenCalledOnce();
 
     projection.error = undefined;
     view.rerender(preview(1));
-    expect(screen.getByText("Checks passed")).toBeInTheDocument();
+    expect(screen.getByText("Passed")).toBeInTheDocument();
     expect(screen.getByText("DaoYuan Core 5.2.0")).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Retry checks" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Retry" })).not.toBeInTheDocument();
   });
 });

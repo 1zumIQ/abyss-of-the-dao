@@ -136,7 +136,7 @@ describe('ReleaseImageGallery', () => {
     // An unread adjacent slot prevents forward navigation.
     expect(screen.getByRole('button', { name: "Next image" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: "Close image preview" }));
+    fireEvent.click(screen.getByRole('button', { name: "Close preview" }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '封底' }));

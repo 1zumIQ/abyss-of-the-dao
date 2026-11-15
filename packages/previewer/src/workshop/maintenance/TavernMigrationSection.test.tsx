@@ -120,7 +120,7 @@ afterEach(() => forgetRememberedState());
 describe('Settings › Migration section', () => {
   it('asks for a script update when the host cannot maintain installations', () => {
     const { fake } = renderSection(inspection([]), { ...READY, installationMaintenance: undefined });
-    expect(screen.getByText('Update the DaoYuan Tavern script')).toBeInTheDocument();
+    expect(screen.getByText('Update DaoYuan Tavern script')).toBeInTheDocument();
     expect(fake.inspectInstallations).not.toHaveBeenCalled();
   });
 
@@ -148,14 +148,14 @@ describe('Settings › Migration section', () => {
     expect(within(bound!).getByText('This card')).toBeInTheDocument();
     expect(within(bound!).getByText('DaoYuan Workshop · bound_012345')).toBeInTheDocument();
     expect(within(bound!).getByRole('list', { name: 'Extensions' })).toHaveTextContent('One1.0.0');
-    const others = screen.getByRole('region', { name: 'Other Workshop worldbooks' });
+    const others = screen.getByRole('region', { name: 'Other worldbooks' });
     expect(within(others).getByText('Bob')).toBeInTheDocument();
     expect(within(others).getByText('Unreadable')).toBeInTheDocument();
     expect(within(others).getByText('This worldbook could not be read.')).toBeInTheDocument();
-    expect(screen.getByText(/2 Workshop worldbooks could not be checked/)).toBeInTheDocument();
-    expect(screen.getByText(/Other characters’ worldbook links could not be read/)).toBeInTheDocument();
-    expect(screen.getByText(/response that could not be read/)).toBeInTheDocument();
-    expect(screen.getByText('Workshop worldbook linked · Extensions: 1')).toBeInTheDocument();
+    expect(screen.getByText(/2 worldbooks could not be checked/)).toBeInTheDocument();
+    expect(screen.getByText(/Other characters’ worldbook links are unreadable/)).toBeInTheDocument();
+    expect(screen.getByText(/unreadable response/)).toBeInTheDocument();
+    expect(screen.getByText('Worldbook linked · Extensions: 1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Extensions/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -171,10 +171,10 @@ describe('Settings › Migration section', () => {
     await screen.findByText('DaoYuan Workshop · linked_01234');
 
     fireEvent.click(screen.getByRole('button', { name: /^Repair/ }));
-    const choices = screen.getByRole('radiogroup', { name: 'Select the character’s Workshop worldbook' });
-    expect(screen.getByText(/their entries and SillyTavern links are preserved/))
+    const choices = screen.getByRole('radiogroup', { name: 'Choose a worldbook' });
+    expect(screen.getByText(/their entries and SillyTavern links are kept/))
       .toBeInTheDocument();
-    const keep = screen.getByRole('button', { name: 'Confirm selection' });
+    const keep = screen.getByRole('button', { name: 'Confirm' });
     expect(keep).toBeDisabled();
     fireEvent.click(within(choices).getByRole('radio', { name: 'Select DaoYuan Workshop · unlinked_012' }));
     await act(async () => {
@@ -185,14 +185,14 @@ describe('Settings › Migration section', () => {
       { op: 'detach', handle: 'linked_01234' },
       { op: 'bind', handle: 'unlinked_012' },
     ]);
-    const dialog = await screen.findByRole('dialog', { name: 'Confirm worldbook repair?' });
-    expect(dialog).toHaveTextContent('worldbooks to link to this character: 1');
-    expect(dialog).toHaveTextContent('worldbooks to remove Workshop character bindings from: 1');
+    const dialog = await screen.findByRole('dialog', { name: 'Repair worldbooks?' });
+    expect(dialog).toHaveTextContent('worldbooks to link: 1');
+    expect(dialog).toHaveTextContent('worldbooks to unbind: 1');
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm repair' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Repair' }));
     });
     expect(fake.applyMaintenance).toHaveBeenCalledWith('preview_0123456789', 'c'.repeat(64), expect.any(Function));
-    expect(await screen.findByText(/Changes saved/)).toBeInTheDocument();
+    expect(await screen.findByText(/Saved to SillyTavern/)).toBeInTheDocument();
   });
 
   it('confirms a deletion as irreversible', async () => {
@@ -204,7 +204,7 @@ describe('Settings › Migration section', () => {
     const { fake } = renderSection(inspection([released]));
     await screen.findByText('DaoYuan Workshop · detached_012');
     fireEvent.click(screen.getByRole('button', { name: /^Repair/ }));
-    expect(screen.getByText('Everything is in order')).toBeInTheDocument();
+    expect(screen.getByText('No issues')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Delete worldbooks'));
     await act(async () => {
@@ -214,8 +214,8 @@ describe('Settings › Migration section', () => {
     expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
       { op: 'delete', handle: 'detached_012' },
     ]);
-    const dialog = await screen.findByRole('dialog', { name: 'Delete Workshop worldbook' });
-    expect(dialog).toHaveTextContent('cannot be restored');
+    const dialog = await screen.findByRole('dialog', { name: 'Delete worldbook' });
+    expect(dialog).toHaveTextContent('cannot be undone');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(fake.applyMaintenance).not.toHaveBeenCalled();
   });
@@ -255,7 +255,7 @@ describe('Settings › Migration section', () => {
       },
     });
     await screen.findByText(/Reading character links timed out/);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to migration' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     fireEvent.click(screen.getByRole('radio', { name: /renamed_01234/ }));
     fireEvent.click(screen.getByRole('link', { name: 'Open Local Preview' }));
     expect(takeWorkshopMigrationHandoff()?.packages).toEqual([

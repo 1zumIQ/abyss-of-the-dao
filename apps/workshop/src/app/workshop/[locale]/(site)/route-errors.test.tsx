@@ -36,7 +36,7 @@ const cases: readonly {
 }[] = [
   {
     name: 'Workshop root',
-    title: "Workshop could not be opened",
+    title: "Couldn't open Workshop",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopError error={createSensitiveError()} unstable_retry={retry} />
@@ -44,15 +44,15 @@ const cases: readonly {
   },
   {
     name: 'configurations',
-    title: "The local preview could not be displayed",
-    actionLabel: "Try again",
+    title: "Couldn't show the local preview",
+    actionLabel: "Retry",
     renderBoundary: retry => (
       <ConfigurationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'administration',
-    title: "The administration area is temporarily unavailable",
+    title: "Administration unavailable",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopAdministrationError error={createSensitiveError()} reset={retry} />
@@ -60,7 +60,7 @@ const cases: readonly {
   },
   {
     name: 'create',
-    title: "The creation form could not be opened",
+    title: "Couldn't open the creation form",
     actionLabel: "Retry",
     renderBoundary: retry => (
       <CreatePackageError error={createSensitiveError()} reset={retry} />
@@ -68,7 +68,7 @@ const cases: readonly {
   },
   {
     name: 'dashboard',
-    title: "The creation center could not be opened",
+    title: "Couldn't open the creation center",
     actionLabel: "Retry",
     renderBoundary: retry => (
       <AuthoringDashboardError error={createSensitiveError()} reset={retry} />
@@ -76,7 +76,7 @@ const cases: readonly {
   },
   {
     name: 'drafts',
-    title: "The draft could not be opened",
+    title: "Couldn't open the draft",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <DraftEditorError error={createSensitiveError()} reset={retry} />
@@ -84,7 +84,7 @@ const cases: readonly {
   },
   {
     name: 'review',
-    title: "Review data is temporarily unavailable",
+    title: "Review data unavailable",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopReviewError error={createSensitiveError()} reset={retry} />
@@ -129,6 +129,6 @@ describe('administration route error', () => {
 
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Works' })).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(screen.getByRole('alert')).toHaveTextContent('The administration area is temporarily unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent('Administration unavailable');
   });
 });

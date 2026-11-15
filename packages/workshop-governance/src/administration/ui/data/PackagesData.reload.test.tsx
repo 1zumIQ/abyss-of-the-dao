@@ -107,8 +107,8 @@ describe('PackagesData after an unlisting commits', () => {
 
     await unlist();
 
-    expect(await screen.findByText('Status saved. Refresh to check the latest result.')).toBeInTheDocument();
-    expect(screen.queryByText('Status saved. The public directory will update shortly.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Saved. Refresh to see the latest result.')).toBeInTheDocument();
+    expect(screen.queryByText('Saved. The directory updates shortly.')).not.toBeInTheDocument();
   });
 
   it('confirms the change once the list reloaded', async () => {
@@ -116,7 +116,7 @@ describe('PackagesData after an unlisting commits', () => {
 
     await unlist();
 
-    expect(await screen.findByText('Status saved. The public directory will update shortly.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('Status saved. Refresh to check the latest result.')).not.toBeInTheDocument());
+    expect(await screen.findByText('Saved. The directory updates shortly.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Saved. Refresh to see the latest result.')).not.toBeInTheDocument());
   });
 });

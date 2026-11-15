@@ -23,7 +23,7 @@ export type EmbedFrameCopy = {
 const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
   frameLabel: '道渊内容窗口',
   closeFrameLabel: '关闭道渊内容窗口',
-  loadingLabel: '正在加载道渊内容…',
+  loadingLabel: '正在加载道渊…',
   closeLabel: '关闭',
   fallbackTitle: '内容加载失败',
   diagnosticsLabel: '服务与网络状态',
@@ -31,12 +31,12 @@ const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
   currentIpLabel: '当前 IP：',
   statusFrameTitle: 'DaoYuan 服务状态',
   fallbackReasons: {
-    'missing-source': '没有提供内容地址。',
-    'untrusted-source': '内容地址不是受信任的道渊页面。',
-    'load-error': '浏览器无法加载该页面。',
+    'missing-source': '未提供内容地址。',
+    'untrusted-source': '不是受信任的道渊页面。',
+    'load-error': '浏览器无法加载页面。',
     'embed-error': '页面报告了加载错误。',
     'load-timeout': '页面未能及时响应。',
-    'incompatible-messages': '页面发送了此组件版本无法识别的消息。请更新组件。',
+    'incompatible-messages': '此组件版本无法识别页面消息，请更新组件。',
   },
 };
 
@@ -45,18 +45,18 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   closeFrameLabel: 'Close DaoYuan content frame',
   loadingLabel: 'Loading DaoYuan…',
   closeLabel: 'Close',
-  fallbackTitle: 'Content could not load',
+  fallbackTitle: 'Couldn’t load content',
   diagnosticsLabel: 'Service and network status',
   wikiStatusLabel: 'WIKI status:',
   currentIpLabel: 'Current IP:',
   statusFrameTitle: 'DaoYuan service status',
   fallbackReasons: {
-    'missing-source': 'No content address was provided.',
-    'untrusted-source': 'The content address is not a trusted DaoYuan page.',
-    'load-error': 'The browser could not load the page.',
+    'missing-source': 'No content address provided.',
+    'untrusted-source': 'Not a trusted DaoYuan page.',
+    'load-error': 'The browser couldn’t load the page.',
     'embed-error': 'The page reported a loading error.',
     'load-timeout': 'The page did not respond in time.',
-    'incompatible-messages': 'The page sent messages this widget version cannot read. Update the widget.',
+    'incompatible-messages': 'The page sent messages this widget can’t read. Update the widget.',
   },
 };
 

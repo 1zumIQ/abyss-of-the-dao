@@ -29,7 +29,7 @@ describe('DirectoryFilters', () => {
     render(<LocaleProvider>
       <DirectoryFilters query={defaultQuery()} setQuery={setQuery} setTag={setTag} setType={setType} />
     </LocaleProvider>);
-    fireEvent.click(screen.getByRole('radio', { name: '社区 MOD' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'MOD' }));
     fireEvent.click(screen.getByRole('radio', { name: '剧情' }));
     expect(setType).toHaveBeenCalledWith('mod');
     expect(setTag).toHaveBeenCalledWith('story');
@@ -49,7 +49,7 @@ describe('DirectoryFilters', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('radio', { name: "Community MOD" }));
+    fireEvent.click(screen.getByRole('radio', { name: "MOD" }));
     fireEvent.click(screen.getByRole('radio', { name: "Story" }));
 
     expect(setType).toHaveBeenCalledWith('mod');
@@ -74,7 +74,7 @@ describe('DirectoryFilters', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole('button', { name: "Clear" }));
 
     expect(setQuery).toHaveBeenCalledWith(null);
     expect(setType).toHaveBeenCalledWith('all');

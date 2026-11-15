@@ -5,6 +5,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import { anyAbortSignal } from '@daoyuan/ui/embed/abort-signal';
 
 import {
   WorkshopPreviewReleaseDocumentReadError,
@@ -67,7 +68,7 @@ async function fetchReleaseDocumentPlan(
       // Queue time belongs to the batch deadline. Each active read gets its
       // own deadline, covering the response and complete body together.
       const controller = new AbortController();
-      const signal = AbortSignal.any([options.signal, controller.signal]);
+      const signal = anyAbortSignal([options.signal, controller.signal]);
       const deadline = setTimeout(() => controller.abort(new DOMException(
         'Workshop preview ReleaseDocument read exceeded its deadline',
         'TimeoutError',

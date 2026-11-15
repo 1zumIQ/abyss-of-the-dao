@@ -95,7 +95,7 @@ test('the Changelog keeps its page and its mobile chrome while a character modal
   const link = page.getByRole('link', { name: TARGET_NAME, exact: true }).first();
   await expect(link).toBeVisible();
   const title = await mobileShellTitle(page);
-  const activeTab = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' }).locator('[aria-current="page"]');
+  const activeTab = page.getByRole('navigation', { name: 'Mobile navigation' }).locator('[aria-current="page"]');
   await expect(activeTab).toHaveText('Changelog');
   await watchBackground(page, probe);
 

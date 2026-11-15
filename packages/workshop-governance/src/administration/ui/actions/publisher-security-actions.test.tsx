@@ -91,7 +91,7 @@ describe('PublisherAccountMenu', () => {
     expect(within(dialog).getByText(/@snow/u)).toBeVisible();
     expect(within(dialog).getByTitle(publisherId)).toBeVisible();
     const effects = within(dialog).getByRole('list', { name: 'What this does' });
-    expect(effects).toHaveTextContent(/no longer be able to make changes in Workshop/u);
+    expect(effects).toHaveTextContent(/can no longer make changes in Workshop/u);
     expect(effects).toHaveTextContent(/ban is recorded permanently/u);
     expect(effects).toHaveTextContent(/banning your own account/u);
     expect(within(dialog).getByRole('button', { name: "Confirm ban Snow" })).toBeDisabled();
@@ -126,7 +126,7 @@ describe('PublisherAccountMenu', () => {
 
     expect(within(screen.getByRole('dialog', { name: "Revoke Snow’s administrator role?" }))
       .getByRole('list', { name: 'What this does' }))
-      .toHaveTextContent(/removing your own administration access/u);
+      .toHaveTextContent(/removing your own administrator access/u);
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
   });
 
@@ -172,7 +172,7 @@ describe('PublisherAccountMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: "Confirm ban Snow" }));
 
     expect(await screen.findByText(
-      "Changes saved. Refresh to check the latest account status.",
+      "Saved. Refresh to see the latest status.",
     )).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(shell.sendWorkshopMutation).toHaveBeenCalledOnce();

@@ -84,7 +84,7 @@ test.describe('production Workshop navigation prefetch budget', () => {
 
     await page.goto('/workshop/');
     const dock = page.getByRole('region', { name: "Preview" });
-    const target = dock.getByRole('link', { name: "View full preview" });
+    const target = dock.getByRole('link', { name: "Full preview" });
     await expect(target).toBeVisible();
     await expect(page.getByRole('button', { name: /^Notifications/u })).toBeEnabled();
     await page.waitForTimeout(1_500);

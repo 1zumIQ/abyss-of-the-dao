@@ -14,7 +14,7 @@ describe('DirectoryEntrySearchStatus', () => {
 
     view.rerender(<DirectoryEntrySearchStatus search={{ ...search, loading: false, checked: 9, failed: 1 }} />);
     expect(screen.getByRole('status')).toHaveTextContent("Some entries");
-    fireEvent.click(screen.getByRole('button', { name: "Retry failed items" }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
     expect(retry).toHaveBeenCalledOnce();
 
     view.rerender(<DirectoryEntrySearchStatus search={{ ...search, retrying: true, checked: 9, failed: 1 }} />);

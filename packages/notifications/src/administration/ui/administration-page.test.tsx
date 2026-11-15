@@ -61,7 +61,7 @@ describe('notification management', () => {
     mount();
     expect(screen.getByRole('status')).toHaveTextContent('Loading');
     await act(async () => resolve(Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 })));
-    expect(await screen.findByRole('alert')).toHaveTextContent('permission');
+    expect(await screen.findByRole('alert')).toHaveTextContent('can’t manage');
     expect(screen.queryByRole('button', { name: 'New announcement' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Administration navigation' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Return to dashboard' })).toBeVisible();
@@ -70,14 +70,14 @@ describe('notification management', () => {
   });
 
   it.each([
-    { failure: 'denied' as const, code: 'FORBIDDEN', description: 'permission', login: false },
-    { failure: 'loginRequired' as const, code: 'UNAUTHENTICATED', description: 'sign in again', login: true },
+    { failure: 'denied' as const, code: 'FORBIDDEN', description: 'can’t manage', login: false },
+    { failure: 'loginRequired' as const, code: 'UNAUTHENTICATED', description: 'Sign in again', login: true },
   ])('shows recovery and diagnostics for server-reported $failure access', ({ failure, code, description, login }) => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     render(<AdministrationTestHost><NotificationAdministrationPage accessFailure={failure} /></AdministrationTestHost>);
 
-    expect(screen.getByRole('heading', { name: 'Administrator access required' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Admin access required' })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent(description);
     if (login) expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
     else expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
@@ -118,7 +118,7 @@ describe('notification management', () => {
     expect(requests).toEqual([ADMINISTRATION_TEST_API_PATH]);
 
     fireEvent.click(screen.getByRole('button', { name: 'New announcement' }));
-    expect(await screen.findByRole('button', { name: 'Publish notification' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Publish' })).toBeVisible();
     expect(screen.getByLabelText('Title')).toHaveValue('');
   });
 
@@ -183,7 +183,7 @@ describe('notification management', () => {
     fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: 'Delete' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByText(notification.title)).not.toBeInTheDocument());
-    expect(screen.getAllByRole('status')[0]).toHaveTextContent('deleted');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Deleted');
   });
 
   it('keeps a failed list refresh copyable over the loaded rows', async () => {
@@ -194,7 +194,7 @@ describe('notification management', () => {
     mount();
     expect(await screen.findByText(notification.title)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Ended' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not be refreshed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh');
     fireEvent.click(screen.getByText('Diagnostics'));
     const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
     expect(report).toHaveTextContent('Operation：list_announcements');
@@ -217,12 +217,12 @@ describe('notification management', () => {
     fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/could not confirm whether this notification was deleted.*Try again/u);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Couldn’t confirm deletion.*Retry/u);
     fireEvent.click(within(dialog).getByText('Diagnostics'));
     expect(within(dialog).getByText(/Operation：delete_notification/u)).toHaveTextContent('Outcome：unconfirmed');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getAllByRole('status')[0]).toHaveTextContent('deleted');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Deleted');
   });
 
   it('recovers after signing in again when a publication first detects session expiry', async () => {
@@ -235,9 +235,9 @@ describe('notification management', () => {
     const view = mount();
     fireEvent.click(await screen.findByRole('button', { name: 'New announcement' }));
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'My update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('sign in again');
-    expect(screen.queryByRole('button', { name: 'Publish notification' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again');
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
     administrationTestSession.key = 'admin-second-session';

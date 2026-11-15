@@ -17,12 +17,12 @@ test('directory filters keep multiple choices open and follow URL state', async 
   const menuTrigger = page.getByRole('button', { name: 'Open filters and settings', exact: true });
   await menuTrigger.tap();
   await page.getByRole('menuitem', { name: 'Filters', exact: true }).tap();
-  const sheet = page.getByRole('dialog', { name: 'Public directory filters', exact: true });
+  const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
   await expect(sheet).toBeVisible();
   const bounds = await sheet.boundingBox();
   expect(bounds!.x).toBeCloseTo(0);
   expect(bounds!.width).toBeCloseTo(390);
-  await sheet.getByRole('radio', { name: 'Community MOD', exact: true }).tap();
+  await sheet.getByRole('radio', { name: 'MOD', exact: true }).tap();
   await sheet.getByRole('radio', { name: 'Character', exact: true }).tap();
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'View results', exact: true }).tap();
@@ -32,9 +32,9 @@ test('directory filters keep multiple choices open and follow URL state', async 
   await expect.poll(() => new URL(page.url()).searchParams.get('tag')).toBe('character');
   await menuTrigger.tap();
   await page.getByRole('menuitem', { name: 'Filters', exact: true }).tap();
-  await expect(sheet.getByRole('radio', { name: 'Community MOD', exact: true })).toBeChecked();
+  await expect(sheet.getByRole('radio', { name: 'MOD', exact: true })).toBeChecked();
   await expect(sheet.getByRole('radio', { name: 'Character', exact: true })).toBeChecked();
-  await sheet.getByRole('button', { name: 'Clear filters', exact: true }).tap();
+  await sheet.getByRole('button', { name: 'Clear', exact: true }).tap();
   await expect(page).toHaveURL(fixture.origin + '/');
   await expect(sheet.getByRole('radio', { name: 'All types', exact: true })).toBeChecked();
   await expect(sheet.getByRole('radio', { name: 'All themes', exact: true })).toBeChecked();

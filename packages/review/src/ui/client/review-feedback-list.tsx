@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
+import { createEmbedRandomId } from '@daoyuan/ui/embed/random-id';
 import { MessageSquarePlus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
@@ -45,7 +46,7 @@ export function ReviewFeedbackList({
 
   function add(): void {
     if (feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS) return;
-    onChange([...feedback, createEmptyFeedbackDraft(crypto.randomUUID())]);
+    onChange([...feedback, createEmptyFeedbackDraft(createEmbedRandomId(window, 16))]);
   }
 
   function remove(key: string): void {

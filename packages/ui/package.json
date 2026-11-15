@@ -27,6 +27,7 @@
     "./drawer": "./src/components/drawer.tsx",
     "./drawer.css": "./src/styles/drawer.css",
     "./dropdown-menu": "./src/components/dropdown-menu.tsx",
+    "./embed/abort-signal": "./src/embed/abort-signal.ts",
     "./embed/capabilities": "./src/embed/capabilities.ts",
     "./embed/frame-copy": "./src/embed/frame-copy.ts",
     "./embed/frame-diagnostics": "./src/embed/frame-diagnostics.ts",

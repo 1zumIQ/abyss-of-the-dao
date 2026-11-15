@@ -254,7 +254,7 @@ describe('EntryModal', () => {
     const dialog = screen.getByRole('dialog', { name: 'Round counter' });
     expect(within(dialog).getByText('Tavern Helper script')).toBeInTheDocument();
     expect(within(dialog).getByText('Disabled by default')).toBeInTheDocument();
-    expect(within(dialog).getByText(/Workshop never runs it/u)).toBeInTheDocument();
+    expect(within(dialog).getByText(/never runs here/u)).toBeInTheDocument();
     expect(await within(dialog).findByRole('heading', { name: 'Usage' })).toBeInTheDocument();
     expect(within(dialog).queryByRole('img', { name: 'tracker' })).not.toBeInTheDocument();
     expect(container.ownerDocument.querySelector('b')).toBeNull();
