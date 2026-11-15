@@ -1,13 +1,5 @@
 /* Administration-specific structures for packages, publishers, and card manifests reuse primitives.css containers, headers, panels, facts, empty states, selectors, and skeletons. BEM uses c-admin; breakpoints are 40rem and 64rem. */
 
-/* Linked management tabs occupy the header action row; .c-segmented styles the current destination. */
-.c-admin-tabs {
-  flex: 0 0 auto;
-  width: fit-content;
-  max-width: 100%;
-  overflow-x: auto;
-}
-
 /* GET filter toolbar parameter names follow the query contract. Fields keep their content width
    beside the submit button. */
 .c-admin-filters {
