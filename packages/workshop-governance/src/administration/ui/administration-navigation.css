@@ -18,6 +18,21 @@
   flex: 999 1 35rem;
 }
 
+/* Crumbs sit tight over the page head they belong to; phones go back through the top bar. */
+.c-admin-layout__crumbs {
+  margin-block-end: calc(-1 * var(--space-4));
+}
+
+.c-admin-layout__crumbs .c-admin-crumbs {
+  margin: 0;
+}
+
+@media (max-width: 40rem) {
+  .c-admin-layout__crumbs {
+    display: none;
+  }
+}
+
 .c-admin-nav {
   display: grid;
   gap: var(--space-5);

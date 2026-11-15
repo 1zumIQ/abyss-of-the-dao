@@ -1,6 +1,6 @@
 'use client';
 import './administration.css';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, Compass } from 'lucide-react';
@@ -40,6 +40,8 @@ export function AdministrationPage({
   section,
   search,
   entityHead,
+  actions,
+  crumbs,
   children,
 }: Readonly<{
   title: string;
@@ -48,10 +50,22 @@ export function AdministrationPage({
   search?: MobileShellSearchRegistration;
   /** The children open with the entity's own head; see ManagementPage. */
   entityHead?: boolean;
+  /** The page head's own actions; see ManagementPage. */
+  actions?: ReactNode;
+  /** The lists above this page; see ManagementPage. */
+  crumbs?: ComponentProps<typeof ManagementPage>['crumbs'];
   children: ReactNode;
 }>) {
   return (
-    <ManagementPage entityHead={entityHead} lead={lead} search={search} section={section} title={title}>
+    <ManagementPage
+      actions={actions}
+      crumbs={crumbs}
+      entityHead={entityHead}
+      lead={lead}
+      search={search}
+      section={section}
+      title={title}
+    >
       {children}
     </ManagementPage>
   );
