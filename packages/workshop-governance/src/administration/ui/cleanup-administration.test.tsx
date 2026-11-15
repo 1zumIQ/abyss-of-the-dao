@@ -26,9 +26,8 @@ const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => unde
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
 const item: WorkshopScriptReviewReportCleanupItemV2 = {
   packageRecordId,
-  title: 'Script analysis reports of deleted content',
-  packageLabel: null,
-  publisherLabel: null,
+  work: null,
+  publisher: null,
   state: 'pending',
   plannedAt: '2026-10-30T01:00:00.000Z',
   overdueMilliseconds: 3 * 60 * 60 * 1_000,
@@ -61,7 +60,7 @@ describe('ScriptReviewReportCleanupSection', () => {
     ]);
     const [, row] = within(section).getAllByRole('row');
     expect(within(row!).getAllByRole('cell').slice(0, 6).map((cell) => cell.textContent)).toEqual([
-      'Script analysis reports of deleted contentPlatform content or publisher information is unavailable',
+      'Script analysis reports of deleted contentNo linked work',
       'Awaiting deletion',
       expect.any(String),
       '3 hours',
@@ -144,6 +143,49 @@ describe('ScriptReviewReportCleanupSection', () => {
   });
 });
 
+describe('cleanup item owners', () => {
+  const workRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39d03';
+  const ownerId = `pub_v1_${'a'.repeat(32)}`;
+  const upload = {
+    uploadIntentId: '019b1022-8a8e-7a86-96e8-3d458ac39d04',
+    work: { packageRecordId: workRecordId, packageId: `mod:${ownerId}.thunder`, title: '雷劫重制' },
+    publisher: { publisherId: ownerId, displayName: '雷霆工作室', username: 'thunder' },
+    state: 'processing',
+    plannedAt: '2026-11-11T02:00:00.000Z',
+    overdueMilliseconds: 3 * 60 * 60 * 1_000,
+    scheduling: false,
+  };
+
+  it('names the work and its publisher, linking to their pages', () => {
+    render(<UploadCleanupSection items={[upload]} />);
+
+    const [, row] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(within(row!).getByRole('link', { name: '雷劫重制' }))
+      .toHaveAttribute('href', `/workshop/admin/packages/${workRecordId}`);
+    expect(within(row!).getByRole('link', { name: '雷霆工作室' }))
+      .toHaveAttribute('href', `/workshop/admin/publishers/${ownerId}`);
+    expect(row).toHaveTextContent('Image uploadfor 雷劫重制 · by 雷霆工作室');
+    expect(row).not.toHaveTextContent(upload.work.packageId);
+  });
+
+  it('names an unpublished work without linking to versions it does not have', () => {
+    render(<UploadCleanupSection items={[{ ...upload, work: { ...upload.work, title: null }, publisher: null }]} />);
+
+    const [, row] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(row).toHaveTextContent('for an unpublished work');
+    expect(within(row!).queryByRole('link')).toBeNull();
+  });
+
+  it('names the item in the viewer\'s language', () => {
+    render(<LocaleProvider initialLocale="en"><UploadCleanupSection items={[upload]} /></LocaleProvider>);
+    act(() => { setClientLocale('zh'); });
+
+    const [, row] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(row).toHaveTextContent('所属作品 雷劫重制 · 发布者 雷霆工作室');
+    expect(row).not.toHaveTextContent(/Image upload|for |by /u);
+  });
+});
+
 describe('CleanupLaneSummary', () => {
   it('counts each lane, links to it, and marks a lane still loading', () => {
     render(<CleanupLaneSummary lanes={{
@@ -165,9 +207,8 @@ describe('CleanupLaneSummary', () => {
 
 describe('cleanup lanes', () => {
   const shared = {
-    title: 'Image upload',
-    packageLabel: null,
-    publisherLabel: null,
+    work: null,
+    publisher: null,
     plannedAt: '2026-10-30T01:00:00.000Z',
     overdueMilliseconds: 3 * 60 * 60 * 1_000,
     scheduling: false,

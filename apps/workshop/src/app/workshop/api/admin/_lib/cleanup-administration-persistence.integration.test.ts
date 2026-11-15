@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import {
   WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE,
@@ -375,6 +375,89 @@ describe('Drizzle Workshop cleanup administration', () => {
       overdueMilliseconds: 0,
       scheduling: false,
     });
+  });
+
+  it('names an item by its work\'s latest release and its publisher, and replies to a retry as shipped', async () => {
+    const createdAt = new Date('2030-01-01T07:30:00.000Z');
+    const uploadDeadlineAt = new Date('2030-01-01T07:33:00.000Z');
+    const packageId = `mod:${actor.publisherId}.thunder`;
+    await seedPersistedRows(async (database) => {
+      await database.execute(sql`
+        insert into workshop_packages (
+          package_record_id, type, slug, owner_profile_id, publisher_id,
+          created_by_profile_id, first_published_at, availability_updated_at,
+          created_at, updated_at
+        ) values (
+          ${ids.sourcePackage}, 'mod', 'thunder', ${ids.profile}, ${actor.publisherId},
+          ${ids.profile}, ${createdAt}, ${createdAt}, ${createdAt}, ${createdAt}
+        )
+      `);
+      for (const [index, version, title] of [[1, '1.0.0', '雷劫'], [2, '1.1.0', '雷劫重制']] as const) {
+        const id = (suffix: number) => `019b1022-8a8e-7a86-96e8-3d458ac3a${index}${suffix.toString(16).padStart(2, '0')}`;
+        await database.execute(sql`
+          insert into workshop_package_releases (
+            release_id, release_publication_id, build_id, package_record_id,
+            content_hash, version, display_name, summary, tags, environment,
+            manifest_envelope, manifest_hash, manifest_byte_length,
+            signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+            published_at
+          ) values (
+            ${id(1)}, ${id(2)}, ${id(3)}, ${ids.sourcePackage},
+            ${String(index).repeat(64)}, ${version}, ${title}, 'Thunder', array[]::text[], 'preview',
+            '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+            ${String(index).repeat(64)}, 1, 'Ed25519', 'preview-key', 'preview', ${id(4)},
+            ${new Date(createdAt.getTime() + index * 60_000)}
+          )
+        `);
+      }
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        packageRecordId: ids.sourcePackage,
+        draftId: ids.sourceObject,
+        environment: 'preview',
+        state: 'reserved',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024 + 128,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt,
+        createdAt,
+        updatedAt: createdAt,
+      });
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
+    const listed = await inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      uploadDeadlineAt,
+      { cursor: null, limit: 30 },
+    ));
+    expect(listed.items).toEqual([expect.objectContaining({
+      uploadIntentId: ids.uploadIntent,
+      work: { packageRecordId: ids.sourcePackage, packageId, title: '雷劫重制' },
+      publisher: {
+        publisherId: actor.publisherId,
+        displayName: 'Cleanup Admin',
+        username: 'cleanup-admin',
+      },
+    })]);
+    expect(listed.items[0]).not.toHaveProperty('title');
+
+    const reply = await inTransaction((transaction) => persistence.reprocessUploadCleanup(
+      transaction,
+      ids.uploadIntent,
+      reprocessRecord(uploadDeadlineAt),
+    ));
+    expect(reply.data.view).toMatchObject({
+      uploadIntentId: ids.uploadIntent,
+      title: `Image upload for ${packageId}`,
+      packageLabel: packageId,
+      publisherLabel: 'Cleanup Admin',
+    });
+    expect(reply.data.view).not.toHaveProperty('work');
   });
 
   it('projects processing upload expiry at the single upload deadline', async () => {
@@ -823,9 +906,8 @@ describe('Drizzle Workshop cleanup administration', () => {
     expect(page).toEqual({
       items: [{
         packageRecordId: ids.reportPackage,
-        title: 'Script analysis reports of deleted content',
-        packageLabel: null,
-        publisherLabel: null,
+        work: null,
+        publisher: null,
         state: 'pending',
         plannedAt: dueAt.toISOString(),
         overdueMilliseconds: 2 * 60 * 60 * 1_000,
