@@ -7,14 +7,21 @@ import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import type { ReactNode } from 'react';
 
-import type {
-  WorkshopPrivateObjectCleanupItemV2,
-  WorkshopPublicationCleanupItemV2,
-  WorkshopScriptReviewReportCleanupItemV2,
-  WorkshopUploadCleanupItemV1,
+import {
+  workshopPrivateObjectCleanupReprocessResponseCodec,
+  workshopPublicationCleanupReprocessResponseCodec,
+  workshopScriptReviewReportCleanupReprocessResponseCodec,
+  workshopUploadCleanupReprocessResponseCodec,
+  type WorkshopPrivateObjectCleanupItemV2,
+  type WorkshopPublicationCleanupItemV2,
+  type WorkshopScriptReviewReportCleanupItemV2,
+  type WorkshopUploadCleanupItemV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 
-import { CleanupReprocessAction } from './actions/cleanup-reprocess-action';
+import {
+  CleanupReprocessAction,
+  type CleanupReprocessResponseSchema,
+} from './actions/cleanup-reprocess-action';
 import { formatAdministrationDateTime } from './format';
 
 type CleanupItem = Omit<
@@ -43,12 +50,14 @@ function CleanupRow({
   item,
   onReadModelChanged,
   pathname,
+  reprocessResponseSchema,
   stateLabels,
 }: Readonly<{
   actionsDisabled: boolean;
   item: CleanupItem;
   onReadModelChanged?: () => void | Promise<unknown>;
   pathname: string;
+  reprocessResponseSchema: CleanupReprocessResponseSchema;
   stateLabels: Readonly<Record<string, string>>;
 }>) {
   const { locale } = useLocale();
@@ -107,6 +116,7 @@ function CleanupRow({
           disabled={actionsDisabled}
           onReadModelChanged={onReadModelChanged}
           pathname={pathname}
+          responseSchema={reprocessResponseSchema}
           scheduling={item.scheduling}
           targetLabel={item.title}
         />
@@ -123,6 +133,7 @@ function CleanupSection({
   onReadModelChanged,
   pager,
   pathnameFor,
+  reprocessResponseSchema,
   resourceKey,
   stateLabels,
   title,
@@ -134,6 +145,7 @@ function CleanupSection({
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
   pathnameFor: (item: CleanupItem) => string;
+  reprocessResponseSchema: CleanupReprocessResponseSchema;
   resourceKey: (item: CleanupItem) => string;
   stateLabels: Readonly<Record<string, string>>;
   title: string;
@@ -157,6 +169,7 @@ function CleanupSection({
               key={resourceKey(item)}
               onReadModelChanged={onReadModelChanged}
               pathname={pathnameFor(item)}
+              reprocessResponseSchema={reprocessResponseSchema}
               stateLabels={stateLabels}
             />
           ))}
@@ -200,6 +213,7 @@ export function UploadCleanupSection({
           (item as WorkshopUploadCleanupItemV1).uploadIntentId,
         )}/reprocess`
       )}
+      reprocessResponseSchema={workshopUploadCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (item as WorkshopUploadCleanupItemV1).uploadIntentId}
       stateLabels={uploadStateLabels}
       title={translateCopy("uploadcleanupsection.expiredUploadCleanup")}
@@ -238,6 +252,7 @@ export function PrivateObjectCleanupSection({
           (item as WorkshopPrivateObjectCleanupItemV2).privateObjectId,
         )}/reprocess`
       )}
+      reprocessResponseSchema={workshopPrivateObjectCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (
         (item as WorkshopPrivateObjectCleanupItemV2).privateObjectId
       )}
@@ -278,6 +293,7 @@ export function PublicationCleanupSection({
           (item as WorkshopPublicationCleanupItemV2).cleanupBatchId,
         )}/reprocess`
       )}
+      reprocessResponseSchema={workshopPublicationCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (
         (item as WorkshopPublicationCleanupItemV2).cleanupBatchId
       )}
@@ -319,6 +335,7 @@ export function ScriptReviewReportCleanupSection({
           (item as WorkshopScriptReviewReportCleanupItemV2).packageRecordId,
         )}/reprocess`
       )}
+      reprocessResponseSchema={workshopScriptReviewReportCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (
         (item as WorkshopScriptReviewReportCleanupItemV2).packageRecordId
       )}
