@@ -1274,6 +1274,19 @@ describe('Drizzle Workshop review persistence', () => {
     `, [ids.submission])).rejects.toThrow('Workshop submissions are immutable');
   });
 
+  it('names the owner of a submission by its profile in the read and under the decision lock', async () => {
+    const persistence = createTestReviewPersistence();
+    const owner = { publisherId: ownerPublisherId, displayName: 'Owner', username: 'owner' };
+    const read = await inTransaction((transaction) => persistence.readSubmission(transaction, ids.submission));
+    expect(read).toMatchObject({ ok: true, value: { owner } });
+    const locked = await inTransaction((transaction) => persistence.lockDecisionTarget(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+    }));
+    expect(locked).toMatchObject({ ok: true, value: { owner } });
+  });
+
   it('names the publisher, the kind of submission and its checks in each queue row', async () => {
     const persistence = createTestReviewPersistence();
     const queue = await inTransaction((transaction) => persistence.listQueue(transaction, {

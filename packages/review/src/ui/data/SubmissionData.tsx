@@ -356,6 +356,7 @@ export function SubmissionData({
       >
         <Hero
           decision={detail.decision}
+          publisher={detail.publisher}
           submission={submission}
           summary={detail.summary}
           tags={detail.tags}

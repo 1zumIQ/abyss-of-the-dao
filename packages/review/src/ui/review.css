@@ -188,6 +188,10 @@
   line-height: inherit;
 }
 
+.c-review-hero__username {
+  color: var(--text-muted);
+}
+
 .c-review-hero__identifier-label {
   flex: 0 0 7rem;
   color: var(--text-faint);
