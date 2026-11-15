@@ -443,3 +443,29 @@ it('preserves HTTP correlation without duplicate reporting and still reports unr
   local.failureId = options.failureId;
   expect(classifyWorkshopPreviewFailure(local).report).not.toBeNull();
 });
+
+describe('unsupported browser presentation', () => {
+  const error = new WorkshopPreviewBootstrapError('browser-capabilities', {
+    missingCapabilities: ['Worker', 'WebAssembly'],
+  });
+
+  it.each(['en', 'zh'] as const)('names the missing features in the %s notice without offering a retry', (locale) => {
+    const result = classifyWorkshopPreviewFailure(error);
+
+    expect(text(result, locale)).toContain('Worker, WebAssembly');
+    expect(result.ui?.error).toMatchObject({ retryable: false, stage: 'browser-capabilities' });
+  });
+
+  it('carries the missing features into the copyable diagnostic and the report', () => {
+    const result = classifyWorkshopPreviewFailure(error);
+
+    expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
+      .toContain('Reason：Worker:WebAssembly');
+    expect(result.report?.error).toBe(error);
+    expect(result.report?.projection).toMatchObject({
+      code: 'BROWSER_CAPABILITIES_MISSING',
+      reason: 'Worker:WebAssembly',
+      retryable: false,
+    });
+  });
+});

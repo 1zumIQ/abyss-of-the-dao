@@ -58,6 +58,10 @@ const notices: Record<
     title: "Workshop initialization is incomplete",
     message: "This page has an incomplete startup state. Save your work and refresh the Tavern page. If startup fails again, use the error details to investigate.",
   },
+  'browser-capabilities-missing': {
+    title: "Browser not supported",
+    message: "This browser or WebView lacks features required by Workshop: {capability}. Update it or open Tavern in another browser.",
+  },
   'helper-api-missing': {
     title: "Tavern Helper API unavailable",
     message: "Tavern Helper does not provide the shared API required by Workshop. Confirm it is enabled and supports this Workshop version, then run this script through Tavern Helper.",

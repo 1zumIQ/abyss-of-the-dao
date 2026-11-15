@@ -8,6 +8,7 @@ import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/con
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
+import { anyAbortSignal } from '@daoyuan/ui/embed/abort-signal';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, FileQuestion, LockKeyhole } from 'lucide-react';
 import {
@@ -51,7 +52,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     };
     const fetcher: typeof fetch = (input, init) => request(
       input,
-      { ...init, signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal },
+      { ...init, signal: init?.signal ? anyAbortSignal([controller.signal, init.signal]) : controller.signal },
     );
     if (!entry) {
       const dispose = installOpeningDirectoryBridge(window, async signal => {
