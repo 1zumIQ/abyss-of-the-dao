@@ -197,5 +197,17 @@ describe('PackageGovernance', () => {
     expect(screen.getByRole('status')).toHaveTextContent('0 shown');
     expect(screen.getByText('No matching works')).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
+    // Nothing narrows an unfiltered list, so there is nothing to clear.
+    expect(screen.queryByRole('link', { name: 'Clear filters' })).toBeNull();
+  });
+
+  it('clears the search and filters of an empty filtered list in one click', () => {
+    renderWorks({
+      packages: { items: [], nextCursor: null },
+      query: { deletion: 'deleted', packageType: 'mod', search: '雷' },
+    });
+
+    expect(screen.getByRole('link', { name: 'Clear filters' }))
+      .toHaveAttribute('href', '/workshop/admin/packages');
   });
 });

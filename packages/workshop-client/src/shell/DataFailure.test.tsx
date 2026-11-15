@@ -180,4 +180,29 @@ describe('DataFailure', () => {
 
     expect(retry).toHaveBeenCalledOnce();
   });
+
+  it('keeps a missing record in place when the page gives its missing state', () => {
+    render(
+      <DataFailure
+        error={new WorkshopDataError('http', 'missing', 404)}
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
+        missing={{
+          title: 'This work isn’t here',
+          description: 'It may have been deleted, or the link is wrong.',
+          action: <a href="/workshop/admin/packages">Back to Works</a>,
+        }}
+        notFoundWhenMissing
+        onRetry={vi.fn()}
+        returnTo="/workshop/admin/packages/1"
+        scopeLabel="Administration"
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'This work isn’t here' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Works' }))
+      .toHaveAttribute('href', '/workshop/admin/packages');
+    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+  });
 });
+

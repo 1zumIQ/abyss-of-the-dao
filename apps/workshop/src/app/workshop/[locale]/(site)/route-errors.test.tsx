@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import ConfigurationError from './(consumer)/configurations/error';
@@ -11,6 +11,15 @@ import AuthoringDashboardError from './(private)/dashboard/error';
 import DraftEditorError from './(private)/drafts/error';
 import WorkshopReviewError from './(private)/review/error';
 import WorkshopError from './error';
+
+// The administration boundary renders inside the management frame, whose rail and menu navigate.
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/workshop/admin/packages',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean | null }) => <a {...props} />,
+}));
 
 function createSensitiveError(): Error {
   return Object.assign(
@@ -109,5 +118,17 @@ describe.each(cases)('$name route error', ({
       expect.any(String),
       expect.objectContaining({ digest: 'private-digest' }),
     ));
+  });
+});
+
+describe('administration route error', () => {
+  it('keeps the management rail around the failed page', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    render(<WorkshopAdministrationError error={createSensitiveError()} reset={vi.fn()} />);
+
+    expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Works' })).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(screen.getByRole('alert')).toHaveTextContent('The administration area is temporarily unavailable');
   });
 });

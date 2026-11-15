@@ -105,6 +105,34 @@ type ManagementNavigationGroup = Readonly<{
   destinations: readonly ManagementNavigationDestination[];
 }>;
 
+/** The section of the page being shown, for the states inside it that name the page. */
+const ManagementSectionContext = createContext<ManagementNavigationSection | undefined>(undefined);
+
+/** Sections a reviewer's capabilities open; every other one is for administrators. */
+const reviewerSections: ReadonlySet<ManagementNavigationSection> = new Set(['review', 'packages']);
+
+/**
+ * The destination the current page belongs to, by its rail label, and who it is for. A refusal
+ * names it ("Publishers is for administrators"); undefined outside a sectioned page.
+ */
+export function useManagementPageDestination(): Readonly<{
+  label: string;
+  audience: 'administrators' | 'reviewers';
+}> | undefined {
+  const { locale } = useLocale();
+  const section = useContext(ManagementSectionContext);
+  return useMemo(() => {
+    if (section === undefined) return undefined;
+    const destination = getManagementNavigationGroups(locale)
+      .flatMap((group) => group.destinations)
+      .find((candidate) => candidate.section === section);
+    return destination && {
+      label: destination.label,
+      audience: reviewerSections.has(section) ? 'reviewers' : 'administrators',
+    };
+  }, [locale, section]);
+}
+
 /** Shared navigation source for administration and review, grouped by job. The desktop rail and the mobile menu use the same groups. */
 function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationGroup[] {
   const copy = (key: keyof typeof messages.en) => translate(messages, locale, key);
@@ -325,7 +353,9 @@ export function ManagementPage({
             />
           </>
         )}
-        {children}
+        <ManagementSectionContext.Provider value={section}>
+          {children}
+        </ManagementSectionContext.Provider>
       </div>
     </div>
   );

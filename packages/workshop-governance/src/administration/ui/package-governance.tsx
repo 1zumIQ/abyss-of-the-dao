@@ -16,6 +16,7 @@ import type {
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import {
+  AdministrationEmptyResults,
   AdministrationFilter,
   AdministrationIdentity,
   AdministrationList,
@@ -102,11 +103,13 @@ export function PackageGovernance({
       </AdministrationToolbar>
 
       {packages.items.length === 0 ? (
-        <div className="c-empty">
-          <p className="c-empty__title">{translateCopy("packagegovernance.noMatchingWorks")}</p>
-          <p className="c-empty__description">
-            {translateCopy("packagegovernance.changeTheSearchTypeOrStatus")}</p>
-        </div>
+        <AdministrationEmptyResults
+          clearHref={query.search !== '' || query.packageType !== 'all' || query.deletion !== 'all'
+            ? packageGovernanceRoute()
+            : null}
+          description={translateCopy("packagegovernance.changeTheSearchTypeOrStatus")}
+          title={translateCopy("packagegovernance.noMatchingWorks")}
+        />
       ) : (
         <AdministrationList
           label={translateCopy("packagegovernance.works")}

@@ -30,6 +30,7 @@ import {
 } from '@daoyuan/workshop-governance/administration/domain';
 import { WIKI_ENTRY_TEXT_LIMITS } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
+  packageGovernanceRoute,
   wikiEntryAdministrationRoute,
   wikiPackageAdministrationRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
@@ -37,6 +38,7 @@ import {
 import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
 import { AdministrationDataState } from '../data/AdministrationDataState';
+import { messages as dataMessages } from '../data/messages';
 import { formatAdministrationDateTime } from '../format';
 import { getWikiEntryRevision, selectWikiEntryRevision, useWikiEntryEditor } from './client';
 import {
@@ -432,13 +434,18 @@ function WikiEntryEditor({
 
 export function WikiEntryEditorData({ entryId }: Readonly<{ entryId: string }>) {
   const t = useTranslations(messages);
+  const dataCopy = useTranslations(dataMessages);
   const state = useWikiEntryEditor(entryId);
   return (
     <AdministrationPage lead={t('editor.lead')} section="packages" title={t('editor.title')}>
       <AdministrationDataState
         loadingDescription={t('editor.loadingDescription')}
         loadingTitle={t('editor.loadingTitle')}
-        notFoundWhenMissing
+        missing={{
+          title: dataCopy('administrationmissing.wikiEntryTitle'),
+          requested: entryId,
+          back: { href: packageGovernanceRoute(), label: dataCopy('administrationmissing.backToWorks') },
+        }}
         returnTo={wikiEntryAdministrationRoute(entryId)}
         state={state}
       >
