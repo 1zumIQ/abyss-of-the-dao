@@ -20,7 +20,7 @@ import {
   type WorkshopPublisherWorksReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 
-import { PublisherAccountMenu } from './actions/publisher-security-actions';
+import { PublisherAccountMenu, useCanManagePublisherAccounts } from './actions/publisher-security-actions';
 import {
   AdministrationAccountName,
   AdministrationEntityHead,
@@ -71,17 +71,19 @@ export function PublisherDetail({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  // A viewer who cannot change accounts gets no Manage account menu.
+  const canManageAccount = useCanManagePublisherAccounts();
 
   return (
     <div className="c-admin-detail">
       <AdministrationEntityHead
-        actions={(
+        actions={canManageAccount ? (
           <PublisherAccountMenu
             disabled={actionsDisabled}
             onReadModelChanged={onReadModelChanged}
             publisher={publisher}
           />
-        )}
+        ) : undefined}
         by={`@${publisher.username}`}
         crumbs={[{
           href: publisherAdministrationListRoute(),
