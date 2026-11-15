@@ -5,11 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
-import type {
-  WorkshopScriptReviewReportCleanupItemV2,
+import {
+  workshopPrivateObjectCleanupReprocessResponseCodec,
+  workshopPublicationCleanupReprocessResponseCodec,
+  workshopScriptReviewReportCleanupReprocessResponseCodec,
+  workshopUploadCleanupReprocessResponseCodec,
+  type WorkshopScriptReviewReportCleanupItemV2,
 } from '@daoyuan/workshop-governance/administration/domain';
 
-import { ScriptReviewReportCleanupSection } from './cleanup-administration';
+import {
+  PrivateObjectCleanupSection,
+  PublicationCleanupSection,
+  ScriptReviewReportCleanupSection,
+  UploadCleanupSection,
+} from './cleanup-administration';
 
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 
@@ -101,9 +110,11 @@ describe('ScriptReviewReportCleanupSection', () => {
   });
 
   it('keeps registration committed when its read-model refresh fails', async () => {
-    fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
-      schemaVersion: 1, data: { result: 'reprocessing_scheduled', view: null },
-    })));
+    fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify(
+      workshopScriptReviewReportCleanupReprocessResponseCodec.encode({
+        result: 'reprocessing_scheduled', view: null,
+      }),
+    )));
     const onReadModelChanged = vi.fn(async () => { throw new Error('Refresh unavailable'); });
     render(<ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />);
 
@@ -120,5 +131,38 @@ describe('ScriptReviewReportCleanupSection', () => {
 
     expect(screen.getByText('No script analysis report cleanup needs attention.'))
       .toBeInTheDocument();
+  });
+});
+
+describe('cleanup lanes', () => {
+  const shared = {
+    title: 'Image upload',
+    packageLabel: null,
+    publisherLabel: null,
+    plannedAt: '2026-10-30T01:00:00.000Z',
+    overdueMilliseconds: 3 * 60 * 60 * 1_000,
+    scheduling: false,
+  } as const;
+  const failure = { latestFailureAt: null, failureSummary: null } as const;
+  const id = '019b1022-8a8e-7a86-96e8-3d458ac39d02';
+
+  // Each lane answers at its own schema version; a success must read as one.
+  it.each([
+    ['upload', () => <UploadCleanupSection items={[{ ...shared, uploadIntentId: id, state: 'failed' }]} />,
+      workshopUploadCleanupReprocessResponseCodec.encode({ result: 'reprocessing_scheduled', view: null })],
+    ['private object', () => <PrivateObjectCleanupSection items={[{ ...shared, ...failure, privateObjectId: id, state: 'active' }]} />,
+      workshopPrivateObjectCleanupReprocessResponseCodec.encode({ result: 'reprocessing_scheduled', view: null })],
+    ['publication', () => <PublicationCleanupSection items={[{ ...shared, ...failure, cleanupBatchId: id, state: 'failed' }]} />,
+      workshopPublicationCleanupReprocessResponseCodec.encode({ result: 'reprocessing_scheduled', view: null })],
+    ['script review report', () => <ScriptReviewReportCleanupSection items={[item]} />,
+      workshopScriptReviewReportCleanupReprocessResponseCodec.encode({ result: 'reprocessing_scheduled', view: null })],
+  ])('confirms a %s retry the server accepted', async (_lane, renderLane, body) => {
+    fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 201 }));
+    render(renderLane());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+    expect(await screen.findByText('Reprocessing scheduled.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scheduled' })).toBeDisabled();
   });
 });
