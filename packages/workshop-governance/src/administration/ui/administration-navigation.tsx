@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bell,
+  BookOpen,
   Check,
   Hammer,
   Package,
@@ -47,6 +48,7 @@ import {
   cleanupAdministrationRoute,
   packageGovernanceRoute,
   publisherAdministrationListRoute,
+  wikiAdministrationRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
 import { LandingPageIntro } from '@daoyuan/workshop-client/shell/LandingPageIntro';
 import {
@@ -63,7 +65,8 @@ export type AdministrationSection =
   | 'cleanup'
   | 'packages'
   | 'notifications'
-  | 'publishers';
+  | 'publishers'
+  | 'wiki';
 
 export type ManagementNavigationSection = 'review' | AdministrationSection;
 
@@ -119,7 +122,7 @@ type ManagementNavigationGroup = Readonly<{
 const ManagementSectionContext = createContext<ManagementNavigationSection | undefined>(undefined);
 
 /** Sections a reviewer's capabilities open; every other one is for administrators. */
-const reviewerSections: ReadonlySet<ManagementNavigationSection> = new Set(['review', 'packages']);
+const reviewerSections: ReadonlySet<ManagementNavigationSection> = new Set(['review', 'packages', 'wiki']);
 
 /**
  * The destination the current page belongs to, by its rail label, and who it is for. A refusal
@@ -152,6 +155,7 @@ function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonl
     ] },
     { key: 'content', label: copy("managementNavigationGroups.content"), destinations: [
       { section: 'packages', label: copy("managementNavigationDestinations.works"), href: packageGovernanceRoute(), icon: Package },
+      { section: 'wiki', label: copy("managementNavigationDestinations.wiki"), href: wikiAdministrationRoute(), icon: BookOpen },
       { section: 'card-manifests', label: copy("managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute(), icon: ScrollText },
     ] },
     { key: 'accounts', label: copy("managementNavigationGroups.accounts"), destinations: [
@@ -191,6 +195,11 @@ function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
       review: navigationCount(
         navigation.counts.pendingReviews,
         (count) => translate(messages, locale, "managementNavigationCounts.waiting", { count }),
+        locale,
+      ),
+      wiki: navigationCount(
+        navigation.counts.failedWikiRuns,
+        (count) => translate(messages, locale, "managementNavigationCounts.failedRuns", { count }),
         locale,
       ),
       cleanup: navigationCount(

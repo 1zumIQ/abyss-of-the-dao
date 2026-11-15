@@ -255,6 +255,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.c-admin-detail-tabs__count[data-tone="attention"] {
+  color: var(--warning);
+}
+
 /* One line under the tabs that says what the section holds. */
 .c-admin-section-lead {
   margin: 0;

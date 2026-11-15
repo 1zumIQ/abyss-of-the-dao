@@ -57,7 +57,9 @@ routes and protected pages do not acquire public Registry scope tags.
 | `/workshop/admin/packages/[packageRecordId]/wiki` | Private; administration layout and actor-scoped Wiki publication data. | Wiki administration |
 | `/workshop/admin/publishers` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/publishers/[publisherId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
+| `/workshop/admin/wiki` | Private; administration layout and actor-scoped Wiki queue data. | Wiki administration |
 | `/workshop/admin/wiki/entries/[entryId]` | Private; administration layout and actor-scoped Wiki revision data. | Wiki administration |
+| `/workshop/admin/wiki/runs` | Private; administration layout and actor-scoped generation run data. | Wiki administration |
 | `/workshop/admin/wiki/packages/[packageId]` | Private; redirects, after access is granted, to the work's Wiki entries tab by record ID. | Wiki administration |
 | `/workshop/create` | Private; force-dynamic creation permissions and mutation flow. | Editor |
 | `/workshop/create/character` | Private; force-dynamic creation permissions and mutation flow. | Editor |
@@ -158,6 +160,11 @@ method rejection contract.
 | `/workshop/api/admin/wiki/entries/[entryId]/revisions/[revisionId]` | GET | Private; no-store. | Wiki administration |
 | `/workshop/api/admin/wiki/generation` | POST | Private; no-store. | Wiki administration |
 | `/workshop/api/admin/wiki/packages/[packageRecordId]/entries` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/queue` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/queue/bulk` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs/[runId]` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs/[runId]/retry` | POST | Private; no-store. | Wiki administration |
 | `/workshop/api/admin/wiki/release-images` | POST | Private; no-store. | Wiki administration |
 | `/workshop/api/assets/entry-content/upload-intents` | POST | Private; no-store. | Editor / Assets |
 | `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store. | Editor / Assets |

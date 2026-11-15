@@ -174,7 +174,14 @@ export function AdministrationDetailTabs({
 }: Readonly<{
   /** Names the entity the tabs belong to. */
   label: string;
-  tabs: readonly Readonly<{ href: Route; label: string; count?: number; current?: boolean }>[];
+  /** A count says how many the tab holds; an attention one waits for someone. */
+  tabs: readonly Readonly<{
+    href: Route;
+    label: string;
+    count?: number | string;
+    attention?: boolean;
+    current?: boolean;
+  }>[];
 }>) {
   return (
     <nav aria-label={label} className="c-admin-detail-tabs">
@@ -188,7 +195,9 @@ export function AdministrationDetailTabs({
           {tab.count === undefined ? null : (
             <>
               {' '}
-              <span className="c-admin-detail-tabs__count">{tab.count}</span>
+              <span className="c-admin-detail-tabs__count" data-tone={tab.attention ? 'attention' : undefined}>
+                {tab.count}
+              </span>
             </>
           )}
         </NavigationLink>

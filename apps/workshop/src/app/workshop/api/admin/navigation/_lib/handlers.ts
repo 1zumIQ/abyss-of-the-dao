@@ -8,6 +8,7 @@ import {
   createDrizzleWorkshopAdministrationNavigationReaders,
   createWorkshopAdministrationNavigationRead,
 } from '@daoyuan/workshop-governance/administration/server/navigation';
+import { countUnresolvedWikiGenerationFailures } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
@@ -78,6 +79,10 @@ export const workshopAdministrationNavigationHttpHandlers =
       identity: createWorkshopRegistryBackedRequestIdentity(),
       readers: createDrizzleWorkshopAdministrationNavigationReaders({
         listOverdueScriptReviewReportCleanupPackages,
+      }, {
+        countFailedWikiRuns: (transaction, now, limit) => (
+          countUnresolvedWikiGenerationFailures(transaction, now, limit)
+        ),
       }),
     }),
   });

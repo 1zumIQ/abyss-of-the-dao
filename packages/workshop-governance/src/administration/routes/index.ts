@@ -10,6 +10,8 @@ import type {
 import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
 import type {
   WikiPackageEntriesFilter,
+  WikiQueueQuery,
+  WikiRunsQuery,
   WorkshopPrivateObjectCleanupCursorV1,
   WorkshopPublicationCleanupCursorV1,
   WorkshopScriptReviewReportCleanupCursorV1,
@@ -95,6 +97,29 @@ export function wikiPackageAdministrationRoute(
     q: query.search || undefined,
     kind: query.kind === undefined || query.kind === 'all' ? undefined : query.kind,
     show: query.show === undefined || query.show === 'all' ? undefined : query.show,
+  });
+}
+
+/** The Wiki destination's queues, with the queue, search, filters and page in the URL. */
+export function wikiAdministrationRoute(query: Partial<WikiQueueQuery> = {}): Route {
+  return withSearch('/workshop/admin/wiki', {
+    queue: query.queue === undefined || query.queue === 'unreviewed' ? undefined : query.queue,
+    q: query.search || undefined,
+    work: query.packageRecordId ?? undefined,
+    kind: query.kind === undefined || query.kind === 'all' ? undefined : query.kind,
+    model: query.model ?? undefined,
+    cursorSortAt: query.cursor?.sortAt,
+    cursorEntryId: query.cursor?.entryId,
+  });
+}
+
+/** The Wiki destination's generation runs, with the search, status filter and page in the URL. */
+export function wikiRunsAdministrationRoute(query: Partial<WikiRunsQuery> = {}): Route {
+  return withSearch('/workshop/admin/wiki/runs', {
+    q: query.search || undefined,
+    status: query.status === undefined || query.status === 'all' ? undefined : query.status,
+    cursorStartedAt: query.cursor?.startedAt,
+    cursorRunId: query.cursor?.runId,
   });
 }
 
