@@ -23,8 +23,10 @@
 }
 
 /* One table for every list: the primary cell takes the free width, the others keep their content
-   width, and the frame scrolls sideways rather than the page on narrow screens. */
+   width, and the frame scrolls sideways rather than the page on narrow screens. The frame is the
+   containing block, so visually hidden labels in far columns stay inside its clip. */
 .c-admin-table {
+  position: relative;
   overflow-x: auto;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
@@ -90,6 +92,60 @@
   color: var(--text-faint);
 }
 
+/* The actions cell keeps its content width at the row end and stays pinned there while a narrow
+   frame scrolls; a notice under the button wraps within it instead of widening the table. */
+.c-admin-table :is(th, td)[data-cell="actions"] {
+  position: sticky;
+  inset-inline-end: 0;
+  width: 1%;
+  background: var(--panel);
+  white-space: normal;
+}
+
+.c-admin-table__actions {
+  display: grid;
+  width: max-content;
+  max-width: 16rem;
+  justify-items: end;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+/* A secondary text column (a failure summary) keeps a fixed width beside the primary cell, which
+   otherwise takes the free width and crushes wrapping text. Each line truncates; the cell's title
+   carries the full text. */
+.c-admin-table td[data-cell="detail"] {
+  white-space: normal;
+}
+
+.c-admin-table__detail {
+  display: grid;
+  width: 18rem;
+  gap: 0.125rem;
+}
+
+.c-admin-table__detail > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-admin-table__detail small {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-table__warning {
+  color: var(--warning);
+}
+
+/* A table inside a panel drops its own frame; the panel draws it. */
+.c-panel > .c-admin-table {
+  border: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
 /* Identity: avatar, a title that names the thing, one line of context. */
 .c-admin-ident {
   display: flex;
@@ -122,6 +178,11 @@
   background: var(--panel-raised);
 }
 
+.c-admin-ident__cover svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 .c-admin-ident__text {
   display: grid;
   min-width: 0;
@@ -138,7 +199,7 @@
   white-space: nowrap;
 }
 
-.c-admin-ident__title:hover {
+a.c-admin-ident__title:hover {
   text-decoration: underline;
 }
 

@@ -17,6 +17,7 @@ import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages'
 
 import { AdministrationPage } from '../admin-page';
 import {
+  CleanupLaneSummary,
   PrivateObjectCleanupSection,
   PublicationCleanupSection,
   ScriptReviewReportCleanupSection,
@@ -119,6 +120,15 @@ export function CleanupData({
         />
       ) : (
         <div className="l-stack l-stack--lg">
+          <CleanupLaneSummary
+            lanes={{
+              uploads: uploads.data,
+              privateObjects: privateObjects.data,
+              publications: publications.data,
+              scriptReviewReports: scriptReviewReports.data,
+            }}
+          />
+
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
             loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}

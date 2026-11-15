@@ -14,6 +14,7 @@ import {
 } from '@daoyuan/workshop-governance/administration/domain';
 
 import {
+  CleanupLaneSummary,
   PrivateObjectCleanupSection,
   PublicationCleanupSection,
   ScriptReviewReportCleanupSection,
@@ -53,12 +54,20 @@ describe('ScriptReviewReportCleanupSection', () => {
     render(<ScriptReviewReportCleanupSection items={[item]} />);
 
     const section = screen.getByRole('region', { name: 'Script analysis report cleanup' });
-    expect(within(section).getByRole('heading', {
-      name: 'Script analysis reports of deleted content',
-    })).toBeInTheDocument();
-    expect(within(section).getByText('Reports awaiting deletion')).toBeInTheDocument();
-    expect(within(section).getByText('3')).toBeInTheDocument();
-    expect(within(section).getByText('REPORT_DELETE_FAILED')).toBeInTheDocument();
+    expect(within(section).getByRole('heading', { name: 'Script analysis report cleanup' }))
+      .toBeInTheDocument();
+    expect(within(section).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Item', 'Status', 'Scheduled', 'Delayed', 'Reports awaiting deletion', 'Latest failure', 'Actions',
+    ]);
+    const [, row] = within(section).getAllByRole('row');
+    expect(within(row!).getAllByRole('cell').slice(0, 6).map((cell) => cell.textContent)).toEqual([
+      'Script analysis reports of deleted contentPlatform content or publisher information is unavailable',
+      'Awaiting deletion',
+      expect.any(String),
+      '3 hours',
+      '3',
+      expect.stringMatching(/^REPORT_DELETE_FAILED/u),
+    ]);
 
     fireEvent.click(within(section).getByRole('button', { name: 'Retry cleanup' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
@@ -126,11 +135,31 @@ describe('ScriptReviewReportCleanupSection', () => {
     expect(fetchMutation).toHaveBeenCalledOnce();
   });
 
-  it('says when no report cleanup needs attention', () => {
+  it('collapses a clear lane to one line', () => {
     render(<ScriptReviewReportCleanupSection items={[]} />);
 
-    expect(screen.getByText('No script analysis report cleanup needs attention.'))
-      .toBeInTheDocument();
+    const section = screen.getByRole('region', { name: 'Script analysis report cleanup' });
+    expect(section).toHaveTextContent('Script analysis report cleanupNo script analysis report cleanup needs attention.');
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+describe('CleanupLaneSummary', () => {
+  it('counts each lane, links to it, and marks a lane still loading', () => {
+    render(<CleanupLaneSummary lanes={{
+      uploads: undefined,
+      privateObjects: { items: [], nextCursor: null },
+      publications: { items: [{ ...item, overdueMilliseconds: 26 * 60 * 60 * 1_000 }], nextCursor: { plannedAt: '' } },
+      scriptReviewReports: { items: [item], nextCursor: null },
+    }} />);
+
+    const lanes = within(screen.getByRole('navigation', { name: 'Cleanup lanes' })).getAllByRole('link');
+    expect(lanes.map((lane) => [lane.textContent, lane.getAttribute('href')])).toEqual([
+      ['—Expired upload cleanup', '#cleanup-uploads'],
+      ['0Private asset reclamationNothing stalled', '#cleanup-private-objects'],
+      ['1+Publication asset cleanupOldest 1 day 2 hours overdue', '#cleanup-publications'],
+      ['1Script analysis report cleanupOldest 3 hours overdue', '#cleanup-script-review-reports'],
+    ]);
   });
 });
 

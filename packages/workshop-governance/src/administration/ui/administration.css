@@ -383,6 +383,82 @@ summary.c-admin-component {
   font-size: var(--text-xs);
 }
 
+/* Cleanup lane summary: one card per lane that jumps to it; the count carries the tone. */
+.c-admin-lanes {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.c-admin-lane {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  background: var(--panel);
+  text-decoration: none;
+  transition: border-color 120ms ease;
+}
+
+.c-admin-lane:hover {
+  border-color: var(--line-strong);
+}
+
+.c-admin-lane:focus-visible {
+  outline: 2px solid var(--line-gold);
+  outline-offset: 2px;
+}
+
+.c-admin-lane__count {
+  color: var(--text-faint);
+  font-size: var(--text-xl);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-admin-lane[data-tone="attention"] .c-admin-lane__count {
+  color: var(--warning);
+}
+
+.c-admin-lane__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-admin-lane__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* A clear lane collapses to one line instead of an empty-state block. */
+.c-admin-clear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: 0.0625rem dashed var(--line);
+  border-radius: var(--radius-lg);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.c-admin-clear svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: var(--success);
+}
+
+.c-admin-clear strong {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 /* Route loading skeleton in the final shapes: a capsule for the tabs, card corners for content. */
 .c-admin-skel__tabs {
   width: min(22rem, 80%);
@@ -407,8 +483,17 @@ summary.c-admin-component {
   }
 }
 
-/* Mobile filters stack at full width; controls keep the shared mobile control height. */
+/* Mobile filters stack at full width; controls keep the shared mobile control height. Lane cards
+   pair up so the summary stays a glance rather than a screen. */
 @media (max-width: 40rem) {
+  .c-admin-lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-admin-lane {
+    padding: var(--space-3) var(--space-4);
+  }
+
   .c-admin-filters,
   .c-admin-filters > [data-slot="field"],
   .c-admin-filters [data-slot="native-select-wrapper"],
