@@ -14,12 +14,13 @@ import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorksh
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
-function NotificationAdministrationFrame({ title, lead, children }: Readonly<{
+function NotificationAdministrationFrame({ title, lead, actions, children }: Readonly<{
   title: string;
   lead: string;
+  actions?: ReactNode;
   children: ReactNode;
 }>) {
-  return <AdministrationPage title={title} lead={lead} section="notifications">{children}</AdministrationPage>;
+  return <AdministrationPage actions={actions} title={title} lead={lead} section="notifications">{children}</AdministrationPage>;
 }
 
 function NotificationAdministrationLogin() {

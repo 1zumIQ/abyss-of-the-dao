@@ -29,11 +29,12 @@ function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
   return <details><summary>Diagnostics</summary><p>{lines.join('\n')}</p></details>;
 }
 
-function TestFrame({ title, lead, children }: Readonly<{ title: string; lead: string; children: ReactNode }>) {
+function TestFrame({ title, lead, actions, children }: Readonly<{ title: string; lead: string; actions?: ReactNode; children: ReactNode }>) {
   return <main>
     <nav aria-label="Administration navigation" />
     <h1>{title}</h1>
     <p>{lead}</p>
+    {actions}
     {children}
   </main>;
 }

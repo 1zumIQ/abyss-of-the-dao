@@ -148,9 +148,6 @@ export const notificationSummarySchema = z.object({
   publishedAt: notificationTimestampSchema,
   closesAt: notificationTimestampSchema.nullable(),
 });
-export const notificationListQuerySchema = z.object({
-  page: z.coerce.number().int().min(0).max(1_000_000).default(0),
-});
 
 export const adminNotificationSchema = notificationContentSchema.safeExtend({
   id: notificationIdSchema,
@@ -163,6 +160,73 @@ export const adminNotificationListSchema = z.object({
   items: z.array(adminNotificationSummarySchema).max(NOTIFICATION_PAGE_SIZE),
   page: z.number().int().min(0).max(1_000_000),
   hasMore: z.boolean(),
+});
+
+/** Rows per page of the administration lists; they page by cursor, newest publication first. */
+export const NOTIFICATION_ADMIN_PAGE_SIZE = 50;
+export const NOTIFICATION_ADMIN_SEARCH_MAX_CHARS = 128;
+
+/** Position after the last row of a page, in publication order. */
+export const adminNotificationCursorSchema = z.object({ publishedAt: notificationTimestampSchema, id: notificationIdSchema });
+/** A list cursor in a URL: the publication time and the ID, joined by a dot. */
+export function formatAdminNotificationCursor(cursor: AdminNotificationCursor): string {
+  return `${cursor.publishedAt}.${cursor.id}`;
+}
+
+export function parseAdminNotificationCursor(value: string): AdminNotificationCursor | null {
+  const match = /^(\d{1,16})\.([0-9a-f-]{36})$/u.exec(value);
+  if (!match) return null;
+  const parsed = adminNotificationCursorSchema.safeParse({ publishedAt: Number(match[1]), id: match[2] });
+  return parsed.success ? parsed.data : null;
+}
+
+const adminNotificationSearchSchema = wellFormedUnicodeTextSchema.trim().max(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS);
+export const adminAnnouncementPollFilterSchema = z.enum(['all', 'open', 'ended', 'none']);
+
+/** Row counts the tab bar shows beside each list. */
+const adminNotificationTabsSchema = z.object({
+  announcements: countSchema,
+  personal: countSchema,
+});
+
+export const adminAnnouncementQuerySchema = z.object({
+  search: adminNotificationSearchSchema,
+  polls: adminAnnouncementPollFilterSchema,
+  cursor: adminNotificationCursorSchema.nullable(),
+});
+const adminAnnouncementSchema = z.object({
+  id: notificationIdSchema,
+  title: notificationTitleSchema,
+  pollCount: z.number().int().min(0).max(NOTIFICATION_LIMITS.polls),
+  closesAt: notificationTimestampSchema.nullable(),
+  publishedAt: notificationTimestampSchema,
+  /** The content changed after publication. */
+  edited: z.boolean(),
+});
+export const adminAnnouncementPageSchema = z.object({
+  items: z.array(adminAnnouncementSchema).max(NOTIFICATION_ADMIN_PAGE_SIZE),
+  /** Rows matching the search and filter, across every page. */
+  total: countSchema,
+  next: adminNotificationCursorSchema.nullable(),
+  /** The Worker's clock, which decides whether a poll is open. */
+  now: notificationTimestampSchema,
+  tabs: adminNotificationTabsSchema,
+});
+
+export const adminMessageQuerySchema = z.object({
+  cursor: adminNotificationCursorSchema.nullable(),
+});
+const adminMessageSchema = z.object({
+  id: notificationIdSchema,
+  title: notificationTitleSchema,
+  publishedAt: notificationTimestampSchema,
+});
+export const adminMessagePageSchema = z.object({
+  items: z.array(adminMessageSchema).max(NOTIFICATION_ADMIN_PAGE_SIZE),
+  total: countSchema,
+  next: adminNotificationCursorSchema.nullable(),
+  now: notificationTimestampSchema,
+  tabs: adminNotificationTabsSchema,
 });
 
 export const notificationErrorCodeSchema = z.enum([
@@ -194,6 +258,12 @@ export const deleteNotificationResultCodec = createCurrentVersionedEnvelopeCodec
 export const adminNotificationCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminNotificationSchema });
 export const adminNotificationListCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminNotificationListSchema });
 export const notificationErrorCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationErrorSchema });
+// Administration lists, added beside the shipped page-numbered list. The Worker keeps
+// that list for Workshop deployments that still call it.
+export const adminAnnouncementQueryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminAnnouncementQuerySchema });
+export const adminAnnouncementPageCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminAnnouncementPageSchema });
+export const adminMessageQueryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminMessageQuerySchema });
+export const adminMessagePageCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminMessagePageSchema });
 
 export type NotificationOptionImage = z.infer<typeof notificationOptionImageSchema>;
 export type NotificationPoll = z.infer<typeof notificationPollSchema>;
@@ -205,8 +275,13 @@ export type NotificationPollDetails = z.infer<typeof notificationPollDetailsSche
 export type NotificationDetails = z.infer<typeof notificationDetailsSchema>;
 export type NotificationSummary = z.infer<typeof notificationSummarySchema>;
 export type AdminNotification = z.infer<typeof adminNotificationSchema>;
-export type AdminNotificationList = z.infer<typeof adminNotificationListSchema>;
 export type NotificationErrorCode = z.infer<typeof notificationErrorCodeSchema>;
+export type AdminNotificationCursor = z.infer<typeof adminNotificationCursorSchema>;
+export type AdminAnnouncementPollFilter = z.infer<typeof adminAnnouncementPollFilterSchema>;
+export type AdminAnnouncementQuery = z.infer<typeof adminAnnouncementQuerySchema>;
+export type AdminAnnouncementPage = z.infer<typeof adminAnnouncementPageSchema>;
+export type AdminMessageQuery = z.infer<typeof adminMessageQuerySchema>;
+export type AdminMessagePage = z.infer<typeof adminMessagePageSchema>;
 export type NotificationReadStage = z.infer<typeof notificationReadStageSchema>;
 
 /** Facts that place a notification in reminder order; each reader derives its own. */

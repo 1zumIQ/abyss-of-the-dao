@@ -2,15 +2,21 @@ import 'server-only';
 
 import {
   NOTIFICATION_ERROR_HTTP_STATUS,
+  adminAnnouncementPageCodec,
+  adminAnnouncementQueryCodec,
+  adminAnnouncementQuerySchema,
+  adminMessagePageCodec,
+  adminMessageQueryCodec,
+  adminMessageQuerySchema,
   adminNotificationCodec,
-  adminNotificationListCodec,
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
   editNotificationCommandCodec,
   notificationErrorCodec,
   notificationIdSchema,
-  notificationListQuerySchema,
+  parseAdminNotificationCursor,
+  type AdminNotificationCursor,
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
 import type { z } from 'zod';
@@ -21,15 +27,17 @@ type Environment = Readonly<Record<string, string | undefined>>;
 // including the maximum poll/option structure, without changing other APIs.
 const NOTIFICATION_ADMIN_JSON_MAX_BYTES = 1024 * 1024;
 
+/** The Worker's administration entrypoint; every argument and result is a versioned envelope. */
 export type NotificationAdministrationBackend = Readonly<{
-  list(page: number): Promise<unknown>;
+  announcements(query: unknown): Promise<unknown>;
+  messages(query: unknown): Promise<unknown>;
   get(id: string): Promise<unknown>;
   create(command: unknown): Promise<unknown>;
   edit(id: string, command: unknown): Promise<unknown>;
   remove(id: string, command: unknown): Promise<unknown>;
 }>;
 
-export type NotificationAdministrationOperation = 'list' | 'get' | 'create' | 'edit' | 'remove';
+export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'get' | 'create' | 'edit' | 'remove';
 
 /** Safe classification facts the configured delivery reads from a failure. */
 export type NotificationFailureMetadata = Readonly<{
@@ -143,7 +151,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     operation: NotificationAdministrationOperation,
     run: (call: <Raw>(notificationId: string | undefined, rpc: () => Promise<Raw>) => Promise<Raw>) => Promise<Response>,
   ): Promise<Response> {
-    const mutation = operation !== 'list' && operation !== 'get';
+    const mutation = operation !== 'announcements' && operation !== 'messages' && operation !== 'get';
     let stage: NotificationFailureStage | undefined;
     let notificationId: string | undefined;
     const subject = (): NotificationFailureSubject => ({
@@ -182,13 +190,35 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
 
   const isNotificationId = (id: string) => notificationIdSchema.safeParse(id).success;
 
+  /** A list query: only the named parameters, each at most once, and no body. */
+  function readListQuery(request: Request, names: readonly string[]): Readonly<Record<string, string>> | null {
+    const search = new URL(request.url).searchParams;
+    if (!hasNoRequestBody(request) || [...search.keys()].some((key) => !names.includes(key) || search.getAll(key).length > 1)) return null;
+    return Object.fromEntries(search);
+  }
+
+  function readCursor(raw: string | undefined): AdminNotificationCursor | null | undefined {
+    return raw === undefined ? null : parseAdminNotificationCursor(raw) ?? undefined;
+  }
+
   return {
-    list: (request: Request) => execute(request, 'list', async (call) => {
-      const search = new URL(request.url).searchParams;
-      if (!hasNoRequestBody(request) || search.getAll('page').length > 1 || [...search.keys()].some((key) => key !== 'page')) return invalidRequest();
-      const query = notificationListQuerySchema.safeParse({ page: search.get('page') ?? undefined });
-      if (!query.success) return invalidRequest();
-      return storedResponse(await call(undefined, () => backend.list(query.data.page)), adminNotificationListCodec);
+    announcements: (request: Request) => execute(request, 'announcements', async (call) => {
+      const parameters = readListQuery(request, ['q', 'polls', 'cursor']);
+      const cursor = readCursor(parameters?.cursor);
+      const query = parameters && cursor !== undefined
+        ? adminAnnouncementQuerySchema.safeParse({ search: parameters.q ?? '', polls: parameters.polls ?? 'all', cursor })
+        : null;
+      if (!query?.success) return invalidRequest();
+      const command = adminAnnouncementQueryCodec.encode(query.data);
+      return storedResponse(await call(undefined, () => backend.announcements(command)), adminAnnouncementPageCodec);
+    }),
+    messages: (request: Request) => execute(request, 'messages', async (call) => {
+      const parameters = readListQuery(request, ['cursor']);
+      const cursor = readCursor(parameters?.cursor);
+      const query = parameters && cursor !== undefined ? adminMessageQuerySchema.safeParse({ cursor }) : null;
+      if (!query?.success) return invalidRequest();
+      const command = adminMessageQueryCodec.encode(query.data);
+      return storedResponse(await call(undefined, () => backend.messages(command)), adminMessagePageCodec);
     }),
     get: (request: Request, id: string) => execute(request, 'get', async (call) => {
       if (!isNotificationId(id) || !hasNoQueryParameters(request) || !hasNoRequestBody(request)) return invalidRequest();
