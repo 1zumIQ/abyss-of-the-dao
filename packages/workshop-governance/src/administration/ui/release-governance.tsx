@@ -73,9 +73,10 @@ export function ReleaseGovernance({
       onReadModelChanged={onReadModelChanged}
       packageId={pkg.packageId}
       packageRecordId={pkg.packageRecordId}
+      publishedAt={release.publishedAt}
       releaseId={release.releaseId}
-      title={pkg.title}
       version={release.version}
+      work={{ title: pkg.title, publisherName: pkg.publisher?.displayName ?? null }}
     >
       {(trigger) => (
         <Button
@@ -260,7 +261,13 @@ function WorkHead({
             onReadModelChanged={onReadModelChanged}
             packageId={pkg.packageId}
             packageRecordId={pkg.packageRecordId}
-            targetLabel={pkg.title}
+            work={{
+              title: pkg.title,
+              publisherName: pkg.publisher?.displayName ?? null,
+              packageType: pkg.packageType,
+              latestVersion: pkg.latestVersion,
+              releaseCount: pkg.releaseCount,
+            }}
           >
             {(moderation) => (
               <Button

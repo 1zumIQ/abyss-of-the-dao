@@ -22,6 +22,7 @@ import { resolveAdministrationMessage, type AdministrationNoticeState } from './
 export function useModerationReasonAction({
   copy,
   disabled,
+  failureOperation = 'administration_moderation',
   onReadModelChanged,
   request,
 }: Readonly<{
@@ -32,6 +33,8 @@ export function useModerationReasonAction({
     reloadFailed: LocalizedText;
   }>;
   disabled: boolean;
+  /** Names the action in copyable failure details. */
+  failureOperation?: string;
   onReadModelChanged?: () => void | Promise<unknown>;
   request: (reason: string) => Readonly<{
     intent: unknown;
@@ -94,7 +97,7 @@ export function useModerationReasonAction({
         setOpen(false);
         setError(null);
         setNotice({ text: copy.failed, error: outcome.error, tone: 'error',
-          details: workshopMutationFailureDetails(outcome.error, 'administration_moderation') });
+          details: workshopMutationFailureDetails(outcome.error, failureOperation) });
         return;
       case 'failed':
         setError({
@@ -112,7 +115,7 @@ export function useModerationReasonAction({
   return {
     changeOpen,
     error: error ? resolveAdministrationMessage(error.text, locale, error.failure) : null,
-    errorDetails: error ? workshopMutationFailureDetails(error.failure, 'administration_moderation') : null,
+    errorDetails: error ? workshopMutationFailureDetails(error.failure, failureOperation) : null,
     notice,
     open: !disabled && open,
     pending,

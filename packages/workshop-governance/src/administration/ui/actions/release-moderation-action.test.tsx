@@ -28,7 +28,8 @@ const mutationIds = [
   '019b1022-8a8e-7a86-96e8-3d458ac39603',
   '019b1022-8a8e-7a86-96e8-3d458ac39604',
 ] as const;
-const targetLabel = `${packageId} v1.2.3`;
+const work = { title: '雪域扩展', publisherName: '清风' } as const;
+const targetLabel = `${work.title} v1.2.3`;
 
 function releaseOutcome(input: Readonly<{
   availability?: 'available' | 'yanked';
@@ -69,8 +70,10 @@ function renderAction() {
       onReadModelChanged={mocks.readModelChanged}
       packageId={packageId}
       packageRecordId={packageRecordId}
+      publishedAt="2026-07-01T00:00:00.000Z"
       releaseId={releaseId}
       version="1.2.3"
+      work={work}
     />,
   );
 }
@@ -100,8 +103,8 @@ describe('ReleaseModerationAction', () => {
       .mockResolvedValueOnce(releaseOutcome());
     renderAction();
     openAndFill();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Withdraw ${targetLabel}`);
-    expect(screen.getByRole('heading', { name: `Withdraw ${targetLabel}` })).toBeVisible();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Withdraw ${targetLabel}?`);
+    expect(screen.getByRole('heading', { name: `Withdraw ${targetLabel}?` })).toBeVisible();
 
     submit();
     await screen.findByText('The network connection failed and the outcome is unconfirmed. Retry with the same content.');
@@ -153,8 +156,10 @@ describe('ReleaseModerationAction', () => {
         onReadModelChanged={mocks.readModelChanged}
         packageId={packageId}
         packageRecordId={packageRecordId}
+        publishedAt="2026-07-01T00:00:00.000Z"
         releaseId={releaseId}
         version="1.2.3"
+        work={work}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: `Restore ${targetLabel}` }));
