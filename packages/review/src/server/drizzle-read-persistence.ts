@@ -10,9 +10,11 @@ import {
   reviewDecisionDetailsCodec,
   reviewDecisionReadModelSchemaV1,
   reviewQueueItemSchemaV1,
+  reviewPublicationApprovalSchemaV1,
   reviewQueueReadModelSchemaV1,
   reviewSubmissionLineageSchemaV1,
   type ReviewDecisionReadModelV1,
+  type ReviewPublicationApprovalV1,
   type ReviewQueueItemV1,
   type ReviewSubmissionLineageV1,
   type WorkshopReviewErrorCode,
@@ -35,6 +37,7 @@ import {
   workshopPackageAuditEvents,
   workshopPackageVersionWorkflows,
   workshopPackages,
+  workshopPublisherProfiles,
   workshopReleasePublications,
   workshopReviewDecisions,
   workshopSubmissions,
@@ -51,6 +54,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import type {
@@ -559,6 +563,95 @@ async function listQueue(
   } catch (cause) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
+}
+
+const publicationOwnerProfile = alias(workshopPublisherProfiles, 'review_publication_owner');
+const publicationReviewerProfile = alias(workshopPublisherProfiles, 'review_publication_reviewer');
+
+/** An account a desk row names, or null when the joined profile is absent. */
+function reviewAccountReference(profile: Readonly<{
+  publisherId: string | null;
+  displayName: string | null;
+  username: string | null;
+}>) {
+  return profile.publisherId === null
+    ? null
+    : {
+      publisherId: profile.publisherId,
+      displayName: profile.displayName,
+      username: profile.username,
+    };
+}
+
+/**
+ * The approvals that started the given publications: the approved submission, the work's title
+ * from that submission's queue summary, the work's publisher and the approving reviewer, each
+ * joined by the publication's own submission and approval decision IDs. A publication whose
+ * package was deleted since is absent, as its rows leave with the package.
+ */
+export async function readReviewPublicationApprovals(
+  transaction: WorkshopDatabaseTransaction,
+  releasePublicationIds: readonly string[],
+): Promise<readonly ReviewPublicationApprovalV1[]> {
+  if (releasePublicationIds.length === 0) return [];
+  const rows = await transaction.select({
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+    submissionId: workshopReleasePublications.submissionId,
+    version: workshopReleasePublications.version,
+    packageId: workshopSubmissions.packageId,
+    reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
+    ownerPublisherId: publicationOwnerProfile.publisherId,
+    ownerDisplayName: publicationOwnerProfile.lastKnownDisplayName,
+    ownerUsername: publicationOwnerProfile.lastKnownUsername,
+    decidedAt: workshopReviewDecisions.decidedAt,
+    reviewerPublisherId: publicationReviewerProfile.publisherId,
+    reviewerDisplayName: publicationReviewerProfile.lastKnownDisplayName,
+    reviewerUsername: publicationReviewerProfile.lastKnownUsername,
+  }).from(workshopReleasePublications).innerJoin(
+    workshopSubmissions,
+    and(
+      eq(workshopSubmissions.submissionId, workshopReleasePublications.submissionId),
+      eq(workshopSubmissions.packageRecordId, workshopReleasePublications.packageRecordId),
+    ),
+  ).innerJoin(
+    workshopReviewDecisions,
+    and(
+      eq(workshopReviewDecisions.decisionId, workshopReleasePublications.approvalDecisionId),
+      eq(workshopReviewDecisions.submissionId, workshopReleasePublications.submissionId),
+    ),
+  ).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopReleasePublications.packageRecordId),
+  ).innerJoin(
+    publicationReviewerProfile,
+    eq(publicationReviewerProfile.profileId, workshopReviewDecisions.reviewerProfileId),
+  ).leftJoin(
+    publicationOwnerProfile,
+    eq(publicationOwnerProfile.profileId, workshopPackages.ownerProfileId),
+  ).where(inArray(workshopReleasePublications.releasePublicationId, [...releasePublicationIds]));
+
+  return rows.map((row) => {
+    const summary = submissionReviewQueueSummaryCodec.decode(row.reviewQueueSummaryEnvelope).data;
+    if (summary.packageId !== row.packageId || summary.version !== row.version) {
+      throw new TypeError('Publication submission summary identity is inconsistent');
+    }
+    return reviewPublicationApprovalSchemaV1.parse({
+      releasePublicationId: row.releasePublicationId,
+      submissionId: row.submissionId,
+      displayName: summary.displayName,
+      publisher: reviewAccountReference({
+        publisherId: row.ownerPublisherId,
+        displayName: row.ownerDisplayName,
+        username: row.ownerUsername,
+      }),
+      decidedAt: row.decidedAt.toISOString(),
+      reviewer: {
+        publisherId: row.reviewerPublisherId,
+        displayName: row.reviewerDisplayName,
+        username: row.reviewerUsername,
+      },
+    });
+  });
 }
 
 export function createDrizzleWorkshopReviewReadPersistence():

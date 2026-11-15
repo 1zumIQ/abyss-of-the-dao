@@ -1379,6 +1379,29 @@ describe('Drizzle Workshop review persistence', () => {
     }]);
   });
 
+  it('names the work, its publisher and the approving reviewer of a publication', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    const approvals = await inTransaction((transaction) => (
+      readPersistence.readReviewPublicationApprovals(transaction, [ids.publication])
+    ));
+    expect(approvals).toEqual([{
+      releasePublicationId: ids.publication,
+      submissionId: ids.submission,
+      displayName: content.package.displayName,
+      publisher: { publisherId: ownerPublisherId, displayName: 'Owner', username: 'owner' },
+      decidedAt: expect.any(String),
+      reviewer: { publisherId: reviewerPublisherId, displayName: 'Reviewer', username: 'reviewer' },
+    }]);
+    const [decision] = await inTransaction((transaction) => transaction
+      .select({ decidedAt: workshopReviewDecisions.decidedAt })
+      .from(workshopReviewDecisions)
+      .where(eq(workshopReviewDecisions.decisionId, ids.decision)));
+    expect(approvals[0]?.decidedAt).toBe(decision?.decidedAt.toISOString());
+    await expect(inTransaction((transaction) => (
+      readPersistence.readReviewPublicationApprovals(transaction, [ids.plannedRelease])
+    ))).resolves.toEqual([]);
+  });
+
   it('reads every valid approved publication state and rejects mismatched pairs', async () => {
     await expect(persistApproval()).resolves.toMatchObject({ ok: true });
     const persistence = createTestReviewPersistence();

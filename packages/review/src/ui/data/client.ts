@@ -1,11 +1,13 @@
 'use client';
 import {
+  reviewPublicationTasksResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
   reviewDiffDataTransportCodec,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionEntryRawTransportCodec,
   reviewSubmissionSectionTransportCodec,
   type ListReviewQueueQueryV1,
+  type ReviewPublicationTasksV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransport,
   type ReviewSubmissionEntryRawTransport,
@@ -19,9 +21,6 @@ import {
 import {
   workshopPublicationStatusDataSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
-  workshopPublicationOperationsDataSchema,
-  workshopPublicationOperationsResponseSchema,
-  type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
 } from '@daoyuan/publication/domain/browser-transport';
@@ -96,12 +95,12 @@ export async function getReviewPublication(
   return workshopPublicationStatusDataSchemaV1.parse(response.data);
 }
 
+/** The desk's publication tasks, each with the approval that started it. */
 export async function getReviewPublicationOperations(
   query: WorkshopPublicationOperationsQuery,
-): Promise<WorkshopPublicationOperationsData> {
-  const response = await requestWorkshopData(
+): Promise<ReviewPublicationTasksV1> {
+  return (await requestWorkshopData(
     reviewPublicationOperationsApiPath(query),
-    workshopPublicationOperationsResponseSchema,
-  );
-  return workshopPublicationOperationsDataSchema.parse(response.data);
+    reviewPublicationTasksResponseSchemaV1,
+  )).data;
 }

@@ -2,6 +2,32 @@
 
 /* The page frame, header and management tabs come from ManagementPage. */
 
+/* Review desk: tabs, triage and lists in the administration list vocabulary. */
+.c-review-desk__lead {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  max-width: 22rem;
+}
+
+.c-review-desk__approval {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+
+.c-review-desk__approval:hover,
+.c-review-desk__approval:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 /* Submission details. */
 .c-review-detail {
   display: grid;

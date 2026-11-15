@@ -132,13 +132,13 @@ function QueueDataPage({
             onPreviousPage={() => operationsPages.previous('operations')}
             operations={operations.data}
             pending={operations.isLoading}
-            renderRetry={(operation) => operation.canRetry ? (
+            renderRetry={({ operation, approval }) => operation.canRetry ? (
               <PublicationRetry
                 disabled={Boolean(operations.error)}
                 key={operation.latestAttemptId}
                 onProjectionRefresh={operations.mutate}
                 releasePublicationId={operation.releasePublicationId}
-                targetLabel={`${operation.packageId}@${operation.version}`}
+                targetLabel={`${approval.displayName} v${operation.version}`}
               />
             ) : null}
           />
