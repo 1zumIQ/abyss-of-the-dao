@@ -18,6 +18,7 @@
     "./server/read-operations": "./src/server/read-operations.ts",
     "./server/review-access": "./src/server/review-access.ts",
     "./server/transport": "./src/server/transport.ts",
+    "./server/waiting-submissions": "./src/server/waiting-submissions.ts",
     "./ui/client/ReviewDiffCompact": "./src/ui/client/ReviewDiffCompact.tsx",
     "./ui/client/ReviewSubmissionModal": "./src/ui/client/ReviewSubmissionModal.tsx",
     "./ui/client/decision-form": "./src/ui/client/decision-form.tsx",
