@@ -209,11 +209,11 @@ function identityTone(key: string): IdentityTone {
  * The cover of a row's identity: a work's or item's square, or an account's round avatar. It shows
  * the title's first character, or an icon for a thing without a name of its own.
  */
-type AdministrationCover = Readonly<
+export type AdministrationCover = Readonly<
   { shape?: 'round' } & ({ toneKey: string } | { icon: ReactNode; tone: IdentityTone })
 >;
 
-function AdministrationCoverMark({
+export function AdministrationCoverMark({
   title,
   cover,
 }: Readonly<{ title: string; cover: AdministrationCover }>) {

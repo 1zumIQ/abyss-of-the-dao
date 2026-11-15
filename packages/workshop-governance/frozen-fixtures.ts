@@ -14,6 +14,6 @@ export default {
     'packages/workshop-governance/src/moderation/domain/release-contracts.ts':
       'yank/restore commands, HTTP responses and audit v1',
     'packages/workshop-governance/src/moderation/domain/release-governance.ts':
-      'governance response v1',
+      'governance response v1 (current-only page projection; shipped bytes rejected)',
   },
 } satisfies WorkspaceFrozenFixtures;

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   listWorkshopPackageReleaseGovernanceQuerySchemaV1,
@@ -15,16 +14,26 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
 const publishedAt = '2026-07-20T00:00:00.000Z';
 const yankedAt = '2026-07-20T01:00:00.000Z';
+const publisher = { publisherId, displayName: 'Snow Studio', username: 'snowstudio' };
+const operator = {
+  publisherId: `pub_v1_${'c'.repeat(32)}`,
+  displayName: 'Moderator',
+  username: 'moderator',
+};
 
 const governancePackage = {
   packageRecordId,
   packageId,
   packageType: 'mod' as const,
-  ownerPublisherId: publisherId,
+  title: 'Snow',
+  publisher,
   firstPublishedAt: publishedAt,
+  latestVersion: '1.2.3',
+  releaseCount: 1,
   availability: 'available' as const,
   availabilityRevision: 2,
   availabilityUpdatedAt: publishedAt,
+  unlistedBy: null,
 };
 
 const availableRelease = {
@@ -34,7 +43,7 @@ const availableRelease = {
   availability: 'available' as const,
   availabilityRevision: 0,
   availabilityUpdatedAt: publishedAt,
-  yankedAt: null,
+  withdrawnBy: null,
 };
 
 describe('Workshop package release governance query', () => {
@@ -69,16 +78,27 @@ describe('Workshop package release governance read model', () => {
       ...governancePackage,
       availability: 'withdrawn',
       availabilityRevision: 3,
+      unlistedBy: operator,
     })).toMatchObject({
       availability: 'withdrawn',
       availabilityRevision: 3,
+      unlistedBy: operator,
     });
+  });
+
+  it('names official DLC without a publisher', () => {
+    expect(workshopPackageReleaseGovernancePackageSchemaV1.parse({
+      ...governancePackage,
+      packageId: 'dlc:daoyuan.snow',
+      packageType: 'dlc',
+      publisher: null,
+    })).toMatchObject({ packageType: 'dlc', publisher: null });
   });
 
   it('requires package type, identity, ownership, and availability parity to agree', () => {
     expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
       ...governancePackage,
-      ownerPublisherId: null,
+      publisher: null,
     }).success).toBe(false);
     expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
       ...governancePackage,
@@ -86,6 +106,15 @@ describe('Workshop package release governance read model', () => {
     }).success).toBe(false);
     expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
       ...governancePackage,
+      availabilityRevision: 3,
+    }).success).toBe(false);
+    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
+      ...governancePackage,
+      unlistedBy: operator,
+    }).success).toBe(false);
+    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
+      ...governancePackage,
+      availability: 'withdrawn',
       availabilityRevision: 3,
     }).success).toBe(false);
   });
@@ -100,21 +129,22 @@ describe('Workshop package release governance read model', () => {
       availability: 'yanked',
       availabilityRevision: 1,
       availabilityUpdatedAt: yankedAt,
-      yankedAt,
+      withdrawnBy: operator,
     })).toMatchObject({
       availability: 'yanked',
       availabilityRevision: 1,
+      withdrawnBy: operator,
     });
   });
 
   it.each([
     ['availability pair', { availability: 'yanked' as const }],
     ['revision parity', { availabilityRevision: 1 }],
-    ['yank timestamp', {
+    ['operator on an available release', { withdrawnBy: operator }],
+    ['yank without its operator', {
       availability: 'yanked' as const,
       availabilityRevision: 1,
       availabilityUpdatedAt: yankedAt,
-      yankedAt: '2026-07-20T02:00:00.000Z',
     }],
     ['pre-publication transition', {
       availabilityUpdatedAt: '2026-07-19T23:59:59.999Z',
@@ -166,24 +196,12 @@ describe('Workshop package release governance response', () => {
     }).success).toBe(false);
   });
 
-  it('reads the shipped frozen v1 governance response bytes at the current reader', () => {
-    // Frozen bytes of the release-revision v1 governance writer; the codec is
-    // single-version, so the fixture pins the current reader against them.
-    const decoded = decodeFrozenBytes(
-      workshopPackageReleaseGovernanceResponseCodec,
+  it('rejects the shipped v1 governance response bytes, which pages refresh past', () => {
+    // A first-party page projection (schema-evolution.md §2.1): the shape changed in place, so
+    // bytes from the release-revision writer, which named the owner by publisher ID and carried
+    // no title or operators, fail closed and the page reloads.
+    expect(workshopPackageReleaseGovernanceResponseCodec.safeDecode(JSON.parse(
       '{"schemaVersion":1,"data":{"package":{"packageRecordId":"019b1022-8a8e-7a86-96e8-3d458ac39301","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","packageType":"mod","ownerPublisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","firstPublishedAt":"2026-07-20T00:00:00.000Z","availability":"available","availabilityRevision":2,"availabilityUpdatedAt":"2026-07-20T00:00:00.000Z"},"items":[{"releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302","version":"1.2.3","publishedAt":"2026-07-20T00:00:00.000Z","availability":"available","availabilityRevision":0,"availabilityUpdatedAt":"2026-07-20T00:00:00.000Z","yankedAt":null}],"nextCursor":{"publishedAt":"2026-07-20T00:00:00.000Z","releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302"}}}',
-    );
-
-    expect(decoded.data.package).toMatchObject({
-      packageId,
-      packageType: 'mod',
-      availabilityRevision: 2,
-    });
-    expect(decoded.data.items[0]).toMatchObject({
-      releaseId,
-      availability: 'available',
-      availabilityRevision: 0,
-    });
-    expect(decoded.data.nextCursor).toEqual({ publishedAt, releaseId });
+    )).success).toBe(false);
   });
 });
