@@ -49,6 +49,10 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 import {
+  MAX_REVIEW_PRESENCE_REVIEWERS,
+  reviewPresenceReviewerTransportSchemaV1,
+} from './presence';
+import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
 } from '@daoyuan/publication/domain/release-publication';
@@ -208,6 +212,8 @@ export const reviewQueueRowTransportSchemaV1 = z.object({
     scriptCount: reviewCountTransportSchema,
     regexCount: reviewCountTransportSchema,
   }),
+  /** Who has the submission open, most recently seen first; a second decision fails. */
+  reviewers: z.array(reviewPresenceReviewerTransportSchemaV1).max(MAX_REVIEW_PRESENCE_REVIEWERS),
 }).superRefine(({ submission, publisher }, context) => {
   if ((submission.packageType === 'dlc') !== (publisher === null)) {
     context.addIssue({

@@ -13,6 +13,7 @@
     "./server/decision-participant": "./src/server/decision-participant.ts",
     "./server/drizzle-asset-persistence": "./src/server/drizzle-asset-persistence.ts",
     "./server/drizzle-read-persistence": "./src/server/drizzle-read-persistence.ts",
+    "./server/presence": "./src/server/presence.ts",
     "./server/publication-read-operations": "./src/server/publication-read-operations.ts",
     "./server/read-operations": "./src/server/read-operations.ts",
     "./server/review-access": "./src/server/review-access.ts",

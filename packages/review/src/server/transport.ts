@@ -182,6 +182,10 @@ export function projectReviewQueueTransport(
       baseVersion: row.baseVersion,
       checks: row.checks,
       contents: row.contents,
+      reviewers: row.reviewers.map((reviewer) => ({
+        ...reviewer,
+        viewer: reviewer.publisherId === viewer.publisherId,
+      })),
     })),
     nextCursor: queue.nextCursor,
   });
