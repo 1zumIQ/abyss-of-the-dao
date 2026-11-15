@@ -5,6 +5,7 @@ import { messages } from './messages';
 
 
 import {
+  ArrowLeft,
   ArrowUpRight,
   Bell,
   Check,
@@ -17,13 +18,21 @@ import {
 } from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import './administration-navigation.css';
 import { AdministrationCrumbs, type AdministrationCrumb } from './administration-detail';
 
 import {
   MobileShellChrome,
+  MobileShellTopBarBack,
   type MobileShellMenuRegistration,
   type MobileShellMenuItem,
   type MobileShellSearchRegistration,
@@ -43,6 +52,7 @@ import { LandingPageIntro } from '@daoyuan/workshop-client/shell/LandingPageIntr
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import {
   useEmbedMode,
   type EmbedMode,
@@ -297,6 +307,37 @@ function AdministrationNavigation({
   );
 }
 
+/**
+ * What an entity head puts in the phone top bar in place of the management destinations: a way
+ * back to its list in the lead, and its own ⋯ menu of the head's actions.
+ */
+export type ManagementEntityChromeRegistration = Readonly<{
+  back: Readonly<{ href: Route; label: string }>;
+  menu: MobileShellMenuRegistration;
+}>;
+
+const ManagementEntityChromeContext = createContext<
+  ((chrome: ManagementEntityChromeRegistration | undefined) => void) | undefined
+>(undefined);
+
+/**
+ * Hands the page frame an entity head's phone top bar while the head is shown. Pass a memoized
+ * menu; the frame keeps the destinations menu until a head registers one.
+ */
+export function ManagementEntityChrome({
+  back,
+  menu,
+}: ManagementEntityChromeRegistration) {
+  const register = useContext(ManagementEntityChromeContext);
+  const { href, label } = back;
+  useEffect(() => {
+    if (!register) return undefined;
+    register({ back: { href, label }, menu });
+    return () => register(undefined);
+  }, [href, label, menu, register]);
+  return null;
+}
+
 /** Page frame shared by review and administration: the rail beside one header and section rhythm. On mobile the top bar carries the title, the destinations and the page's search. */
 export function ManagementPage({
   title,
@@ -317,7 +358,8 @@ export function ManagementPage({
   busy?: boolean;
   /**
    * The children open with the entity's own head and its heading, so the page head is left out
-   * and only the phone top bar carries the title.
+   * and only the phone top bar carries the title. The head may give that bar a back link and its
+   * own menu through ManagementEntityChrome.
    */
   entityHead?: boolean;
   /** The page's own actions, at the end of the page head (a primary action, a version picker). */
@@ -327,6 +369,7 @@ export function ManagementPage({
   children?: ReactNode;
 }>) {
   const mobileMenu = useManagementNavigationMenu(section);
+  const [entityChrome, setEntityChrome] = useState<ManagementEntityChromeRegistration>();
 
   return (
     <div className="c-admin-layout">
@@ -335,7 +378,20 @@ export function ManagementPage({
       </div>
       <div aria-busy={busy || undefined} className="c-admin-layout__main l-page">
         {entityHead ? (
-          <MobileShellChrome menu={mobileMenu} search={search} title={title} />
+          <>
+            <MobileShellChrome menu={entityChrome?.menu ?? mobileMenu} search={search} title={title} />
+            {entityChrome ? (
+              <MobileShellTopBarBack>
+                <ReturnLink
+                  aria-label={entityChrome.back.label}
+                  className="c-back-button"
+                  href={entityChrome.back.href}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                </ReturnLink>
+              </MobileShellTopBarBack>
+            ) : null}
+          </>
         ) : (
           <>
             {crumbs && crumbs.length > 0 ? (
@@ -354,7 +410,9 @@ export function ManagementPage({
           </>
         )}
         <ManagementSectionContext.Provider value={section}>
-          {children}
+          <ManagementEntityChromeContext.Provider value={setEntityChrome}>
+            {children}
+          </ManagementEntityChromeContext.Provider>
         </ManagementSectionContext.Provider>
       </div>
     </div>

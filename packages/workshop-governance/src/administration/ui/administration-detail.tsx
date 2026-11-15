@@ -22,21 +22,25 @@ export function AdministrationEntityHead({
   actions,
   by,
   crumbs,
+  phoneMenu = false,
   tags,
   title,
   ...cover
 }: Readonly<{
+  /** Pass `c-admin-entity__action` to each action button the phone top bar's menu also carries. */
   actions?: ReactNode;
   /** Who the entity belongs to, e.g. "by 清风 @qingfeng". */
   by?: ReactNode;
   /** The lists above this page, outermost first; the page itself closes the trail. */
   crumbs: readonly AdministrationCrumb[];
+  /** The phone top bar's ⋯ menu carries the actions, so phones hide their buttons. */
+  phoneMenu?: boolean;
   /** Badges and the ID chip. */
   tags: ReactNode;
   title: string;
 }> & AdministrationCover) {
   return (
-    <div className="c-admin-entity">
+    <div className={phoneMenu ? 'c-admin-entity c-admin-entity--phone-menu' : 'c-admin-entity'}>
       <div className="c-admin-entity__main">
         <AdministrationCoverMark cover={cover} title={title} />
         <div className="c-admin-entity__copy">
