@@ -11,11 +11,10 @@ type HistoryIdentity = Readonly<{
   limit: number;
 }>;
 
-type PublisherReleaseIdentity = Readonly<{
+type PublisherWorksIdentity = Readonly<{
   cursor: Readonly<{
-    publishedAt: string;
+    lastPublishedAt: string;
     packageId: string;
-    version: string;
   }> | null;
   limit: number;
 }>;
@@ -84,8 +83,8 @@ export const administrationDataKeys = Object.freeze({
     publisherId: string,
     queries: Readonly<{
       punishments: HistoryIdentity;
-      releases: PublisherReleaseIdentity;
       roles: HistoryIdentity;
+      works: PublisherWorksIdentity;
     }>,
   ) => (
     [
@@ -94,10 +93,9 @@ export const administrationDataKeys = Object.freeze({
       'publisher',
       publisherId,
       ...historySegments(queries.punishments),
-      queries.releases.cursor?.publishedAt ?? null,
-      queries.releases.cursor?.packageId ?? null,
-      queries.releases.cursor?.version ?? null,
-      queries.releases.limit,
+      queries.works.cursor?.lastPublishedAt ?? null,
+      queries.works.cursor?.packageId ?? null,
+      queries.works.limit,
       ...historySegments(queries.roles),
     ] as const
   ),

@@ -6,8 +6,8 @@ describe('Administration SWR resource keys', () => {
   it('enumerates exact mutation invalidations without cache predicates', () => {
     const publisherQueries = {
       punishments: { cursor: null, limit: 50 },
-      releases: { cursor: null, limit: 50 },
       roles: { cursor: null, limit: 50 },
+      works: { cursor: null, limit: 50 },
     };
     expect(administrationDataInvalidations.publisherChanged(
       'publisher',

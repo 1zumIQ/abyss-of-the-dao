@@ -8,7 +8,7 @@ import {
   publisherAdministrationDetailRoute,
   publisherAdministrationListRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
-import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -22,17 +22,16 @@ import { administrationDataInvalidations } from './keys';
 
 function detailRouteQuery(cursors: Readonly<{
   punishments: PublisherAdministrationDetailQueries['punishments']['cursor'];
-  releases: PublisherAdministrationDetailQueries['releases']['cursor'];
   roles: PublisherAdministrationDetailQueries['roles']['cursor'];
+  works: PublisherAdministrationDetailQueries['works']['cursor'];
 }>) {
   return {
     punishmentCursorEventId: cursors.punishments?.eventId,
     punishmentCursorOccurredAt: cursors.punishments?.occurredAt,
-    releaseCursorPackageId: cursors.releases?.packageId,
-    releaseCursorPublishedAt: cursors.releases?.publishedAt,
-    releaseCursorVersion: cursors.releases?.version,
     roleCursorEventId: cursors.roles?.eventId,
     roleCursorOccurredAt: cursors.roles?.occurredAt,
+    workCursorLastPublishedAt: cursors.works?.lastPublishedAt,
+    workCursorPackageId: cursors.works?.packageId,
   };
 }
 
@@ -48,8 +47,8 @@ export function PublisherDetailData({
   const pages = useCursorPages({
     initial: {
       punishments: queries.punishments.cursor ?? null,
-      releases: queries.releases.cursor ?? null,
       roles: queries.roles.cursor ?? null,
+      works: queries.works.cursor ?? null,
     },
     hrefFor: (cursors) => publisherAdministrationDetailRoute(
       publisherId,
@@ -58,8 +57,8 @@ export function PublisherDetailData({
   });
   const currentQueries: PublisherAdministrationDetailQueries = {
     punishments: { ...queries.punishments, cursor: pages.cursors.punishments },
-    releases: { ...queries.releases, cursor: pages.cursors.releases },
     roles: { ...queries.roles, cursor: pages.cursors.roles },
+    works: { ...queries.works, cursor: pages.cursors.works },
   };
   const state = useAdministrationPublisherDetail(publisherId, currentQueries);
   const returnTo = publisherAdministrationDetailRoute(
@@ -67,11 +66,18 @@ export function PublisherDetailData({
     detailRouteQuery(pages.cursors),
   );
 
+  // The loaded account heads its own page, as AdministrationDataState shows it; until then, and in
+  // place of a failure, the page head names the section.
+  const account = state.data !== undefined && !shouldWithdrawWorkshopData(state.error)
+    ? state.data.publisher
+    : undefined;
+
   return (
     <AdministrationPage
+      entityHead={account !== undefined}
       lead={translateCopy("administrationpublisherdetaildata.eachAccountOrPermissionChangeRechecksCurrentAdministratorPermissions")}
       section="publishers"
-      title={translateCopy("administrationpublisherdetaildata.publisherDetails")}
+      title={account?.displayName ?? translateCopy("administrationpublisherdetaildata.publisherDetails")}
     >
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpublisherdetaildata.loadingAccountStateReleasesAndSecurityActionHistory")}
@@ -102,12 +108,12 @@ export function PublisherDetailData({
                 nextCursor: data.punishments.nextCursor,
                 pending: state.isLoading,
               }),
-              releases: pages.pager('releases', {
-                nextCursor: data.releases.nextCursor,
-                pending: state.isLoading,
-              }),
               roles: pages.pager('roles', {
                 nextCursor: data.roleHistory.nextCursor,
+                pending: state.isLoading,
+              }),
+              works: pages.pager('works', {
+                nextCursor: data.works.nextCursor,
                 pending: state.isLoading,
               }),
             }}

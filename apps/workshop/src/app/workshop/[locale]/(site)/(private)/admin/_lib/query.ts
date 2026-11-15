@@ -1,9 +1,9 @@
 import {
   listWorkshopAdminHistoryQuerySchemaV1,
-  listWorkshopPublisherReleasesQuerySchemaV1,
+  listWorkshopPublisherWorksQuerySchemaV1,
   listWorkshopPublishersQuerySchemaV1,
   type ListWorkshopAdminHistoryQueryV1,
-  type ListWorkshopPublisherReleasesQueryV1,
+  type ListWorkshopPublisherWorksQueryV1,
   type ListWorkshopPublishersQueryV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 
@@ -40,8 +40,8 @@ export function parsePublisherAdministrationListQuery(
 
 export type PublisherAdministrationDetailQueries = Readonly<{
   punishments: ListWorkshopAdminHistoryQueryV1;
-  releases: ListWorkshopPublisherReleasesQueryV1;
   roles: ListWorkshopAdminHistoryQueryV1;
+  works: ListWorkshopPublisherWorksQueryV1;
 }>;
 
 function historyQuery(
@@ -62,28 +62,25 @@ export function parsePublisherAdministrationDetailQueries(
   const allowed = new Set([
     'punishmentCursorEventId',
     'punishmentCursorOccurredAt',
-    'releaseCursorPackageId',
-    'releaseCursorPublishedAt',
-    'releaseCursorVersion',
     'roleCursorEventId',
     'roleCursorOccurredAt',
+    'workCursorLastPublishedAt',
+    'workCursorPackageId',
   ]);
   if (!hasOnly(params, allowed)) return null;
   const punishmentCursorOccurredAt = single(params, 'punishmentCursorOccurredAt');
   const punishmentCursorEventId = single(params, 'punishmentCursorEventId');
   const roleCursorOccurredAt = single(params, 'roleCursorOccurredAt');
   const roleCursorEventId = single(params, 'roleCursorEventId');
-  const releaseCursorPublishedAt = single(params, 'releaseCursorPublishedAt');
-  const releaseCursorPackageId = single(params, 'releaseCursorPackageId');
-  const releaseCursorVersion = single(params, 'releaseCursorVersion');
+  const workCursorLastPublishedAt = single(params, 'workCursorLastPublishedAt');
+  const workCursorPackageId = single(params, 'workCursorPackageId');
   if (
     punishmentCursorOccurredAt === null
     || punishmentCursorEventId === null
     || roleCursorOccurredAt === null
     || roleCursorEventId === null
-    || releaseCursorPublishedAt === null
-    || releaseCursorPackageId === null
-    || releaseCursorVersion === null
+    || workCursorLastPublishedAt === null
+    || workCursorPackageId === null
   ) return null;
 
   const punishments = historyQuery(
@@ -91,23 +88,16 @@ export function parsePublisherAdministrationDetailQueries(
     punishmentCursorEventId,
   );
   const roles = historyQuery(roleCursorOccurredAt, roleCursorEventId);
-  const releaseValues = [
-    releaseCursorPublishedAt,
-    releaseCursorPackageId,
-    releaseCursorVersion,
-  ];
-  const populatedReleaseFields = releaseValues.filter((value) => value !== undefined).length;
-  if (populatedReleaseFields !== 0 && populatedReleaseFields !== 3) return null;
-  const releases = listWorkshopPublisherReleasesQuerySchemaV1.safeParse({
-    cursor: populatedReleaseFields === 3 ? {
-      publishedAt: releaseCursorPublishedAt,
-      packageId: releaseCursorPackageId,
-      version: releaseCursorVersion,
+  if ((workCursorLastPublishedAt === undefined) !== (workCursorPackageId === undefined)) return null;
+  const works = listWorkshopPublisherWorksQuerySchemaV1.safeParse({
+    cursor: workCursorLastPublishedAt && workCursorPackageId ? {
+      lastPublishedAt: workCursorLastPublishedAt,
+      packageId: workCursorPackageId,
     } : null,
     limit: 30,
   });
-  if (!punishments || !roles || !releases.success) return null;
-  return { punishments, releases: releases.data, roles };
+  if (!punishments || !roles || !works.success) return null;
+  return { punishments, roles, works: works.data };
 }
 
 export function parseCardManifestCoreVersion(

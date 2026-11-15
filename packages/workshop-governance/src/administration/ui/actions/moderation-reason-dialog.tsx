@@ -46,6 +46,18 @@ export type ModerationReasonEffect = Readonly<{
 }>;
 
 /**
+ * Where focus returns once the dialog closes: the element that opened it, or, for an item of a menu
+ * that closes as the dialog opens, the button that opened the menu.
+ */
+function focusReturnTarget(active: Element | null): HTMLElement | null {
+  if (!(active instanceof HTMLElement)) return null;
+  const menu = active.closest('[role="menu"]');
+  if (menu === null || menu.id === '') return active;
+  const trigger = document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`);
+  return trigger instanceof HTMLElement ? trigger : active;
+}
+
+/**
  * The one reason dialog every moderation and account action opens: a title that names the target,
  * its target card, what the action does, and the reason. Confirming stays disabled until the reason
  * has text.
@@ -74,7 +86,7 @@ export function ModerationReasonDialog({
           }
         }}
         onOpenAutoFocus={() => {
-          opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          opener.current = focusReturnTarget(document.activeElement);
         }}
       >
         <WorkshopOverlayHeader>

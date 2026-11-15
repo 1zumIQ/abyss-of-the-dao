@@ -61,8 +61,8 @@ function createService(
       items: [],
       nextCursor: null,
     })),
-    listReleases: vi.fn<
-      Service['listReleases']
+    listWorks: vi.fn<
+      Service['listWorks']
     >(async () => ({
       publisherId,
       items: [],
@@ -341,22 +341,24 @@ describe('Workshop publisher administration HTTP handlers', () => {
     expect(service.listPublishers).not.toHaveBeenCalled();
   });
 
-  it('exposes paginated release history with package moderation state', async () => {
+  it('exposes a publisher\'s works with their cursor and moderation state', async () => {
+    const packageId = `mod:${publisherId}.example`;
     const service = createService({
-      listReleases: vi.fn(async () => ({
+      listWorks: vi.fn(async () => ({
         publisherId,
         items: [{
           packageRecordId,
-          packageId: `mod:${publisherId}.example`,
-          version: '1.0.0',
-          publishedAt: occurredAt,
+          packageId,
+          packageType: 'mod' as const,
+          title: 'Example',
+          latestVersion: '1.0.0',
+          releaseCount: 2,
+          lastPublishedAt: occurredAt,
           availability: 'available' as const,
           availabilityRevision: 0,
           availabilityUpdatedAt: occurredAt,
-          deletedAt: null,
-          updatedAt: occurredAt,
         }],
-        nextCursor: null,
+        nextCursor: { lastPublishedAt: occurredAt, packageId },
       })),
     });
     const handlers = createWorkshopPublisherAdminHttpHandlers({
@@ -365,27 +367,42 @@ describe('Workshop publisher administration HTTP handlers', () => {
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
     });
-    const response = await handlers.listReleases(
+    const response = await handlers.listWorks(
       new Request(
-        `https://daoyuan.example/workshop/api/admin/publishers/${publisherId}/releases?limit=10`,
+        `https://daoyuan.example/workshop/api/admin/publishers/${publisherId}/works?limit=10&cursorLastPublishedAt=${encodeURIComponent(occurredAt)}&cursorPackageId=${encodeURIComponent(packageId)}`,
       ),
       Promise.resolve({ publisherId }),
     );
     expect(response.status).toBe(200);
+    expect(service.listWorks).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      publisherId,
+      { cursor: { lastPublishedAt: occurredAt, packageId }, limit: 10 },
+    );
     await expect(response.json()).resolves.toMatchObject({
       schemaVersion: 1,
       data: {
         publisherId,
         items: [{
           packageRecordId,
+          title: 'Example',
+          latestVersion: '1.0.0',
+          releaseCount: 2,
           availability: 'available',
           availabilityRevision: 0,
-          availabilityUpdatedAt: occurredAt,
-          deletedAt: null,
         }],
-        nextCursor: null,
+        nextCursor: { lastPublishedAt: occurredAt, packageId },
       },
     });
+
+    const partialCursor = await handlers.listWorks(
+      new Request(
+        `https://daoyuan.example/workshop/api/admin/publishers/${publisherId}/works?cursorPackageId=${encodeURIComponent(packageId)}`,
+      ),
+      Promise.resolve({ publisherId }),
+    );
+    expect(partialCursor.status).toBe(400);
   });
 
   it('rejects unknown queries and strips accidental private response fields', async () => {
