@@ -21,10 +21,11 @@ import { useMemo, type ReactNode } from 'react';
 
 import './administration-navigation.css';
 
-import type {
-  MobileShellMenuRegistration,
-  MobileShellMenuItem,
-  MobileShellSearchRegistration,
+import {
+  MobileShellChrome,
+  type MobileShellMenuRegistration,
+  type MobileShellMenuItem,
+  type MobileShellSearchRegistration,
 } from '@daoyuan/ui/mobile-shell';
 
 import {
@@ -175,6 +176,7 @@ export function ManagementPage({
   section,
   search,
   busy = false,
+  entityHead = false,
   children,
 }: Readonly<{
   title: string;
@@ -183,6 +185,11 @@ export function ManagementPage({
   /** The list's search; phones show it in the top bar instead of the toolbar. */
   search?: MobileShellSearchRegistration;
   busy?: boolean;
+  /**
+   * The children open with the entity's own head and its heading, so the page head is left out
+   * and only the phone top bar carries the title.
+   */
+  entityHead?: boolean;
   children?: ReactNode;
 }>) {
   const mobileMenu = useManagementNavigationMenu(section);
@@ -193,13 +200,17 @@ export function ManagementPage({
         <AdministrationNavigation section={section} />
       </div>
       <div aria-busy={busy || undefined} className="c-admin-layout__main l-page">
-        <LandingPageIntro
-          title={title}
-          description={lead}
-          mobileHidden
-          mobileMenu={mobileMenu}
-          mobileSearch={search}
-        />
+        {entityHead ? (
+          <MobileShellChrome menu={mobileMenu} search={search} title={title} />
+        ) : (
+          <LandingPageIntro
+            title={title}
+            description={lead}
+            mobileHidden
+            mobileMenu={mobileMenu}
+            mobileSearch={search}
+          />
+        )}
         {children}
       </div>
     </div>

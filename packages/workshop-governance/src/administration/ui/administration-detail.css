@@ -1,0 +1,325 @@
+/* Administration detail pages: the entity's head in place of a page title, its facts, its tabs. */
+
+.c-admin-detail {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-admin-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.c-admin-crumbs li {
+  display: inline-flex;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+/* The separator is drawn, not read: each crumb is its own list item. */
+.c-admin-crumbs li + li::before {
+  content: "/" / "";
+  color: var(--text-faint);
+}
+
+.c-admin-crumbs a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.c-admin-crumbs a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.c-admin-crumbs [aria-current="page"] {
+  color: var(--text-muted);
+}
+
+.c-admin-crumbs [aria-current="page"] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Detail head: cover, crumbs, title, who it belongs to and its state; actions at the end. */
+.c-admin-entity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+
+.c-admin-entity__main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 28rem;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.c-admin-entity__main > .c-admin-ident__cover {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--radius-lg);
+  font-size: 2rem;
+}
+
+.c-admin-entity__copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.c-admin-entity__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-serif);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.c-admin-entity__by {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-admin-entity__by a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.c-admin-entity__by a:hover {
+  text-decoration: underline;
+}
+
+.c-admin-entity__username {
+  color: var(--text-faint);
+}
+
+.c-admin-entity__tags,
+.c-admin-entity__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Raw identifiers: one chip, middle-truncated, copied whole. Only detail heads and dialogs show it. */
+.c-admin-id {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  height: 1.75rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3) 0.125rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-xs);
+}
+
+.c-admin-id__label {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.c-admin-id__value {
+  min-width: 0;
+  max-width: 18rem;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-admin-id__copy {
+  display: inline-grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text-faint);
+  background: none;
+  cursor: pointer;
+}
+
+.c-admin-id__copy:hover {
+  color: var(--text);
+  background: var(--accent);
+}
+
+.c-admin-id__copy:focus-visible {
+  outline: 2px solid var(--line-gold);
+  outline-offset: 1px;
+}
+
+.c-admin-id__copy svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.c-admin-id__status {
+  color: var(--success);
+  font-size: var(--text-xs);
+}
+
+.c-admin-id__status[data-tone="manual"] {
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+/* Fact bar: four to six values under a detail head. */
+.c-admin-factbar {
+  display: grid;
+  margin: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+}
+
+.c-admin-factbar__item {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+  padding: var(--space-3) var(--space-5);
+  box-shadow: -0.0625rem 0 0 var(--line);
+}
+
+.c-admin-factbar dt {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-factbar dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Detail tabs are links, one per sub-route; counts sit beside the label. */
+.c-admin-detail-tabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.c-admin-detail-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: -0.0625rem;
+  padding: var(--space-3);
+  border-bottom: 0.125rem solid transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.c-admin-detail-tabs a:hover {
+  color: var(--text);
+}
+
+.c-admin-detail-tabs a[aria-current="page"] {
+  border-color: var(--gold);
+  color: var(--text);
+}
+
+.c-admin-detail-tabs__count {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* One line under the tabs that says what the section holds. */
+.c-admin-section-lead {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* A version row: the number, a quiet mark on the latest, and who withdrew it under its status time. */
+.c-admin-version {
+  font-weight: 600;
+}
+
+.c-admin-version__latest {
+  margin-inline-start: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-version__by {
+  display: block;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+@media (forced-colors: active) {
+  .c-admin-detail-tabs a[aria-current="page"] {
+    border-color: Highlight;
+  }
+}
+
+/* Phones carry the title in the top bar, so the head keeps the cover, the owner and the state. */
+@media (max-width: 40rem) {
+  .c-admin-entity__main {
+    gap: var(--space-4);
+  }
+
+  .c-admin-entity__main > .c-admin-ident__cover {
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 1.5rem;
+  }
+
+  .c-admin-crumbs,
+  .c-admin-entity__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .c-admin-factbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-admin-factbar__item {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .c-admin-factbar__item:nth-child(n + 3) {
+    border-top: 0.0625rem solid var(--line);
+  }
+
+  .c-admin-factbar dd {
+    font-size: var(--text-sm);
+  }
+}
