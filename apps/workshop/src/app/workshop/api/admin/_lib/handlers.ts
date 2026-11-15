@@ -113,9 +113,10 @@ function parsePositiveInteger(value: string | undefined): number | undefined {
 function parsePublisherListQuery(request: Request) {
   const values = uniqueQueryValues(request);
   if (!values) return null;
-  const allowed = new Set(['status', 'role', 'cursor', 'limit']);
+  const allowed = new Set(['q', 'status', 'role', 'cursor', 'limit']);
   if ([...values.keys()].some((key) => !allowed.has(key))) return null;
   const parsed = listWorkshopPublishersQuerySchemaV1.safeParse({
+    ...(values.has('q') ? { search: values.get('q') } : {}),
     ...(values.has('status') ? { status: values.get('status') } : {}),
     ...(values.has('role') ? { role: values.get('role') } : {}),
     ...(values.has('cursor') ? { cursor: values.get('cursor') } : {}),

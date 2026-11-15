@@ -18,6 +18,7 @@ import type {
 
 type PublisherAdministrationListRouteQuery = Readonly<{
   cursor?: string | null;
+  search?: string;
   role?: 'admin' | 'all' | 'moderator';
   status?: 'active' | 'all' | 'banned';
 }>;
@@ -34,6 +35,7 @@ type PublisherAdministrationDetailRouteQuery = Readonly<{
 
 type PackageGovernanceRouteQuery = Readonly<{
   cursor?: WorkshopPackageGovernanceCursorV1 | null;
+  search?: string;
   deletion?: WorkshopPackageGovernanceDeletionFilter;
   packageType?: WorkshopPackageGovernanceTypeFilter;
 }>;
@@ -62,6 +64,7 @@ export function publisherAdministrationListRoute(
   query: PublisherAdministrationListRouteQuery = {},
 ): Route {
   return withSearch('/workshop/admin/publishers', {
+    q: query.search || undefined,
     status: query.status === undefined || query.status === 'all' ? undefined : query.status,
     role: query.role === undefined || query.role === 'all' ? undefined : query.role,
     cursor: query.cursor ?? undefined,
@@ -99,6 +102,7 @@ export function packageGovernanceRoute(
   query: PackageGovernanceRouteQuery = {},
 ): Route {
   return withSearch('/workshop/admin/packages', {
+    q: query.search || undefined,
     packageType: query.packageType === undefined || query.packageType === 'all'
       ? undefined
       : query.packageType,

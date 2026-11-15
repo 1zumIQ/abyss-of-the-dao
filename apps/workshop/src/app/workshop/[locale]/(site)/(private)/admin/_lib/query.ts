@@ -22,12 +22,14 @@ function hasOnly(params: SearchParams, allowed: ReadonlySet<string>): boolean {
 export function parsePublisherAdministrationListQuery(
   params: SearchParams,
 ): ListWorkshopPublishersQueryV1 | null {
-  if (!hasOnly(params, new Set(['cursor', 'role', 'status']))) return null;
+  if (!hasOnly(params, new Set(['cursor', 'q', 'role', 'status']))) return null;
   const cursor = single(params, 'cursor');
+  const search = single(params, 'q');
   const role = single(params, 'role');
   const status = single(params, 'status');
-  if (cursor === null || role === null || status === null) return null;
+  if (cursor === null || search === null || role === null || status === null) return null;
   const parsed = listWorkshopPublishersQuerySchemaV1.safeParse({
+    search: search ?? '',
     cursor: cursor ?? null,
     role: role ?? 'all',
     status: status ?? 'all',

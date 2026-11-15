@@ -50,6 +50,7 @@ describe('administration forbidden integration', () => {
     let failure: unknown;
     try {
       await getAdministrationPackages({
+        search: '',
         packageType: 'all',
         deletion: 'all',
         cursor: null,

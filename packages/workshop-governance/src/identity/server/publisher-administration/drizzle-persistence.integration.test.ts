@@ -688,6 +688,23 @@ describe('Drizzle Workshop publisher administration', () => {
     expect(wire).not.toContain(targetProfileId);
   });
 
+  it('searches publishers by name, username or publisher ID', async () => {
+    const { database, execute, service } = await createHarness();
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_publisher_profiles
+      set last_known_display_name = 'Snow Studio', public_display_name = 'Snow Studio'
+      where profile_id = $1
+    `, [targetProfileId]));
+    const search = async (text: string) => (await execute((db) => db.transaction(
+      (transaction) => service.listPublishers(adminActor, transaction, { search: text }),
+    ))).items.map((publisher) => publisher.publisherId);
+    expect(await search('snow studio')).toEqual([targetPublisherId]);
+    expect(await search('TARGET-')).toEqual([targetPublisherId]);
+    expect(await search('bbbb')).toEqual([targetPublisherId]);
+    expect(await search('admin')).toEqual([adminPublisherId, secondAdminPublisherId]);
+    expect(await search('_user')).toEqual([]);
+  });
+
   it('projects one package availability token across its release history', async () => {
     const { database, execute, service } = await createHarness();
     await seedReleaseHistoryPackage(database);

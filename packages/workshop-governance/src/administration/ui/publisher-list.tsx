@@ -2,15 +2,19 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
+import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 
 import type {
+  ListWorkshopPublishersQueryV1,
   WorkshopPublisherListReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   AdministrationFilter,
   AdministrationIdentity,
+  AdministrationResultCount,
+  AdministrationSearchField,
   AdministrationToolbar,
 } from './administration-list';
 import {
@@ -26,13 +30,14 @@ import {
 
 export function PublisherList({
   publishers,
-  status,
-  role,
+  query,
+  search,
   pager,
 }: Readonly<{
   publishers: WorkshopPublisherListReadModelV1;
-  status: 'active' | 'all' | 'banned';
-  role: 'admin' | 'all' | 'moderator';
+  /** The list query the URL holds; filters keep its search and return to the first page. */
+  query: Pick<ListWorkshopPublishersQueryV1, 'role' | 'search' | 'status'>;
+  search: MobileShellSearchRegistration;
   pager?: ReactNode;
 }>) {
   const { locale } = useLocale();
@@ -40,14 +45,15 @@ export function PublisherList({
   return (
     <section aria-label={translateCopy("publisherlist.publishers")} className="l-stack">
       <AdministrationToolbar>
+        <AdministrationSearchField search={search} />
         <AdministrationFilter
           label={translateCopy("publisherlist.status")}
           options={([
             ['all', translateCopy("publisherlist.all")],
             ['active', translateCopy("active")],
             ['banned', translateCopy("banned")],
-          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ status: value, role }) }))}
-          value={status}
+          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ role: query.role, search: query.search, status: value }) }))}
+          value={query.status}
         />
         <AdministrationFilter
           label={translateCopy("publisherlist.role")}
@@ -55,16 +61,17 @@ export function PublisherList({
             ['all', translateCopy("publisherlist.all")],
             ['moderator', translateCopy("reviewer")],
             ['admin', translateCopy("administrator")],
-          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ status, role: value }) }))}
-          value={role}
+          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ role: value, search: query.search, status: query.status }) }))}
+          value={query.role}
         />
+        <AdministrationResultCount count={publishers.items.length} />
       </AdministrationToolbar>
 
       {publishers.items.length === 0 ? (
         <div className="c-empty">
           <p className="c-empty__title">{translateCopy("noMatchingPublishers")}</p>
           <p className="c-empty__description">
-            {translateCopy("noPublishersMatchTheseFiltersChangeTheAccountStatus")}</p>
+            {translateCopy("publisherlist.changeTheSearchAccountStatusOrRole")}</p>
         </div>
       ) : (
         <div className="c-admin-table">
@@ -87,6 +94,7 @@ export function PublisherList({
                     <AdministrationIdentity
                       context={`@${publisher.username}`}
                       href={publisherAdministrationDetailRoute(publisher.publisherId)}
+                      shape="round"
                       title={publisher.displayName}
                       toneKey={publisher.publisherId}
                     />

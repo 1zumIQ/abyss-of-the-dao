@@ -50,6 +50,7 @@ export default {
       'ui.button',
       'ui.clipboard',
       'ui.dialog',
+      'ui.dropdown-menu',
       'ui.field',
       'ui.input',
       'ui.mobile-shell',

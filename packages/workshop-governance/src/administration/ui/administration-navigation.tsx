@@ -24,6 +24,7 @@ import './administration-navigation.css';
 import type {
   MobileShellMenuRegistration,
   MobileShellMenuItem,
+  MobileShellSearchRegistration,
 } from '@daoyuan/ui/mobile-shell';
 
 import {
@@ -73,11 +74,11 @@ function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonl
       { section: 'review', label: copy("managementNavigationDestinations.reviewDesk"), href: workshopReviewPath, icon: ShieldCheck },
     ] },
     { key: 'content', label: copy("managementNavigationGroups.content"), destinations: [
-      { section: 'packages', label: copy("managementNavigationDestinations.contentManagement"), href: packageGovernanceRoute(), icon: Package },
+      { section: 'packages', label: copy("managementNavigationDestinations.works"), href: packageGovernanceRoute(), icon: Package },
       { section: 'card-manifests', label: copy("managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute(), icon: ScrollText },
     ] },
     { key: 'accounts', label: copy("managementNavigationGroups.accounts"), destinations: [
-      { section: 'publishers', label: copy("managementNavigationDestinations.publisherManagement"), href: publisherAdministrationListRoute(), icon: Users },
+      { section: 'publishers', label: copy("managementNavigationDestinations.publishers"), href: publisherAdministrationListRoute(), icon: Users },
     ] },
     { key: 'operations', label: copy("managementNavigationGroups.operations"), destinations: [
       { section: 'cleanup', label: copy("managementNavigationDestinations.cleanupIssues"), href: cleanupAdministrationRoute(), icon: Hammer },
@@ -167,17 +168,20 @@ function AdministrationNavigation({
   );
 }
 
-/** Page frame shared by review and administration: the rail beside one header and section rhythm. On mobile the top bar carries the title and destinations. */
+/** Page frame shared by review and administration: the rail beside one header and section rhythm. On mobile the top bar carries the title, the destinations and the page's search. */
 export function ManagementPage({
   title,
   lead,
   section,
+  search,
   busy = false,
   children,
 }: Readonly<{
   title: string;
   lead: string;
   section?: ManagementNavigationSection;
+  /** The list's search; phones show it in the top bar instead of the toolbar. */
+  search?: MobileShellSearchRegistration;
   busy?: boolean;
   children?: ReactNode;
 }>) {
@@ -194,6 +198,7 @@ export function ManagementPage({
           description={lead}
           mobileHidden
           mobileMenu={mobileMenu}
+          mobileSearch={search}
         />
         {children}
       </div>
