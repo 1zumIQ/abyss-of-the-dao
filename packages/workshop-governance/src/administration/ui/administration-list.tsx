@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import {
   DropdownMenu,
@@ -181,6 +182,38 @@ export function AdministrationSearchField({
       />
       <kbd aria-hidden="true">/</kbd>
     </label>
+  );
+}
+
+/**
+ * A list with no rows. When a search or filter narrowed it, one action returns to the whole list;
+ * an unfiltered empty list has nothing to clear.
+ */
+export function AdministrationEmptyResults({
+  clearHref,
+  description,
+  title,
+}: Readonly<{
+  /** The list without its search and filters, or null when none is applied. */
+  clearHref: Route | null;
+  description: string;
+  title: string;
+}>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <div className="c-empty">
+      <p className="c-empty__title">{title}</p>
+      <p className="c-empty__description">{description}</p>
+      {clearHref ? (
+        <div className="c-empty__action">
+          <Button asChild variant="outline">
+            <NavigationLink href={clearHref} replace scroll={false}>
+              {translateCopy('administrationlist.clearFilters')}
+            </NavigationLink>
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

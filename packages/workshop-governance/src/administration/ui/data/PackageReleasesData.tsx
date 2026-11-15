@@ -6,6 +6,7 @@ import { messages } from './messages';
 import { useSWRConfig } from 'swr';
 
 import {
+  packageGovernanceRoute,
   packageReleaseGovernanceRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
 import type {
@@ -58,7 +59,11 @@ export function PackageReleasesData({
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpackagereleasesdata.loadingVersionStatusAndPublicationTimes")}
         loadingTitle={translateCopy("administrationpackagereleasesdata.loadingPublishedVersions")}
-        notFoundWhenMissing
+        missing={{
+          title: translateCopy('administrationmissing.workTitle'),
+          requested: packageRecordId,
+          back: { href: packageGovernanceRoute(), label: translateCopy('administrationmissing.backToWorks') },
+        }}
         returnTo={returnTo}
         state={state}
       >

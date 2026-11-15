@@ -7,6 +7,7 @@ import { useSWRConfig } from 'swr';
 
 import {
   publisherAdministrationDetailRoute,
+  publisherAdministrationListRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
@@ -75,7 +76,14 @@ export function PublisherDetailData({
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpublisherdetaildata.loadingAccountStateReleasesAndSecurityActionHistory")}
         loadingTitle={translateCopy("administrationpublisherdetaildata.loadingPublisherDetails")}
-        notFoundWhenMissing
+        missing={{
+          title: translateCopy('administrationmissing.publisherTitle'),
+          requested: publisherId,
+          back: {
+            href: publisherAdministrationListRoute(),
+            label: translateCopy('administrationmissing.backToPublishers'),
+          },
+        }}
         returnTo={returnTo}
         state={state}
       >

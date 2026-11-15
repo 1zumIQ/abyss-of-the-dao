@@ -449,21 +449,58 @@ summary.c-admin-component {
   font-weight: 600;
 }
 
-/* Route loading skeleton in the final shapes: a capsule for the tabs, card corners for content. */
-.c-admin-skel__tabs {
-  width: min(22rem, 80%);
-  height: 2.25rem;
+/* The one loading layer: the list's toolbar and table rows in their final geometry, under the
+   frame's rail and page head. */
+.c-admin-skel {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-admin-skel__toolbar {
+  width: min(28rem, 100%);
+  height: 2.5rem;
   border-radius: var(--radius-full);
 }
 
-.c-admin-skel__panel {
-  height: 12rem;
+.c-admin-skel__table {
+  display: grid;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
+  background: var(--panel);
 }
 
 .c-admin-skel__row {
-  height: 4.75rem;
-  border-radius: var(--radius-lg);
+  display: flex;
+  height: 4rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.c-admin-skel__row:last-child {
+  border-bottom: 0;
+}
+
+.c-admin-skel__cover {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+}
+
+.c-admin-skel__line {
+  width: min(18rem, 60%);
+  height: 0.875rem;
+  border-radius: var(--radius-full);
+}
+
+.c-admin-skel__pill {
+  width: 4.5rem;
+  height: 1.25rem;
+  margin-inline-start: auto;
+  border-radius: var(--radius-full);
 }
 
 /* Responsive layout. */

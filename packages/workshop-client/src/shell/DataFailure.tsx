@@ -1,7 +1,7 @@
 'use client';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { CircleAlert, ShieldCheck } from 'lucide-react';
+import { CircleAlert, FileQuestion, ShieldCheck } from 'lucide-react';
 import { messages } from './messages';
 
 
@@ -33,6 +33,16 @@ export type DataFailureProps = Readonly<{
   forbiddenActions?: ReactNode;
   forbiddenDescription: string;
   forbiddenTitle: string;
+  /**
+   * The record's own missing state, shown in place when the record itself is missing, so the page
+   * around it stays. It takes precedence over `notFoundWhenMissing`.
+   */
+  missing?: Readonly<{
+    title: string;
+    description: ReactNode;
+    action?: ReactNode;
+    details?: ReactNode;
+  }>;
   /** Render the route's not-found page when the record itself is missing. */
   notFoundWhenMissing?: boolean;
   onRetry: () => void | Promise<unknown>;
@@ -192,6 +202,7 @@ export function DataFailure({
   forbiddenActions,
   forbiddenDescription,
   forbiddenTitle,
+  missing,
   notFoundWhenMissing = false,
   onRetry,
   returnTo,
@@ -200,6 +211,20 @@ export function DataFailure({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const kind = workshopDataFailureKind(error);
+  if (missing && kind === 'not_found') {
+    return (
+      <div aria-live="polite" role="alert">
+        <StatePanel
+          icon={<FileQuestion strokeWidth={1.5} />}
+          eyebrow={scopeLabel}
+          title={missing.title}
+          description={missing.description}
+          action={missing.action}
+          details={missing.details}
+        />
+      </div>
+    );
+  }
   if (notFoundWhenMissing && kind === 'not_found') notFound();
   let title: string;
   let description: ReactNode;
