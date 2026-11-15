@@ -153,7 +153,7 @@ describe('PackageGovernance', () => {
     expect(within(menu).queryByRole('menuitem', { name: 'Open in public directory' })).toBeNull();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Restore…' }));
     await flushPendingUpdates();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName('Restore 寒山雪境');
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Restore 寒山雪境?');
   });
 
   it('unlists a work from its menu with the availability token the page read', async () => {
@@ -161,7 +161,8 @@ describe('PackageGovernance', () => {
 
     fireEvent.click(within(await openMenu('青云宗扩展')).getByRole('menuitem', { name: 'Unlist…' }));
     await flushPendingUpdates();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName('Unlist 青云宗扩展');
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Unlist 青云宗扩展?');
+    expect(within(screen.getByRole('dialog')).getByText('by 清风 · Mod · v0.9.4 · 12 versions')).toBeVisible();
     fireEvent.change(screen.getByRole('textbox', { name: "Unlisting reason" }), {
       target: { value: 'Policy violation' },
     });
