@@ -2,19 +2,29 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
 
+import {
+  ManagementNavigationAccessProvider,
+  ManagementPage,
+} from '../administration-navigation';
 import {
   AdministrationDataFailure,
   AdministrationDataState,
+  type AdministrationMissingRecord,
 } from './AdministrationDataState';
 
 const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error('not found');
   }),
+  snapshot: { status: 'unauthenticated' } as {
+    status: string;
+    session?: { profile: { username: string; displayName: string } };
+  },
 }));
 
 vi.mock('next/link', () => ({
@@ -22,24 +32,32 @@ vi.mock('next/link', () => ({
     <a {...props}>{children}</a>
   ),
 }));
-vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
+vi.mock('next/navigation', () => ({
+  notFound: mocks.notFound,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+}));
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
-  useWorkshopBrowserAuth: () => ({ snapshot: { status: 'unauthenticated' } }),
+  useWorkshopBrowserAuth: () => ({ snapshot: mocks.snapshot }),
 }));
 vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
   LoginAction: () => <button type="button">Sign in</button>,
 }));
 
+beforeEach(() => {
+  mocks.snapshot = { status: 'unauthenticated' };
+  mocks.notFound.mockClear();
+});
+
 function renderDataState(state: Readonly<{
   data: Readonly<{ label: string }> | undefined;
   error: unknown;
   mutate?: () => Promise<unknown>;
-}>, notFoundWhenMissing?: boolean) {
+}>, missing?: AdministrationMissingRecord) {
   return render(
     <AdministrationDataState
       loadingDescription="Reading the current filters"
       loadingTitle="Loading packages"
-      notFoundWhenMissing={notFoundWhenMissing}
+      missing={missing}
       returnTo="/workshop/admin/packages"
       state={{ mutate: vi.fn(async () => undefined), ...state }}
     >
@@ -57,7 +75,7 @@ describe('AdministrationDataState', () => {
       error: new WorkshopDataError('http', '没有权限', 403),
     });
 
-    expect(screen.getByRole('heading', { name: "This account does not have administrator permissions" }))
+    expect(screen.getByRole('heading', { name: 'This page is for administrators' }))
       .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unlist package' }))
       .not.toBeInTheDocument();
@@ -77,20 +95,29 @@ describe('AdministrationDataState', () => {
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 
-  it('routes a missing resource to not-found when the view asks for it', () => {
-    expect(() => renderDataState({
+  it('keeps a missing record inside the frame with the way back to its list', () => {
+    renderDataState({
       data: undefined,
       error: new WorkshopDataError('http', '不存在', 404),
-    }, true)).toThrow('not found');
-    expect(mocks.notFound).toHaveBeenCalled();
+    }, {
+      title: 'This work isn’t here',
+      requested: '019b1022-8a8e-7a86-96e8-3d458ac39601',
+      back: { href: '/workshop/admin/packages', label: 'Back to Works' },
+    });
+
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'This work isn’t here' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Works' }))
+      .toHaveAttribute('href', '/workshop/admin/packages');
+    expect(screen.getByRole('button', { name: 'Copy the requested ID' })).toBeInTheDocument();
   });
 
-  it('shows the view-specific loading state before the first response', () => {
+  it('shows one list-shaped loading state before the first response', () => {
     renderDataState({ data: undefined, error: undefined });
 
-    expect(screen.getByRole('heading', { name: 'Loading packages' }))
-      .toBeInTheDocument();
-    expect(screen.getByText('Reading the current filters')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading packages' }))
+      .toHaveTextContent('Reading the current filters');
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 });
 
@@ -104,8 +131,10 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: "This account does not have administrator permissions" }))
+    expect(screen.getByRole('heading', { name: 'This page is for administrators' }))
       .toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('An administrator can grant it access.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/sign in/iu);
     expect(screen.getByRole('link', { name: "Return to creation center" }))
       .toHaveAttribute('href', '/workshop/dashboard');
     expect(screen.getByRole('link', { name: "Return to public directory" }))
@@ -127,16 +156,35 @@ describe('AdministrationDataFailure', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
-  it('uses the not-found route only for a genuinely missing resource', () => {
-    expect(() => render(
-      <AdministrationDataFailure
-        error={new WorkshopDataError('http', '不存在', 404)}
-        notFoundWhenMissing
-        reset={vi.fn()}
-        returnTo="/workshop/admin/packages"
-      />,
-    )).toThrow('not found');
-    expect(mocks.notFound).toHaveBeenCalled();
+  it('tells a signed-in reviewer who they are and sends them back to the Review desk', () => {
+    mocks.snapshot = {
+      status: 'authenticated',
+      session: { profile: { username: 'moxuan', displayName: '墨轩' } },
+    };
+    const reviewer: WorkshopAdministrationNavigationViewV1 = {
+      access: 'reviewer',
+      destinations: ['review', 'packages', 'wiki'],
+      counts: { pendingReviews: null, stalledCleanup: null, failedWikiRuns: null },
+    };
+    render(
+      <ManagementNavigationAccessProvider value={reviewer}>
+        <ManagementPage lead="Manage accounts" section="publishers" title="Publishers">
+          <AdministrationDataFailure
+            error={new WorkshopDataError('http', '没有权限', 403)}
+            reset={vi.fn()}
+            returnTo="/workshop/admin/publishers"
+          />
+        </ManagementPage>
+      </ManagementNavigationAccessProvider>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Publishers is for administrators' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You’re signed in as 墨轩 (@moxuan), a reviewer. An administrator can grant you access.',
+    );
+    expect(screen.getByRole('link', { name: 'Back to the Review desk' }))
+      .toHaveAttribute('href', '/workshop/review');
+    expect(screen.queryByRole('link', { name: 'Return to creation center' })).not.toBeInTheDocument();
   });
 
   it('presents a missing collection endpoint as a service failure', () => {

@@ -11,6 +11,7 @@ import type {
 } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
+  AdministrationEmptyResults,
   AdministrationFilter,
   AdministrationIdentity,
   AdministrationResultCount,
@@ -68,11 +69,13 @@ export function PublisherList({
       </AdministrationToolbar>
 
       {publishers.items.length === 0 ? (
-        <div className="c-empty">
-          <p className="c-empty__title">{translateCopy("noMatchingPublishers")}</p>
-          <p className="c-empty__description">
-            {translateCopy("publisherlist.changeTheSearchAccountStatusOrRole")}</p>
-        </div>
+        <AdministrationEmptyResults
+          clearHref={query.search !== '' || query.status !== 'all' || query.role !== 'all'
+            ? publisherAdministrationListRoute()
+            : null}
+          description={translateCopy("publisherlist.changeTheSearchAccountStatusOrRole")}
+          title={translateCopy("noMatchingPublishers")}
+        />
       ) : (
         <div className="c-admin-table">
           <table>

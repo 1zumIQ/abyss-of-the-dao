@@ -5,12 +5,14 @@ import { Button } from '@daoyuan/ui/button';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import type { WikiPackageEntriesView } from '@daoyuan/workshop-governance/administration/domain';
 import {
+  packageGovernanceRoute,
   wikiEntryAdministrationRoute,
   wikiPackageAdministrationRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
 
 import { AdministrationPage } from '../admin-page';
 import { AdministrationDataState } from '../data/AdministrationDataState';
+import { messages as dataMessages } from '../data/messages';
 import { useWikiPackageEntries } from './client';
 import { messages } from './messages';
 
@@ -72,13 +74,18 @@ function WikiPackageEntries({ view }: Readonly<{ view: WikiPackageEntriesView }>
 
 export function WikiPackageEntriesData({ packageId }: Readonly<{ packageId: string }>) {
   const t = useTranslations(messages);
+  const dataCopy = useTranslations(dataMessages);
   const state = useWikiPackageEntries(packageId);
   return (
     <AdministrationPage lead={t('packages.lead')} section="packages" title={t('packages.title')}>
       <AdministrationDataState
         loadingDescription={t('packages.loadingDescription')}
         loadingTitle={t('packages.loadingTitle')}
-        notFoundWhenMissing
+        missing={{
+          title: dataCopy('administrationmissing.workTitle'),
+          requested: packageId,
+          back: { href: packageGovernanceRoute(), label: dataCopy('administrationmissing.backToWorks') },
+        }}
         returnTo={wikiPackageAdministrationRoute(packageId)}
         state={state}
       >

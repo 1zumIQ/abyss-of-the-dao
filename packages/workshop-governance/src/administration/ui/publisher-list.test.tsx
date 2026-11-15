@@ -76,5 +76,7 @@ describe('PublisherList', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('0 shown');
     expect(screen.getByText('Change the search, account status or role.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Clear filters' }))
+      .toHaveAttribute('href', '/workshop/admin/publishers');
   });
 });

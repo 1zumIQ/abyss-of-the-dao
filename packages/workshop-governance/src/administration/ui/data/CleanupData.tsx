@@ -131,6 +131,7 @@ export function CleanupData({
 
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}
             returnTo={returnTo}
             state={uploads}
@@ -154,6 +155,7 @@ export function CleanupData({
 
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPrivateAssetReclamation")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingPrivateAssetReclamation")}
             returnTo={returnTo}
             state={privateObjects}
@@ -177,6 +179,7 @@ export function CleanupData({
 
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPublicationAssetCleanup")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingPublicationAssetCleanup")}
             returnTo={returnTo}
             state={publications}
@@ -200,6 +203,7 @@ export function CleanupData({
 
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledScriptReviewReportCleanup")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingScriptReviewReportCleanup")}
             returnTo={returnTo}
             state={scriptReviewReports}
