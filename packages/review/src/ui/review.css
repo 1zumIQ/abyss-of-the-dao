@@ -27,10 +27,6 @@
   color: var(--warning);
 }
 
-.c-admin-detail-tabs__count[data-tone="attention"] {
-  color: var(--warning);
-}
-
 /* Triage lanes: each counts waiting submissions and filters the list to them. */
 .c-review-lanes {
   display: grid;

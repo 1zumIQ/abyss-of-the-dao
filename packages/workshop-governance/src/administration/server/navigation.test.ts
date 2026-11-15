@@ -30,6 +30,7 @@ function setup(viewer: WorkshopActor | null) {
   const readers = {
     countPendingReviews: vi.fn(async () => 7),
     countStalledCleanup: vi.fn(async () => 3),
+    countFailedWikiRuns: vi.fn(async () => 2),
   } satisfies WorkshopAdministrationNavigationReaders<Transaction>;
   const read = createWorkshopAdministrationNavigationRead<Transaction>({
     identity: {
@@ -47,25 +48,26 @@ function setup(viewer: WorkshopActor | null) {
 }
 
 describe('administration navigation read', () => {
-  it('counts the review queue and stalled cleanup for an administrator', async () => {
+  it('counts the review queue, stalled cleanup and failed Wiki runs for an administrator', async () => {
     const { read, readers } = setup(actor(['admin']));
 
     await expect(read(request, environment)).resolves.toEqual({
       access: 'administrator',
       destinations: ['review', 'packages', 'wiki', 'card-manifests', 'publishers', 'cleanup', 'notifications'],
-      counts: { pendingReviews: 7, stalledCleanup: 3, failedWikiRuns: null },
+      counts: { pendingReviews: 7, stalledCleanup: 3, failedWikiRuns: 2 },
     });
     expect(readers.countPendingReviews).toHaveBeenCalledWith(transaction, ['mod', 'dlc'], 100);
+    expect(readers.countFailedWikiRuns).toHaveBeenCalledWith(transaction, now, 100);
     expect(readers.countStalledCleanup).toHaveBeenCalledWith(transaction, 'preview', now, 100);
   });
 
-  it('counts only the MOD queue for a moderator and leaves cleanup uncounted', async () => {
+  it('counts the MOD queue and Wiki runs for a moderator and leaves cleanup uncounted', async () => {
     const { read, readers } = setup(actor(['moderator']));
 
     await expect(read(request, environment)).resolves.toMatchObject({
       access: 'reviewer',
       destinations: ['review', 'packages', 'wiki'],
-      counts: { pendingReviews: 7, stalledCleanup: null, failedWikiRuns: null },
+      counts: { pendingReviews: 7, stalledCleanup: null, failedWikiRuns: 2 },
     });
     expect(readers.countPendingReviews).toHaveBeenCalledWith(transaction, ['mod'], 100);
     expect(readers.countStalledCleanup).not.toHaveBeenCalled();
@@ -80,6 +82,7 @@ describe('administration navigation read', () => {
       counts: { pendingReviews: null, stalledCleanup: null, failedWikiRuns: null },
     });
     expect(readers.countPendingReviews).not.toHaveBeenCalled();
+    expect(readers.countFailedWikiRuns).not.toHaveBeenCalled();
   });
 
   it('requires a signed-in viewer', async () => {

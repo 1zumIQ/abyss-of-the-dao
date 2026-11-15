@@ -436,3 +436,203 @@ a.c-admin-ident__title:hover {
     display: grid;
   }
 }
+
+/* High-volume lists: a checkbox column, and a selection bar above the toolbar while rows are
+   selected. "Select all" widens the selection from the page to everything the list matches. */
+.c-admin-check {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.c-admin-table td[data-cell="select"],
+.c-admin-table th[data-cell="select"] {
+  width: 2.75rem;
+  padding-inline-end: 0;
+}
+
+.c-admin-bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-lg);
+  background: var(--gold-softer);
+  font-size: var(--text-sm);
+}
+
+.c-admin-bulkbar__count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-admin-bulkbar__link {
+  padding: 0;
+  border: 0;
+  color: var(--gold-bright);
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.c-admin-bulkbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* A filter chip opens a menu of values; gold while it narrows the list. */
+.c-admin-chip {
+  display: inline-flex;
+  height: 2.25rem;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-admin-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-admin-chip:hover {
+  border-color: var(--line-strong);
+}
+
+.c-admin-chip[data-active="true"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-admin-chip svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+}
+
+.c-admin-menu[data-scroll="true"] {
+  max-height: min(24rem, 60vh);
+  overflow-y: auto;
+}
+
+/* A state as a dot and its word; the word carries the state, the dot only repeats it. */
+.c-admin-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-dot::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+  content: "";
+}
+
+.c-admin-dot[data-tone="ok"]::before {
+  background: var(--success);
+}
+
+.c-admin-dot[data-tone="gold"]::before {
+  background: var(--gold);
+}
+
+.c-admin-dot[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.c-admin-dot[data-tone="warning"]::before {
+  background: var(--warning);
+}
+
+.c-admin-dot[data-tone="error"] {
+  color: var(--error);
+}
+
+.c-admin-dot[data-tone="error"]::before {
+  background: var(--error);
+}
+
+.c-admin-dot[data-tone="none"] {
+  color: var(--text-faint);
+}
+
+.c-admin-dot[data-tone="none"]::before {
+  border: 0.0625rem solid var(--text-faint);
+  background: none;
+}
+
+/* Who wrote or started something, with its kind in small type. */
+.c-admin-sender {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-sender svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.c-admin-sender__name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-admin-sender__kind {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Written · skipped · failed, each in its own tone. */
+.c-admin-counts {
+  display: inline-flex;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-admin-counts > span + span::before {
+  margin-inline-end: var(--space-2);
+  color: var(--text-faint);
+  content: "·";
+}
+
+.c-admin-counts [data-tone="ok"] {
+  color: var(--success);
+}
+
+.c-admin-counts [data-tone="skip"] {
+  color: var(--text-faint);
+}
+
+.c-admin-counts [data-tone="fail"] {
+  color: var(--error);
+}

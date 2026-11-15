@@ -18,7 +18,8 @@
     "./server/generation-runs": "./src/server/generation-runs.ts",
     "./server/generation-source": "./src/server/generation-source.ts",
     "./server/publication-source": "./src/server/publication-source.ts",
-    "./server/release-images": "./src/server/release-images.ts"
+    "./server/release-images": "./src/server/release-images.ts",
+    "./server/wiki-queue": "./src/server/wiki-queue.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

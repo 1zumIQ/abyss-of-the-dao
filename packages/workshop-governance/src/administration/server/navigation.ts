@@ -43,6 +43,8 @@ export type WorkshopAdministrationNavigationReaders<Transaction> = Readonly<{
     now: Date,
     limit: number,
   ) => Promise<number>;
+  /** Wiki generation runs that ended with failures nobody has retried. */
+  countFailedWikiRuns: (transaction: Transaction, now: Date, limit: number) => Promise<number>;
 }>;
 
 /**
@@ -76,10 +78,13 @@ export function createWorkshopAdministrationNavigationRead<Transaction>(options:
         const stalledCleanup = destinations.includes('cleanup')
           ? await options.readers.countStalledCleanup(transaction, target, observedAt, limit)
           : null;
+        const failedWikiRuns = destinations.includes('wiki')
+          ? await options.readers.countFailedWikiRuns(transaction, observedAt, limit)
+          : null;
         return workshopAdministrationNavigationViewSchemaV1.parse({
           access,
           destinations,
-          counts: { pendingReviews, stalledCleanup, failedWikiRuns: null },
+          counts: { pendingReviews, stalledCleanup, failedWikiRuns },
         });
       },
       environment,
@@ -126,15 +131,20 @@ async function countPendingReviews(
   return rows.length;
 }
 
-/** The Drizzle counts; Script Review supplies its report cleanup ledger's read. */
+/**
+ * The Drizzle counts; Script Review supplies its report cleanup ledger's read and Wiki authoring
+ * its generation runs' read.
+ */
 export function createDrizzleWorkshopAdministrationNavigationReaders(
   scriptReviewReaders: Pick<
     WorkshopScriptReviewReportCleanupCollaborators,
     'listOverdueScriptReviewReportCleanupPackages'
   >,
+  wikiReaders: Pick<WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction>, 'countFailedWikiRuns'>,
 ): WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction> {
   return Object.freeze({
     countPendingReviews,
+    countFailedWikiRuns: wikiReaders.countFailedWikiRuns,
     countStalledCleanup: (transaction, environment, now, limit) => countStalledCleanupIssues(
       scriptReviewReaders,
       transaction,
