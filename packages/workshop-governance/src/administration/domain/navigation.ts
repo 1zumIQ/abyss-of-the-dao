@@ -59,10 +59,7 @@ export const workshopAdministrationNavigationViewSchemaV1 = z.object({
     pendingReviews: navigationCountSchema.nullable(),
     /** Stalled items across the cleanup lanes. */
     stalledCleanup: navigationCountSchema.nullable(),
-    /**
-     * Wiki generation runs that ended with failures. Wiki runs have no record of their own yet, so
-     * this stays null until they do.
-     */
+    /** Wiki generation runs of the last week that ended with failures nobody has retried. */
     failedWikiRuns: navigationCountSchema.nullable(),
   }),
 });

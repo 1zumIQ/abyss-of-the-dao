@@ -29,6 +29,8 @@
     "./administration/ui/data/client": "./src/administration/ui/data/client.ts",
     "./administration/ui/wiki/PackageWikiEntriesData": "./src/administration/ui/wiki/PackageWikiEntriesData.tsx",
     "./administration/ui/wiki/WikiEntryEditorData": "./src/administration/ui/wiki/WikiEntryEditorData.tsx",
+    "./administration/ui/wiki/WikiQueueData": "./src/administration/ui/wiki/WikiQueueData.tsx",
+    "./administration/ui/wiki/WikiRunsData": "./src/administration/ui/wiki/WikiRunsData.tsx",
     "./identity/domain": "./src/identity/domain/index.ts",
     "./identity/server": "./src/identity/server/index.ts",
     "./identity/server/actor-profile-lock": "./src/identity/server/actor-profile-lock.ts",

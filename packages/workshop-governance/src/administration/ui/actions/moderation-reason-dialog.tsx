@@ -35,7 +35,8 @@ type ModerationReasonTarget = Readonly<{
   /** One line of context, e.g. "by 清风 · Mod · v0.9.4 · 12 versions". */
   context: string;
   cover: AdministrationCover;
-  id: Readonly<{ copyLabel: string; label: string; operation: string; value: string }>;
+  /** The raw ID; a target of many things, such as a bulk selection, has none. */
+  id?: Readonly<{ copyLabel: string; label: string; operation: string; value: string }>;
 }>;
 
 /** One consequence of the action; a danger one, such as locking oneself out, takes the error tone. */
@@ -158,9 +159,11 @@ function ModerationReasonForm({
               <span className="c-admin-ident__sub">{target.context}</span>
             </div>
           </div>
-          <div className="c-admin-reason__id">
-            <AdministrationIdChip {...target.id} />
-          </div>
+          {target.id ? (
+            <div className="c-admin-reason__id">
+              <AdministrationIdChip {...target.id} />
+            </div>
+          ) : null}
         </div>
         {effects.length === 0 ? null : (
           <ul aria-label={translateCopy('moderationreasondialog.effects')} className="c-admin-reason__effects">

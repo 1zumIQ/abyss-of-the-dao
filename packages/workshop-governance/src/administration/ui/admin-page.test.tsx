@@ -59,7 +59,7 @@ function renderAdminPage(
 const reviewer: WorkshopAdministrationNavigationViewV1 = {
   access: 'reviewer',
   destinations: ['review', 'packages', 'wiki'],
-  counts: { pendingReviews: 7, stalledCleanup: null, failedWikiRuns: null },
+  counts: { pendingReviews: 7, stalledCleanup: null, failedWikiRuns: 2 },
 };
 
 const administrator: WorkshopAdministrationNavigationViewV1 = {
@@ -123,7 +123,7 @@ describe('AdministrationPage', () => {
     ]);
     expect(groups).toEqual([
       ['Moderation', ['Review desk']],
-      ['Content', ['Works', 'Card manifests']],
+      ['Content', ['Works', 'Wiki', 'Card manifests']],
       ['Accounts', ['Publishers']],
       ['Operations', ['Cleanup issues', 'Notifications']],
     ]);
@@ -178,20 +178,21 @@ describe('AdministrationPage', () => {
     );
   });
 
-  it('shows a reviewer only the destinations their account opens, with the queue count', async () => {
+  it('shows a reviewer only the destinations their account opens, with the queue counts', async () => {
     renderAdminPage('packages', undefined, reviewer);
 
     const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
     expect(within(navigation).getAllByRole('group').map((group) => (
       within(group).getAllByRole('link').map((link) => link.getAttribute('href'))
-    ))).toEqual([['/workshop/review'], ['/workshop/admin/packages']]);
+    ))).toEqual([['/workshop/review'], ['/workshop/admin/packages', '/workshop/admin/wiki']]);
     expect(within(navigation).getByRole('link', { name: 'Review desk 7 waiting' })).toBeVisible();
+    expect(within(navigation).getByRole('link', { name: 'Wiki 2 generation runs with failures' })).toBeVisible();
     expect(within(navigation).queryByRole('link', { name: /Publishers|Cleanup issues|Card manifests|Notifications/u }))
       .not.toBeInTheDocument();
 
     const menu = await openMobileMenu();
     expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent))
-      .toEqual(['Review desk 7 waiting', 'Works']);
+      .toEqual(['Review desk 7 waiting', 'Works', 'Wiki 2 generation runs with failures']);
   });
 
   it('counts only queues with something waiting and caps a long one', () => {
