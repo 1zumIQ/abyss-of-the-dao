@@ -132,6 +132,21 @@ describe('preview diagnostics model', () => {
     expect(describePreviewDiagnosticError(new Error('beyond', { cause: error }))).not.toContain('origin');
   });
 
+  it('names the required features the WebView lacks', () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const mutationObserver = Object.getOwnPropertyDescriptor(window, 'MutationObserver');
+    Reflect.deleteProperty(window, 'MutationObserver');
+    let environment: ReturnType<typeof readPreviewDiagnosticsEnvironment>;
+    try {
+      environment = readPreviewDiagnosticsEnvironment(window);
+    } finally {
+      if (mutationObserver) Object.defineProperty(window, 'MutationObserver', mutationObserver);
+    }
+
+    expect(concludePreviewDiagnostics({ state: createPreviewDiagnosticsState(), environment }))
+      .toMatchObject({ severity: 'error', message: expect.stringContaining('MutationObserver') });
+  });
+
   it('reports index timeout support', () => {
     const state = createPreviewDiagnosticsState();
     const environment = readPreviewDiagnosticsEnvironment(window);
