@@ -49,6 +49,7 @@ function row(overrides: Partial<ReviewQueueRowTransportV1> & {
     baseVersion: null,
     checks: { warningCount: 0, infoCount: 0, staleReasons: [] },
     contents: { imageCount: 0, scriptCount: 0, regexCount: 0 },
+    reviewers: [],
     ...rest,
   };
 }
@@ -132,6 +133,34 @@ describe('ReviewQueue triage and rows', () => {
     expect(within(newer!).getByText('3 hours')).toBeVisible();
     expect(within(newer!).getByRole('link', { name: 'Open review of 雷劫重制 v1.0.0' }))
       .toHaveAttribute('href', `/workshop/review/submissions/${ids.newer}`);
+  });
+
+  it('names who has each submission open, the viewer as You', () => {
+    render(<ReviewQueue
+      now={now}
+      query={query()}
+      queue={queue(['mod'], [
+        row({
+          submissionId: ids.older,
+          submittedAt: '2026-07-19T00:00:00.000Z',
+          reviewers: [
+            { publisherId: `pub_v1_${'c'.repeat(32)}`, displayName: '墨轩', username: 'moxuan', viewer: false },
+            { publisherId, displayName: '雷霆工作室', username: 'thunder', viewer: true },
+          ],
+        }),
+        row({ submissionId: ids.newer, submittedAt: '2026-07-21T21:00:00.000Z' }),
+      ])}
+    />);
+
+    const table = screen.getByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Reviewer' })).toBeVisible();
+    const [older, newer] = within(table).getAllByRole('row').slice(1);
+    expect(within(older!).getByText('墨轩 @moxuan')).toBeVisible();
+    expect(within(older!).getByText('You')).toBeVisible();
+    expect(within(newer!).getByText('No one has it open')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Waiting submissions' }))
+      .getByRole('link', { name: /墨轩 @moxuan, You reviewing/u }))
+      .toHaveAttribute('href', `/workshop/review/submissions/${ids.older}`);
   });
 
   it('opens each review from a phone row', () => {

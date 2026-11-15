@@ -72,6 +72,7 @@ import { createDrizzleWorkshopReviewAssetPersistence } from './drizzle-asset-per
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import * as readPersistence from './drizzle-read-persistence';
+import { createDrizzleWorkshopReviewPresenceOperations } from './presence';
 import { createDrizzleWorkshopReviewReadOperations } from './read-operations';
 import { projectReviewMutationToken } from './transport';
 import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
@@ -2053,5 +2054,106 @@ describe('Workshop review decision submission', () => {
       feedback: [],
     }, start)).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workshop review presence', () => {
+  const presence = createDrizzleWorkshopReviewPresenceOperations();
+  const secondReviewerId = '019b1022-8a8e-7a86-96e8-3d458ac37230';
+  const secondReviewerPublisherId = `pub_v1_${'d'.repeat(32)}`;
+  const secondReviewer: WorkshopActor = {
+    profileId: secondReviewerId,
+    publisherId: secondReviewerPublisherId,
+    status: 'active',
+    roles: ['moderator'],
+  };
+
+  beforeEach(async () => {
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name, public_display_name
+        ) values ($1, $2, $3, 'moxuan', '墨轩', '墨轩')
+      `, [secondReviewerId, `dsk_v1_${'d'.repeat(64)}`, secondReviewerPublisherId]);
+    });
+  });
+
+  async function deskReviewers() {
+    const queue = await inTransaction((transaction) => createTestReviewPersistence().listQueue(
+      transaction,
+      { ...queueReadQuery, allowedPackageTypes: ['mod'] },
+    ));
+    if (!queue.ok) throw new Error(queue.code);
+    return queue.value.items[0]?.reviewers;
+  }
+
+  it('names the other reviewers to a heartbeat and every reviewer to the desk', async () => {
+    await expect(inTransaction((transaction) => presence.renew(reviewer, transaction, ids.submission)))
+      .resolves.toEqual({ others: [] });
+    await expect(inTransaction((transaction) => (
+      presence.renew(secondReviewer, transaction, ids.submission)
+    ))).resolves.toEqual({
+      others: [{ publisherId: reviewerPublisherId, displayName: 'Reviewer', username: 'reviewer' }],
+    });
+    // A repeated heartbeat renews the one row of its reviewer.
+    await inTransaction((transaction) => presence.renew(reviewer, transaction, ids.submission));
+    await expect(deskReviewers()).resolves.toEqual([
+      { publisherId: reviewerPublisherId, displayName: 'Reviewer', username: 'reviewer' },
+      { publisherId: secondReviewerPublisherId, displayName: '墨轩', username: 'moxuan' },
+    ]);
+
+    await inTransaction((transaction) => presence.leave(reviewer, transaction, ids.submission));
+    await expect(deskReviewers()).resolves.toEqual([
+      { publisherId: secondReviewerPublisherId, displayName: '墨轩', username: 'moxuan' },
+    ]);
+  });
+
+  it('stops counting a reviewer after the window and deletes the row on the next heartbeat', async () => {
+    await inTransaction((transaction) => presence.renew(secondReviewer, transaction, ids.submission));
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_review_presence set last_seen_at = now() - interval '3 minutes'
+    `));
+    await expect(deskReviewers()).resolves.toEqual([]);
+
+    await expect(inTransaction((transaction) => presence.renew(reviewer, transaction, ids.submission)))
+      .resolves.toEqual({ others: [] });
+    const rows = await database.query<{ reviewer_profile_id: string }>(
+      'select reviewer_profile_id from workshop_review_presence',
+    );
+    expect(rows.rows).toEqual([{ reviewer_profile_id: ids.reviewer }]);
+  });
+
+  it('stamps database time and keeps a row on its submission and reviewer', async () => {
+    await inTransaction((transaction) => presence.renew(reviewer, transaction, ids.submission));
+    await database.query(`
+      update workshop_review_presence set last_seen_at = '2000-01-01T00:00:00Z'
+    `);
+    await expect(deskReviewers()).resolves.toHaveLength(1);
+    await expect(database.query(`
+      update workshop_review_presence set reviewer_profile_id = $1
+    `, [secondReviewerId])).rejects.toThrow('Workshop review presence keeps its submission and reviewer');
+  });
+
+  it('hides the submission from a viewer who cannot review it and records no one once decided', async () => {
+    const owner: WorkshopActor = {
+      profileId: ids.owner,
+      publisherId: ownerPublisherId,
+      status: 'active',
+      roles: [],
+    };
+    await expect(inTransaction((transaction) => presence.renew(owner, transaction, ids.submission)))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+
+    await inTransaction((transaction) => presence.renew(secondReviewer, transaction, ids.submission));
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_package_version_workflows set status = 'approved' where work_item_id = $1
+    `, [ids.workItem]));
+    await expect(inTransaction((transaction) => presence.renew(reviewer, transaction, ids.submission)))
+      .resolves.toEqual({ others: [] });
+    const rows = await database.query<{ reviewer_profile_id: string }>(
+      'select reviewer_profile_id from workshop_review_presence',
+    );
+    expect(rows.rows).toEqual([{ reviewer_profile_id: secondReviewerId }]);
   });
 });

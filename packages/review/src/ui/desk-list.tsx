@@ -25,12 +25,22 @@ function coverTone(key: string): (typeof coverTones)[number] {
   return coverTones[hash % coverTones.length]!;
 }
 
-function DeskCover({ title, toneKey }: Readonly<{ title: string; toneKey: string }>) {
+function DeskCover({ title, toneKey, round = false }: Readonly<{ title: string; toneKey: string; round?: boolean }>) {
   return (
-    <span aria-hidden="true" className="c-admin-ident__cover" data-tone={coverTone(toneKey)}>
+    <span
+      aria-hidden="true"
+      className="c-admin-ident__cover"
+      data-shape={round ? 'round' : undefined}
+      data-tone={coverTone(toneKey)}
+    >
       {Array.from(title)[0]}
     </span>
   );
+}
+
+/** An account's round avatar: the first character of its name, in a stable tone. */
+export function DeskAvatar({ name, toneKey }: Readonly<{ name: string; toneKey: string }>) {
+  return <DeskCover round title={name} toneKey={toneKey} />;
 }
 
 /** A work as a row names it: its cover, its title (a link when it has a page) and one line of context. */

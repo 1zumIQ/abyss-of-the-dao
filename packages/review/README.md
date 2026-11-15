@@ -4,7 +4,7 @@ Current ownership of this package; [project structure](../../docs/architecture/p
 
 ## Owned capability
 
-review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders
+review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, reviewer presence, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders
 
 ## Explicit entry examples
 
@@ -21,6 +21,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | Review sections | current-only v3 | Read current section responses with explicit entry metadata and tagged entry-content previews, including scripts. Older HTTP shapes require refresh. Request commands are unchanged; the queue command gained an optional lane. |
 | Review diff and raw entry | current-only v2 each | Bounded diff and raw entry responses keep their entry-content tags, including script kinds at EC 2; obsolete outer v1 responses require refresh. The full content diff stays a per-request server value. |
 | Review desk queue and decisions | current v1 | Current-only first-party page projections (schema evolution §2.1). The queue response of `/workshop/api/review/submissions` changed in place: oldest-first rows with the publisher by name, base version, submission-time checks and resource counts, plus triage lane counts; shipped bytes are rejected and an open desk refreshes. `/workshop/api/review/decisions` is new at v1. The queue request gained an optional `lane` that defaults to all; its cursor keeps its shape but now pages oldest first; domain/contracts, domain/transport and domain/desk |
+| Review presence | current v1 | Current-only first-party page projection (schema evolution §2.1). `PUT /workshop/api/review/submissions/{submissionId}/presence` (no body) renews the viewer's presence on a waiting submission and answers the other reviewers who have it open; `DELETE` leaves it. Queue rows gained the reviewers who have each submission open, the viewer marked, in place. Rows live in `workshop_review_presence` and expire after two minutes; domain/presence, domain/desk, server/presence |
 | Review desk publication tasks | current v1 | Current-only first-party page projection (schema evolution §2.1): each publication operation with the approval that started it (work title, publisher and approver by name). It replaced the bare operations response of `/workshop/api/review/publications` in place, keeping the publication HTTP envelope version; shipped bytes are rejected and an open desk refreshes; domain/desk |
 | Other review/validation/publication | each shipped v1 | WorkItem remains draft/awaiting_review/rejected/approved/published; review action approve/reject; Report v1 uses rulesetVersion. Does not override separately registered changed lineages |
 
