@@ -6,13 +6,13 @@ export const authUiMessages = defineMessages({
     signingIn: 'Signing in…',
     loginDiscord: 'Sign in with Discord',
     continueDiscord: 'Continue with Discord',
-    authorizationComplete: 'Authorization complete, continue',
+    authorizationComplete: 'Authorized. Continue',
   },
   zh: {
     login: '登录',
     signingIn: '正在登录…',
     loginDiscord: '使用 Discord 登录',
     continueDiscord: '继续 Discord 登录',
-    authorizationComplete: '已完成授权，继续',
+    authorizationComplete: '已授权，继续',
   },
 });

@@ -128,7 +128,7 @@ describe('DraftMutationCoordinator', () => {
       state: 'error', value: { title: '尚未保存的标题' },
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
     });
-    expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain("unpublished content");
+    expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain("Unpublished quota full");
     expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
     expect(load).not.toHaveBeenCalled();
     await coordinator.flush('basic');
@@ -740,7 +740,7 @@ describe('DraftMutationCoordinator', () => {
   it('acknowledges a committed structural mutation but blocks when its refresh fails', async () => {
     const coordinator = coordinatorWith({
       load: async () => {
-        throw new Error("Read failed");
+        throw new Error("Couldn’t load");
       },
       save: async (_value, revision) => ({ revision, changed: false }),
     });

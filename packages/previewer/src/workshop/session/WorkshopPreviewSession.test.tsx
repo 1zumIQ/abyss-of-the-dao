@@ -906,7 +906,7 @@ describe('Workshop preview React session boundary', () => {
       name: "Session-owned package installation plan",
     })).toHaveAttribute('aria-busy', 'true');
     expect(install).toBeDisabled();
-    expect(install).toHaveAccessibleDescription("Updating installation plan");
+    expect(install).toHaveAccessibleDescription("Updating plan");
     expect(screen.getByLabelText("Pin Session-owned package version")).toBeDisabled();
 
     await act(async () => resolveIntent(READY_STATE));
@@ -2000,8 +2000,8 @@ describe('Workshop preview React session boundary', () => {
   });
 
   it.each([
-    ['temporarily-unavailable', "Installation content is temporarily unavailable"],
-    ['authorization-required', 'sign in again'],
+    ['temporarily-unavailable', "Installation content unavailable"],
+    ['authorization-required', 'Sign in again'],
     ['verification-failed', 'Installation content failed validation'],
   ] as const)('shows a dismissible %s artifact failure again after retry', async (reason, message) => {
     resetTavernBridgeTestClient();
@@ -2378,7 +2378,7 @@ describe('Workshop preview React session boundary', () => {
         .toHaveTextContent('applied');
     });
     expect(importTavernSnapshot).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('alert')).toHaveTextContent("Read the current character again");
+    expect(screen.getByRole('alert')).toHaveTextContent("Read the character again");
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
   });
 
@@ -2426,7 +2426,7 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
     });
-    expect(screen.getByRole('alert')).toHaveTextContent("Read the current character again");
+    expect(screen.getByRole('alert')).toHaveTextContent("Read the character again");
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
   });
 
@@ -2655,7 +2655,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
     );
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Read migration target' })));
-    const expected = failureStage === 'selection' ? '0 of 2 extensions are ready'
+    const expected = failureStage === 'selection' ? '0 of 2 added'
       : failureStage === 'Tavern capture' ? 'operation did not finish' : 'INDEX_SOURCE_UNAVAILABLE';
     const toast = await screen.findByRole('alertdialog', { hidden: true });
     expect(toast).toHaveTextContent(expected);

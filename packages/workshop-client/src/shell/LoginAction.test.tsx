@@ -262,12 +262,12 @@ describe('Workshop login surfaces', () => {
     await acceptAndLogin();
     expect(screen.queryByRole('button', { name: 'Reload data' })).not.toBeInTheDocument();
     const previousRequestId = requests[0]!.requestId;
-    fireEvent.click(screen.getByRole('button', { name: "Cancel sign-in" }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
     fireEvent.click(screen.getByRole('button', { name: 'Reload data' }));
     expect(retry).toHaveBeenCalledOnce();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: "Cancel sign-in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Cancel" })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
 
     const readsAfterCancel = fetchMock.mock.calls.length;
@@ -317,12 +317,12 @@ describe('Workshop login surfaces', () => {
     });
     await acceptAndLogin();
     expect(screen.getByRole('button', { name: "Connecting to Discord" })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: "Cancel sign-in" }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
     await act(async () => { resolveStorageAccess?.(); });
     expect(requests).toHaveLength(0);
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: "Cancel sign-in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Cancel" })).not.toBeInTheDocument();
   });
 
   it.each(['inline', 'settings'] as const)(
@@ -352,7 +352,7 @@ describe('Workshop login surfaces', () => {
       expect(relay.navigations).toHaveLength(0);
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
       await act(async () => {
-        fireEvent.click(await screen.findByRole('button', { name: "Continue Discord sign-in" }));
+        fireEvent.click(await screen.findByRole('button', { name: "Continue sign-in" }));
       });
       expect(relay.navigations).toHaveLength(1);
       expect(relay.navigations[0]?.pathname).toBe('/api/auth/discord/start');
@@ -387,9 +387,9 @@ describe('Workshop login surfaces', () => {
       render(<WorkshopBrowserAuthProvider><SettingsHost /></WorkshopBrowserAuthProvider>);
     });
     await acceptAndLogin();
-    expect(await screen.findByRole('button', { name: "Continue Discord sign-in" })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: "Continue sign-in" })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: "Close" }));
-    expect(screen.queryByRole('button', { name: "Continue Discord sign-in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Continue sign-in" })).not.toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
     });
@@ -420,12 +420,12 @@ describe('Workshop login surfaces', () => {
     });
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     await acceptAndLogin();
-    expect(await screen.findByRole('button', { name: "Continue Discord sign-in" })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: "Continue sign-in" })).toBeEnabled();
     view.rerender(
       <WorkshopBrowserAuthProvider><SharedLoginSurfaces inlineVisible={false} /></WorkshopBrowserAuthProvider>,
     );
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: "Continue Discord sign-in" }));
+      fireEvent.click(screen.getByRole('button', { name: "Continue sign-in" }));
     });
     expect(relay.forms).toHaveLength(0);
     expect(relay.navigations).toHaveLength(1);

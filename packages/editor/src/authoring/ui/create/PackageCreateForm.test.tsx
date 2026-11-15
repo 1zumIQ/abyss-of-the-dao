@@ -14,7 +14,7 @@ import { PackageCreateForm } from './PackageCreateForm';
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 function fillCreateForm(displayName = '雪景增强', slug = 'snowpack') {
-  fireEvent.change(screen.getByRole('textbox', { name: "Work name" }), {
+  fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
     target: { value: displayName },
   });
   fireEvent.change(screen.getByRole('textbox', { name: "Package ID" }), {
@@ -99,13 +99,13 @@ describe('PackageCreateForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
-    const feedbackButton = await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View Work creation error" });
+    const feedbackButton = await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View New work error" });
     if (code === 'PACKAGE_SLUG_CONFLICT') expect(screen.getByRole('textbox', { name: "Package ID" })).toHaveFocus();
     fireEvent.click(feedbackButton);
     const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
     expect(diagnostic).toHaveTextContent(code);
     expect(diagnostic).not.toHaveTextContent('private conflict detail');
-    expect(screen.getByRole('textbox', { name: "Work name" })).toHaveValue('雪景增强');
+    expect(screen.getByRole('textbox', { name: "Name" })).toHaveValue('雪景增强');
     const slugInput = screen.getByRole('textbox', { name: "Package ID" });
     expect(slugInput).toHaveValue('snowpack');
     if (code === 'PACKAGE_SLUG_CONFLICT') {
@@ -127,7 +127,7 @@ describe('PackageCreateForm', () => {
       },
     });
     expect(fetchMock.mock.calls[1]![1]?.body).toBe(originalBody);
-    fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View Work creation error" }));
+    fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View New work error" }));
     await screen.findByText(new RegExp(failureId, 'u'));
 
     fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });

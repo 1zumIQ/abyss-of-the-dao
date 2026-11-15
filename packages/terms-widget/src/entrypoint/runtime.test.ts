@@ -1562,7 +1562,7 @@ describe('DaoYuanTermWidget browser API', () => {
     frame.setAttribute('lang', 'zh-CN');
     expect(view.getByRole('dialog', { name: '道渊内容窗口' })).toBe(dialog);
     expect(iframe.title).toBe('道渊内容窗口');
-    expect(view.getByRole('status')).toHaveTextContent('正在加载道渊内容');
+    expect(view.getByRole('status')).toHaveTextContent('正在加载道渊');
     expect(view.getByRole('button', { name: '关闭' })).toBeVisible();
     frame.removeAttribute('lang');
     expect(view.getByRole('dialog', { name: 'DaoYuan content frame' })).toBe(dialog);
@@ -1603,8 +1603,8 @@ describe('DaoYuanTermWidget browser API', () => {
     const view = shadowView(frame);
     const statusFrame = view.getByTitle('DaoYuan service status');
     expect(view.queryByTitle('DaoYuan content frame')).toBeNull();
-    expect(view.getByRole('status')).toHaveTextContent('Content could not load');
-    expect(view.getByRole('status')).toHaveTextContent('The browser could not load the page.');
+    expect(view.getByRole('status')).toHaveTextContent('Couldn’t load content');
+    expect(view.getByRole('status')).toHaveTextContent('The browser couldn’t load the page.');
     expect(view.queryByRole('link')).toBeNull();
     expect(statusFrame).toHaveAttribute('src', 'https://status.daoyuan.mayuworld.com/badge?theme=light');
     expect(statusFrame.getAttribute('sandbox')).not.toContain('allow-scripts');
@@ -1638,7 +1638,7 @@ describe('DaoYuanTermWidget browser API', () => {
       source: iframeWindow,
     }));
 
-    expect(shadowView(frame).getByRole('status')).toHaveTextContent('Content could not load');
+    expect(shadowView(frame).getByRole('status')).toHaveTextContent('Couldn’t load content');
     expect(warnings).toHaveBeenCalledWith('[daoyuan-term-widget] The DaoYuan content frame could not load.', expect.anything());
   });
 
@@ -1708,7 +1708,7 @@ describe('DaoYuanTermWidget browser API', () => {
       expect(shadowView(newer.frame).getByRole('status')).toHaveTextContent('Loading DaoYuan');
       vi.advanceTimersByTime(12_000);
       expect(shadowView(newer.frame).getByRole('status'))
-        .toHaveTextContent('The page sent messages this widget version cannot read.');
+        .toHaveTextContent('The page sent messages this widget can’t read.');
       expect(warn).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
         reason: 'incompatible-messages',
         failure: 'load-timeout',
@@ -1730,7 +1730,7 @@ describe('DaoYuanTermWidget browser API', () => {
     document.body.append(frame);
 
     const view = shadowView(frame);
-    expect(view.getByRole('status')).toHaveTextContent('Content could not load');
+    expect(view.getByRole('status')).toHaveTextContent('Couldn’t load content');
     expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
     view.getByRole('button', { name: 'Close' }).click();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
@@ -1756,7 +1756,7 @@ describe('DaoYuanTermWidget browser API', () => {
     document.body.append(frame);
 
     const view = shadowView(frame);
-    expect(view.getByRole('status')).toHaveTextContent('Content could not load');
+    expect(view.getByRole('status')).toHaveTextContent('Couldn’t load content');
     expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
     view.getByRole('dialog').click();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
@@ -1789,7 +1789,7 @@ describe('DaoYuanTermWidget browser API', () => {
       vi.advanceTimersByTime(12_000);
 
       const view = shadowView(frame);
-      expect(view.getByRole('status')).toHaveTextContent('Content could not load');
+      expect(view.getByRole('status')).toHaveTextContent('Couldn’t load content');
       expect(view.queryByTitle('DaoYuan content frame')).toBeNull();
       expect(view.getByAltText('ip-check')).toBeVisible();
       view.getByRole('button', { name: 'Close' }).click();
@@ -1818,7 +1818,7 @@ describe('DaoYuanTermWidget browser API', () => {
       expect(shadowView(frame).getByRole('status')).toHaveTextContent('Loading');
 
       vi.advanceTimersByTime(1);
-      expect(shadowView(frame).getByRole('status')).toHaveTextContent('Content could not load');
+      expect(shadowView(frame).getByRole('status')).toHaveTextContent('Couldn’t load content');
     } finally {
       vi.useRealTimers();
     }

@@ -18,8 +18,8 @@ describe('PanelActions', () => {
       />,
     );
 
-    const undo = screen.getByRole('button', { name: "Undo adjustment; 3 undo steps available" });
-    const reset = screen.getByRole('button', { name: "Reset all adjustments; 3 changes" });
+    const undo = screen.getByRole('button', { name: "Undo (3 steps)" });
+    const reset = screen.getByRole('button', { name: "Reset all (3 changes)" });
 
     fireEvent.click(undo);
     fireEvent.click(reset);
@@ -37,9 +37,9 @@ describe('PanelActions', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: "Undo adjustment; 2 undo steps available" }))
+    expect(screen.getByRole('button', { name: "Undo (2 steps)" }))
       .toBeDisabled();
-    expect(screen.getByRole('button', { name: "Reset all adjustments; 2 changes" }))
+    expect(screen.getByRole('button', { name: "Reset all (2 changes)" }))
       .toBeDisabled();
   });
 

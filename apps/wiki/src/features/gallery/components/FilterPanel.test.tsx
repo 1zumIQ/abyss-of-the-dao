@@ -43,7 +43,7 @@ describe('FilterPanel', () => {
     const user = userEvent.setup();
     const onOrderModeChange = vi.fn();
     render(<FilterPanel {...defaultProps} onOrderModeChange={onOrderModeChange} />);
-    const sortControl = screen.getByRole('group', { name: "Character sort order" });
+    const sortControl = screen.getByRole('group', { name: "Sort order" });
     const legacy = within(sortControl).getByRole('radio', { name: "Traditional sorting" });
     const discovery = within(sortControl).getByRole('radio', { name: "Random sorting" });
     const ranked = within(sortControl).getByRole('radio', { name: "Weekly popularity sorting" });
@@ -65,7 +65,7 @@ describe('FilterPanel', () => {
       onOrderModeChange={onOrderModeChange} />);
     const toggle = screen.getByRole('radio', { name: "Weekly popularity sorting" });
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription("This week’s popularity is currently unavailable");
+    expect(toggle).toHaveAccessibleDescription("Weekly popularity unavailable");
     expect(toggle).not.toBeDisabled();
     await user.click(screen.getByRole('radio', { name: "Random sorting" }));
     expect(onOrderModeChange).toHaveBeenCalledWith('discovery');

@@ -40,17 +40,17 @@ describe('TavernJsonImportDialog', () => {
     const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
       existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Paste Tavern JSON' }), { target: { value: JSON.stringify({
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste JSON' }), { target: { value: JSON.stringify({
       type: 'script', enabled: true, name: '作者脚本', content: "import('https://example.test/repo@main/panel.js')",
       info: '', button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
     }) } });
-    fireEvent.click(screen.getByRole('button', { name: 'Preview conversion results' }));
-    expect(await screen.findByText(/Line 1, column 1:.*not frozen.*@main/u)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(/Line 1, column 1:.*frozen.*@main/u)).toBeInTheDocument();
     expect(screen.queryByText(/Dynamic import\(\) loads another module/u)).not.toBeInTheDocument();
     act(() => { setClientLocale('zh'); });
-    expect(screen.getByText(/第 1 行第 1 列.*不随本次提交冻结.*@main/u)).toBeInTheDocument();
-    expect(screen.queryByText(/not frozen with this submission/u)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '追加 1 个条目' })).toBeEnabled();
+    expect(screen.getByText(/第 1 行第 1 列.*不随提交冻结.*@main/u)).toBeInTheDocument();
+    expect(screen.queryByText(/frozen with this submission/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '追加（1）' })).toBeEnabled();
     unmount();
     setClientLocale('en');
   });
@@ -60,16 +60,16 @@ describe('TavernJsonImportDialog', () => {
     renderDialog();
     const file = new File(['invalid bytes'], 'invalid.json', { type: 'application/json' });
     Object.defineProperty(file, 'arrayBuffer', { value: async () => { throw new Error('read failed'); } });
-    const input = screen.getByLabelText("Select Tavern JSON file");
+    const input = screen.getByLabelText("Select file");
     await user.upload(input, file);
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription();
-    await user.click(screen.getByRole('button', { name: "View Tavern JSON file error" }));
-    expect(screen.getByRole('dialog', { name: "Tavern JSON file error" })).toHaveTextContent('UTF-8');
+    await user.click(screen.getByRole('button', { name: "View File error" }));
+    expect(screen.getByRole('dialog', { name: "File error" })).toHaveTextContent('UTF-8');
     await user.keyboard('{Escape}');
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), { target: { value: '{}' } });
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), { target: { value: '{}' } });
     expect(input).not.toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('button', { name: "Preview conversion results" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Preview" })).toBeEnabled();
   });
 
   it('uses a selected JSON file in the shared preview and appends only after confirmation', async () => {
@@ -90,14 +90,14 @@ describe('TavernJsonImportDialog', () => {
       value: async () => new TextEncoder().encode(source).buffer,
     });
 
-    await user.upload(screen.getByLabelText("Select Tavern JSON file"), file);
+    await user.upload(screen.getByLabelText("Select file"), file);
 
-    expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(source);
+    expect(screen.getByRole('textbox', { name: "Paste JSON" })).toHaveValue(source);
     expect(screen.getByRole('status')).toHaveTextContent('north.json');
-    expect((screen.getByLabelText("Select Tavern JSON file") as HTMLInputElement).files?.[0]).toBe(file);
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    expect((screen.getByLabelText("Select file") as HTMLInputElement).files?.[0]).toBe(file);
+    await user.click(screen.getByRole('button', { name: "Preview" }));
 
-    expect(screen.getByText("Complete worldbook")).toBeInTheDocument();
+    expect(screen.getByText("Worldbook")).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('/entries/7/extra');
     expect(onImport).not.toHaveBeenCalled();
 
@@ -132,17 +132,17 @@ describe('TavernJsonImportDialog', () => {
       }),
     });
 
-    await user.upload(screen.getByLabelText("Select Tavern JSON file"), file);
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    await user.upload(screen.getByLabelText("Select file"), file);
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: { value: pastedSource },
     });
     await act(async () => {
       finishFileRead(new TextEncoder().encode(staleSource).buffer);
     });
 
-    expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(pastedSource);
+    expect(screen.getByRole('textbox', { name: "Paste JSON" })).toHaveValue(pastedSource);
 
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Preview" }));
     await user.click(screen.getByRole('button', { name: "Append (1)" }));
 
     await waitFor(() => expect(onImport).toHaveBeenCalledWith({
@@ -178,12 +178,12 @@ describe('TavernJsonImportDialog', () => {
         finishFileRead = resolve;
       }),
     });
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: { value: sourceA },
     });
 
-    await user.upload(screen.getByLabelText("Select Tavern JSON file"), file);
-    const previewButton = screen.getByRole('button', { name: "Preview conversion results" });
+    await user.upload(screen.getByLabelText("Select file"), file);
+    const previewButton = screen.getByRole('button', { name: "Preview" });
     expect(previewButton).toBeDisabled();
     fireEvent.click(previewButton);
     expect(screen.queryByRole('button', { name: "Append (1)" })).not.toBeInTheDocument();
@@ -191,9 +191,9 @@ describe('TavernJsonImportDialog', () => {
     await act(async () => {
       finishFileRead(new TextEncoder().encode(sourceB).buffer);
     });
-    expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(sourceB);
+    expect(screen.getByRole('textbox', { name: "Paste JSON" })).toHaveValue(sourceB);
 
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Preview" }));
     await user.click(screen.getByRole('button', { name: "Append (1)" }));
 
     await waitFor(() => expect(onImport).toHaveBeenCalledExactlyOnceWith({
@@ -209,15 +209,15 @@ describe('TavernJsonImportDialog', () => {
   it('shows a located JSON error and allows cancellation without a write', async () => {
     const user = userEvent.setup();
     const { onImport, onOpenChange } = renderDialog();
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: { value: '{\n  "entries": {' },
     });
 
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Preview" }));
 
     expect(screen.getByRole('alert')).toHaveTextContent(/line 2/iu);
     expect(screen.queryByRole('button', { name: /Append/ui })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: "Cancel import" }));
+    await user.click(screen.getByRole('button', { name: "Cancel" }));
     expect(onImport).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -229,7 +229,7 @@ describe('TavernJsonImportDialog', () => {
       { length: 125 },
       (_, index) => [`unknown${index}`, true],
     ));
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: {
         value: JSON.stringify({
           scriptName: 'Many fields',
@@ -240,17 +240,17 @@ describe('TavernJsonImportDialog', () => {
       },
     });
 
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Preview" }));
 
     const warningSummary = screen.getByRole('status', { name: "Conversions to check" });
-    expect(warningSummary).toHaveTextContent("additional conversion warnings are not shown");
+    expect(warningSummary).toHaveTextContent("more conversion warnings not shown");
     expect(within(warningSummary).getAllByRole('listitem').length).toBeLessThanOrEqual(101);
   });
 
   it('requires a second destructive confirmation before replacing existing entries', async () => {
     const user = userEvent.setup();
     const { onImport } = renderDialog();
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: {
         value: JSON.stringify({
           id: '123e4567-e89b-42d3-a456-426614174001',
@@ -261,17 +261,17 @@ describe('TavernJsonImportDialog', () => {
       },
     });
     await user.click(screen.getByRole('button', { name: 'Replace' }));
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
-    await user.click(screen.getByRole('button', { name: "Continue replacement" }));
+    await user.click(screen.getByRole('button', { name: "Preview" }));
+    await user.click(screen.getByRole('button', { name: "Continue" }));
 
-    let confirmation = screen.getByRole('dialog', { name: "Replace existing entries?" });
-    expect(confirmation).toHaveTextContent("removes 2 existing entries");
+    let confirmation = screen.getByRole('dialog', { name: "Replace entries?" });
+    expect(confirmation).toHaveTextContent("Removes 2 existing entries");
     await user.click(within(confirmation).getByRole('button', { name: "Cancel" }));
     expect(onImport).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: "Continue replacement" }));
-    confirmation = screen.getByRole('dialog', { name: "Replace existing entries?" });
-    await user.click(within(confirmation).getByRole('button', { name: "Confirm replacement" }));
+    await user.click(screen.getByRole('button', { name: "Continue" }));
+    confirmation = screen.getByRole('dialog', { name: "Replace entries?" });
+    await user.click(within(confirmation).getByRole('button', { name: "Replace" }));
 
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'replace',
@@ -297,7 +297,7 @@ describe('TavernJsonImportDialog', () => {
       })
       .mockResolvedValueOnce([]);
     renderDialog({ onImport });
-    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste JSON" }), {
       target: {
         value: JSON.stringify([
           { id: '123e4567-e89b-42d3-a456-426614174006', scriptName: 'First', findRegex: 'a', placement: [2] },
@@ -305,13 +305,13 @@ describe('TavernJsonImportDialog', () => {
         ]),
       },
     });
-    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Preview" }));
     await user.click(screen.getByRole('button', { name: "Append (2)" }));
 
     const failures = await screen.findByRole('alert', { name: "1 entries were not imported" });
     expect(failures).toHaveTextContent('Second');
-    expect(screen.queryByRole('button', { name: "Return to edit" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: "Retry failed entries" }));
+    expect(screen.queryByRole('button', { name: "Back" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "Retry failed" }));
 
     await waitFor(() => expect(onImport).toHaveBeenLastCalledWith(expect.objectContaining({
       mode: 'append',

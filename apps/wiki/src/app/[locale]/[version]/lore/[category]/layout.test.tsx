@@ -75,7 +75,7 @@ describe('lore category layout', () => {
       params: Promise.resolve({ version: 'v52', category: '境界体系' }),
     }));
 
-    expect(screen.getByRole('status')).toHaveTextContent("Loading lore content");
+    expect(screen.getByRole('status')).toHaveTextContent("Loading lore");
     expect(screen.getByRole('status').closest('[aria-busy="true"]')).toBeNull();
   });
 });

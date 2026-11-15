@@ -66,14 +66,14 @@ async function openNotificationCenter(page: Page, testInfo: TestInfo) {
 
 test('permission is resolved before publishing controls are shown', async ({ page, context }) => {
   await page.goto(managementPath);
-  await expect(page.getByRole('button', { name: 'New notification', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New', exact: true })).toHaveCount(0);
   const anonymous = await context.request.get(apiPath);
   expect(anonymous.status()).toBe(401);
 
   await context.addCookies([accounts.member.cookie]);
   await page.goto(managementPath);
-  await expect(page.getByText(/do not have permission/i)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New notification', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/can’t manage notifications/i)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New', exact: true })).toHaveCount(0);
   expect((await context.request.get(apiPath)).status()).toBe(403);
 });
 
@@ -84,7 +84,7 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto(managementPath);
-  await page.getByRole('button', { name: 'New notification', exact: true }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.getByLabel('Title', { exact: true }).fill(title);
   await page.getByLabel('Body (Markdown)', { exact: true }).fill('## Preview heading\n\nA **bold** update with a [Workshop link](/workshop).');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -92,7 +92,7 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   await expect(page.getByRole('link', { name: 'Workshop link' })).toHaveAttribute('href', '/workshop');
   await page.screenshot({ path: testInfo.outputPath('editor.png'), fullPage: true });
   const creation = page.waitForResponse((response) => response.url().endsWith(apiPath) && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Publish notification', exact: true }).click();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
   const created = await creation;
   expect(created.ok()).toBe(true);
   const notificationId = adminNotificationCodec.decode(await created.json()).data.id;
@@ -111,7 +111,7 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   await page.getByRole('button', { name: `Edit: ${title}`, exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Body (Markdown)', exact: true })).toHaveText(/Preview heading/);
   await page.getByLabel('Title', { exact: true }).fill(`${title} edited`);
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: `${title} edited`, exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('list.png'), fullPage: true });
 
@@ -131,7 +131,7 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
   const title = `Personal browser poll ${testInfo.project.name} ${Date.now()}`;
 
   await page.goto(managementPath);
-  await page.getByRole('button', { name: 'New notification', exact: true }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.getByLabel('Title', { exact: true }).fill(title);
   await page.getByRole('textbox', { name: 'Body (Markdown)', exact: true }).fill('A private **poll** for the browser test recipient.');
   await page.getByRole('combobox', { name: 'Audience', exact: true }).selectOption('personal');
@@ -152,7 +152,7 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Preview', exact: true }).getByRole('radio', { name: 'First choice' })).toBeDisabled();
   const creation = page.waitForResponse((response) => response.url().endsWith(apiPath) && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Publish notification', exact: true }).click();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
   const created = await creation;
   expect(created.ok()).toBe(true);
   const notificationId = adminNotificationCodec.decode(await created.json()).data.id;
@@ -167,8 +167,8 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
   await openNotificationCenter(page, testInfo);
   await page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
   await page.getByRole('radio', { name: 'First choice', exact: true }).check();
-  await page.getByRole('button', { name: 'Submit vote', exact: true }).click();
-  await expect(page.getByText('Vote submitted.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Vote', exact: true }).click();
+  await expect(page.getByText('Voted.', { exact: true })).toBeVisible();
   await expect(page.getByText('1 participants', { exact: true })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'First choice', exact: true })).toBeChecked();
   await page.screenshot({ path: testInfo.outputPath('poll-voted.png'), fullPage: true });

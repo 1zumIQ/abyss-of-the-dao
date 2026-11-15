@@ -36,7 +36,7 @@ describe('Workshop preview session status', () => {
     const state = previewState({ status: 'no-verdict', verdict: null, reason: 'check-incomplete' });
     expect(workshopPreviewSessionStatus(state, translator('en')).label).toBe('Checks incomplete');
     expect(workshopPreviewSessionStatus(state, translator('zh'))).toEqual({
-      label: '检查没有完成',
+      label: '检查未完成',
       detail: '部分内容加载失败，请重试。',
       tone: 'neutral',
     });
@@ -65,10 +65,10 @@ describe('Workshop preview session status', () => {
         }],
       },
     });
-    expect(workshopPreviewSessionStatus(state, translator('en')).detail).toBe('1 items need attention');
+    expect(workshopPreviewSessionStatus(state, translator('en')).detail).toBe('Warnings: 1');
     expect(workshopPreviewSessionStatus(state, translator('zh'))).toEqual({
       label: '检查通过',
-      detail: '1 项内容需要留意',
+      detail: '1 项需留意',
       tone: 'warning',
     });
   });

@@ -104,14 +104,14 @@ describe('WorkshopModalContent', () => {
     expect(screen.queryByRole('button', { name: "Next image" })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 
-    const detailLink = screen.getByRole('link', { name: /View this version in Workshop/ });
+    const detailLink = screen.getByRole('link', { name: /View in Workshop/ });
     expect(detailLink).toHaveAttribute(
       'href',
       '/workshop/packages/dlc%3Adaoyuan.cloud_guest/releases/1.2.0',
     );
     expect(detailLink).toHaveAttribute('target', '_blank');
     expect(detailLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(detailLink).toHaveAttribute('title', "View this version in Workshop");
+    expect(detailLink).toHaveAttribute('title', "View in Workshop");
     expect(screen.queryByRole('button', { name: /Applause|Share|Favorite|Install/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
@@ -157,13 +157,13 @@ describe('WorkshopModalContent', () => {
     render(<WorkshopModalContent asset={asset('worldbook', themedImages)} />);
 
     expect(screen.getByText("Worldbook")).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /View this version in Workshop/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /View in Workshop/ })).not.toBeInTheDocument();
     const indexSwitch = screen.getByRole('group', { name: 'Switch image' });
     expect(within(indexSwitch).getAllByRole('button')).toHaveLength(5);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Previous image" })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Next image" })).not.toBeInTheDocument();
-    const revealButton = screen.getByRole('button', { name: "Expand entry content" });
+    const revealButton = screen.getByRole('button', { name: "Expand entry" });
 
     fireEvent.click(within(indexSwitch).getByRole('button', { name: "image 5" }));
     expect(screen.getByRole('img', { name: '特殊立绘' })).toHaveAttribute(
@@ -172,7 +172,7 @@ describe('WorkshopModalContent', () => {
     );
 
     fireEvent.click(revealButton);
-    expect(screen.queryByRole('button', { name: "Expand entry content" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Expand entry" })).not.toBeInTheDocument();
   });
 
   it('uses one summary action to reveal the mobile body and preserve focus', async () => {
@@ -180,8 +180,8 @@ describe('WorkshopModalContent', () => {
     render(<WorkshopModalContent asset={asset('worldbook', themedImages)} />);
 
     const dialog = screen.getByRole('dialog', { name: '云海访客' });
-    const reveal = screen.getByRole('button', { name: "Expand entry content" });
-    expect(screen.getAllByRole('button', { name: /^(Read content|Expand entry content)$/ }))
+    const reveal = screen.getByRole('button', { name: "Expand entry" });
+    expect(screen.getAllByRole('button', { name: /^(Read content|Expand entry)$/ }))
       .toEqual([reveal]);
     expect(screen.queryByRole('heading', { name: '来自 Workshop 的正文' }))
       .not.toBeInTheDocument();

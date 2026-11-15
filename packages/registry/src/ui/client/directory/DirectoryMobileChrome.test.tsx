@@ -58,7 +58,7 @@ describe('DirectoryMobileChrome', () => {
     render(<NuqsTestingAdapter><MobileShell tabs={[]} title="Public directory" linkComponent={TestLink}>
       <SortMenuHarness />
     </MobileShell></NuqsTestingAdapter>);
-    expect(within(screen.getByRole('banner')).queryByRole('group', { name: "Directory sort" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByRole('group', { name: "Sort" })).not.toBeInTheDocument();
     const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     openMenu();
     const menu = await screen.findByRole('menu');
@@ -106,7 +106,7 @@ describe('DirectoryMobileChrome', () => {
       screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
 
     await waitFor(() => {
@@ -127,13 +127,13 @@ describe('DirectoryMobileChrome', () => {
       screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
 
-    const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
+    const sheet = await screen.findByRole('dialog', { name: "Filters" });
     expect(within(sheet).getByRole('radiogroup', { name: "Content type" }))
       .toBeInTheDocument();
-    const themes = within(sheet).getByRole('radiogroup', { name: "Theme tags" });
+    const themes = within(sheet).getByRole('radiogroup', { name: "Themes" });
     const allThemes = within(themes).getByRole('radio', { name: "All themes" });
     const other = within(themes).getByRole('radio', { name: 'Other' });
 
@@ -162,13 +162,13 @@ describe('DirectoryMobileChrome', () => {
       screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
 
-    const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
+    const sheet = await screen.findByRole('dialog', { name: "Filters" });
     const all = within(sheet).getByRole('radio', { name: "All types" });
-    const dlc = within(sheet).getByRole('radio', { name: "Official DLC" });
-    const mod = within(sheet).getByRole('radio', { name: "Community MOD" });
+    const dlc = within(sheet).getByRole('radio', { name: "DLC" });
+    const mod = within(sheet).getByRole('radio', { name: "MOD" });
     await waitFor(() => expect(sheet).toHaveFocus());
 
     fireEvent.keyDown(all, { key: 'ArrowLeft' });
@@ -207,10 +207,10 @@ describe('DirectoryMobileChrome', () => {
 
     const menuTrigger = screen.getByRole('button', { name: "Open filters and settings" });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
 
-    const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
+    const sheet = await screen.findByRole('dialog', { name: "Filters" });
     fireEvent.click(within(sheet).getByRole('button', { name: "Close" }));
 
     await waitFor(() => expect(menuTrigger).toHaveFocus());

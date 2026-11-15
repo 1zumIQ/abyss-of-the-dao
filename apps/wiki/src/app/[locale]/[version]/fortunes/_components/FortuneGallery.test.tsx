@@ -196,7 +196,7 @@ describe('FortuneGallery', () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     expect(await screen.findByText("Showing 1 / 3 fortunes")).toBeInTheDocument();
   });
@@ -209,7 +209,7 @@ describe('FortuneGallery', () => {
       '?q=%E6%96%B0%E6%9F%A5%E8%AF%A2',
     );
 
-    const progress = screen.getByText("Loading fortune search data");
+    const progress = screen.getByText("Loading search");
     expect(progress).toHaveAttribute('role', 'status');
     expect(screen.getByText("Loading search data")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
@@ -235,9 +235,9 @@ describe('FortuneGallery', () => {
       '?q=%E6%96%B0%E6%9F%A5%E8%AF%A2',
     );
 
-    const progress = screen.getByText("Updating fortune search results");
-    expect(progress).toHaveAttribute('role', 'status');
-    expect(screen.getByText("Updating results")).toBeInTheDocument();
+    const progress = screen.getAllByText("Updating results");
+    expect(progress).toHaveLength(2);
+    expect(progress.some((element) => element.getAttribute('role') === 'status')).toBe(true);
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '桃花照命' })).not.toBeInTheDocument();
@@ -259,7 +259,7 @@ describe('FortuneGallery', () => {
 
     expect(await screen.findByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '稳扎稳打' })).not.toBeInTheDocument();
-    expect(screen.queryByText("Updating fortune search results")).not.toBeInTheDocument();
+    expect(screen.queryAllByText("Updating results")).toHaveLength(0);
   });
 
   it('restores fortune search and highlights from q on hydration', async () => {
@@ -280,7 +280,7 @@ describe('FortuneGallery', () => {
   it('filters by category via the sidebar directory', async () => {
     const { container } = await renderFortunePage();
     const directory = within(container).getByRole('navigation', {
-      name: "Fortune category directory",
+      name: "Fortune categories",
     });
 
     fireEvent.click(within(directory).getByRole('button', { name: /Female-oriented\s*1/u }));
@@ -293,7 +293,7 @@ describe('FortuneGallery', () => {
   it('resets the filter by clicking the all entry', async () => {
     const { container } = await renderFortunePage();
     const directory = within(container).getByRole('navigation', {
-      name: "Fortune category directory",
+      name: "Fortune categories",
     });
 
     fireEvent.click(within(directory).getByRole('button', { name: /Female-oriented\s*1/u }));
@@ -351,7 +351,7 @@ describe('FortuneGallery', () => {
 
     expect(screen.getByRole('heading', { name: '机缘' })).toBeInTheDocument();
     const loadingState = screen.getByRole('status');
-    expect(loadingState).toHaveTextContent("Loading the effect description…");
+    expect(loadingState).toHaveTextContent("Loading effect…");
     expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
     expect(screen.getByLabelText("Fortune details")).toHaveAttribute('aria-live', 'polite');
 
@@ -385,8 +385,8 @@ describe('FortuneGallery', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
-    expect(await screen.findByText("The effect description could not be loaded.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Reload fortune details" }));
+    expect(await screen.findByText("Couldn't load the effect.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
 
     expect(await screen.findByText('更容易撞见高阶机缘。')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -403,7 +403,7 @@ describe('FortuneGallery', () => {
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
 
     expect(
-      await screen.findByText(/latest effect description/),
+      await screen.findByText(/latest effect/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Reload/u }),
@@ -418,7 +418,7 @@ describe('FortuneGallery', () => {
     await renderFortunePage(fetchMock);
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
-    expect(await screen.findByText("The effect description could not be loaded.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the effect.")).toBeInTheDocument();
 
     fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
       target: { value: '稳定' },
@@ -428,7 +428,7 @@ describe('FortuneGallery', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
     expect(screen.getByRole('button', {
-      name: "Reload fortune details",
+      name: "Reload",
     })).toBeInTheDocument();
     expect(screen.queryByRole('button', {
       name: "Retry search",
@@ -440,7 +440,7 @@ describe('FortuneGallery', () => {
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', {
-      name: "Fortune filter actions",
+      name: "Filter actions",
     });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     expect(
@@ -490,7 +490,7 @@ describe('FortuneGallery', () => {
 
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole('menu')).toBeInTheDocument();
-    const filterActions = screen.getByRole('group', { name: "Fortune filter actions" });
+    const filterActions = screen.getByRole('group', { name: "Filter actions" });
     expect(within(filterActions).getByRole('menuitem', { name: "Reset filters" })).toBeInTheDocument();
 
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
@@ -517,7 +517,7 @@ describe('FortuneGallery', () => {
       screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();

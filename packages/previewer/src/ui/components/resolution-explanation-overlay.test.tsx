@@ -180,14 +180,14 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
     });
     render(<LocaleProvider><LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} /></LocaleProvider>);
 
-    const findings = within(screen.getByRole('list', { name: 'Confirmed version and conflict issues' }));
+    const findings = within(screen.getByRole('list', { name: 'Version and conflict issues' }));
     for (const [index, mod] of mods.entries()) {
       expect(findings.getByText(new RegExp(`${mod.name} v1\\.0\\.0.*Core.*~5\\.${index + 4}\\.0.*v5\\.3\\.0`, 'u'))).toBeVisible();
     }
 
     act(() => setClientLocale('zh'));
     try {
-      const translated = within(screen.getByRole('list', { name: '已确认的版本与冲突问题' }));
+      const translated = within(screen.getByRole('list', { name: '版本与冲突问题' }));
       expect(translated.getByText(/MOD 7 v1\.0\.0.*需要Core.*~5\.10\.0.*v5\.3\.0/u)).toBeVisible();
     } finally {
       act(() => setClientLocale('en'));
@@ -207,7 +207,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
     }]);
     render(<LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} />);
 
-    const findings = within(screen.getByRole('list', { name: 'Confirmed version and conflict issues' }));
+    const findings = within(screen.getByRole('list', { name: 'Version and conflict issues' }));
     const reciprocal = findings.getByText(/MOD A v1\.0\.0.*MOD B v1\.0\.0.*\^1\.0\.0/u);
     expect(reciprocal).toHaveTextContent(/MOD B v1\.0\.0.*MOD A v1\.0\.0.*>=1\.0\.0/u);
     expect(findings.getByText(/MOD A v1\.0\.0.*MOD C v1\.0\.0.*~1\.0\.0/u)).toBeVisible();
@@ -222,7 +222,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
     }]);
     render(<LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} />);
 
-    const findings = screen.getByRole('list', { name: 'Confirmed version and conflict issues' });
+    const findings = screen.getByRole('list', { name: 'Version and conflict issues' });
     expect(findings).toHaveTextContent(/MOD A v1\.0\.0.*\^2\.0\.0.*not selected/u);
     expect(findings).not.toHaveTextContent(missingId);
   });
@@ -236,7 +236,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
     render(<LocalPreviewDiagnosticOverlay graph={projection.graph} overlay={projection.overlay} />);
     fireEvent.click(screen.getByRole('button', { name: /Expand/u }));
 
-    const findings = screen.getByRole('list', { name: 'Confirmed version and conflict issues' });
+    const findings = screen.getByRole('list', { name: 'Version and conflict issues' });
     expect(findings).toHaveTextContent(/MOD A v1\.0\.0.*conflicts with MOD B v1\.0\.0/u);
     expect(findings).not.toHaveTextContent(/Core|~5\.4\.0/u);
   });

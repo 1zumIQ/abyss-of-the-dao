@@ -127,7 +127,7 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
       >
         特
       </button>
-      <div role="group" aria-label="Character sort order">
+      <div role="group" aria-label="Sort order">
         <button
           type="button"
           aria-label="Traditional"
@@ -346,7 +346,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 
 async function resetGalleryFilters(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Search characters', exact: true }));
-  await user.click(screen.getByRole('button', { name: 'Reset conditions', exact: true }));
+  await user.click(screen.getByRole('button', { name: 'Reset', exact: true }));
   await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
 }
 
@@ -509,10 +509,10 @@ describe('GalleryClient', () => {
     const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
     await user.click(trigger);
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Reset conditions', exact: true })).toBeDisabled();
+    expect(within(menu).getByRole('menuitem', { name: 'Reset', exact: true })).toBeDisabled();
     await user.click(within(menu).getByRole('menuitem', { name: 'Filters', exact: true }));
     const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    expect(within(sheet).getByRole('button', { name: 'Reset conditions', exact: true })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
     await user.click(within(sheet).getByRole('button', { name: '男', exact: true }));
     await user.click(within(sheet).getByRole('button', { name: 'Done', exact: true }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -522,7 +522,7 @@ describe('GalleryClient', () => {
     await user.click(trigger);
     await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
     const reopenedSheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset conditions', exact: true });
+    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset', exact: true });
     expect(reset).toBeEnabled();
     await user.click(reset);
     await waitFor(() => expect(reset).toBeDisabled());
@@ -590,7 +590,7 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByText("Updating character search results")).toBeInTheDocument();
+      expect(screen.getByText("Updating results")).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: '乔梦玉' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '林若悠' })).not.toBeInTheDocument();
@@ -903,7 +903,7 @@ describe('GalleryClient', () => {
     expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
     expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '乔梦玉|林若悠|韩立');
 
-    await user.click(screen.getByRole('button', { name: "Cancel opening details" }));
+    await user.click(screen.getByRole('button', { name: "Cancel" }));
     await waitFor(() => {
       expect(readNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
       expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '林若悠|韩立|乔梦玉');
@@ -943,12 +943,12 @@ describe('GalleryClient', () => {
   it('keeps the topbar and sidebar expansion controls synchronized', async () => {
     const user = userEvent.setup();
     renderGallery();
-    const topbar = screen.getByRole('button', { name: "Collapse character filters" });
+    const topbar = screen.getByRole('button', { name: "Collapse filters" });
     await user.click(topbar);
-    expect(screen.getByRole('button', { name: "Expand character filters" })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: "Expand filters" })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: "Expand filter panel" })).toHaveAttribute('aria-expanded', 'false');
     await user.click(screen.getByRole('button', { name: "Expand filter panel" }));
-    expect(screen.getByRole('button', { name: "Collapse character filters" })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: "Collapse filters" })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('opens topbar navigation while retaining direct settings and ranking actions', async () => {
@@ -985,7 +985,7 @@ describe('GalleryClient', () => {
 
     }
 
-    expect(within(screen.getByRole('navigation', { name: "Daoyuan WIKI main navigation" }))
+    expect(within(screen.getByRole('navigation', { name: "Main navigation" }))
       .queryByRole('link', { name: "Daoyuan Workshop" })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Settings" })).toBeInTheDocument();
   });

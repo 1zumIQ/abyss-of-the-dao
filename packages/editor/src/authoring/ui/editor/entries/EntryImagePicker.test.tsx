@@ -126,7 +126,7 @@ describe('EntryImagePicker accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
     const dialog = await screen.findByRole('dialog', { name: "Select image" });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: "Select entry image" }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: "Select image" }), {
       dataTransfer: { files: [file] },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
@@ -171,7 +171,7 @@ describe('EntryImagePicker accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
     const dialog = await screen.findByRole('dialog', { name: "Select image" });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: "Select entry image" }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: "Select image" }), {
       dataTransfer: { files: [file] },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
@@ -198,7 +198,7 @@ describe('EntryImagePicker accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
     const dialog = await screen.findByRole('dialog', { name: "Select image" });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: "Select entry image" }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: "Select image" }), {
       dataTransfer: { files: [file] },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));

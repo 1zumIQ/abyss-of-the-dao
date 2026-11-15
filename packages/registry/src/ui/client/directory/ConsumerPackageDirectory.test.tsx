@@ -125,7 +125,7 @@ describe('consumer package directory branch selection', () => {
       onSortChange={() => undefined} title="Directory content" titleId="directory-title" />);
     await flushPendingUpdates();
     expect(entranceState()).toBe('entering');
-    expect(screen.getByText('The public directory is empty')).toBeVisible();
+    expect(screen.getByText('No works yet')).toBeVisible();
   });
 
   it('releases the site preloader so a download-count failure keeps its retry reachable', async () => {
@@ -165,7 +165,7 @@ describe('consumer package directory branch selection', () => {
     await renderDirectory(sort, collection);
     expect(screen.getByRole('status')).toBeVisible();
     expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
-    if (seed === null) expect(screen.getByRole('status')).toHaveTextContent(/Arranging directory/i);
+    if (seed === null) expect(screen.getByRole('status')).toHaveTextContent(/Sorting/i);
   });
 
   it.each(['downloads', 'random'] as const)('reveals %s once its required resources arrive', async (sort) => {
@@ -191,9 +191,9 @@ describe('consumer package directory branch selection', () => {
 
     expect(screen.getByRole('alert')).toBeVisible();
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Retry download counts" }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
     expect(retry).toHaveBeenCalledOnce();
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sorting…")).not.toBeInTheDocument();
   });
 
   it('reveals the random collection it has when the walk fails', async () => {
@@ -202,7 +202,7 @@ describe('consumer package directory branch selection', () => {
     await renderDirectory('random', { failed: true });
 
     // Failure can reveal the available random subset while retaining the retry action below.
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sorting…")).not.toBeInTheDocument();
     expect(screen.getByText('分支选择测试内容')).toBeVisible();
   });
 
@@ -212,7 +212,7 @@ describe('consumer package directory branch selection', () => {
     await renderDirectory('latest', { loading: true });
 
     // Registry ordering only appends, so the initial page need not wait for the complete collection.
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sorting…")).not.toBeInTheDocument();
     expect(screen.getByText('分支选择测试内容')).toBeVisible();
   });
 });

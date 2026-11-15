@@ -175,7 +175,7 @@ describe('ApplauseStatsPopover', () => {
 
     expect(weeklyFetchCount(fetchMock)).toBe(1);
     expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
-    expect(screen.getByRole('button', { name: /View popularity statistics for .*/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^View .* popularity, this week:/ })).toBeInTheDocument();
   });
 
   it('keeps a same-size busy badge while the weekly ranking is unresolved', async () => {
@@ -193,7 +193,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const trigger = screen.getByRole('button', {
-      name: `View popularity statistics for ${character.name}, this week: Loading rank`,
+      name: `View ${character.name} popularity, this week: Loading rank`,
     });
     expect(trigger).toHaveAttribute('aria-busy', 'true');
 
@@ -217,7 +217,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const trigger = await screen.findByRole('button', {
-      name: `View popularity statistics for ${character.name}, this week: Rank is currently unavailable`,
+      name: `View ${character.name} popularity, this week: Rank unavailable`,
     });
     expect(trigger).toHaveAttribute('aria-busy', 'false');
     expect(trigger).toHaveTextContent('?');
@@ -237,7 +237,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const trigger = await screen.findByRole('button', {
-      name: `View popularity statistics for ${character.name}, this week: Rank 2`,
+      name: `View ${character.name} popularity, this week: Rank 2`,
     });
     expect(env.fetch).toHaveBeenCalledTimes(1);
     expect(env.fetch).toHaveBeenLastCalledWith(
@@ -246,7 +246,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity` });
     await waitFor(() => {
       expect(screen.getByText('12')).toBeInTheDocument();
       expect(screen.getByText('80')).toBeInTheDocument();
@@ -262,7 +262,7 @@ describe('ApplauseStatsPopover', () => {
     );
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity` })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
     expect(parentEscape).not.toHaveBeenCalled();
   });
@@ -280,14 +280,14 @@ describe('ApplauseStatsPopover', () => {
 
     const trigger = await screen.findByRole('button', { name: /this week: Rank 2/ });
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity` });
     await waitFor(() => expect(fullRankingFetchCount(fetchMock)).toBe(1));
     expect(fullRankingFetchCount(fetchMock)).toBe(1);
 
     fireEvent.click(trigger);
-    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity` })).not.toBeInTheDocument();
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity` });
     await waitFor(() => expect(fullRankingFetchCount(fetchMock)).toBe(2));
   });
 
@@ -301,14 +301,14 @@ describe('ApplauseStatsPopover', () => {
       </ApplauseProvider>,
     );
     const likeButton = screen.getByRole('button', { name: `Applaud ${character.name}` });
-    const statsButton = await screen.findByRole('button', { name: /View popularity statistics for .*/ });
+    const statsButton = await screen.findByRole('button', { name: /^View .* popularity, this week:/ });
 
     fireEvent.click(statsButton);
-    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity` });
     fireEvent.click(likeButton);
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: `${character.name} popularity` })).not.toBeInTheDocument();
       expect(feedback()).toBeInTheDocument();
     });
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('81'));
@@ -316,7 +316,7 @@ describe('ApplauseStatsPopover', () => {
     fireEvent.click(statsButton);
     await waitFor(() => {
       expect(feedback()).not.toBeInTheDocument();
-      expect(screen.getByRole('dialog', { name: `${character.name} popularity statistics` })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: `${character.name} popularity` })).toBeInTheDocument();
     });
   });
 
@@ -332,16 +332,16 @@ describe('ApplauseStatsPopover', () => {
         </div>
       </ApplauseProvider>,
     );
-    const statsButton = await screen.findByRole('button', { name: /View popularity statistics for .*/ });
+    const statsButton = await screen.findByRole('button', { name: /^View .* popularity, this week:/ });
     const shareButton = screen.getByRole('button', { name: "Share" });
     fireEvent.click(statsButton);
-    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity` });
 
     fireEvent.pointerDown(shareButton);
     fireEvent.click(shareButton);
 
     expect(shareAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity` })).not.toBeInTheDocument();
   });
 
   it('lets a card favorite take over in the same pointer action', async () => {
@@ -364,17 +364,17 @@ describe('ApplauseStatsPopover', () => {
         </div>
       </ApplauseProvider>,
     );
-    const statsButton = await screen.findByRole('button', { name: /View popularity statistics for .*/ });
+    const statsButton = await screen.findByRole('button', { name: /^View .* popularity, this week:/ });
     const favoriteButton = screen.getByRole('button', { name: "Favorites" });
     fireEvent.click(statsButton);
-    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity` });
 
     fireEvent.pointerDown(favoriteButton);
     fireEvent.click(favoriteButton);
 
     expect(favoritePointerDown).toHaveBeenCalledTimes(1);
     expect(favoriteAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: `${character.name} popularity statistics` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: `${character.name} popularity` })).not.toBeInTheDocument();
   });
 
   it('lets another rank trigger take over in the same pointer action', async () => {
@@ -390,22 +390,22 @@ describe('ApplauseStatsPopover', () => {
     );
 
     const firstTrigger = await screen.findByRole('button', {
-      name: new RegExp(`View popularity statistics for ${firstCharacter.name}`),
+      name: new RegExp(`View ${firstCharacter.name} popularity`),
     });
     const secondTrigger = await screen.findByRole('button', {
-      name: new RegExp(`View popularity statistics for ${secondCharacter.name}`),
+      name: new RegExp(`View ${secondCharacter.name} popularity`),
     });
     fireEvent.click(firstTrigger);
-    await screen.findByRole('dialog', { name: `${firstCharacter.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${firstCharacter.name} popularity` });
 
     fireEvent.pointerDown(secondTrigger);
     fireEvent.click(secondTrigger);
     await waitFor(() => {
       expect(screen.queryByRole('dialog', {
-        name: `${firstCharacter.name} popularity statistics`,
+        name: `${firstCharacter.name} popularity`,
       })).not.toBeInTheDocument();
       expect(screen.getByRole('dialog', {
-        name: `${secondCharacter.name} popularity statistics`,
+        name: `${secondCharacter.name} popularity`,
       })).toBeInTheDocument();
     });
   });
@@ -431,10 +431,10 @@ describe('ApplauseStatsPopover', () => {
 
     const trigger = await screen.findByRole('button', { name: /this week: Rank 2/ });
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    const dialog = await screen.findByRole('dialog', { name: `${character.name} popularity` });
     expect(within(dialog).getByText('80')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getAllByText("Popularity statistics are currently unavailable")).toHaveLength(4);
+      expect(screen.getAllByText("Popularity unavailable")).toHaveLength(4);
     });
   });
 
@@ -454,7 +454,7 @@ describe('ApplauseStatsPopover', () => {
 
     const trigger = await screen.findByRole('button', { name: /this week: Rank 2/ });
     fireEvent.click(trigger);
-    await screen.findByRole('dialog', { name: `${character.name} popularity statistics` });
+    await screen.findByRole('dialog', { name: `${character.name} popularity` });
     await waitFor(() => {
       expect(screen.getByText('5,600')).toBeInTheDocument();
     });
@@ -465,7 +465,7 @@ describe('ApplauseStatsPopover', () => {
     view.rerender(renderUi());
 
     await waitFor(() => {
-      expect(screen.getByText("Popularity statistics are currently unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Popularity unavailable")).toBeInTheDocument();
     });
     expect(screen.getByText('5,600')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();

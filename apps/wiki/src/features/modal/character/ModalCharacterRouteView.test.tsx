@@ -133,9 +133,9 @@ describe('modal character static asset route view', () => {
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
     // A 404 shows that the asset is missing, not that it is older.
-    expect(screen.getByRole('alert')).toHaveTextContent('These details were not found at the address this page expected.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Details not found.');
     expect(screen.getByRole('alert')).not.toHaveTextContent(/older/u);
-    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(characterMutate).not.toHaveBeenCalled();
     expect(linksMutate).not.toHaveBeenCalled();
@@ -166,8 +166,8 @@ describe('modal character static asset route view', () => {
       data={{ ...foundData, linksAsset: { pathname: pinned, identity } }}
     />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('These details were not found at the address this page expected.');
-    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Details not found.');
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(linksMutate).not.toHaveBeenCalled();
   });
@@ -184,7 +184,7 @@ describe('modal character static asset route view', () => {
       });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
     expect(characterMutate).toHaveBeenCalledOnce();
     expect(linksMutate).toHaveBeenCalledOnce();
     expect(refreshMock).not.toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('The details that arrived could not be read. Try again later.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn\'t read the details. Try again later.');
     // Diagnostics sit below the panel's actions, in the shared disclosure.
     fireEvent.click(screen.getByText('Diagnostics'));
     fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));

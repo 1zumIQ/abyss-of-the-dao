@@ -57,7 +57,7 @@ describe('AdministrationDataState', () => {
       error: new WorkshopDataError('http', '没有权限', 403),
     });
 
-    expect(screen.getByRole('heading', { name: "This account does not have administrator permissions" }))
+    expect(screen.getByRole('heading', { name: "No administrator permission" }))
       .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unlist package' }))
       .not.toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: "This account does not have administrator permissions" }))
+    expect(screen.getByRole('heading', { name: "No administrator permission" }))
       .toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Return to creation center" }))
       .toHaveAttribute('href', '/workshop/dashboard');

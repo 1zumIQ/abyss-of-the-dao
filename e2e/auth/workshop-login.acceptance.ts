@@ -30,11 +30,11 @@ for (const transport of ['cookie', 'dpop'] as const) {
         await app.getByRole('button', { name: entryButton, exact: true }).click();
         await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
         await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
-        await expect(app.getByRole('button', { name: 'Continue Discord sign-in', exact: true })).toBeVisible();
+        await expect(app.getByRole('button', { name: 'Continue sign-in', exact: true })).toBeVisible();
         // Cancel prepared login before navigation. Reusing the same entry must
         // require fresh consent and must not let the old attempt open a window.
         if (entry === 'inline') {
-          await app.getByRole('button', { name: "Cancel sign-in", exact: true }).click();
+          await app.getByRole('button', { name: "Cancel", exact: true }).click();
         } else {
           await app.getByRole('button', { name: 'Close', exact: true }).click();
           await app.getByRole('button', { name: entryButton, exact: true }).click();
@@ -45,7 +45,7 @@ for (const transport of ['cookie', 'dpop'] as const) {
         await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
         await app.getByRole('button', { name: "Sign in with Discord", exact: true }).click();
         const opened = context.waitForEvent('page');
-        await app.getByRole('button', { name: 'Continue Discord sign-in', exact: true }).click();
+        await app.getByRole('button', { name: 'Continue sign-in', exact: true }).click();
         const popup = await opened;
         await expect(popup).toHaveTitle('Discord provider fixture');
         await popup.getByRole('link', { name: 'Authorize Discord', exact: true }).click();

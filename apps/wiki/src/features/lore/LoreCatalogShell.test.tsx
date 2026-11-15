@@ -144,7 +144,7 @@ describe('LoreCatalogShell search presentation', () => {
     searchMocks.state = { status: 'loading' };
     renderShell();
     searchFor('淬体');
-    expect((await screen.findAllByText(/Preparing lore search/u)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Preparing search/u)).length).toBeGreaterThan(0);
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
     const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0]!;
     expect(within(directory).getByRole('link', { name: '境界' })).toHaveAttribute(
@@ -169,7 +169,7 @@ describe('LoreCatalogShell search presentation', () => {
     renderShell();
     searchFor('淬体');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Full-text search is currently unavailable");
+    expect(alert).toHaveTextContent("Full-text search unavailable");
     expect(screen.getAllByRole('link', { name: '境界' }).length).toBeGreaterThan(0);
     if (recoverable) {
       fireEvent.click(within(alert).getByRole('button', { name: "Reload" }));

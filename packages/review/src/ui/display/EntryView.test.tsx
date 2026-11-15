@@ -115,7 +115,7 @@ describe('EntryView', () => {
 
     expect(screen.getByText("Raw JSON")).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: "Open complete entry JSON" }),
+      screen.getByRole('link', { name: "Open full JSON" }),
     ).toHaveAttribute(
       'href',
       `/workshop/api/review/submissions/${submissionId}/entries/${entryId}`,
@@ -204,11 +204,11 @@ describe('EntryView', () => {
       />,
     );
 
-    expect(screen.getByText(/cannot be previewed/u)).toBeInTheDocument();
+    expect(screen.getByText(/Can't preview this entry/u)).toBeInTheDocument();
     expect(screen.getByText(/"bogus": true/u)).toBeInTheDocument();
     expect(screen.queryByText("Raw JSON")).not.toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: "Open complete entry JSON" }),
+      screen.getByRole('link', { name: "Open full JSON" }),
     ).toBeInTheDocument();
   });
 
