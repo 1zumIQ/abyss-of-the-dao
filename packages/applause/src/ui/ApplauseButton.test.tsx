@@ -157,14 +157,16 @@ function createTimedWeeklyStore(): {
     const asOf = new Date(wallStart + mono).toISOString();
     const weekId = getBeijingPeriods(new Date(asOf)).week;
     return new Response(JSON.stringify({
-      schemaVersion: 1,
-      asOf,
-      timezone: 'Asia/Shanghai',
-      periods: { week: weekId },
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
-        characterId: character.characterId,
-        week: index === 0 ? 10 : 0,
-      })),
+      schemaVersion: 3,
+      data: {
+        asOf,
+        timezone: 'Asia/Shanghai',
+        periods: { week: weekId },
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+          characterId: character.characterId,
+          week: index === 0 ? 10 : 0,
+        })),
+      },
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },

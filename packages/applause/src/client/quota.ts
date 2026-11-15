@@ -1,6 +1,6 @@
 'use client';
 
-import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
@@ -16,10 +16,6 @@ import { getActiveApplauseCharacterById } from '@daoyuan/content/character/regis
 export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 4 as const;
 export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota';
 export const APPLAUSE_QUOTA_CHANNEL_NAME = 'daoyuan:applause-quota';
-export const APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS = [
-  'daoyuan:applause-quota:v3',
-  'daoyuan:applause-quota:v2',
-] as const;
 
 export type ApplauseQuotaState =
   | 'unknown'
@@ -400,13 +396,12 @@ const quotaSessionCharacterSchema = z.object({
   request: quotaRequestRecordSchema,
   localSnapshot: characterQuotaValueSchema.optional(),
 });
-const quotaSessionFields = {
+const quotaSessionDataSchema = z.object({
   sessionKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u),
   request: quotaRequestRecordSchema,
   localSnapshot: quotaValueSchema.optional(),
   characters: z.array(quotaSessionCharacterSchema).max(1000),
-};
-const quotaSessionDataSchema = z.object(quotaSessionFields).superRefine((record, context) => {
+}).superRefine((record, context) => {
   if (record.request.hasLocalAuthority !== Boolean(record.localSnapshot)) {
     context.addIssue({ code: 'custom', path: ['request'], message: 'Authority marker mismatch' });
   }
@@ -437,65 +432,19 @@ const quotaSessionDataSchema = z.object(quotaSessionFields).superRefine((record,
   }
 });
 
-function migrateLegacySession(
-  value: z.input<typeof quotaSessionDataSchema>,
-  context: z.RefinementCtx,
-): { schemaVersion: 2 | 3; data: ApplauseQuotaSessionRecord } | typeof z.NEVER {
-  const parsed = quotaSessionDataSchema.safeParse(value);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-    return z.NEVER;
-  }
-  return { schemaVersion: 3, data: parsed.data };
-}
-
-const legacyQuotaSessionV2Schema = z.object({
-  schemaVersion: z.literal(2),
-  ...quotaSessionFields,
-  characters: z.undefined().optional(),
-}).transform((value, context) => migrateLegacySession({ ...value, characters: [] }, context));
-const legacyQuotaSessionV3Schema = z.object({
-  schemaVersion: z.literal(3),
-  ...quotaSessionFields,
-}).transform((value, context) => migrateLegacySession(value, context));
-const currentQuotaSessionSchema = createEnvelopeSchema(
-  APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
-  quotaSessionDataSchema,
-);
-const quotaSessionCodec = createVersionedEnvelopeCodec({
+// Current-only session and broadcast lineages; see the README lineage row.
+const quotaSessionCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
   dataSchema: quotaSessionDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyQuotaSessionV2Schema,
-    legacyQuotaSessionV3Schema,
-    currentQuotaSessionSchema,
-  ]),
-  migrate: (persisted) => persisted.data,
 });
 
 const quotaBroadcastDataSchema = z.discriminatedUnion('policy', [
   quotaValueSchema,
   characterQuotaValueSchema,
 ]);
-const legacyQuotaBroadcastSchema = z.object({
-  schemaVersion: z.union([z.literal(2), z.literal(3)]),
-}).loose().transform((value, context) => {
-  const parsed = quotaBroadcastDataSchema.safeParse(value);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-    return z.NEVER;
-  }
-  return { schemaVersion: value.schemaVersion, data: parsed.data };
-});
-const currentQuotaBroadcastSchema = createEnvelopeSchema(
-  APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
-  quotaBroadcastDataSchema,
-);
-const quotaBroadcastCodec = createVersionedEnvelopeCodec({
+const quotaBroadcastCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
   dataSchema: quotaBroadcastDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [legacyQuotaBroadcastSchema, currentQuotaBroadcastSchema]),
-  migrate: (persisted) => persisted.data,
 });
 
 export function encodeApplauseQuotaSessionRecord(record: ApplauseQuotaSessionRecord): string {
@@ -514,7 +463,7 @@ export function parseApplauseQuotaSessionRecord(
 
 export function encodeApplauseQuotaBroadcastMessage(
   value: ApplauseQuotaBroadcastMessage,
-): z.infer<typeof currentQuotaBroadcastSchema> {
+): ReturnType<typeof quotaBroadcastCodec.encode> {
   return quotaBroadcastCodec.encode(value);
 }
 

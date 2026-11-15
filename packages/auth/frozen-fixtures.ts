@@ -9,9 +9,9 @@ export default {
     'packages/auth/src/wiki/external-embed/redis/attempt-repository.ts':
       'external embed attempt state v2 (created/completed variants)',
     'packages/auth/src/contracts/browser-flow.ts':
-      'result/channel legacy, pending redirect, embed bootstrap and error response v2',
+      'result/channel and pending redirect current-only v2, embed bootstrap legacy + v2, error response v2',
     'packages/auth/src/contracts/browser-session.ts':
-      'session response v2+legacy, broadcast legacy+v2',
+      'session response v2+legacy, broadcast current-only v2',
     'packages/auth/src/contracts/discord-navigation.ts': 'start request/response v1',
     'packages/auth/src/contracts/dpop-consumer.ts': 'DPoP consumer 7 codec v2',
     'packages/auth/src/contracts/embed-cookie-probe.ts': 'cookie probe request/response v1',

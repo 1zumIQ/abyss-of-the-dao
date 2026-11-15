@@ -3,11 +3,9 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
-  LEGACY_AUTH_POPUP_MESSAGE_TYPE,
   authHttpResponseSchema,
   decodeAuthResultChannelMessage,
   decodeAuthResultMessage,
-  decodeAuthErrorResponse,
   decodeAuthSessionBroadcast,
   decodeAuthSessionResponse,
   decodeEmbedBootstrapRequest,
@@ -20,6 +18,7 @@ import {
   encodeEmbedBootstrapRequest,
   encodePendingAuthRedirect,
   resolveAuthResultMessage,
+  resolveAuthResultSurface,
   type AuthResultMessage,
 } from './index';
 
@@ -44,31 +43,23 @@ describe('auth result messages', () => {
     expect(resolveAuthResultMessage(encoded, 'embed')).toEqual(encoded.data);
   });
 
-  it('normalizes the legacy popup type and flat result-channel contract', () => {
+  it('rejects the retired :v1 popup type and flat result-channel contract', () => {
     const legacyMessage = {
-      type: LEGACY_AUTH_POPUP_MESSAGE_TYPE,
+      type: 'daoyuan:discord-auth-result:v1',
       ok: false as const,
       error: 'failed' as const,
     };
-    expect(decodeAuthResultMessage(legacyMessage)).toEqual({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      ok: false,
-      error: 'failed',
-    });
+    expect(decodeAuthResultMessage(legacyMessage)).toBeNull();
+    expect(decodeAuthResultMessage({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: legacyMessage,
+    })).toBeNull();
     expect(decodeAuthResultChannelMessage({
       schemaVersion: 1,
       type: 'auth-result',
       requestId: 'a'.repeat(32),
       message: legacyMessage,
-    })).toEqual({
-      type: 'auth-result',
-      requestId: 'a'.repeat(32),
-      message: {
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        ok: false,
-        error: 'failed',
-      },
-    });
+    })).toBeNull();
   });
 
   it.each([true, false])('retains an optional request ID on current popup results (ok=%s)', (ok) => {
@@ -113,29 +104,31 @@ describe('auth result messages', () => {
     })).toBeNull();
   });
 
-  it('reads the shipped flat result and channel bytes frozen at the legacy reader', () => {
-    // Frozen bytes of the shipped popup/channel writers; the current-shape
-    // member inside the legacy union is what keeps new required fields from
-    // silently rejecting shipped storage.
-    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"type":"daoyuan:discord-auth-result","ok":true,"surface":"embed","grant":"grant"}')).toEqual({
+  it('reads the shipped v2 result and channel bytes and rejects the retired flat bytes', () => {
+    // Frozen bytes of the shipped v2 callback writers, which keep new required
+    // fields from silently rejecting an in-flight sign-in. The flat pre-envelope
+    // bytes were last written before Production c41e68ed5 (2026-07-17).
+    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"schemaVersion":2,"data":{"type":"daoyuan:discord-auth-result","ok":true,"surface":"embed","grant":"grant"}}')).toEqual({
       type: AUTH_POPUP_MESSAGE_TYPE,
       ok: true,
       surface: 'embed',
       grant: 'grant',
     });
-    expect(decodeFrozenBytes({ decode: decodeAuthResultChannelMessage }, '{"schemaVersion":1,"type":"auth-result","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","message":{"type":"daoyuan:discord-auth-result","ok":false,"error":"failed"}}')).toEqual({
+    expect(decodeFrozenBytes({ decode: decodeAuthResultChannelMessage }, '{"schemaVersion":2,"data":{"type":"auth-result","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","message":{"type":"daoyuan:discord-auth-result","ok":false,"error":"failed"}}}')).toEqual({
       type: 'auth-result',
       requestId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       message: { type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed' },
     });
+    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"type":"daoyuan:discord-auth-result","ok":true,"surface":"embed","grant":"grant"}')).toBeNull();
+    expect(decodeFrozenBytes({ decode: decodeAuthResultChannelMessage }, '{"schemaVersion":1,"type":"auth-result","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","message":{"type":"daoyuan:discord-auth-result","ok":false,"error":"failed"}}')).toBeNull();
   });
 
   it('resolves a generic callback failure against the pending auth surface', () => {
-    expect(resolveAuthResultMessage({
+    expect(resolveAuthResultMessage(encodeAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
       ok: false,
       error: 'failed',
-    }, 'settings')).toEqual({
+    }), 'settings')).toEqual({
       type: AUTH_POPUP_MESSAGE_TYPE,
       ok: false,
       surface: 'settings',
@@ -143,13 +136,30 @@ describe('auth result messages', () => {
     });
   });
 
+  it('binds a decoded result-channel member without re-reading it as wire bytes', () => {
+    const channel = decodeAuthResultChannelMessage(encodeAuthResultChannelMessage('a'.repeat(32), {
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: false,
+      error: 'failed',
+    }));
+    if (!channel) throw new Error('Expected a decoded result-channel message');
+
+    expect(resolveAuthResultSurface(channel.message, 'embed')).toEqual({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: false,
+      surface: 'embed',
+      error: 'failed',
+    });
+    expect(resolveAuthResultSurface({ ...channel.message, surface: 'prompt' }, 'embed')).toBeNull();
+  });
+
   it('rejects a callback result for a different pending surface', () => {
-    expect(resolveAuthResultMessage({
+    expect(resolveAuthResultMessage(encodeAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
       ok: false,
       surface: 'prompt',
       error: 'failed',
-    }, 'settings')).toBeNull();
+    }), 'settings')).toBeNull();
   });
 
   it('requires successful results to carry their server-validated surface', () => {
@@ -230,8 +240,9 @@ describe('browser-safe auth session responses', () => {
 
   it('reads the shipped session response and broadcast bytes frozen at the current reader', () => {
     // Frozen bytes of the shipped session writers: the v2 envelope, the flat
-    // pre-envelope copy without an unauthenticated reason, the v1
-    // session-changed broadcast, and the current broadcast envelope.
+    // pre-envelope copy without an unauthenticated reason, and the current
+    // broadcast envelope. The flat v1 session-changed broadcast was last
+    // written on the retired :v1 channel and is now rejected.
     expect(decodeFrozenBytes(
       { decode: decodeAuthSessionResponse },
       '{"schemaVersion":2,"data":{"authenticated":true,"profile":{"username":"dao","displayName":"道渊","avatarUrl":"/api/auth/discord/avatar"},"sessionKey":"aaaaaaaaaaaaaaaaaaaaaaaa","expiresAt":"2026-08-14T00:00:00.000Z"}}',
@@ -243,7 +254,7 @@ describe('browser-safe auth session responses', () => {
     expect(decodeFrozenBytes(
       { decode: decodeAuthSessionBroadcast },
       '{"schemaVersion":1,"type":"session-changed"}',
-    )).toEqual({ type: 'session-changed' });
+    )).toBeNull();
     expect(decodeFrozenBytes(
       { decode: decodeAuthSessionBroadcast },
       '{"schemaVersion":2,"data":{"type":"session-changed"}}',
@@ -259,11 +270,9 @@ describe('auth HTTP error envelopes', () => {
       schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
       data: { error: 'INVALID_REQUEST' },
     });
-    expect(decodeAuthErrorResponse(encoded)).toEqual({ error: 'INVALID_REQUEST' });
-    expect(decodeAuthErrorResponse({ error: 'INVALID_REQUEST' })).toBeNull();
-    expect(decodeAuthErrorResponse({ ...encoded, schemaVersion: 99 })).toBeNull();
     expect(authHttpResponseSchema.safeParse(encoded).success).toBe(true);
     expect(authHttpResponseSchema.safeParse({ error: 'INVALID_REQUEST' }).success).toBe(false);
+    expect(authHttpResponseSchema.safeParse({ ...encoded, schemaVersion: 99 }).success).toBe(false);
   });
 
   it('reads the shipped error envelope bytes frozen at the current reader', () => {
@@ -271,19 +280,19 @@ describe('auth HTTP error envelopes', () => {
     // it keeps additive error codes or fields from silently rejecting the
     // already-served bytes.
     expect(decodeFrozenBytes(
-      { decode: decodeAuthErrorResponse },
+      { decode: (value: unknown) => authHttpResponseSchema.parse(value) },
       '{"schemaVersion":2,"data":{"error":"INVALID_REQUEST"}}',
-    )).toEqual({ error: 'INVALID_REQUEST' });
+    )).toEqual({ schemaVersion: 2, data: { error: 'INVALID_REQUEST' } });
   });
 });
 
 describe('other browser auth envelopes', () => {
-  it('normalizes redirect storage from current and legacy shapes', () => {
+  it('decodes current redirect storage and rejects the retired flat shape', () => {
     const pending = { surface: 'prompt' as const, returnTo: '/v52?tab=profile' };
     const encoded = encodePendingAuthRedirect(pending);
 
     expect(decodePendingAuthRedirect(encoded)).toEqual(pending);
-    expect(decodePendingAuthRedirect(pending)).toEqual(pending);
+    expect(decodePendingAuthRedirect(pending)).toBeNull();
     expect(decodePendingAuthRedirect({
       ...encoded,
       schemaVersion: 99,
@@ -292,13 +301,11 @@ describe('other browser auth envelopes', () => {
     })).toBeNull();
   });
 
-  it('normalizes current and legacy session broadcasts', () => {
+  it('decodes current session broadcasts and rejects the retired flat v1 broadcast', () => {
     const encoded = encodeAuthSessionBroadcast();
 
     expect(decodeAuthSessionBroadcast(encoded)).toEqual({ type: 'session-changed' });
-    expect(decodeAuthSessionBroadcast({ schemaVersion: 1, type: 'session-changed' })).toEqual({
-      type: 'session-changed',
-    });
+    expect(decodeAuthSessionBroadcast({ schemaVersion: 1, type: 'session-changed' })).toBeNull();
     expect(decodeAuthSessionBroadcast({ schemaVersion: 99, type: 'session-changed' })).toBeNull();
   });
 
