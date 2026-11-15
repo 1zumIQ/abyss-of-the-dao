@@ -1,7 +1,8 @@
 'use client';
-import { useMemo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import {
   SWRConfig,
+  unstable_serialize,
   type Arguments,
   type BareFetcher,
   type Key,
@@ -142,33 +143,61 @@ type ScopedMutateTarget =
   | Arguments
   | ((key?: Arguments) => boolean);
 
+/**
+ * Places a mutation's key in the scope. The data and options pass through only when the caller
+ * gave them: SWR reads `mutate(key)` as "revalidate" but `mutate(key, undefined)` as "set the data
+ * to undefined", which would blank every scoped resource while it revalidates.
+ */
 function createWorkshopDataScopedMutator(
   mutate: ScopedMutator,
   scopeKey: string,
 ): ScopedMutator {
   return ((
     target: ScopedMutateTarget,
-    data?: unknown | Promise<unknown> | MutatorCallback<unknown>,
-    options?: boolean | MutatorOptions<unknown>,
+    ...rest: [
+      data?: unknown | Promise<unknown> | MutatorCallback<unknown>,
+      options?: boolean | MutatorOptions<unknown>,
+    ]
   ) => {
     if (typeof target === 'function') {
       const filter = target as (key?: Arguments) => boolean;
-      return mutate(
+      return (mutate as (...arguments_: unknown[]) => Promise<unknown>)(
         (candidate?: Arguments) => (
           candidate !== undefined
           && isScopedWorkshopDataKey(candidate, scopeKey)
           && filter(candidate[2])
         ),
-        data,
-        options,
+        ...rest,
       );
     }
-    return mutate(
+    return (mutate as (...arguments_: unknown[]) => Promise<unknown>)(
       scopeResolvedWorkshopDataKey(scopeKey, target),
-      data,
-      options,
+      ...rest,
     );
   }) as ScopedMutator;
+}
+
+/** The scope the nearest provider places its keys in, so a reload can find their cache entries. */
+const WorkshopDataScopeContext = createContext<string | undefined>(undefined);
+
+/**
+ * Revalidates resources and rejects with the first failure when any of them did not reload. SWR's
+ * mutate(key) resolves with the previous data even when the fetch fails, so a committed command
+ * could not otherwise tell a reloaded projection from a stale one. After its revalidation each
+ * resource's cache entry holds the outcome; the hooks keep showing their last data either way.
+ */
+export function useWorkshopDataReload(): (keys: readonly Arguments[]) => Promise<void> {
+  const { cache, mutate } = useSWRConfig();
+  const scopeKey = useContext(WorkshopDataScopeContext);
+  return useCallback(async (keys) => {
+    await Promise.all(keys.map((key) => mutate(key)));
+    for (const key of keys) {
+      const cached = cache.get(unstable_serialize(
+        scopeKey === undefined ? key : scopeResolvedWorkshopDataKey(scopeKey, key),
+      ));
+      if (cached?.error !== undefined) throw cached.error;
+    }
+  }, [cache, mutate, scopeKey]);
 }
 
 function WorkshopScopedDataConfiguration({
@@ -183,7 +212,11 @@ function WorkshopScopedDataConfiguration({
     mutate: createWorkshopDataScopedMutator(parent.mutate, scopeKey),
     use: [createWorkshopDataScopeMiddleware(scopeKey)],
   }), [parent.mutate, scopeKey]);
-  return <SWRConfig value={value}>{children}</SWRConfig>;
+  return (
+    <SWRConfig value={value}>
+      <WorkshopDataScopeContext.Provider value={scopeKey}>{children}</WorkshopDataScopeContext.Provider>
+    </SWRConfig>
+  );
 }
 
 export function WorkshopDataProvider({

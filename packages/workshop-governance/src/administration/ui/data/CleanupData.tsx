@@ -3,7 +3,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { useSWRConfig } from 'swr';
 
 import type {
   ListWorkshopPrivateObjectCleanupQueryV1,
@@ -12,7 +11,7 @@ import type {
   ListWorkshopUploadCleanupQueryV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 import { cleanupAdministrationRoute } from '@daoyuan/workshop-governance/administration/routes';
-import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -46,7 +45,7 @@ export function CleanupData({
   queries,
 }: Readonly<{ queries: CleanupAdministrationQueries }>) {
   const translateCopy = useTranslations(messages);
-  const { mutate } = useSWRConfig();
+  const reload = useWorkshopDataReload();
   const pages = useCursorPages({
     initial: {
       uploads: queries.uploads.cursor ?? null,
@@ -140,10 +139,10 @@ export function CleanupData({
               <UploadCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.uploadCleanupChanged(
                     currentQueries.uploads,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('uploads', {
                   nextCursor: data.nextCursor,
@@ -164,10 +163,10 @@ export function CleanupData({
               <PrivateObjectCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.privateObjectCleanupChanged(
                     currentQueries.privateObjects,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('privateObjects', {
                   nextCursor: data.nextCursor,
@@ -188,10 +187,10 @@ export function CleanupData({
               <PublicationCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.publicationCleanupChanged(
                     currentQueries.publications,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('publications', {
                   nextCursor: data.nextCursor,
@@ -212,10 +211,10 @@ export function CleanupData({
               <ScriptReviewReportCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.scriptReviewReportCleanupChanged(
                     currentQueries.scriptReviewReports,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('scriptReviewReports', {
                   nextCursor: data.nextCursor,
