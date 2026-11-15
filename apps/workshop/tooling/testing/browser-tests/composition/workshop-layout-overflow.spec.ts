@@ -19,7 +19,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-const longPublication = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79@1.0.3';
+const longPackageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79';
+const longWorkTitle = '青云宗扩展：山门、剑冢与门下弟子全集合订版（含灵脉同步与宗门签到）';
 
 async function open(page: Page, width: number, path: string) {
   await page.setViewportSize({ width, height: 900 });
@@ -72,26 +73,24 @@ for (const width of [320, 1280]) {
 }
 
 for (const width of [320, 344, 360, 375, 390, 412, 430, 480, 507, 1280]) {
-  test(`publication task identifiers stay readable inside their row at ${width}px`, async ({ page }) => {
+  test(`publication tasks keep long work titles inside their row at ${width}px`, async ({ page }) => {
     await open(page, width, '/publications');
     const tasks = page.getByRole('region', { name: 'Publication tasks', exact: true });
-    const list = tasks.getByRole('list');
-    const heading = tasks.getByRole('heading', { name: longPublication, exact: true });
-    await expect(heading).toHaveAttribute('title', longPublication);
-    const row = tasks.getByRole('listitem').filter({ has: page.getByRole('heading', { name: longPublication, exact: true }) });
+    const title = tasks.getByText(longWorkTitle, { exact: true }).filter({ visible: true });
+    await expect(title).toHaveCount(1);
+    // Phones show stacked rows that open the record; wider screens show the table row.
+    const row = width < 640
+      ? tasks.getByRole('list', { name: 'Publication tasks', exact: true }).getByRole('listitem').first()
+      : tasks.getByRole('row').filter({ hasText: longWorkTitle });
     const badge = row.getByText('Publishing', { exact: true });
 
-    const listBox = await box(list);
-    const headingBox = await box(heading);
-    const badgeBox = await box(badge);
     const rowBox = await box(row);
-    const lineHeight = await heading.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
-    expect(headingBox.x + headingBox.width).toBeLessThanOrEqual(listBox.x + listBox.width);
-    expect(Math.round(headingBox.height / lineHeight)).toBeLessThanOrEqual(width >= 1024 ? 1 : 2);
-    expect(await list.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    expect(badgeBox.x).toBeGreaterThanOrEqual(rowBox.x);
+    const titleBox = await box(title);
+    const badgeBox = await box(badge);
+    expect(titleBox.x).toBeGreaterThanOrEqual(rowBox.x);
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
     expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
-    if (width >= 1024) expect(Math.abs(badgeBox.y + badgeBox.height / 2 - (headingBox.y + headingBox.height / 2))).toBeLessThanOrEqual(4);
+    await expect(tasks.getByText(longPackageId, { exact: false })).toHaveCount(0);
     await expectNoPageScroll(page);
   });
 }
@@ -120,7 +119,7 @@ for (const width of [320, 360, 390, 412, 1280]) {
 
 for (const width of [390, 1280]) {
   for (const [path, title, content] of [
-    ['/review-desk', 'Review queue', { role: 'navigation', name: 'Review type filter' }],
+    ['/review-desk', 'Review desk', { role: 'group', name: 'Triage' }],
     ['/works', 'Works', { role: 'search', name: 'Works search' }],
   ] as const) {
     test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {

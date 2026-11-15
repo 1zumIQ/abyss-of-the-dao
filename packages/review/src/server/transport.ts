@@ -1,7 +1,11 @@
 import 'server-only';
 
 import { reviewEntryContent } from '@daoyuan/review/content-diff';
-import { WORKSHOP_PACKAGE_TYPES, workshopPublisherIdOf } from '@daoyuan/content/workshop-identity';
+import {
+  WORKSHOP_PACKAGE_TYPES,
+  workshopPublisherIdOf,
+  type WorkshopPackageType,
+} from '@daoyuan/content/workshop-identity';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -61,6 +65,10 @@ import {
   type AuthorSubmissionRejectionTransportV1,
   type RejectedRevisionReadModelV1,
   type SubmissionRejectionReadModelV1,
+  reviewDecisionsReadModelSchemaV1,
+  reviewDecisionsTransportSchemaV1,
+  type ReviewDecisionsReadModelV1,
+  type ReviewDecisionsTransportV1,
 } from '@daoyuan/review/domain';
 
 import { reviewEntryKindLabel } from '../ui/kinds/labels';
@@ -153,19 +161,40 @@ function projectReviewQueueItemTransport(
   });
 }
 
+/** The package types the viewer reviews, in canonical order. */
+function reviewablePackageTypes(viewer: WorkshopActor) {
+  return WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
+    hasWorkshopReviewCapability(viewer, packageType)
+  ));
+}
+
 export function projectReviewQueueTransport(
   rawQueue: ReviewQueueReadModelV1,
   viewer: WorkshopActor,
 ): ReviewQueueTransportV1 {
   const queue = reviewQueueReadModelSchemaV1.parse(rawQueue);
   return reviewQueueTransportSchemaV1.parse({
-    allowedPackageTypes: WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
-      hasWorkshopReviewCapability(viewer, packageType)
-    )),
-    items: queue.items.map((item) => (
-      projectReviewQueueItemTransport(item)
-    )),
+    allowedPackageTypes: reviewablePackageTypes(viewer),
+    lanes: queue.lanes,
+    items: queue.items.map((row) => ({
+      submission: projectReviewQueueItemTransport(row.submission),
+      publisher: row.publisher,
+      baseVersion: row.baseVersion,
+      checks: row.checks,
+      contents: row.contents,
+    })),
     nextCursor: queue.nextCursor,
+  });
+}
+
+export function projectReviewDecisionsTransport(
+  rawDecisions: ReviewDecisionsReadModelV1,
+  allowedPackageTypes: readonly WorkshopPackageType[],
+): ReviewDecisionsTransportV1 {
+  const decisions = reviewDecisionsReadModelSchemaV1.parse(rawDecisions);
+  return reviewDecisionsTransportSchemaV1.parse({
+    allowedPackageTypes: WORKSHOP_PACKAGE_TYPES.filter((type) => allowedPackageTypes.includes(type)),
+    ...decisions,
   });
 }
 

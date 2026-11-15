@@ -2,6 +2,118 @@
 
 /* The page frame, header and management tabs come from ManagementPage. */
 
+/* Review desk: tabs, triage and lists in the administration list vocabulary. */
+.c-review-desk__lead {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  max-width: 22rem;
+}
+
+.c-review-desk__checks {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__overdue {
+  color: var(--warning);
+}
+
+.c-admin-detail-tabs__count[data-tone="attention"] {
+  color: var(--warning);
+}
+
+/* Triage lanes: each counts waiting submissions and filters the list to them. */
+.c-review-lanes {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.c-review-lane {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  background: var(--panel);
+  text-decoration: none;
+  transition: border-color 120ms ease;
+}
+
+.c-review-lane:hover {
+  border-color: var(--line-strong);
+}
+
+.c-review-lane:focus-visible {
+  outline: 2px solid var(--line-gold);
+  outline-offset: 2px;
+}
+
+.c-review-lane[aria-current] {
+  border-color: var(--line-gold);
+  background: var(--gold-softer);
+}
+
+.c-review-lane__count {
+  color: var(--text-faint);
+  font-size: var(--text-xl);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-review-lane[data-tone="attention"] .c-review-lane__count {
+  color: var(--warning);
+}
+
+.c-review-lane__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-review-lane__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 40rem) {
+  .c-review-lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-review-lane {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+@media (forced-colors: active) {
+  .c-review-lane[aria-current] {
+    border-color: Highlight;
+  }
+}
+
+.c-review-desk__approval {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+
+.c-review-desk__approval:hover,
+.c-review-desk__approval:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 /* Submission details. */
 .c-review-detail {
   display: grid;

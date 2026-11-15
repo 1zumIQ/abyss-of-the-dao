@@ -13,7 +13,6 @@ import {
   WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
   workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
-  type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
 } from '@daoyuan/publication/domain/browser-transport';
@@ -34,6 +33,11 @@ import { publicationError } from '@daoyuan/publication/server/publication-error'
 import {
   requirePublicationReviewAccess,
 } from '@daoyuan/publication/server/publication-review-authorization';
+import {
+  reviewPublicationTasksSchemaV1,
+  type ReviewPublicationApprovalV1,
+  type ReviewPublicationTasksV1,
+} from '@daoyuan/review/domain';
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,
@@ -86,9 +90,14 @@ function projectPublicationStatus(
 type PublicationAdministrationReads = Pick<
   ReturnType<typeof createPublicationAdministrationReads>,
   'readPublicationStatus' | 'listPublicationOperations'
->;
+> & Readonly<{
+  /** The approvals that started the given publications; a deleted package's are absent. */
+  readPublicationApprovals: (
+    releasePublicationIds: readonly string[],
+  ) => Promise<readonly ReviewPublicationApprovalV1[]>;
+}>;
 
-/** Reviewer-authorized publication status and operations over the platform's reads. */
+/** Reviewer-authorized publication status and desk tasks over the platform's reads. */
 export function createWorkshopPublicationReviewReads(reads: PublicationAdministrationReads) {
   async function readWorkshopPublicationStatus(
     actor: WorkshopActor,
@@ -108,17 +117,37 @@ export function createWorkshopPublicationReviewReads(reads: PublicationAdministr
     return status;
   }
 
+  /**
+   * The publications that need a reviewer's attention, each with the work's title and the
+   * approval that started it. A task whose package was deleted between the two reads is left out.
+   */
   async function listWorkshopPublicationOperations(
     actor: WorkshopActor,
     query: WorkshopPublicationOperationsQuery,
-  ): Promise<WorkshopPublicationOperationsData> {
+  ): Promise<ReviewPublicationTasksV1> {
     requireWorkshopCapability(actor, 'review_mod');
-    return workshopPublicationOperationsDataSchema.parse(
+    const operations = workshopPublicationOperationsDataSchema.parse(
       await reads.listPublicationOperations({
         allowedPackageTypes: publicationOperationPackageTypes(actor),
         query,
       }),
     );
+    const approvals = new Map((await reads.readPublicationApprovals(
+      operations.items.map((operation) => operation.releasePublicationId),
+    )).map(({ releasePublicationId, ...approval }) => [releasePublicationId, approval]));
+    try {
+      return reviewPublicationTasksSchemaV1.parse({
+        items: operations.items.flatMap((operation) => {
+          const approval = approvals.get(operation.releasePublicationId);
+          return approval ? [{ operation, approval }] : [];
+        }),
+        nextCursor: operations.nextCursor,
+      });
+    } catch (cause) {
+      throw publicationError('PUBLICATION_INPUT_INVALID', {
+        classification: 'source_integrity', retryable: false,
+      }, { cause });
+    }
   }
 
   return Object.freeze({ readWorkshopPublicationStatus, listWorkshopPublicationOperations });

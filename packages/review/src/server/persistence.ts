@@ -11,8 +11,10 @@ import type {
   WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type {
+  ListReviewDecisionsQueryV1,
   ListReviewQueueQueryV1,
   ReviewDecisionDetailsDataV1,
+  ReviewDecisionsReadModelV1,
   ReviewDecisionReadModelV1,
   ReviewQueueReadModelV1,
   ReviewQueueItemV1,
@@ -164,12 +166,25 @@ export type ReviewAssetPreviewPort = Readonly<{
 }>;
 
 export interface WorkshopReviewReadPersistence<Transaction> {
+  /**
+   * One oldest-first page of a triage lane with every lane's count. Checks are stale when the
+   * submission was validated under another rule set or trusted catalog than the current ones.
+   */
   listQueue(
     transaction: Transaction,
     query: ListReviewQueueQueryV1['data'] & Readonly<{
       allowedPackageTypes: readonly WorkshopPackageType[];
+      currentRulesetVersion: string;
+      currentCatalogHash: string;
     }>,
   ): Promise<ReviewPersistenceResult<ReviewQueueReadModelV1>>;
+  /** The decisions of the Decided window on live packages, newest first. */
+  listDecisions(
+    transaction: Transaction,
+    query: ListReviewDecisionsQueryV1['data'] & Readonly<{
+      allowedPackageTypes: readonly WorkshopPackageType[];
+    }>,
+  ): Promise<ReviewPersistenceResult<ReviewDecisionsReadModelV1>>;
   readSubmission(
     transaction: Transaction,
     submissionId: string,
