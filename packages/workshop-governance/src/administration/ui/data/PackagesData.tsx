@@ -3,12 +3,12 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { useSWRConfig } from 'swr';
 
 import { packageGovernanceRoute } from '@daoyuan/workshop-governance/administration/routes';
 import type {
   ListWorkshopPackageGovernanceQueryV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
+import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -22,7 +22,7 @@ export function PackagesData({
   query,
 }: Readonly<{ query: ListWorkshopPackageGovernanceQueryV1 }>) {
   const translateCopy = useTranslations(messages);
-  const { mutate } = useSWRConfig();
+  const reload = useWorkshopDataReload();
   const pages = useCursorPages({
     initial: { packages: query.cursor },
     hrefFor: (cursors) => packageGovernanceRoute({
@@ -66,11 +66,11 @@ export function PackagesData({
         {(packages, actionsDisabled) => (
           <PackageGovernance
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={() => Promise.all(
+            onReadModelChanged={() => reload(
               administrationDataInvalidations.packageChanged({
                 ...query,
                 cursor: pages.cursors.packages,
-              }).map((key) => mutate(key)),
+              }),
             )}
             packages={packages}
             pager={pages.pager('packages', {
