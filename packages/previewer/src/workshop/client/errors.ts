@@ -20,6 +20,7 @@ import type {
 } from '@daoyuan/domain/registry/consumer-failure';
 
 const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
+  'browser-capabilities': 'BROWSER_CAPABILITIES_MISSING',
   'session-module-load': 'SESSION_MODULE_LOAD_FAILED',
   'session-create': 'SESSION_CREATE_FAILED',
   'worker-construction': 'WORKER_CONSTRUCTION_FAILED',
@@ -44,9 +45,13 @@ type WorkshopPreviewBootstrapErrorOptions = Readonly<{
   reportedByServer?: boolean;
   workerFailure?: WorkshopPreviewWorkerFailure | null;
   registryFailureReason?: WorkshopRegistrySnapshotFailureReason | null;
+  /** Public API names of required browser features this engine lacks. */
+  missingCapabilities?: readonly string[];
 }>;
 
 const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
+  // The engine will not gain features on retry; only an update or another browser helps.
+  'browser-capabilities': false,
   'session-module-load': true,
   'session-create': true,
   'worker-construction': true,
@@ -67,6 +72,7 @@ export class WorkshopPreviewBootstrapError extends Error {
   readonly retryable: boolean;
   readonly workerFailure: WorkshopPreviewWorkerFailure | null;
   readonly registryFailureReason: WorkshopRegistrySnapshotFailureReason | null;
+  readonly missingCapabilities: readonly string[];
   readonly failureId: string | null;
   readonly reportedByServer: boolean;
 
@@ -83,6 +89,7 @@ export class WorkshopPreviewBootstrapError extends Error {
     this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];
     this.workerFailure = options.workerFailure ?? null;
     this.registryFailureReason = options.registryFailureReason ?? null;
+    this.missingCapabilities = Object.freeze([...(options.missingCapabilities ?? [])]);
     this.failureId = options.failureId ?? options.workerFailure?.failureId ?? null;
     this.reportedByServer = options.reportedByServer ?? false;
   }
