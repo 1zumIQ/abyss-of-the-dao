@@ -3,7 +3,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { useSWRConfig } from 'swr';
 
 import type {
   ListWorkshopPrivateObjectCleanupQueryV1,
@@ -12,11 +11,12 @@ import type {
   ListWorkshopUploadCleanupQueryV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 import { cleanupAdministrationRoute } from '@daoyuan/workshop-governance/administration/routes';
-import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import {
+  CleanupLaneSummary,
   PrivateObjectCleanupSection,
   PublicationCleanupSection,
   ScriptReviewReportCleanupSection,
@@ -45,7 +45,7 @@ export function CleanupData({
   queries,
 }: Readonly<{ queries: CleanupAdministrationQueries }>) {
   const translateCopy = useTranslations(messages);
-  const { mutate } = useSWRConfig();
+  const reload = useWorkshopDataReload();
   const pages = useCursorPages({
     initial: {
       uploads: queries.uploads.cursor ?? null,
@@ -119,8 +119,18 @@ export function CleanupData({
         />
       ) : (
         <div className="l-stack l-stack--lg">
+          <CleanupLaneSummary
+            lanes={{
+              uploads: uploads.data,
+              privateObjects: privateObjects.data,
+              publications: publications.data,
+              scriptReviewReports: scriptReviewReports.data,
+            }}
+          />
+
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}
             returnTo={returnTo}
             state={uploads}
@@ -129,10 +139,10 @@ export function CleanupData({
               <UploadCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.uploadCleanupChanged(
                     currentQueries.uploads,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('uploads', {
                   nextCursor: data.nextCursor,
@@ -144,6 +154,7 @@ export function CleanupData({
 
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPrivateAssetReclamation")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingPrivateAssetReclamation")}
             returnTo={returnTo}
             state={privateObjects}
@@ -152,10 +163,10 @@ export function CleanupData({
               <PrivateObjectCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.privateObjectCleanupChanged(
                     currentQueries.privateObjects,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('privateObjects', {
                   nextCursor: data.nextCursor,
@@ -167,6 +178,7 @@ export function CleanupData({
 
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPublicationAssetCleanup")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingPublicationAssetCleanup")}
             returnTo={returnTo}
             state={publications}
@@ -175,10 +187,10 @@ export function CleanupData({
               <PublicationCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.publicationCleanupChanged(
                     currentQueries.publications,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('publications', {
                   nextCursor: data.nextCursor,
@@ -190,6 +202,7 @@ export function CleanupData({
 
           <AdministrationDataState
             loadingDescription={translateCopy("administrationcleanupdata.loadingStalledScriptReviewReportCleanup")}
+            loadingShape="lane"
             loadingTitle={translateCopy("administrationcleanupdata.loadingScriptReviewReportCleanup")}
             returnTo={returnTo}
             state={scriptReviewReports}
@@ -198,10 +211,10 @@ export function CleanupData({
               <ScriptReviewReportCleanupSection
                 actionsDisabled={actionsDisabled}
                 items={data.items}
-                onReadModelChanged={() => Promise.all(
+                onReadModelChanged={() => reload(
                   administrationDataInvalidations.scriptReviewReportCleanupChanged(
                     currentQueries.scriptReviewReports,
-                  ).map((key) => mutate(key)),
+                  ),
                 )}
                 pager={pages.pager('scriptReviewReports', {
                   nextCursor: data.nextCursor,

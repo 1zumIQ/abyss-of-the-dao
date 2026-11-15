@@ -21,6 +21,10 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
+  useWorkshopBrowserAuth: () => ({ snapshot: { status: 'authenticated' } }),
+}));
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -50,6 +54,7 @@ describe('administration forbidden integration', () => {
     let failure: unknown;
     try {
       await getAdministrationPackages({
+        search: '',
         packageType: 'all',
         deletion: 'all',
         cursor: null,
@@ -69,8 +74,9 @@ describe('administration forbidden integration', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: /administrator permission/iu }))
+    expect(screen.getByRole('heading', { name: /for administrators/iu }))
       .toBeInTheDocument();
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/sign in/iu);
     expect(screen.getByRole('alert')).not.toHaveTextContent('private role state');
   });
 });

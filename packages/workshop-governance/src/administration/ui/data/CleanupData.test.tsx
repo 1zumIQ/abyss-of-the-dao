@@ -37,6 +37,7 @@ vi.mock('../admin-page', () => ({
 }));
 
 vi.mock('../cleanup-administration', () => ({
+  CleanupLaneSummary: () => null,
   PrivateObjectCleanupSection: () => <h2>Private asset reclamation</h2>,
   PublicationCleanupSection: () => <h2>Publication asset cleanup</h2>,
   ScriptReviewReportCleanupSection: () => <h2>Script analysis report cleanup</h2>,

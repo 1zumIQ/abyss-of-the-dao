@@ -299,3 +299,143 @@
     margin-inline-start: auto;
   }
 }
+
+/* Audience choices as cards; the picked one takes the gold edge. */
+.c-notification-form__audiences {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.c-notification-form__audience {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.c-notification-form__audience[data-checked="true"] {
+  border-color: var(--line-gold);
+  background: var(--gold-softer);
+}
+
+.c-notification-form__audience input {
+  margin-top: 0.2rem;
+  accent-color: var(--gold);
+}
+
+.c-notification-form__audience strong {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-notification-form__audience span span {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* Picked recipients as removable chips with the search field after them. */
+.c-notification-recipients {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.c-notification-recipients:focus-within {
+  border-color: var(--ring);
+}
+
+.c-notification-recipients__person {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  height: 1.75rem;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-3) var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--panel-raised);
+  font-size: var(--text-sm);
+}
+
+.c-notification-recipients__username {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-notification-recipients__person button {
+  display: inline-grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text-faint);
+  background: none;
+  cursor: pointer;
+}
+
+.c-notification-recipients__person svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.c-notification-recipients input {
+  min-width: 6rem;
+  flex: 1 1 8rem;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.c-notification-recipients__suggestions {
+  display: grid;
+  padding: var(--space-1);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+}
+
+.c-notification-recipients__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.c-notification-recipients__option:hover,
+.c-notification-recipients__option[aria-selected="true"] {
+  background: var(--accent);
+}
+
+.c-notification-recipients__option small {
+  margin-inline-start: auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-notification-recipients__hint {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

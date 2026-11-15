@@ -1,0 +1,167 @@
+/* What the notification lists add to the shared administration list classes (tabs, toolbar,
+   search, filters, table, row menu, dots, selection bar, chips and senders), which the host's
+   frame styles: a row's inline actions, identities without a cover, a message's facts and body,
+   senders by kind and read shares. */
+
+.c-notification-admin-table__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.c-notification-admin-ident {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.c-notification-admin-ident__title {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-notification-admin-ident__open {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-notification-admin-ident__open:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.c-notification-admin-ident__sub {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One message's facts and body inside the host's side drawer. */
+.c-notification-admin-facts {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.c-notification-admin-facts dt {
+  color: var(--text-faint);
+}
+
+.c-notification-admin-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.c-notification-admin-body {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.c-notification-admin-id {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+}
+
+.c-notification-admin-id__label {
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.c-notification-admin-id__value {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-notification-admin-message {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+/* A note under the tabs about what the list holds. */
+.c-notification-admin-note {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* A sender with the mark of its kind: an administrator, an Agent or a workflow. */
+.c-notification-admin-sender-ident {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-notification-admin-sender-ident__kind {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+}
+
+.c-notification-admin-sender-ident__kind svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* A read share as a short bar and its percentage. */
+.c-notification-admin-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-notification-admin-rate__bar {
+  width: 3.5rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--panel-raised);
+}
+
+.c-notification-admin-rate__fill {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}

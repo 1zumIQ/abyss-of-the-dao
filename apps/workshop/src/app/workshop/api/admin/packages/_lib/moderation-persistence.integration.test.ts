@@ -69,6 +69,10 @@ const ids = {
   registryFailedRequest: '019b1022-8a8e-7a86-96e8-3d458ac39124',
   registryFailedSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac39125',
   registryFailedIndexObject: '019b1022-8a8e-7a86-96e8-3d458ac39126',
+  laterRelease: '019b1022-8a8e-7a86-96e8-3d458ac39127',
+  laterPublication: '019b1022-8a8e-7a86-96e8-3d458ac39128',
+  laterBuild: '019b1022-8a8e-7a86-96e8-3d458ac39129',
+  laterArtifactObject: '019b1022-8a8e-7a86-96e8-3d458ac3912a',
   mutationDelete: '019b1022-8a8e-7a86-96e8-3d458ac39201',
   mutationRestore: '019b1022-8a8e-7a86-96e8-3d458ac39202',
   mutationSecond: '019b1022-8a8e-7a86-96e8-3d458ac39203',
@@ -697,6 +701,7 @@ describe('Drizzle Workshop moderation persistence', () => {
   it('paginates MOD and ownerless DLC governance while preserving moderation CAS', async () => {
     const firstPage = await inTransaction((transaction) => (
       listWorkshopPublishedPackages(moderator, transaction, {
+        search: '',
         packageType: 'all',
         deletion: 'all',
         cursor: null,
@@ -708,16 +713,18 @@ describe('Drizzle Workshop moderation persistence', () => {
         packageRecordId: ids.dlcPackage,
         packageId: dlcPackageId,
         packageType: 'dlc',
-        ownerPublisherId: null,
+        title: 'Official',
+        publisherDisplayName: null,
         availability: 'available',
         availabilityRevision: 0,
         availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-        latestRelease: { version: '2.0.0' },
+        latestVersion: '2.0.0',
       }],
     });
     expect(firstPage.nextCursor).not.toBeNull();
     const secondPage = await inTransaction((transaction) => (
       listWorkshopPublishedPackages({ ...moderator, roles: ['admin'] }, transaction, {
+        search: '',
         packageType: 'all',
         deletion: 'all',
         cursor: firstPage.nextCursor,
@@ -728,7 +735,8 @@ describe('Drizzle Workshop moderation persistence', () => {
       expect.objectContaining({
         packageRecordId: ids.publishedPackage,
         packageType: 'mod',
-        ownerPublisherId,
+        title: 'Snow',
+        publisherDisplayName: 'Owner',
         availability: 'available',
         availabilityRevision: 0,
       }),
@@ -751,6 +759,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     ));
     const deletedOnly = await inTransaction((transaction) => (
       listWorkshopPublishedPackages(moderator, transaction, {
+        search: '',
         packageType: 'dlc',
         deletion: 'deleted',
         cursor: null,
@@ -762,7 +771,7 @@ describe('Drizzle Workshop moderation persistence', () => {
         packageRecordId: ids.dlcPackage,
         availability: 'withdrawn',
         availabilityRevision: 1,
-        deletedAt: deleted.mutation.state.deletedAt,
+        availabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
       }),
     ]);
 
@@ -797,6 +806,65 @@ describe('Drizzle Workshop moderation persistence', () => {
         },
       })
     ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
+  });
+
+  it('names works by their latest release and publisher and searches those names', async () => {
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        insert into workshop_package_releases (
+          release_id, release_publication_id, build_id, package_record_id,
+          content_hash, version, display_name, summary, tags, environment,
+          manifest_envelope, manifest_hash, manifest_byte_length,
+          signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+          published_at
+        ) values (
+          $1, $2, $3, $4, $5, '1.1.0', 'Peak 50%', 'Snow package',
+          array['story']::text[], 'preview',
+          '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+          $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
+          '2026-07-19T02:00:00Z'
+        )
+      `, [
+        ids.laterRelease,
+        ids.laterPublication,
+        ids.laterBuild,
+        ids.publishedPackage,
+        hash,
+        ids.laterArtifactObject,
+      ]);
+    });
+    const list = (search: string) => inTransaction((transaction) => (
+      listWorkshopPublishedPackages(moderator, transaction, {
+        search,
+        packageType: 'all',
+        deletion: 'all',
+        cursor: null,
+        limit: 10,
+      })
+    ));
+    expect((await list('')).items).toEqual([
+      expect.objectContaining({
+        packageId: dlcPackageId,
+        title: 'Official',
+        publisherDisplayName: null,
+        latestVersion: '2.0.0',
+        releaseCount: 1,
+      }),
+      expect.objectContaining({
+        packageId,
+        title: 'Peak 50%',
+        publisherDisplayName: 'Owner',
+        latestVersion: '1.1.0',
+        releaseCount: 2,
+      }),
+    ]);
+    const matches = async (search: string) => (await list(search)).items
+      .map((item) => item.packageId);
+    expect(await matches('PEAK')).toEqual([packageId]);
+    expect(await matches('owner')).toEqual([packageId]);
+    expect(await matches('daoyuan.off')).toEqual([dlcPackageId]);
+    expect(await matches('50%')).toEqual([packageId]);
+    expect(await matches('5_%')).toEqual([]);
   });
 
   it('soft-deletes and restores a published package with canonical audit history', async () => {

@@ -55,18 +55,14 @@ beforeEach(() => {
       packageRecordId,
       packageId: 'dlc:daoyuan.snow',
       packageType: 'dlc',
-      ownerPublisherId: null,
+      title: 'Snow',
+      publisherDisplayName: null,
       firstPublishedAt: '2026-07-19T01:00:00.000Z',
+      latestVersion: '1.0.0',
+      releaseCount: 1,
       availability: 'withdrawn',
       availabilityRevision: 3,
       availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
-      deletedAt: '2026-07-19T02:00:00.000Z',
-      updatedAt: '2026-07-19T02:00:00.000Z',
-      latestRelease: {
-        version: '1.0.0',
-        publishedAt: '2026-07-19T01:00:00.000Z',
-      },
-      releaseCount: 1,
     }],
     nextCursor: null,
   });
@@ -75,10 +71,11 @@ beforeEach(() => {
 describe('Workshop package governance HTTP handlers', () => {
   it('parses bounded filters and paired keyset cursors', () => {
     expect(parsePackageGovernanceQuery(request(
-      '?schemaVersion=1&packageType=dlc&deletion=deleted&limit=25'
+      '?schemaVersion=1&q=%20%E9%9B%AA%20&packageType=dlc&deletion=deleted&limit=25'
       + '&cursorFirstPublishedAt=2026-07-19T01%3A00%3A00.000Z'
       + '&cursorPackageId=dlc%3Adaoyuan.snow',
     ))).toEqual({
+      search: '雪',
       packageType: 'dlc',
       deletion: 'deleted',
       limit: 25,
@@ -95,6 +92,8 @@ describe('Workshop package governance HTTP handlers', () => {
     expect(parsePackageGovernanceQuery(request('?limit=101'))).toBeNull();
     expect(parsePackageGovernanceQuery(request('?packageType=mod&packageType=dlc')))
       .toBeNull();
+    expect(parsePackageGovernanceQuery(request(`?q=${'a'.repeat(129)}`))).toBeNull();
+    expect(parsePackageGovernanceQuery(request('?q=snow&q=rain'))).toBeNull();
   });
 
   it('returns an ownerless DLC in a private no-store envelope', async () => {
@@ -116,7 +115,8 @@ describe('Workshop package governance HTTP handlers', () => {
       data: {
         items: [{
           packageType: 'dlc',
-          ownerPublisherId: null,
+          title: 'Snow',
+          publisherDisplayName: null,
           availability: 'withdrawn',
           availabilityRevision: 3,
           availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',

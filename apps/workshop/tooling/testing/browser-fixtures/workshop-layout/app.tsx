@@ -32,6 +32,7 @@ setClientLocale(locale);
 document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
 const view = window.location.pathname.slice(1);
 const longPackageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79';
+const longWorkTitle = '青云宗扩展：山门、剑冢与门下弟子全集合订版（含灵脉同步与宗门签到）';
 
 function Shell({ workspace = false, children }: Readonly<{ workspace?: boolean; children: ReactNode }>) {
   const content = <main className="c-workshop-main" id="workshop-main-content">{children}</main>;
@@ -59,17 +60,33 @@ function Publications() {
           onNextPage={null}
           onPreviousPage={() => undefined}
           operations={{
-            items: [longPackageId, 'mod:pub_current.example'].map((packageId, index) => ({
-              releasePublicationId: `01890d57-02d8-7cc1-98a1-123456789a0${index}`,
-              latestAttemptId: `01890d57-02d8-7cc1-98a1-123456789b0${index}`,
-              packageId,
-              packageType: 'mod' as const,
-              version: '1.0.3',
-              status: 'running' as const,
-              canRetry: false,
-              failure: null,
-              createdAt: now,
-              updatedAt: now,
+            items: [
+              [`${longPackageId}.azure_cloud_sect`, longWorkTitle],
+              ['mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example', 'Example'],
+            ].map(([packageId, displayName], index) => ({
+              operation: {
+                releasePublicationId: `01890d57-02d8-7cc1-98a1-123456789a0${index}`,
+                latestAttemptId: `01890d57-02d8-7cc1-98a1-123456789b0${index}`,
+                packageId: packageId!,
+                packageType: 'mod' as const,
+                version: '1.0.3',
+                status: 'running' as const,
+                canRetry: false as const,
+                failure: null,
+                createdAt: now,
+                updatedAt: now,
+              },
+              approval: {
+                submissionId: `01890d57-02d8-7cc1-98a1-123456789c0${index}`,
+                displayName: displayName!,
+                publisher: {
+                  publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
+                  displayName: '青云宗门下弟子与山门剑冢合订本编纂组',
+                  username: 'azure_cloud_sect_editors',
+                },
+                decidedAt: now,
+                reviewer: { publisherId: `pub_v1_${'c'.repeat(32)}`, displayName: '墨轩', username: 'moxuan' },
+              },
             })),
             nextCursor: null,
           }}
@@ -210,20 +227,25 @@ function ManagementPages() {
   return (
     <Shell>
       {view === 'review-desk' ? (
-        <ReviewPage lead="Review submitted content." title="Review queue">
+        <ReviewPage lead="Review submitted content." title="Review desk">
           <ReviewStaleData error={null} onRetry={() => undefined}>
             <ReviewQueue
-              packageType="all"
-              queue={{ allowedPackageTypes: ['mod', 'dlc'], items: [], nextCursor: null }}
+              query={{ schemaVersion: 1, data: { packageType: 'all', lane: 'all', cursor: null, limit: 30 } }}
+              queue={{
+                allowedPackageTypes: ['mod', 'dlc'],
+                lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
+                items: [],
+                nextCursor: null,
+              }}
             />
           </ReviewStaleData>
         </ReviewPage>
       ) : (
-        <AdministrationPage lead="Unlist or restore published content." section="packages" title="Content management">
+        <AdministrationPage lead="Unlist or restore published MODs and DLC." section="packages" title="Works">
           <StaleData error={null} onRetry={() => undefined}>
-            <form aria-label="Content filters" className="c-toolbar c-admin-filters">
-              <button type="submit">Filter</button>
-            </form>
+            <div aria-label="Works search" className="c-toolbar" role="search">
+              <input aria-label="Search works" type="search" />
+            </div>
           </StaleData>
         </AdministrationPage>
       )}
@@ -249,7 +271,7 @@ const views: Readonly<Record<string, () => ReactNode>> = {
       </ReviewPage>
     </Shell>
   ),
-  'content-management': ManagementPages,
+  works: ManagementPages,
 };
 const View = views[view] ?? Publications;
 

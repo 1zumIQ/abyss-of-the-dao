@@ -72,7 +72,7 @@ describe('Workshop review V1 contracts', () => {
       schemaVersion: 1,
       extension: true,
       data: { extension: true },
-    }).data).toEqual({ packageType: 'all', cursor: null, limit: 30 });
+    }).data).toEqual({ packageType: 'all', lane: 'all', cursor: null, limit: 30 });
     expect(getReviewSubmissionCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: { submissionId: ids.submissionId },

@@ -1,0 +1,642 @@
+/* Administration lists: one toolbar, one table and one identity cell on every list page. */
+
+/* Search grows first, filters apply on pick, the count sits at the end; the toolbar wraps before
+   anything overflows. */
+.c-admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.c-admin-search {
+  display: flex;
+  min-width: 0;
+  height: 2.5rem;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-faint);
+  background: var(--panel);
+  cursor: text;
+}
+
+/* The field draws the shared input focus ring around its icon and shortcut hint. */
+.c-admin-search:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
+}
+
+@media (forced-colors: active) {
+  .c-admin-search:focus-within {
+    outline: 0.125rem solid Highlight;
+    outline-offset: 0.1875rem;
+  }
+}
+
+.c-admin-search svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+}
+
+.c-admin-search input {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.c-admin-search input::placeholder {
+  color: var(--text-faint);
+}
+
+.c-admin-search kbd {
+  padding: 0 0.375rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.c-admin-toolbar__count {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c-admin-filter {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-filter__label {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* One table for every list: the primary cell takes the free width, the others keep their content
+   width, and the frame scrolls sideways rather than the page on narrow screens. The frame is the
+   containing block, so visually hidden labels in far columns stay inside its clip. */
+.c-admin-table {
+  position: relative;
+  overflow-x: auto;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-admin-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.c-admin-table th {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.c-admin-table td {
+  height: 4rem;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.c-admin-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.c-admin-table tbody tr {
+  transition: background 120ms ease;
+}
+
+.c-admin-table tbody tr:hover {
+  background: color-mix(in srgb, var(--panel-raised) 60%, transparent);
+}
+
+.c-admin-table tbody tr[aria-selected="true"] {
+  background: var(--gold-softer);
+}
+
+.c-admin-table :is(th, td)[data-align="end"] {
+  text-align: end;
+}
+
+/* The identity cell keeps room for a full name before it gives the rest of the width away. */
+.c-admin-table td[data-cell="primary"] {
+  width: 100%;
+  min-width: 14rem;
+  max-width: 0;
+  color: var(--text);
+}
+
+.c-admin-table__badges {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.c-admin-table__none {
+  color: var(--text-faint);
+}
+
+/* The actions cell keeps its content width at the row end and stays pinned there while a narrow
+   frame scrolls; a notice under the button wraps within it instead of widening the table. */
+.c-admin-table :is(th, td)[data-cell="actions"] {
+  position: sticky;
+  inset-inline-end: 0;
+  width: 1%;
+  background: var(--panel);
+  white-space: normal;
+}
+
+.c-admin-table__actions {
+  display: grid;
+  width: max-content;
+  max-width: 16rem;
+  justify-items: end;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+/* A secondary text column (a failure summary) keeps a fixed width beside the primary cell, which
+   otherwise takes the free width and crushes wrapping text. Each line truncates; the cell's title
+   carries the full text. */
+.c-admin-table td[data-cell="detail"] {
+  white-space: normal;
+}
+
+.c-admin-table__detail {
+  display: grid;
+  width: 18rem;
+  gap: 0.125rem;
+}
+
+.c-admin-table__detail > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-admin-table__detail small {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-table__warning {
+  color: var(--warning);
+}
+
+/* A table inside a panel drops its own frame; the panel draws it. */
+.c-panel > .c-admin-table {
+  border: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+/* Identity: a cover, a title that names the thing, one line of context. Works and items take a
+   square cover with the title's first character; accounts a round avatar. */
+.c-admin-ident {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-admin-ident__cover {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+  font-family: var(--font-family-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-admin-ident__cover[data-shape="round"] {
+  border-radius: var(--radius-full);
+  font-family: inherit;
+  font-size: var(--text-sm);
+}
+
+.c-admin-ident__cover[data-tone="jade"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.c-admin-ident__cover[data-tone="ink"] {
+  color: var(--text-muted);
+  background: var(--panel-raised);
+}
+
+.c-admin-ident__cover svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-admin-ident__text {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.c-admin-ident__title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.c-admin-ident__title:hover {
+  text-decoration: underline;
+}
+
+.c-admin-ident__title:focus-visible {
+  outline: 2px solid var(--line-gold);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.c-admin-ident__sub {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sorted column: the arrow repeats the header's aria-sort for sighted readers. */
+.c-admin-table th[aria-sort] svg {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline-start: 0.25rem;
+  vertical-align: -0.0625rem;
+}
+
+/* Icon-only row button: the row's ⋯ menu. */
+.c-admin-icon-button {
+  display: inline-grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.c-admin-icon-button:hover,
+.c-admin-icon-button[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--accent);
+}
+
+.c-admin-icon-button:focus-visible {
+  outline: 2px solid var(--line-gold);
+  outline-offset: 2px;
+}
+
+.c-admin-icon-button:disabled {
+  color: var(--text-faint);
+  background: none;
+  cursor: not-allowed;
+}
+
+.c-admin-icon-button svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* Row menu: icons in the faint tone; a danger item reads in the error tone, focused or not. */
+.c-admin-menu {
+  min-width: 14rem;
+}
+
+.c-admin-menu [data-slot="dropdown-menu-item"] svg {
+  color: var(--text-faint);
+}
+
+.c-admin-menu [data-tone="danger"],
+.c-admin-menu [data-tone="danger"]:focus {
+  color: var(--error);
+}
+
+.c-admin-menu [data-tone="danger"] svg {
+  color: currentColor;
+}
+
+/* Phones: a list that opts in shows stacked rows instead of its table. */
+.c-admin-stack {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  list-style: none;
+}
+
+.c-admin-stack > li + li {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-admin-stack__row {
+  display: flex;
+  min-height: 4.25rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  color: inherit;
+  text-decoration: none;
+}
+
+.c-admin-stack__row:focus-visible {
+  outline: 2px solid var(--line-gold);
+  outline-offset: -2px;
+  border-radius: var(--radius-lg);
+}
+
+.c-admin-stack__main {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 0.125rem;
+}
+
+.c-admin-stack__end {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-stack__chevron {
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-faint);
+}
+
+/* The list gives up its content width so its table frame, not the page, scrolls sideways. */
+.c-admin-list {
+  min-width: 0;
+}
+
+.c-admin-list > .c-admin-stack {
+  display: none;
+}
+
+/* Phones: the top bar carries the search, the count follows the filters, and lists that opt in
+   trade their table for stacked rows. */
+@media (max-width: 40rem) {
+  .c-admin-search {
+    display: none;
+  }
+
+  .c-admin-toolbar__count {
+    margin-inline-start: 0;
+  }
+
+  .c-admin-list > .c-admin-table {
+    display: none;
+  }
+
+  .c-admin-list > .c-admin-stack {
+    display: grid;
+  }
+}
+
+/* High-volume lists: a checkbox column, and a selection bar above the toolbar while rows are
+   selected. "Select all" widens the selection from the page to everything the list matches. */
+.c-admin-check {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.c-admin-table td[data-cell="select"],
+.c-admin-table th[data-cell="select"] {
+  width: 2.75rem;
+  padding-inline-end: 0;
+}
+
+.c-admin-bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-lg);
+  background: var(--gold-softer);
+  font-size: var(--text-sm);
+}
+
+.c-admin-bulkbar__count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-admin-bulkbar__link {
+  padding: 0;
+  border: 0;
+  color: var(--gold-bright);
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.c-admin-bulkbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* A filter chip opens a menu of values; gold while it narrows the list. */
+.c-admin-chip {
+  display: inline-flex;
+  height: 2.25rem;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-admin-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-admin-chip:hover {
+  border-color: var(--line-strong);
+}
+
+.c-admin-chip[data-active="true"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-admin-chip svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+}
+
+.c-admin-menu[data-scroll="true"] {
+  max-height: min(24rem, 60vh);
+  overflow-y: auto;
+}
+
+/* A state as a dot and its word; the word carries the state, the dot only repeats it. */
+.c-admin-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-dot::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+  content: "";
+}
+
+.c-admin-dot[data-tone="ok"]::before {
+  background: var(--success);
+}
+
+.c-admin-dot[data-tone="gold"]::before {
+  background: var(--gold);
+}
+
+.c-admin-dot[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.c-admin-dot[data-tone="warning"]::before {
+  background: var(--warning);
+}
+
+.c-admin-dot[data-tone="error"] {
+  color: var(--error);
+}
+
+.c-admin-dot[data-tone="error"]::before {
+  background: var(--error);
+}
+
+.c-admin-dot[data-tone="none"] {
+  color: var(--text-faint);
+}
+
+.c-admin-dot[data-tone="none"]::before {
+  border: 0.0625rem solid var(--text-faint);
+  background: none;
+}
+
+/* Who wrote or started something, with its kind in small type. */
+.c-admin-sender {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-sender svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.c-admin-sender__name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-admin-sender__kind {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Written · skipped · failed, each in its own tone. */
+.c-admin-counts {
+  display: inline-flex;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-admin-counts > span + span::before {
+  margin-inline-end: var(--space-2);
+  color: var(--text-faint);
+  content: "·";
+}
+
+.c-admin-counts [data-tone="ok"] {
+  color: var(--success);
+}
+
+.c-admin-counts [data-tone="skip"] {
+  color: var(--text-faint);
+}
+
+.c-admin-counts [data-tone="fail"] {
+  color: var(--error);
+}

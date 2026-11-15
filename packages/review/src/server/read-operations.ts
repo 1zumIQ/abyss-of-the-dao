@@ -2,11 +2,14 @@ import 'server-only';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  listReviewDecisionsQuerySchemaV1,
   listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV2,
   reviewSubmissionIdSchema,
   WorkshopReviewError,
+  type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
+  type ReviewDecisionsTransportV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransport,
   type ReviewSubmissionEntryRawTransport,
@@ -51,6 +54,7 @@ import {
   unwrapReviewPersistence,
 } from './review-access';
 import {
+  projectReviewDecisionsTransport,
   projectReviewDiffTransport,
   projectReviewQueueTransport,
   projectReviewSubmissionDetailTransport,
@@ -63,6 +67,12 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     query: ListReviewQueueQueryV1,
   ) => Promise<ReviewQueueTransportV1>;
+  /** The Decided tab: recent decisions of the package types the actor reviews. */
+  listDecisions: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    query: ListReviewDecisionsQueryV1,
+  ) => Promise<ReviewDecisionsTransportV1>;
   getSubmission: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -178,11 +188,31 @@ export function createWorkshopReviewReadOperations<Transaction>(
       if (allowedPackageTypes.length === 0) {
         throw reviewFailure('REVIEW_FORBIDDEN');
       }
+      // Rows whose checks ran under another rule set or catalog are flagged, as the detail does.
+      const currentCatalog = await options.catalog.readCurrent(transaction);
       const queue = unwrapReviewPersistence(await options.persistence.listQueue(
+        transaction,
+        {
+          ...query.data,
+          allowedPackageTypes,
+          currentRulesetVersion: options.currentRulesetVersion,
+          currentCatalogHash: currentCatalog.catalogHash,
+        },
+      ));
+      return projectReviewQueueTransport(queue, actor);
+    },
+
+    async listDecisions(actor, transaction, rawQuery) {
+      const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery);
+      const allowedPackageTypes = allowedReviewPackageTypes(actor);
+      if (allowedPackageTypes.length === 0) {
+        throw reviewFailure('REVIEW_FORBIDDEN');
+      }
+      const decisions = unwrapReviewPersistence(await options.persistence.listDecisions(
         transaction,
         { ...query.data, allowedPackageTypes },
       ));
-      return projectReviewQueueTransport(queue, actor);
+      return projectReviewDecisionsTransport(decisions, allowedPackageTypes);
     },
 
     async getSubmission(actor, transaction, submissionId, queryOptions) {
@@ -207,6 +237,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
       }
       return projectReviewSubmissionDetailTransport({
         submission: submission.queueItem,
+        publisher: submission.owner,
         content: submission.contentEnvelope,
         validationReport: submission.validationReportEnvelope,
         decision: submission.decision,

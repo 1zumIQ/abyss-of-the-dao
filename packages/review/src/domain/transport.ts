@@ -43,8 +43,15 @@ import {
   reviewDiffDataTransportSchemaV2,
   reviewDiffSummarySchemaV1,
 } from '@daoyuan/domain/content-diff';
-import { workshopRoleSchema } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  workshopPublisherReferenceSchemaV1,
+  workshopRoleSchema,
+} from '@daoyuan/workshop-governance/identity/domain';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
+import {
+  MAX_REVIEW_PRESENCE_REVIEWERS,
+  reviewPresenceReviewerTransportSchemaV1,
+} from './presence';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
@@ -63,6 +70,7 @@ import {
   MAX_REVIEW_QUEUE_PAGE_SIZE,
   MAX_REVIEW_REASON_CHARS,
   reviewQueueCursorSchemaV1,
+  reviewQueueLaneCountsSchemaV1,
   reviewDecisionActionSchemaV1,
   reviewSubmissionIdSchema,
   reviewValidationStaleReasonSchemaV1,
@@ -164,25 +172,67 @@ export const reviewQueueItemTransportSchemaV1 = z.object({
   }
 });
 
+/** The package types a viewer reviews, in canonical order; a reviewer has MOD only. */
+export const reviewAllowedPackageTypesSchemaV1 = z.array(packageTypeSchemaV1)
+  .min(1)
+  .max(WORKSHOP_PACKAGE_TYPES.length)
+  .superRefine((types, context) => {
+    if (
+      new Set(types).size !== types.length
+      || types.some((type, index) => (
+        index > 0
+        && WORKSHOP_PACKAGE_TYPES.indexOf(type) < WORKSHOP_PACKAGE_TYPES.indexOf(types[index - 1]!)
+      ))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Allowed review package types must be unique and canonical',
+      });
+    }
+  });
+
+const reviewCountTransportSchema = z.number().int().nonnegative().safe();
+
+/**
+ * A waiting submission as the desk lists it: the submission, its publisher by name, whether it
+ * is a new work or an update and from which version, its submission-time checks, and what it
+ * carries. Per-row diff sizes are not here: they need the full content and its baseline.
+ */
+export const reviewQueueRowTransportSchemaV1 = z.object({
+  submission: reviewQueueItemTransportSchemaV1,
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
+  baseVersion: packageVersionSchema.nullable(),
+  checks: z.object({
+    warningCount: reviewCountTransportSchema,
+    infoCount: reviewCountTransportSchema,
+    staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
+  }),
+  contents: z.object({
+    imageCount: reviewCountTransportSchema,
+    scriptCount: reviewCountTransportSchema,
+    regexCount: reviewCountTransportSchema,
+  }),
+  /** Who has the submission open, most recently seen first; a second decision fails. */
+  reviewers: z.array(reviewPresenceReviewerTransportSchemaV1).max(MAX_REVIEW_PRESENCE_REVIEWERS),
+}).superRefine(({ submission, publisher }, context) => {
+  if ((submission.packageType === 'dlc') !== (publisher === null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publisher'],
+      message: 'Official DLC has no publisher while a MOD names its own',
+    });
+  }
+});
+
+/**
+ * The desk's Waiting tab: one oldest-first page of a lane with every lane's count. A
+ * first-party page projection (schema evolution §2.1), changed in place; shipped bytes are
+ * rejected and an open desk refreshes.
+ */
 export const reviewQueueTransportSchemaV1 = z.object({
-  allowedPackageTypes: z.array(packageTypeSchemaV1)
-    .min(1)
-    .max(WORKSHOP_PACKAGE_TYPES.length)
-    .superRefine((types, context) => {
-      if (
-        new Set(types).size !== types.length
-        || types.some((type, index) => (
-          index > 0
-          && WORKSHOP_PACKAGE_TYPES.indexOf(type) < WORKSHOP_PACKAGE_TYPES.indexOf(types[index - 1]!)
-        ))
-      ) {
-        context.addIssue({
-          code: 'custom',
-          message: 'Allowed review package types must be unique and canonical',
-        });
-      }
-    }),
-  items: z.array(reviewQueueItemTransportSchemaV1)
+  allowedPackageTypes: reviewAllowedPackageTypesSchemaV1,
+  lanes: reviewQueueLaneCountsSchemaV1,
+  items: z.array(reviewQueueRowTransportSchemaV1)
     .max(MAX_REVIEW_QUEUE_PAGE_SIZE),
   nextCursor: reviewQueueCursorSchemaV1.nullable(),
 });
@@ -551,6 +601,8 @@ export type ReviewSubmissionSectionTransport = z.infer<typeof reviewSubmissionSe
 
 export const reviewSubmissionDetailTransportSchemaV4 = z.object({
   submission: reviewQueueItemTransportSchemaV1,
+  /** The MOD owner by name and @username; null for official DLC. */
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
   mutationToken: reviewSubmissionMutationTokenSchemaV1,
   locatorOptions: reviewLocatorOptionsTransportSchemaV1,
   validation: reviewValidationSummaryTransportSchemaV1,
@@ -640,6 +692,9 @@ export type ReviewSubmissionOwnerTransportV1 = z.infer<
 >;
 export type ReviewQueueItemTransportV1 = z.infer<
   typeof reviewQueueItemTransportSchemaV1
+>;
+export type ReviewQueueRowTransportV1 = z.infer<
+  typeof reviewQueueRowTransportSchemaV1
 >;
 export type ReviewQueueTransportV1 = z.infer<
   typeof reviewQueueTransportSchemaV1

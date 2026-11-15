@@ -15,8 +15,14 @@ const client = vi.hoisted(() => ({
   useWikiEntryEditor: vi.fn(),
   selectWikiEntryRevision: vi.fn(),
   getWikiEntryRevision: vi.fn(),
+  wikiAdministrationDataKeys: { entry: (entryId: string) => ['wiki-entry', entryId] },
 }));
 vi.mock('./client', () => client);
+// The page reloads its read through the data layer; here that reload is the read's mutate.
+vi.mock('@daoyuan/workshop-client/data', async (original) => ({
+  ...await original<typeof import('@daoyuan/workshop-client/data')>(),
+  useWorkshopDataReload: () => async () => { await mutate(); },
+}));
 vi.mock('../admin-page', () => ({
   AdministrationPage: ({ children }: { children: ReactNode }) => <main>{children}</main>,
   AdministrationReturnActions: () => null,
@@ -52,6 +58,7 @@ function revision(revisionId: string, title: string) {
 function view(revisionId: string | null, body = 'Body'): WikiEntryEditorView {
   return {
     entryId,
+    packageRecordId: '018f0000-0000-7000-8000-0000000000e1',
     packageId: 'dlc:daoyuan.example',
     packageWithdrawn: false,
     kind: 'lore',
@@ -70,7 +77,7 @@ function view(revisionId: string | null, body = 'Body'): WikiEntryEditorView {
 }
 
 let current: WikiEntryEditorView;
-const mutate = vi.fn(async () => undefined);
+const mutate = vi.hoisted(() => vi.fn(async (): Promise<void> => undefined));
 
 function renderEditor() {
   client.useWikiEntryEditor.mockImplementation(() => ({ data: current, error: undefined, mutate }));
@@ -105,6 +112,19 @@ describe('Wiki entry editor', () => {
       },
     });
     expect(mutate).toHaveBeenCalled();
+  });
+
+  it('says the revision was saved when the entry could not be reloaded after it', async () => {
+    client.selectWikiEntryRevision.mockResolvedValue({ revisionId: otherId, publication: 'started' });
+    mutate.mockRejectedValueOnce(new Error('reload failed'));
+    renderEditor();
+
+    fireEvent.change(body(), { target: { value: 'Corrected' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await screen.findByText(/^Saved, but the latest entry could not be reloaded/u);
+    expect(screen.queryByText('Publishing started.')).toBeNull();
+    expect(screen.queryByText(/could not be saved/u)).toBeNull();
   });
 
   it('keeps the text after a conflict and blocks saving until the latest revision is loaded', async () => {

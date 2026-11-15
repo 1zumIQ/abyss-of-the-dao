@@ -6,6 +6,10 @@ import type { WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/ge
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
 import { selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
+import {
+  failPendingWikiGenerationLane,
+  settleWikiGenerationEntries,
+} from '@daoyuan/wiki-authoring/server/generation-runs';
 import { readCommittedWikiRevisionIds } from '@daoyuan/wiki-authoring/server/generation-source';
 import { prepareWikiReleaseImages } from '@daoyuan/wiki-authoring/server/release-images';
 
@@ -72,6 +76,8 @@ export function createWorkshopWikiGenerationLaneRuntime(
       await requestWikiPublication('generation', { executionId });
     },
     readUsage: () => agent.readUsage(),
+    settle: (runId, outcomes) => withWorkshopDb((database) => settleWikiGenerationEntries(database, runId, outcomes)),
+    failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input)),
     release: () => agent.releaseGeneration(),
     now: () => Date.now(),
   });

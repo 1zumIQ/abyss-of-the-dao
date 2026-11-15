@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopAdminSearchPattern } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopPackageGovernanceItemSchemaV1,
   workshopPackageGovernanceReadModelSchemaV1,
@@ -8,6 +9,7 @@ import {
 import {
   workshopPackageReleases,
   workshopPackages,
+  workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
 import {
   and,
@@ -15,6 +17,7 @@ import {
   desc,
   eq,
   gt,
+  ilike,
   isNotNull,
   isNull,
   lt,
@@ -25,14 +28,34 @@ import {
 
 import type { WorkshopPackageGovernancePersistence } from './persistence';
 
+type ListPublishedPackagesQuery = Parameters<
+  WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction>['listPublishedPackages']
+>[1];
+
 const firstPublishedAtMilliseconds = sql<Date>`date_trunc(
   'milliseconds', ${workshopPackages.firstPublishedAt}
 )`.mapWith(workshopPackages.firstPublishedAt);
 
+/**
+ * A work's most recently published release, which names it. The window
+ * counts every release of the work before the limit keeps the latest.
+ */
+function latestReleaseOfEachPackage(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    version: workshopPackageReleases.version,
+    displayName: workshopPackageReleases.displayName,
+    releaseCount: sql<number>`(count(*) over ())::integer`.as('release_count'),
+  }).from(workshopPackageReleases).where(
+    eq(workshopPackageReleases.packageRecordId, workshopPackages.packageRecordId),
+  ).orderBy(
+    desc(workshopPackageReleases.publishedAt),
+    desc(workshopPackageReleases.releaseId),
+  ).limit(1).as('latest_release');
+}
+
 function queryConditions(
-  query: Parameters<
-    WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction>['listPublishedPackages']
-  >[1],
+  query: ListPublishedPackagesQuery,
+  latestRelease: ReturnType<typeof latestReleaseOfEachPackage>,
 ): SQL[] {
   const conditions: SQL[] = [isNotNull(workshopPackages.firstPublishedAt)];
   if (query.packageType !== 'all') {
@@ -42,6 +65,14 @@ function queryConditions(
     conditions.push(isNull(workshopPackages.deletedAt));
   } else if (query.deletion === 'deleted') {
     conditions.push(isNotNull(workshopPackages.deletedAt));
+  }
+  if (query.search) {
+    const pattern = workshopAdminSearchPattern(query.search);
+    conditions.push(or(
+      ilike(latestRelease.displayName, pattern),
+      ilike(workshopPublisherProfiles.lastKnownDisplayName, pattern),
+      ilike(workshopPackages.packageId, pattern),
+    )!);
   }
   if (query.cursor) {
     const cursorTime = new Date(query.cursor.firstPublishedAt);
@@ -60,74 +91,48 @@ export function createDrizzleWorkshopPackageGovernancePersistence():
 WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async listPublishedPackages(transaction, query) {
+      const latestRelease = latestReleaseOfEachPackage(transaction);
       const rows = await transaction.select({
         packageRecordId: workshopPackages.packageRecordId,
         packageId: workshopPackages.packageId,
         packageType: workshopPackages.type,
-        ownerPublisherId: workshopPackages.publisherId,
+        publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
         firstPublishedAt: firstPublishedAtMilliseconds,
         deletedAt: workshopPackages.deletedAt,
         availabilityRevision: workshopPackages.availabilityRevision,
         availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
-        updatedAt: workshopPackages.updatedAt,
-        latestVersion: sql<string>`(
-          array_agg(
-            ${workshopPackageReleases.version}
-            order by ${workshopPackageReleases.publishedAt} desc,
-              ${workshopPackageReleases.releaseId} desc
-          )
-        )[1]`,
-        latestPublishedAt: sql<Date>`date_trunc(
-          'milliseconds', max(${workshopPackageReleases.publishedAt})
-        )`.mapWith(workshopPackageReleases.publishedAt),
-        releaseCount: sql<number>`count(*)::integer`,
-      }).from(workshopPackages).innerJoin(
-        workshopPackageReleases,
-        eq(
-          workshopPackageReleases.packageRecordId,
-          workshopPackages.packageRecordId,
-        ),
-      ).where(and(...queryConditions(query))).groupBy(
-        workshopPackages.packageRecordId,
-        workshopPackages.packageId,
-        workshopPackages.type,
-        workshopPackages.publisherId,
-        workshopPackages.firstPublishedAt,
-        workshopPackages.deletedAt,
-        workshopPackages.availabilityRevision,
-        workshopPackages.availabilityUpdatedAt,
-        workshopPackages.updatedAt,
-      ).orderBy(
-        desc(firstPublishedAtMilliseconds),
-        asc(workshopPackages.packageId),
-      ).limit(query.limit + 1);
+        title: latestRelease.displayName,
+        latestVersion: latestRelease.version,
+        releaseCount: latestRelease.releaseCount,
+      }).from(workshopPackages)
+        .innerJoinLateral(latestRelease, sql`true`)
+        .leftJoin(
+          workshopPublisherProfiles,
+          eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId),
+        )
+        .where(and(...queryConditions(query, latestRelease)))
+        .orderBy(
+          desc(firstPublishedAtMilliseconds),
+          asc(workshopPackages.packageId),
+        ).limit(query.limit + 1);
 
       const page = rows.slice(0, query.limit);
       const items = page.map((row) => {
-        if (
-          row.packageId === null
-          || row.firstPublishedAt === null
-          || row.latestVersion === null
-          || row.latestPublishedAt === null
-        ) {
+        if (row.firstPublishedAt === null) {
           throw new TypeError('Published Workshop package governance row is incomplete');
         }
         return workshopPackageGovernanceItemSchemaV1.parse({
           packageRecordId: row.packageRecordId,
           packageId: row.packageId,
           packageType: row.packageType,
-          ownerPublisherId: row.ownerPublisherId,
+          title: row.title,
+          publisherDisplayName: row.publisherDisplayName,
           firstPublishedAt: row.firstPublishedAt.toISOString(),
+          latestVersion: row.latestVersion,
+          releaseCount: row.releaseCount,
           availability: row.deletedAt === null ? 'available' : 'withdrawn',
           availabilityRevision: row.availabilityRevision,
           availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
-          deletedAt: row.deletedAt?.toISOString() ?? null,
-          updatedAt: row.updatedAt.toISOString(),
-          latestRelease: {
-            version: row.latestVersion,
-            publishedAt: row.latestPublishedAt.toISOString(),
-          },
-          releaseCount: row.releaseCount,
         });
       });
       const last = rows.length > query.limit ? items.at(-1) : undefined;

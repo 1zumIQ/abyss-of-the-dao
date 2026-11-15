@@ -54,10 +54,13 @@ routes and protected pages do not acquire public Registry scope tags.
 | `/workshop/admin/notifications` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/packages` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/packages/[packageRecordId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
+| `/workshop/admin/packages/[packageRecordId]/wiki` | Private; administration layout and actor-scoped Wiki publication data. | Wiki administration |
 | `/workshop/admin/publishers` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/publishers/[publisherId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
+| `/workshop/admin/wiki` | Private; administration layout and actor-scoped Wiki queue data. | Wiki administration |
 | `/workshop/admin/wiki/entries/[entryId]` | Private; administration layout and actor-scoped Wiki revision data. | Wiki administration |
-| `/workshop/admin/wiki/packages/[packageId]` | Private; administration layout and actor-scoped Wiki publication data. | Wiki administration |
+| `/workshop/admin/wiki/runs` | Private; administration layout and actor-scoped generation run data. | Wiki administration |
+| `/workshop/admin/wiki/packages/[packageId]` | Private; redirects, after access is granted, to the work's Wiki entries tab by record ID. | Wiki administration |
 | `/workshop/create` | Private; force-dynamic creation permissions and mutation flow. | Editor |
 | `/workshop/create/character` | Private; force-dynamic creation permissions and mutation flow. | Editor |
 | `/workshop/create/dlc` | Private; force-dynamic creation permissions and mutation flow. | Editor |
@@ -126,6 +129,7 @@ method rejection contract.
 | `/workshop-static/registry/v1/current.json` | GET, HEAD | Public 60-second shared TTL; canonical strong ETag, browser revalidation/no-transform; no long-lived projection tag. | Registry current-pointer adapter |
 | `/workshop/api/registry/packages/[packageId]/wiki` | GET, HEAD | Public 60-second shared TTL on success; the Wiki's catalog is the source of publication status. | Wiki publication read |
 | `/workshop/api/admin/card-manifests` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | CardManifest administration |
+| `/workshop/api/admin/navigation` | GET | Private; no-store; fresh actor capability read for the management rail, embedded session included. | Workshop governance / administration |
 | `/workshop/api/admin/notifications` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
 | `/workshop/api/admin/notifications/[notificationId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
 | `/workshop/api/admin/packages` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
@@ -141,8 +145,8 @@ method rejection contract.
 | `/workshop/api/admin/publishers` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]/punishments` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/publishers/[publisherId]/releases` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]/status` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
+| `/workshop/api/admin/publishers/[publisherId]/works` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]/[role]` | PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/script-review-report-cleanups` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review cleanup |
@@ -155,7 +159,12 @@ method rejection contract.
 | `/workshop/api/admin/wiki/entries/[entryId]/revisions` | POST | Private; no-store. | Wiki administration |
 | `/workshop/api/admin/wiki/entries/[entryId]/revisions/[revisionId]` | GET | Private; no-store. | Wiki administration |
 | `/workshop/api/admin/wiki/generation` | POST | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/packages/[packageId]/entries` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/packages/[packageRecordId]/entries` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/queue` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/queue/bulk` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs/[runId]` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs/[runId]/retry` | POST | Private; no-store. | Wiki administration |
 | `/workshop/api/admin/wiki/release-images` | POST | Private; no-store. | Wiki administration |
 | `/workshop/api/assets/entry-content/upload-intents` | POST | Private; no-store. | Editor / Assets |
 | `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store. | Editor / Assets |

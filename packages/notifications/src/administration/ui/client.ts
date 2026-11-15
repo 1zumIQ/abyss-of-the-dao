@@ -1,12 +1,25 @@
 'use client';
 import {
+  adminAnnouncementPageCodec,
+  adminMessageListCodec,
+  adminSenderListCodec,
+  pauseSenderCommandCodec,
   adminNotificationCodec,
-  adminNotificationListCodec,
   deleteNotificationResultCodec,
+  formatAdminNotificationCursor,
   notificationErrorCodec,
+  notificationRecipientDirectoryCodec,
+  notificationSendResultCodec,
+  retractNotificationsCommandCodec,
+  retractNotificationsResultCodec,
+  type AdminAnnouncementPage,
+  type AdminAnnouncementQuery,
+  type AdminMessageFilter,
+  type AdminMessageList,
   type AdminNotification,
-  type AdminNotificationList,
+  type AdminNotificationCursor,
   type NotificationErrorCode,
+  type RetractNotificationsCommand,
 } from '@daoyuan/notifications/contracts';
 import type {
   NotificationAdministrationFailureDetails,
@@ -34,7 +47,11 @@ export class NotificationAdministrationClientError extends Error implements Noti
 }
 
 export type NotificationOperation =
-  | 'list_notifications'
+  | 'list_announcements'
+  | 'list_messages'
+  | 'retract_notifications'
+  | 'list_senders'
+  | 'pause_sender'
   | 'read_notification'
   | 'publish_notification'
   | 'edit_notification'
@@ -94,14 +111,49 @@ export function createNotificationAdministrationClient(host: Pick<
     }
   }
 
-  async function loadNotifications(page: number): Promise<AdminNotificationList> {
-    return request(`${base}?page=${page}`, (raw) => adminNotificationListCodec.decode(raw).data);
+  /** A list URL that names only the parameters away from their defaults. */
+  function listPath(path: string, parameters: Readonly<Record<string, string | null>>, cursor: AdminNotificationCursor | null): string {
+    const search = new URLSearchParams();
+    for (const [name, value] of Object.entries(parameters)) if (value !== null) search.set(name, value);
+    if (cursor) search.set('cursor', formatAdminNotificationCursor(cursor));
+    const query = search.toString();
+    return query === '' ? path : `${path}?${query}`;
+  }
+
+  async function loadAnnouncements(query: AdminAnnouncementQuery): Promise<AdminAnnouncementPage> {
+    const path = listPath(base, { q: query.search === '' ? null : query.search, polls: query.polls === 'all' ? null : query.polls }, query.cursor);
+    return request(path, (raw) => adminAnnouncementPageCodec.decode(raw).data);
+  }
+  async function loadMessages(query: AdminMessageFilter & Readonly<{ cursor: AdminNotificationCursor | null }>): Promise<AdminMessageList> {
+    const path = listPath(`${base}/messages`, {
+      q: query.search === '' ? null : query.search,
+      sender: query.sender,
+      sent: query.sent === 'all' ? null : query.sent,
+      read: query.read === 'any' ? null : query.read,
+    }, query.cursor);
+    return request(path, (raw) => adminMessageListCodec.decode(raw).data);
+  }
+  async function retractNotifications(command: RetractNotificationsCommand) {
+    return request(`${base}/retractions`, (raw) => retractNotificationsResultCodec.decode(raw).data, 'POST', retractNotificationsCommandCodec.encode(command));
   }
   async function loadNotification(id: string): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
   }
-  async function publishNotification(command: unknown): Promise<AdminNotification> {
-    return request(base, (raw) => adminNotificationCodec.decode(raw).data, 'POST', command);
+  async function loadSenders() {
+    return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data);
+  }
+  /** Pausing stops the sender's new sends; the answer is the updated list. */
+  async function pauseSender(command: Readonly<{ key: string; paused: boolean }>) {
+    return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data, 'PUT', pauseSenderCommandCodec.encode(command));
+  }
+  /** One send from the form; a retry with the same batch ID returns its first result. */
+  async function sendNotification(command: unknown) {
+    return request(`${base}/sends`, (raw) => notificationSendResultCodec.decode(raw).data, 'POST', command);
+  }
+  /** People matching a name or @username, each role's size, and who the form sends as. */
+  async function loadRecipients(search: string) {
+    const path = search === '' ? `${base}/people` : `${base}/people?${new URLSearchParams({ q: search })}`;
+    return request(path, (raw) => notificationRecipientDirectoryCodec.decode(raw).data);
   }
   async function editNotification(id: string, command: unknown): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data, 'PUT', command);
@@ -115,13 +167,18 @@ export function createNotificationAdministrationClient(host: Pick<
   function failureDetails(error: unknown, operation: NotificationOperation): NotificationAdministrationFailureDetails | null {
     if (!(error instanceof NotificationAdministrationClientError)) return null;
     const details = host.describeFailure(error, operation);
-    return operation === 'list_notifications' || operation === 'read_notification' ? { ...details, outcome: null } : details;
+    return operation.startsWith('list_') || operation === 'read_notification' ? { ...details, outcome: null } : details;
   }
 
   return Object.freeze({
-    loadNotifications,
+    loadAnnouncements,
+    loadMessages,
+    retractNotifications,
     loadNotification,
-    publishNotification,
+    sendNotification,
+    loadSenders,
+    pauseSender,
+    loadRecipients,
     editNotification,
     deleteNotification,
     failureDetails,

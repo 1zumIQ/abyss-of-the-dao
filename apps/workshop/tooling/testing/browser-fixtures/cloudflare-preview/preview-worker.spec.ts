@@ -257,7 +257,7 @@ test('fresh Cloudflare dist keeps the preloader visible until scripts and styles
 
 test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefetch', async ({ page }) => {
   const browserErrors = captureBrowserErrors(page, [
-    '/workshop/api/review/publications',
+    '/workshop/api/admin/navigation',
     '/workshop/api/review/submissions',
   ]);
   await routeMissingPrimarySession(page);
@@ -315,7 +315,7 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
 
 test('fresh Cloudflare dist shows the known Configuration loading shell before its navigation response', async ({ page }) => {
   const browserErrors = captureBrowserErrors(page, [
-    '/workshop/api/review/publications',
+    '/workshop/api/admin/navigation',
     '/workshop/api/review/submissions',
     '/workshop/configurations',
   ]);
@@ -412,8 +412,9 @@ test('fresh Cloudflare dist loads the private Authoring creation route', async (
 });
 
 test('fresh Cloudflare dist loads the private Review route', async ({ page }) => {
+  // The desk opens on its Waiting tab, which reads the queue; the rail reads what the viewer may open.
   const reviewApiPathnames = [
-    '/workshop/api/review/publications',
+    '/workshop/api/admin/navigation',
     '/workshop/api/review/submissions',
   ] as const;
   const browserErrors = captureBrowserErrors(page, reviewApiPathnames);
@@ -438,7 +439,7 @@ test('fresh Cloudflare dist loads the private Review route', async ({ page }) =>
 test('fresh Cloudflare dist keeps admin content while Review loads after public prefetches', async ({ page }) => {
   await routeMissingPrimarySession(page);
   await page.goto('/workshop/admin/packages');
-  await expect(page.getByRole('heading', { name: 'Content management', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Works', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Switch section: Administration', exact: true }).click();
   for (const [pathname, name] of [['/workshop', 'Public directory'], ['/workshop/configurations', 'Local preview']]) {
     const prefetch = page.waitForResponse((response) => {
@@ -468,7 +469,7 @@ test('fresh Cloudflare dist keeps admin content while Review loads after public 
     await page.evaluate(() => new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     }));
-    await expect(page.getByRole('heading', { name: 'Content management', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Works', exact: true })).toBeVisible();
   } finally {
     releaseResponse();
   }

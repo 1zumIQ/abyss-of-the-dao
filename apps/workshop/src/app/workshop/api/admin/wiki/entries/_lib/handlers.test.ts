@@ -51,6 +51,22 @@ const headId = '018f0000-0000-7000-8000-0000000000b1';
 const operationId = '018f0000-0000-7000-8000-0000000000c1';
 const actor = '018f0000-0000-7000-8000-0000000000d1';
 const packageId = 'dlc:daoyuan.example';
+const packageRecordId = '018f0000-0000-7000-8000-0000000000e1';
+const work = {
+  packageRecordId,
+  packageId,
+  packageType: 'dlc' as const,
+  title: 'Pack',
+  publisher: null,
+  firstPublishedAt: '2026-11-01T00:00:00.000Z',
+  latestVersion: '1.0.0',
+  releaseCount: 1,
+  wikiEntryCount: 1,
+  availability: 'available' as const,
+  availabilityRevision: 0,
+  availabilityUpdatedAt: '2026-11-01T00:00:00.000Z',
+  unlistedBy: null,
+};
 const image = {
   url: 'https://objects.example/a.webp',
   width: 600,
@@ -102,6 +118,7 @@ function state(overrides: Partial<WikiEntryEditorState> = {}): WikiEntryEditorSt
   const releaseView = { releaseId, version: '1.0.0', displayName: 'Pack' };
   return {
     entryId,
+    packageRecordId,
     packageId,
     packageWithdrawn: false,
     latestRelease: { ...releaseView, containsEntry: true },
@@ -119,6 +136,7 @@ function handlers(overrides: Partial<Dependencies> = {}) {
     requireAccess: vi.fn(async () => undefined),
     readActorProfileId: vi.fn(async () => actor),
     database: ((operation: (database: never) => Promise<unknown>) => operation({} as never)) as Dependencies['database'],
+    readWork: vi.fn(async () => work),
     loadRelease: vi.fn(async () => release),
     prepareImages: vi.fn(async () => ({
       entries: [{ entryId: `entry_${entryId}`, kind: 'worldbook' as const, images: [image], externalImageCount: 0 }],
@@ -362,7 +380,7 @@ describe('Wiki entry editor reads', () => {
       .toMatchObject({ source: null, published: 'unknown', head: { content } });
   });
 
-  it('lists a package\'s entries with their names in the highest available release', async () => {
+  it('heads a work\'s entries with the work and names them by the highest available release', async () => {
     editor.readWikiPackageEntries.mockResolvedValue({
       packageId,
       withdrawn: false,
@@ -379,12 +397,16 @@ describe('Wiki entry editor reads', () => {
     const subject = handlers();
 
     const response = await subject.http.listPackageEntries(
-      get('packages/dlc%3Adaoyuan.example/entries'),
-      Promise.resolve({ packageId: 'dlc%3Adaoyuan.example' }),
+      get(`packages/${packageRecordId}/entries`),
+      Promise.resolve({ packageRecordId }),
     );
 
-    expect(editor.readWikiPackageEntries).toHaveBeenCalledWith(expect.anything(), packageId);
-    expect(wikiPackageEntriesResponseSchema.parse(await response.json()).data.entries).toEqual([{
+    expect(editor.readWikiPackageEntries).toHaveBeenCalledWith(expect.anything(), packageRecordId);
+    expect(subject.readWork).toHaveBeenCalledWith(expect.any(Request), subject.environment, packageRecordId);
+    const { data } = wikiPackageEntriesResponseSchema.parse(await response.json());
+    expect(data.package).toEqual(work);
+    expect(data.release).toEqual({ releaseId, version: '1.0.0', displayName: 'Pack' });
+    expect(data.entries).toEqual([{
       entryId,
       kind: 'lore',
       name: 'Sect entry',
@@ -399,7 +421,11 @@ describe('Wiki entry editor reads', () => {
     expect((await subject.http.getEntry(get(), entryParams)).status).toBe(404);
     expect((await subject.http.getEntry(get(), Promise.resolve({ entryId: 'not-a-uuid' }))).status).toBe(404);
     expect((await subject.http.listPackageEntries(
-      get('packages/x/entries'), Promise.resolve({ packageId: 'not%20a%20package' }),
+      get('packages/x/entries'), Promise.resolve({ packageRecordId: 'dlc%3Adaoyuan.example' }),
+    )).status).toBe(404);
+    editor.readWikiPackageEntries.mockResolvedValue({ packageId, withdrawn: false, release: null, entries: [] });
+    expect((await handlers({ readWork: vi.fn(async () => null) }).http.listPackageEntries(
+      get(`packages/${packageRecordId}/entries`), Promise.resolve({ packageRecordId }),
     )).status).toBe(404);
   });
 });

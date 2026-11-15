@@ -310,7 +310,11 @@ describe('Drizzle Workshop publisher administration', () => {
       ),
     ));
     expect(punishments.items).toEqual([expect.objectContaining({
-      actorPublisherId: adminPublisherId,
+      actor: {
+        publisherId: adminPublisherId,
+        displayName: 'admin-user',
+        username: 'admin-user',
+      },
       previousStatus: 'active',
       nextStatus: 'banned',
       reason: 'Repeated unsafe publication attempts',
@@ -627,7 +631,7 @@ describe('Drizzle Workshop publisher administration', () => {
       publisherId: adminPublisherId,
       currentRoles: ['admin'],
       items: [expect.objectContaining({
-        actorPublisherId: null,
+        actor: null,
         action: 'bootstrap',
         role: 'admin',
       })],
@@ -677,6 +681,11 @@ describe('Drizzle Workshop publisher administration', () => {
       securityRevision: 1,
       currentRoles: ['moderator'],
       items: [expect.objectContaining({
+        actor: {
+          publisherId: adminPublisherId,
+          displayName: 'admin-user',
+          username: 'admin-user',
+        },
         action: 'granted',
         reason: 'Add review coverage',
         beforeRoles: [],
@@ -688,7 +697,24 @@ describe('Drizzle Workshop publisher administration', () => {
     expect(wire).not.toContain(targetProfileId);
   });
 
-  it('projects one package availability token across its release history', async () => {
+  it('searches publishers by name, username or publisher ID', async () => {
+    const { database, execute, service } = await createHarness();
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_publisher_profiles
+      set last_known_display_name = 'Snow Studio', public_display_name = 'Snow Studio'
+      where profile_id = $1
+    `, [targetProfileId]));
+    const search = async (text: string) => (await execute((db) => db.transaction(
+      (transaction) => service.listPublishers(adminActor, transaction, { search: text }),
+    ))).items.map((publisher) => publisher.publisherId);
+    expect(await search('snow studio')).toEqual([targetPublisherId]);
+    expect(await search('TARGET-')).toEqual([targetPublisherId]);
+    expect(await search('bbbb')).toEqual([targetPublisherId]);
+    expect(await search('admin')).toEqual([adminPublisherId, secondAdminPublisherId]);
+    expect(await search('_user')).toEqual([]);
+  });
+
+  it('lists each published work once, named and counted by its latest release', async () => {
     const { database, execute, service } = await createHarness();
     await seedReleaseHistoryPackage(database);
     await seedReleaseHistoryRelease(database, {
@@ -696,65 +722,95 @@ describe('Drizzle Workshop publisher administration', () => {
       version: '1.0.0',
       publishedAt: '2026-07-19T02:00:00.000Z',
     });
-
-    const beforeNextRelease = await execute((db) => db.transaction(
-      (transaction) => service.listReleases(
-        adminActor,
-        transaction,
-        targetPublisherId,
-        {},
-      ),
-    ));
-    expect(beforeNextRelease.items).toEqual([expect.objectContaining({
-      version: '1.0.0',
-      availability: 'available',
-      availabilityRevision: 2,
-      availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-      deletedAt: null,
-      updatedAt: '2026-07-19T02:00:00.000Z',
-    })]);
-
     await seedReleaseHistoryRelease(database, {
       idBase: 0x200,
       version: '2.0.0',
       publishedAt: '2026-07-19T03:00:00.000Z',
     });
-    await database.query(`
-      update workshop_packages
-      set updated_at = '2026-07-19T03:00:00.000Z'
-      where package_record_id = $1
-    `, [releaseHistoryPackageRecordId]);
 
-    const afterNextRelease = await execute((db) => db.transaction(
-      (transaction) => service.listReleases(
-        adminActor,
-        transaction,
-        targetPublisherId,
-        {},
-      ),
+    const works = await execute((db) => db.transaction(
+      (transaction) => service.listWorks(adminActor, transaction, targetPublisherId, {}),
     ));
-    expect(afterNextRelease.items).toHaveLength(2);
-    expect(afterNextRelease.items.map((item) => ({
-      availability: item.availability,
-      availabilityRevision: item.availabilityRevision,
-      availabilityUpdatedAt: item.availabilityUpdatedAt,
-      deletedAt: item.deletedAt,
-      updatedAt: item.updatedAt,
-    }))).toEqual([
-      {
+    expect(works).toEqual({
+      publisherId: targetPublisherId,
+      items: [{
+        packageRecordId: releaseHistoryPackageRecordId,
+        packageId: `mod:${targetPublisherId}.release_history`,
+        packageType: 'mod',
+        title: 'Release history',
+        latestVersion: '2.0.0',
+        releaseCount: 2,
+        lastPublishedAt: '2026-07-19T03:00:00.000Z',
         availability: 'available',
         availabilityRevision: 2,
         availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-        deletedAt: null,
-        updatedAt: '2026-07-19T03:00:00.000Z',
-      },
-      {
-        availability: 'available',
-        availabilityRevision: 2,
-        availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-        deletedAt: null,
-        updatedAt: '2026-07-19T03:00:00.000Z',
-      },
-    ]);
+      }],
+      nextCursor: null,
+    });
+    await expect(execute((db) => db.transaction(
+      (transaction) => service.listWorks(adminActor, transaction, adminPublisherId, {}),
+    ))).resolves.toMatchObject({ items: [], nextCursor: null });
+  });
+
+  it('pages works by their latest publication with a stable cursor', async () => {
+    const { database, execute, service } = await createHarness();
+    await seedReleaseHistoryPackage(database);
+    await seedReleaseHistoryRelease(database, {
+      idBase: 0x100,
+      version: '1.0.0',
+      publishedAt: '2026-07-19T02:00:00.000Z',
+    });
+    const secondRecordId = '0198a111-2222-7333-8444-555555555561';
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        insert into workshop_packages (
+          package_record_id, type, slug, owner_profile_id, publisher_id,
+          created_by_profile_id, first_published_at,
+          availability_revision, availability_updated_at, created_at, updated_at
+        ) values (
+          $1, 'mod', 'second_work', $2, $3, $2,
+          '2026-07-18T00:00:00.000Z', 0, '2026-07-18T00:00:00.000Z',
+          '2026-07-18T00:00:00.000Z', '2026-07-18T00:00:00.000Z'
+        )
+      `, [secondRecordId, targetProfileId, targetPublisherId]);
+      await database.query(`
+        insert into workshop_package_releases (
+          release_id, release_publication_id, build_id, package_record_id,
+          content_hash, version, display_name, summary, tags, environment,
+          manifest_envelope, manifest_hash, manifest_byte_length,
+          signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+          published_at
+        ) values (
+          $1, $2, $3, $4, $5, '0.1.0', '第二部作品',
+          'Second work', array[]::text[], 'preview',
+          '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+          $5, 1, 'Ed25519', 'preview-key', 'preview', $6, '2026-07-19T05:00:00.000Z'
+        )
+      `, [
+        releaseHistoryId(0x300),
+        releaseHistoryId(0x301),
+        releaseHistoryId(0x302),
+        secondRecordId,
+        (0x300).toString(16).padStart(64, '0'),
+        releaseHistoryId(0x308),
+      ]);
+    });
+
+    const first = await execute((db) => db.transaction(
+      (transaction) => service.listWorks(adminActor, transaction, targetPublisherId, { limit: 1 }),
+    ));
+    expect(first.items.map((work) => work.title)).toEqual(['第二部作品']);
+    expect(first.nextCursor).toEqual({
+      lastPublishedAt: '2026-07-19T05:00:00.000Z',
+      packageId: `mod:${targetPublisherId}.second_work`,
+    });
+    const second = await execute((db) => db.transaction(
+      (transaction) => service.listWorks(adminActor, transaction, targetPublisherId, {
+        cursor: first.nextCursor,
+        limit: 1,
+      }),
+    ));
+    expect(second.items.map((work) => work.title)).toEqual(['Release history']);
+    expect(second.nextCursor).toBeNull();
   });
 });
