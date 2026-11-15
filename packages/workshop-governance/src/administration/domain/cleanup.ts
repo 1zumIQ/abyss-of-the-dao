@@ -1,6 +1,9 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopPublisherReferenceSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
+
 export const WorkshopCleanupAdministrationSchemaVersion = 1 as const;
 const WorkshopCleanupIssueViewSchemaVersion = 2 as const;
 const WorkshopCleanupAdministrationAuditSchemaVersion = 1 as const;
@@ -19,14 +22,40 @@ const resourceLabelSchema = z.string().min(1).max(256);
 const safeFailureSummarySchema = z.string().min(1).max(512).nullable();
 const resourceIdSchema = z.uuidv7();
 
-const cleanupAdministrationItemShape = {
-  title: resourceLabelSchema,
-  packageLabel: resourceLabelSchema.nullable(),
-  publisherLabel: resourceLabelSchema.nullable(),
+const cleanupProgressShape = {
   state: z.string().min(1).max(64),
   plannedAt: instantSchema,
   overdueMilliseconds: z.number().int().nonnegative().safe(),
   scheduling: z.boolean(),
+} as const;
+
+/** The work a cleanup item belongs to, named by its latest release; untitled before the first. */
+const cleanupWorkSchema = z.object({
+  packageRecordId: resourceIdSchema,
+  packageId: packageIdSchemaV1,
+  title: packageTitleSchema.nullable(),
+});
+
+/**
+ * A stalled cleanup item as the cleanup page lists it: the work and the account it belongs to,
+ * each null when it has none or it is gone, and its progress. The page names the kind of item by
+ * its lane, in the viewer's language.
+ */
+const cleanupIssueShape = {
+  work: cleanupWorkSchema.nullable(),
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
+  ...cleanupProgressShape,
+} as const;
+
+/**
+ * The shipped item shape a reprocess reply carries back, with an English title and raw labels.
+ * Reprocess replies are a mutation contract, so it stays as shipped while the lists change.
+ */
+const cleanupReprocessViewShape = {
+  title: resourceLabelSchema,
+  packageLabel: resourceLabelSchema.nullable(),
+  publisherLabel: resourceLabelSchema.nullable(),
+  ...cleanupProgressShape,
 } as const;
 
 const cleanupFailureShape = {
@@ -76,29 +105,29 @@ export const listWorkshopScriptReviewReportCleanupQuerySchemaV1 = z.object({
 
 export const workshopUploadCleanupItemSchemaV1 = z.object({
   uploadIntentId: resourceIdSchema,
-  ...cleanupAdministrationItemShape,
+  ...cleanupIssueShape,
 });
 
 export const workshopPrivateObjectCleanupItemSchemaV2 = z.object({
   privateObjectId: resourceIdSchema,
-  ...cleanupAdministrationItemShape,
+  ...cleanupIssueShape,
   state: z.enum(['planned', 'active', 'pending_delete', 'deleted']),
   ...cleanupFailureShape,
 });
 
 export const workshopPublicationCleanupItemSchemaV2 = z.object({
   cleanupBatchId: resourceIdSchema,
-  ...cleanupAdministrationItemShape,
+  ...cleanupIssueShape,
   ...cleanupFailureShape,
 });
 
 /**
  * The Script Review report objects an unpublished package's deletion left
- * behind. The package and its publisher are gone, so both labels stay null.
+ * behind. The package and its publisher are gone, so both stay null.
  */
 export const workshopScriptReviewReportCleanupItemSchemaV2 = z.object({
   packageRecordId: resourceIdSchema,
-  ...cleanupAdministrationItemShape,
+  ...cleanupIssueShape,
   state: z.enum(['pending', 'deleted', 'blocked']),
   ...cleanupFailureShape,
   pendingReportCount: z.number().int().positive().safe(),
@@ -141,6 +170,32 @@ export const workshopScriptReviewReportCleanupListResponseCodec = createSingleVe
   dataSchema: workshopScriptReviewReportCleanupReadModelSchemaV2,
 });
 
+const workshopUploadCleanupReprocessViewSchemaV1 = z.object({
+  uploadIntentId: resourceIdSchema,
+  ...cleanupReprocessViewShape,
+});
+
+const workshopPrivateObjectCleanupReprocessViewSchemaV2 = z.object({
+  privateObjectId: resourceIdSchema,
+  ...cleanupReprocessViewShape,
+  state: z.enum(['planned', 'active', 'pending_delete', 'deleted']),
+  ...cleanupFailureShape,
+});
+
+const workshopPublicationCleanupReprocessViewSchemaV2 = z.object({
+  cleanupBatchId: resourceIdSchema,
+  ...cleanupReprocessViewShape,
+  ...cleanupFailureShape,
+});
+
+const workshopScriptReviewReportCleanupReprocessViewSchemaV2 = z.object({
+  packageRecordId: resourceIdSchema,
+  ...cleanupReprocessViewShape,
+  state: z.enum(['pending', 'deleted', 'blocked']),
+  ...cleanupFailureShape,
+  pendingReportCount: z.number().int().positive().safe(),
+});
+
 const cleanupReprocessCommandDataSchemaV1 = z.object({
   clientRequestId: z.uuidv7(),
 });
@@ -159,22 +214,22 @@ export const workshopCleanupReprocessResultSchema = z.enum([
 
 export const workshopUploadCleanupReprocessDataSchemaV1 = z.object({
   result: workshopCleanupReprocessResultSchema,
-  view: workshopUploadCleanupItemSchemaV1.nullable(),
+  view: workshopUploadCleanupReprocessViewSchemaV1.nullable(),
 });
 
 export const workshopPrivateObjectCleanupReprocessDataSchemaV2 = z.object({
   result: workshopCleanupReprocessResultSchema,
-  view: workshopPrivateObjectCleanupItemSchemaV2.nullable(),
+  view: workshopPrivateObjectCleanupReprocessViewSchemaV2.nullable(),
 });
 
 export const workshopPublicationCleanupReprocessDataSchemaV2 = z.object({
   result: workshopCleanupReprocessResultSchema,
-  view: workshopPublicationCleanupItemSchemaV2.nullable(),
+  view: workshopPublicationCleanupReprocessViewSchemaV2.nullable(),
 });
 
 export const workshopScriptReviewReportCleanupReprocessDataSchemaV2 = z.object({
   result: workshopCleanupReprocessResultSchema,
-  view: workshopScriptReviewReportCleanupItemSchemaV2.nullable(),
+  view: workshopScriptReviewReportCleanupReprocessViewSchemaV2.nullable(),
 });
 
 export const workshopUploadCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
@@ -292,6 +347,18 @@ export type WorkshopPublicationCleanupItemV2 = z.infer<
 >;
 export type WorkshopScriptReviewReportCleanupItemV2 = z.infer<
   typeof workshopScriptReviewReportCleanupItemSchemaV2
+>;
+export type WorkshopUploadCleanupReprocessViewV1 = z.infer<
+  typeof workshopUploadCleanupReprocessViewSchemaV1
+>;
+export type WorkshopPrivateObjectCleanupReprocessViewV2 = z.infer<
+  typeof workshopPrivateObjectCleanupReprocessViewSchemaV2
+>;
+export type WorkshopPublicationCleanupReprocessViewV2 = z.infer<
+  typeof workshopPublicationCleanupReprocessViewSchemaV2
+>;
+export type WorkshopScriptReviewReportCleanupReprocessViewV2 = z.infer<
+  typeof workshopScriptReviewReportCleanupReprocessViewSchemaV2
 >;
 export type WorkshopUploadCleanupReadModelV1 = z.infer<
   typeof workshopUploadCleanupReadModelSchemaV1

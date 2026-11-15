@@ -5,6 +5,7 @@ import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   getReviewSubmissionCommandSchemaV1,
+  reviewDecisionsResponseSchemaV1,
   reviewDiffDataTransportCodec,
   reviewDiffDataTransportResponseSchemaV2,
   reviewQueueTransportResponseSchemaV1,
@@ -36,7 +37,10 @@ import {
   workshopReviewHttpError,
   workshopReviewRawJsonResponse,
 } from './http';
-import { parseWorkshopReviewQueueQuery } from './query';
+import {
+  parseWorkshopReviewDecisionsQuery,
+  parseWorkshopReviewQueueQuery,
+} from './query';
 import { readAsActor, readRoute, respond } from './read-route';
 
 const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
@@ -132,6 +136,20 @@ async function listQueue(request: Request): Promise<Response> {
     reviewQueueTransportResponseSchemaV1,
     await readAsActor(request, (actor, transaction) => (
       workshopReviewReadOperations.listQueue(actor, transaction, query)
+    )),
+  ));
+}
+
+async function listDecisions(request: Request): Promise<Response> {
+  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    return workshopReviewHttpError('NOT_FOUND');
+  }
+  const query = parseWorkshopReviewDecisionsQuery(request);
+  if (!query) return workshopReviewHttpError('INVALID_REQUEST');
+  return respond(request, 'list_decisions', async () => noStoreJson(
+    reviewDecisionsResponseSchemaV1,
+    await readAsActor(request, (actor, transaction) => (
+      workshopReviewReadOperations.listDecisions(actor, transaction, query)
     )),
   ));
 }
@@ -309,6 +327,7 @@ async function getRejection(
 
 export const workshopReviewReadHttpHandlers = Object.freeze({
   listQueue,
+  listDecisions,
   getSubmission,
   getSubmissionSection,
   getSubmissionReadme,

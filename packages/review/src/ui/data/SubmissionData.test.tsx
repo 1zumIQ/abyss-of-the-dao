@@ -4,6 +4,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+
 import { SubmissionData } from './SubmissionData';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -43,7 +45,10 @@ vi.mock('next/link', () => ({
     <a {...props}>{children}</a>
   ),
 }));
-vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
+vi.mock('next/navigation', () => ({
+  notFound: mocks.notFound,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
@@ -65,9 +70,6 @@ vi.mock('@daoyuan/review/ui/display/Hero', () => ({
 }));
 vi.mock('@daoyuan/review/ui/display/IndexNav', () => ({
   IndexNav: () => <nav>index nav</nav>,
-}));
-vi.mock('@daoyuan/review/ui/review-page', () => ({
-  ReviewPage: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 vi.mock('./AssetsSectionData', () => ({
   AssetsSectionData: () => <section><button id={`review-asset-${assetId}`}>assets</button></section>,
@@ -166,6 +168,7 @@ beforeEach(() => {
   mocks.publicationState.error = undefined;
   mocks.publicationState.isLoading = false;
   mocks.sendMutation.mockReset();
+  mocks.notFound.mockReset();
 });
 
 function analysisSlot() {
@@ -183,6 +186,42 @@ function approveFromWorkspace() {
 }
 
 describe('SubmissionData', () => {
+  it('leads back to the review desk from the submission page', () => {
+    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Review desk' }))
+      .toHaveAttribute('href', '/workshop/review');
+    expect(within(crumbs).getByText('Snow v1.0.0')).toBeVisible();
+  });
+
+  it('keeps a missing submission inside the review frame with a way back to the desk', () => {
+    mocks.detailState.data = undefined;
+    mocks.detailState.error = new WorkshopDataError('http', 'Submission not found', 404, 'SUBMISSION_NOT_FOUND');
+
+    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' }))
+      .getByRole('link', { name: 'Review desk' })).toHaveAttribute('href', '/workshop/review');
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'This submission could not be found' })).toBeVisible();
+    expect(within(alert).getByRole('link', { name: 'Back to the review desk' }))
+      .toHaveAttribute('href', '/workshop/review');
+  });
+
+  it('keeps other read failures inside the review frame with a reload', () => {
+    mocks.detailState.data = undefined;
+    mocks.detailState.error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE');
+
+    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' }));
+    expect(mocks.detailState.mutate).toHaveBeenCalledOnce();
+  });
+
   it('withdraws mismatched publication data and retries only publication status', () => {
     const submissionDetail = detail();
     mocks.detailState.data = {
@@ -423,7 +462,7 @@ describe('SubmissionData', () => {
     mocks.detailState.data = { ...detail(), decision };
     render(<SubmissionData analysis={analysisSlot()} initialSectionQuery={null} submissionId={submissionId} />);
 
-    expect(screen.getByRole('main')).toHaveTextContent(/readme.*entries.*styles.*presets/u);
+    expect(document.body).toHaveTextContent(/readme.*entries.*styles.*presets/u);
     expect(screen.queryByText('analysis panel')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
@@ -435,7 +474,7 @@ describe('SubmissionData', () => {
     mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 2, data: {} });
     render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
 
-    expect(screen.getByRole('main')).toHaveTextContent(/readme.*entries.*styles.*presets/u);
+    expect(document.body).toHaveTextContent(/readme.*entries.*styles.*presets/u);
     expect(screen.queryByText('analysis panel')).not.toBeInTheDocument();
     approveFromWorkspace();
     await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledOnce());

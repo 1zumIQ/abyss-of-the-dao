@@ -38,6 +38,19 @@ describe('Hero', () => {
     expect(screen.queryByRole('button', { name: /review workspace/i }))
       .not.toBeInTheDocument();
     expect(screen.getByText('Owner: pub_v1_author')).toBeInTheDocument();
+  });
+
+  it('names the owner by name and @username instead of the publisher ID', () => {
+    render(
+      <Hero
+        decision={null}
+        publisher={{ publisherId: 'pub_v1_author', displayName: '清风', username: 'qingfeng' }}
+        submission={submission}
+      />,
+    );
+
+    expect(screen.getByText(/^Owner:/u)).toHaveTextContent('Owner: 清风 @qingfeng');
+    expect(screen.queryByText(/pub_v1_author/u)).not.toBeInTheDocument();
     expect(screen.getByText(/^Submitted at /u))
       .toHaveAttribute('datetime', submission.submittedAt);
   });

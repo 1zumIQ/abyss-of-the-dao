@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),
   withMutationActor: vi.fn(),
   listQueue: vi.fn(),
+  listDecisions: vi.fn(),
   getSubmission: vi.fn(),
   getSubmissionSection: vi.fn(),
   getSubmissionReadme: vi.fn(),
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   readSubmission: vi.fn(),
   readSubmissionAsset: vi.fn(),
   openPreview: vi.fn(),
+  renewPresence: vi.fn(),
+  leavePresence: vi.fn(),
 }));
 
 vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', async (importOriginal) => ({
@@ -46,6 +49,7 @@ vi.mock('@/platform/review/decision-runtime', () => ({
 vi.mock('@/platform/review/read-runtime', () => ({
   workshopReviewReadOperations: {
     listQueue: mocks.listQueue,
+    listDecisions: mocks.listDecisions,
     getSubmission: mocks.getSubmission,
     getSubmissionSection: mocks.getSubmissionSection,
     getSubmissionReadme: mocks.getSubmissionReadme,
@@ -72,12 +76,20 @@ vi.mock('@daoyuan/review/server/asset-preview', () => ({
   createWorkshopReviewAssetPreviewPort: () => ({ open: mocks.openPreview }),
 }));
 
+vi.mock('@daoyuan/review/server/presence', () => ({
+  createDrizzleWorkshopReviewPresenceOperations: () => ({
+    renew: mocks.renewPresence,
+    leave: mocks.leavePresence,
+  }),
+}));
+
 vi.mock('#workshop/provider/blob-read', () => ({
   createWorkshopBlobReadPlatform: () => ({ kind: 'read-only-blob-platform' }),
 }));
 
 import { workshopReviewAssetPreviewHttpHandler } from './asset-preview-handler';
 import { workshopReviewDecisionHttpHandler } from './decision-handler';
+import { workshopReviewPresenceHttpHandlers } from './presence-handler';
 import { workshopReviewReadHttpHandlers } from './read-handlers';
 
 const ids = {
@@ -99,6 +111,7 @@ const environment = {
 };
 const queue: ReviewQueueTransportV1 = {
   allowedPackageTypes: ['mod'],
+  lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
   items: [],
   nextCursor: null,
 };
@@ -168,6 +181,7 @@ beforeEach(() => {
     };
   });
   mocks.listQueue.mockResolvedValue(queue);
+  mocks.listDecisions.mockResolvedValue({ allowedPackageTypes: ['mod'], items: [], nextCursor: null });
 });
 
 afterEach(() => {
@@ -235,11 +249,33 @@ describe('Workshop review HTTP handlers', () => {
     expect(mocks.listQueue).toHaveBeenCalledWith(
       actor,
       transaction,
-      { schemaVersion: 1, data: { packageType: 'mod', cursor: null, limit: 1 } },
+      { schemaVersion: 1, data: { packageType: 'mod', lane: 'all', cursor: null, limit: 1 } },
     );
     expect(sectionResponse.status).toBe(200);
     expect(await sectionResponse.json()).toEqual({ schemaVersion: 3, data: section });
   });
+  it('serves a strict no-store list of recent decisions', async () => {
+    const response = await workshopReviewReadHttpHandlers.listDecisions(
+      request('/workshop/api/review/decisions?packageType=mod'),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      schemaVersion: 1,
+      data: { allowedPackageTypes: ['mod'], items: [], nextCursor: null },
+    });
+    expectPrivateResponse(response);
+    expect(mocks.listDecisions).toHaveBeenCalledWith(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageType: 'mod', cursor: null, limit: 30 } },
+    );
+    const invalid = await workshopReviewReadHttpHandlers.listDecisions(
+      request('/workshop/api/review/decisions?lane=overdue'),
+    );
+    expect(invalid.status).toBe(400);
+  });
+
   it('serves the complete opening-preset section through the existing protected no-store route', async () => {
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
     const section = { kind: 'opening-preset', entryId, preset: { displayName: '青丘', scope: 'partial', values: { protagonist: { race: '狐族' } } } };
@@ -546,5 +582,60 @@ describe('review detail initial-section query', () => {
     );
     expect(response.status).toBe(400);
     expect((await response.json()).data.code).toBe('INVALID_REQUEST');
+  });
+});
+
+describe('Workshop review presence handlers', () => {
+  function presenceRequest(method: 'PUT' | 'DELETE', init: RequestInit = {}): Request {
+    return request(`/workshop/api/review/submissions/${ids.submissionId}/presence`, {
+      method,
+      headers: { Origin: 'https://daoyuan.example', 'Sec-Fetch-Site': 'same-origin' },
+      ...init,
+    });
+  }
+
+  it('renews the viewer and names the other reviewers in a private response', async () => {
+    const others = [{ publisherId, displayName: '墨轩', username: 'moxuan' }];
+    mocks.renewPresence.mockResolvedValueOnce({ others });
+
+    const response = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT'),
+      submissionParameters(),
+    );
+
+    expect(response.status).toBe(200);
+    expectPrivateResponse(response);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: { others } });
+    expect(mocks.renewPresence).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
+  });
+
+  it('leaves without a body', async () => {
+    const response = await workshopReviewPresenceHttpHandlers.leave(
+      presenceRequest('DELETE'),
+      submissionParameters(),
+    );
+
+    expect(response.status).toBe(204);
+    expect(mocks.leavePresence).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
+  });
+
+  it('rejects a cross-site heartbeat, a body and a hidden submission', async () => {
+    const crossSite = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT', { headers: { Origin: 'https://elsewhere.example', 'Sec-Fetch-Site': 'cross-site' } }),
+      submissionParameters(),
+    );
+    expect(crossSite.status).toBe(403);
+    const withBody = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT', { body: '{}' }),
+      submissionParameters(),
+    );
+    expect(withBody.status).toBe(400);
+    mocks.renewPresence.mockRejectedValueOnce(new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'hidden'));
+    const hidden = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT'),
+      submissionParameters(),
+    );
+    expect(hidden.status).toBe(404);
+    expect(mocks.renewPresence).toHaveBeenCalledTimes(1);
   });
 });

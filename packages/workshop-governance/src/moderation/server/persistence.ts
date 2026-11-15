@@ -58,6 +58,16 @@ export type WorkshopModerationPersistence<Transaction> = Readonly<{
 }>;
 
 export type WorkshopPackageReleaseReadPersistence<Transaction> = Readonly<{
+  /** The record ID of the published work with this package ID; null when none is published. */
+  findPackageRecordId: (
+    transaction: Transaction,
+    packageId: string,
+  ) => Promise<string | null>;
+  /** The work a work page heads with, without its versions. */
+  readPackage: (
+    transaction: Transaction,
+    packageRecordId: string,
+  ) => Promise<WorkshopPackageReleaseGovernanceReadModelV1['package'] | null>;
   readPackageReleases: (
     transaction: Transaction,
     packageRecordId: string,

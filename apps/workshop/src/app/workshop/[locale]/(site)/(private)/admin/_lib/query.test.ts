@@ -10,12 +10,14 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const eventId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
 
 describe('Workshop administration page queries', () => {
-  it('decodes the publisher filters and stable cursor', () => {
+  it('decodes the publisher search, filters and stable cursor', () => {
     expect(parsePublisherAdministrationListQuery({
+      q: ' snow ',
       status: 'banned',
       role: 'admin',
       cursor: publisherId,
     })).toEqual({
+      search: 'snow',
       status: 'banned',
       role: 'admin',
       cursor: publisherId,
@@ -26,6 +28,8 @@ describe('Workshop administration page queries', () => {
   it('rejects duplicate, unknown, and partial cursor fields', () => {
     expect(parsePublisherAdministrationListQuery({ status: ['active', 'banned'] }))
       .toBeNull();
+    expect(parsePublisherAdministrationListQuery({ q: ['snow', 'rain'] }))
+      .toBeNull();
     expect(parsePublisherAdministrationListQuery({ privateFilter: 'value' }))
       .toBeNull();
     expect(parsePublisherAdministrationDetailQueries({
@@ -34,7 +38,7 @@ describe('Workshop administration page queries', () => {
     expect(parsePublisherAdministrationDetailQueries({
       roleCursorOccurredAt: '2026-07-19T01:00:00.000Z',
       roleCursorEventId: eventId,
-      releaseCursorPackageId: 'dlc:daoyuan.snow',
+      workCursorPackageId: 'dlc:daoyuan.snow',
     })).toBeNull();
   });
 
@@ -45,6 +49,13 @@ describe('Workshop administration page queries', () => {
     })?.punishments.cursor).toEqual({
       occurredAt: '2026-07-19T01:00:00.000Z',
       eventId,
+    });
+    expect(parsePublisherAdministrationDetailQueries({
+      workCursorLastPublishedAt: '2026-07-19T01:00:00.000Z',
+      workCursorPackageId: 'dlc:daoyuan.snow',
+    })?.works).toEqual({
+      cursor: { lastPublishedAt: '2026-07-19T01:00:00.000Z', packageId: 'dlc:daoyuan.snow' },
+      limit: 30,
     });
   });
 
