@@ -20,7 +20,10 @@ import {
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';
 import { reviewDiffDataSchemaV1 } from '@daoyuan/domain/content-diff';
-import { workshopRoleSchema } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  workshopPublisherReferenceSchemaV1,
+  workshopRoleSchema,
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
@@ -173,8 +176,20 @@ export const reviewQueueCursorSchemaV1 = z.strictObject({
   submissionId: reviewSubmissionIdSchema,
 });
 
+/** Waiting longer than this is past the review target and joins the overdue lane. */
+export const REVIEW_QUEUE_OVERDUE_HOURS = 48;
+
+/**
+ * The desk's triage lanes over waiting submissions: all of them, those waiting past the review
+ * target, those whose checks changed since submission (they are rechecked at approval), and those
+ * that carry Tavern Helper scripts, whose advisory analysis a reviewer reads first.
+ */
+export const reviewQueueLaneSchemaV1 = z.enum(['all', 'overdue', 'stale', 'scripts']);
+
 const listReviewQueueDataSchemaV1 = z.object({
   packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
+  lane: reviewQueueLaneSchemaV1.default('all'),
+  /** Queue pages run oldest first; the cursor is the last row shown. */
   cursor: reviewQueueCursorSchemaV1.nullable().default(null),
   limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(30),
 });
@@ -211,15 +226,57 @@ export const reviewQueueItemSchemaV1 = z.strictObject({
   }
 });
 
-export const reviewQueueReadModelSchemaV1 = z.object({
-  items: z.array(reviewQueueItemSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
-  nextCursor: reviewQueueCursorSchemaV1.nullable(),
-});
-
 export const reviewValidationStaleReasonSchemaV1 = z.enum([
   'ruleset_changed',
   'catalog_changed',
 ]);
+
+const reviewCountSchema = z.number().int().nonnegative().safe();
+
+/**
+ * What a queue row shows beside the submission, all read in the queue's one query: the work's
+ * publisher (official DLC has none), the released version an update builds on (null for a new
+ * work), the submission-time validation counts and why they no longer hold, and how many images,
+ * Tavern Helper scripts and regex scripts the submission carries. A passing report gates every
+ * submission, so it carries no errors.
+ */
+export const reviewQueueRowSchemaV1 = z.strictObject({
+  submission: reviewQueueItemSchemaV1,
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
+  baseVersion: packageVersionSchema.nullable(),
+  checks: z.strictObject({
+    warningCount: reviewCountSchema,
+    infoCount: reviewCountSchema,
+    staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
+  }),
+  contents: z.strictObject({
+    imageCount: reviewCountSchema,
+    scriptCount: reviewCountSchema,
+    regexCount: reviewCountSchema,
+  }),
+}).superRefine(({ submission, publisher }, context) => {
+  if ((submission.packageType === 'dlc') !== (publisher === null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publisher'],
+      message: 'Official DLC has no publisher while a MOD names its own',
+    });
+  }
+});
+
+/** How many waiting submissions each triage lane holds under the current type filter. */
+export const reviewQueueLaneCountsSchemaV1 = z.strictObject({
+  waiting: reviewCountSchema,
+  overdue: reviewCountSchema,
+  stale: reviewCountSchema,
+  scripts: reviewCountSchema,
+});
+
+export const reviewQueueReadModelSchemaV1 = z.object({
+  lanes: reviewQueueLaneCountsSchemaV1,
+  items: z.array(reviewQueueRowSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
+  nextCursor: reviewQueueCursorSchemaV1.nullable(),
+});
 
 const reviewValidationEvidenceSchemaV1 = z.strictObject({
   isStale: z.boolean(),
@@ -374,3 +431,6 @@ export type SubmissionRejectionReadModelV1 = z.infer<
 >;
 export type RejectedRevisionReadModelV1 = z.infer<typeof rejectedRevisionReadModelSchemaV1>;
 export type WorkshopReviewErrorCode = z.infer<typeof workshopReviewErrorCodeSchema>;
+
+export type ReviewQueueLaneV1 = z.infer<typeof reviewQueueLaneSchemaV1>;
+export type ReviewQueueRowV1 = z.infer<typeof reviewQueueRowSchemaV1>;

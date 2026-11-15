@@ -4,7 +4,11 @@ import { render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ReviewQueueTransportV1 } from '@daoyuan/review/domain';
+import type {
+  ListReviewQueueQueryV1,
+  ReviewQueueRowTransportV1,
+  ReviewQueueTransportV1,
+} from '@daoyuan/review/domain';
 
 import { ReviewQueue } from './review-queue';
 
@@ -20,26 +24,49 @@ vi.mock('next/link', () => ({
 }));
 
 const ids = Object.freeze({
-  submissionId: '01890d57-02d8-7cc1-98a1-123456789a01',
+  older: '01890d57-02d8-7cc1-98a1-123456789a01',
+  newer: '01890d57-02d8-7cc1-98a1-123456789a02',
 });
 const publisherId = `pub_v1_${'b'.repeat(32)}`;
+const now = new Date('2026-07-22T00:00:00.000Z');
 
-function queue(
-  allowedPackageTypes: ReviewQueueTransportV1['allowedPackageTypes'],
-): ReviewQueueTransportV1 {
+function row(overrides: Partial<ReviewQueueRowTransportV1> & {
+  submissionId: string;
+  submittedAt: string;
+}): ReviewQueueRowTransportV1 {
+  const { submissionId, submittedAt, ...rest } = overrides;
   return {
-    allowedPackageTypes,
-    items: [{
-      submissionId: ids.submissionId,
+    submission: {
+      submissionId,
       packageId: `mod:${publisherId}.snow`,
       version: '1.0.0',
       packageType: 'mod',
-      displayName: 'Snow',
+      displayName: '雷劫重制',
       owner: { kind: 'community', publisherId },
-      submittedAt: '2026-07-19T00:00:00.000Z',
-    }],
+      submittedAt,
+    },
+    publisher: { publisherId, displayName: '雷霆工作室', username: 'thunder' },
+    baseVersion: null,
+    checks: { warningCount: 0, infoCount: 0, staleReasons: [] },
+    contents: { imageCount: 0, scriptCount: 0, regexCount: 0 },
+    ...rest,
+  };
+}
+
+function queue(
+  allowedPackageTypes: ReviewQueueTransportV1['allowedPackageTypes'],
+  items: ReviewQueueTransportV1['items'] = [row({ submissionId: ids.older, submittedAt: '2026-07-19T00:00:00.000Z' })],
+): ReviewQueueTransportV1 {
+  return {
+    allowedPackageTypes,
+    lanes: { waiting: items.length, overdue: 1, stale: 0, scripts: 1 },
+    items,
     nextCursor: null,
   };
+}
+
+function query(data: Partial<ListReviewQueueQueryV1['data']> = {}): ListReviewQueueQueryV1 {
+  return { schemaVersion: 1, data: { packageType: 'all', lane: 'all', cursor: null, limit: 30, ...data } };
 }
 
 describe('ReviewQueue capability filters', () => {
@@ -47,12 +74,7 @@ describe('ReviewQueue capability filters', () => {
     [['mod'], false],
     [['mod', 'dlc'], true],
   ] as const)('projects allowed package filters for %j', (allowedTypes, hasDlc) => {
-    render(
-      <ReviewQueue
-        packageType="all"
-        queue={queue([...allowedTypes])}
-      />,
-    );
+    render(<ReviewQueue now={now} query={query()} queue={queue([...allowedTypes])} />);
 
     const filters = within(screen.getByRole('navigation', { name: "Review type filter" }));
     expect(filters.getByRole('link', { name: "Community MOD" }))
@@ -60,7 +82,70 @@ describe('ReviewQueue capability filters', () => {
     expect(filters.queryByRole('link', { name: "Official DLC" }) !== null).toBe(hasDlc);
     if (hasDlc) expect(filters.getByRole('link', { name: "Official DLC" }))
       .toHaveAttribute('href', '/workshop/review?packageType=dlc');
-    expect(screen.getByRole('link', { name: "Open review" }))
-      .toHaveAttribute('href', `/workshop/review/submissions/${ids.submissionId}`);
+  });
+});
+
+describe('ReviewQueue triage and rows', () => {
+  it('counts each lane and links it as a filter of the current type', () => {
+    render(<ReviewQueue now={now} query={query({ packageType: 'mod', lane: 'overdue' })} queue={queue(['mod'])} />);
+
+    const triage = within(screen.getByRole('group', { name: 'Triage' }));
+    const overdue = triage.getByRole('link', { name: /Over 48 hours/u });
+    expect(overdue).toHaveAttribute('aria-current', 'true');
+    expect(overdue).toHaveTextContent('1');
+    expect(triage.getByRole('link', { name: /With scripts/u }))
+      .toHaveAttribute('href', '/workshop/review?packageType=mod&lane=scripts');
+    expect(triage.getByRole('link', { name: /Waiting/u }))
+      .toHaveAttribute('href', '/workshop/review?packageType=mod');
+  });
+
+  it('shows the work, whether it is new or an update, its checks, contents and wait', () => {
+    render(<ReviewQueue
+      now={now}
+      query={query()}
+      queue={queue(['mod'], [
+        row({
+          submissionId: ids.older,
+          submittedAt: '2026-07-19T00:00:00.000Z',
+          baseVersion: '2.4.1',
+          checks: { warningCount: 2, infoCount: 1, staleReasons: ['catalog_changed'] },
+          contents: { imageCount: 6, scriptCount: 1, regexCount: 0 },
+        }),
+        row({ submissionId: ids.newer, submittedAt: '2026-07-21T21:00:00.000Z' }),
+      ])}
+    />);
+
+    const table = screen.getByRole('table');
+    const [older, newer] = within(table).getAllByRole('row').slice(1);
+    expect(within(older!).getByRole('link', { name: '雷劫重制' }))
+      .toHaveAttribute('href', `/workshop/review/submissions/${ids.older}`);
+    expect(within(older!).getByText('by 雷霆工作室')).toBeVisible();
+    expect(within(older!).queryByText(`mod:${publisherId}.snow`)).not.toBeInTheDocument();
+    expect(within(older!).getByText('Update from 2.4.1')).toBeVisible();
+    expect(within(older!).getByText('Passed · 2 warnings')).toBeVisible();
+    expect(within(older!).getByText('Dependencies changed')).toBeVisible();
+    expect(within(older!).getByText('6 images · 1 script')).toBeVisible();
+    expect(within(older!).getByText('3 days')).toBeVisible();
+    expect(within(newer!).getByText('New work')).toBeVisible();
+    expect(within(newer!).getByText('Passed')).toBeVisible();
+    expect(within(newer!).getByText('No images or scripts')).toBeVisible();
+    expect(within(newer!).getByText('3 hours')).toBeVisible();
+    expect(within(newer!).getByRole('link', { name: 'Open review of 雷劫重制 v1.0.0' }))
+      .toHaveAttribute('href', `/workshop/review/submissions/${ids.newer}`);
+  });
+
+  it('opens each review from a phone row', () => {
+    render(<ReviewQueue now={now} query={query()} queue={queue(['mod'])} />);
+
+    const rows = within(screen.getByRole('list', { name: 'Waiting submissions' }));
+    expect(rows.getByRole('link', { name: /雷劫重制.*v1\.0\.0 · New work · 雷霆工作室.*3 days/u }))
+      .toHaveAttribute('href', `/workshop/review/submissions/${ids.older}`);
+  });
+
+  it('says when a lane holds nothing', () => {
+    render(<ReviewQueue now={now} query={query({ lane: 'stale' })} queue={queue(['mod'], [])} />);
+
+    expect(screen.getByText('No waiting submission matches this view.')).toBeVisible();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });
