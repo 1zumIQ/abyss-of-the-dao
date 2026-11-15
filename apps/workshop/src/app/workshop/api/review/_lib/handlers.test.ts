@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),
   withMutationActor: vi.fn(),
   listQueue: vi.fn(),
+  listDecisions: vi.fn(),
   getSubmission: vi.fn(),
   getSubmissionSection: vi.fn(),
   getSubmissionReadme: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock('@/platform/review/decision-runtime', () => ({
 vi.mock('@/platform/review/read-runtime', () => ({
   workshopReviewReadOperations: {
     listQueue: mocks.listQueue,
+    listDecisions: mocks.listDecisions,
     getSubmission: mocks.getSubmission,
     getSubmissionSection: mocks.getSubmissionSection,
     getSubmissionReadme: mocks.getSubmissionReadme,
@@ -99,6 +101,7 @@ const environment = {
 };
 const queue: ReviewQueueTransportV1 = {
   allowedPackageTypes: ['mod'],
+  lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
   items: [],
   nextCursor: null,
 };
@@ -168,6 +171,7 @@ beforeEach(() => {
     };
   });
   mocks.listQueue.mockResolvedValue(queue);
+  mocks.listDecisions.mockResolvedValue({ allowedPackageTypes: ['mod'], items: [], nextCursor: null });
 });
 
 afterEach(() => {
@@ -235,11 +239,33 @@ describe('Workshop review HTTP handlers', () => {
     expect(mocks.listQueue).toHaveBeenCalledWith(
       actor,
       transaction,
-      { schemaVersion: 1, data: { packageType: 'mod', cursor: null, limit: 1 } },
+      { schemaVersion: 1, data: { packageType: 'mod', lane: 'all', cursor: null, limit: 1 } },
     );
     expect(sectionResponse.status).toBe(200);
     expect(await sectionResponse.json()).toEqual({ schemaVersion: 3, data: section });
   });
+  it('serves a strict no-store list of recent decisions', async () => {
+    const response = await workshopReviewReadHttpHandlers.listDecisions(
+      request('/workshop/api/review/decisions?packageType=mod'),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      schemaVersion: 1,
+      data: { allowedPackageTypes: ['mod'], items: [], nextCursor: null },
+    });
+    expectPrivateResponse(response);
+    expect(mocks.listDecisions).toHaveBeenCalledWith(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageType: 'mod', cursor: null, limit: 30 } },
+    );
+    const invalid = await workshopReviewReadHttpHandlers.listDecisions(
+      request('/workshop/api/review/decisions?lane=overdue'),
+    );
+    expect(invalid.status).toBe(400);
+  });
+
   it('serves the complete opening-preset section through the existing protected no-store route', async () => {
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
     const section = { kind: 'opening-preset', entryId, preset: { displayName: '青丘', scope: 'partial', values: { protagonist: { race: '狐族' } } } };

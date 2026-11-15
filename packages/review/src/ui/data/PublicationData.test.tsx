@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublicationStatusDataV1 } from '@daoyuan/publication/domain/browser-transport';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { PublicationData } from './PublicationData';
 
 const mocks = vi.hoisted(() => ({
@@ -19,13 +19,14 @@ vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => 
   ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
 }));
-vi.mock('@daoyuan/review/ui/review-page', () => ({
-  ReviewPage: ({ children }: { children: ReactNode }) => children,
+vi.mock('next/navigation', () => ({
+  notFound: vi.fn(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock('./hooks', () => ({
   useReviewPublication: () => ({
     data: publication,
-    error: undefined,
+    error: readError,
     isLoading: false,
     mutate: mocks.mutate,
   }),
@@ -35,7 +36,26 @@ const releasePublicationId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const firstAttemptId = '01890d57-02d8-7cc1-98a1-123456789a02';
 const nextAttemptId = '01890d57-02d8-7cc1-98a1-123456789a03';
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-let publication: WorkshopPublicationStatusDataV1;
+let publication: WorkshopPublicationStatusDataV1 | undefined;
+let readError: unknown;
+
+describe('PublicationData frame', () => {
+  it('keeps a missing publication record inside the review frame with a way back to the desk', () => {
+    publication = undefined;
+    readError = new WorkshopDataError('http', 'Publication not found', 404, 'PUBLICATION_NOT_FOUND');
+
+    render(<PublicationData releasePublicationId={releasePublicationId} />);
+
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' }))
+      .getByRole('link', { name: 'Review desk' })).toHaveAttribute('href', '/workshop/review');
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'This publication record could not be found' }))
+      .toBeVisible();
+    expect(within(alert).getByRole('link', { name: 'Back to the review desk' }))
+      .toHaveAttribute('href', '/workshop/review');
+    readError = undefined;
+  });
+});
 
 describe('PublicationData retry lifecycle', () => {
   it('offers another retry only when the publication projection exposes a new attempt', async () => {
