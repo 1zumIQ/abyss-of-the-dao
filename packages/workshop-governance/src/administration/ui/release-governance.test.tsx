@@ -9,6 +9,8 @@ import type {
 
 import { ReleaseGovernance } from './release-governance';
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
+
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39c01';
