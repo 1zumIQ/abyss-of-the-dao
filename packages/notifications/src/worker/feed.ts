@@ -10,6 +10,11 @@ import {
   adminAnnouncementQueryCodec,
   adminMessagePageCodec,
   adminMessageQueryCodec,
+  NOTIFICATION_ADMIN_SENT_WINDOWS,
+  notificationSendRequestCodec,
+  notificationSendResultCodec,
+  retractNotificationsRequestCodec,
+  retractNotificationsResultCodec,
   adminNotificationCodec,
   adminNotificationListCodec,
   createNotificationCommandCodec,
@@ -20,7 +25,11 @@ import {
   notificationFeedRequestSchema,
   notificationPollSchema,
   type AdminNotification,
+  type AdminMessageReadState,
   type AdminNotificationCursor,
+  type NotificationMark,
+  type NotificationSender,
+  type RetractNotificationsRequest,
   type NotificationContent,
   type NotificationDetailResponse,
   type NotificationFeedPage,
@@ -58,6 +67,52 @@ type RowColumns = Readonly<{
   revision: number;
 }>;
 type StoredNotification = RowColumns & Readonly<{ body: string; polls: string }>;
+
+/**
+ * Columns added after the first release. Rows written before them read as NULL: no recorded
+ * sender, batch or recipient account, and marks that never reached the feed.
+ */
+const ADDED_COLUMNS = Object.freeze([
+  ['sender', 'TEXT'],
+  ['batch_id', 'TEXT'],
+  ['recipient_discord_id', 'TEXT'],
+  ['read_stage', 'INTEGER'],
+  ['dismissed', 'INTEGER'],
+] as const);
+
+/** A notice row joined with its sender, as the administration lists read it. */
+const ADMIN_COLUMNS = `${ROW_COLUMNS}, batch_id, recipient_discord_id, read_stage, dismissed,
+  senders.key AS sender_key, senders.kind AS sender_kind, senders.name AS sender_name, senders.username AS sender_username`;
+const ADMIN_SOURCE = 'notifications LEFT JOIN senders ON senders.key = notifications.sender';
+type AdminColumns = RowColumns & Readonly<{
+  batch_id: string | null;
+  recipient_discord_id: string | null;
+  read_stage: number | null;
+  dismissed: number | null;
+  sender_key: string | null;
+  sender_kind: string | null;
+  sender_name: string | null;
+  sender_username: string | null;
+}>;
+type SenderColumns = Readonly<{ key: string; kind: string; name: string; username: string | null }>;
+
+function toSender(row: SenderColumns): NotificationSender {
+  return { key: row.key, kind: row.kind as NotificationSender['kind'], name: row.name, username: row.username };
+}
+
+function senderOf(row: AdminColumns): NotificationSender | null {
+  return row.sender_key === null || row.sender_kind === null || row.sender_name === null
+    ? null
+    : toSender({ key: row.sender_key, kind: row.sender_kind, name: row.sender_name, username: row.sender_username });
+}
+
+function readStateOf(row: AdminColumns): AdminMessageReadState | null {
+  if (row.read_stage === null || row.dismissed === null) return null;
+  return row.dismissed === 1 ? 'dismissed' : row.read_stage > 0 ? 'read' : 'unread';
+}
+
+/** Messages one retraction removes before it answers; the caller repeats it for the rest. */
+const RETRACT_BATCH_LIMIT = 500;
 
 function toRow(columns: RowColumns): NotificationRow {
   return {
@@ -147,7 +202,35 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
         PRIMARY KEY (notification_id, poll_id, account, option_id)
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS ballot_selections_account ON ballot_selections (account, notification_id, poll_id);
+      CREATE TABLE IF NOT EXISTS senders (
+        key TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        username TEXT,
+        paused INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
     `);
+    const sql = context.storage.sql;
+    const present = new Set(sql.exec<Readonly<{ name: string }>>('PRAGMA table_info(notifications)').toArray().map((column) => column.name));
+    for (const [name, type] of ADDED_COLUMNS) {
+      if (!present.has(name)) sql.exec(`ALTER TABLE notifications ADD COLUMN ${name} ${type}`);
+    }
+    sql.exec(`
+      CREATE INDEX IF NOT EXISTS notifications_sender ON notifications (sender, published_at DESC, id DESC) WHERE recipient IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS notifications_batch ON notifications (batch_id) WHERE batch_id IS NOT NULL;
+    `);
+  }
+
+  /**
+   * A recipient's mark, forwarded by their own object so administration can show whether a
+   * personal message was read. Only the recipient's own row changes.
+   */
+  recordMark(account: string, mark: NotificationMark): void {
+    this.ctx.storage.sql.exec(
+      'UPDATE notifications SET read_stage = ?, dismissed = ? WHERE id = ? AND recipient = ?',
+      mark.readStage, mark.dismissed ? 1 : 0, mark.id, account,
+    );
   }
 
   protected override tags(connection: NotificationConnection): string[] {
@@ -325,12 +408,13 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       if (query.polls === 'none') clauses.push('poll_count = 0');
       if (query.polls === 'open') { clauses.push('poll_count > 0 AND closes_at > ?'); bindings.push(now); }
       if (query.polls === 'ended') { clauses.push('poll_count > 0 AND closes_at <= ?'); bindings.push(now); }
-      const rows = this.adminPage<RowColumns>(ROW_COLUMNS, { clauses, bindings }, query.cursor);
+      const rows = this.adminPage<AdminColumns>(ADMIN_COLUMNS, { clauses, bindings }, query.cursor);
       return adminAnnouncementPageCodec.encode({
         ...rows,
         items: rows.items.map((row) => ({
           id: row.id,
           title: row.title,
+          sender: senderOf(row),
           pollCount: row.poll_count,
           closesAt: row.closes_at,
           publishedAt: row.published_at,
@@ -342,18 +426,55 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     });
   }
 
-  /** Personal notices by publication time. */
+  /** Personal notices by publication time, with their sender, batch and the recipient's marks. */
   adminMessages(rawQuery: unknown): unknown {
     return this.adminResult('admin_messages', undefined, () => {
       const { data: query } = adminMessageQueryCodec.decode(rawQuery);
-      const rows = this.adminPage<RowColumns>(ROW_COLUMNS, { clauses: ['recipient IS NOT NULL'], bindings: [] }, query.cursor);
+      const now = Date.now();
+      const rows = this.adminPage<AdminColumns>(ADMIN_COLUMNS, this.messageFilter(query, now), query.cursor);
       return adminMessagePageCodec.encode({
         ...rows,
-        items: rows.items.map((row) => ({ id: row.id, title: row.title, publishedAt: row.published_at })),
-        now: Date.now(),
+        items: rows.items.map((row) => ({
+          id: row.id,
+          title: row.title,
+          publishedAt: row.published_at,
+          recipientDiscordId: row.recipient_discord_id,
+          sender: senderOf(row),
+          batchId: row.batch_id,
+          read: readStateOf(row),
+        })),
+        now,
         tabs: this.adminTabs(),
+        senders: this.ctx.storage.sql.exec<SenderColumns>('SELECT key, kind, name, username FROM senders ORDER BY name, key LIMIT 100')
+          .toArray().map(toSender),
       });
     });
+  }
+
+  /**
+   * The personal messages a search and the filters select. A search matches the title, or a
+   * recipient Workshop found by name: by recorded Discord account, or by account key for rows
+   * written before recipients were recorded that way.
+   */
+  private messageFilter(
+    selection: Extract<RetractNotificationsRequest['target'], { type: 'filter' }>['filter'],
+    now: number,
+  ): AdminFilter {
+    const clauses = ['recipient IS NOT NULL'];
+    const bindings: (string | number)[] = [];
+    if (selection.search !== '') {
+      const keys = selection.recipientDiscordIds.map((id) => notificationAccountKey(this.env, id));
+      const marks = keys.map(() => '?').join(', ');
+      clauses.push(keys.length === 0 ? "title LIKE ? ESCAPE '\\'" : `(title LIKE ? ESCAPE '\\' OR recipient IN (${marks}))`);
+      bindings.push(containsPattern(selection.search), ...keys);
+    }
+    if (selection.sender !== null) { clauses.push('sender = ?'); bindings.push(selection.sender); }
+    const window = NOTIFICATION_ADMIN_SENT_WINDOWS[selection.sent];
+    if (window !== null) { clauses.push('published_at >= ?'); bindings.push(now - window); }
+    if (selection.read === 'unread') clauses.push('read_stage = 0 AND dismissed = 0');
+    if (selection.read === 'read') clauses.push('read_stage > 0 AND dismissed = 0');
+    if (selection.read === 'dismissed') clauses.push('dismissed = 1');
+    return { clauses, bindings };
   }
 
   /**
@@ -369,7 +490,7 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     const after = cursorFilter(cursor);
     const where = (clauses: readonly string[]) => clauses.join(' AND ');
     const rows = sql.exec<Row>(
-      `SELECT ${columns} FROM notifications WHERE ${where([...filter.clauses, ...after.clauses])}
+      `SELECT ${columns} FROM ${ADMIN_SOURCE} WHERE ${where([...filter.clauses, ...after.clauses])}
        ORDER BY published_at DESC, id DESC LIMIT ?`,
       ...filter.bindings, ...after.bindings, NOTIFICATION_ADMIN_PAGE_SIZE + 1,
     ).toArray();
@@ -392,6 +513,88 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       `SELECT COUNT(*) AS total FROM notifications WHERE ${audience}`,
     ).one().total;
     return { announcements: count('recipient IS NULL'), personal: count('recipient IS NOT NULL') };
+  }
+
+  /**
+   * One send: a copy per recipient, or one announcement, under the send's batch ID and its
+   * sender. A retry with the same batch ID returns the first result without sending again.
+   */
+  adminSend(rawRequest: unknown): unknown {
+    return this.adminResult('admin_send', undefined, () => {
+      const { data: request } = notificationSendRequestCodec.decode(rawRequest);
+      const sql = this.ctx.storage.sql;
+      const sent = () => {
+        const rows = sql.exec<StoredNotification>(
+          'SELECT * FROM notifications WHERE batch_id = ? ORDER BY published_at, id', request.batchId,
+        ).toArray();
+        const first = rows[0];
+        return first ? notificationSendResultCodec.encode({ batchId: request.batchId, count: rows.length, first: toAdmin(first) }) : null;
+      };
+      const existing = sent();
+      if (existing) return existing;
+      const now = Date.now();
+      assertInitialNotificationDeadline(request, now);
+      const recipients = request.audience.type === 'global'
+        ? [null]
+        : request.audience.recipientDiscordIds;
+      const created = this.ctx.storage.transactionSync(() => {
+        sql.exec(
+          `INSERT INTO senders (key, kind, name, username, updated_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (key) DO UPDATE SET kind = excluded.kind, name = excluded.name, username = excluded.username, updated_at = excluded.updated_at`,
+          request.sender.key, request.sender.kind, request.sender.name, request.sender.username, now,
+        );
+        const polls = storedPollsCodec.encodeJson(request.polls);
+        return recipients.map((discordId) => {
+          const id = crypto.randomUUID();
+          const recipient = discordId === null ? null : notificationAccountKey(this.env, discordId);
+          // A personal copy starts unread; an announcement has no single reader to track.
+          const mark = discordId === null ? null : 0;
+          sql.exec(
+            `INSERT INTO notifications (id, recipient, title, body, polls, poll_count, published_at, closes_at, sort_at, revision,
+               sender, batch_id, recipient_discord_id, read_stage, dismissed)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+            id, recipient, request.title, request.body, polls, request.polls.length, now, request.closesAt, request.closesAt ?? now,
+            request.sender.key, request.batchId, discordId, mark, mark,
+          );
+          return id;
+        });
+      });
+      for (const id of created) {
+        const stored = this.stored(id)!;
+        this.announce({ type: 'upsert', row: toRow(stored) }, stored.recipient);
+      }
+      return sent();
+    });
+  }
+
+  /**
+   * Retracts personal messages: picked rows, a list's selection or one send. Announcements are
+   * deleted one at a time and never match. Each call removes a bounded number and says whether
+   * more remain.
+   */
+  adminRetract(rawRequest: unknown): unknown {
+    return this.adminResult('admin_retract', undefined, () => {
+      const { data: { target } } = retractNotificationsRequestCodec.decode(rawRequest);
+      const sql = this.ctx.storage.sql;
+      const filter: AdminFilter = target.type === 'filter'
+        ? this.messageFilter(target.filter, Date.now())
+        : target.type === 'batch'
+          ? { clauses: ['recipient IS NOT NULL', 'batch_id = ?'], bindings: [target.batchId] }
+          : { clauses: ['recipient IS NOT NULL', `id IN (${target.ids.map(() => '?').join(', ')})`], bindings: target.ids };
+      const rows = sql.exec<Readonly<{ id: string; recipient: string }>>(
+        `SELECT id, recipient FROM notifications WHERE ${filter.clauses.join(' AND ')} LIMIT ?`,
+        ...filter.bindings, RETRACT_BATCH_LIMIT + 1,
+      ).toArray();
+      const retracting = rows.slice(0, RETRACT_BATCH_LIMIT);
+      this.ctx.storage.transactionSync(() => {
+        for (const { id } of retracting) {
+          sql.exec('DELETE FROM ballot_selections WHERE notification_id = ?', id);
+          sql.exec('DELETE FROM notifications WHERE id = ?', id);
+        }
+      });
+      for (const { id, recipient } of retracting) this.announce({ type: 'remove', id }, recipient);
+      return retractNotificationsResultCodec.encode({ retracted: retracting.length, remaining: rows.length > RETRACT_BATCH_LIMIT });
+    });
   }
 
   adminGet(id: string): unknown {

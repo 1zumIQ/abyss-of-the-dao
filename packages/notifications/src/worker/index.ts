@@ -125,7 +125,10 @@ export class NotificationAdministration extends WorkerEntrypoint<NotificationWor
   list(page: number): Promise<unknown> { return feedOf(this.env).adminList(page) as Promise<unknown>; }
   announcements(query: unknown): Promise<unknown> { return feedOf(this.env).adminAnnouncements(query) as Promise<unknown>; }
   messages(query: unknown): Promise<unknown> { return feedOf(this.env).adminMessages(query) as Promise<unknown>; }
+  send(request: unknown): Promise<unknown> { return feedOf(this.env).adminSend(request) as Promise<unknown>; }
+  retract(request: unknown): Promise<unknown> { return feedOf(this.env).adminRetract(request) as Promise<unknown>; }
   get(id: string): Promise<unknown> { return feedOf(this.env).adminGet(id) as Promise<unknown>; }
+  /** The shipped single-notice create, kept for Workshop deployments that still call it; it records no sender. */
   create(command: unknown): Promise<unknown> { return feedOf(this.env).adminCreate(command) as Promise<unknown>; }
   edit(id: string, command: unknown): Promise<unknown> { return feedOf(this.env).adminEdit(id, command) as Promise<unknown>; }
   remove(id: string, command: unknown): Promise<unknown> { return feedOf(this.env).adminRemove(id, command) as Promise<unknown>; }

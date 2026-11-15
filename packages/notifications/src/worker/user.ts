@@ -2,13 +2,20 @@ import 'server-only';
 
 import {
   NOTIFICATION_MARK_LIMIT,
+  NOTIFICATION_SHARED_FEED_NAME,
   notificationUserRequestSchema,
   type NotificationMark,
   type NotificationUserRequest,
   type NotificationUserSnapshot,
 } from '@daoyuan/notifications/contracts';
 
+import { logNotificationFailure } from './diagnostics';
+import type { NotificationFeed } from './feed';
 import { NotificationSocketObject } from './socket-object';
+
+type NotificationUserEnvironment = Readonly<{
+  NOTIFICATION_FEED: DurableObjectNamespace<NotificationFeed>;
+}>;
 
 type MarkRow = Readonly<{ id: string; read_stage: number; dismissed: number }>;
 
@@ -20,10 +27,10 @@ function toMark(row: MarkRow): NotificationMark {
  * One account's read and dismiss marks. It does not know notice contents or
  * deadlines: a tampered client can only silence or hide its own reminders.
  */
-export class NotificationUser extends NotificationSocketObject<unknown, NotificationUserRequest> {
+export class NotificationUser extends NotificationSocketObject<NotificationUserEnvironment, NotificationUserRequest> {
   protected override readonly requestSchema = notificationUserRequestSchema;
 
-  constructor(context: DurableObjectState, environment: unknown) {
+  constructor(context: DurableObjectState, environment: NotificationUserEnvironment) {
     super(context, environment);
     context.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS marks (
@@ -75,6 +82,18 @@ export class NotificationUser extends NotificationSocketObject<unknown, Notifica
     );
     const mark = toMark(row);
     this.broadcast(JSON.stringify({ type: 'mark', mark }));
+    this.forward(mark);
     return mark;
+  }
+
+  /**
+   * Tells the feed, after answering, so administration can show whether a personal message was
+   * read. This object is named by its account key; the feed ignores marks for anything else.
+   */
+  private forward(mark: NotificationMark): void {
+    const feed = this.env.NOTIFICATION_FEED.getByName(NOTIFICATION_SHARED_FEED_NAME);
+    this.ctx.waitUntil(Promise.resolve(feed.recordMark(this.ctx.id.toString(), mark)).catch((error: unknown) => {
+      logNotificationFailure('mark_forward', error, { notificationId: mark.id });
+    }));
   }
 }

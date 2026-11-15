@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { SideDrawer } from '@daoyuan/ui/side-drawer';
 import {
   NotificationAdministrationHostProvider,
   NotificationAdministrationPage,
@@ -10,6 +11,13 @@ import { AdministrationPage, AdministrationReturnActions } from '@daoyuan/worksh
 import { workshopMutationFailureFactsDetails } from '@daoyuan/workshop-client/shell/client-http';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
+import {
+  WorkshopOverlayBody,
+  WorkshopOverlayFooter,
+  WorkshopOverlayHeader,
+  WorkshopSideDrawerContent,
+  WorkshopSideDrawerTitle,
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
@@ -21,6 +29,22 @@ function NotificationAdministrationFrame({ title, lead, actions, children }: Rea
   children: ReactNode;
 }>) {
   return <AdministrationPage actions={actions} title={title} lead={lead} section="notifications">{children}</AdministrationPage>;
+}
+
+/** One message of a long list in the Workshop's side drawer, so the list keeps its place. */
+function NotificationAdministrationDrawer({ open, onOpenChange, eyebrow, title, closeLabel, footer, children }: ComponentProps<NotificationAdministrationHost['Drawer']>) {
+  return (
+    <SideDrawer open={open} onOpenChange={(next) => onOpenChange(next)} swipeDirection="right">
+      <WorkshopSideDrawerContent aria-label={title} closeLabel={closeLabel}>
+        <WorkshopOverlayHeader>
+          {eyebrow ? <span className="c-section-label">{eyebrow}</span> : null}
+          <WorkshopSideDrawerTitle>{title}</WorkshopSideDrawerTitle>
+        </WorkshopOverlayHeader>
+        <WorkshopOverlayBody>{children}</WorkshopOverlayBody>
+        {footer ? <WorkshopOverlayFooter>{footer}</WorkshopOverlayFooter> : null}
+      </WorkshopSideDrawerContent>
+    </SideDrawer>
+  );
 }
 
 function NotificationAdministrationLogin() {
@@ -35,6 +59,7 @@ function useWorkshopSessionKey(): string | null {
 const workshopNotificationAdministrationHost: NotificationAdministrationHost = Object.freeze({
   apiPath: '/workshop/api/admin/notifications',
   Frame: NotificationAdministrationFrame,
+  Drawer: NotificationAdministrationDrawer,
   ReturnActions: AdministrationReturnActions,
   LoginAction: NotificationAdministrationLogin,
   FailureDetails,

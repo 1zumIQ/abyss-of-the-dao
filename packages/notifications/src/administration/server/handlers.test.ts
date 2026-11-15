@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -15,11 +15,27 @@ class AccessRejection extends Error {
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const notice = { id, title: 'Site update', body: 'News', polls: [], closesAt: null, audience: 'global' as const, publishedAt: 1, contentRevision: 1 };
+const ALICE = '100000000000000001';
+const OTHER = '0b3f6f4a-6d5c-4f5d-9a51-6a0f3f5b7c10';
+const sender = { key: 'administrator:pub_v1_baize', kind: 'administrator' as const, name: '白泽', username: 'baize' };
+const qingfeng = { discordId: ALICE, publisherId: 'pub_v1_qingfeng', displayName: '清风', username: 'qingfeng' };
 const command = createNotificationCommandCodec.encode({ notificationId: id, title: notice.title, body: notice.body, polls: [], closesAt: null, audience: { type: 'global' } });
 
 function setup(overrides: Partial<Parameters<typeof createNotificationAdministrationHandlers>[0]> = {}) {
   const page = adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0 } });
-  const backend = { announcements: vi.fn(async (): Promise<unknown> => page), messages: vi.fn(async (): Promise<unknown> => null), get: vi.fn(async () => adminNotificationCodec.encode(notice)), create: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
+  const messagePage = adminMessagePageCodec.encode({
+    items: [
+      { id, title: 'Approved', publishedAt: 5, recipientDiscordId: ALICE, sender, batchId: id, read: 'unread' },
+      { id: OTHER, title: 'Before senders', publishedAt: 4, recipientDiscordId: null, sender: null, batchId: null, read: null },
+    ],
+    total: 2, next: null, now: 9, tabs: { announcements: 0, personal: 2 }, senders: [sender],
+  });
+  const backend = {
+    announcements: vi.fn(async (): Promise<unknown> => page),
+    messages: vi.fn(async (): Promise<unknown> => messagePage),
+    send: vi.fn(async (_request: unknown): Promise<unknown> => notificationSendResultCodec.encode({ batchId: id, count: 1, first: notice })),
+    retract: vi.fn(async (): Promise<unknown> => retractNotificationsResultCodec.encode({ retracted: 3, remaining: false })),
+    get: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
   const requireAccess = vi.fn(async () => undefined);
   const reports: NotificationAdministrationFailureReport[] = [];
   const handlers = createNotificationAdministrationHandlers({
@@ -35,6 +51,11 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
     reportFailure: (_request, report) => {
       reports.push(report);
       return report.response;
+    },
+    readSender: vi.fn(async () => sender),
+    people: {
+      byDiscordIds: vi.fn(async (ids: readonly string[]) => [qingfeng].filter((person) => ids.includes(person.discordId))),
+      search: vi.fn(async (text: string) => (text === '清风' ? [qingfeng] : [])),
     },
     backend,
     ...overrides,
@@ -56,7 +77,7 @@ describe('notification administration HTTP boundary', () => {
     expect((await handlers.announcements(listRequest(`?${search}`))).status).toBe(200);
     expect(backend.announcements).toHaveBeenLastCalledWith(adminAnnouncementQueryCodec.encode({ search: '版本', polls: 'open', cursor }));
     await handlers.messages(listRequest(`/messages?cursor=${cursor.publishedAt}.${id}`));
-    expect(backend.messages).toHaveBeenLastCalledWith(adminMessageQueryCodec.encode({ cursor }));
+    expect(backend.messages).toHaveBeenLastCalledWith(adminMessageQueryCodec.encode({ search: '', sender: null, sent: 'all', read: 'any', recipientDiscordIds: [], cursor }));
   });
   it.each(['?page=1', '?polls=soon', '?cursor=tomorrow', '?q=a&q=b', `?q=${'x'.repeat(129)}`])('rejects the list query %s before storage', async (query) => {
     const { handlers, backend } = setup();
@@ -66,19 +87,19 @@ describe('notification administration HTTP boundary', () => {
   it('fails closed when the delivery is disabled', async () => {
     const { handlers, backend, requireAccess } = setup({ environment: {} });
     expect((await handlers.create(createRequest())).status).toBe(404);
-    expect(backend.create).not.toHaveBeenCalled();
+    expect(backend.send).not.toHaveBeenCalled();
     expect(requireAccess).not.toHaveBeenCalled();
   });
   it('checks mutation Origin before authentication or command parsing', async () => {
     const { handlers, backend, requireAccess } = setup({ evaluateMutation: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }) });
     expect((await handlers.create(createRequest())).status).toBe(404);
-    expect(backend.create).not.toHaveBeenCalled();
+    expect(backend.send).not.toHaveBeenCalled();
     expect(requireAccess).not.toHaveBeenCalled();
   });
   it('rejects a forbidden administrator before invoking storage', async () => {
     const { handlers, backend } = setup({ requireAccess: async () => { throw new AccessRejection('FORBIDDEN'); } });
     expect((await handlers.create(createRequest())).status).toBe(403);
-    expect(backend.create).not.toHaveBeenCalled();
+    expect(backend.send).not.toHaveBeenCalled();
   });
   it('decodes commands and emits protected no-store responses', async () => {
     const { handlers, backend } = setup();
@@ -87,13 +108,40 @@ describe('notification administration HTTP boundary', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(adminNotificationCodec.decode(await response.json()).data.title).toBe(notice.title);
-    expect(backend.create).toHaveBeenCalledWith(command);
+    // The shipped publish becomes a one-notice send under its own ID, from the signed-in administrator.
+    expect(backend.send).toHaveBeenCalledWith(notificationSendRequestCodec.encode({
+      title: notice.title, body: notice.body, polls: [], closesAt: null, batchId: id, sender, audience: { type: 'global' },
+    }));
+  });
+  it('sends a shipped personal publish to the one recipient it names', async () => {
+    const { handlers, backend } = setup();
+    const personal = createNotificationCommandCodec.encode({ notificationId: id, title: 'Hi', body: '', polls: [], closesAt: null, audience: { type: 'personal', recipientDiscordId: ALICE } });
+    await handlers.create(new Request('https://example.com/workshop/api/admin/notifications', { method: 'POST', body: JSON.stringify(personal) }));
+    expect(notificationSendRequestCodec.decode(backend.send.mock.lastCall?.[0]).data.audience).toEqual({ type: 'people', recipientDiscordIds: [ALICE] });
+  });
+  it('resolves a personal search to recipients and names each recipient by profile where one is known', async () => {
+    const { handlers, backend } = setup();
+    const response = await handlers.messages(listRequest(`/messages?${new URLSearchParams({ q: '清风', sent: '7d', read: 'unread', sender: sender.key })}`));
+    expect(backend.messages).toHaveBeenCalledWith(adminMessageQueryCodec.encode({
+      search: '清风', sender: sender.key, sent: '7d', read: 'unread', recipientDiscordIds: [ALICE], cursor: null,
+    }));
+    const { items } = adminMessageListCodec.decode(await response.json()).data;
+    expect(items.map((item) => item.recipient)).toEqual([{ publisherId: 'pub_v1_qingfeng', displayName: '清风', username: 'qingfeng' }, null]);
+  });
+  it('retracts a filter with the same recipients the list matched', async () => {
+    const { handlers, backend } = setup();
+    const filter = { search: '清风', sender: null, sent: 'all' as const, read: 'any' as const };
+    const response = await handlers.retract(new Request('https://example.com/workshop/api/admin/notifications/retractions', {
+      method: 'POST', body: JSON.stringify(retractNotificationsCommandCodec.encode({ target: { type: 'filter', filter } })),
+    }));
+    expect(retractNotificationsResultCodec.decode(await response.json()).data).toEqual({ retracted: 3, remaining: false });
+    expect(backend.retract).toHaveBeenCalledWith(retractNotificationsRequestCodec.encode({ target: { type: 'filter', filter: { ...filter, recipientDiscordIds: [ALICE] } } }));
   });
   it('returns safe conflict codes and never exposes raw errors or recipient IDs', async () => {
     const { handlers, backend } = setup();
-    backend.create.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }) as never);
+    backend.send.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }) as never);
     expect((await handlers.create(createRequest())).status).toBe(409);
-    backend.create.mockRejectedValueOnce(new Error('Recipient 123456789012345678 unavailable'));
+    backend.send.mockRejectedValueOnce(new Error('Recipient 123456789012345678 unavailable'));
     const response = await handlers.create(createRequest());
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('123456789012345678');
@@ -117,12 +165,12 @@ describe('notification administration HTTP boundary', () => {
   });
   it('reports storage failures with the original RPC exception while expected rejections stay silent', async () => {
     const { handlers, backend, reports } = setup();
-    backend.create.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }) as never);
+    backend.send.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }) as never);
     expect((await handlers.create(createRequest())).status).toBe(409);
     expect(reports).toEqual([]);
 
     const rpcFailure = Object.assign(new Error('Recipient 123456789012345678 unavailable'), { retryable: true });
-    backend.create.mockRejectedValueOnce(rpcFailure);
+    backend.send.mockRejectedValueOnce(rpcFailure);
     const failed = await handlers.create(createRequest());
     expect(failed.status).toBe(503);
 
@@ -150,7 +198,7 @@ describe('notification administration HTTP boundary', () => {
     });
 
     expect((await handlers.create(createRequest())).status).toBe(503);
-    expect(backend.create).not.toHaveBeenCalled();
+    expect(backend.send).not.toHaveBeenCalled();
     // A newer or older peer answered with a shape this build cannot decode.
     backend.remove.mockResolvedValueOnce({ schemaVersion: 99, data: {} });
     expect((await handlers.remove(deleteRequest(), id)).status).toBe(503);

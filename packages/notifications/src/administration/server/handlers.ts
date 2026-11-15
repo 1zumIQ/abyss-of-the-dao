@@ -5,9 +5,17 @@ import {
   adminAnnouncementPageCodec,
   adminAnnouncementQueryCodec,
   adminAnnouncementQuerySchema,
+  NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT,
+  adminMessageFilterSchema,
+  adminMessageListCodec,
   adminMessagePageCodec,
   adminMessageQueryCodec,
   adminMessageQuerySchema,
+  notificationSendRequestCodec,
+  notificationSendResultCodec,
+  retractNotificationsCommandCodec,
+  retractNotificationsRequestCodec,
+  retractNotificationsResultCodec,
   adminNotificationCodec,
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
@@ -16,8 +24,10 @@ import {
   notificationErrorCodec,
   notificationIdSchema,
   parseAdminNotificationCursor,
+  type AdminMessageFilter,
   type AdminNotificationCursor,
   type NotificationErrorCode,
+  type NotificationSender,
 } from '@daoyuan/notifications/contracts';
 import type { z } from 'zod';
 
@@ -32,12 +42,23 @@ export type NotificationAdministrationBackend = Readonly<{
   announcements(query: unknown): Promise<unknown>;
   messages(query: unknown): Promise<unknown>;
   get(id: string): Promise<unknown>;
-  create(command: unknown): Promise<unknown>;
+  send(request: unknown): Promise<unknown>;
+  retract(request: unknown): Promise<unknown>;
   edit(id: string, command: unknown): Promise<unknown>;
   remove(id: string, command: unknown): Promise<unknown>;
 }>;
 
-export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'get' | 'create' | 'edit' | 'remove';
+export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'get' | 'create' | 'edit' | 'remove' | 'retract';
+
+/** A person administration names: the profile behind a Discord account. */
+export type NotificationPerson = Readonly<{ discordId: string; publisherId: string; displayName: string; username: string }>;
+
+/** The delivery's profiles, which notifications know only by Discord account. */
+export type NotificationPeopleDirectory = Readonly<{
+  byDiscordIds(discordIds: readonly string[]): Promise<readonly NotificationPerson[]>;
+  /** People whose name or username contains the text, best matches first. */
+  search(text: string): Promise<readonly NotificationPerson[]>;
+}>;
 
 /** Safe classification facts the configured delivery reads from a failure. */
 export type NotificationFailureMetadata = Readonly<{
@@ -77,6 +98,9 @@ export type NotificationAdministrationDependencies = Readonly<{
   readFailureMetadata(error: unknown): NotificationFailureMetadata;
   /** Records the failure and returns the response to send. */
   reportFailure(request: Request, report: NotificationAdministrationFailureReport): Response;
+  /** The signed-in administrator as a sender, read after access is confirmed. */
+  readSender(request: Request, environment: Environment): Promise<NotificationSender>;
+  people: NotificationPeopleDirectory;
   backend: NotificationAdministrationBackend;
 }>;
 
@@ -102,7 +126,7 @@ type NotificationFailureSubject = Readonly<{
 
 /** One owning HTTP adapter for notification administration; no domain service chain. */
 export function createNotificationAdministrationHandlers(dependencies: NotificationAdministrationDependencies) {
-  const { environment, backend } = dependencies;
+  const { environment, backend, people } = dependencies;
   const noStoreHeaders = { 'Cache-Control': 'private, no-store', ...dependencies.securityHeaders };
 
   function notificationAdministrationError(code: NotificationErrorCode): Response {
@@ -143,6 +167,30 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     if (error.success) return notificationAdministrationError(error.data.data.code);
     // An incompatible peer result throws here, after the RPC returned.
     return dependencies.json(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
+  }
+
+  /** A Worker result decoded with its codec and answered in the browser's own shape. */
+  function projectedResponse<Result, Value>(
+    raw: unknown,
+    codec: Readonly<{ decode(value: unknown): Readonly<{ data: Result }> }>,
+    schema: z.ZodType<Value>,
+    project: (result: Result) => Value | Promise<Value>,
+  ): Promise<Response> | Response {
+    const error = notificationErrorCodec.safeDecode(raw);
+    if (error.success) return notificationAdministrationError(error.data.data.code);
+    const result = codec.decode(raw).data;
+    return Promise.resolve(project(result)).then((value) => dependencies.json(schema, value, { headers: noStoreHeaders }));
+  }
+
+  /** The accounts behind a search's recipient names, which the Worker cannot see. */
+  async function recipientsMatching(search: string): Promise<string[]> {
+    if (search === '') return [];
+    const matches = await people.search(search);
+    return matches.slice(0, NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT).map((person) => person.discordId);
+  }
+
+  async function resolveSelection(filter: AdminMessageFilter) {
+    return { ...filter, recipientDiscordIds: await recipientsMatching(filter.search) };
   }
 
   /** Zone flag, mutation Origin, then administrator access, before any input is read. */
@@ -213,21 +261,58 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
       return storedResponse(await call(undefined, () => backend.announcements(command)), adminAnnouncementPageCodec);
     }),
     messages: (request: Request) => execute(request, 'messages', async (call) => {
-      const parameters = readListQuery(request, ['cursor']);
+      const parameters = readListQuery(request, ['q', 'sender', 'sent', 'read', 'cursor']);
       const cursor = readCursor(parameters?.cursor);
-      const query = parameters && cursor !== undefined ? adminMessageQuerySchema.safeParse({ cursor }) : null;
-      if (!query?.success) return invalidRequest();
-      const command = adminMessageQueryCodec.encode(query.data);
-      return storedResponse(await call(undefined, () => backend.messages(command)), adminMessagePageCodec);
+      const filter = parameters && cursor !== undefined
+        ? adminMessageFilterSchema.safeParse({
+          search: parameters.q ?? '',
+          sender: parameters.sender ?? null,
+          sent: parameters.sent ?? 'all',
+          read: parameters.read ?? 'any',
+        })
+        : null;
+      if (!filter?.success) return invalidRequest();
+      const query = adminMessageQueryCodec.encode(adminMessageQuerySchema.parse({ ...await resolveSelection(filter.data), cursor }));
+      const raw = await call(undefined, () => backend.messages(query));
+      return projectedResponse(raw, adminMessagePageCodec, adminMessageListCodec.currentSchema, async (page) => {
+        const ids = [...new Set(page.items.flatMap((item) => item.recipientDiscordId === null ? [] : [item.recipientDiscordId]))];
+        const profiles = new Map((await people.byDiscordIds(ids)).map((person) => [person.discordId, person]));
+        return adminMessageListCodec.encode({
+          ...page,
+          items: page.items.map((item) => {
+            const person = item.recipientDiscordId === null ? undefined : profiles.get(item.recipientDiscordId);
+            return { ...item, recipient: person ? { publisherId: person.publisherId, displayName: person.displayName, username: person.username } : null };
+          }),
+        });
+      });
+    }),
+    retract: (request: Request) => execute(request, 'retract', async (call) => {
+      const command = await readCommand(request, retractNotificationsCommandCodec.currentSchema, 16 * 1024);
+      if (!command) return invalidRequest();
+      const { target } = command.data;
+      const rpc = retractNotificationsRequestCodec.encode({
+        target: target.type === 'filter' ? { type: 'filter', filter: await resolveSelection(target.filter) } : target,
+      });
+      return storedResponse(await call(undefined, () => backend.retract(rpc)), retractNotificationsResultCodec);
     }),
     get: (request: Request, id: string) => execute(request, 'get', async (call) => {
       if (!isNotificationId(id) || !hasNoQueryParameters(request) || !hasNoRequestBody(request)) return invalidRequest();
       return storedResponse(await call(id, () => backend.get(id)), adminNotificationCodec);
     }),
+    /** The shipped single-notice publish, sent as a one-recipient batch under its own ID. */
     create: (request: Request) => execute(request, 'create', async (call) => {
       const command = await readCommand(request, createNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
       if (!command) return invalidRequest();
-      return storedResponse(await call(command.data.notificationId, () => backend.create(command)), adminNotificationCodec);
+      const { notificationId, audience, ...content } = command.data;
+      const sender = await dependencies.readSender(request, environment);
+      const send = notificationSendRequestCodec.encode({
+        ...content,
+        batchId: notificationId,
+        sender,
+        audience: audience.type === 'global' ? audience : { type: 'people', recipientDiscordIds: [audience.recipientDiscordId] },
+      });
+      const raw = await call(notificationId, () => backend.send(send));
+      return projectedResponse(raw, notificationSendResultCodec, adminNotificationCodec.currentSchema, (result) => adminNotificationCodec.encode(result.first));
     }),
     edit: (request: Request, id: string) => execute(request, 'edit', async (call) => {
       if (!isNotificationId(id)) return invalidRequest();
