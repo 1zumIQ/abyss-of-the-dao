@@ -11,8 +11,10 @@ import { messages } from './messages';
 import './administration-list.css';
 
 /*
- * The administration list vocabulary of the Workshop frame (toolbar, search, filters, table, row
- * menu, pager), kept here because the host owns the frame and not these parts.
+ * The administration list vocabulary of the Workshop frame (tabs, toolbar, search, filters, table,
+ * row menu, pager) for lists that keep their state in the page rather than in links. They draw the
+ * frame's shared administration classes, whose styles the host's frame supplies; the Wiki reaches
+ * this package too, so it cannot import the Workshop's list components.
  */
 
 /** The page's lists as tabs, each with its own count. */
@@ -22,22 +24,21 @@ export function AdministrationTabs<Tab extends string>({ label, tabs, value, onC
   value: Tab;
   onChange(tab: Tab): void;
 }>) {
-  return <nav aria-label={label} className="c-notification-admin-tabs">
+  return <nav aria-label={label} className="c-admin-detail-tabs">
     {tabs.map((tab) => <button
       key={tab.value}
       aria-current={tab.value === value ? 'page' : undefined}
-      className="c-notification-admin-tabs__tab"
       type="button"
       onClick={() => onChange(tab.value)}
     >
       {tab.label}
-      <span className="c-notification-admin-tabs__count" data-tone={tab.attention ? 'attention' : undefined}>{tab.count}</span>
+      <span className="c-admin-detail-tabs__count" data-tone={tab.attention ? 'attention' : undefined}>{tab.count}</span>
     </button>)}
   </nav>;
 }
 
 export function AdministrationToolbar({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className="c-notification-admin-toolbar">{children}</div>;
+  return <div className="c-admin-toolbar">{children}</div>;
 }
 
 /** How long typing pauses before a search applies. */
@@ -80,7 +81,7 @@ export function AdministrationSearch({ label, placeholder, value, onCommit }: Re
     return () => document.removeEventListener('keydown', focusOnSlash);
   }, []);
 
-  return <label className="c-notification-admin-search">
+  return <label className="c-admin-search">
     <Search aria-hidden="true" />
     <span className="sr-only">{label}</span>
     <input
@@ -106,8 +107,8 @@ export function AdministrationFilter<Value extends string>({ label, value, optio
   onChange(value: Value): void;
 }>) {
   const labelId = useId();
-  return <div className="c-notification-admin-filter">
-    <span className="c-notification-admin-filter__label" id={labelId}>{label}</span>
+  return <div className="c-admin-filter">
+    <span className="c-admin-filter__label" id={labelId}>{label}</span>
     <div aria-labelledby={labelId} className="c-segmented" role="group">
       {options.map((option) => <button
         key={option.value}
@@ -122,11 +123,11 @@ export function AdministrationFilter<Value extends string>({ label, value, optio
 
 /** The toolbar's result count, announced when a search or filter changes it. */
 export function AdministrationCount({ children }: Readonly<{ children: ReactNode }>) {
-  return <span className="c-notification-admin-toolbar__count" role="status">{children}</span>;
+  return <span className="c-admin-toolbar__count" role="status">{children}</span>;
 }
 
 export function AdministrationTable({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <div className="c-notification-admin-table"><table aria-label={label}>{children}</table></div>;
+  return <div className="c-admin-table"><table aria-label={label}>{children}</table></div>;
 }
 
 /** A row's ⋯ menu, which holds everything but the row's one inline action. */
@@ -137,9 +138,9 @@ export function AdministrationRowMenu({ label, disabled = false, children }: Rea
 }>) {
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <button aria-label={label} className="c-notification-admin-icon-button" disabled={disabled} type="button"><Ellipsis aria-hidden="true" /></button>
+      <button aria-label={label} className="c-admin-icon-button" disabled={disabled} type="button"><Ellipsis aria-hidden="true" /></button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" collisionPadding={12}>{children}</DropdownMenuContent>
+    <DropdownMenuContent align="end" className="c-admin-menu" collisionPadding={12}>{children}</DropdownMenuContent>
   </DropdownMenu>;
 }
 
@@ -202,5 +203,5 @@ export function AdministrationPager({ label, pageIndex, shown, total, hasNext, d
 
 /** A status with a dot; a hollow dot means none. */
 export function AdministrationDot({ tone, children }: Readonly<{ tone: 'ok' | 'gold' | 'warning' | 'none'; children: ReactNode }>) {
-  return <span className="c-notification-admin-dot" data-tone={tone}>{children}</span>;
+  return <span className="c-admin-dot" data-tone={tone}>{children}</span>;
 }

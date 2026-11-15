@@ -139,6 +139,10 @@
   background: color-mix(in srgb, var(--panel-raised) 60%, transparent);
 }
 
+.c-admin-table tbody tr[aria-selected="true"] {
+  background: var(--gold-softer);
+}
+
 .c-admin-table :is(th, td)[data-align="end"] {
   text-align: end;
 }
