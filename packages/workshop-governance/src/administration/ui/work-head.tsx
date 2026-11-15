@@ -2,8 +2,15 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { ExternalLink } from 'lucide-react';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
+import {
+  MobileShellStatus,
+  type MobileShellMenuRegistration,
+} from '@daoyuan/ui/mobile-shell';
+import { Copy, ExternalLink, EyeOff, RotateCcw } from 'lucide-react';
 import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@daoyuan/workshop-client/static-ui';
@@ -26,14 +33,19 @@ import {
   AdministrationFactBar,
   AdministrationIdChip,
 } from './administration-detail';
+import { ManagementEntityChrome } from './administration-navigation';
 import { formatAdministrationDate, formatAdministrationDateTime } from './format';
 import { messages } from './messages';
 
 export type WorkHeadPackage = WorkshopPackageReleaseGovernanceReadModelV1['package'];
 
+/** How long the phone top bar confirms a copied package ID. */
+const COPIED_STATUS_MILLISECONDS = 1600;
+
 /**
  * The top of both tabs of a work: its head with its own unlisting, its facts, who unlisted it,
- * and the Versions and Wiki entries tabs with their counts.
+ * and the Versions and Wiki entries tabs with their counts. On phones the top bar leads back to
+ * Works and its ⋯ menu carries the head's actions.
  */
 export function WorkFrame({
   actionsDisabled,
@@ -134,7 +146,7 @@ function WorkHead({
           {(moderation) => (
             <>
               {pkg.availability === 'available' ? (
-                <Button asChild size="sm" variant="outline">
+                <Button asChild className="c-admin-entity__action" size="sm" variant="outline">
                   <NavigationLink href={workshopPackagePagePath(pkg.packageId) as Route}>
                     {translateCopy("packagegovernance.openInPublicDirectory")}
                     <ExternalLink aria-hidden="true" />
@@ -143,6 +155,7 @@ function WorkHead({
               ) : null}
               <Button
                 aria-label={`${moderation.label} ${pkg.title}`}
+                className="c-admin-entity__action"
                 disabled={moderation.disabled}
                 onClick={moderation.open}
                 size="sm"
@@ -153,6 +166,10 @@ function WorkHead({
                   ? translateCopy("packagegovernance.unlist")
                   : translateCopy("packagegovernance.restore")}
               </Button>
+              <WorkPhoneChrome
+                moderation={moderation}
+                pkg={pkg}
+              />
             </>
           )}
         </PackageModerationAction>
@@ -170,6 +187,7 @@ function WorkHead({
           </>
         )}
       crumbs={[{ href: packageGovernanceRoute(), label: translateCopy("packagegovernance.works") }]}
+      phoneMenu
       tags={(
         <>
           <Badge variant={packageTypeBadgeVariant(pkg.packageType)}>
@@ -189,5 +207,91 @@ function WorkHead({
       title={pkg.title}
       toneKey={pkg.packageId}
     />
+  );
+}
+
+/**
+ * The phone top bar of a work: Back to Works in the lead, and a ⋯ menu holding the head's actions,
+ * Unlist or Restore last. A copied package ID is confirmed under the title.
+ */
+function WorkPhoneChrome({
+  moderation,
+  pkg,
+}: Readonly<{
+  moderation: Readonly<{
+    action: 'soft-delete' | 'restore';
+    disabled: boolean;
+    open: () => void;
+  }>;
+  pkg: WorkHeadPackage;
+}>) {
+  const translateCopy = useTranslations(messages);
+  const router = useRouter();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  // The menu is registered once per state; the dialog opener changes every render.
+  const openModeration = useRef(moderation.open);
+  useEffect(() => {
+    openModeration.current = moderation.open;
+  });
+  useEffect(() => {
+    if (copied !== true) return undefined;
+    const timer = setTimeout(() => setCopied(null), COPIED_STATUS_MILLISECONDS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const { packageId, title } = pkg;
+  const available = pkg.availability === 'available';
+  const unlisting = moderation.action === 'soft-delete';
+  const disabled = moderation.disabled;
+  const menu = useMemo<MobileShellMenuRegistration>(() => ({
+    label: translateCopy("packagegovernance.moreFor", { title }),
+    items: [
+      ...(available ? [{
+        kind: 'action' as const,
+        key: 'open-in-public-directory',
+        label: translateCopy("packagegovernance.openInPublicDirectory"),
+        icon: ExternalLink,
+        onSelect: () => router.push(workshopPackagePagePath(packageId) as Route),
+      }] : []),
+      {
+        kind: 'action',
+        key: 'copy-package-id',
+        label: translateCopy("packagegovernance.copyPackageId"),
+        icon: Copy,
+        onSelect: () => {
+          void writeClipboardText(packageId, { operation: 'copy-administration-package-id' })
+            .then((result) => setCopied(result.ok));
+        },
+      },
+      { kind: 'separator', key: 'moderation-separator' },
+      {
+        kind: 'action',
+        key: 'moderation',
+        label: unlisting
+          ? translateCopy("packagegovernance.unlist")
+          : translateCopy("packagegovernance.restore"),
+        ariaLabel: `${unlisting
+          ? translateCopy("packagegovernance.unlist")
+          : translateCopy("packagegovernance.restore")} ${title}`,
+        icon: unlisting ? EyeOff : RotateCcw,
+        disabled,
+        onSelect: () => openModeration.current(),
+      },
+    ],
+  }), [available, disabled, packageId, router, title, translateCopy, unlisting]);
+
+  return (
+    <>
+      <ManagementEntityChrome
+        back={{ href: packageGovernanceRoute(), label: translateCopy("workhead.backToWorks") }}
+        menu={menu}
+      />
+      {copied === null ? null : (
+        <MobileShellStatus
+          label={copied ? translateCopy("administrationlist.copied") : packageId}
+          tone={copied ? 'accent' : 'warning'}
+        />
+      )}
+    </>
   );
 }
