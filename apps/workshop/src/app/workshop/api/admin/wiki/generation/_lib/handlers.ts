@@ -32,6 +32,8 @@ const generationCommandSchema = z.strictObject({
     packageId: packageIdSchemaV1,
     /** Only these entries; by default every entry the automatic rule would write. */
     entryIds: z.array(wikiAuthoringUuidSchema).min(1).max(GENERATION_MAX_ENTRY_IDS).optional(),
+    /** Also rewrite listed Agent pages written from the run's own release. */
+    rewrite: z.boolean().optional(),
     /** False plans: it reports what a run would write and starts nothing. */
     apply: z.boolean(),
   }),
@@ -118,7 +120,10 @@ export function createWikiGenerationHttpHandlers(dependencies: WikiGenerationHan
         }
         const command = await parseWorkshopJson(request, generationCommandSchema);
         if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
-        const outcome = await dependencies.start({ ...command.value.data, actorProfileId });
+        const outcome = await dependencies.start({
+          ...command.value.data,
+          origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
+        });
         if (outcome.status === 'not_found') return workshopPublisherAdminHttpError('NOT_FOUND');
         return workshopBrowserJsonResponse(
           wikiGenerationResponseSchema,
