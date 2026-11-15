@@ -3,8 +3,7 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-
-import { Badge } from '@daoyuan/ui/badge';
+import { CircleCheck, FileText, ImageUp, Lock, Package } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
@@ -22,6 +21,7 @@ import {
   CleanupReprocessAction,
   type CleanupReprocessResponseSchema,
 } from './actions/cleanup-reprocess-action';
+import { AdministrationIdentity } from './administration-list';
 import { formatAdministrationDateTime } from './format';
 
 type CleanupItem = Omit<
@@ -31,30 +31,98 @@ type CleanupItem = Omit<
   | Omit<WorkshopPublicationCleanupItemV2, 'cleanupBatchId'>
   | Omit<WorkshopScriptReviewReportCleanupItemV2, 'packageRecordId'>;
 
+type CleanupLane = 'uploads' | 'privateObjects' | 'publications' | 'scriptReviewReports';
 
-
-
-
-
+const cleanupLaneIds = {
+  uploads: 'cleanup-uploads',
+  privateObjects: 'cleanup-private-objects',
+  publications: 'cleanup-publications',
+  scriptReviewReports: 'cleanup-script-review-reports',
+} as const satisfies Readonly<Record<CleanupLane, string>>;
 
 function formatDelay(milliseconds: number, locale: Locale = DEFAULT_LOCALE): string {
-  const hours = Math.max(1, Math.floor(milliseconds / (60 * 60 * 1_000)));
-  if (hours < 24) return translate(messages, locale, "formatdelay.hours", { value1: String(hours) });
-  const days = Math.floor(hours / 24);
-  const remainingHours = hours % 24;
-  return remainingHours === 0 ? translate(messages, locale, "formatdelay.days", { value1: String(days) }) : translate(messages, locale, "formatdelay.daysHours", { value1: String(days), value2: String(remainingHours) });
+  const totalHours = Math.max(1, Math.floor(milliseconds / (60 * 60 * 1_000)));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  return [
+    days > 0 ? translate(messages, locale, days === 1 ? "formatdelay.day" : "formatdelay.days", { value1: String(days) }) : null,
+    hours > 0 ? translate(messages, locale, hours === 1 ? "formatdelay.hour" : "formatdelay.hours", { value1: String(hours) }) : null,
+  ].filter(Boolean).join(' ');
 }
+
+function useCleanupLaneTitles(): Readonly<Record<CleanupLane, string>> {
+  const translateCopy = useTranslations(messages);
+  return {
+    uploads: translateCopy("uploadcleanupsection.expiredUploadCleanup"),
+    privateObjects: translateCopy("privateobjectcleanupsection.privateAssetReclamation"),
+    publications: translateCopy("publicationcleanupsection.publicationAssetCleanup"),
+    scriptReviewReports: translateCopy("scriptreviewreportcleanupsection.scriptAnalysisReportCleanup"),
+  };
+}
+
+/**
+ * One card per lane that jumps to it. Counts are the loaded page, with a plus when more remain; a
+ * lane still loading shows a dash.
+ */
+export function CleanupLaneSummary({
+  lanes,
+}: Readonly<{
+  lanes: Readonly<Record<CleanupLane, Readonly<{
+    items: readonly CleanupItem[];
+    nextCursor: unknown;
+  }> | undefined>>;
+}>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const titles = useCleanupLaneTitles();
+  return (
+    <nav aria-label={translateCopy("cleanuplanes.label")} className="c-admin-lanes">
+      {(Object.keys(cleanupLaneIds) as CleanupLane[]).map((lane) => {
+        const page = lanes[lane];
+        const oldest = page ? Math.max(0, ...page.items.map((item) => item.overdueMilliseconds)) : 0;
+        return (
+          <a
+            className="c-admin-lane"
+            data-tone={page ? (page.items.length > 0 ? 'attention' : 'clear') : undefined}
+            href={`#${cleanupLaneIds[lane]}`}
+            key={lane}
+          >
+            <span className="c-admin-lane__count">
+              {page ? `${page.items.length}${page.nextCursor ? '+' : ''}` : '—'}
+            </span>
+            <span className="c-admin-lane__label">{titles[lane]}</span>
+            {page ? (
+              <span className="c-admin-lane__meta">
+                {page.items.length > 0
+                  ? translateCopy("cleanuplanes.oldest", { value1: formatDelay(oldest, locale) })
+                  : translateCopy("cleanuplanes.clear")}
+              </span>
+            ) : null}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+type CleanupColumns = Readonly<{ failure?: boolean; pendingReports?: boolean }>;
 
 function CleanupRow({
   actionsDisabled,
+  columns,
+  icon,
   item,
+  itemTitle,
   onReadModelChanged,
   pathname,
   reprocessResponseSchema,
   stateLabels,
 }: Readonly<{
   actionsDisabled: boolean;
+  columns: CleanupColumns;
+  icon: ReactNode;
   item: CleanupItem;
+  itemTitle: string;
   onReadModelChanged?: () => void | Promise<unknown>;
   pathname: string;
   reprocessResponseSchema: CleanupReprocessResponseSchema;
@@ -62,117 +130,138 @@ function CleanupRow({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const context = [
+    item.packageLabel,
+    item.publisherLabel ? translateCopy("cleanuprow.publisher", { value1: item.publisherLabel }) : null,
+  ].filter(Boolean).join(' · ');
+  const failure = 'failureSummary' in item ? item : null;
   return (
-    <div className="c-rowlist__row">
-      <div className="c-rowlist__main">
-        <div className="c-rowlist__title">
-          <h3 className="c-rowlist__name">{item.title}</h3>
-          <Badge variant={item.scheduling ? 'info' : 'destructive'}>
-            {item.scheduling ? translateCopy("cleanupreprocessaction.scheduling") : translateCopy("cleanuprow.actionRequired")}
-          </Badge>
-        </div>
-        <p className="c-rowlist__id">
-          {item.publisherLabel ? translateCopy("cleanuprow.publisher", { value1: String(item.publisherLabel) }) : translateCopy("cleanuprow.platformContentOrPublisherInformationIsUnavailable")}
-        </p>
-        <dl className="c-admin-facts">
-          <div className="c-admin-facts__item">
-            <dt>{translateCopy("cleanuprow.currentStatus")}</dt>
-            <dd>{stateLabels[item.state] ?? translateCopy("cleanuprow.needsInvestigation")}</dd>
-          </div>
-          <div className="c-admin-facts__item">
-            <dt>{translateCopy("cleanuprow.scheduled")}</dt>
-            <dd>{formatAdministrationDateTime(item.plannedAt, locale)}</dd>
-          </div>
-          <div className="c-admin-facts__item">
-            <dt>{translateCopy("cleanuprow.delayed")}</dt>
-            <dd>{formatDelay(item.overdueMilliseconds, locale)}</dd>
-          </div>
-          {'pendingReportCount' in item ? (
-            <div className="c-admin-facts__item">
-              <dt>{translateCopy("cleanuprow.pendingReports")}</dt>
-              <dd>{item.pendingReportCount}</dd>
-            </div>
-          ) : null}
-          {'failureSummary' in item ? (
-            <>
-              <div className="c-admin-facts__item">
-                <dt>{translateCopy("cleanuprow.latestFailureAt")}</dt>
-                <dd>
-                  {item.latestFailureAt
-                    ? formatAdministrationDateTime(item.latestFailureAt, locale)
-                    : translateCopy("cleanuprow.noFailuresRecorded")}
-                </dd>
-              </div>
-              <div className="c-admin-facts__item">
-                <dt>{translateCopy("cleanuprow.latestFailure")}</dt>
-                <dd>{item.failureSummary ?? translateCopy("cleanuprow.noFailureSummaryAvailable")}</dd>
-              </div>
-            </>
-          ) : null}
-        </dl>
-      </div>
-      <div className="c-rowlist__actions">
-        <CleanupReprocessAction
-          disabled={actionsDisabled}
-          onReadModelChanged={onReadModelChanged}
-          pathname={pathname}
-          responseSchema={reprocessResponseSchema}
-          scheduling={item.scheduling}
-          targetLabel={item.title}
+    <tr>
+      <td data-cell="primary">
+        <AdministrationIdentity
+          context={context || translateCopy("cleanuprow.platformContentOrPublisherInformationIsUnavailable")}
+          icon={icon}
+          title={itemTitle}
+          tone="ink"
         />
-      </div>
-    </div>
+      </td>
+      <td>{stateLabels[item.state] ?? translateCopy("cleanuprow.needsInvestigation")}</td>
+      <td>{formatAdministrationDateTime(item.plannedAt, locale)}</td>
+      <td><span className="c-admin-table__warning">{formatDelay(item.overdueMilliseconds, locale)}</span></td>
+      {columns.pendingReports ? (
+        <td data-align="end">{'pendingReportCount' in item ? item.pendingReportCount : null}</td>
+      ) : null}
+      {columns.failure ? (
+        failure && (failure.failureSummary || failure.latestFailureAt) ? (
+          <td data-cell="detail" title={failure.failureSummary ?? undefined}>
+            <span className="c-admin-table__detail">
+              <span>{failure.failureSummary ?? translateCopy("cleanuprow.noFailureSummaryAvailable")}</span>
+              {failure.latestFailureAt
+                ? <small>{formatAdministrationDateTime(failure.latestFailureAt, locale)}</small>
+                : null}
+            </span>
+          </td>
+        ) : (
+          <td><span className="c-admin-table__none">{translateCopy("cleanuprow.noFailuresRecorded")}</span></td>
+        )
+      ) : null}
+      <td data-cell="actions">
+        <div className="c-admin-table__actions">
+          <CleanupReprocessAction
+            disabled={actionsDisabled}
+            onReadModelChanged={onReadModelChanged}
+            pathname={pathname}
+            responseSchema={reprocessResponseSchema}
+            scheduling={item.scheduling}
+            targetLabel={context ? `${itemTitle} · ${context}` : itemTitle}
+          />
+        </div>
+      </td>
+    </tr>
   );
 }
 
+/** A lane with stalled items is a table in a panel; a clear lane collapses to one line. */
 function CleanupSection({
   actionsDisabled = false,
+  columns,
   description,
   emptyDescription,
+  icon,
+  itemTitle,
   items,
+  lane,
   onReadModelChanged,
   pager,
   pathnameFor,
   reprocessResponseSchema,
   resourceKey,
   stateLabels,
-  title,
 }: Readonly<{
   actionsDisabled?: boolean;
+  columns: CleanupColumns;
   description: string;
   emptyDescription: string;
+  icon: ReactNode;
+  itemTitle: string;
   items: readonly CleanupItem[];
+  lane: CleanupLane;
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
   pathnameFor: (item: CleanupItem) => string;
   reprocessResponseSchema: CleanupReprocessResponseSchema;
   resourceKey: (item: CleanupItem) => string;
   stateLabels: Readonly<Record<string, string>>;
-  title: string;
 }>) {
+  const translateCopy = useTranslations(messages);
+  const title = useCleanupLaneTitles()[lane];
   return (
-    <section aria-label={title} className="l-stack">
-      <div className="l-stack l-stack--sm">
-        <h2>{title}</h2>
-        {items.length > 0 ? <p className="c-muted">{description}</p> : null}
-      </div>
+    <section aria-label={title} className="l-stack" id={cleanupLaneIds[lane]}>
       {items.length === 0 ? (
-        <div className="c-empty">
-          <p className="c-empty__description">{emptyDescription}</p>
-        </div>
+        <p className="c-admin-clear">
+          <CircleCheck aria-hidden="true" />
+          <strong>{title}</strong>
+          {emptyDescription}
+        </p>
       ) : (
-        <div className="c-rowlist">
-          {items.map((item) => (
-            <CleanupRow
-              actionsDisabled={actionsDisabled}
-              item={item}
-              key={resourceKey(item)}
-              onReadModelChanged={onReadModelChanged}
-              pathname={pathnameFor(item)}
-              reprocessResponseSchema={reprocessResponseSchema}
-              stateLabels={stateLabels}
-            />
-          ))}
+        <div className="c-panel">
+          <div className="c-panel__head">
+            <h2 className="c-panel__title">{title}</h2>
+            <span className="c-panel__meta">{description}</span>
+          </div>
+          <div className="c-admin-table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{translateCopy("cleanuprow.item")}</th>
+                  <th scope="col">{translateCopy("cleanuprow.status")}</th>
+                  <th scope="col">{translateCopy("cleanuprow.scheduled")}</th>
+                  <th scope="col">{translateCopy("cleanuprow.delayed")}</th>
+                  {columns.pendingReports
+                    ? <th data-align="end" scope="col">{translateCopy("cleanuprow.pendingReports")}</th>
+                    : null}
+                  {columns.failure ? <th scope="col">{translateCopy("cleanuprow.latestFailure")}</th> : null}
+                  <th data-cell="actions" scope="col"><span className="sr-only">{translateCopy("cleanuprow.actions")}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <CleanupRow
+                    actionsDisabled={actionsDisabled}
+                    columns={columns}
+                    icon={icon}
+                    item={item}
+                    itemTitle={itemTitle}
+                    key={resourceKey(item)}
+                    onReadModelChanged={onReadModelChanged}
+                    pathname={pathnameFor(item)}
+                    reprocessResponseSchema={reprocessResponseSchema}
+                    stateLabels={stateLabels}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
       {pager}
@@ -203,9 +292,13 @@ export function UploadCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
+      columns={{}}
       description={translateCopy("uploadcleanupsection.showsOnlyTemporaryUploadsPastTheServerDeadlineWith")}
       emptyDescription={translateCopy("uploadcleanupsection.temporaryUploadsHaveSettledOrHaveNotReachedTheir")}
+      icon={<ImageUp />}
+      itemTitle={translateCopy("cleanupkind.upload")}
       items={items}
+      lane="uploads"
       onReadModelChanged={onReadModelChanged}
       pager={pager}
       pathnameFor={(item) => (
@@ -216,7 +309,6 @@ export function UploadCleanupSection({
       reprocessResponseSchema={workshopUploadCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (item as WorkshopUploadCleanupItemV1).uploadIntentId}
       stateLabels={uploadStateLabels}
-      title={translateCopy("uploadcleanupsection.expiredUploadCleanup")}
     />
   );
 }
@@ -242,9 +334,13 @@ export function PrivateObjectCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
+      columns={{ failure: true }}
       description={translateCopy("privateobjectcleanupsection.showsOnlyPrivateAssetsDueForReclamationOrRetry")}
       emptyDescription={translateCopy("privateobjectcleanupsection.privateAssetReclamationHasCompletedOrIsWaitingOr")}
+      icon={<Lock />}
+      itemTitle={translateCopy("cleanupkind.privateObject")}
       items={items}
+      lane="privateObjects"
       onReadModelChanged={onReadModelChanged}
       pager={pager}
       pathnameFor={(item) => (
@@ -257,7 +353,6 @@ export function PrivateObjectCleanupSection({
         (item as WorkshopPrivateObjectCleanupItemV2).privateObjectId
       )}
       stateLabels={privateObjectStateLabels}
-      title={translateCopy("privateobjectcleanupsection.privateAssetReclamation")}
     />
   );
 }
@@ -283,9 +378,13 @@ export function PublicationCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
+      columns={{ failure: true }}
       description={translateCopy("publicationcleanupsection.showsOnlyPublicationAssetCleanupStalledForOverTwo")}
       emptyDescription={translateCopy("publicationcleanupsection.publicationAssetCleanupHasCompletedOrIsWaitingOr")}
+      icon={<Package />}
+      itemTitle={translateCopy("cleanupkind.publication")}
       items={items}
+      lane="publications"
       onReadModelChanged={onReadModelChanged}
       pager={pager}
       pathnameFor={(item) => (
@@ -298,7 +397,6 @@ export function PublicationCleanupSection({
         (item as WorkshopPublicationCleanupItemV2).cleanupBatchId
       )}
       stateLabels={publicationStateLabels}
-      title={translateCopy("publicationcleanupsection.publicationAssetCleanup")}
     />
   );
 }
@@ -320,14 +418,16 @@ export function ScriptReviewReportCleanupSection({
   deleted: translateCopy("scriptreviewreportstatelabels.deleted"),
   blocked: translateCopy("scriptreviewreportstatelabels.keptForInvestigation"),
 } satisfies Readonly<Record<string, string>>);
-  // The deleted package has no name left; every issue shares this localized title.
-  const title = translateCopy("scriptreviewreportcleanupsection.analysisReportsOfADeletedPackage");
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
+      columns={{ failure: true, pendingReports: true }}
       description={translateCopy("scriptreviewreportcleanupsection.showsOnlyReportsOfDeletedPackagesStalledForOverTwo")}
       emptyDescription={translateCopy("scriptreviewreportcleanupsection.reportCleanupHasCompletedOrIsWaitingOrRetrying")}
-      items={items.map((item) => ({ ...item, title }))}
+      icon={<FileText />}
+      itemTitle={translateCopy("scriptreviewreportcleanupsection.analysisReportsOfADeletedPackage")}
+      items={items}
+      lane="scriptReviewReports"
       onReadModelChanged={onReadModelChanged}
       pager={pager}
       pathnameFor={(item) => (
@@ -340,7 +440,6 @@ export function ScriptReviewReportCleanupSection({
         (item as WorkshopScriptReviewReportCleanupItemV2).packageRecordId
       )}
       stateLabels={scriptReviewReportStateLabels}
-      title={translateCopy("scriptreviewreportcleanupsection.scriptAnalysisReportCleanup")}
     />
   );
 }
