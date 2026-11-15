@@ -1,30 +1,4 @@
 /* Administration-specific structures for packages, publishers, and card manifests reuse primitives.css containers, headers, panels, facts, empty states, selectors, and skeletons. BEM uses c-admin; breakpoints are 40rem and 64rem. */
-
-/* Secondary inline facts with labels and values. */
-.c-admin-facts {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 0;
-  gap: var(--space-1) var(--space-4);
-}
-
-.c-admin-facts__item {
-  display: flex;
-  gap: var(--space-1);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
-.c-admin-facts__item dt {
-  color: var(--text-faint);
-}
-
-.c-admin-facts__item dd {
-  margin: 0;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Detail summary fact grid. */
 .c-admin-fact-grid {
   display: grid;
@@ -51,55 +25,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Publisher detail header. */
-.c-admin-detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-4);
-}
-
-.c-admin-detail-head__copy {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.c-admin-detail-head__copy h2 {
-  margin: 0;
-  font-size: var(--text-lg);
-  overflow-wrap: anywhere;
-}
-
-.c-admin-detail-head__copy p {
-  margin: 0;
-}
-
-.c-admin-detail-head__id {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
 .c-admin-badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-}
-
-/* Administration forms. */
-.c-admin-form {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.c-admin-form__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
 }
 
 /* Administration confirmation dialog. */
@@ -108,80 +38,6 @@
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-}
-
-/* Publisher release sublist. */
-.c-admin-releases {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-1);
-  list-style: none;
-}
-
-.c-admin-releases__item {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-/* Penalty and role audit lists. */
-.c-admin-audit {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.c-admin-audit__item {
-  display: grid;
-  gap: var(--space-2);
-  padding-block: var(--space-4);
-}
-
-.c-admin-audit__item:first-child {
-  padding-top: 0;
-}
-
-.c-admin-audit__item:last-child {
-  padding-bottom: 0;
-}
-
-.c-admin-audit__item + .c-admin-audit__item {
-  border-top: 0.0625rem solid var(--line);
-}
-
-.c-admin-audit__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-}
-
-.c-admin-audit__head strong {
-  font-size: var(--text-sm);
-}
-
-.c-admin-audit__head time {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-admin-audit__reason {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-
-.c-admin-audit__actor {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
 }
 
 /* CardManifest version navigation. */
@@ -447,6 +303,12 @@ summary.c-admin-component {
 .c-admin-clear strong {
   color: var(--text-muted);
   font-weight: 600;
+}
+
+/* A clear state inside a panel, without the dashed frame it has on its own. */
+.c-admin-clear--bare {
+  padding: 0;
+  border: 0;
 }
 
 /* The one loading layer: the list's toolbar and table rows in their final geometry, under the

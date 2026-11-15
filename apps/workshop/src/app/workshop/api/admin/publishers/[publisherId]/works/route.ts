@@ -3,13 +3,13 @@ import { workshopPublisherAdminHttpHandlers } from '../../../_lib/handlers';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type PublisherReleasesRouteContext = Readonly<{
+type PublisherWorksRouteContext = Readonly<{
   params: Promise<Readonly<{ publisherId: string }>>;
 }>;
 
 export function GET(
   request: Request,
-  context: PublisherReleasesRouteContext,
+  context: PublisherWorksRouteContext,
 ): Promise<Response> {
-  return workshopPublisherAdminHttpHandlers.listReleases(request, context.params);
+  return workshopPublisherAdminHttpHandlers.listWorks(request, context.params);
 }

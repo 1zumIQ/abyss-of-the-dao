@@ -5,7 +5,7 @@ import {
   WorkshopIdentityError,
   grantWorkshopPublisherRoleCommandSchemaV1,
   listWorkshopAdminHistoryQuerySchemaV1,
-  listWorkshopPublisherReleasesQuerySchemaV1,
+  listWorkshopPublisherWorksQuerySchemaV1,
   listWorkshopPublishersQuerySchemaV1,
   revokeWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
@@ -14,8 +14,8 @@ import {
   workshopPublisherDetailResponseSchemaV1,
   workshopPublisherListResponseSchemaV1,
   workshopPublisherPunishmentHistoryResponseSchemaV1,
-  workshopPublisherReleaseHistoryCursorSchemaV1,
-  workshopPublisherReleaseHistoryResponseSchemaV1,
+  workshopPublisherWorksCursorSchemaV1,
+  workshopPublisherWorksResponseSchemaV1,
   workshopPublisherRoleHistoryResponseSchemaV1,
   workshopRoleSchema,
   type WorkshopActor,
@@ -147,32 +147,21 @@ function parseHistoryQuery(request: Request) {
   return parsed.success ? parsed.data : null;
 }
 
-function parseReleaseHistoryQuery(request: Request) {
+function parseWorksQuery(request: Request) {
   const values = uniqueQueryValues(request);
   if (!values) return null;
-  const allowed = new Set([
-    'cursorPublishedAt',
-    'cursorPackageId',
-    'cursorVersion',
-    'limit',
-  ]);
+  const allowed = new Set(['cursorLastPublishedAt', 'cursorPackageId', 'limit']);
   if ([...values.keys()].some((key) => !allowed.has(key))) return null;
-  const cursorKeys = [
-    'cursorPublishedAt',
-    'cursorPackageId',
-    'cursorVersion',
-  ] as const;
-  const cursorValueCount = cursorKeys.filter((key) => values.has(key)).length;
-  if (cursorValueCount !== 0 && cursorValueCount !== cursorKeys.length) return null;
-  const cursor = cursorValueCount === cursorKeys.length
-    ? workshopPublisherReleaseHistoryCursorSchemaV1.safeParse({
-        publishedAt: values.get('cursorPublishedAt'),
+  const hasLastPublishedAt = values.has('cursorLastPublishedAt');
+  if (hasLastPublishedAt !== values.has('cursorPackageId')) return null;
+  const cursor = hasLastPublishedAt
+    ? workshopPublisherWorksCursorSchemaV1.safeParse({
+        lastPublishedAt: values.get('cursorLastPublishedAt'),
         packageId: values.get('cursorPackageId'),
-        version: values.get('cursorVersion'),
       })
     : null;
   if (cursor && !cursor.success) return null;
-  const parsed = listWorkshopPublisherReleasesQuerySchemaV1.safeParse({
+  const parsed = listWorkshopPublisherWorksQuerySchemaV1.safeParse({
     ...(cursor ? { cursor: cursor.data } : {}),
     ...(values.has('limit') ? { limit: parsePositiveInteger(values.get('limit')) } : {}),
   });
@@ -338,24 +327,24 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     );
   }
 
-  async function listReleases(
+  async function listWorks(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_releases');
+    const unauthenticated = await assertPrimarySession(request, 'list_publisher_works');
     if (unauthenticated) return unauthenticated;
     const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-    const query = parseReleaseHistoryQuery(request);
+    const query = parseWorksQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
     return respondAsActor(
       request,
-      'list_releases',
-      workshopPublisherReleaseHistoryResponseSchemaV1,
+      'list_publisher_works',
+      workshopPublisherWorksResponseSchemaV1,
       (actor, transaction) => (
-        dependencies.administration.listReleases(actor, transaction, parameters.publisherId, query)
+        dependencies.administration.listWorks(actor, transaction, parameters.publisherId, query)
       ),
     );
   }
@@ -460,7 +449,7 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     listPublishers,
     getPublisher,
     listPunishments,
-    listReleases,
+    listWorks,
     listRoleHistory,
     setStatus,
     grantRole: (request: Request, params: Promise<DynamicParameters>) => (

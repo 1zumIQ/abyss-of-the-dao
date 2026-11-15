@@ -26,11 +26,10 @@ type PublisherAdministrationListRouteQuery = Readonly<{
 type PublisherAdministrationDetailRouteQuery = Readonly<{
   punishmentCursorEventId?: string;
   punishmentCursorOccurredAt?: string;
-  releaseCursorPackageId?: string;
-  releaseCursorPublishedAt?: string;
-  releaseCursorVersion?: string;
   roleCursorEventId?: string;
   roleCursorOccurredAt?: string;
+  workCursorLastPublishedAt?: string;
+  workCursorPackageId?: string;
 }>;
 
 type PackageGovernanceRouteQuery = Readonly<{

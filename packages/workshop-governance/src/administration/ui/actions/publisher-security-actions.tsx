@@ -4,12 +4,13 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '../messages';
 
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@daoyuan/ui/native-select';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@daoyuan/ui/dropdown-menu';
 import {
+  ChevronDown,
   History,
   ShieldMinus,
   ShieldPlus,
@@ -17,7 +18,7 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import {
   workshopPublisherAdminMutationResponseSchemaV1,
@@ -25,6 +26,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
 
+import { AdministrationRowMenuAction, AdministrationRowMenuSeparator } from '../administration-list';
 import { roleLabel, statusLabel } from '../format';
 import {
   buildPublisherAdministrationMutation,
@@ -55,8 +57,6 @@ type AdministeredPublisher = Pick<
  * ban or unban, and grant or revoke each role.
  */
 type PublisherAdministrationSlot = 'status' | 'moderator' | 'admin';
-
-const PUBLISHER_ADMINISTRATION_SLOTS = ['status', 'moderator', 'admin'] as const;
 
 function slotOperation(
   slot: PublisherAdministrationSlot,
@@ -305,10 +305,11 @@ function usePublisherAdministrationAction({
 }
 
 /**
- * The account's actions: pick one, then confirm it with a reason in its own dialog. Each action
+ * The account's Manage account menu. Each item names one action, the one that applies now (Revoke
+ * for a held role, Unban for a banned account), and opens that action's reason dialog. Every action
  * rechecks the viewer's permissions and the account's current state on the server.
  */
-export function PublisherSecurityActions({
+export function PublisherAccountMenu({
   disabled = false,
   onReadModelChanged,
   publisher,
@@ -321,44 +322,39 @@ export function PublisherSecurityActions({
   const status = usePublisherAdministrationAction({ disabled, onReadModelChanged, publisher, slot: 'status' });
   const moderator = usePublisherAdministrationAction({ disabled, onReadModelChanged, publisher, slot: 'moderator' });
   const admin = usePublisherAdministrationAction({ disabled, onReadModelChanged, publisher, slot: 'admin' });
-  const actions = { status, moderator, admin } as const;
-  const [selected, setSelected] = useState<PublisherAdministrationSlot>('status');
-  const chosen = actions[selected].trigger;
+  const item = ({ trigger }: typeof status) => (
+    <AdministrationRowMenuAction
+      disabled={trigger.disabled}
+      icon={trigger.icon}
+      onSelect={trigger.open}
+      tone={trigger.danger ? 'danger' : undefined}
+    >
+      {translateCopy('publisheraccountmenu.item', { action: trigger.label })}
+    </AdministrationRowMenuAction>
+  );
 
   return (
-    <div className="c-admin-form">
-      <Field>
-        <FieldLabel htmlFor="publisher-administration-operation">{translateCopy("publishersecurityactionsform.actionToPerform")}</FieldLabel>
-        <NativeSelect
-          disabled={disabled}
-          id="publisher-administration-operation"
-          onChange={(event) => {
-            const slot = PUBLISHER_ADMINISTRATION_SLOTS.find((value) => value === event.currentTarget.value);
-            if (slot) setSelected(slot);
-          }}
-          value={selected}
-        >
-          {PUBLISHER_ADMINISTRATION_SLOTS.map((slot) => (
-            <NativeSelectOption key={slot} value={slot}>{actions[slot].trigger.label}</NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </Field>
-      <div className="c-admin-form__footer">
-        <Button
-          disabled={chosen.disabled}
-          onClick={chosen.open}
-          type="button"
-          variant={chosen.danger ? 'destructive' : 'default'}
-        >
-          {translateCopy("publishersecurityactionsform.continueToConfirmation")}
-        </Button>
-        {status.notice}
-        {moderator.notice}
-        {admin.notice}
-      </div>
+    <>
+      <DropdownMenu key={disabled ? 'paused' : 'active'}>
+        <DropdownMenuTrigger asChild>
+          <Button disabled={disabled} type="button" variant="outline">
+            {translateCopy('publisheraccountmenu.manageAccount')}
+            <ChevronDown aria-hidden="true" data-icon="inline-end" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="c-admin-menu" collisionPadding={12}>
+          {item(moderator)}
+          {item(admin)}
+          <AdministrationRowMenuSeparator />
+          {item(status)}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {status.dialog}
       {moderator.dialog}
       {admin.dialog}
-    </div>
+      {status.notice}
+      {moderator.notice}
+      {admin.notice}
+    </>
   );
 }

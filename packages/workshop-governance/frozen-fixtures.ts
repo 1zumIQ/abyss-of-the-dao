@@ -7,7 +7,7 @@ export default {
     'packages/workshop-governance/src/administration/domain/contracts.ts':
       'card manifest administration response v1',
     'packages/workshop-governance/src/identity/domain/administration.ts':
-      'publisher administration audit v1',
+      'publisher administration audit v1 (publisher detail responses are current-only page projections; shipped bytes rejected)',
     'packages/workshop-governance/src/identity/domain/audit.ts': 'security audit v1 variants',
     'packages/workshop-governance/src/identity/server/config.ts':
       'identity keyring/publisher key v1 (through public readers)',

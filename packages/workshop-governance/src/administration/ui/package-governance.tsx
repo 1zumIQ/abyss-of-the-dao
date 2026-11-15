@@ -179,14 +179,29 @@ export function PackageGovernance({
   );
 }
 
+/** What a work's menu needs: the facts a Works row shows and the availability token it moderates by. */
+type WorkMenuItem = Pick<
+  WorkshopPackageGovernanceItemV1,
+  | 'availability'
+  | 'availabilityRevision'
+  | 'availabilityUpdatedAt'
+  | 'latestVersion'
+  | 'packageId'
+  | 'packageRecordId'
+  | 'packageType'
+  | 'publisherDisplayName'
+  | 'releaseCount'
+  | 'title'
+>;
+
 /** A work's ⋯ menu: its pages, its ID, and unlisting or restoring it through the reason dialog. */
-function WorkMenu({
+export function WorkMenu({
   actionsDisabled,
   item,
   onReadModelChanged,
 }: Readonly<{
   actionsDisabled: boolean;
-  item: WorkshopPackageGovernanceItemV1;
+  item: WorkMenuItem;
   onReadModelChanged?: () => void | Promise<unknown>;
 }>) {
   const translateCopy = useTranslations(messages);

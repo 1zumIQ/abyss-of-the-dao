@@ -323,3 +323,115 @@
     font-size: var(--text-sm);
   }
 }
+
+/* A section inside a detail page: its title, one line of context. */
+.c-admin-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.c-admin-section-head h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-admin-section-head p {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Two histories side by side, each with its own pages; one column on narrow screens. */
+.c-admin-histories {
+  display: grid;
+  align-items: start;
+  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+/* An account history, newest first: what changed, when, the reason and who did it. */
+.c-admin-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-admin-timeline__item {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.c-admin-timeline__item + .c-admin-timeline__item {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-admin-timeline__icon {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+}
+
+.c-admin-timeline__icon[data-tone="danger"] {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+
+.c-admin-timeline__icon[data-tone="gold"] {
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+}
+
+.c-admin-timeline__icon svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.c-admin-timeline__what {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-admin-timeline__item time {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c-admin-timeline__reason {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-admin-timeline__by {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-timeline__by a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.c-admin-timeline__by a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
