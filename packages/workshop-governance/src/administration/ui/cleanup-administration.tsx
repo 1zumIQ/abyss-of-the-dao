@@ -21,6 +21,12 @@ import {
   CleanupReprocessAction,
   type CleanupReprocessResponseSchema,
 } from './actions/cleanup-reprocess-action';
+import {
+  packageReleaseGovernanceRoute,
+  publisherAdministrationDetailRoute,
+} from '@daoyuan/workshop-governance/administration/routes';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+
 import { AdministrationIdentity } from './administration-list';
 import { formatAdministrationDateTime } from './format';
 
@@ -130,16 +136,15 @@ function CleanupRow({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const context = [
-    item.packageLabel,
-    item.publisherLabel ? translateCopy("cleanuprow.publisher", { value1: item.publisherLabel }) : null,
-  ].filter(Boolean).join(' · ');
+  const workName = item.work === null
+    ? null
+    : item.work.title ?? translateCopy("cleanuprow.unpublishedWork");
   const failure = 'failureSummary' in item ? item : null;
   return (
     <tr>
       <td data-cell="primary">
         <AdministrationIdentity
-          context={context || translateCopy("cleanuprow.platformContentOrPublisherInformationIsUnavailable")}
+          context={<CleanupItemOwners item={item} workName={workName} />}
           icon={icon}
           title={itemTitle}
           tone="ink"
@@ -173,11 +178,50 @@ function CleanupRow({
             pathname={pathname}
             responseSchema={reprocessResponseSchema}
             scheduling={item.scheduling}
-            targetLabel={context ? `${itemTitle} · ${context}` : itemTitle}
+            targetLabel={workName === null
+              ? itemTitle
+              : translateCopy("cleanuprow.itemOfWork", { item: itemTitle, work: workName })}
           />
         </div>
       </td>
     </tr>
+  );
+}
+
+/**
+ * Whose item it is: the work, linking to its versions once it has a published release, and the
+ * publisher, linking to their page.
+ */
+function CleanupItemOwners({
+  item,
+  workName,
+}: Readonly<{ item: CleanupItem; workName: string | null }>) {
+  const translateCopy = useTranslations(messages);
+  const { work, publisher } = item;
+  if (work === null && publisher === null) {
+    return translateCopy("cleanuprow.noLinkedWork");
+  }
+  return (
+    <>
+      {work === null || workName === null ? translateCopy("cleanuprow.noLinkedWork") : (
+        <>
+          {translateCopy("cleanuprow.for")}{' '}
+          {work.title === null ? (
+            <span title={work.packageId}>{workName}</span>
+          ) : (
+            <NavigationLink href={packageReleaseGovernanceRoute(work.packageRecordId)}>{workName}</NavigationLink>
+          )}
+        </>
+      )}
+      {publisher === null ? null : (
+        <>
+          {' · '}{translateCopy("cleanuprow.by")}{' '}
+          <NavigationLink href={publisherAdministrationDetailRoute(publisher.publisherId)}>
+            {publisher.displayName}
+          </NavigationLink>
+        </>
+      )}
+    </>
   );
 }
 

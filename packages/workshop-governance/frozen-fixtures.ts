@@ -3,7 +3,7 @@ import type { WorkspaceFrozenFixtures } from '../../tooling/verification/frozen-
 export default {
   codecs: {
     'packages/workshop-governance/src/administration/domain/cleanup.ts':
-      'cleanup current views plus v1 command and audit codecs',
+      'cleanup lists (current-only page projections; shipped bytes rejected), shipped reprocess replies, v1 command and audit codecs',
     'packages/workshop-governance/src/administration/domain/contracts.ts':
       'card manifest administration response v1',
     'packages/workshop-governance/src/identity/domain/administration.ts':

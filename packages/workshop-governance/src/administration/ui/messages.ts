@@ -71,8 +71,6 @@ export const messages = defineMessages({
     "cardmanifestcatalog.disabledByDefault": "Disabled by default",
     "cardmanifestcatalog.source": "Source {value1}",
     "cardmanifestcatalog.builtFrom": "Built from {value1}",
-    "cleanuprow.publisher": "Publisher {value1}",
-    "cleanuprow.platformContentOrPublisherInformationIsUnavailable": "Platform content or publisher information is unavailable",
     "cleanuprow.needsInvestigation": "Needs investigation",
     "cleanuprow.scheduled": "Scheduled",
     "cleanuprow.delayed": "Delayed",
@@ -311,7 +309,12 @@ export const messages = defineMessages({
     "cardmanifestcatalog.componentsOne": "1 component",
     "cardmanifestcatalog.componentsMany": "{count} components",
     "cardmanifestcatalog.entriesOne": "1 entry",
-    "cardmanifestcatalog.entriesMany": "{count} entries"
+    "cardmanifestcatalog.entriesMany": "{count} entries",
+    "cleanuprow.unpublishedWork": "an unpublished work",
+    "cleanuprow.noLinkedWork": "No linked work",
+    "cleanuprow.for": "for",
+    "cleanuprow.by": "by",
+    "cleanuprow.itemOfWork": "{item} for {work}"
   },
   "zh": {
     "cleanupreprocessaction.cleanupReprocessing": "重试清理",
@@ -383,8 +386,6 @@ export const messages = defineMessages({
     "cardmanifestcatalog.disabledByDefault": "默认关闭",
     "cardmanifestcatalog.source": "源 {value1}",
     "cardmanifestcatalog.builtFrom": "构建自 {value1}",
-    "cleanuprow.publisher": "发布者 {value1}",
-    "cleanuprow.platformContentOrPublisherInformationIsUnavailable": "平台内容或发布者信息已不可用",
     "cleanuprow.needsInvestigation": "待核查",
     "cleanuprow.scheduled": "计划处理",
     "cleanuprow.delayed": "已延迟",
@@ -623,6 +624,11 @@ export const messages = defineMessages({
     "cardmanifestcatalog.componentsOne": "1 个组件",
     "cardmanifestcatalog.componentsMany": "{count} 个组件",
     "cardmanifestcatalog.entriesOne": "1 个条目",
-    "cardmanifestcatalog.entriesMany": "{count} 个条目"
+    "cardmanifestcatalog.entriesMany": "{count} 个条目",
+    "cleanuprow.unpublishedWork": "未发布的作品",
+    "cleanuprow.noLinkedWork": "未关联作品",
+    "cleanuprow.for": "所属作品",
+    "cleanuprow.by": "发布者",
+    "cleanuprow.itemOfWork": "{work} 的{item}"
   }
 });
