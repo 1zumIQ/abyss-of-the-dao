@@ -4,10 +4,22 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { Check } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Bell,
+  Check,
+  Hammer,
+  Package,
+  ScrollText,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
+
+import './administration-navigation.css';
 
 import type {
   MobileShellMenuRegistration,
@@ -44,18 +56,34 @@ type ManagementNavigationDestination = Readonly<{
   section: ManagementNavigationSection;
   label: string;
   href: Route;
+  icon: LucideIcon;
 }>;
 
-/** Shared navigation source for administration and review. Desktop segments and mobile menus use the same destinations. */
-function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationDestination[] {
+type ManagementNavigationGroup = Readonly<{
+  key: 'moderation' | 'content' | 'accounts' | 'operations';
+  label: string;
+  destinations: readonly ManagementNavigationDestination[];
+}>;
+
+/** Shared navigation source for administration and review, grouped by job. The desktop rail and the mobile menu use the same groups. */
+function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationGroup[] {
+  const copy = (key: keyof typeof messages.en) => translate(messages, locale, key);
   return [
-  { section: 'review', label: translate(messages, locale, "managementNavigationDestinations.reviewDesk"), href: workshopReviewPath },
-  { section: 'packages', label: translate(messages, locale, "managementNavigationDestinations.contentManagement"), href: packageGovernanceRoute() },
-  { section: 'publishers', label: translate(messages, locale, "managementNavigationDestinations.publisherManagement"), href: publisherAdministrationListRoute() },
-  { section: 'cleanup', label: translate(messages, locale, "managementNavigationDestinations.cleanupIssues"), href: cleanupAdministrationRoute() },
-  { section: 'card-manifests', label: translate(messages, locale, "managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute() },
-  { section: 'notifications', label: translate(messages, locale, "managementNavigationDestinations.notifications"), href: '/workshop/admin/notifications' as Route },
-];
+    { key: 'moderation', label: copy("managementNavigationGroups.moderation"), destinations: [
+      { section: 'review', label: copy("managementNavigationDestinations.reviewDesk"), href: workshopReviewPath, icon: ShieldCheck },
+    ] },
+    { key: 'content', label: copy("managementNavigationGroups.content"), destinations: [
+      { section: 'packages', label: copy("managementNavigationDestinations.contentManagement"), href: packageGovernanceRoute(), icon: Package },
+      { section: 'card-manifests', label: copy("managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute(), icon: ScrollText },
+    ] },
+    { key: 'accounts', label: copy("managementNavigationGroups.accounts"), destinations: [
+      { section: 'publishers', label: copy("managementNavigationDestinations.publisherManagement"), href: publisherAdministrationListRoute(), icon: Users },
+    ] },
+    { key: 'operations', label: copy("managementNavigationGroups.operations"), destinations: [
+      { section: 'cleanup', label: copy("managementNavigationDestinations.cleanupIssues"), href: cleanupAdministrationRoute(), icon: Hammer },
+      { section: 'notifications', label: copy("managementNavigationDestinations.notifications"), href: '/workshop/admin/notifications' as Route, icon: Bell },
+    ] },
+  ];
 }
 
 function opensAdministrationInNewWindow(
@@ -75,27 +103,31 @@ function useManagementNavigationMenu(
   const embedMode = useEmbedMode();
 
   const items = useMemo<readonly MobileShellMenuItem[]>(
-    () => getManagementNavigationDestinations(locale).map((destination) => ({
-      kind: 'action',
-      key: destination.section,
-      label: destination.label,
-      trailing: section === destination.section ? <Check aria-hidden="true" /> : undefined,
-      onSelect: () => {
-        if (opensAdministrationInNewWindow(destination.href, embedMode)) {
-          window.open(destination.href, '_blank', 'noopener,noreferrer');
-        } else {
-          router.push(destination.href);
-        }
-      },
-    })),
+    () => getManagementNavigationGroups(locale).flatMap((group): MobileShellMenuItem[] => [
+      { kind: 'label', key: group.key, label: group.label },
+      ...group.destinations.map((destination): MobileShellMenuItem => ({
+        kind: 'action',
+        key: destination.section,
+        label: destination.label,
+        icon: destination.icon,
+        trailing: section === destination.section ? <Check aria-hidden="true" /> : undefined,
+        onSelect: () => {
+          if (opensAdministrationInNewWindow(destination.href, embedMode)) {
+            window.open(destination.href, '_blank', 'noopener,noreferrer');
+          } else {
+            router.push(destination.href);
+          }
+        },
+      })),
+    ]),
     [embedMode, router, section, locale],
   );
 
   return { label: translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings"), items };
 }
 
-/** Desktop management navigation marks the current destination with aria-current. */
-function AdministrationTabs({
+/** Desktop rail: destinations grouped by job; the current one carries aria-current. */
+function AdministrationNavigation({
   section,
 }: Readonly<{ section?: ManagementNavigationSection }>) {
   const { locale } = useLocale();
@@ -103,37 +135,39 @@ function AdministrationTabs({
   const embedMode = useEmbedMode();
 
   return (
-    <nav aria-label={translateCopy("administrationtabs.administrationNavigation")} className="c-admin-tabs">
-      <div className="c-segmented" role="group">
-        {getManagementNavigationDestinations(locale)
-          .map((destination) => {
-            const openInNewWindow = opensAdministrationInNewWindow(
-              destination.href,
-              embedMode,
-            );
+    <nav aria-label={translateCopy("administrationtabs.administrationNavigation")} className="c-admin-nav">
+      {getManagementNavigationGroups(locale).map((group) => (
+        <div key={group.key} className="c-admin-nav__group" role="group" aria-labelledby={`admin-nav-${group.key}`}>
+          <p className="c-admin-nav__label" id={`admin-nav-${group.key}`}>{group.label}</p>
+          {group.destinations.map((destination) => {
+            const openInNewWindow = opensAdministrationInNewWindow(destination.href, embedMode);
+            const Icon = destination.icon;
             return (
               <NavigationLink
                 key={destination.section}
                 aria-current={section === destination.section ? 'page' : undefined}
-                className="c-segmented__item"
+                className="c-admin-nav__item"
                 href={destination.href}
                 {...(openInNewWindow
                   ? { target: '_blank', rel: 'noopener noreferrer' }
                   : {})}
               >
-                {destination.label}
-                {openInNewWindow ? (
+                <Icon aria-hidden="true" />
+                <span>{destination.label}</span>
+                {openInNewWindow ? <>
+                  <ArrowUpRight aria-hidden="true" className="c-admin-nav__external" />
                   <span className="sr-only">{translateCopy("administrationtabs.opensInANewWindow")}</span>
-                ) : null}
+                </> : null}
               </NavigationLink>
             );
           })}
-      </div>
+        </div>
+      ))}
     </nav>
   );
 }
 
-/** Page frame shared by review and administration: one header, navigation and section rhythm. On mobile the top bar carries the title and destinations. */
+/** Page frame shared by review and administration: the rail beside one header and section rhythm. On mobile the top bar carries the title and destinations. */
 export function ManagementPage({
   title,
   lead,
@@ -150,15 +184,19 @@ export function ManagementPage({
   const mobileMenu = useManagementNavigationMenu(section);
 
   return (
-    <div aria-busy={busy || undefined} className="l-container l-page">
-      <LandingPageIntro
-        title={title}
-        description={lead}
-        mobileHidden
-        mobileMenu={mobileMenu}
-        actions={<AdministrationTabs section={section} />}
-      />
-      {children}
+    <div className="c-admin-layout">
+      <div className="c-admin-layout__nav">
+        <AdministrationNavigation section={section} />
+      </div>
+      <div aria-busy={busy || undefined} className="c-admin-layout__main l-page">
+        <LandingPageIntro
+          title={title}
+          description={lead}
+          mobileHidden
+          mobileMenu={mobileMenu}
+        />
+        {children}
+      </div>
     </div>
   );
 }

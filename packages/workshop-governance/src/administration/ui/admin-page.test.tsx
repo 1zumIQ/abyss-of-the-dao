@@ -28,7 +28,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
-function renderAdminPage(section: 'card-manifests' | 'packages' | 'publishers') {
+function renderAdminPage(section: 'card-manifests' | 'cleanup' | 'packages' | 'publishers') {
   return render(
     <MobileShell
       tabs={[]}
@@ -80,6 +80,23 @@ describe('AdministrationPage', () => {
     expect(reviewLink).toHaveAttribute('href', '/workshop/review');
     expect(reviewLink).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('link', { name: "Creation center" })).not.toBeInTheDocument();
+  });
+
+  it('groups the destinations by job in the rail', () => {
+    renderAdminPage('cleanup');
+
+    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
+    const groups = within(navigation).getAllByRole('group').map((group) => [
+      group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent,
+      within(group).getAllByRole('link').map((link) => link.textContent),
+    ]);
+    expect(groups).toEqual([
+      ['Moderation', ['Review desk']],
+      ['Content', ['Content management', 'Card manifests']],
+      ['Accounts', ['Publisher management']],
+      ['Operations', ['Cleanup issues', 'Notifications']],
+    ]);
+    expect(within(navigation).getByRole('link', { name: "Cleanup issues" })).toHaveAttribute('aria-current', 'page');
   });
 
   it('moves management navigation into the mobile menu and opens its destination', async () => {
