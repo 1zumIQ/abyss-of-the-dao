@@ -126,6 +126,7 @@ method rejection contract.
 | `/workshop-static/registry/v1/current.json` | GET, HEAD | Public 60-second shared TTL; canonical strong ETag, browser revalidation/no-transform; no long-lived projection tag. | Registry current-pointer adapter |
 | `/workshop/api/registry/packages/[packageId]/wiki` | GET, HEAD | Public 60-second shared TTL on success; the Wiki's catalog is the source of publication status. | Wiki publication read |
 | `/workshop/api/admin/card-manifests` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | CardManifest administration |
+| `/workshop/api/admin/navigation` | GET | Private; no-store; fresh actor capability read for the management rail, embedded session included. | Workshop governance / administration |
 | `/workshop/api/admin/notifications` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
 | `/workshop/api/admin/notifications/[notificationId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
 | `/workshop/api/admin/packages` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |

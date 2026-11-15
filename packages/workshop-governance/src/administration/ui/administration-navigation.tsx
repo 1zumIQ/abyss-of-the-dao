@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 import './administration-navigation.css';
 import { AdministrationCrumbs, type AdministrationCrumb } from './administration-detail';
@@ -29,6 +29,10 @@ import {
   type MobileShellSearchRegistration,
 } from '@daoyuan/ui/mobile-shell';
 
+import {
+  WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT,
+  type WorkshopAdministrationNavigationViewV1,
+} from '@daoyuan/workshop-governance/administration/domain';
 import {
   cardManifestAdministrationRoute,
   cleanupAdministrationRoute,
@@ -60,7 +64,40 @@ type ManagementNavigationDestination = Readonly<{
   label: string;
   href: Route;
   icon: LucideIcon;
+  /** The queue count the rail shows beside it, once the navigation read has one above zero. */
+  count?: ManagementNavigationCount;
 }>;
+
+type ManagementNavigationCount = Readonly<{
+  /** The number shown, "99+" past the read's limit. */
+  shown: string;
+  /** The count in words, for assistive technology. */
+  label: string;
+}>;
+
+const ManagementNavigationAccessContext = createContext<
+  WorkshopAdministrationNavigationViewV1 | undefined
+>(undefined);
+
+/**
+ * Hands the frame the viewer's navigation read. Without one, while it loads or after it failed, the
+ * rail shows every destination, as it did before the read existed.
+ */
+export function ManagementNavigationAccessProvider({
+  children,
+  value,
+}: Readonly<{ children: ReactNode; value: WorkshopAdministrationNavigationViewV1 | undefined }>) {
+  return (
+    <ManagementNavigationAccessContext.Provider value={value}>
+      {children}
+    </ManagementNavigationAccessContext.Provider>
+  );
+}
+
+/** The viewer's navigation read, or undefined while it is unknown. */
+export function useManagementNavigationAccess(): WorkshopAdministrationNavigationViewV1 | undefined {
+  return useContext(ManagementNavigationAccessContext);
+}
 
 type ManagementNavigationGroup = Readonly<{
   key: 'moderation' | 'content' | 'accounts' | 'operations';
@@ -89,6 +126,62 @@ function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonl
   ];
 }
 
+function navigationCount(
+  count: number | null,
+  words: (shown: string) => string,
+  locale: Locale,
+): ManagementNavigationCount | undefined {
+  if (count === null || count === 0) return undefined;
+  const shown = count >= WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT
+    ? translate(messages, locale, "managementNavigationCounts.overflow")
+    : String(count);
+  return { shown, label: words(shown) };
+}
+
+/**
+ * The groups the viewer may open: a destination their account cannot open is left out, a group
+ * left empty goes with it, and the queues carry their counts. Without a read every destination shows.
+ */
+function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
+  const { locale } = useLocale();
+  const navigation = useManagementNavigationAccess();
+  return useMemo(() => {
+    const groups = getManagementNavigationGroups(locale);
+    if (!navigation) return groups;
+    const open = new Set<string>(navigation.destinations);
+    const counts: Partial<Record<ManagementNavigationSection, ManagementNavigationCount>> = {
+      review: navigationCount(
+        navigation.counts.pendingReviews,
+        (count) => translate(messages, locale, "managementNavigationCounts.waiting", { count }),
+        locale,
+      ),
+      cleanup: navigationCount(
+        navigation.counts.stalledCleanup,
+        (count) => translate(messages, locale, "managementNavigationCounts.stalled", { count }),
+        locale,
+      ),
+    };
+    return groups.map((group) => ({
+      ...group,
+      destinations: group.destinations
+        .filter((destination) => open.has(destination.section))
+        .map((destination) => {
+          const count = counts[destination.section];
+          return count ? { ...destination, count } : destination;
+        }),
+    })).filter((group) => group.destinations.length > 0);
+  }, [locale, navigation]);
+}
+
+function NavigationCount({ count }: Readonly<{ count: ManagementNavigationCount }>) {
+  return (
+    <span className="c-admin-nav__count" data-tone="attention">
+      <span aria-hidden="true">{count.shown}</span>
+      <span className="sr-only">{count.label}</span>
+    </span>
+  );
+}
+
 function opensAdministrationInNewWindow(
   href: Route,
   embedMode: EmbedMode,
@@ -100,20 +193,24 @@ function opensAdministrationInNewWindow(
 function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
 ): MobileShellMenuRegistration {
-  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const router = useRouter();
   const embedMode = useEmbedMode();
+  const groups = useManagementNavigationGroups();
 
   const items = useMemo<readonly MobileShellMenuItem[]>(
-    () => getManagementNavigationGroups(locale).flatMap((group): MobileShellMenuItem[] => [
+    () => groups.flatMap((group): MobileShellMenuItem[] => [
       { kind: 'label', key: group.key, label: group.label },
       ...group.destinations.map((destination): MobileShellMenuItem => ({
         kind: 'action',
         key: destination.section,
         label: destination.label,
+        ariaLabel: destination.count ? `${destination.label} ${destination.count.label}` : undefined,
         icon: destination.icon,
-        trailing: section === destination.section ? <Check aria-hidden="true" /> : undefined,
+        trailing: destination.count || section === destination.section ? <>
+          {destination.count ? <NavigationCount count={destination.count} /> : null}
+          {section === destination.section ? <Check aria-hidden="true" /> : null}
+        </> : undefined,
         onSelect: () => {
           if (opensAdministrationInNewWindow(destination.href, embedMode)) {
             window.open(destination.href, '_blank', 'noopener,noreferrer');
@@ -123,7 +220,7 @@ function useManagementNavigationMenu(
         },
       })),
     ]),
-    [embedMode, router, section, locale],
+    [embedMode, groups, router, section],
   );
 
   return { label: translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings"), items };
@@ -133,13 +230,13 @@ function useManagementNavigationMenu(
 function AdministrationNavigation({
   section,
 }: Readonly<{ section?: ManagementNavigationSection }>) {
-  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const embedMode = useEmbedMode();
+  const groups = useManagementNavigationGroups();
 
   return (
     <nav aria-label={translateCopy("administrationtabs.administrationNavigation")} className="c-admin-nav">
-      {getManagementNavigationGroups(locale).map((group) => (
+      {groups.map((group) => (
         <div key={group.key} className="c-admin-nav__group" role="group" aria-labelledby={`admin-nav-${group.key}`}>
           <p className="c-admin-nav__label" id={`admin-nav-${group.key}`}>{group.label}</p>
           {group.destinations.map((destination) => {
@@ -157,6 +254,8 @@ function AdministrationNavigation({
               >
                 <Icon aria-hidden="true" />
                 <span>{destination.label}</span>
+                {/* The space keeps the count a word of its own in the link's name. */}
+                {destination.count ? <> <NavigationCount count={destination.count} /></> : null}
                 {openInNewWindow ? <>
                   <ArrowUpRight aria-hidden="true" className="c-admin-nav__external" />
                   <span className="sr-only">{translateCopy("administrationtabs.opensInANewWindow")}</span>

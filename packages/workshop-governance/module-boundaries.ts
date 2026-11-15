@@ -105,6 +105,7 @@ export default {
     'workshop-governance.administration.server': [
       'card-data.manifests',
       'content.versioning',
+      'content.workshop-identity',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
@@ -138,6 +139,7 @@ export default {
       'domain.card-manifest',
       'domain.mod-content',
       'schema.versioned-envelope',
+      'workshop-governance.identity.domain',
     ],
     'workshop-governance.access.ui': [
       'i18n.core',
