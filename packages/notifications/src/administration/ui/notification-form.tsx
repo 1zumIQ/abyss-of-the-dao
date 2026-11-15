@@ -78,7 +78,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
     refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false,
   });
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<'invalid' | 'noRecipients' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'retryHint' | 'saveRetryHint'
+  const [failure, setFailure] = useState<'invalid' | 'noRecipients' | 'senderPaused' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'retryHint' | 'saveRetryHint'
     | 'publishUnconfirmed' | 'saveUnconfirmed' | null>(null);
   // Request failures keep their facts for the copyable details; local validation has none.
   const [failureDetails, setFailureDetails] = useState<ReturnType<NotificationAdministrationClient['failureDetails']>>(null);
@@ -144,7 +144,8 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
           onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
           return;
         }
-        const rejected = error.code === 'INVALID_REQUEST' || error.code === 'DEADLINE_CHANGE_NOT_ALLOWED' || error.code === 'INVALID_POLL_STRUCTURE';
+        const rejected = error.code === 'INVALID_REQUEST' || error.code === 'DEADLINE_CHANGE_NOT_ALLOWED' || error.code === 'INVALID_POLL_STRUCTURE'
+          || error.code === 'SENDER_PAUSED';
         // These creation rejections occur before durable publication. A corrected
         // form is a new intent; uncertain outcomes keep theirs.
         if (!current && rejected) pendingCreate.current = null;
@@ -152,6 +153,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
         setFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired'
           : error.code === 'FORBIDDEN' ? 'denied'
             : error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
+              : error.code === 'SENDER_PAUSED' ? 'senderPaused'
               : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
                 : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
         setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));

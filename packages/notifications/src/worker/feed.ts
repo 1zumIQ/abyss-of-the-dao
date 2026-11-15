@@ -11,6 +11,8 @@ import {
   adminMessagePageCodec,
   adminMessageQueryCodec,
   NOTIFICATION_ADMIN_SENT_WINDOWS,
+  adminSenderListCodec,
+  pauseSenderCommandCodec,
   notificationSendRequestCodec,
   notificationSendResultCodec,
   retractNotificationsRequestCodec,
@@ -512,7 +514,15 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     const count = (audience: string) => sql.exec<Readonly<{ total: number }>>(
       `SELECT COUNT(*) AS total FROM notifications WHERE ${audience}`,
     ).one().total;
-    return { announcements: count('recipient IS NULL'), personal: count('recipient IS NOT NULL') };
+    const senders = sql.exec<Readonly<{ total: number; paused: number }>>(
+      'SELECT COUNT(*) AS total, COALESCE(SUM(paused), 0) AS paused FROM senders',
+    ).one();
+    return {
+      announcements: count('recipient IS NULL'),
+      personal: count('recipient IS NOT NULL'),
+      senders: senders.total,
+      pausedSenders: senders.paused,
+    };
   }
 
   /**
@@ -532,6 +542,9 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       };
       const existing = sent();
       if (existing) return existing;
+      // A paused sender sends nothing new; a send it finished before the pause still answers above.
+      const paused = sql.exec<Readonly<{ paused: number }>>('SELECT paused FROM senders WHERE key = ?', request.sender.key).toArray()[0];
+      if (paused?.paused === 1) throw new NotificationDomainError('SENDER_PAUSED');
       const now = Date.now();
       assertInitialNotificationDeadline(request, now);
       const recipients = request.audience.type === 'global'
@@ -595,6 +608,59 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       for (const { id, recipient } of retracting) this.announce({ type: 'remove', id }, recipient);
       return retractNotificationsResultCodec.encode({ retracted: retracting.length, remaining: rows.length > RETRACT_BATCH_LIMIT });
     });
+  }
+
+  /** Every sender with its weekly volume, read share and latest send. */
+  adminSenders(): unknown {
+    return this.adminResult('admin_senders', undefined, () => adminSenderListCodec.encode(this.senderList()));
+  }
+
+  /** Pauses or resumes one sender; the send path refuses a paused sender's new sends. */
+  adminPauseSender(rawCommand: unknown): unknown {
+    return this.adminResult('admin_pause_sender', undefined, () => {
+      const { data: command } = pauseSenderCommandCodec.decode(rawCommand);
+      const changed = this.ctx.storage.sql.exec(
+        'UPDATE senders SET paused = ?, updated_at = ? WHERE key = ?',
+        command.paused ? 1 : 0, Date.now(), command.key,
+      ).rowsWritten;
+      if (changed === 0) throw new NotificationDomainError('NOT_FOUND');
+      return adminSenderListCodec.encode(this.senderList());
+    });
+  }
+
+  private senderList() {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    const weekAgo = now - NOTIFICATION_ADMIN_SENT_WINDOWS['7d'];
+    const rows = sql.exec<SenderColumns & Readonly<{ paused: number; last_week: number; last_sent: number | null; tracked: number; read: number }>>(
+      `SELECT key, kind, name, username, paused,
+         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND published_at >= ?) AS last_week,
+         (SELECT MAX(published_at) FROM notifications WHERE sender = senders.key) AS last_sent,
+         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND read_stage IS NOT NULL) AS tracked,
+         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND (read_stage > 0 OR dismissed = 1)) AS read
+       FROM senders ORDER BY name, key LIMIT 100`,
+      weekAgo,
+    ).toArray();
+    return {
+      items: rows.map((row) => {
+        const batch = sql.exec<Readonly<{ batch_id: string; count: number; sent_at: number }>>(
+          `SELECT batch_id, COUNT(*) AS count, MAX(published_at) AS sent_at FROM notifications
+           WHERE sender = ? AND recipient IS NOT NULL AND batch_id IS NOT NULL
+           GROUP BY batch_id ORDER BY sent_at DESC LIMIT 1`,
+          row.key,
+        ).toArray()[0];
+        return {
+          sender: toSender(row),
+          paused: row.paused === 1,
+          lastWeek: row.last_week,
+          lastSentAt: row.last_sent,
+          read: { read: row.read, tracked: row.tracked },
+          lastBatch: batch ? { batchId: batch.batch_id, count: batch.count, sentAt: batch.sent_at } : null,
+        };
+      }),
+      now,
+      tabs: this.adminTabs(),
+    };
   }
 
   adminGet(id: string): unknown {

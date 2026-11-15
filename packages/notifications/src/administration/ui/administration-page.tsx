@@ -16,6 +16,7 @@ import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
 import { accessFailureOf, NOTIFICATION_LIST_PARAMETERS, type AccessFailure, type NotificationListTabs } from './list-state';
 import { MessageList } from './message-list';
+import { SenderList } from './sender-list';
 import { messages } from './messages';
 import './notification-management.css';
 
@@ -29,7 +30,7 @@ function NotificationEditorLoading() {
   return <p role="status">{copy('opening')}</p>;
 }
 
-const NOTIFICATION_TABS = ['announcements', 'personal'] as const;
+const NOTIFICATION_TABS = ['announcements', 'personal', 'senders'] as const;
 type NotificationTab = (typeof NOTIFICATION_TABS)[number];
 
 /** The URL keeps the open list and its search and filters; every other list's filters drop on switching. */
@@ -129,6 +130,12 @@ function NotificationManagement() {
       tabs={[
         { value: 'announcements', label: copy('tabAnnouncements'), count: number(counts.announcements ?? 0) },
         { value: 'personal', label: copy('tabPersonal'), count: number(counts.personal ?? 0) },
+        {
+          value: 'senders',
+          label: copy('tabSenders'),
+          count: counts.pausedSenders ? copy('pausedCount', { count: number(counts.pausedSenders) }) : number(counts.senders ?? 0),
+          attention: (counts.pausedSenders ?? 0) > 0,
+        },
       ]}
       onChange={(next) => { setNotice(null); setOpeningError(null); void setList({ ...clearedFilters, tab: next === 'announcements' ? null : next }); }}
     />
@@ -143,11 +150,12 @@ function NotificationManagement() {
   const deleteDetails = notificationFailureDetails(deleteError, 'delete_notification');
   const openingDetails = notificationFailureDetails(openingError, 'read_notification');
   const url = { values, update: (change: Partial<Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], string | null>>) => { void setList(change); } };
-  const listProps = { url, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
+  const showSender = (senderKey: string) => { setNotice(null); void setList({ ...clearedFilters, tab: 'personal', sender: senderKey }); };
+  const listProps = { url, onShowSender: showSender, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
   return <Frame
     title={copy('title')}
     lead={copy('lead')}
-    actions={editor ? undefined : <Button disabled={opening} onClick={() => { setNotice(null); setEditor('new'); }}>
+    actions={editor || tab === 'senders' ? undefined : <Button disabled={opening} onClick={() => { setNotice(null); setEditor('new'); }}>
       <Plus aria-hidden="true" />{copy(tab === 'personal' ? 'newMessage' : 'newAnnouncement')}
     </Button>}
   >
@@ -163,7 +171,7 @@ function NotificationManagement() {
       {openingError ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : copy('unavailable')}</p> : null}
       {openingError && openingDetails ? <FailureDetails {...openingDetails} /> : null}
       {opening ? <p className="c-feedback-text" role="status">{copy('opening')}</p> : null}
-      {tab === 'personal' ? <MessageList {...listProps} /> : <AnnouncementList {...listProps} />}
+      {tab === 'personal' ? <MessageList {...listProps} /> : tab === 'senders' ? <SenderList {...listProps} /> : <AnnouncementList {...listProps} />}
     </div>}
     <Dialog open={deleting !== null} onOpenChange={(open) => { if (!open && !deleteBusy) { setDeleting(null); setDeleteError(null); } }}>
       <DialogContent className="c-notification-management__dialog" showCloseButton={!deleteBusy}>

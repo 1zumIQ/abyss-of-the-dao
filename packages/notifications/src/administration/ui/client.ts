@@ -2,6 +2,8 @@
 import {
   adminAnnouncementPageCodec,
   adminMessageListCodec,
+  adminSenderListCodec,
+  pauseSenderCommandCodec,
   adminNotificationCodec,
   deleteNotificationResultCodec,
   formatAdminNotificationCursor,
@@ -48,6 +50,8 @@ export type NotificationOperation =
   | 'list_announcements'
   | 'list_messages'
   | 'retract_notifications'
+  | 'list_senders'
+  | 'pause_sender'
   | 'read_notification'
   | 'publish_notification'
   | 'edit_notification'
@@ -135,6 +139,13 @@ export function createNotificationAdministrationClient(host: Pick<
   async function loadNotification(id: string): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
   }
+  async function loadSenders() {
+    return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data);
+  }
+  /** Pausing stops the sender's new sends; the answer is the updated list. */
+  async function pauseSender(command: Readonly<{ key: string; paused: boolean }>) {
+    return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data, 'PUT', pauseSenderCommandCodec.encode(command));
+  }
   /** One send from the form; a retry with the same batch ID returns its first result. */
   async function sendNotification(command: unknown) {
     return request(`${base}/sends`, (raw) => notificationSendResultCodec.decode(raw).data, 'POST', command);
@@ -165,6 +176,8 @@ export function createNotificationAdministrationClient(host: Pick<
     retractNotifications,
     loadNotification,
     sendNotification,
+    loadSenders,
+    pauseSender,
     loadRecipients,
     editNotification,
     deleteNotification,

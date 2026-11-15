@@ -472,3 +472,55 @@
   align-content: start;
   gap: var(--space-5);
 }
+
+/* A note under the tabs about what the list holds. */
+.c-notification-admin-note {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* A sender with the mark of its kind: an administrator, an Agent or a workflow. */
+.c-notification-admin-sender-ident {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-notification-admin-sender-ident__kind {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+}
+
+.c-notification-admin-sender-ident__kind svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* A read share as a short bar and its percentage. */
+.c-notification-admin-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-notification-admin-rate__bar {
+  width: 3.5rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--panel-raised);
+}
+
+.c-notification-admin-rate__fill {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
