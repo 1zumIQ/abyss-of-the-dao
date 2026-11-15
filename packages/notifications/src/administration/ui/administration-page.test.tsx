@@ -22,7 +22,7 @@ const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const NOW = Date.UTC(2026, 10, 15, 12);
 const notification = { id, title: 'Community update', body: 'News', polls: [], closesAt: null, audience: 'global' as const, publishedAt: NOW - 1_000, contentRevision: 2 };
 const announcement = { id, title: notification.title, sender: null, pollCount: 0, closesAt: null, publishedAt: notification.publishedAt, edited: true };
-const tabs = { announcements: 12, personal: 18_406 };
+const tabs = { announcements: 12, personal: 18_406, senders: 2, pausedSenders: 0 };
 
 function announcements(items: AdminAnnouncementPage['items'] = [announcement], overrides: Partial<AdminAnnouncementPage> = {}): Response {
   return Response.json(adminAnnouncementPageCodec.encode({ items, total: items.length, next: null, now: NOW, tabs, ...overrides }));

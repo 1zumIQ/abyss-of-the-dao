@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { pauseSenderCommandCodec, notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -22,19 +22,21 @@ const qingfeng = { discordId: ALICE, publisherId: 'pub_v1_qingfeng', displayName
 const command = createNotificationCommandCodec.encode({ notificationId: id, title: notice.title, body: notice.body, polls: [], closesAt: null, audience: { type: 'global' } });
 
 function setup(overrides: Partial<Parameters<typeof createNotificationAdministrationHandlers>[0]> = {}) {
-  const page = adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0 } });
+  const page = adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0, senders: 0, pausedSenders: 0 } });
   const messagePage = adminMessagePageCodec.encode({
     items: [
       { id, title: 'Approved', publishedAt: 5, recipientDiscordId: ALICE, sender, batchId: id, read: 'unread' },
       { id: OTHER, title: 'Before senders', publishedAt: 4, recipientDiscordId: null, sender: null, batchId: null, read: null },
     ],
-    total: 2, next: null, now: 9, tabs: { announcements: 0, personal: 2 }, senders: [sender],
+    total: 2, next: null, now: 9, tabs: { announcements: 0, personal: 2, senders: 1, pausedSenders: 0 }, senders: [sender],
   });
   const backend = {
     announcements: vi.fn(async (): Promise<unknown> => page),
     messages: vi.fn(async (): Promise<unknown> => messagePage),
     send: vi.fn(async (_request: unknown): Promise<unknown> => notificationSendResultCodec.encode({ batchId: id, count: 1, first: notice })),
     retract: vi.fn(async (): Promise<unknown> => retractNotificationsResultCodec.encode({ retracted: 3, remaining: false })),
+    senders: vi.fn(async (): Promise<unknown> => null),
+    pauseSender: vi.fn(async (_command: unknown): Promise<unknown> => notificationErrorCodec.encode({ code: 'NOT_FOUND' })),
     get: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
   const requireAccess = vi.fn(async () => undefined);
   const reports: NotificationAdministrationFailureReport[] = [];
@@ -147,6 +149,19 @@ describe('notification administration HTTP boundary', () => {
     const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
     expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ people: [qingfeng], roles: { moderator: 0, admin: 1 }, sender });
     expect((await handlers.recipients(listRequest('/people?role=admin'))).status).toBe(400);
+  });
+  it('pauses a sender only through a checked mutation, and answers a paused send as a conflict', async () => {
+    const { handlers, backend } = setup({ evaluateMutation: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }) });
+    const pause = () => new Request('https://example.com/workshop/api/admin/notifications/senders', {
+      method: 'PUT', body: JSON.stringify(pauseSenderCommandCodec.encode({ key: sender.key, paused: true })),
+    });
+    expect((await handlers.pauseSender(pause())).status).toBe(404);
+    expect(backend.pauseSender).not.toHaveBeenCalled();
+    const allowed = setup();
+    expect((await allowed.handlers.pauseSender(pause())).status).toBe(404);
+    expect(allowed.backend.pauseSender).toHaveBeenCalledWith(pauseSenderCommandCodec.encode({ key: sender.key, paused: true }));
+    allowed.backend.send.mockResolvedValueOnce(notificationErrorCodec.encode({ code: 'SENDER_PAUSED' }));
+    expect((await allowed.handlers.create(createRequest())).status).toBe(409);
   });
   it('retracts a filter with the same recipients the list matched', async () => {
     const { handlers, backend } = setup();

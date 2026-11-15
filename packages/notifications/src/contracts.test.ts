@@ -48,7 +48,7 @@ const boundaries = [
   ['announcement query', adminAnnouncementQueryCodec, { search: '版本', polls: 'open', cursor: { publishedAt: 1_000, id } }],
   ['announcement page', adminAnnouncementPageCodec, {
     items: [{ id, title: content.title, sender: null, pollCount: 1, closesAt: 2_000, publishedAt: 1_000, edited: false }],
-    total: 1, next: null, now: 1_500, tabs: { announcements: 1, personal: 0 },
+    total: 1, next: null, now: 1_500, tabs: { announcements: 1, personal: 0, senders: 0, pausedSenders: 0 },
   }],
 ] as const;
 

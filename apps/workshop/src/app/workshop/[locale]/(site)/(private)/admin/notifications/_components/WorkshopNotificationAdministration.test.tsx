@@ -38,7 +38,7 @@ describe('Workshop notification administration', () => {
     vi.stubGlobal('fetch', async (path: string) => {
       requests.push(path);
       return requests.length === 1
-        ? Response.json(adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0 } }))
+        ? Response.json(adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0, senders: 0, pausedSenders: 0 } }))
         : Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } });
     });
     render(<NuqsTestingAdapter hasMemory><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
@@ -59,7 +59,7 @@ describe('Workshop notification administration', () => {
       sender: null, batchId: null, read: null, recipient: null,
     };
     vi.stubGlobal('fetch', async (path: string) => (path.includes('/messages')
-      ? Response.json(adminMessageListCodec.encode({ items: [message], total: 1, next: null, now: 2, tabs: { announcements: 0, personal: 1 }, senders: [] }))
+      ? Response.json(adminMessageListCodec.encode({ items: [message], total: 1, next: null, now: 2, tabs: { announcements: 0, personal: 1, senders: 0, pausedSenders: 0 }, senders: [] }))
       : Response.json(notificationErrorCodec.encode({ code: 'NOT_FOUND' }), { status: 404 })));
     render(<NuqsTestingAdapter hasMemory searchParams="?tab=personal"><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
 

@@ -25,7 +25,7 @@ const welcome = { id: id(3), title: '欢迎加入审核组', publishedAt: NOW - 
 
 function personal(items: AdminMessageList['items'], total = items.length): Response {
   return Response.json(adminMessageListCodec.encode({
-    items, total, next: null, now: NOW, tabs: { announcements: 3, personal: total }, senders: [baize, review],
+    items, total, next: null, now: NOW, tabs: { announcements: 3, personal: total, senders: 2, pausedSenders: 0 }, senders: [baize, review],
   }));
 }
 
