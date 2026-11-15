@@ -658,6 +658,54 @@ export async function readOldestOverdueScriptReviewReportCleanupIssue(
   return (await queryScriptReviewReportIssues(readers, transaction, now, singleIssue)).items[0] ?? null;
 }
 
+/**
+ * The stalled items across the four cleanup lanes, by the conditions their lists use, reading at
+ * most `limit` from all of them together; the navigation rail shows the total beside Cleanup.
+ */
+export async function countStalledCleanupIssues(
+  readers: Pick<
+    WorkshopScriptReviewReportCleanupCollaborators,
+    'listOverdueScriptReviewReportCleanupPackages'
+  >,
+  transaction: WorkshopDatabaseTransaction,
+  environment: WorkshopCleanupAdministrationEnvironment,
+  now: Date,
+  limit: number,
+): Promise<number> {
+  let count = (await transaction.select({ id: workshopImageUploadIntents.uploadIntentId })
+    .from(workshopImageUploadIntents)
+    .where(uploadIssueConditions(environment, now))
+    .limit(limit)).length;
+  if (count < limit) {
+    count += (await transaction.select({ id: workshopPrivateImageObjects.privateObjectId })
+      .from(workshopPrivateImageObjects)
+      .leftJoin(
+        workshopImageUploadIntents,
+        eq(
+          workshopImageUploadIntents.uploadIntentId,
+          workshopPrivateImageObjects.sourceUploadIntentId,
+        ),
+      )
+      .where(privateObjectIssueConditions(environment, now))
+      .limit(limit - count)).length;
+  }
+  if (count < limit) {
+    count += (await transaction.select({ id: workshopBlobCleanupBatches.cleanupBatchId })
+      .from(workshopBlobCleanupBatches)
+      .where(publicationIssueConditions(environment, now))
+      .limit(limit - count)).length;
+  }
+  if (count < limit) {
+    count += (await readers.listOverdueScriptReviewReportCleanupPackages(transaction, {
+      cutoff: overdueCutoff(now),
+      cursor: null,
+      limit: limit - count,
+      packageRecordId: null,
+    })).length;
+  }
+  return Math.min(count, limit);
+}
+
 type AuditExpectation = Readonly<
   | { kind: 'upload'; resourceId: string }
   | { kind: 'private-object'; resourceId: string }

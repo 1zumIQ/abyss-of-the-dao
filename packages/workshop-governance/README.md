@@ -11,3 +11,4 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | CardManifest administration response | shipped v1 | Retain v1; administration/domain/contracts |
 | Authoring/moderation commands and audit | each shipped v1 | HTTP/durable audit/database/rolling deployment require readers; owning authoring/moderation modules |
 | Works and work-version administration responses | current v1 | Current-only first-party page projections (schema evolution §2.1): changed in place with their pages, shipped bytes rejected, an open page refreshes; moderation/domain/governance and release-governance |
+| Management navigation response | current v1 | Current-only first-party page projection (schema evolution §2.1) read by the management rail: changes in place with it, an open page refreshes; administration/domain/navigation |

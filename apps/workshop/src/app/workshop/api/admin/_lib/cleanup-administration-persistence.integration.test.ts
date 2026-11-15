@@ -30,7 +30,10 @@ import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/works
 
 import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 
-import { createDrizzleCleanupAdministrationPersistence } from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
+import {
+  countStalledCleanupIssues,
+  createDrizzleCleanupAdministrationPersistence,
+} from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac39701',
@@ -283,6 +286,51 @@ describe('Drizzle Workshop cleanup administration', () => {
     await expect(testDatabase.execute((database) => (
       database.select().from(workshopSecurityAuditEvents)
     ))).resolves.toEqual([]);
+  });
+
+  it('counts the stalled items of every lane for the navigation rail, up to its limit', async () => {
+    const dueAt = new Date('2030-01-01T00:00:00.000Z');
+    const now = new Date('2030-01-01T02:00:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'reserved',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024 + 128,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt: dueAt,
+        createdAt: new Date(dueAt.getTime() - 3 * 60 * 1_000),
+        updatedAt: dueAt,
+      });
+      for (const [attemptId, packageRecordId] of [
+        [ids.reportAttempt, ids.reportPackage],
+        [ids.otherReportAttempt, ids.otherReportPackage],
+      ] as const) {
+        await seedReportCleanup(database, {
+          attemptId,
+          packageRecordId,
+          state: 'pending',
+          createdAt: dueAt,
+          failureCode: null,
+          updatedAt: dueAt,
+        });
+      }
+    });
+
+    const count = (limit: number, at = now) => inTransaction((transaction) => (
+      countStalledCleanupIssues(collaborators, transaction, 'preview', at, limit)
+    ));
+    await expect(count(100)).resolves.toBe(3);
+    await expect(count(2)).resolves.toBe(2);
+    // Before the reports' reconciliation window ends only the overdue upload counts.
+    await expect(count(100, new Date(now.getTime() - 1))).resolves.toBe(1);
+    await expect(inTransaction((transaction) => (
+      countStalledCleanupIssues(collaborators, transaction, 'production', now, 100)
+    ))).resolves.toBe(2);
   });
 
   it('projects reserved upload expiry at the single upload deadline', async () => {
