@@ -3,40 +3,22 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@daoyuan/workshop-client/static-ui';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
-import { ExternalLink } from 'lucide-react';
-import type { Route } from 'next';
+import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import type { ReactNode } from 'react';
-import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
-import {
-  packageGovernanceRoute,
-  packageReleaseGovernanceRoute,
-  publisherAdministrationDetailRoute,
-  wikiPackageAdministrationRoute,
-} from '@daoyuan/workshop-governance/administration/routes';
 
-import { PackageModerationAction } from './actions/package-moderation-action';
 import { ReleaseModerationAction } from './actions/release-moderation-action';
-import {
-  AdministrationAccountName,
-  AdministrationDetailTabs,
-  AdministrationEntityHead,
-  AdministrationFactBar,
-  AdministrationIdChip,
-} from './administration-detail';
 import {
   AdministrationList,
   AdministrationRowMenu,
   AdministrationRowMenuCopy,
 } from './administration-list';
-import { formatAdministrationDate, formatAdministrationDateTime } from './format';
+import { formatAdministrationDateTime } from './format';
+import { WorkFrame } from './work-head';
 
-type ReleaseGovernancePackage = WorkshopPackageReleaseGovernanceReadModelV1['package'];
 type ReleaseGovernanceItem = WorkshopPackageReleaseGovernanceReadModelV1['items'][number];
 
 /**
@@ -95,50 +77,11 @@ export function ReleaseGovernance({
 
   return (
     <div className="c-admin-detail">
-      <WorkHead
+      <WorkFrame
         actionsDisabled={actionsDisabled}
+        current="versions"
         onReadModelChanged={onReadModelChanged}
         pkg={pkg}
-      />
-
-      <AdministrationFactBar
-        facts={[
-          { label: translateCopy("releasegovernance.latestVersion"), value: `v${pkg.latestVersion}` },
-          { label: translateCopy("releasegovernance.publishedVersions"), value: pkg.releaseCount },
-          {
-            label: translateCopy("packagegovernance.firstPublished"),
-            value: formatAdministrationDate(pkg.firstPublishedAt, locale),
-          },
-          {
-            label: translateCopy("statusUpdated2"),
-            value: formatAdministrationDateTime(pkg.availabilityUpdatedAt, locale),
-          },
-        ]}
-      />
-
-      {pkg.unlistedBy === null ? null : (
-        <p className="c-workshop-notice" data-tone="neutral">
-          {translateCopy("releasegovernance.unlistedBy", {
-            name: pkg.unlistedBy.displayName,
-            date: formatAdministrationDateTime(pkg.availabilityUpdatedAt, locale),
-          })}
-        </p>
-      )}
-
-      <AdministrationDetailTabs
-        label={pkg.title}
-        tabs={[
-          {
-            href: packageReleaseGovernanceRoute(pkg.packageRecordId),
-            label: translateCopy("packagegovernance.versions"),
-            count: pkg.releaseCount,
-            current: true,
-          },
-          {
-            href: wikiPackageAdministrationRoute(pkg.packageId),
-            label: translateCopy("packagegovernance.wikiEntries"),
-          },
-        ]}
       />
 
       <section aria-label={translateCopy("packagegovernance.versions")} className="l-stack">
@@ -227,96 +170,5 @@ export function ReleaseGovernance({
         {pager}
       </section>
     </div>
-  );
-}
-
-/** The work's head: crumbs back to Works, its title and publisher, state, ID, and its own actions. */
-function WorkHead({
-  actionsDisabled,
-  onReadModelChanged,
-  pkg,
-}: Readonly<{
-  actionsDisabled: boolean;
-  onReadModelChanged?: () => void | Promise<unknown>;
-  pkg: ReleaseGovernancePackage;
-}>) {
-  const translateCopy = useTranslations(messages);
-  return (
-    <AdministrationEntityHead
-      actions={(
-        <>
-          {pkg.availability === 'available' ? (
-            <Button asChild size="sm" variant="outline">
-              <NavigationLink href={workshopPackagePagePath(pkg.packageId) as Route}>
-                {translateCopy("packagegovernance.openInPublicDirectory")}
-                <ExternalLink aria-hidden="true" />
-              </NavigationLink>
-            </Button>
-          ) : null}
-          <PackageModerationAction
-            availability={pkg.availability}
-            availabilityRevision={pkg.availabilityRevision}
-            availabilityUpdatedAt={pkg.availabilityUpdatedAt}
-            disabled={actionsDisabled}
-            onReadModelChanged={onReadModelChanged}
-            packageId={pkg.packageId}
-            packageRecordId={pkg.packageRecordId}
-            work={{
-              title: pkg.title,
-              publisherName: pkg.publisher?.displayName ?? null,
-              packageType: pkg.packageType,
-              latestVersion: pkg.latestVersion,
-              releaseCount: pkg.releaseCount,
-            }}
-          >
-            {(moderation) => (
-              <Button
-                aria-label={`${moderation.label} ${pkg.title}`}
-                disabled={moderation.disabled}
-                onClick={moderation.open}
-                size="sm"
-                type="button"
-                variant={moderation.action === 'soft-delete' ? 'destructive' : 'outline'}
-              >
-                {moderation.action === 'soft-delete'
-                  ? translateCopy("packagegovernance.unlist")
-                  : translateCopy("packagegovernance.restore")}
-              </Button>
-            )}
-          </PackageModerationAction>
-        </>
-      )}
-      by={pkg.publisher === null
-        ? translateCopy("packagegovernance.officialPlatformContent")
-        : (
-          <>
-            {translateCopy("releasegovernance.by")}{' '}
-            <AdministrationAccountName
-              displayName={pkg.publisher.displayName}
-              href={publisherAdministrationDetailRoute(pkg.publisher.publisherId)}
-              username={pkg.publisher.username}
-            />
-          </>
-        )}
-      crumbs={[{ href: packageGovernanceRoute(), label: translateCopy("packagegovernance.works") }]}
-      tags={(
-        <>
-          <Badge variant={packageTypeBadgeVariant(pkg.packageType)}>
-            {pkg.packageType === 'dlc' ? translateCopy("officialDlc") : translateCopy("communityMod")}
-          </Badge>
-          <Badge variant={availabilityBadgeVariant(pkg.availability)}>
-            {pkg.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
-          </Badge>
-          <AdministrationIdChip
-            copyLabel={translateCopy("packagegovernance.copyPackageId")}
-            label={translateCopy("releasegovernance.packageId")}
-            operation="copy-administration-package-id"
-            value={pkg.packageId}
-          />
-        </>
-      )}
-      title={pkg.title}
-      toneKey={pkg.packageId}
-    />
   );
 }

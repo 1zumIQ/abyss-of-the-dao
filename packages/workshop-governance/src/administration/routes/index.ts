@@ -1,7 +1,6 @@
 import type { Route } from 'next';
 
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type {
   WorkshopPackageReleaseGovernanceCursorV1,
   WorkshopPackageGovernanceCursorV1,
@@ -10,6 +9,7 @@ import type {
 } from '@daoyuan/workshop-governance/moderation/domain';
 import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
 import type {
+  WikiPackageEntriesFilter,
   WorkshopPrivateObjectCleanupCursorV1,
   WorkshopPublicationCleanupCursorV1,
   WorkshopScriptReviewReportCleanupCursorV1,
@@ -85,10 +85,17 @@ export function cardManifestAdministrationRoute(coreVersion?: string): Route {
   return withSearch('/workshop/admin/card-manifests', { coreVersion });
 }
 
-/** The Wiki entries of a package, by its package ID. */
-export function wikiPackageAdministrationRoute(rawPackageId: string): Route {
-  const packageId = packageIdSchemaV1.parse(rawPackageId);
-  return `/workshop/admin/wiki/packages/${encodeURIComponent(packageId)}` as Route;
+/** A work's Wiki entries tab, beside its versions, with the tab's search and filters. */
+export function wikiPackageAdministrationRoute(
+  rawPackageRecordId: string,
+  query: Partial<WikiPackageEntriesFilter> = {},
+): Route {
+  const packageRecordId = workshopModerationPackageRecordIdSchema.parse(rawPackageRecordId);
+  return withSearch(`/workshop/admin/packages/${encodeURIComponent(packageRecordId)}/wiki`, {
+    q: query.search || undefined,
+    kind: query.kind === undefined || query.kind === 'all' ? undefined : query.kind,
+    show: query.show === undefined || query.show === 'all' ? undefined : query.show,
+  });
 }
 
 /** The Wiki editor of one released entry, by its bare entry UUID. */

@@ -70,6 +70,8 @@ export default {
       'content.workshop-identity',
       'database.workshop.contract',
       'database.workshop.schema',
+      'domain.entry-content.facts',
+      'domain.mod-content',
       'schema.canonical-json',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
@@ -140,6 +142,7 @@ export default {
       'domain.mod-content',
       'schema.versioned-envelope',
       'workshop-governance.identity.domain',
+      'workshop-governance.moderation.domain',
     ],
     'workshop-governance.access.ui': [
       'i18n.core',

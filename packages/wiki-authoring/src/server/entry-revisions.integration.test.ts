@@ -117,6 +117,7 @@ describe('saveWikiEntryRevision', () => {
     });
     const state = await testDatabase.execute((database) => readWikiEntryEditorState(database, entryId));
     expect(state).toMatchObject({
+      packageRecordId,
       packageId: 'dlc:daoyuan.pack',
       public: true,
       head: {
@@ -448,7 +449,7 @@ describe('readWikiEntryEditorState', () => {
       return { character, release };
     });
 
-    expect(await testDatabase.execute((database) => readWikiPackageEntries(database, 'dlc:daoyuan.pack')))
+    expect(await testDatabase.execute((database) => readWikiPackageEntries(database, packageRecordId)))
       .toEqual({
         packageId: 'dlc:daoyuan.pack',
         withdrawn: false,
@@ -468,7 +469,7 @@ describe('readWikiEntryEditorState', () => {
           { entryId: added.character, kind: 'character', head: null },
         ],
       });
-    expect(await testDatabase.execute((database) => readWikiPackageEntries(database, 'dlc:daoyuan.none')))
+    expect(await testDatabase.execute((database) => readWikiPackageEntries(database, randomUUID())))
       .toBeNull();
   });
 });

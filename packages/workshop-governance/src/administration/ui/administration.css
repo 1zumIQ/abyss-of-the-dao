@@ -193,3 +193,33 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* A Wiki entry's page state: a dot in the state's tone before its name; an entry without a page
+   has an open dot. */
+.c-admin-wiki-page {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-wiki-page::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+  content: "";
+}
+
+.c-admin-wiki-page[data-tone="listed"]::before {
+  background: var(--success);
+}
+
+.c-admin-wiki-page[data-tone="none"] {
+  color: var(--text-faint);
+}
+
+.c-admin-wiki-page[data-tone="none"]::before {
+  border: 0.0625rem solid var(--text-faint);
+  background: none;
+}

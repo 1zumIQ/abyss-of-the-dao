@@ -20,6 +20,8 @@ import { createWorkshopModerationReader } from './reader';
 type ReleaseReadPersistence = NonNullable<Parameters<typeof readWorkshopPackageReleases>[4]>;
 
 const persistence = {
+  findPackageRecordId: vi.fn<ReleaseReadPersistence['findPackageRecordId']>(),
+  readPackage: vi.fn<ReleaseReadPersistence['readPackage']>(),
   readPackageReleases: vi.fn<ReleaseReadPersistence['readPackageReleases']>(),
 };
 
@@ -53,6 +55,7 @@ const readModel: WorkshopPackageReleaseGovernanceReadModelV1 = {
     firstPublishedAt: '2026-07-19T00:00:00.000Z',
     latestVersion: '1.0.0',
     releaseCount: 1,
+    wikiEntryCount: 0,
     availability: 'available',
     availabilityRevision: 0,
     availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',

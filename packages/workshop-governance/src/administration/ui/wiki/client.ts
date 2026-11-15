@@ -19,11 +19,22 @@ import {
 
 const API_ROOT = '/workshop/api/admin/wiki';
 
-export function useWikiPackageEntries(packageId: string) {
+/** The resources the Wiki pages read; a command reloads the ones it changed. */
+export const wikiAdministrationDataKeys = Object.freeze({
+  packageEntries: (packageRecordId: string) => (
+    ['workshop-data', 'administration', 'wiki-package-entries', packageRecordId] as const
+  ),
+  entry: (entryId: string) => (
+    ['workshop-data', 'administration', 'wiki-entry', entryId] as const
+  ),
+});
+
+/** A work as its pages head it, with the character and Worldbook entries of its highest available release. */
+export function useWikiPackageEntries(packageRecordId: string) {
   return useSWR<WikiPackageEntriesView, WorkshopDataError>(
-    ['workshop-data', 'administration', 'wiki-package-entries', packageId] as const,
+    wikiAdministrationDataKeys.packageEntries(packageRecordId),
     async () => (await requestWorkshopData(
-      `${API_ROOT}/packages/${encodeURIComponent(packageId)}/entries`,
+      `${API_ROOT}/packages/${encodeURIComponent(packageRecordId)}/entries`,
       wikiPackageEntriesResponseSchema,
     )).data,
   );
@@ -31,7 +42,7 @@ export function useWikiPackageEntries(packageId: string) {
 
 export function useWikiEntryEditor(entryId: string) {
   return useSWR<WikiEntryEditorView, WorkshopDataError>(
-    ['workshop-data', 'administration', 'wiki-entry', entryId] as const,
+    wikiAdministrationDataKeys.entry(entryId),
     async () => (await requestWorkshopData(
       `${API_ROOT}/entries/${entryId}`,
       wikiEntryEditorResponseSchema,
