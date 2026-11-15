@@ -347,6 +347,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'DB-only Review reads stay outside Blob, decisions, Validation execution, and Publication',
     entryFiles: [
       'apps/workshop/src/app/workshop/api/review/submissions/route.ts',
+      'apps/workshop/src/app/workshop/api/review/decisions/route.ts',
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/route.ts',
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/section/route.ts',
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/diff/route.ts',

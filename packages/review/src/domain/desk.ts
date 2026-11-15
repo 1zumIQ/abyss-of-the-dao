@@ -1,7 +1,10 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   workshopPublicationOperationSchema,
@@ -10,7 +13,12 @@ import {
 import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
 import { workshopPublisherReferenceSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
 
-import { reviewSubmissionIdSchema } from './contracts';
+import {
+  MAX_REVIEW_QUEUE_PAGE_SIZE,
+  reviewSubmissionIdSchema,
+  WorkshopReviewProtocolSchemaVersion,
+} from './contracts';
+import { reviewAllowedPackageTypesSchemaV1 } from './transport';
 
 /** The most publication tasks one desk page lists, matching the publication operations read. */
 export const MAX_REVIEW_PUBLICATION_TASKS_PAGE_SIZE = 50;
@@ -58,6 +66,75 @@ export const reviewPublicationTasksResponseSchemaV1 = createEnvelopeSchema(
   reviewPublicationTasksSchemaV1,
 );
 
+/** The Decided tab lists the decisions of this many days, newest first. */
+export const REVIEW_DECIDED_WINDOW_DAYS = 30;
+
+export const reviewDecisionsCursorSchemaV1 = z.strictObject({
+  decidedAt: z.iso.datetime({ offset: true }),
+  decisionId: z.uuidv7(),
+});
+
+export const listReviewDecisionsQuerySchemaV1 = createEnvelopeSchema(
+  WorkshopReviewProtocolSchemaVersion,
+  z.object({
+    packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
+    cursor: reviewDecisionsCursorSchemaV1.nullable().default(null),
+    limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(30),
+  }),
+);
+
+/**
+ * A decided submission on the desk: the work and version, its publisher (official DLC has
+ * none), the outcome, and the reviewer who decided it, named by publisher ID, name and @username.
+ */
+export const reviewDecidedItemSchemaV1 = z.strictObject({
+  decisionId: z.uuidv7(),
+  submissionId: reviewSubmissionIdSchema,
+  packageId: packageIdSchemaV1,
+  packageType: packageTypeSchemaV1,
+  version: packageVersionSchema,
+  displayName: workshopNormalizedLabelSchema,
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
+  outcome: z.enum(['approved', 'rejected']),
+  decidedAt: z.iso.datetime({ offset: true }),
+  reviewer: workshopPublisherReferenceSchemaV1,
+}).superRefine(({ packageId, packageType, publisher }, context) => {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageType'],
+      message: 'Decided package type must match its immutable package ID',
+    });
+  }
+  if ((packageType === 'dlc') !== (publisher === null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publisher'],
+      message: 'Official DLC has no publisher while a MOD names its own',
+    });
+  }
+});
+
+export const reviewDecisionsReadModelSchemaV1 = z.strictObject({
+  items: z.array(reviewDecidedItemSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
+  nextCursor: reviewDecisionsCursorSchemaV1.nullable(),
+});
+
+export const reviewDecisionsTransportSchemaV1 = z.strictObject({
+  allowedPackageTypes: reviewAllowedPackageTypesSchemaV1,
+  ...reviewDecisionsReadModelSchemaV1.shape,
+});
+
+/** The desk's Decided tab, a new first-party page projection. */
+export const reviewDecisionsResponseSchemaV1 = createEnvelopeSchema(
+  WorkshopReviewProtocolSchemaVersion,
+  reviewDecisionsTransportSchemaV1,
+);
+
+export type ListReviewDecisionsQueryV1 = z.infer<typeof listReviewDecisionsQuerySchemaV1>;
+export type ReviewDecidedItemV1 = z.infer<typeof reviewDecidedItemSchemaV1>;
+export type ReviewDecisionsReadModelV1 = z.infer<typeof reviewDecisionsReadModelSchemaV1>;
+export type ReviewDecisionsTransportV1 = z.infer<typeof reviewDecisionsTransportSchemaV1>;
 export type ReviewPublicationApprovalV1 = z.infer<typeof reviewPublicationApprovalSchemaV1>;
 export type ReviewPublicationTaskV1 = z.infer<typeof reviewPublicationTaskSchemaV1>;
 export type ReviewPublicationTasksV1 = z.infer<typeof reviewPublicationTasksSchemaV1>;

@@ -5,10 +5,19 @@ import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/conte
 type ReviewQueueIdentity = Readonly<{
   data: Readonly<{
     packageType: 'all' | WorkshopPackageType;
+    lane: string;
     cursor: Readonly<{
       submittedAt: string;
       submissionId: string;
     }> | null;
+    limit: number;
+  }>;
+}>;
+
+type ReviewDecisionsIdentity = Readonly<{
+  data: Readonly<{
+    packageType: 'all' | WorkshopPackageType;
+    cursor: Readonly<{ decidedAt: string; decisionId: string }> | null;
     limit: number;
   }>;
 }>;
@@ -42,8 +51,20 @@ export const reviewDataKeys = Object.freeze({
       'review',
       'queue',
       query.data.packageType,
+      query.data.lane,
       query.data.cursor?.submittedAt ?? null,
       query.data.cursor?.submissionId ?? null,
+      query.data.limit,
+    ] as const
+  ),
+  decisions: (query: ReviewDecisionsIdentity) => (
+    [
+      'workshop-data',
+      'review',
+      'decisions',
+      query.data.packageType,
+      query.data.cursor?.decidedAt ?? null,
+      query.data.cursor?.decisionId ?? null,
       query.data.limit,
     ] as const
   ),

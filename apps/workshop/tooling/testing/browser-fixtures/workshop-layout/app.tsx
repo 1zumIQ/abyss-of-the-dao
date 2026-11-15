@@ -227,11 +227,16 @@ function ManagementPages() {
   return (
     <Shell>
       {view === 'review-desk' ? (
-        <ReviewPage lead="Review submitted content." title="Review queue">
+        <ReviewPage lead="Review submitted content." title="Review desk">
           <ReviewStaleData error={null} onRetry={() => undefined}>
             <ReviewQueue
-              packageType="all"
-              queue={{ allowedPackageTypes: ['mod', 'dlc'], items: [], nextCursor: null }}
+              query={{ schemaVersion: 1, data: { packageType: 'all', lane: 'all', cursor: null, limit: 30 } }}
+              queue={{
+                allowedPackageTypes: ['mod', 'dlc'],
+                lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
+                items: [],
+                nextCursor: null,
+              }}
             />
           </ReviewStaleData>
         </ReviewPage>
