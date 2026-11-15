@@ -71,6 +71,7 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import { decodePresentReviewers, presentReviewersSql } from './presence';
+import { waitingSubmissionCondition, waitingSubmissionWorkflowJoin } from './waiting-submissions';
 import type {
   ReviewPersistenceResult,
   ReviewSubmissionAccessRead,
@@ -560,11 +561,7 @@ async function listQueue(
   if (requestedTypes.length === 0) return reviewPersistenceFailure('REVIEW_FORBIDDEN');
 
   const lanes = queueLaneConditions(query);
-  const waiting = and(
-    isNull(workshopPackages.deletedAt),
-    eq(workshopPackageVersionWorkflows.status, 'awaiting_review'),
-    inArray(workshopPackages.type, requestedTypes),
-  );
+  const waiting = waitingSubmissionCondition(requestedTypes);
   const [laneCounts] = await transaction.select({
     waiting: sql<number>`count(*)::int`,
     overdue: sql<number>`(count(*) filter (where ${lanes.overdue}))::int`,
@@ -576,16 +573,7 @@ async function listQueue(
   ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-  ).innerJoin(
-    workshopPackageVersionWorkflows,
-    and(
-      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-      eq(
-        workshopPackageVersionWorkflows.packageRecordId,
-        workshopSubmissions.packageRecordId,
-      ),
-    ),
-  ).where(waiting);
+  ).innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin).where(waiting);
 
   const rows = await transaction.select({
     submissionId: workshopSubmissions.submissionId,
@@ -626,16 +614,7 @@ async function listQueue(
   ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-  ).innerJoin(
-    workshopPackageVersionWorkflows,
-    and(
-      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-      eq(
-        workshopPackageVersionWorkflows.packageRecordId,
-        workshopSubmissions.packageRecordId,
-      ),
-    ),
-  ).leftJoin(
+  ).innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin).leftJoin(
     queueOwnerProfile,
     eq(queueOwnerProfile.profileId, workshopPackages.ownerProfileId),
   ).leftJoin(

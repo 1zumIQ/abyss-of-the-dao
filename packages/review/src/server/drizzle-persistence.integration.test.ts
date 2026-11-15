@@ -74,6 +74,7 @@ import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persi
 import * as readPersistence from './drizzle-read-persistence';
 import { createDrizzleWorkshopReviewPresenceOperations } from './presence';
 import { createDrizzleWorkshopReviewReadOperations } from './read-operations';
+import { countWaitingReviewSubmissions } from './waiting-submissions';
 import { projectReviewMutationToken } from './transport';
 import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
@@ -2168,5 +2169,48 @@ describe('Workshop review presence', () => {
       'select reviewer_profile_id from workshop_review_presence',
     );
     expect(rows.rows).toEqual([{ reviewer_profile_id: secondReviewerId }]);
+  });
+});
+
+describe('Workshop review waiting submissions count', () => {
+  function count(packageTypes: Parameters<typeof countWaitingReviewSubmissions>[1], limit = 100) {
+    return inTransaction((transaction) => countWaitingReviewSubmissions(transaction, packageTypes, limit));
+  }
+
+  it('counts the submissions the desk lists, by package type', async () => {
+    const queue = await inTransaction((transaction) => createTestReviewPersistence().listQueue(
+      transaction,
+      { ...queueReadQuery, allowedPackageTypes: ['mod'] },
+    ));
+    expect(queue).toMatchObject({ ok: true, value: { lanes: { waiting: 1 } } });
+    await expect(count(['mod', 'dlc'])).resolves.toBe(1);
+    await expect(count(['mod'])).resolves.toBe(1);
+    await expect(count(['dlc'])).resolves.toBe(0);
+    await expect(count([])).resolves.toBe(0);
+    await expect(count(['mod'], 0)).resolves.toBe(0);
+  });
+
+  it('leaves out a decided submission and a deleted package', async () => {
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_package_version_workflows set status = 'approved' where work_item_id = $1
+    `, [ids.workItem]));
+    await expect(count(['mod'])).resolves.toBe(0);
+
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_package_version_workflows set status = 'awaiting_review' where work_item_id = $1
+      `, [ids.workItem]);
+      await database.query(`
+        update workshop_packages
+        set first_published_at = created_at,
+          deleted_at = statement_timestamp(),
+          deleted_by_profile_id = owner_profile_id,
+          availability_revision = 1,
+          availability_updated_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+        where package_record_id = $1
+      `, [ids.packageRecord]);
+    });
+    await expect(count(['mod'])).resolves.toBe(0);
   });
 });
