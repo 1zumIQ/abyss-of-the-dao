@@ -38,7 +38,7 @@ describe('Workshop administration page queries', () => {
     expect(parsePublisherAdministrationDetailQueries({
       roleCursorOccurredAt: '2026-07-19T01:00:00.000Z',
       roleCursorEventId: eventId,
-      releaseCursorPackageId: 'dlc:daoyuan.snow',
+      workCursorPackageId: 'dlc:daoyuan.snow',
     })).toBeNull();
   });
 
@@ -49,6 +49,13 @@ describe('Workshop administration page queries', () => {
     })?.punishments.cursor).toEqual({
       occurredAt: '2026-07-19T01:00:00.000Z',
       eventId,
+    });
+    expect(parsePublisherAdministrationDetailQueries({
+      workCursorLastPublishedAt: '2026-07-19T01:00:00.000Z',
+      workCursorPackageId: 'dlc:daoyuan.snow',
+    })?.works).toEqual({
+      cursor: { lastPublishedAt: '2026-07-19T01:00:00.000Z', packageId: 'dlc:daoyuan.snow' },
+      limit: 30,
     });
   });
 

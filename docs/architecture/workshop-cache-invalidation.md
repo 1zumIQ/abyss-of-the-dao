@@ -142,8 +142,8 @@ method rejection contract.
 | `/workshop/api/admin/publishers` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]/punishments` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/publishers/[publisherId]/releases` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]/status` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
+| `/workshop/api/admin/publishers/[publisherId]/works` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]/[role]` | PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/script-review-report-cleanups` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review cleanup |

@@ -10,7 +10,9 @@ import {
   workshopAdminSearchSchemaV1,
   workshopPublisherAdministrationAuditCodec,
   workshopPublisherDetailReadModelSchemaV1,
-  workshopPublisherReleaseHistoryItemSchemaV1,
+  workshopPublisherPunishmentHistoryResponseSchemaV1,
+  workshopPublisherRoleHistoryResponseSchemaV1,
+  workshopPublisherWorkSchemaV1,
   workshopPublisherSummarySchemaV1,
   type WorkshopPublisherAdministrationAuditDataV1,
 } from './administration';
@@ -166,50 +168,49 @@ describe('Workshop publisher administration contracts', () => {
     });
   });
 
-  it('adds a package availability token to V1 release history additively', () => {
-    const item = {
+  it('names one published work with the availability token its moderation needs', () => {
+    const work = {
       packageRecordId: '0198a111-2222-7333-8444-555555555560',
       packageId: `mod:${publisherId}.snow`,
-      version: '1.0.0',
-      publishedAt: '2026-07-19T00:00:00.000Z',
+      packageType: 'mod' as const,
+      title: '青云宗扩展',
+      latestVersion: '1.0.0',
+      releaseCount: 3,
+      lastPublishedAt: '2026-07-19T00:00:00.000Z',
       availability: 'withdrawn' as const,
       availabilityRevision: 3,
       availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
-      deletedAt: '2026-07-20T00:00:00.000Z',
-      updatedAt: '2026-07-20T01:00:00.000Z',
     };
 
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.parse({
-      ...item,
-      futureAdditiveField: true,
-    })).toEqual(item);
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
-      ...item,
-      deletedAt: '2026-07-20T08:00:00+08:00',
-    }).success).toBe(true);
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
-      ...item,
-      availabilityRevision: Number.MAX_SAFE_INTEGER + 1,
-    }).success).toBe(false);
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
-      ...item,
-      availabilityRevision: 2,
-    }).success).toBe(false);
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
-      ...item,
-      availability: 'available',
-    }).success).toBe(false);
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
-      ...item,
-      deletedAt: null,
-    }).success).toBe(false);
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
-      ...item,
-      deletedAt: '2026-07-20T00:00:00.001Z',
-    }).success).toBe(false);
-    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
-      ...item,
-      updatedAt: '2026-07-19T23:59:59.999Z',
-    }).success).toBe(false);
+    expect(workshopPublisherWorkSchemaV1.parse(work)).toEqual(work);
+    expect(workshopPublisherWorkSchemaV1.safeParse({ ...work, availabilityRevision: 2 }).success)
+      .toBe(false);
+    expect(workshopPublisherWorkSchemaV1.safeParse({ ...work, packageType: 'dlc' }).success)
+      .toBe(false);
+    expect(workshopPublisherWorkSchemaV1.safeParse({ ...work, releaseCount: 0 }).success)
+      .toBe(false);
+  });
+
+  it('rejects the shipped history bytes that named operators by publisher ID only', () => {
+    // Shipped v1 page projections; they change in place and an open page refreshes.
+    const shippedPunishments = JSON.parse(`{"schemaVersion":1,"data":{"publisherId":"${publisherId}","securityRevision":1,"items":[{"eventId":"${mutationId}","actorPublisherId":"pub_v1_${'b'.repeat(32)}","previousStatus":"active","nextStatus":"banned","reason":"Spam","occurredAt":"2026-07-20T00:00:00.000Z"}],"nextCursor":null}}`);
+    const shippedRoles = JSON.parse(`{"schemaVersion":1,"data":{"publisherId":"${publisherId}","securityRevision":1,"currentRoles":["moderator"],"items":[{"eventId":"${mutationId}","actorPublisherId":null,"action":"granted","role":"moderator","reason":"Privileged CLI role grant","beforeRoles":[],"afterRoles":["moderator"],"occurredAt":"2026-07-20T00:00:00.000Z"}],"nextCursor":null}}`);
+
+    expect(workshopPublisherPunishmentHistoryResponseSchemaV1.safeParse(shippedPunishments).success)
+      .toBe(false);
+    expect(workshopPublisherRoleHistoryResponseSchemaV1.safeParse(shippedRoles).success)
+      .toBe(false);
+
+    const actor = { publisherId: `pub_v1_${'b'.repeat(32)}`, displayName: '白泽', username: 'baize' };
+    const { actorPublisherId: _punishmentActor, ...punishment } = shippedPunishments.data.items[0];
+    expect(workshopPublisherPunishmentHistoryResponseSchemaV1.parse({
+      ...shippedPunishments,
+      data: { ...shippedPunishments.data, items: [{ ...punishment, actor }] },
+    }).data.items[0]?.actor).toEqual(actor);
+    const { actorPublisherId: _roleActor, ...role } = shippedRoles.data.items[0];
+    expect(workshopPublisherRoleHistoryResponseSchemaV1.parse({
+      ...shippedRoles,
+      data: { ...shippedRoles.data, items: [{ ...role, actor: null }] },
+    }).data.items[0]?.actor).toBeNull();
   });
 });
