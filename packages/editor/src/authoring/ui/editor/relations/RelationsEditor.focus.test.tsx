@@ -86,13 +86,13 @@ describe('RelationsEditor focus handoff', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add dependency/i }));
     const dependencies = screen.getByRole('region', { name: 'Dependency' });
 
-    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search public directory" }), {
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: "Search directory" }), {
       target: { value: 'core' },
     });
     fireEvent.click(await within(dependencies).findByRole('option', { name: /道渊核心/u }));
     fireEvent.click(within(dependencies).getAllByRole('button', { name: /Add dependency/i })[1]!);
 
-    const range = screen.getByRole('textbox', { name: /Applicable version range.*DaoYuan Core/i });
+    const range = screen.getByRole('textbox', { name: /Version range for.*DaoYuan Core/i });
     await waitFor(() => expect(range).toHaveFocus());
   });
 

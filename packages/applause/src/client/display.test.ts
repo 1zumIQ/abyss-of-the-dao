@@ -81,7 +81,7 @@ describe('getApplauseDisplayValue', () => {
     });
     expect(announcement).toContain('20');
     expect(announcement).toContain('120');
-    expect(announcement).toMatch(/character.*exhausted/iu);
+    expect(announcement).toMatch(/character quota used up/iu);
   });
 
   it('surfaces failed and loading placeholders without a week total', () => {

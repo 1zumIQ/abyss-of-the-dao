@@ -140,7 +140,7 @@ describe('consumer package intent actions', () => {
     };
     renderWithNotices(<DirectoryCard interactive />);
 
-    expect(screen.queryByTitle(/Version pinned/i) !== null).toBe(hardPinned);
+    expect(screen.queryByTitle(/^Pinned;/i) !== null).toBe(hardPinned);
 
     expect(screen.getByRole('status')).toHaveAccessibleName(/Installed v1\.0\.0/);
     const update = screen.getByRole('button', { name: "Update" });
@@ -351,7 +351,7 @@ describe('consumer package intent actions', () => {
     );
     expect(screen.getByRole('button', { name: "Switch version" })).toBeDisabled();
     expect(screen.getByRole('button', { name: "Uninstall" })).toBeEnabled();
-    expect(screen.getByText(/This character card version does not support installing extensions/))
+    expect(screen.getByText(/This card version can't install extensions/))
       .toBeInTheDocument();
 
     view.rerender(
@@ -396,7 +396,7 @@ describe('consumer package intent actions', () => {
 
     const status = screen.getByRole('status');
     expect(status)
-      .toHaveAccessibleName("This character card version does not support installing extensions");
+      .toHaveAccessibleName("This card version can't install extensions");
     expect(status).not.toHaveTextContent("Not installed");
     expect(screen.getByRole('button', { name: "Install" })).toBeDisabled();
   });
@@ -422,7 +422,7 @@ describe('consumer package intent actions', () => {
       });
       expect(action).toBeDisabled();
       expect(action).toHaveAttribute('aria-busy', 'true');
-      expect(action).toHaveAccessibleDescription("Updating installation plan");
+      expect(action).toHaveAccessibleDescription("Updating plan");
       expect(screen.getByRole('status')).toHaveTextContent("Installed");
       expect(screen.getByRole('status')).not.toHaveTextContent("Updating");
     },
@@ -441,7 +441,7 @@ describe('consumer package intent actions', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(/expired/i);
-    expect(alert).toHaveTextContent(/Refresh the page/i);
+    expect(alert).toHaveTextContent(/Refresh to adjust/i);
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
@@ -522,7 +522,7 @@ describe('consumer package intent actions', () => {
     expect(alert).toHaveTextContent(/could not be verified/i);
     expect(alert).toHaveTextContent("Installation adjustments paused");
     expect(screen.getByRole('button', { name: "Copy error", hidden: true })).toBeEnabled();
-    const retry = screen.getByRole('button', { name: "Retry public directory", hidden: true });
+    const retry = screen.getByRole('button', { name: "Retry", hidden: true });
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledOnce();
   });

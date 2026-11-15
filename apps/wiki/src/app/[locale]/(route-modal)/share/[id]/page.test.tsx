@@ -56,7 +56,7 @@ const readyResult = {
   source: 'short',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 character lore excerpt - Daoyuan WIKI',
+  title: '林若悠 lore excerpt - Daoyuan WIKI',
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?share=frag123xyz',
   version: 'v49',
@@ -87,8 +87,8 @@ describe('/share/[id] page', () => {
   });
 
   it.each([
-    ['en', '林若悠 character lore excerpt - Daoyuan WIKI'],
-    ['zh', '林若悠 的角色设定片段 - Daoyuan WIKI'],
+    ['en', '林若悠 lore excerpt - Daoyuan WIKI'],
+    ['zh', '林若悠 设定片段 - Daoyuan WIKI'],
   ])('generates %s short-share metadata without exposing stored message or fragment text', async (locale, title) => {
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
@@ -145,9 +145,9 @@ describe('/share/[id] page', () => {
   });
 
   it.each([
-    ['en', 'Share expired', 'This share link has expired'],
-    ['zh', '分享已过期', '这个分享链接已过期'],
-  ] as const)('renders %s metadata and toast when the short link is gone', async (locale, title, toast) => {
+    ['en', 'Share expired', 'This link has expired', 'Share link expired'],
+    ['zh', '分享已过期', '链接已过期', '分享链接已过期'],
+  ] as const)('renders %s metadata and toast when the short link is gone', async (locale, title, description, toast) => {
     mockResolveCachedShortShareLanding.mockResolvedValue({
       kind: 'expired',
       backgroundVersion: 'v51',
@@ -161,7 +161,7 @@ describe('/share/[id] page', () => {
     const props = { params: Promise.resolve({ locale, id: 'expired1' }) };
     const metadata = await generateMetadata(props);
     expect(metadata.title).toContain(title);
-    expect(metadata.description).toContain(toast);
+    expect(metadata.description).toContain(description);
     expect(metadata.openGraph).toMatchObject({
       title: metadata.title,
       description: metadata.description,

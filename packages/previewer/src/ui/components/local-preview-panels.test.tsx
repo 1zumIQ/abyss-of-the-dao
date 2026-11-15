@@ -268,7 +268,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     expect(within(blockers).getByText("Entry ID and name differ")).toBeInTheDocument();
     expect(within(blockers).getByText(/candidate.*我的设定/iu)).toBeInTheDocument();
     expect(within(blockers).getByText(/Another 2.*location or environment details are hidden/u)).toBeInTheDocument();
-    expect(within(warnings).getByText("Extension content has local modifications")).toBeInTheDocument();
+    expect(within(warnings).getByText("Extension modified locally")).toBeInTheDocument();
     expect(within(warnings).queryByText("Entry ID and name differ")).not.toBeInTheDocument();
   });
 
@@ -283,7 +283,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     expect(screen.getByText(
       "“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0, but “夜间主题包” is scheduled for removal.",
     )).toBeInTheDocument();
-    expect(screen.getByText("Change versions, restore required installation items, or adjust the selection."))
+    expect(screen.getByText("Change versions, restore required items, or adjust the selection."))
       .toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       "“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0",
@@ -326,7 +326,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByText("Enabled content conflicts")).toBeInTheDocument();
-    expect(screen.getByText("Selection includes unavailable versions")).toBeInTheDocument();
+    expect(screen.getByText("Unavailable versions selected")).toBeInTheDocument();
     expect(screen.getByText("Dependencies")).toBeInTheDocument();
     expect(screen.getByText("Content status")).toBeInTheDocument();
   });
@@ -338,7 +338,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     );
 
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
-    expect(screen.getByRole('heading', { name: "Checks completed" })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Checks complete" })).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -349,7 +349,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent(/check installed extensions/u);
+    expect(screen.getByRole('status')).toHaveTextContent(/check extensions and components/u);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -361,7 +361,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     );
 
     expect(screen.getByRole('status')).toBeInTheDocument();
-    expect(screen.getByText("Resolve the highlighted conflicts below.")).toBeInTheDocument();
+    expect(screen.getByText("Resolve the highlighted conflicts.")).toBeInTheDocument();
     const toggle = screen.getByRole('button', { name: "Collapse, 2 notices" });
     expect(toggle)
       .toHaveAttribute('aria-expanded', 'true');
@@ -369,7 +369,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 
     fireEvent.click(toggle);
 
-    expect(screen.queryByText("Resolve the highlighted conflicts below.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Resolve the highlighted conflicts.")).not.toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Expand, 2 notices" }))
       .toBeInTheDocument();
@@ -390,7 +390,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     );
 
     expect(screen.getByText("Checks passed")).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: "2 items need attention" })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Warnings: 2" })).toBeInTheDocument();
     expect(screen.getByText("Content status")).toBeInTheDocument();
     expect(screen.getByText("Check coverage")).toBeInTheDocument();
     expect(screen.getByText("Impact: 春日主题包, 夜间主题包 and 1 other item")).toBeInTheDocument();
@@ -433,11 +433,11 @@ describe('LocalPreviewDiagnosticOverlay floating report', () => {
   it('opens blocking conflicts by default and closes back to its trigger', () => {
     renderFloating(conflictOverlay());
 
-    expect(screen.getByText("Resolve the highlighted conflicts below.")).toBeInTheDocument();
+    expect(screen.getByText("Resolve the highlighted conflicts.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Close notices" }));
 
-    expect(screen.queryByText("Resolve the highlighted conflicts below.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Resolve the highlighted conflicts.")).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Expand, 2 notices" })).toHaveFocus();
   });
 });
@@ -488,7 +488,7 @@ describe('LocalPreviewUnifiedDiff', () => {
       for (const label of ['Worldbook', 'Character', 'Regex', 'Unknown entry']) {
         expect(screen.getByText(label)).toBeInTheDocument();
       }
-      expect(screen.getByText(/Enable → Deactivate; Local content → Original content/u))
+      expect(screen.getByText(/Enable → Deactivate; Local → Original/u))
         .toBeInTheDocument();
 
       act(() => setClientLocale('zh'));
@@ -500,7 +500,7 @@ describe('LocalPreviewUnifiedDiff', () => {
       for (const label of ['世界书', '角色', 'Regex', '未知条目']) {
         expect(screen.getByText(label)).toBeInTheDocument();
       }
-      expect(screen.getByText(/启用 → 停用；本地正文 → 原版正文/u)).toBeInTheDocument();
+      expect(screen.getByText(/启用 → 停用；本地 → 原版/u)).toBeInTheDocument();
       for (const rawKind of kinds) {
         expect(screen.queryByText(rawKind)).not.toBeInTheDocument();
       }
@@ -537,10 +537,10 @@ describe('LocalPreviewUnifiedDiff', () => {
 
     try {
       expect(screen.getByRole('heading', { name: '功能包' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Unrecognized character card component' }))
+      expect(screen.getByRole('heading', { name: 'Unrecognized card component' }))
         .toBeInTheDocument();
-      expect(screen.getByText(/switch from Authored legacy pool/u)).toBeInTheDocument();
-      expect(screen.getByText(/switch from Unrecognized character card component/u))
+      expect(screen.getByText(/Switches from Authored legacy pool/u)).toBeInTheDocument();
+      expect(screen.getByText(/Switches from Unrecognized card component/u))
         .toBeInTheDocument();
 
       act(() => setClientLocale('zh'));
@@ -582,7 +582,7 @@ describe('LocalPreviewUnifiedDiff', () => {
       }],
     }} />);
 
-    expect(screen.getByText("Local content → Original content")).toBeInTheDocument();
+    expect(screen.getByText("Local → Original")).toBeInTheDocument();
   });
 
   it('renders a useful empty diff state', () => {
@@ -608,7 +608,7 @@ describe('LocalPreviewUnifiedDiff', () => {
     expect(screen.queryByText('entry_07')).not.toBeInTheDocument();
     // Entries are numbered consecutively by group, and group labels remain through pagination.
     expect(screen.getByRole('heading', { name: "Entry adjusted" })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: "Component content replaced" })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Content replaced" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Next page" }));
 
@@ -617,7 +617,7 @@ describe('LocalPreviewUnifiedDiff', () => {
     expect(screen.queryByText('entry_01')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Next page" })).toBeDisabled();
     expect(screen.getByRole('heading', { name: "Entry adjusted" })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: "Component content replaced" })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Content replaced" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Previous page" }));
 

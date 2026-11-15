@@ -134,7 +134,7 @@ describe('StandaloneCharacterPage', () => {
     await screen.findByRole('img', { name: '韩立' });
 
     const applause = screen.getByRole('button', { name: 'Applaud 韩立' });
-    const stats = screen.getByRole('button', { name: /View popularity statistics for 韩立/ });
+    const stats = screen.getByRole('button', { name: /View 韩立 popularity/ });
     const share = screen.getByRole('button', { name: 'Share' });
     expect(stats.compareDocumentPosition(applause) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy();

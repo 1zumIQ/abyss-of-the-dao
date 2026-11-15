@@ -50,7 +50,7 @@ function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
     assets: withCover
       ? [{
           assetId,
-          label: 'Package 封面',
+          label: '封面',
           path: 'assets/cover.webp',
           source: 'draft_private',
           mimeType: 'image/webp',
@@ -65,8 +65,8 @@ function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
 
 function uploadCover() {
   fireEvent.click(screen.getByRole('button', { name: "Upload" }));
-  const dialog = screen.getByRole('dialog', { name: "Upload work cover" });
-  fireEvent.drop(within(dialog).getByRole('button', { name: "Select cover image" }), {
+  const dialog = screen.getByRole('dialog', { name: "Upload cover" });
+  fireEvent.drop(within(dialog).getByRole('button', { name: "Select image" }), {
     dataTransfer: {
       files: [new File(['cover'], 'cover.png', { type: 'image/png' })],
     },
@@ -96,7 +96,7 @@ describe('PackageCoverControl', () => {
   it('opens the shared quick upload dialog and creates only the reserved cover path', async () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
 
-    expect(screen.queryByRole('button', { name: "Select cover image" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Select image" })).not.toBeInTheDocument();
     uploadCover();
 
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
@@ -105,7 +105,7 @@ describe('PackageCoverControl', () => {
         expectedRevision: 7,
         operation: {
           kind: 'create',
-          label: "Package cover",
+          label: "Cover",
           path: 'assets/cover.webp',
         },
       }),
@@ -113,8 +113,8 @@ describe('PackageCoverControl', () => {
     expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.not.objectContaining({ purpose: expect.anything() }),
     );
-    expect(await screen.findByRole('status', { name: "Work cover actions" })).toBeVisible();
-    expect(screen.getByRole('button', { name: "View Work cover actions feedback" })).toBeEnabled();
+    expect(await screen.findByRole('status', { name: "Cover actions" })).toBeVisible();
+    expect(screen.getByRole('button', { name: "View Cover actions feedback" })).toBeEnabled();
   });
 
   it('shows one localized committed-upload outcome when the draft refresh fails', async () => {
@@ -128,14 +128,14 @@ describe('PackageCoverControl', () => {
     act(() => setClientLocale('zh'));
     render(<LocaleProvider><PackageCoverControl editable initial={assets(false)} /></LocaleProvider>);
     fireEvent.click(screen.getByRole('button', { name: '上传' }));
-    const uploadDialog = screen.getByRole('dialog', { name: '上传作品封面' });
-    fireEvent.drop(within(uploadDialog).getByRole('button', { name: '选择封面图片' }), {
+    const uploadDialog = screen.getByRole('dialog', { name: '上传封面' });
+    fireEvent.drop(within(uploadDialog).getByRole('button', { name: '选择图片' }), {
       dataTransfer: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
     });
     fireEvent.click(within(uploadDialog).getByRole('button', { name: '上传' }));
 
-    const feedback = await screen.findByRole('alert', { name: '作品封面操作' });
-    expect(feedback).toHaveTextContent(/封面已更新.*刷新失败.*重新加载草稿/);
+    const feedback = await screen.findByRole('alert', { name: '封面操作' });
+    expect(feedback).toHaveTextContent(/封面已更新.*预览未刷新.*重新加载草稿/);
     expect(feedback).not.toHaveTextContent(/更改已生效|Changes applied/);
   });
 
@@ -149,10 +149,10 @@ describe('PackageCoverControl', () => {
     });
     render(<PackageCoverControl editable initial={assets(true)} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove cover' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
-    const feedback = await screen.findByRole('alert', { name: 'Work cover actions' });
-    expect(feedback).toHaveTextContent(/Cover removed.*refresh failed.*Reload/);
+    const feedback = await screen.findByRole('alert', { name: 'Cover actions' });
+    expect(feedback).toHaveTextContent(/Cover removed.*didn’t refresh.*Reload/);
     expect(feedback).not.toHaveTextContent(/Changes applied|Cover updated/);
   });
 
@@ -161,53 +161,53 @@ describe('PackageCoverControl', () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
     uploadCover();
 
-    expect(await screen.findByText(/could not confirm whether this completed/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Cover updated|preview refresh failed|private request detail/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Couldn’t confirm the result/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Cover updated|didn’t refresh|private request detail/)).not.toBeInTheDocument();
   });
 
   it('does not attribute a later uncertain action to a previous successful cover upload', async () => {
     const initial = assets(false);
     const view = render(<PackageCoverControl editable initial={initial} />);
     uploadCover();
-    expect(await screen.findByRole('status', { name: 'Work cover actions' })).toBeVisible();
+    expect(await screen.findByRole('status', { name: 'Cover actions' })).toBeVisible();
 
     mockedController.message = { messageKey: 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState' };
     view.rerender(<PackageCoverControl editable initial={initial} />);
 
-    const feedback = screen.getByRole('alert', { name: 'Work cover actions' });
-    expect(feedback).toHaveTextContent(/could not confirm/);
-    expect(feedback).not.toHaveTextContent(/Cover updated|preview refresh failed/);
+    const feedback = screen.getByRole('alert', { name: 'Cover actions' });
+    expect(feedback).toHaveTextContent(/Couldn’t confirm/);
+    expect(feedback).not.toHaveTextContent(/Cover updated|didn’t refresh/);
   });
 
   it('shows a failed removal inside the open confirmation until retry succeeds', async () => {
     mockedApi.deleteCover.mockRejectedValueOnce(new Error('Offline'));
     render(<PackageCoverControl editable initial={assets(true)} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove cover' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
-    const confirmation = screen.getByRole('dialog', { name: 'Remove work cover?' });
-    expect(await within(confirmation).findByRole('alert')).toHaveTextContent('The cover could not be removed');
-    expect(within(confirmation).getByRole('button', { name: 'Remove cover' })).toBeEnabled();
+    const confirmation = screen.getByRole('dialog', { name: 'Remove cover?' });
+    expect(await within(confirmation).findByRole('alert')).toHaveTextContent('Couldn’t remove the cover');
+    expect(within(confirmation).getByRole('button', { name: 'Remove' })).toBeEnabled();
 
-    fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove cover' }));
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mockedApi.deleteCover).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('status', { name: 'Work cover actions' })).toHaveTextContent('Cover removed');
+    expect(screen.getByRole('status', { name: 'Cover actions' })).toHaveTextContent('Cover removed');
   });
 
   it('keeps a failed removal visible on the page after the confirmation is cancelled', async () => {
     mockedApi.deleteCover.mockRejectedValue(new Error('Offline'));
     render(<PackageCoverControl editable initial={assets(true)} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove cover' }));
-    const confirmation = screen.getByRole('dialog', { name: 'Remove work cover?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    const confirmation = screen.getByRole('dialog', { name: 'Remove cover?' });
     await within(confirmation).findByRole('alert');
 
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('alert', { name: 'Work cover actions' })).toHaveTextContent('The cover could not be removed');
+    expect(screen.getByRole('alert', { name: 'Cover actions' })).toHaveTextContent('Couldn’t remove the cover');
   });
 
   it('previews privately without optimization and replaces or removes the same asset', async () => {
@@ -230,7 +230,7 @@ describe('PackageCoverControl', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: "Remove" }));
-    fireEvent.click(screen.getByRole('button', { name: "Remove cover" }));
+    fireEvent.click(screen.getByRole('button', { name: "Remove" }));
     await waitFor(() => expect(mockedApi.deleteCover).toHaveBeenCalledWith({
       draftId,
       assetId,

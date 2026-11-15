@@ -43,7 +43,7 @@ describe('PackageWikiLink', () => {
     fetch.mockResolvedValue(answer(true));
     render(<PackageWikiLink packageId={packageId} />, { wrapper: Wrapper });
 
-    const link = await screen.findByRole('link', { name: 'View in DaoYuan Wiki' });
+    const link = await screen.findByRole('link', { name: 'View in Wiki' });
     // A document link to the Wiki's path on this host, outside the Workshop router's `/workshop` prefix.
     expect(link).toHaveAttribute('href', `/characters/workshop?package=${encodeURIComponent(packageId)}`);
     expect(fetch).toHaveBeenCalledWith(

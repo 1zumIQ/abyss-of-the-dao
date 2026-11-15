@@ -36,7 +36,7 @@ describe('administration notices', () => {
         error: new WorkshopMutationError('do not show', 409, 'CLEANUP_STATE_CONFLICT') }} />
       <LocaleSwitch />
     </></LocaleProvider>);
-    expect(screen.getByText(/cleanup task state changed/i)).toBeInTheDocument();
+    expect(screen.getByText(/cleanup task changed/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '中文' }));
     expect(screen.getByText(/清理任务状态已变化/u)).toBeInTheDocument();
   });

@@ -199,14 +199,14 @@ describe('AuthoringDashboard', () => {
     const onQueryChange = vi.fn();
     render(<DashboardHarness dashboard={dashboard} onQueryChange={onQueryChange} />);
 
-    expect(screen.getByRole('link', { name: "Continue editing" })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: "Edit" })).toHaveAttribute(
       'href',
       '/workshop/drafts/019b1022-8a8e-7a86-96e8-3d458ac39004/basic',
     );
     expect(screen.getByRole('progressbar', { name: "Asset storage" }))
       .toHaveAttribute('aria-valuenow', String(dashboard.usage.privateBlobUsedBytes));
 
-    const stats = within(screen.getByRole('group', { name: "Select a statistic to filter your works" }));
+    const stats = within(screen.getByRole('group', { name: "Select a stat to filter works" }));
     const dlc = stats.getByRole('button', { name: /DLC/ });
     fireEvent.click(dlc);
     expect(dlc).toHaveAttribute('aria-pressed', 'true');
@@ -269,13 +269,13 @@ describe('AuthoringDashboard', () => {
     const names = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
     expect(names()).toEqual(['Zinnia', 'Aster']);
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: /^Filters and sorting/ }), { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Filters/ }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'By name' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Done' }));
     expect(names()).toEqual(['Zinnia', 'Aster']);
     expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name', offset: 0 }));
-    fireEvent.pointerDown(screen.getByRole('button', { name: /^Filters and sorting/ }), { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Filters/ }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Recently updated' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Done' }));
@@ -368,9 +368,9 @@ describe('AuthoringDashboard', () => {
     await flushPendingUpdates();
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('menuitem', { name: "View public page (not yet published)" }))
+    expect(screen.getByRole('menuitem', { name: "View public page (unpublished)" }))
       .toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: "Delete work" }))
+    expect(screen.getByRole('menuitem', { name: "Delete" }))
       .toBeInTheDocument();
   });
 
@@ -380,16 +380,16 @@ describe('AuthoringDashboard', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: "Search works" }), { target: { value: '雪景' } });
     fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Delete" }));
     await flushPendingUpdates();
-    expect(screen.getByRole('button', { name: "Confirm deletion" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Delete" })).toBeEnabled();
     view.rerender(<DashboardHarness actionsDisabled dashboard={dashboard} />);
     await flushPendingUpdates();
-    expect(screen.queryByRole('button', { name: "Confirm deletion" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "More actions for 雪景增强" })).toBeDisabled();
     view.rerender(<DashboardHarness dashboard={dashboard} />);
     await flushPendingUpdates();
-    expect(screen.queryByRole('button', { name: "Confirm deletion" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: "Search works" })).toHaveValue('雪景');
     expect(packageApi.deleteUnpublishedPackage).not.toHaveBeenCalled();
   });
@@ -403,12 +403,12 @@ describe('AuthoringDashboard', () => {
     render(<DashboardHarness dashboard={dashboard} />);
     fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Delete" }));
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('button', { name: "Confirm deletion" }));
+    fireEvent.click(screen.getByRole('button', { name: "Delete" }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/could not confirm whether this completed/i);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Couldn’t confirm the result/i);
     fireEvent.click(within(dialog).getByText('Diagnostics'));
     const report = within(dialog).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
     expect(report).toHaveTextContent('Operation：delete_unpublished_package');
@@ -425,9 +425,9 @@ describe('AuthoringDashboard', () => {
     render(<DashboardHarness dashboard={dashboard} />);
     fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Delete" }));
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('button', { name: "Confirm deletion" }));
+    fireEvent.click(screen.getByRole('button', { name: "Delete" }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/deleted/i);
     fireEvent.click(screen.getByText('Diagnostics'));
@@ -509,9 +509,9 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: "Revise work" }));
-    expect(screen.getByRole('button', { name: "Revise work" })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Revise work" })).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(screen.getByRole('button', { name: "Revise" }));
+    expect(screen.getByRole('button', { name: "Revise" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Revise" })).toHaveAttribute('aria-busy', 'true');
 
     created.resolve({ draftId: nextDraftId });
 
@@ -520,7 +520,7 @@ describe('AuthoringDashboard', () => {
         `/workshop/drafts/${nextDraftId}/basic`,
       );
     });
-    expect(screen.getByRole('button', { name: "Revise work" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Revise" })).toBeEnabled();
   });
 
   it('copies a package ID from its row', async () => {
@@ -539,7 +539,7 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    const copyButton = screen.getByRole('button', { name: "Copy package identifier" });
+    const copyButton = screen.getByRole('button', { name: "Copy package ID" });
     fireEvent.click(copyButton);
 
     await waitFor(() => {
@@ -568,24 +568,24 @@ describe('AuthoringDashboard', () => {
     render(<DashboardHarness dashboard={dashboard} />);
 
     const trigger = screen.getByRole('button', {
-      name: /^Filters and sorting/,
+      name: /^Filters/,
     });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('menuitemradio', { name: "Official DLC" }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: "DLC" }));
     await flushPendingUpdates();
 
     expect(screen.getByText('雪景增强')).toBeInTheDocument();
     expect(screen.getByText('官方扩展')).toBeInTheDocument();
-    expect(trigger).toHaveAccessibleName(/Official DLC/);
+    expect(trigger).toHaveAccessibleName(/Filters, DLC/);
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 
   it('renders the empty state with creation and directory links', () => {
     render(<DashboardHarness dashboard={createUnprovisionedAuthoringDashboard()} />);
-    expect(screen.getByRole('link', { name: "Create your first MOD" }))
+    expect(screen.getByRole('link', { name: "Create MOD" }))
       .toHaveAttribute('href', '/workshop/create');
-    expect(screen.getByRole('link', { name: "Browse public directory" }))
+    expect(screen.getByRole('link', { name: "Browse directory" }))
       .toHaveAttribute('href', '/workshop');
   });
 
@@ -606,7 +606,7 @@ describe('AuthoringDashboard', () => {
           packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39007',
           packageId: 'dlc:daoyuan.official',
           packageType: 'dlc',
-          displayName: 'Official DLC',
+          displayName: 'DLC',
         }),
       ],
     };
@@ -615,7 +615,7 @@ describe('AuthoringDashboard', () => {
     expect(screen.getByRole('button', { name: /^MOD\s*320$/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Content management' }))
       .toHaveAttribute('href', '/workshop/admin/packages');
-    expect(screen.getAllByRole('link', { name: 'Continue editing' }).some((link) => (
+    expect(screen.getAllByRole('link', { name: 'Edit' }).some((link) => (
       link.getAttribute('href') === '/workshop/drafts/019b1022-8a8e-7a86-96e8-3d458ac39009/basic'
     ))).toBe(true);
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions for 雪景增强' }), {
@@ -623,7 +623,7 @@ describe('AuthoringDashboard', () => {
       ctrlKey: false,
     });
     await flushPendingUpdates();
-    expect(screen.getByRole('menuitem', { name: 'Delete work' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions for Other author work' }), {
@@ -631,7 +631,7 @@ describe('AuthoringDashboard', () => {
       ctrlKey: false,
     });
     await flushPendingUpdates();
-    expect(screen.queryByRole('menuitem', { name: 'Delete work' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
   });
 
   it('keeps the admin content management link hidden from ordinary authors', () => {
@@ -661,7 +661,7 @@ describe('AuthoringDashboard', () => {
     await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith({ ...otherAuthorsQuery, query: 'specific work', offset: 0 }));
     const emptyOtherAuthorsQuery = { ...otherAuthorsQuery, query: 'specific work' };
     view.rerender(<DashboardHarness dashboard={dashboard} query={emptyOtherAuthorsQuery} totalCount={0} onQueryChange={onQueryChange} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onQueryChange).toHaveBeenLastCalledWith({ ...DEFAULT_AUTHORING_DASHBOARD_QUERY });
   });
 

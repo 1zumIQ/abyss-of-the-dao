@@ -101,8 +101,8 @@ describe('getEditorSectionGroups', () => {
   it('groups every full-draft section in each locale', () => {
     expect(navigation('en', 'full')).toEqual([
       { key: 'content', label: 'Content', sections: [
-        ['basic', 'Basic information'],
-        ['entries', 'Content entries'],
+        ['basic', 'Basic info'],
+        ['entries', 'Entries'],
         ['opening-presets', 'Opening presets'],
         ['readme', 'README'],
       ] },
@@ -115,7 +115,7 @@ describe('getEditorSectionGroups', () => {
     expect(navigation('zh', 'full')).toEqual([
       { key: 'content', label: '内容', sections: [
         ['basic', '基本信息'],
-        ['entries', '内容条目'],
+        ['entries', '条目'],
         ['opening-presets', '开局预设'],
         ['readme', 'README'],
       ] },
@@ -130,13 +130,13 @@ describe('getEditorSectionGroups', () => {
   it('shows only the character editor and submission for a single-character draft', () => {
     expect(navigation('en', 'single_character')).toEqual([
       { key: 'create', label: 'Create', sections: [
-        ['basic', 'Character content'],
+        ['basic', 'Character'],
         ['release', 'Versions and submission'],
       ] },
     ]);
     expect(navigation('zh', 'single_character')).toEqual([
       { key: 'create', label: '创作', sections: [
-        ['basic', '角色内容'],
+        ['basic', '角色'],
         ['release', '版本与提交'],
       ] },
     ]);
@@ -145,7 +145,7 @@ describe('getEditorSectionGroups', () => {
   it('adds only the relations section for admins on a single-character draft', () => {
     expect(navigation('en', 'single_character', true)).toEqual([
       { key: 'create', label: 'Create', sections: [
-        ['basic', 'Character content'],
+        ['basic', 'Character'],
         ['relations', 'Dependencies and conflicts'],
         ['release', 'Versions and submission'],
       ] },

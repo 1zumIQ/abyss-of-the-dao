@@ -3,8 +3,8 @@ import { presentPublicationFailure } from './failure-presentation';
 
 describe('presentPublicationFailure', () => {
   it.each([
-    ['en', 'Publication service is temporarily unavailable. Check its status and use available recovery options.'],
-    ['zh', '发布服务暂时不可用。请检查状态并使用可用的恢复方式。'],
+    ['en', 'Publication service unavailable. Check its status to recover.'],
+    ['zh', '发布服务暂不可用。请查看状态并恢复。'],
   ] as const)('localizes known infrastructure failures in %s', (locale, expected) => {
     expect(presentPublicationFailure({ code: 'PUBLICATION_INFRASTRUCTURE_FAILED' }, locale)).toBe(expected);
   });
@@ -13,8 +13,8 @@ describe('presentPublicationFailure', () => {
     const privateMarker = 'PRIVATE_PROVIDER_MARKER';
     const en = presentPublicationFailure({ code: privateMarker }, 'en');
     const zh = presentPublicationFailure({ code: privateMarker }, 'zh');
-    expect(en).toMatch(/Publication could not be completed.*recovery options/u);
-    expect(zh).toMatch(/发布未能完成.*恢复方式/u);
+    expect(en).toMatch(/Publication failed.*recover/u);
+    expect(zh).toMatch(/发布未完成.*恢复/u);
     expect(en).not.toContain(privateMarker);
     expect(zh).not.toContain(privateMarker);
   });
@@ -26,9 +26,9 @@ describe('presentPublicationFailure', () => {
 
   it.each([
     ['PUBLICATION_IMAGE_INTEGRITY_FAILED', 'image failed integrity checks'],
-    ['PUBLICATION_STORAGE_RATE_LIMITED', 'rate limits were reached'],
-    ['PUBLICATION_STORAGE_TIMEOUT', 'did not respond in time'],
-    ['PUBLICATION_IMAGE_PROVIDER_USAGE_LIMIT', 'usage limits were reached'],
+    ['PUBLICATION_STORAGE_RATE_LIMITED', 'rate limit reached'],
+    ['PUBLICATION_STORAGE_TIMEOUT', 'timed out'],
+    ['PUBLICATION_IMAGE_PROVIDER_USAGE_LIMIT', 'usage limit reached'],
   ])('presents production failure code %s with a specific safe reason', (code, reason) => {
     expect(presentPublicationFailure({ code }, 'en')).toContain(reason);
   });

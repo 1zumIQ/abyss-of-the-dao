@@ -104,9 +104,9 @@ for (const { name, width, height } of [
 
     // The submit action is a centered pill.
     const actions = await poll.locator('.c-notifications__poll-actions').boundingBox();
-    const submit = await page.getByRole('button', { name: 'Submit vote' }).boundingBox();
+    const submit = await page.getByRole('button', { name: 'Vote' }).boundingBox();
     expect(submit!.x + submit!.width / 2).toBeCloseTo(actions!.x + actions!.width / 2, 0);
-    const submitRadius = await page.getByRole('button', { name: 'Submit vote' }).evaluate((element) => parseFloat(getComputedStyle(element).borderTopLeftRadius));
+    const submitRadius = await page.getByRole('button', { name: 'Vote' }).evaluate((element) => parseFloat(getComputedStyle(element).borderTopLeftRadius));
     expect(submitRadius).toBeGreaterThanOrEqual(submit!.height / 2 - 1);
   });
 }

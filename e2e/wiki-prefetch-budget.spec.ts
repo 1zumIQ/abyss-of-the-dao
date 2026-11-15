@@ -60,7 +60,7 @@ test.describe('production Wiki prefetch budget', () => {
 
     expect(requests).toEqual([]);
 
-    const tabBar = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+    const tabBar = page.getByRole('navigation', { name: 'Mobile navigation' });
     await tabBar.getByRole('link', { name: 'Changelog' }).tap();
     await expect(page).toHaveURL('/changelog');
     await expect(page.getByRole('main', { name: "Changelog" })).toBeVisible();
@@ -144,7 +144,7 @@ test.describe('production Wiki prefetch budget', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page).toHaveURL(`/v51?q=${character}`);
     requests.splice(0);
-    const tabBar = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+    const tabBar = page.getByRole('navigation', { name: 'Mobile navigation' });
     await tabBar.getByRole('link', { name: 'Changelog' }).tap();
     await expect(page).toHaveURL('/changelog');
     await expect(page.getByRole('main', { name: 'Changelog' })).toBeVisible();
@@ -164,7 +164,7 @@ test.describe('production Wiki prefetch budget', () => {
     const sourceCharacter = page.getByRole('link')
       .and(page.locator('a[href^="/v53/characters/"]')).first();
     await expect(sourceCharacter).toBeVisible();
-    const tabs = page.getByRole('navigation', { name: 'Daoyuan Wiki mobile navigation' });
+    const tabs = page.getByRole('navigation', { name: 'Mobile navigation' });
     const fortunes = tabs.getByRole('link', { name: 'Fortunes', exact: true });
     const fortunePath = await fortunes.getAttribute('href');
     const shell = page.waitForResponse(response => new URL(response.url()).pathname === fortunePath

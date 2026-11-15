@@ -301,7 +301,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
     });
     renderWorkspaceInShell(model);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Publication service is temporarily unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent('Publication service unavailable');
     expect(screen.getByRole('alert')).not.toHaveTextContent('PRIVATE_PROVIDER_MARKER');
   });
 
@@ -340,12 +340,12 @@ describe('VersionSubmissionWorkspace release controls', () => {
       });
       renderWorkspaceInShell(initial);
 
-      expect(screen.getByRole('list', { name: "Publication progress: Publishing" })).toBeVisible();
+      expect(screen.getByRole('list', { name: "Progress: Publishing" })).toBeVisible();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
-      expect(screen.getByRole('list', { name: "Publication progress: Published" })).toBeVisible();
-      expect(screen.queryByRole('list', { name: "Publication progress: Publishing" })).not.toBeInTheDocument();
+      expect(screen.getByRole('list', { name: "Progress: Published" })).toBeVisible();
+      expect(screen.queryByRole('list', { name: "Progress: Publishing" })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -367,7 +367,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(packageActions).toContainElement(
       screen.getByRole('button', { name: "Edit" }),
     );
-    expect(screen.queryByRole('region', { name: "Dangerous actions" }))
+    expect(screen.queryByRole('region', { name: "Danger zone" }))
       .not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Edit" }));
@@ -392,9 +392,9 @@ describe('VersionSubmissionWorkspace release controls', () => {
   it('requires a current passing validation before submission', () => {
     renderWorkspace();
 
-    expect(screen.getByRole('button', { name: "Start validation" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Validate" })).toBeEnabled();
     expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
-    expect(screen.getByText(/Validate first/ui)).toBeInTheDocument();
+    expect(screen.getByText(/Validate, then submit/ui)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Delete work" })).toBeEnabled();
     expect(api.submitDraft).not.toHaveBeenCalled();
   });
@@ -410,10 +410,10 @@ describe('VersionSubmissionWorkspace release controls', () => {
     renderWorkspaceInShell(initial);
 
     window.dispatchEvent(new Event('focus'));
-    fireEvent.click(screen.getByRole('button', { name: "Start validation" }));
+    fireEvent.click(screen.getByRole('button', { name: "Validate" }));
 
-    expect(screen.getByRole('button', { name: /Start validation|Retry start/ui })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Start validation|Retry start/ui })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: /^(Validate|Retry validation)$/ui })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^(Validate|Retry validation)$/ui })).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => {
       editorReload.resolve(editorModel({ validation: queuedReadModelRun() }));
@@ -421,14 +421,14 @@ describe('VersionSubmissionWorkspace release controls', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Retry start" })).toBeEnabled();
+      expect(screen.getByRole('button', { name: "Retry validation" })).toBeEnabled();
     });
     await act(async () => {
       focusRefresh.resolve(initial);
       await focusRefresh.promise;
     });
     expect(screen.getByText("Queued")).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Retry start" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Retry validation" })).toBeEnabled();
     expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
   });
 
@@ -439,7 +439,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Delete work" }));
     const dialog = screen.getByRole('dialog', { name: "Delete work" });
-    fireEvent.click(within(dialog).getByRole('button', { name: "Permanently delete" }));
+    fireEvent.click(within(dialog).getByRole('button', { name: "Delete" }));
 
     expect(api.deleteUnpublishedPackage).toHaveBeenCalledWith(
       '01890d57-02d8-7cc1-98a1-123456789a01',
@@ -469,7 +469,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
       },
     }));
 
-    expect(screen.getByRole('button', { name: "Start validation" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Validate" })).toBeDisabled();
     expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
   });
 
@@ -521,17 +521,17 @@ describe('VersionSubmissionWorkspace release controls', () => {
     fireEvent.click(screen.getByRole('button', { name: "Submit for review" }));
 
     const notice = await screen.findByRole('status', { name: "Publication actions" });
-    expect(notice).toHaveTextContent(/Submitted for review/ui);
+    expect(notice).toHaveTextContent(/Submitted\. Editing is disabled/ui);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Start validation" })).toBeDisabled();
+      expect(screen.getByRole('button', { name: "Validate" })).toBeDisabled();
       expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
     });
-    expect(screen.getByText("Passed validation at submission")).toBeInTheDocument();
+    expect(screen.getByText("Passed at submission")).toBeInTheDocument();
   });
 
 
   it.each([
-    ["Start validation", 'startValidation', 'validate_draft'],
+    ["Validate", 'startValidation', 'validate_draft'],
     ["Submit for review", 'submitDraft', 'submit_draft'],
   ] as const)('preserves recoverable admission diagnostics for %s', async (label, clientOperation, operation) => {
     const code = 'VALIDATION_RATE_LIMITED';
@@ -553,7 +553,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
   it.each([
     ["Submit for review", 'submitDraft'],
-    ["Start validation", 'startValidation'],
+    ["Validate", 'startValidation'],
   ] as const)('gives integrity guidance for %s without blaming images or discarding input', async (label, operation) => {
     api[operation].mockRejectedValue(new WorkshopAuthoringApiError(
       422, 'SOURCE_BINDING_INVALID', 'private materialized draft integrity detail',
@@ -561,9 +561,9 @@ describe('VersionSubmissionWorkspace release controls', () => {
     ));
     renderWorkspace(editorModel({ validation: readModelRun() }));
     fireEvent.click(screen.getByRole('button', { name: label }));
-    const message = await screen.findByText(/Could not complete this action/ui);
+    const message = await screen.findByText(/Couldn’t complete this/ui);
     expect(message).not.toHaveTextContent(/could not confirm|unconfirmed/ui);
-    expect(message).toHaveTextContent(/Keep your unsaved changes.*try again later/i);
+    expect(message).toHaveTextContent(/Keep your unsaved changes.*try later/i);
     expect(screen.getByRole('button', { name: label })).toBeEnabled();
     expect(screen.queryByText('private materialized draft integrity detail')).not.toBeInTheDocument();
     await act(async () => {
@@ -578,13 +578,13 @@ describe('VersionSubmissionWorkspace release controls', () => {
     });
     await waitFor(() => {
       expect(api[operation]).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole('alert', { name: "Publication actions" })).toHaveTextContent(/Could not complete this action/ui);
+      expect(screen.getByRole('alert', { name: "Publication actions" })).toHaveTextContent(/Couldn’t complete this/ui);
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
     });
   });
 
   it.each([
-    ['Start validation', 'startValidation', 'validate_draft'],
+    ['Validate', 'startValidation', 'validate_draft'],
     ['Submit for review', 'submitDraft', 'submit_draft'],
   ] as const)('preserves the original 503 diagnostics when %s cannot confirm the outcome', async (label, clientOperation, operation) => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
@@ -605,7 +605,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
     renderWorkspace(editor);
 
     fireEvent.click(screen.getByRole('button', { name: label }));
-    fireEvent.click(await screen.findByRole('button', { name: 'View save failure details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Diagnostics', { exact: true }));
     const globalDiagnostic = within(screen.getByRole('dialog')).getByText(new RegExp(failureId, 'u'));
     expect(globalDiagnostic).toBeVisible();
@@ -633,8 +633,8 @@ describe('VersionSubmissionWorkspace release controls', () => {
     }, { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } })));
     renderWorkspace();
 
-    fireEvent.click(screen.getByRole('button', { name: "Start validation" }));
-    fireEvent.click(await screen.findByRole('button', { name: "View save failure details" }));
+    fireEvent.click(screen.getByRole('button', { name: "Validate" }));
+    fireEvent.click(await screen.findByRole('button', { name: "View details" }));
 
     const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
     expect(diagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
@@ -696,10 +696,10 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Submit for review" }));
 
-    const notice = await screen.findByText(/Nothing was submitted for review/ui);
+    const notice = await screen.findByText(/nothing was submitted/ui);
     expect(notice).toHaveAttribute('role', 'alert');
     expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
-    expect(notice).toHaveTextContent(/validation again/i);
+    expect(notice).toHaveTextContent(/Try again later/i);
   });
 
   it('does not announce an empty operation result by default', () => {
@@ -724,7 +724,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
       validation: readModelRun({ status: 'queued', canSubmit: false }),
     }));
 
-    const retry = screen.getByRole('button', { name: "Retry start" });
+    const retry = screen.getByRole('button', { name: "Retry validation" });
     expect(retry).toBeEnabled();
     expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
     fireEvent.click(retry);
@@ -741,7 +741,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
       validation: readModelRun({ status: 'running', canSubmit: false }),
     }));
 
-    expect(screen.getByRole('button', { name: "Start validation" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Validate" })).toBeDisabled();
     expect(screen.getByRole('button', { name: "Submit for review" })).toBeDisabled();
   });
 
@@ -749,8 +749,8 @@ describe('VersionSubmissionWorkspace release controls', () => {
     api.getValidationFindings.mockResolvedValue(findingsPage([]));
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
-    expect(await screen.findByText("Validation passed")).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Start validation" })).toBeEnabled();
+    expect(await screen.findByText("Passed")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Validate" })).toBeEnabled();
     expect(screen.getByRole('button', { name: "Submit for review" })).toBeEnabled();
   });
 

@@ -34,7 +34,7 @@ describe('ConsumerMissingContent', () => {
     view.rerender(<ConsumerMissingContent unavailable onRetry={vi.fn()} />);
     await flushPendingUpdates();
     expect(document.documentElement.getAttribute('data-app-entrance')).toBe('dismissed');
-    expect(screen.getByRole('button', { name: 'Reload public directory' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload directory' })).toBeInTheDocument();
   });
 
   it('offers browser guidance for unsupported verification without blaming the directory', () => {
@@ -48,14 +48,14 @@ describe('ConsumerMissingContent', () => {
     render(<ConsumerMissingContent checking />);
 
     const status = screen.getByRole('status');
-    expect(status).toHaveTextContent("Arranging directory content");
+    expect(status).toHaveTextContent("Sorting…");
     expect(screen.queryByRole('heading', { name: "Finding public content" }))
       .not.toBeInTheDocument();
     expect(screen.queryByText("Looking for this content."))
       .not.toBeInTheDocument();
-    expect(screen.queryByText("Public content not found"))
+    expect(screen.queryByText("Content not found"))
       .not.toBeInTheDocument();
-    expect(screen.queryByText("Public directory temporarily unavailable"))
+    expect(screen.queryByText("Directory unavailable"))
       .not.toBeInTheDocument();
   });
 
@@ -66,20 +66,20 @@ describe('ConsumerMissingContent', () => {
     view.rerender(<ConsumerMissingContent unavailable onRetry={onRetry} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "Public directory temporarily unavailable",
+      "Directory unavailable",
     );
     expect(screen.getByRole('heading', {
-      name: "Public directory temporarily unavailable",
+      name: "Directory unavailable",
     })).toBeInTheDocument();
     expect(screen.getByRole('button', {
-      name: "Reload public directory",
+      name: "Reload directory",
     })).toHaveAttribute('type', 'button');
     fireEvent.click(screen.getByRole('button', {
-      name: "Reload public directory",
+      name: "Reload directory",
     }));
     expect(onRetry).toHaveBeenCalledOnce();
     expect(screen.getByRole('link', {
-      name: "Back to public directory",
+      name: "Back to directory",
     })).toHaveAttribute('href', '/workshop');
   });
 
@@ -105,7 +105,7 @@ describe('ConsumerMissingContent', () => {
 
     expect(screen.getByRole('heading', {
       level: 1,
-      name: "Public content not found",
+      name: "Content not found",
     })).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

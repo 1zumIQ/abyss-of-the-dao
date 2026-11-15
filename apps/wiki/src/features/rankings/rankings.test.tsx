@@ -126,7 +126,7 @@ describe('RankingsBoard', () => {
       />,
     );
 
-    const podium = screen.getByRole('list', { name: 'Top three this period' });
+    const podium = screen.getByRole('list', { name: 'Top three' });
     expect(within(podium).getAllByRole('link').map((link) => link.textContent)).toEqual([
       expect.stringContaining('甲'),
       expect.stringContaining('乙'),
@@ -183,7 +183,7 @@ describe('RankingsPeriodNav', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent('Week 31, 2026');
+    expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('Week 31, 2026');
   });
 
   it('renders a disabled kind instead of a dead link when a kind has no periods yet', () => {
@@ -214,7 +214,7 @@ describe('RankingsBoardChrome', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Rankings' })).toBeInTheDocument();
     expect(screen.getByText('Final results')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Weekly' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent('Week 31');
+    expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('Week 31');
     expect(screen.getByRole('link', { name: 'Previous period' })).toHaveAttribute(
       'href',
       '/applause/rankings/weekly/2026-W30',
@@ -226,7 +226,7 @@ describe('RankingsBoardChrome', () => {
     render(<RankingsBoardChrome period={{ kind: 'monthly', periodId: '2026-06' }} latest={latest} periods={periods} />);
 
     expect(screen.getByRole('link', { name: 'Monthly' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent('June 2026');
+    expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('June 2026');
     expect(screen.getByRole('link', { name: 'Next period' })).toHaveAttribute(
       'href',
       '/applause/rankings/monthly/2026-07',
@@ -261,7 +261,7 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Select period/ }));
 
     const calendar = await screen.findByRole('group', { name: 'July 2026' });
     expect(within(calendar).getByRole('button', { name: 'Week 30, 2026' })).toHaveAttribute('aria-current', 'page');
@@ -282,7 +282,7 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Select period/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: /Latest/ }));
     expect(pushMock).toHaveBeenCalledWith('/applause/rankings/monthly/2026-08');
@@ -298,7 +298,7 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Select period/ }));
 
     const grid = await screen.findByRole('group', { name: '2026' });
     expect(within(grid).getByRole('button', { name: 'August 2026' })).toHaveAttribute('aria-current', 'page');
@@ -312,6 +312,6 @@ describe('RankingsBoardUnavailable', () => {
     render(<RankingsBoardUnavailable titleId="test-unavailable" title="Weekly rankings · 2026-W31" />);
 
     expect(screen.getByText("Weekly rankings · 2026-W31")).toBeInTheDocument();
-    expect(screen.getByText("Rankings data is currently unavailable. Try again later.")).toBeInTheDocument();
+    expect(screen.getByText("Rankings unavailable. Try again later.")).toBeInTheDocument();
   });
 });

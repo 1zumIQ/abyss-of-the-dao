@@ -7,8 +7,8 @@ import PageNotFound from './not-found';
 
 describe('Wiki locale not-found page', () => {
   it.each([
-    ['en', 'This page could not be found', 'Return to the default version'],
-    ['zh', '未找到这个页面', '返回默认版本'],
+    ['en', 'Page not found', 'Go to default version'],
+    ['zh', '页面不存在', '返回默认版本'],
   ] as const)('renders %s recovery content in the server response', (locale, message, recoveryLabel) => {
     const html = renderToStaticMarkup(
       <LocaleProvider initialLocale={locale}>

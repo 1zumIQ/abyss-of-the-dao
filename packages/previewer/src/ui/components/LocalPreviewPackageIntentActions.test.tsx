@@ -139,7 +139,7 @@ describe('LocalPreviewPackageIntentActions', () => {
         setPackageIntent={setPackageIntent}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: "Cancel pending installation" }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel install" }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenLastCalledWith(
       PACKAGE_ID,
       { operation: 'clear' },

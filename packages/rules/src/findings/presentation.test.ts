@@ -4,8 +4,8 @@ import { presentFindingCode } from './presentation';
 
 describe('deterministic finding presentation', () => {
   it.each([
-    ['en', /Review this finding.*location/u, /Line 4, column 2:.*syntax analysis is incomplete/iu],
-    ['zh', /根据标出的位置.*修正/u, /第 4 行第 2 列.*语法分析未完成/u],
+    ['en', /Fix the content.*location/u, /Line 4, column 2:.*syntax analysis is incomplete/iu],
+    ['zh', /修正标出位置/u, /第 4 行第 2 列.*语法分析未完成/u],
   ] as const)('localizes fallback guidance and direct text positions in %s', (locale, fallback, positioned) => {
     const unknown = presentFindingCode('future_private_reason', locale);
     expect(unknown).toMatch(fallback);
@@ -16,7 +16,7 @@ describe('deterministic finding presentation', () => {
 
   it.each([
     ['script_syntax_invalid', /syntax analysis is incomplete/iu, /语法分析未完成/u],
-    ['script_nesting_exceeded', /complete syntax analysis/iu, /无法完成语法分析/u],
+    ['script_nesting_exceeded', /too deeply to analyze/iu, /无法分析/u],
     ['script_inline_end_tag', /<\\\/script/u, /<\\\/script/u],
     ['resource_reference_dangling', /managed image/iu, /托管图片/u],
     ['relation_range_invalid', /version range/iu, /版本范围/u],
@@ -29,8 +29,8 @@ describe('deterministic finding presentation', () => {
   });
 
   it.each(['script_static_import_unsupported', 'script_reexport_unsupported', 'script_dynamic_import_unsupported'])('keeps mutable reference guidance for %s', (code) => {
-    expect(presentFindingCode(code, 'en')).toMatch(/not frozen.*@main.*change after review.*bundling/u);
-    expect(presentFindingCode(code, 'zh')).toMatch(/不随本次提交冻结.*@main.*审查后变化.*打包依赖/u);
+    expect(presentFindingCode(code, 'en')).toMatch(/frozen.*@main.*change after review.*bundling/u);
+    expect(presentFindingCode(code, 'zh')).toMatch(/不随提交冻结.*@main.*审核后变化.*打包依赖/u);
   });
 
   it('uses the same field guidance and position from a formal locator', () => {
@@ -49,9 +49,9 @@ describe('deterministic finding presentation', () => {
   });
 
   it('distinguishes import errors from fields allowed to remain in a draft', () => {
-    expect(presentFindingCode({ code: 'field-invalid', severity: 'error' }, 'en')).toMatch(/cannot be imported/u);
-    expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'en')).toMatch(/saved in a draft/u);
-    expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'zh')).toMatch(/保存在草稿中/u);
+    expect(presentFindingCode({ code: 'field-invalid', severity: 'error' }, 'en')).toMatch(/before importing/u);
+    expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'en')).toMatch(/saved as a draft/u);
+    expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'zh')).toMatch(/存为草稿/u);
     expect(presentFindingCode({ code: 'issues-omitted-errors', parameters: { value1: 4, value2: 7 } }, 'zh'))
       .toMatch(/4.*错误.*7.*警告/u);
   });
