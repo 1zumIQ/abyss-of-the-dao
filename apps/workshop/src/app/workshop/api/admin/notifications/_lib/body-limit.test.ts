@@ -3,6 +3,8 @@ import {
   adminNotificationCodec,
   createNotificationCommandCodec,
   NOTIFICATION_LIMITS,
+  notificationSendRequestCodec,
+  notificationSendResultCodec,
 } from '@daoyuan/notifications/contracts';
 import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
 import { createWorkshopNotificationAdministrationHandlers } from './handlers';
@@ -11,15 +13,18 @@ const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 
 function setup() {
   const create = vi.fn(async (raw: unknown) => {
-    const command = createNotificationCommandCodec.decode(raw).data;
-    return adminNotificationCodec.encode({ ...command, id: command.notificationId, audience: command.audience.type, publishedAt: 1, contentRevision: 1 });
+    const { batchId, sender: _sender, audience, ...content } = notificationSendRequestCodec.decode(raw).data;
+    const first = { ...content, id: batchId, audience: audience.type === 'global' ? 'global' as const : 'personal' as const, publishedAt: 1, contentRevision: 1 };
+    return notificationSendResultCodec.encode({ batchId, count: 1, first });
   });
   const handlers = createWorkshopNotificationAdministrationHandlers({
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     requireAccess: async () => undefined,
     evaluateMutation: () => ({ ok: true }),
     parseJson: parseWorkshopJson,
-    backend: { announcements: vi.fn(), create, edit: vi.fn(), get: vi.fn(), messages: vi.fn(), remove: vi.fn() },
+    readSender: async () => ({ key: 'administrator:pub_v1_baize', kind: 'administrator', name: '白泽', username: 'baize' }),
+    people: { byDiscordIds: vi.fn(), search: vi.fn() },
+    backend: { announcements: vi.fn(), send: create, edit: vi.fn(), get: vi.fn(), messages: vi.fn(), remove: vi.fn(), retract: vi.fn() },
   });
   return { handlers, create };
 }

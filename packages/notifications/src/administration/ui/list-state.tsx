@@ -22,10 +22,12 @@ export function accessFailureOf(error: unknown): AccessFailure | null {
 export type NotificationListTabs = Readonly<Record<string, number>>;
 
 /** The list state the URL keeps; null clears a parameter back to its default. */
+export const NOTIFICATION_LIST_PARAMETERS = ['q', 'polls', 'sender', 'sent', 'read'] as const;
+type NotificationListParameter = (typeof NOTIFICATION_LIST_PARAMETERS)[number];
+
 type NotificationListUrl = Readonly<{
-  search: string;
-  polls: string;
-  update(change: Readonly<{ q?: string | null; polls?: string | null }>): void;
+  values: Readonly<Record<NotificationListParameter, string | null>>;
+  update(change: Partial<Record<NotificationListParameter, string | null>>): void;
 }>;
 
 /** What the page hands each list: its URL state, tab bar, the row opener and the access-failure escalation. */

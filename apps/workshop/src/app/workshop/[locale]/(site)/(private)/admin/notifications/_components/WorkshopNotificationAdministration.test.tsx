@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminAnnouncementPageCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { adminAnnouncementPageCodec, adminMessageListCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 
 import { WorkshopNotificationAdministration } from './WorkshopNotificationAdministration';
 
@@ -51,5 +51,21 @@ describe('Workshop notification administration', () => {
     expect(requests.at(-1)).toBe('/workshop/api/admin/notifications?polls=open');
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Operation：list_announcements');
+  });
+
+  it('opens a personal message in the Workshop side drawer', async () => {
+    const message = {
+      id: '8ca6f7fc-fae0-4469-baf8-59b8fe076d60', title: 'Your work was approved', publishedAt: 1, recipientDiscordId: null,
+      sender: null, batchId: null, read: null, recipient: null,
+    };
+    vi.stubGlobal('fetch', async (path: string) => (path.includes('/messages')
+      ? Response.json(adminMessageListCodec.encode({ items: [message], total: 1, next: null, now: 2, tabs: { announcements: 0, personal: 1 }, senders: [] }))
+      : Response.json(notificationErrorCodec.encode({ code: 'NOT_FOUND' }), { status: 404 })));
+    render(<NuqsTestingAdapter hasMemory searchParams="?tab=personal"><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
+
+    fireEvent.click(await screen.findByRole('button', { name: message.title }));
+    const drawer = await screen.findByRole('dialog', { name: message.title });
+    expect(drawer).toHaveTextContent('Personal notification');
+    expect(screen.getByRole('button', { name: 'Close' })).toBeVisible();
   });
 });
