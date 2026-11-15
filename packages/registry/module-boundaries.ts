@@ -88,6 +88,7 @@ export default {
       'ui.badge',
       'ui.button',
       'ui.dialog',
+      'ui.embed-abort-signal',
       'ui.filter-sheet',
       'ui.grid-geometry',
       'ui.grid-reflow',

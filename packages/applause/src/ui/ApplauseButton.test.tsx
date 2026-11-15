@@ -207,7 +207,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: "Applaud 林若悠" });
-    expect(button).toHaveAccessibleDescription(/hold for continuous applause.*Space or Enter/i);
+    expect(button).toHaveAccessibleDescription(/Hold \(or Space\/Enter\) for continuous applause/i);
     expect(button.textContent).toBe('');
 
     fireEvent.click(button);
@@ -615,7 +615,7 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
     });
-    expect(screen.getByText("Applause could not be confirmed and may not have been counted")).toBeInTheDocument();
+    expect(screen.getByText("Applause unconfirmed; it may not have counted")).toBeInTheDocument();
   });
 
   it('keeps only the actually clicked instance open while sharing the count', async () => {
@@ -680,7 +680,7 @@ describe('ApplauseButton', () => {
       expect(feedback()).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(350));
-      expect(screen.getByText("1 applause in this session; confirming the weekly total")).toBeInTheDocument();
+      expect(screen.getByText("1 applause this session; confirming weekly total")).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(1_150));
       expect(feedback()).not.toBeInTheDocument();

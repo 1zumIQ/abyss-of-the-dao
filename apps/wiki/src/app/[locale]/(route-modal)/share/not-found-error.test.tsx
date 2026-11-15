@@ -10,7 +10,7 @@ describe('share route error states', () => {
     render(<ShareNotFound />);
 
     expect(screen.getByText("Invalid share link")).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "Return to the default version" }))
+    expect(screen.getByRole('link', { name: "Go to default version" }))
       .toHaveAttribute('href', `/${DEFAULT_VERSION_KEY}`);
   });
 
@@ -22,7 +22,7 @@ describe('share route error states', () => {
 
     render(<ShareError error={error} unstable_retry={retryMock} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent("This share link cannot be opened right now");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't open this share link");
     await user.click(await screen.findByText('Diagnostics'));
     expect(screen.getByText(/Diagnostic ID: [0-9a-f-]{36}/u)).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('render_share failed'), error);

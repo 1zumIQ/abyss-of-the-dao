@@ -5,7 +5,8 @@ import type {
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
-import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+import { listMissingEmbedCapabilities, readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+import { TERM_WIDGET_REQUIRED_CAPABILITIES } from '../browser-requirements';
 
 type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 
@@ -59,6 +60,8 @@ type PreviewDiagnosticsEnvironment = {
     mutationObserver: boolean;
     pointerEvents: boolean;
   };
+  /** Public API names of features the Widget requires and this engine lacks. */
+  missingRequiredFeatures: readonly string[];
 };
 
 export type PreviewDiagnosticsSnapshot = {
@@ -183,6 +186,10 @@ export function readPreviewDiagnosticsEnvironment(
       mutationObserver: capabilities.mutationObserver,
       pointerEvents: capabilities.pointerEvents,
     },
+    missingRequiredFeatures: listMissingEmbedCapabilities(
+      capabilities,
+      TERM_WIDGET_REQUIRED_CAPABILITIES,
+    ),
   };
 }
 
@@ -190,12 +197,7 @@ export function concludePreviewDiagnostics(
   snapshot: PreviewDiagnosticsSnapshot,
 ): PreviewDiagnosticConclusion {
   const { state, environment } = snapshot;
-  const unsupportedFeatures = [
-    environment.features.customElements,
-    environment.features.shadowRoot,
-    environment.features.attachShadow,
-    environment.features.mutationObserver,
-  ].some((supported) => !supported);
+  const missingFeatures = environment.missingRequiredFeatures;
 
   if (state.loaderStatus === 'error') {
     const error = state.errors.at(-1);
@@ -206,10 +208,10 @@ export function concludePreviewDiagnostics(
         : 'Term Widget loader failed.',
     };
   }
-  if (unsupportedFeatures) {
+  if (missingFeatures.length > 0) {
     return {
       severity: 'error',
-      message: 'The WebView lacks Custom Elements, Shadow DOM, or MutationObserver required by the Widget.',
+      message: `The WebView lacks ${missingFeatures.join(', ')} required by the Widget.`,
     };
   }
   if (!environment.hasChat) {

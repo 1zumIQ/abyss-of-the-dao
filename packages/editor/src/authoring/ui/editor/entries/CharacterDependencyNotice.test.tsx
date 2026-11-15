@@ -56,13 +56,13 @@ describe('CharacterDependencyNotice current declarations', () => {
   it('follows unsaved relations instead of an older saved declaration', async () => {
     const user = userEvent.setup();
     renderNotice(true);
-    expect(await screen.findByRole('link', { name: "Set character pool dependency" })).toBeVisible();
+    expect(await screen.findByRole('link', { name: "Set dependency" })).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Declare character pool dependency' }));
-    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: "Set dependency" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove character pool dependency' }));
-    expect(screen.getByRole('link', { name: "Set character pool dependency" })).toBeVisible();
+    expect(screen.getByRole('link', { name: "Set dependency" })).toBeVisible();
   });
 
   it('distinguishes a failed read from a missing dependency and supports retry', async () => {
@@ -71,21 +71,21 @@ describe('CharacterDependencyNotice current declarations', () => {
       .mockRejectedValueOnce(new Error('Unavailable'))
       .mockResolvedValueOnce({ ...savedRelations, dependencies: {} });
     renderNotice();
-    const retry = await screen.findByRole('button', { name: "Reload dependencies" });
-    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
+    const retry = await screen.findByRole('button', { name: "Reload" });
+    expect(screen.queryByRole('link', { name: "Set dependency" })).not.toBeInTheDocument();
 
     await user.click(retry);
-    const declaration = await screen.findByRole('link', { name: "Set character pool dependency" });
+    const declaration = await screen.findByRole('link', { name: "Set dependency" });
     expect(declaration).toBeVisible();
     expect(declaration).toHaveAttribute('href', `/workshop/drafts/${draftId}/relations`);
-    expect(screen.queryByRole('button', { name: "Reload dependencies" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Reload" })).not.toBeInTheDocument();
   });
 
   it('does not report a missing dependency from a different draft revision', async () => {
     api.getRelationsSection.mockResolvedValue({ ...savedRelations, revision: 2, dependencies: {} });
     renderNotice();
 
-    expect(await screen.findByRole('button', { name: "Reload dependencies" })).toBeVisible();
-    expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: "Reload" })).toBeVisible();
+    expect(screen.queryByRole('link', { name: "Set dependency" })).not.toBeInTheDocument();
   });
 });

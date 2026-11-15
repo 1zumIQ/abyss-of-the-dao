@@ -145,6 +145,6 @@ describe('public Registry link prefetch', () => {
   it('prefetches the missing-content directory link only on intent', () => {
     render(<ConsumerMissingContent />);
 
-    expectIntentOnlyPrefetch('Back to public directory');
+    expectIntentOnlyPrefetch('Back to directory');
   });
 });

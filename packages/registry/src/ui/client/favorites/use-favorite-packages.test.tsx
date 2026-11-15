@@ -90,7 +90,7 @@ describe('PackageFavoriteButton', () => {
     window.localStorage.setItem(FAVORITE_PACKAGES_STORAGE_KEY, 'not json');
     render(<PackageFavoriteButton packageId={ALPHA} displayName="Alpha" />);
     const button = screen.getByRole('button', { name: "Add Alpha to favorites" });
-    await waitFor(() => expect(button).toHaveAttribute('title', "Saved favorites in this browser could not be read"));
+    await waitFor(() => expect(button).toHaveAttribute('title', "Couldn't read saved favorites"));
     expect(button).toBeDisabled();
   });
 });

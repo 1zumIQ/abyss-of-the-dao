@@ -64,10 +64,10 @@ describe('ApplauseRankBadge', () => {
     [{ state: 'ranked', tier: 'rank-1', rank: 1 }, "Rank 1"],
     [{ state: 'ranked', tier: 'rank-10', rank: 9 }, "Top 10"],
     [{ state: 'ranked', tier: 'rank-100', rank: 36 }, "Top 100"],
-    [{ state: 'ranked', tier: 'rank-100-plus', rank: 128 }, "Beyond the top 100"],
+    [{ state: 'ranked', tier: 'rank-100-plus', rank: 128 }, "Beyond top 100"],
     [{ state: 'unranked' }, "Unranked"],
     [{ state: 'loading' }, "Loading rank"],
-    [{ state: 'failed' }, "Rank is currently unavailable"],
+    [{ state: 'failed' }, "Rank unavailable"],
   ] satisfies Array<[ApplauseRankBadgeVisual, string]>)('describes %j as %s', (visual, label) => {
     expect(applauseRankBadgeLabel(visual)).toBe(label);
   });

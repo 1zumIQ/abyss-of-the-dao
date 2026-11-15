@@ -342,7 +342,7 @@ describe('ReleaseShowcase', () => {
     expect(within(imageDialog).getByRole('button', { name: "Next image" }))
       .toBeDisabled();
     fireEvent.click(within(imageDialog).getByRole('button', {
-      name: "Close image preview",
+      name: "Close preview",
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(within(assetsSection).queryByRole('button', { name: "Next page" }))
@@ -744,7 +744,7 @@ describe('ReleaseShowcase', () => {
     await screen.findByRole('alert');
     expect(document.body).not.toHaveTextContent('private transport detail');
 
-    fireEvent.click(screen.getByRole('button', { name: "Read again" }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
     await screen.findByRole('heading', { name: 'Verified README' });
     expect(releaseContent.open).toHaveBeenCalledTimes(2);
   });
@@ -757,7 +757,7 @@ describe('ReleaseShowcase', () => {
 
     expect(await screen.findByText(/Refresh the page to continue/))
       .toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Read again" }))
+    expect(screen.queryByRole('button', { name: "Retry" }))
       .not.toBeInTheDocument();
     expect(releaseContent.open).toHaveBeenCalledTimes(1);
   });
@@ -778,7 +778,7 @@ describe('ReleaseShowcase', () => {
     expect(screen.getByRole('heading', { name: 'Verified README' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('private query transport detail');
-    expect(screen.getByText(/This section could not be loaded/))
+    expect(screen.getByText(/load this section/))
       .toBeInTheDocument();
   });
 

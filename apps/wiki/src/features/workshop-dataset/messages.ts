@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   en: {
     workshopCharacters: 'Workshop characters',
-    workshopLore: 'Workshop Lore',
+    workshopLore: 'Workshop lore',
     charactersIntroduction: 'Characters published from Workshop packages.',
   },
   zh: {

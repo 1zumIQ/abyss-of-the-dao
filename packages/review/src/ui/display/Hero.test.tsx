@@ -27,7 +27,7 @@ describe('Hero', () => {
     );
 
     expect(screen.getByRole('heading', { name: '雪原物语' })).toBeInTheDocument();
-    expect(screen.getByText('Community MOD')).toBeInTheDocument();
+    expect(screen.getByText('MOD')).toBeInTheDocument();
     expect(screen.getByText('v1.2.0')).toBeInTheDocument();
     expect(screen.getByText('Awaiting review')).toBeInTheDocument();
     expect(screen.getByText('mod:pub_v1_test.snow')).toBeInTheDocument();

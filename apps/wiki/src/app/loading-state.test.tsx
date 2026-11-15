@@ -37,7 +37,7 @@ describe('route loading states', () => {
     const onCancel = vi.fn();
     render(<CharacterModalLoadingState onCancel={onCancel} />);
 
-    fireEvent.click(screen.getByRole('button', { name: "Cancel opening details" }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
 
     expect(onCancel).toHaveBeenCalledOnce();
   });

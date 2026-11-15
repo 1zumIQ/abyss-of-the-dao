@@ -90,7 +90,7 @@ describe('useAutosave', () => {
     });
 
     expect(persisted).toEqual([]);
-    expect(screen.getByRole('button', { name: "Save changes now" })).toBeVisible();
+    expect(screen.getByRole('button', { name: "Save now" })).toBeVisible();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);

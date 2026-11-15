@@ -87,12 +87,12 @@ describe('PublicationData retry lifecycle', () => {
     };
     const view = render(<PublicationData releasePublicationId={releasePublicationId} />);
     fireEvent.click(screen.getByRole('button', { name: 'Retry publication' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm publication retry' }));
-    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+    expect(await screen.findByRole('button', { name: 'Retry scheduled' })).toBeDisabled();
 
     publication = { ...publication };
     view.rerender(<PublicationData releasePublicationId={releasePublicationId} />);
-    expect(screen.getByRole('button', { name: 'Publication retry scheduled' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Retry scheduled' })).toBeDisabled();
 
     publication = {
       ...publication,
@@ -101,8 +101,8 @@ describe('PublicationData retry lifecycle', () => {
     };
     view.rerender(<PublicationData releasePublicationId={releasePublicationId} />);
     fireEvent.click(screen.getByRole('button', { name: 'Retry publication' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm publication retry' }));
-    expect(await screen.findByRole('button', { name: 'Publication retry scheduled' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+    expect(await screen.findByRole('button', { name: 'Retry scheduled' })).toBeDisabled();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(2);
     const originalId = mocks.sendMutation.mock.calls[0]![0].body.data.clientRequestId;
     const nextId = mocks.sendMutation.mock.calls[1]![0].body.data.clientRequestId;

@@ -58,10 +58,10 @@ describe('fortune route page', () => {
 
     expect(screen.getByRole('main', { name: "Fortune library" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Search fortunes" })).toBeInTheDocument();
-    expect(screen.queryByText("Loading fortune content")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading fortunes")).not.toBeInTheDocument();
 
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     expect(await screen.findByText("Showing 1 / 1 fortunes")).toBeInTheDocument();
   });

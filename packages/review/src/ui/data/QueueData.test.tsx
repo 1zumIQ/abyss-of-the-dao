@@ -78,7 +78,7 @@ describe('Review desk', () => {
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: 'Review desk' })).toBeInTheDocument();
     expect(within(screen.getByRole('alert')).getByRole('heading', {
-      name: 'This account does not have review permissions',
+      name: 'No review permission',
     })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Review desk' })).not.toBeInTheDocument();
   });
@@ -114,7 +114,7 @@ describe('Review desk', () => {
     expect(within(row).getByText('@moxuan')).toBeVisible();
     expect(within(row).getByRole('link', { name: 'Open the decided review of 灵兽图鉴 v1.3.0' }))
       .toHaveAttribute('href', '/workshop/review/submissions/01890d57-02d8-7cc1-98a1-123456789a02');
-    expect(within(screen.getByRole('navigation', { name: 'Review type filter' }))
-      .getByRole('link', { name: 'Official DLC' })).toHaveAttribute('href', '/workshop/review?view=decided&packageType=dlc');
+    expect(within(screen.getByRole('navigation', { name: 'Review type' }))
+      .getByRole('link', { name: 'DLC' })).toHaveAttribute('href', '/workshop/review?view=decided&packageType=dlc');
   });
 });

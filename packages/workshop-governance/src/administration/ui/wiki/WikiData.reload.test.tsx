@@ -125,8 +125,8 @@ describe('Wiki pages after a command commits', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm unlisting 青云宗扩展' }));
 
-    expect(await screen.findByText('Status saved. Refresh to check the latest result.')).toBeInTheDocument();
-    expect(screen.queryByText('Status saved. The public directory will update shortly.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Saved. Refresh to see the latest result.')).toBeInTheDocument();
+    expect(screen.queryByText('Saved. The directory updates shortly.')).not.toBeInTheDocument();
   });
 
   it('says the entry was saved but could not reload', async () => {
@@ -138,9 +138,9 @@ describe('Wiki pages after a command commits', () => {
     );
 
     fireEvent.change(await screen.findByLabelText('Category'), { target: { value: 'factions' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
     expect(await screen.findByText(/^Saved, but the latest entry could not be reloaded/u)).toBeInTheDocument();
-    expect(screen.queryByText('Saved. Publication started.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Publishing started.')).not.toBeInTheDocument();
   });
 });

@@ -312,7 +312,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     expect(screen.queryByRole('heading', { name: 'Other item' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Remove Kept item from favorites" }));
-    expect(await screen.findByText("No favorited content under the current filters")).toBeInTheDocument();
+    expect(await screen.findByText("No favorites")).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -333,7 +333,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('status', { name: /This character card version does not support installing extensions/ }))
+      expect(screen.getByRole('status', { name: /This card version can't install extensions/ }))
         .toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: "Install" })).toBeDisabled();
@@ -363,7 +363,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/This character card version does not support installing extensions/))
+      expect(screen.getByText(/This card version can't install extensions/))
         .toBeInTheDocument();
     });
     const remove = screen.getByRole('button', { name: "Uninstall" });
@@ -427,7 +427,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Retry public directory", hidden: true }))
+      expect(screen.getByRole('button', { name: "Retry", hidden: true }))
         .toBeEnabled();
     });
     expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
@@ -436,11 +436,11 @@ describe('consumer Registry pages bound to preview actions', () => {
       .toHaveLength(2);
     expect(screen.getAllByRole('button', { name: "Install" })[0])
       .toBeDisabled();
-    expect(screen.getAllByRole('button', { name: "Retry public directory", hidden: true }))
+    expect(screen.getAllByRole('button', { name: "Retry", hidden: true }))
       .toHaveLength(1);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: "Retry public directory", hidden: true }));
+      fireEvent.click(screen.getByRole('button', { name: "Retry", hidden: true }));
       await Promise.resolve();
     });
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);

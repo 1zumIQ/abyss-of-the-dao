@@ -128,11 +128,11 @@ describe('AssetStylesWorkspace asset library', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Change path' })[0]!);
     const renameDialog = screen.getByRole('dialog');
-    fireEvent.change(within(renameDialog).getByLabelText('New file path'), {
+    fireEvent.change(within(renameDialog).getByLabelText('New path'), {
       target: { value: 'assets/renamed.webp' },
     });
     fireEvent.click(within(renameDialog).getByRole('button', { name: 'Change path' }));
-    expect(await within(renameDialog).findByRole('alert')).toHaveTextContent('The image could not be renamed');
+    expect(await within(renameDialog).findByRole('alert')).toHaveTextContent('Couldn’t rename the image');
     expect(within(renameDialog).getByRole('button', { name: 'Change path' })).toBeEnabled();
     fireEvent.click(within(renameDialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -141,7 +141,7 @@ describe('AssetStylesWorkspace asset library', () => {
     const deleteDialog = screen.getByRole('dialog');
     expect(within(deleteDialog).queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Delete' }));
-    expect(await within(deleteDialog).findByRole('alert')).toHaveTextContent('The image could not be deleted');
+    expect(await within(deleteDialog).findByRole('alert')).toHaveTextContent('Couldn’t delete the image');
     expect(within(deleteDialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
 
@@ -201,7 +201,7 @@ describe('AssetStylesWorkspace style ordering', () => {
     fireEvent.click(screen.getByRole('button', { name: "Move assets/a.css down" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: "View Images and styles error" })); });
-    expect(screen.getByRole('dialog', { name: "Images and styles error" })).toHaveTextContent('restored');
+    expect(screen.getByRole('dialog', { name: "Images and styles error" })).toHaveTextContent('Restored');
     expect(screen.getByRole('button', { name: "Move assets/a.css up" })).toBeDisabled();
   });
 
@@ -259,7 +259,7 @@ describe('AssetStylesWorkspace style ordering', () => {
     );
     await act(async () => { await Promise.resolve(); });
     fireEvent.click(screen.getByRole('button', { name: 'Move assets/a.css down' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete style' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await act(async () => {
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
     });
@@ -301,13 +301,13 @@ describe('AssetStylesWorkspace upload feedback', () => {
         <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
       </DraftEditorProvider>,
     );
-    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
       target: { value: '封面' },
     });
     fireEvent.drop(screen.getByRole('button', { name: "Choose an image" }), {
       dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
     });
-    const upload = screen.getByRole('button', { name: "Upload image" });
+    const upload = screen.getByRole('button', { name: "Upload" });
     fireEvent.click(upload);
     await waitFor(() => expect(reportProgress).toBeDefined());
     expect(upload).toBeDisabled();
@@ -315,7 +315,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
     act(() => reportProgress?.(42));
     expect(within(upload).getByRole('status')).toHaveTextContent('42%');
     act(() => reportProgress?.(100));
-    expect(within(upload).getByRole('status')).toHaveTextContent('Processing image');
+    expect(within(upload).getByRole('status')).toHaveTextContent('Processing…');
 
     await act(async () => {
       if (outcome === 'success') resolveUpload({ attached: { revision: 2 } });
@@ -379,17 +379,17 @@ describe('AssetStylesWorkspace upload path handling', () => {
       </DraftEditorProvider>,
     );
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
       target: { value: '第二张' },
     });
-    const pathInput = screen.getByRole('textbox', { name: "File path" });
+    const pathInput = screen.getByRole('textbox', { name: "Path" });
     expect(pathInput).toHaveValue('assets/image-2.webp');
     fireEvent.change(pathInput, { target: { value: 'assets/image.webp' } });
 
     expect(pathInput).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('alert')).toHaveTextContent("already uses this file path");
+    expect(screen.getByRole('alert')).toHaveTextContent("Another image uses this path");
     dropImage();
-    expect(screen.getByRole('button', { name: "Upload image" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Upload" })).toBeDisabled();
     expect(api.uploadAndAttachImage).not.toHaveBeenCalled();
   });
 
@@ -416,18 +416,18 @@ describe('AssetStylesWorkspace upload path handling', () => {
       </DraftEditorProvider>,
     );
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
       target: { value: '新图片' },
     });
     dropImage();
-    fireEvent.click(screen.getByRole('button', { name: "Upload image" }));
+    fireEvent.click(screen.getByRole('button', { name: "Upload" }));
 
     await screen.findByText("Image uploaded.");
     expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
       operation: { kind: 'create', label: '新图片', path: 'assets/image.webp' },
     }));
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: "File path" })).toHaveValue('assets/image-2.webp');
+      expect(screen.getByRole('textbox', { name: "Path" })).toHaveValue('assets/image-2.webp');
     });
   });
 
@@ -444,27 +444,27 @@ describe('AssetStylesWorkspace upload path handling', () => {
       </DraftEditorProvider>,
     );
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: "Image name" }), {
+    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
       target: { value: '第二张' },
     });
     dropImage();
-    fireEvent.click(screen.getByRole('button', { name: "Upload image" }));
+    fireEvent.click(screen.getByRole('button', { name: "Upload" }));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/already uses this file path/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Another image uses this path/i).length).toBeGreaterThan(0);
     });
-    const retrySave = screen.getByRole('button', { name: "Save failed; click to retry" });
+    const retrySave = screen.getByRole('button', { name: "Save failed. Click to retry." });
     fireEvent.click(retrySave);
 
     // Ordinary saving neither hides this failure as saved nor retries image uploads.
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Save failed; click to retry" })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Save failed. Click to retry." })).toBeInTheDocument();
     });
-    expect(screen.getAllByText(/already uses this file path/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Another image uses this path/i).length).toBeGreaterThan(0);
     expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(1);
 
     // Failure details expose the real operation name for correlation with server logs.
-    fireEvent.click(screen.getByRole('button', { name: "View save failure details" }));
-    expect(screen.getByRole('dialog', { name: "Save did not complete" })).toHaveTextContent('attach_image');
+    fireEvent.click(screen.getByRole('button', { name: "View details" }));
+    expect(screen.getByRole('dialog', { name: "Not saved" })).toHaveTextContent('attach_image');
   });
 });

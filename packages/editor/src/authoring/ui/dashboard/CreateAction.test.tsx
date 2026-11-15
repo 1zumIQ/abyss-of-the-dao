@@ -40,10 +40,10 @@ describe('CreateAction', () => {
     await flushPendingUpdates();
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: "Create MOD" })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: "Create official DLC" })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: "Create DLC" })).toBeInTheDocument();
 
     mockPush.mockClear();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: "Create official DLC" }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: "Create DLC" }));
     await flushPendingUpdates();
     expect(mockPush).toHaveBeenCalledWith('/workshop/create/dlc');
   });
@@ -66,9 +66,9 @@ describe('CreateAction', () => {
     render(<CreateAction canCreateDlc={false} canCreateMod />);
     fireEvent.pointerDown(screen.getByRole('button', { name: "New work" }), { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    expect(screen.queryByRole('menuitem', { name: "Create official DLC" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: "Create DLC" })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: "Create MOD" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: "Quick character upload" }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Upload character" }));
     await flushPendingUpdates();
     expect(mockPush).toHaveBeenCalledWith('/workshop/create/character');
   });
@@ -91,7 +91,7 @@ describe('CreateAction', () => {
       .getByRole('button', { name: "New work" });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
-    expect(screen.getByRole('menuitem', { name: "Quick character upload" })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: "Upload character" })).toBeInTheDocument();
   });
 
   it('links straight to the single permitted destination from the dock', () => {
@@ -102,7 +102,7 @@ describe('CreateAction', () => {
     );
 
     const link = within(screen.getByRole('toolbar', { name: 'Page actions' }))
-      .getByRole('link', { name: "Create official DLC" });
+      .getByRole('link', { name: "Create DLC" });
     expect(link).toHaveAttribute('href', '/workshop/create/dlc');
   });
 

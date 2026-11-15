@@ -289,7 +289,7 @@ async function renderGraph(
   );
   // ELK canvas layout is asynchronous; allow extra time under concurrent verification load.
   return screen.findByRole('application', {
-    name: "Local configuration content and dependencies",
+    name: "Content and dependencies",
   }, { timeout: 15_000 });
 }
 
@@ -299,7 +299,7 @@ describe('LocalPreviewGraph', () => {
       ...node('package:dlc:daoyuan.feature', 'package'),
       availableUpdateVersion: '1.0.1',
     }]) });
-    expect(screen.getByRole('img', { name: "Update available: v1.0.1" })).toBeVisible();
+    expect(screen.getByRole('img', { name: "v1.0.1 available" })).toBeVisible();
     expect(screen.getByText('v1.0.0')).toBeVisible();
   });
 
@@ -345,15 +345,15 @@ describe('LocalPreviewGraph', () => {
         name: `${authoredName}, Runtime enabled, Installed`,
       })).toBeInTheDocument();
       fireEvent.mouseEnter(within(canvas).getByRole('button', {
-        name: 'Conflict: Unrecognized character card component and Withdrawn extension; Conflicting',
+        name: 'Conflict: Unrecognized card component and Withdrawn extension; Conflicting',
       }));
       expect(screen.getByRole('tooltip')).toHaveTextContent(
-        'Unrecognized character card component → Withdrawn extension',
+        'Unrecognized card component → Withdrawn extension',
       );
       const inactive = screen.getByRole('group', { name: 'Inactive components' });
       fireEvent.click(within(inactive).getByText('Inactive components'));
       const activate = within(inactive).getByRole('button', {
-        name: 'Activate Unrecognized character card component',
+        name: 'Activate Unrecognized card component',
       });
 
       act(() => setClientLocale('zh'));
@@ -380,7 +380,7 @@ describe('LocalPreviewGraph', () => {
     const onSelectedNodeIdChange = vi.fn();
     await renderGraph({ onSelectedNodeIdChange });
 
-    expect(screen.getByRole('button', { name: "Locate selected content or dependency" }))
+    expect(screen.getByRole('button', { name: "Locate selection" }))
       .toBeDisabled();
 
     const graphNode = screen.getByRole('button', {
@@ -392,7 +392,7 @@ describe('LocalPreviewGraph', () => {
     expect(onSelectedNodeIdChange).toHaveBeenCalledWith('component:daoyuan.core');
 
     const focusButton = screen.getByRole('button', {
-      name: "Locate selected content or dependency",
+      name: "Locate selection",
     });
     expect(focusButton).toBeEnabled();
   });
@@ -402,7 +402,7 @@ describe('LocalPreviewGraph', () => {
     await renderGraph({ initialSelectedNodeId: 'component:daoyuan.core', onSelectedNodeIdChange });
 
     await waitFor(() => expect(onSelectedNodeIdChange).toHaveBeenLastCalledWith('component:daoyuan.core'));
-    expect(screen.getByRole('button', { name: "Locate selected content or dependency" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Locate selection" })).toBeEnabled();
   });
 
   it('drops a restored node that is no longer in the graph', async () => {
@@ -410,7 +410,7 @@ describe('LocalPreviewGraph', () => {
     await renderGraph({ initialSelectedNodeId: 'component:daoyuan.removed', onSelectedNodeIdChange });
 
     expect(onSelectedNodeIdChange).toHaveBeenLastCalledWith(null);
-    expect(screen.getByRole('button', { name: "Locate selected content or dependency" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Locate selection" })).toBeDisabled();
   });
 
   it('lets users exit either actionable conflict endpoint without selecting it', async () => {
@@ -545,7 +545,7 @@ describe('LocalPreviewGraph', () => {
       help.focus();
     });
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/related content/);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/related items/);
   });
 
   it('waits for nodes and a measured viewport, then refits only for structure changes', async () => {
@@ -568,7 +568,7 @@ describe('LocalPreviewGraph', () => {
     const { rerender, unmount } = render(
       <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
     );
-    await screen.findByRole('application', { name: "Local configuration content and dependencies" }, {
+    await screen.findByRole('application', { name: "Content and dependencies" }, {
       timeout: 15_000,
     });
 
@@ -696,7 +696,7 @@ describe('LocalPreviewGraph', () => {
     expect(rolePoolRegion).not.toHaveAttribute('open');
     expect(screen.getByText("2 content items")).toBeInTheDocument();
     await screen.findByRole('application', {
-      name: "Local configuration content and dependencies",
+      name: "Content and dependencies",
     }, { timeout: 15_000 });
     expect(screen.getByRole('button', {
       name: "功能包, Runtime enabled, Installed",
@@ -755,7 +755,7 @@ describe('LocalPreviewGraph', () => {
       />,
     );
 
-    await view.findByRole('application', { name: "Local configuration content and dependencies" });
+    await view.findByRole('application', { name: "Content and dependencies" });
 
     const region = view.getByRole('group', { name: "Inactive components" });
     fireEvent.click(within(region).getByText("Inactive components"));
@@ -766,7 +766,7 @@ describe('LocalPreviewGraph', () => {
     expect(within(region).getByRole('button', {
       name: "Activating 仙界动态相遇",
     })).toBeDisabled();
-    expect(within(region).getByText("Cannot activate now")).toBeInTheDocument();
+    expect(within(region).getByText("Cannot activate")).toBeInTheDocument();
     expect(selectComponent).toHaveBeenCalledWith('daoyuan.worldbook.encounter');
   });
 
@@ -816,7 +816,7 @@ describe('LocalPreviewGraph', () => {
   it('renders an explicit empty state instead of an empty canvas', () => {
     render(<LocalPreviewGraph graph={graphFixture([])} overlay={checkingOverlay()} />);
 
-    expect(screen.queryByRole('application', { name: "Local configuration content and dependencies" }))
+    expect(screen.queryByRole('application', { name: "Content and dependencies" }))
       .not.toBeInTheDocument();
     expect(screen.getByText("No active dependencies")).toBeInTheDocument();
     expect(screen.getByText(/no active components or installed extensions/i)).toBeInTheDocument();

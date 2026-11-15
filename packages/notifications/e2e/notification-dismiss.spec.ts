@@ -68,7 +68,7 @@ test.describe('notification dismiss on mobile', () => {
 
   test('keeps the end note close to the final notification after scrolling', async ({ page }) => {
     await renderList(page, true);
-    const end = page.getByText('No more notifications.', { exact: true });
+    const end = page.getByText('That’s all.', { exact: true });
     await end.scrollIntoViewIfNeeded();
     await expect(end).toBeInViewport({ ratio: 1 });
     const last = page.getByRole('button', { name: /^Older notice 16/ });

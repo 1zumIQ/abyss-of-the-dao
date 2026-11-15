@@ -284,7 +284,7 @@ describe('Gallery application integration', () => {
     ));
     expect(modalThumbnail).toHaveAttribute('src', decodedThumbnailUrl);
 
-    await user.click(screen.getByRole('button', { name: "Cancel opening details" }));
+    await user.click(screen.getByRole('button', { name: "Cancel" }));
 
     expect(screen.queryByRole('dialog', { name: "Opening 林若悠 details" })).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalledWith('/v51', MODAL_NAVIGATION_OPTIONS);
@@ -449,7 +449,7 @@ describe('Gallery application integration', () => {
     renderGallery();
     const searchbox = screen.getByRole('searchbox', { name: "Search characters" });
     await user.type(searchbox, '灵根设定');
-    expect(await screen.findByRole('status')).toHaveTextContent("Loading character search data");
+    expect(await screen.findByRole('status')).toHaveTextContent("Loading search");
     expect(screen.getByRole('region', { name: "Character list" })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "View 林若悠 details" })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "View 乔梦玉 details" })).toBeInTheDocument();
@@ -467,7 +467,7 @@ describe('Gallery application integration', () => {
     const searchbox = screen.getByRole('searchbox', { name: "Search characters" });
     await user.type(searchbox, '灵根设定');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Character full-text search is currently unavailable");
+    expect(alert).toHaveTextContent("Full-text search unavailable");
     searchMocks.search.mockResolvedValue(searchResult([1]));
     await user.click(within(alert).getByRole('button', { name: "Reload" }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
@@ -743,7 +743,7 @@ describe('Gallery with the Workshop source', () => {
     expect(within(linCard).getByText('Golden Core')).toBeInTheDocument();
     expect(container.querySelector('.c-character-card__applause-pill')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Rankings' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Character sort order' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Sort order' })).not.toBeInTheDocument();
   });
 
   it('opens a card\'s Workshop entry in the route Modal over the Workshop gallery, which steps through the filtered cards', async () => {

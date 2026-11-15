@@ -140,9 +140,9 @@ for (const width of [390, 1280]) {
 for (const width of [320, 390]) {
   test(`review filter options respond across the whole track at ${width}px`, async ({ page }) => {
     await open(page, width, '/review-desk');
-    const filters = page.getByRole('navigation', { name: 'Review type filter', exact: true });
+    const filters = page.getByRole('navigation', { name: 'Review type', exact: true });
     const track = await box(filters);
-    const links = ['All', 'Community MOD', 'Official DLC']
+    const links = ['All', 'MOD', 'DLC']
       .map((name) => filters.getByRole('link', { name, exact: true }));
     const boxes = await Promise.all(links.map(box));
     const hits = (link: Locator, x: number, y: number) => link.evaluate(
@@ -229,7 +229,7 @@ for (const { width, truncated } of [{ width: 360, truncated: 3 }, { width: 390, 
 test('review portraits stay closely spaced and scroll', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 1280, '/review-submission?large-gallery');
-  const assets = page.getByRole('region', { name: 'Image asset', exact: true });
+  const assets = page.getByRole('region', { name: 'Images', exact: true });
   const first = assets.getByRole('button', { name: 'Snow 1', exact: true });
   const second = assets.getByRole('button', { name: 'Snow 2', exact: true });
   await expect(first).toBeVisible();
@@ -251,7 +251,7 @@ test('review portraits stay closely spaced and scroll', async ({ page }) => {
 test('review submission keeps badges readable and summary cards in the desktop aside', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 1280, '/review-submission');
-  const badges = ['Community MOD', 'v5.2.2', 'Awaiting review']
+  const badges = ['MOD', 'v5.2.2', 'Awaiting review']
     .map((name) => page.getByText(name, { exact: true }));
   for (const badge of badges) {
     await expect(badge).toBeVisible();
@@ -268,7 +268,7 @@ test('review submission keeps badges readable and summary cards in the desktop a
   expect(compactBadgeBox.height).toBeGreaterThan(0);
   expect(compactBadgeBox.height).toBeLessThan(badgeHeights[0]!);
 
-  const packageLabel = await box(page.getByText('Package identifier:', { exact: true }));
+  const packageLabel = await box(page.getByText('Package ID:', { exact: true }));
   const submissionLabel = await box(page.getByText('Submission ID:', { exact: true }));
   expect(packageLabel.x).toBe(submissionLabel.x);
   const packageValue = await box(page.getByText('mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z', { exact: true }));
@@ -278,13 +278,13 @@ test('review submission keeps badges readable and summary cards in the desktop a
   const metadata = await box(page.getByText('Owner: Official DaoYuan', { exact: true }));
   expect(metadata.y).toBeGreaterThanOrEqual(submissionValue.y + submissionValue.height);
 
-  const content = page.getByRole('region', { name: 'Image asset', exact: true });
+  const content = page.getByRole('region', { name: 'Images', exact: true });
   const aside = page.getByRole('complementary');
   for (const title of ['Validation report', 'Change summary']) {
     await expect(aside.getByRole('region', { name: title, exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: title, exact: true })).toHaveCount(1);
   }
-  for (const title of ['Image asset', 'Release description (README)']) {
+  for (const title of ['Images', 'README']) {
     await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
     await expect(aside.getByRole('region', { name: title, exact: true })).toHaveCount(0);
   }
@@ -304,7 +304,7 @@ test('review submission keeps badges readable and summary cards in the desktop a
   expect(asideBox.x).toBeGreaterThanOrEqual(contentBox.x + contentBox.width);
   await expectNoPageScroll(page);
 
-  await page.getByRole('region', { name: 'Release description (README)', exact: true })
+  await page.getByRole('region', { name: 'README', exact: true })
     .scrollIntoViewIfNeeded();
   const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
   const triggerBox = await box(trigger);
@@ -314,33 +314,33 @@ test('review submission keeps badges readable and summary cards in the desktop a
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole('region', { name: 'Review decision', exact: true })).toBeVisible();
   await expect(drawer.getByRole('region', { name: 'Dependencies and conflicts', exact: true })).toBeVisible();
-  await expect(drawer.getByRole('region', { name: 'Dependency check details', exact: true })).toBeVisible();
+  await expect(drawer.getByRole('region', { name: 'Dependency check', exact: true })).toBeVisible();
   await expect(drawer.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(0);
 
   await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
   await expect(drawer.getByRole('tabpanel', { name: 'Approve and publish', exact: true })).toBeVisible();
-  await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
-  await expect(drawer.getByRole('tabpanel', { name: 'Reject and request revisions', exact: true })).toBeVisible();
+  await drawer.getByRole('tab', { name: 'Reject', exact: true }).click();
+  await expect(drawer.getByRole('tabpanel', { name: 'Reject', exact: true })).toBeVisible();
   await expect(drawer.getByRole('tabpanel', { name: 'Approve and publish', exact: true })).toHaveCount(0);
-  const reason = drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true });
+  const reason = drawer.getByRole('textbox', { name: 'Rejection reason', exact: true });
   await reason.fill('Preserve this review draft');
-  await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+  await drawer.getByRole('button', { name: 'Close workspace', exact: true }).click();
   await expect(drawer).toHaveCount(0);
   await trigger.click();
   await expect(reason).toHaveValue('Preserve this review draft');
 
   await drawer.getByRole('tab', { name: 'Approve and publish', exact: true }).click();
   await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
-  const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Approve and publish?', exact: true });
   await expect(confirmation).toBeVisible();
   await expectNoOverflow(confirmation);
   await expectNoOverflow(confirmation.getByText(/Target: Snow/));
-  for (const action of ['Cancel', 'Confirm approval and publication']) {
+  for (const action of ['Cancel', 'Confirm approval']) {
     await expect(confirmation.getByRole('button', { name: action, exact: true })).toBeInViewport({ ratio: 1 });
   }
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
-  await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
+  await drawer.getByRole('tab', { name: 'Reject', exact: true }).click();
   await expect(reason).toHaveValue('Preserve this review draft');
 });
 
@@ -369,11 +369,11 @@ test('review failure diagnostics stay open without moving the close button', asy
   await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
   await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
-  const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
-  await confirmation.getByRole('button', { name: 'Confirm approval and publication', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Approve and publish?', exact: true });
+  await confirmation.getByRole('button', { name: 'Confirm approval', exact: true }).click();
   const diagnostics = drawer.getByText('Diagnostics', { exact: true });
   await expect(diagnostics).toBeVisible();
-  const close = drawer.getByRole('button', { name: 'Close review workspace', exact: true });
+  const close = drawer.getByRole('button', { name: 'Close workspace', exact: true });
   const before = await box(close);
   await diagnostics.click();
   await expect(drawer.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
@@ -398,7 +398,7 @@ test('review analysis keeps balanced columns and aligned chrome while resizing',
         const [left, middle, right, heading, close, sectionHeading] = await Promise.all([
           box(risk), box(comments), box(drawer),
           box(drawer.getByRole('heading', { name: 'Review workspace', exact: true })),
-          box(drawer.getByRole('button', { name: 'Close review workspace', exact: true })),
+          box(drawer.getByRole('button', { name: 'Close workspace', exact: true })),
           box(drawer.getByRole('heading', { name: 'Dependencies and conflicts', exact: true })),
         ]);
         const firstGap = middle.x - left.x - left.width;
@@ -452,7 +452,7 @@ for (const width of [320, 390, 1024]) {
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
     await expectNoPageScroll(page);
-    await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Close workspace', exact: true }).click();
     await expect(drawer).toHaveCount(0);
   });
 }
@@ -522,7 +522,7 @@ for (const locale of ['en', 'zh']) {
       const comments = drawer.getByRole('region', { name: locale === 'en' ? /^Code review comments/ : /^代码审查评论/ });
       await drawer.getByText(locale === 'en' ? 'Analysis details' : '分析详情', { exact: true }).click();
       const diagnostics = comments.getByRole('button', {
-        name: locale === 'en' ? 'Copy analysis diagnostics' : '复制分析诊断信息', exact: true,
+        name: locale === 'en' ? 'Copy diagnostics' : '复制诊断信息', exact: true,
       });
       await diagnostics.scrollIntoViewIfNeeded();
       await expect(diagnostics).toBeInViewport({ ratio: 1 });
@@ -637,26 +637,26 @@ for (const width of [320, 390]) {
     if (width === 390) {
       const [approve, reject] = await Promise.all([
         box(drawer.getByRole('tab', { name: 'Approve and publish', exact: true })),
-        box(drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true })),
+        box(drawer.getByRole('tab', { name: 'Reject', exact: true })),
       ]);
       expect(Math.abs(approve.height - reject.height)).toBeLessThanOrEqual(0.5);
     }
     await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
-    const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
+    const confirmation = page.getByRole('dialog', { name: 'Approve and publish?', exact: true });
     await expectNoOverflow(confirmation);
     await expectNoOverflow(confirmation.getByText(/Target: Snow/));
-    for (const action of ['Cancel', 'Confirm approval and publication']) {
+    for (const action of ['Cancel', 'Confirm approval']) {
       await expect(confirmation.getByRole('button', { name: action, exact: true })).toBeInViewport({ ratio: 1 });
     }
     await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
+    await drawer.getByRole('tab', { name: 'Reject', exact: true }).click();
     await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
-    await drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true })
+    await drawer.getByRole('textbox', { name: 'Rejection reason', exact: true })
       .fill('Mobile review draft');
-    await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Close workspace', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await trigger.click();
-    await expect(drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true }))
+    await expect(drawer.getByRole('textbox', { name: 'Rejection reason', exact: true }))
       .toHaveValue('Mobile review draft');
   });
 }

@@ -20,15 +20,15 @@ describe('Workshop shell mutation HTTP errors', () => {
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 401),
       'The action did not complete',
-    )).toBe("Your session has expired. Sign in again and retry.");
+    )).toBe("Session expired. Sign in again and retry.");
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 403),
       'The action did not complete',
-    )).toBe("This account does not have permission to perform this action.");
+    )).toBe("No permission for this action.");
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 403, 'WORKSHOP_ACCESS_DENIED'),
       'The action did not complete',
-    )).toMatch(/temporarily unavailable.*Try again/i);
+    )).toMatch(/unavailable.*Try again/i);
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('private server detail', 429),
       'The action did not complete',
@@ -36,7 +36,7 @@ describe('Workshop shell mutation HTTP errors', () => {
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('safe client uncertainty', null, null, true),
       'The action did not complete',
-    )).toBe("The network connection failed and the outcome is unconfirmed. Retry with the same content.");
+    )).toBe("Network failed; the result is unconfirmed. Retry with the same content.");
     expect(presentWorkshopMutationFailure(new Error('private'), 'The action did not complete'))
       .toBe('The action did not complete');
   });
@@ -44,9 +44,9 @@ describe('Workshop shell mutation HTTP errors', () => {
   it('localizes shared failure copy without dropping the unknown outcome', () => {
     expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 401), '未完成', 'zh')).toBe('登录已过期，请重新登录后重试。');
     expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', null, null, true), '未完成', 'zh'))
-      .toBe('网络连接失败，操作结果未确认。请使用相同内容重试。');
+      .toBe('网络连接失败，结果未确认。请用相同内容重试。');
     expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 200, null, true, null, undefined, 'result'), 'x'))
-      .toBe('The server returned incomplete state. Reload the state.');
+      .toBe('Incomplete server response. Reload.');
     expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 400), '未完成', 'zh')).toBe('未完成');
   });
 
@@ -56,14 +56,14 @@ describe('Workshop shell mutation HTTP errors', () => {
       failureId: null, stage: 'result' as const,
     };
     expect(presentWorkshopMutationFailureFacts(facts, 'The action failed.', 'en'))
-      .toMatch(/differs from the current request.*confirm the outcome/u);
+      .toMatch(/doesn't match this request.*confirm/u);
     expect(presentWorkshopMutationFailureFacts(facts, '操作失败。', 'zh'))
-      .toMatch(/与当前请求不一致.*确认操作结果/u);
+      .toMatch(/与请求不一致.*确认/u);
     const mismatch = presentWorkshopMutationFailure(
       new WorkshopMutationError('Private internal English diagnostic', 200, facts.code, true, null, undefined, 'result'),
       '操作失败。', 'zh',
     );
-    expect(mismatch).toMatch(/与当前请求不一致.*确认操作结果/u);
+    expect(mismatch).toMatch(/与请求不一致.*确认/u);
     expect(mismatch).not.toContain('Private internal');
     expect(presentWorkshopMutationFailureFacts({ ...facts, status: 400, code: 'FUTURE_CODE', outcomeUnknown: false }, '操作失败。', 'zh'))
       .toBe('操作失败。');

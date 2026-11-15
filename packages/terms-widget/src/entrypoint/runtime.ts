@@ -33,8 +33,10 @@ import {
   type HostThemeObserver,
 } from '@daoyuan/modal/embed/protocol/host-theme';
 import {
+  listMissingEmbedCapabilities,
   readEmbedCapabilities,
 } from '@daoyuan/ui/embed/capabilities';
+import { TERM_WIDGET_REQUIRED_CAPABILITIES } from './browser-requirements';
 import {
   resolveEmbedFrameCopy,
 } from '@daoyuan/ui/embed/frame-copy';
@@ -2172,11 +2174,10 @@ function supportsWidgetRuntime(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return false;
   }
-  const capabilities = readEmbedCapabilities(window);
-  return capabilities.customElements
-    && capabilities.shadowRoot
-    && capabilities.attachShadow
-    && capabilities.mutationObserver;
+  return listMissingEmbedCapabilities(
+    readEmbedCapabilities(window),
+    TERM_WIDGET_REQUIRED_CAPABILITIES,
+  ).length === 0;
 }
 
 function resolveConfiguredDefaultVersion(): string {
