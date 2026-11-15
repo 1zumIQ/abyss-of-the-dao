@@ -1,12 +1,16 @@
 import 'server-only';
 
+import semver from 'semver';
+
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS } from '@daoyuan/domain/entry-content/facts';
 import {
   workshopPackageReleaseGovernanceItemSchemaV1,
   workshopPackageReleaseGovernancePackageSchemaV1,
   workshopPackageReleaseGovernanceReadModelSchemaV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import {
+  workshopPackageReleaseEntries,
   workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
@@ -15,7 +19,9 @@ import {
   and,
   desc,
   eq,
+  inArray,
   isNotNull,
+  isNull,
   lt,
   or,
   sql,
@@ -92,14 +98,38 @@ function releaseCursorCondition(cursor: Readonly<{
   );
 }
 
-async function readPackageReleases(
+/**
+ * The character and Worldbook entries of the work's highest available release by SemVer, the
+ * release the Wiki entries tab lists; zero while every release is withdrawn.
+ */
+async function readWikiEntryCount(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
-  query: Parameters<
-    WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction>[
-      'readPackageReleases'
-    ]
-  >[2],
+): Promise<number> {
+  const releases = await transaction.select({
+    version: workshopPackageReleases.version,
+    entryCount: sql<number>`(count(${workshopPackageReleaseEntries.entryId}))::integer`,
+  }).from(workshopPackageReleases).leftJoin(
+    workshopPackageReleaseEntries,
+    and(
+      eq(workshopPackageReleaseEntries.releaseId, workshopPackageReleases.releaseId),
+      inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+    ),
+  ).where(and(
+    eq(workshopPackageReleases.packageRecordId, packageRecordId),
+    isNull(workshopPackageReleases.yankedAt),
+  )).groupBy(workshopPackageReleases.releaseId);
+  let highest: (typeof releases)[number] | undefined;
+  for (const release of releases) {
+    if (highest === undefined || semver.gt(release.version, highest.version)) highest = release;
+  }
+  return highest?.entryCount ?? 0;
+}
+
+/** The work a work page heads with, or null when the published package does not exist. */
+async function readPackage(
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordId: string,
 ) {
   const latestRelease = latestReleaseOfPackage(transaction);
   const [packageRow] = await transaction.select({
@@ -139,6 +169,57 @@ async function readPackageReleases(
     return null;
   }
 
+  return workshopPackageReleaseGovernancePackageSchemaV1.parse({
+    packageRecordId: packageRow.packageRecordId,
+    packageId: packageRow.packageId,
+    packageType: packageRow.packageType,
+    title: packageRow.title,
+    publisher: publisherReference({
+      publisherId: packageRow.ownerPublisherId,
+      displayName: packageRow.ownerDisplayName,
+      username: packageRow.ownerUsername,
+    }),
+    firstPublishedAt: packageRow.firstPublishedAt.toISOString(),
+    latestVersion: packageRow.latestVersion,
+    releaseCount: packageRow.releaseCount,
+    wikiEntryCount: await readWikiEntryCount(transaction, packageRecordId),
+    availability: packageRow.deletedAt === null ? 'available' : 'withdrawn',
+    availabilityRevision: packageRow.availabilityRevision,
+    availabilityUpdatedAt: packageRow.availabilityUpdatedAt.toISOString(),
+    unlistedBy: publisherReference({
+      publisherId: packageRow.unlistedByPublisherId,
+      displayName: packageRow.unlistedByDisplayName,
+      username: packageRow.unlistedByUsername,
+    }),
+  });
+}
+
+/** The record ID of the published work with this package ID, or null when none is published. */
+async function findPackageRecordId(
+  transaction: WorkshopDatabaseTransaction,
+  packageId: string,
+): Promise<string | null> {
+  const [row] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+  }).from(workshopPackages).where(and(
+    eq(workshopPackages.packageId, packageId),
+    isNotNull(workshopPackages.firstPublishedAt),
+  )).limit(1);
+  return row?.packageRecordId ?? null;
+}
+
+async function readPackageReleases(
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordId: string,
+  query: Parameters<
+    WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction>[
+      'readPackageReleases'
+    ]
+  >[2],
+) {
+  const packageSummary = await readPackage(transaction, packageRecordId);
+  if (packageSummary === null) return null;
+
   const releaseRows = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     version: workshopPackageReleases.version,
@@ -160,28 +241,6 @@ async function readPackageReleases(
     desc(workshopPackageReleases.releaseId),
   ).limit(query.limit + 1);
 
-  const packageSummary = workshopPackageReleaseGovernancePackageSchemaV1.parse({
-    packageRecordId: packageRow.packageRecordId,
-    packageId: packageRow.packageId,
-    packageType: packageRow.packageType,
-    title: packageRow.title,
-    publisher: publisherReference({
-      publisherId: packageRow.ownerPublisherId,
-      displayName: packageRow.ownerDisplayName,
-      username: packageRow.ownerUsername,
-    }),
-    firstPublishedAt: packageRow.firstPublishedAt.toISOString(),
-    latestVersion: packageRow.latestVersion,
-    releaseCount: packageRow.releaseCount,
-    availability: packageRow.deletedAt === null ? 'available' : 'withdrawn',
-    availabilityRevision: packageRow.availabilityRevision,
-    availabilityUpdatedAt: packageRow.availabilityUpdatedAt.toISOString(),
-    unlistedBy: publisherReference({
-      publisherId: packageRow.unlistedByPublisherId,
-      displayName: packageRow.unlistedByDisplayName,
-      username: packageRow.unlistedByUsername,
-    }),
-  });
   const page = releaseRows.slice(0, query.limit).map((row) => (
     workshopPackageReleaseGovernanceItemSchemaV1.parse({
       releaseId: row.releaseId,
@@ -210,5 +269,5 @@ async function readPackageReleases(
 
 export function createDrizzleWorkshopPackageReleaseReadPersistence():
 WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction> {
-  return Object.freeze({ readPackageReleases });
+  return Object.freeze({ findPackageRecordId, readPackage, readPackageReleases });
 }

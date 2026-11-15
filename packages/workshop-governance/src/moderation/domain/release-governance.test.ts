@@ -30,6 +30,7 @@ const governancePackage = {
   firstPublishedAt: publishedAt,
   latestVersion: '1.2.3',
   releaseCount: 1,
+  wikiEntryCount: 0,
   availability: 'available' as const,
   availabilityRevision: 2,
   availabilityUpdatedAt: publishedAt,
@@ -93,6 +94,16 @@ describe('Workshop package release governance read model', () => {
       packageType: 'dlc',
       publisher: null,
     })).toMatchObject({ packageType: 'dlc', publisher: null });
+  });
+
+  it('counts the Wiki entries as a non-negative integer', () => {
+    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
+      ...governancePackage,
+      wikiEntryCount: -1,
+    }).success).toBe(false);
+    const { wikiEntryCount: _omitted, ...withoutCount } = governancePackage;
+    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse(withoutCount).success)
+      .toBe(false);
   });
 
   it('requires package type, identity, ownership, and availability parity to agree', () => {

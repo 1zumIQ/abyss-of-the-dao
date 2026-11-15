@@ -53,6 +53,11 @@ export const workshopPackageReleaseGovernancePackageSchemaV1 = z.object({
   firstPublishedAt: z.iso.datetime({ offset: true }),
   latestVersion: packageVersionSchema,
   releaseCount: z.number().int().positive().safe(),
+  /**
+   * The character and Worldbook entries of the highest available release, which the Wiki entries
+   * tab lists; zero while every release is withdrawn.
+   */
+  wikiEntryCount: z.number().int().nonnegative().safe(),
   availability: workshopPackageAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,

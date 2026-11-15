@@ -38,6 +38,7 @@ export type WikiEntryRelease = Readonly<{
 
 export type WikiEntryEditorState = Readonly<{
   entryId: string;
+  packageRecordId: string;
   packageId: string;
   packageWithdrawn: boolean;
   /** The package's highest available release by SemVer. */
@@ -151,6 +152,7 @@ export function readWikiEntryEditorState(
       : (await readWikiYankedAgentSources(transaction, [entryId])).get(entryId) ?? [];
     return {
       entryId,
+      packageRecordId: entry.packageRecordId,
       packageId: entry.packageId,
       packageWithdrawn,
       latestRelease: latest === null ? null : { ...release(latest), containsEntry: latestContainsEntry },
@@ -223,17 +225,19 @@ export async function readWikiEntryRevision(
  */
 export function readWikiPackageEntries(
   database: WorkshopDatabase,
-  packageId: string,
+  packageRecordId: string,
 ): Promise<WikiPackageEntries | null> {
   return database.transaction(async (transaction) => {
     const [found] = await transaction
       .select({
         packageRecordId: workshopPackages.packageRecordId,
+        packageId: workshopPackages.packageId,
         deletedAt: workshopPackages.deletedAt,
       })
       .from(workshopPackages)
-      .where(eq(workshopPackages.packageId, packageId));
+      .where(eq(workshopPackages.packageRecordId, packageRecordId));
     if (found === undefined) return null;
+    const { packageId } = found;
 
     const release = highestRelease(await transaction
       .select({

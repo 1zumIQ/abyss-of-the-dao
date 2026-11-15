@@ -5,8 +5,6 @@ import { z } from 'zod';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import { wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/content/workshop-identity';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { readWikiEntryRevisionDocument } from '@daoyuan/wiki-authoring/publication';
@@ -45,6 +43,13 @@ import {
   type WikiEntryRevisionView,
 } from '@daoyuan/workshop-governance/administration/domain';
 import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
+import {
+  workshopModerationPackageRecordIdSchema,
+  type WorkshopPackageReleaseGovernanceReadModelV1,
+} from '@daoyuan/workshop-governance/moderation/domain';
+import {
+  readWorkshopPackageReleaseGovernancePackage,
+} from '@daoyuan/workshop-governance/moderation/server/release-governance';
 import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -91,7 +96,7 @@ const revisionParametersSchema = z.strictObject({
   revisionId: wikiAuthoringUuidSchema,
 });
 const packageParametersSchema = z.strictObject({
-  packageId: z.string().transform(decodeCanonicalWorkshopRouteSegment).pipe(packageIdSchemaV1),
+  packageRecordId: workshopModerationPackageRecordIdSchema,
 });
 
 export type WikiEntryEditorHandlerDependencies = Readonly<{
@@ -101,6 +106,15 @@ export type WikiEntryEditorHandlerDependencies = Readonly<{
   /** The profile of the request's actor, read after access was granted. */
   readActorProfileId: (request: Request, environment: WorkshopEnvironment) => Promise<string | null>;
   database: WorkshopDatabaseExecutor;
+  /**
+   * The work as its versions page heads it, read as the request's actor after access was
+   * granted; null when no published work has the record ID.
+   */
+  readWork: (
+    request: Request,
+    environment: WorkshopEnvironment,
+    packageRecordId: string,
+  ) => Promise<WorkshopPackageReleaseGovernanceReadModelV1['package'] | null>;
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
   /** Completes a release's entity images and derives the OG objects one batch reaches. */
   prepareImages: (release: Release, signal: AbortSignal) => Promise<WikiReleaseImagePreparation>;
@@ -279,20 +293,24 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   }
 
   return Object.freeze({
-    /** The character and Worldbook entries of a package's highest available release. */
+    /** A work as its pages head it, with the character and Worldbook entries of its highest available release. */
     listPackageEntries(request: Request, params: DynamicParameters): Promise<Response> {
       return read(request, 'list_wiki_package_entries', async () => {
         const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const listing = await database((connection) => readWikiPackageEntries(connection, parameters.packageId));
-        if (listing === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+        const [work, listing] = await Promise.all([
+          dependencies.readWork(request, environment, parameters.packageRecordId),
+          database((connection) => readWikiPackageEntries(connection, parameters.packageRecordId)),
+        ]);
+        if (work === null || listing === null) return workshopPublisherAdminHttpError('NOT_FOUND');
         const release = listing.release === null
           ? null
           : await loadReleaseForRead(listing.packageId, listing.release.version);
         return workshopBrowserJsonResponse(wikiPackageEntriesResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {
-            ...listing,
+            package: work,
+            release: listing.release,
             entries: listing.entries.map((entry) => ({
               entryId: entry.entryId,
               kind: entry.kind,
@@ -336,6 +354,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {
             entryId: state.entryId,
+            packageRecordId: state.packageRecordId,
             packageId: state.packageId,
             packageWithdrawn: state.packageWithdrawn,
             kind: headDocument?.kind ?? state.initialSource?.kind ?? null,
@@ -442,6 +461,13 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
     (await requestIdentity.readActor(request, environment))?.profileId ?? null
   ),
   database: withWorkshopDb,
+  readWork: async (request, environment, packageRecordId) => (
+    await requestIdentity.withExistingActor(
+      request,
+      (actor, transaction) => readWorkshopPackageReleaseGovernancePackage(actor, transaction, packageRecordId),
+      environment,
+    )
+  )?.result ?? null,
   loadRelease: loadWorkshopAvailableReleaseDocument,
   prepareImages: (release, signal) => prepareWikiReleaseImages({
     contentBaseUrl: release.contentBaseUrl,

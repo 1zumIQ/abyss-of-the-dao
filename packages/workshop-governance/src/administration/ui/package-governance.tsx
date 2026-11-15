@@ -234,7 +234,7 @@ export function WorkMenu({
             {translateCopy("packagegovernance.versions")}
           </AdministrationRowMenuLink>
           <AdministrationRowMenuLink
-            href={wikiPackageAdministrationRoute(item.packageId)}
+            href={wikiPackageAdministrationRoute(item.packageRecordId)}
             icon={<BookOpen aria-hidden="true" />}
           >
             {translateCopy("packagegovernance.wikiEntries")}

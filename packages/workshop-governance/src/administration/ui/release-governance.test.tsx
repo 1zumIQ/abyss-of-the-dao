@@ -29,6 +29,7 @@ const releases: WorkshopPackageReleaseGovernanceReadModelV1 = {
     firstPublishedAt: '2026-07-19T00:00:00.000Z',
     latestVersion: '1.2.3',
     releaseCount: 1,
+    wikiEntryCount: 0,
     availability: 'withdrawn',
     availabilityRevision: 1,
     availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
@@ -57,6 +58,7 @@ const modReleases: WorkshopPackageReleaseGovernanceReadModelV1 = {
     publisher: { publisherId, displayName: '清风', username: 'qingfeng' },
     latestVersion: '0.9.4',
     releaseCount: 2,
+    wikiEntryCount: 23,
     availability: 'available',
     availabilityRevision: 2,
     unlistedBy: null,
@@ -147,8 +149,8 @@ describe('ReleaseGovernance', () => {
 
     const tabs = within(screen.getByRole('navigation', { name: '青云宗扩展' }));
     expect(tabs.getByRole('link', { name: 'Versions 2' })).toHaveAttribute('aria-current', 'page');
-    expect(tabs.getByRole('link', { name: 'Wiki entries' }))
-      .toHaveAttribute('href', `/workshop/admin/wiki/packages/${encodeURIComponent(modPackageId)}`);
+    expect(tabs.getByRole('link', { name: 'Wiki entries 23' }))
+      .toHaveAttribute('href', `/workshop/admin/packages/${packageRecordId}/wiki`);
 
     const rows = within(screen.getByRole('table')).getAllByRole('row');
     expect(rows).toHaveLength(3);

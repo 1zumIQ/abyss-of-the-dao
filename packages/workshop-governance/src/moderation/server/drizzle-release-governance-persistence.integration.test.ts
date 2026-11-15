@@ -19,6 +19,9 @@ const ids = {
   olderRelease: '019b1022-8a8e-7a86-96e8-3d458ac39d05',
   newerRelease: '019b1022-8a8e-7a86-96e8-3d458ac39d06',
   moderator: '019b1022-8a8e-7a86-96e8-3d458ac39d07',
+  character: '019b1022-8a8e-7a86-96e8-3d458ac39d0a',
+  worldbook: '019b1022-8a8e-7a86-96e8-3d458ac39d0b',
+  regex: '019b1022-8a8e-7a86-96e8-3d458ac39d0c',
 } as const;
 
 const publisherId = `pub_v1_${'d'.repeat(32)}`;
@@ -152,6 +155,32 @@ beforeEach(async () => {
       version: '2.0.0',
       yanked: true,
     });
+    for (const entryId of [ids.character, ids.worldbook, ids.regex]) {
+      await database.query(
+        'insert into workshop_package_entry_identities (entry_id, package_record_id) values ($1, $2)',
+        [entryId, ids.withdrawnPackage],
+      );
+    }
+    // The highest available release holds a character, a Worldbook entry and a regex; the yanked
+    // newer release holds only the character.
+    for (const [releaseId, entryId, kind, ordinal] of [
+      [ids.olderRelease, ids.character, 'character', 0],
+      [ids.olderRelease, ids.worldbook, 'worldbook', 1],
+      [ids.olderRelease, ids.regex, 'regex', 0],
+      [ids.newerRelease, ids.character, 'character', 0],
+    ] as const) {
+      const directory = kind === 'regex' ? 'regex' : `${kind}s`;
+      await database.query(`
+        insert into workshop_package_release_entries (
+          release_id, package_record_id, entry_id, kind, order_group, ordinal,
+          archive_path, default_enabled, content_hash, byte_length
+        ) values ($1, $2, $3, $4, $5, $6, $7, true, 'hash', 1)
+      `, [
+        releaseId, ids.withdrawnPackage, entryId, kind,
+        kind === 'regex' ? 'regex' : 'worldbook', ordinal,
+        `${directory}/entry_${entryId}.json`,
+      ]);
+    }
   });
 });
 
@@ -179,6 +208,7 @@ describe('Drizzle Workshop package release governance persistence', () => {
         firstPublishedAt: '2026-07-19T00:00:00.999Z',
         latestVersion: '2.0.0',
         releaseCount: 2,
+        wikiEntryCount: 2,
         availability: 'withdrawn',
         availabilityRevision: 1,
         availabilityUpdatedAt: '2026-07-20T00:00:00.999Z',
@@ -215,6 +245,48 @@ describe('Drizzle Workshop package release governance persistence', () => {
       withdrawnBy: null,
     }]);
     expect(secondPage?.nextCursor).toBeNull();
+  });
+
+  it('heads a work without its versions and counts its Wiki entries by the highest available release', async () => {
+    const persistence = createDrizzleWorkshopPackageReleaseReadPersistence();
+    const read = () => inTransaction((transaction) => (
+      persistence.readPackage(transaction, ids.withdrawnPackage)
+    ));
+    await expect(read()).resolves.toMatchObject({
+      packageRecordId: ids.withdrawnPackage,
+      latestVersion: '2.0.0',
+      releaseCount: 2,
+      wikiEntryCount: 2,
+    });
+
+    // Restoring the newer release makes it the one the Wiki entries tab lists.
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_package_releases
+      set yanked_at = null, yanked_by_profile_id = null, availability_revision = 2
+      where release_id = $1
+    `, [ids.newerRelease]));
+    await expect(read()).resolves.toMatchObject({ wikiEntryCount: 1 });
+
+    // With every release withdrawn there is nothing to list.
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_package_releases
+      set yanked_at = availability_updated_at, yanked_by_profile_id = $1, availability_revision = 1
+      where package_record_id = $2
+    `, [ids.moderator, ids.withdrawnPackage]));
+    await expect(read()).resolves.toMatchObject({ wikiEntryCount: 0 });
+  });
+
+  it('resolves a published package ID to its record and nothing else', async () => {
+    const persistence = createDrizzleWorkshopPackageReleaseReadPersistence();
+    await expect(inTransaction((transaction) => (
+      persistence.findPackageRecordId(transaction, packageId)
+    ))).resolves.toBe(ids.withdrawnPackage);
+    await expect(inTransaction((transaction) => (
+      persistence.findPackageRecordId(transaction, `mod:${publisherId}.rain`)
+    ))).resolves.toBeNull();
+    await expect(inTransaction((transaction) => (
+      persistence.findPackageRecordId(transaction, `mod:${publisherId}.absent`)
+    ))).resolves.toBeNull();
   });
 
   it.each([

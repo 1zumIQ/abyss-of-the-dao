@@ -52,6 +52,7 @@ function revision(revisionId: string, title: string) {
 function view(revisionId: string | null, body = 'Body'): WikiEntryEditorView {
   return {
     entryId,
+    packageRecordId: '018f0000-0000-7000-8000-0000000000e1',
     packageId: 'dlc:daoyuan.example',
     packageWithdrawn: false,
     kind: 'lore',

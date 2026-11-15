@@ -306,7 +306,7 @@ function WikiEntryEditor({
   return (
     <div className="l-stack">
       <Button asChild variant="outline">
-        <NavigationLink href={wikiPackageAdministrationRoute(view.packageId)}>
+        <NavigationLink href={wikiPackageAdministrationRoute(view.packageRecordId)}>
           {t('editor.backToPackage')}
         </NavigationLink>
       </Button>
