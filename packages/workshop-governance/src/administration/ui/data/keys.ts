@@ -67,6 +67,7 @@ function historySegments(query: HistoryIdentity) {
  * never be added to these tuples.
  */
 export const administrationDataKeys = Object.freeze({
+  navigation: () => ['workshop-data', 'administration', 'navigation'] as const,
   publishers: (query: PublisherListIdentity) => (
     [
       'workshop-data',

@@ -11,7 +11,10 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 
+import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
+
 import { AdministrationPage } from './admin-page';
+import { ManagementNavigationAccessProvider } from './administration-navigation';
 
 const mockPush = vi.hoisted(() => vi.fn());
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
@@ -31,6 +34,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 function renderAdminPage(
   section: 'card-manifests' | 'cleanup' | 'packages' | 'publishers',
   search?: ComponentProps<typeof AdministrationPage>['search'],
+  navigation?: WorkshopAdministrationNavigationViewV1,
 ) {
   return render(
     <MobileShell
@@ -38,16 +42,39 @@ function renderAdminPage(
       title="Administration"
       linkComponent={TestLink}
     >
-      <AdministrationPage
-        lead="Administration description"
-        search={search}
-        section={section}
-        title="Works"
-      >
-        <p>Administration content</p>
-      </AdministrationPage>
+      <ManagementNavigationAccessProvider value={navigation}>
+        <AdministrationPage
+          lead="Administration description"
+          search={search}
+          section={section}
+          title="Works"
+        >
+          <p>Administration content</p>
+        </AdministrationPage>
+      </ManagementNavigationAccessProvider>
     </MobileShell>,
   );
+}
+
+const reviewer: WorkshopAdministrationNavigationViewV1 = {
+  access: 'reviewer',
+  destinations: ['review', 'packages', 'wiki'],
+  counts: { pendingReviews: 7, stalledCleanup: null, failedWikiRuns: null },
+};
+
+const administrator: WorkshopAdministrationNavigationViewV1 = {
+  access: 'administrator',
+  destinations: ['review', 'packages', 'wiki', 'card-manifests', 'publishers', 'cleanup', 'notifications'],
+  counts: { pendingReviews: 0, stalledCleanup: 100, failedWikiRuns: null },
+};
+
+async function openMobileMenu() {
+  fireEvent.pointerDown(
+    screen.getByRole('button', { name: "Open filters and settings" }),
+    { button: 0, ctrlKey: false },
+  );
+  await flushPendingUpdates();
+  return screen.getByRole('menu');
 }
 
 function embedWindow(): void {
@@ -149,5 +176,30 @@ describe('AdministrationPage', () => {
       '_blank',
       'noopener,noreferrer',
     );
+  });
+
+  it('shows a reviewer only the destinations their account opens, with the queue count', async () => {
+    renderAdminPage('packages', undefined, reviewer);
+
+    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
+    expect(within(navigation).getAllByRole('group').map((group) => (
+      within(group).getAllByRole('link').map((link) => link.getAttribute('href'))
+    ))).toEqual([['/workshop/review'], ['/workshop/admin/packages']]);
+    expect(within(navigation).getByRole('link', { name: 'Review desk 7 waiting' })).toBeVisible();
+    expect(within(navigation).queryByRole('link', { name: /Publishers|Cleanup issues|Card manifests|Notifications/u }))
+      .not.toBeInTheDocument();
+
+    const menu = await openMobileMenu();
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent))
+      .toEqual(['Review desk 7 waiting', 'Works']);
+  });
+
+  it('counts only queues with something waiting and caps a long one', () => {
+    renderAdminPage('cleanup', undefined, administrator);
+
+    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
+    expect(within(navigation).getByRole('link', { name: 'Review desk' })).toBeVisible();
+    expect(within(navigation).getByRole('link', { name: 'Cleanup issues 99+ stalled' }))
+      .toHaveAttribute('aria-current', 'page');
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 import {
   cardManifestAdministrationResponseCodec,
+  workshopAdministrationNavigationResponseCodec,
   workshopPrivateObjectCleanupListResponseCodec,
   workshopPublicationCleanupListResponseCodec,
   workshopScriptReviewReportCleanupListResponseCodec,
@@ -10,6 +11,7 @@ import {
   type ListWorkshopPublicationCleanupQueryV1,
   type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
+  type WorkshopAdministrationNavigationViewV1,
   type WorkshopPrivateObjectCleanupReadModelV2,
   type WorkshopPublicationCleanupReadModelV2,
   type WorkshopScriptReviewReportCleanupReadModelV2,
@@ -280,5 +282,13 @@ export async function getAdministrationScriptReviewReportCleanup(
   return (await requestWorkshopData(
     scriptReviewReportCleanupPath(query),
     workshopScriptReviewReportCleanupListResponseCodec.decodedSchema,
+  )).data;
+}
+
+/** The management rail's destinations and queue counts for the signed-in viewer. */
+export async function getAdministrationNavigation(): Promise<WorkshopAdministrationNavigationViewV1> {
+  return (await requestWorkshopData(
+    '/workshop/api/admin/navigation',
+    workshopAdministrationNavigationResponseCodec.decodedSchema,
   )).data;
 }
