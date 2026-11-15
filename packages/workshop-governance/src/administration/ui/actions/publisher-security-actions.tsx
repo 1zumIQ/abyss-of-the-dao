@@ -27,6 +27,7 @@ import {
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
 
 import { AdministrationRowMenuAction, AdministrationRowMenuSeparator } from '../administration-list';
+import { useManagementNavigationAccess } from '../administration-navigation';
 import { roleLabel, statusLabel } from '../format';
 import {
   buildPublisherAdministrationMutation,
@@ -302,6 +303,16 @@ function usePublisherAdministrationAction({
       open: () => changeOpen(true),
     },
   };
+}
+
+/**
+ * Whether the viewer may change accounts. Every account action needs the `manage_roles`
+ * capability, which is what opens Publishers in the viewer's navigation read; while that read is
+ * unknown the actions stay offered, and the server checks each one either way.
+ */
+export function useCanManagePublisherAccounts(): boolean {
+  const navigation = useManagementNavigationAccess();
+  return navigation === undefined || navigation.destinations.includes('publishers');
 }
 
 /**
