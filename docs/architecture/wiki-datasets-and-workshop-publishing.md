@@ -818,6 +818,33 @@ Regenerating one entry, and the yank fallback of one entry, are a run with one
 group of one.
 See [Think Workflows](https://developers.cloudflare.com/agents/harnesses/think/workflows/).
 
+### Run record
+
+The lane Workflows stay a run's executor; PostgreSQL keeps its record so
+administrators can follow and retry runs. `workshop_wiki_generation_runs`
+holds one row per run that starts a lane: package and release, trigger (an
+operator, or the Registry request whose event started an automatic run),
+actor, the run it retries, scope (the whole release or named entries),
+whether it rewrites, model, SDK commit, lane count, the number of entries it
+writes and its written, skipped and failed counters, status and times.
+`workshop_wiki_generation_run_entries` holds one outcome per entry it
+considered: `skipped` with the automatic rule's reason for an entry the plan
+kept, otherwise `pending` until its lane settles it as `selected` (with the
+revision), `superseded` (with the rule's reason), `refused` (with the gate's
+problems) or `failed` (with the reason).
+
+The start records the run and its entries before the first lane starts, and a
+lane that does not start fails its entries. Each lane settles a group's
+entries in a step as soon as the group ends, and a lane that cannot run or
+stops fails what it left pending. Settling locks the run row first, updates
+only pending entries, adds what it settled to the counters and finishes the
+run once nothing is pending: `succeeded` without failures, `failed` when
+nothing was written, else `partial`. A replayed step changes nothing it
+settled. Own-row guards keep runs and outcomes as retained history: a run's
+identity is immutable, its counters only grow and it finishes once; an
+outcome settles once. A lane whose Workflow ends without reaching its own
+failure handling leaves its entries pending and the run running.
+
 ### WikiSummaryAgent responsibilities
 
 `WikiSummaryAgent` owns the model-driven reading and writing task for one group
@@ -999,7 +1026,7 @@ and grants cover only objects under it:
 | --- | --- |
 | `workshop_wiki_builtin_datasets` | Builtin Dataset identity and selected immutable manifest reference |
 | `workshop_wiki_entries` | Workshop entry identity and selected editorial revision |
-| `workshop_wiki_entry_revisions` | Operation/revision identity, entry, parent revision, source release, document, content authorship, actor, visibility (`listed` or `hidden`) and creation time |
+| `workshop_wiki_entry_revisions` | Operation/revision identity, entry, parent revision, source release, document, content authorship, actor, visibility (`listed` or `hidden`), the reason an editor gave for hiding, creation time, and when and by whom an Agent revision was reviewed |
 
 The revision row holds its document, as release authoring snapshots already hold
 theirs. Content authorship records Agent model/SDK commit identity (the SDK commit
@@ -1046,6 +1073,15 @@ replaces R3 once R3 is yanked. A human correction or a hidden entry is left
 alone, and an equal or newer available source makes the result superseded. A
 superseded result is discarded; it is not a permanent editorial revision.
 Successful selection records the replaced head as parent in the same transaction.
+
+An operator's run may ask to rewrite. It then also replaces a listed
+Agent-authored head written from the result's own release, which the rule
+otherwise keeps as an equal source; a human correction, a hidden entry and a
+newer source still stand.
+
+Marking an Agent revision reviewed records when and by whom on that revision.
+It is the one change a revision accepts after its insert, it is made once,
+and it changes nothing on the Wiki. Every later revision starts unreviewed.
 
 Content authorship governs automatic replacement; visibility records the independent
 decision to publish or hide. Republishing unchanged Agent content allows future

@@ -56,7 +56,7 @@ it('starts the lane Workflow through this Worker\'s bindings', async () => {
   const workflowRunId = `wiki-generation-${lane}`;
   const runWorkflow = vi.spyOn(agent, 'runWorkflow').mockResolvedValue(workflowRunId);
   const input = {
-    runId, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: runId, version: '1.2.0', actorProfileId: null, groups: [[runId]],
+    runId, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: runId, version: '1.2.0', actorProfileId: null, groups: [[runId]], rewrite: false,
   };
 
   await agent.startGeneration(input, settings, workflowRunId);

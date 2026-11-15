@@ -11,6 +11,10 @@ import {
 } from '@daoyuan/wiki-authoring/agent/generation';
 import { wikiAgentSettingsPolicy, type WikiAgentSettingsView } from '@daoyuan/wiki-authoring/agent/settings';
 import {
+  failPendingWikiGenerationLane,
+  recordWikiGenerationRun,
+} from '@daoyuan/wiki-authoring/server/generation-runs';
+import {
   readWikiGenerationTargets,
   readWikiPackageOfRegistryRequest,
 } from '@daoyuan/wiki-authoring/server/generation-source';
@@ -38,6 +42,8 @@ export function startWorkshopWikiGeneration(request: WikiGenerationRequest): Pro
     readSdkManifest: (revision) => readAgentSdkManifest(env.WORKSHOP_PRIVATE_OBJECTS, WORKSHOP_WIKI_SDK, revision),
     readTargets: (packageId) => withWorkshopDb((database) => readWikiGenerationTargets(database, packageId)),
     newRunId: () => crypto.randomUUID(),
+    recordRun: (record) => withWorkshopDb((database) => recordWikiGenerationRun(database, record)),
+    failLane: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input)),
     startLane(input, settings) {
       const lane = `${input.runId}-${input.lane}`;
       return env.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(lane).startGeneration(
@@ -85,7 +91,11 @@ export async function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Pro
   try {
     const packageId = await withWorkshopDb((database) => readWikiPackageOfRegistryRequest(database, event.requestId));
     if (packageId === null) return;
-    const start = await startWorkshopWikiGeneration({ packageId, actorProfileId: null, apply: true });
+    const start = await startWorkshopWikiGeneration({
+      packageId,
+      origin: { trigger: 'source_event', registryRequestId: event.requestId },
+      apply: true,
+    });
     // The flag being off is the default; any other reason needs an operator.
     if (start.status === 'unavailable' && start.reason !== 'disabled') {
       report(new Error(`Wiki generation is unavailable: ${start.reason}`));
