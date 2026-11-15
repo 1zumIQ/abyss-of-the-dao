@@ -6,7 +6,6 @@ import type {
   ApplauseWeeklyPeriods,
 } from '@daoyuan/applause/domain';
 
-export const APPLAUSE_LEGACY_SCHEMA_VERSION = 1 as const;
 export const APPLAUSE_SCHEMA_VERSION = 3 as const;
 export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
 // A successful applause write must be observable through the complete

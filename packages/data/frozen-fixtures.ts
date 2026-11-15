@@ -3,6 +3,6 @@ import type { WorkspaceFrozenFixtures } from '../../tooling/verification/frozen-
 export default {
   codecs: {
     'packages/data/src/applause/applause-character-registry.ts': 'public registry flat v1 + v2',
-    'packages/data/src/term-summaries/contracts.ts': 'term summary flat v1 + v2',
+    'packages/data/src/term-summaries/contracts.ts': 'term summary v2 (flat v1 retired)',
   },
 } satisfies WorkspaceFrozenFixtures;

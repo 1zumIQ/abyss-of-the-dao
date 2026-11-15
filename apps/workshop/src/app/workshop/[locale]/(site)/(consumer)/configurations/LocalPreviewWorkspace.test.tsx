@@ -27,7 +27,7 @@ import {
   createLocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
 import {
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
 
@@ -52,7 +52,7 @@ const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wra
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
 
-const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
+const INITIAL_STATE = workshopPreviewWorkerViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -128,7 +128,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
     missingActualReason: 'pending-card-context',
   });
-  return workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return workshopPreviewWorkerViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -359,7 +359,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('disables file replacement and undo when the session becomes read-only', async () => {
-    const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
+    const preview = createPreview(workshopPreviewWorkerViewStateSchema.parse({
       ...cardState,
       analysis: {
         status: 'no-verdict',
@@ -542,7 +542,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('updates the mobile action button label and disabled state with session transitions', async () => {
-    const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
+    const preview = createPreview(workshopPreviewWorkerViewStateSchema.parse({
       ...cardState,
       readOnly: true,
     }));
