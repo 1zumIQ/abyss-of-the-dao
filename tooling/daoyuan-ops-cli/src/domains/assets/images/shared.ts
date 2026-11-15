@@ -33,7 +33,7 @@ export async function runImageSync(
   const images = context.subject.provision;
   const versions = images.selectVersions(input);
   const cdnBaseUrl = requireAssetOrigin(context);
-  const { entries, current } = await context.steps.run('read-catalog', async () => images.readCatalog(versions, input.all));
+  const { entries, current } = await context.steps.run('read-catalog', async () => images.readCatalog(versions));
   const { manifest: next, summary } = await context.steps.run(
     input.verifyContent ? 'verify-objects' : input.dryRun ? 'plan-uploads' : 'apply-uploads',
     () => images.sync({

@@ -81,12 +81,6 @@ export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 9 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 6 as const;
-/**
- * Historical environment metadata retained for existing consumers. Current
- * admission checks the owner bridge capabilities, not this version range.
- */
-export const WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE =
-  '>=1.17.0' as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =

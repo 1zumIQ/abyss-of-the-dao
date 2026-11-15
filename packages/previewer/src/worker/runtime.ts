@@ -110,10 +110,10 @@ import {
   WorkshopTavernApplyPreflight,
 } from './runtime-tavern-apply';
 import {
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV3,
+  decodeWorkshopTavernApplyWorkerRequest,
+  encodeWorkshopTavernApplyWorkerResponse,
+  type WorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyWorkerResponse,
 } from './tavern-apply-protocol';
 
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
@@ -238,11 +238,11 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
-    let tavernApplyRequest: WorkshopTavernApplyWorkerRequestV1 | null = null;
+    let tavernApplyRequest: WorkshopTavernApplyWorkerRequest | null = null;
     let tavernApplyDecodeError: unknown;
     try {
       tavernApplyRequest =
-        workshopTavernApplyWorkerRequestCodec.decode(input).data;
+        decodeWorkshopTavernApplyWorkerRequest(input);
     } catch (error) {
       // Tavern application planning has an independent protocol lineage.
       tavernApplyDecodeError = error;
@@ -363,7 +363,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #handleTavernApplyRequest(
-    request: WorkshopTavernApplyWorkerRequestV1,
+    request: WorkshopTavernApplyWorkerRequest,
   ): boolean {
     if (this.#disposed) return false;
     this.#expiry.expireIfNecessary(true);
@@ -1007,12 +1007,12 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitTavernApply(
-    response: WorkshopTavernApplyWorkerResponseV3,
+    response: WorkshopTavernApplyWorkerResponse,
     transfer: readonly Transferable[] = [],
   ): void {
     if (this.#disposed) return;
     this.#postMessage(
-      workshopTavernApplyWorkerResponseCodec.encode(response),
+      encodeWorkshopTavernApplyWorkerResponse(response),
       transfer,
     );
   }

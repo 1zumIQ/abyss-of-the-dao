@@ -94,7 +94,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Deployment artifact | current-only v1 provider/target/config SHA-256 | Entire isolated dist/.vercel artifact generated/consumed in same execution; never published or referenced by runtime; mismatch rejects, next build safely regenerates |
+| Deployment artifact | same-build provider/target/config SHA-256, no Envelope | Strict plain manifest the build writes and the same deployment execution reads back in its isolated `dist` artifact; never published or referenced by runtime; any mismatch, including a manifest an earlier build wrapped in an Envelope, rejects the artifact and the next build regenerates it |
 
 Workshop admission rejections now return the existing v1 mutation-error envelope (`data.code/message`) instead of an empty API body, preserving HTTP 401/403/503 semantics and status-based clients. No rejection body is persisted or replayed. Document rewrites carry those actual statuses; current Cloudflare RSC rewrites use 200 transport so the router can render the same sign-in/denied/unavailable views without a hard reload. Both retain no-cache recovery. Production artifact/readiness admission changes are intentional; handler authentication and Preview admission remain intact. See the [access policy](../../docs/architecture/workshop-production-access-gate.md).
 

@@ -1,8 +1,8 @@
 # Versioned Schemas, Envelopes, and Lazy Normalization
 
-Status: current stable architecture. This document owns unstable JSON boundaries and their producer/storage/consumer lifecycle. See the [versioned-envelope decision](../decisions/2026-07-16-versioned-schema-envelopes.md), [Registry/preview decision](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md), and [post-launch compatibility decision](../decisions/2026-08-30-workshop-post-launch-compatibility.md).
+Status: current stable architecture. This document owns unstable JSON boundaries and their producer/storage/consumer lifecycle. See the [versioned-envelope decision](../decisions/2026-07-16-versioned-schema-envelopes.md), [Registry/preview decision](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md), [post-launch compatibility decision](../decisions/2026-08-30-workshop-post-launch-compatibility.md), and [same-build boundaries and reader retirement decision](../decisions/2026-11-15-same-build-boundaries-and-reader-retirement.md).
 
-Version identification and historical compatibility are separate decisions. A version always identifies shape and detects stale/mismatched bytes. A historical reader exists only when an independently surviving byte/reference lifecycle can legitimately deliver old bytes to a supported new reader.
+Version identification and historical compatibility are separate decisions. A version identifies shape and detects stale/mismatched bytes on a boundary whose writer and reader can come from different builds; a same-build boundary ([§1.1](#11-same-build-boundaries)) has no version to identify. A historical reader exists only when an independently surviving byte/reference lifecycle can legitimately deliver old bytes to a supported new reader, and it is removed once that lifecycle has provably ended ([§2.5](#25-retiring-historical-readers)).
 
 ## Capability ownership
 
@@ -66,6 +66,27 @@ leaves only through its submission, whose guard rejects the delete.
 
 Ordinary same-stack trusted TypeScript objects need no Envelope. Static authoring configuration can retain its own syntax or `$schema` with build-boundary runtime validation; public, cached, or cross-process delivery requires a registered wire lineage.
 
+### 1.1 Same-build boundaries
+
+A boundary is same-build when every writer and reader of its bytes is emitted
+by one build artifact and nothing stores, caches or forwards the bytes beyond
+that artifact's lifetime. Examples: a dedicated Worker the page loads through a
+bundler `?worker` import (its hashed URL pins the bundle that created it), a
+file one tooling run writes and the same run reads, or generated data that
+only code of the same package build imports. Such a boundary still decodes
+from `unknown` with its owning Zod schemas, but carries no Envelope, no
+`schemaVersion`, no version-numbered schema or type names and no version
+history in comments or lineage rows: a stale peer cannot exist, so a version
+would detect nothing. It registers no lineage in `frozen-fixtures.ts`; its
+README row states the same-build proof instead.
+
+A boundary is not same-build when any byte can outlive or leave the artifact:
+browser or Tavern storage, Service Worker or HTTP caches, a page talking to its
+own API across a deployment, iframes or windows of another origin or release,
+Workflow or Queue payloads, Redis, KV, R2, Neon, CDN-published Scripts or any
+external consumer. Those keep their lineages under §2. A boundary that
+gains such a path becomes a v1 lineage at that change.
+
 ### Workshop execution ownership cutover
 
 Workflow owns execution and Queue owns delivery and retries. PostgreSQL keeps
@@ -125,11 +146,11 @@ Compatibility is required for browser/operator durable state; database/Redis/cac
 
 First-party page read projections and their HTTP/RSC responses do not need historical readers, duplicate endpoints, or fallback shapes solely for already-open pages or a short deployment overlap. Update their in-repository producer and consumer together, validate the current contract, and require a page refresh on a version mismatch. This policy does not retire persisted bytes, externally consumed APIs, independently published clients, or mutation/recovery contracts. A response derived from historical storage still decodes that storage at its owning boundary.
 
-A current-only lineage requires complete producer, byte set, reference/index closure, and reader to regenerate from the same checkout and switch atomically, or to use the first-party page refresh policy above, with no supported path from old durable artifacts to new readers. It strictly decodes current version; stale bytes fail closed or are safely regenerated. Being same-repository, same-build, Workshop-owned, session-scoped, or content-addressed alone does not establish this proof.
+A current-only lineage requires complete producer, byte set, reference/index closure, and reader to regenerate from the same checkout and switch atomically, or to use the first-party page refresh policy above, with no supported path from old durable artifacts to new readers. It strictly decodes current version; stale bytes fail closed or are safely regenerated. Being same-repository, Workshop-owned, session-scoped, or content-addressed alone does not establish this proof; a boundary that meets §1.1 needs no lineage at all.
 
 Before changing an existing schema, answer:
 
-1. Can bytes survive deployment, including HTTP/RSC, cached pages, iframe/Worker messages, browser/Tavern state, signed artifacts, or independent Scripts releases?
+1. Can bytes survive deployment, including HTTP/RSC, cached pages, cross-release iframe/window messages, browser/Tavern state, signed artifacts, or independent Scripts releases? If not, apply §1.1 instead.
 2. Does the change add a required field, remove optional/default handling, narrow an enum, add strictness, or reduce a bound? Nullable still requires the key.
 3. Does a historical reader use a frozen schema, or a live current/nested schema, derived extension, or identity migration followed by current-schema revalidation?
 
@@ -277,6 +298,30 @@ Host messages and the host snapshot register nothing: snapshot v6 and host
 messages v9 are always written, so pages cached before the Scripts release fail
 the connection on v9 until reloaded. The codec registrations own all down-level
 selection, including frame v1 only when it represents the complete plan.
+
+### 2.5 Retiring historical readers
+
+A historical reader is debt once its bytes can no longer arrive. Remove it,
+with its frozen schemas, migration and fixtures, as soon as the owning lineage
+row can record all of:
+
+1. **Last writer.** The revision and date after which no Production writer,
+   down-level writer or independently published Scripts release emits that
+   version; check `main-cf` and the Scripts release manifests, not only
+   `dev-cf`.
+2. **Byte bound.** Where the bytes live and why they are gone: a TTL or cache
+   freshness bound that has elapsed since the last writer, an in-flight lifetime
+   (a sign-in round trip, an open message channel, a POST response), a
+   best-effort store whose loss only repeats work, or a completed
+   regeneration/backfill with its evidence.
+3. **Failure.** What a straggler now meets: a cache miss, a refresh prompt, a
+   fail-closed rejection or a repeated request.
+
+Durable stores without such evidence (Neon rows, R2/Registry history, signed
+`.dymod` and ReleaseDocument artifacts, browser localStorage/IndexedDB, Tavern
+state) keep their readers. Retirement edits only readers: it never rewrites
+stored bytes or shipped migrations. A lineage left with one version becomes
+current-only and uses the single-version codec helper.
 
 ## 3. Registered wire lineages
 

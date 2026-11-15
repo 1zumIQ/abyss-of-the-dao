@@ -13,7 +13,7 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   BUILTIN_ENTRY_REGISTRY,
-  builtinEntryRegistrySchemaV2,
+  builtinEntryRegistrySchema,
   getReviewedBuiltinEntriesForCoreVersion,
 } from './builtin-entry-registry';
 import { generateBuiltinEntryRegistryCandidate } from './generate-entry-registry-candidates';
@@ -48,7 +48,7 @@ describe('reviewed built-in entry registry', () => {
       ...sourceBacked.options.map((option) => option.shape.kind.value),
       buildGenerated.shape.kind.value,
     ]);
-    const registryEntries = builtinEntryRegistrySchemaV2.shape.entries.element.options;
+    const registryEntries = builtinEntryRegistrySchema.shape.entries.element.options;
 
     expect(new Set(registryEntries.map((option) => option.shape.kind.value))).toEqual(manifestKinds);
     expect([...new Set(registryEntries.map((option) => (
@@ -549,7 +549,7 @@ describe('reviewed built-in entry registry', () => {
 
     expect(candidate.reviewState).toBe('candidate');
     expect(candidate.entries.length).toBeGreaterThan(0);
-    expect(builtinEntryRegistrySchemaV2.safeParse(candidate).success).toBe(false);
+    expect(builtinEntryRegistrySchema.safeParse(candidate).success).toBe(false);
   });
 
   it('preserves v54 renamed identities but gives a repurposed source slot a new identity', () => {

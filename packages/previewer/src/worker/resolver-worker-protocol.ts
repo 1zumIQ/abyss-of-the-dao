@@ -1,6 +1,3 @@
-import {
-  createCurrentVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -10,21 +7,21 @@ import {
   localPreviewSolverInputSchemaV1,
 } from '@daoyuan/previewer/domain/resolver/wire';
 
-import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
+import { workshopWorkerExceptionSchema } from './worker-exception';
 
-/** v2 carries a solver failure's exception as bounded text instead of a cloned Error. */
-export const WorkshopResolverWorkerProtocolSchemaVersion = 2 as const;
+// The preview Worker creates its nested resolver Worker from the same build,
+// so both ends always share these schemas and messages carry no Envelope.
 
 const requestIdSchema = z.number().int().positive().safe();
 const solverFailureStageSchema = z.enum(localPreviewSolverFailureStages);
 
-const resolverWorkerRequestDataSchemaV2 = z.strictObject({
+const resolverWorkerRequestSchema = z.strictObject({
   kind: z.literal('solve'),
   requestId: requestIdSchema,
   input: localPreviewSolverInputSchemaV1,
 });
 
-const resolverWorkerResponseDataSchemaV2 = z.discriminatedUnion('kind', [
+const resolverWorkerResponseSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('result'),
     requestId: requestIdSchema,
@@ -35,54 +32,38 @@ const resolverWorkerResponseDataSchemaV2 = z.discriminatedUnion('kind', [
     kind: z.literal('error'),
     requestId: requestIdSchema,
     stage: solverFailureStageSchema,
-    exception: workshopWorkerExceptionSchemaV1.optional(),
+    exception: workshopWorkerExceptionSchema.optional(),
   }),
 ]);
 
-const requestCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-  dataSchema: resolverWorkerRequestDataSchemaV2,
-});
+type WorkshopResolverWorkerRequest = z.infer<typeof resolverWorkerRequestSchema>;
+type WorkshopResolverWorkerResponse = z.infer<typeof resolverWorkerResponseSchema>;
 
-const responseCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-  dataSchema: resolverWorkerResponseDataSchemaV2,
-});
-
-type WorkshopResolverWorkerRequestV2 = z.infer<
-  typeof resolverWorkerRequestDataSchemaV2
->;
-type WorkshopResolverWorkerResponseV2 = z.infer<
-  typeof resolverWorkerResponseDataSchemaV2
->;
-
-export function encodeWorkshopResolverWorkerRequestV2(
-  input: WorkshopResolverWorkerRequestV2,
-) {
-  return requestCodec.encode(input);
+export function encodeWorkshopResolverWorkerRequest(
+  input: WorkshopResolverWorkerRequest,
+): WorkshopResolverWorkerRequest {
+  return resolverWorkerRequestSchema.parse(input);
 }
 
-export function decodeWorkshopResolverWorkerRequestV2(
+export function decodeWorkshopResolverWorkerRequest(
   input: unknown,
-): WorkshopResolverWorkerRequestV2 {
-  return requestCodec.decode(input).data;
+): WorkshopResolverWorkerRequest {
+  return resolverWorkerRequestSchema.parse(input);
 }
 
-export function encodeWorkshopResolverWorkerResponseV2(
-  input: WorkshopResolverWorkerResponseV2,
-) {
-  return responseCodec.encode(input);
+export function encodeWorkshopResolverWorkerResponse(
+  input: WorkshopResolverWorkerResponse,
+): WorkshopResolverWorkerResponse {
+  return resolverWorkerResponseSchema.parse(input);
 }
 
-export function decodeWorkshopResolverWorkerResponseV2(
+export function decodeWorkshopResolverWorkerResponse(
   input: unknown,
-): WorkshopResolverWorkerResponseV2 {
-  return responseCodec.decode(input).data;
+): WorkshopResolverWorkerResponse {
+  return resolverWorkerResponseSchema.parse(input);
 }
 
-const addressedRequestSchema = z.object({
-  data: z.object({ requestId: requestIdSchema }),
-});
+const addressedRequestSchema = z.object({ requestId: requestIdSchema });
 
 /**
  * The request ID of a message that failed to decode, when it is readable, so
@@ -90,5 +71,5 @@ const addressedRequestSchema = z.object({
  */
 export function readWorkshopResolverWorkerRequestId(input: unknown): number | null {
   const addressed = addressedRequestSchema.safeParse(input);
-  return addressed.success ? addressed.data.data.requestId : null;
+  return addressed.success ? addressed.data.requestId : null;
 }

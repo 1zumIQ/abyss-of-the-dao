@@ -8,8 +8,8 @@ import type {
 } from '@daoyuan/previewer/domain/resolver/wire';
 
 import {
-  decodeWorkshopResolverWorkerResponseV2,
-  encodeWorkshopResolverWorkerRequestV2,
+  decodeWorkshopResolverWorkerResponse,
+  encodeWorkshopResolverWorkerRequest,
 } from './resolver-worker-protocol';
 import {
   readWorkshopWorkerErrorEvent,
@@ -95,7 +95,7 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
   const onMessage = (event: MessageEvent<unknown>): void => {
     let response;
     try {
-      response = decodeWorkshopResolverWorkerResponseV2(event.data);
+      response = decodeWorkshopResolverWorkerResponse(event.data);
     } catch (error) {
       failWorker('worker-communication', error);
       return;
@@ -153,7 +153,7 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
       return new Promise((resolve, reject) => {
         pending = Object.freeze({ requestId: nextRequestId, resolve, reject });
         try {
-          activeWorker.postMessage(encodeWorkshopResolverWorkerRequestV2({
+          activeWorker.postMessage(encodeWorkshopResolverWorkerRequest({
             kind: 'solve',
             requestId: nextRequestId,
             input,

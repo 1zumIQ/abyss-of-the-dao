@@ -2,10 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   normalizeShareFragment,
@@ -78,25 +75,9 @@ const shareDataSchema = z.object({
   };
 });
 
-const currentShareEnvelopeSchema = createEnvelopeSchema(SHARE_SCHEMA_VERSION, shareDataSchema);
-const legacyShareEnvelopeSchema = z.object({
-  schemaVersion: z.literal(1),
-}).loose().transform((legacy, context) => {
-  const parsed = shareDataSchema.safeParse(legacy);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-    }
-    return z.NEVER;
-  }
-  return { schemaVersion: 1 as const, data: parsed.data };
-});
-
-export const sharePayloadCodec = createVersionedEnvelopeCodec({
+export const sharePayloadCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: SHARE_SCHEMA_VERSION,
   dataSchema: shareDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [legacyShareEnvelopeSchema, currentShareEnvelopeSchema]),
-  migrate: (persisted) => persisted.data,
 });
 
 export function createRedisShareStore(redis: ShareRedisStore): ShareStore {

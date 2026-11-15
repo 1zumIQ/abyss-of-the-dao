@@ -74,14 +74,16 @@ function ToggleMount({ children }: { children: ReactNode }) {
 function weeklyBody(asOf: string) {
   const weekId = getBeijingPeriods(new Date(asOf)).week;
   return {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods: { week: weekId },
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
-      characterId: character.characterId,
-      week: index === 0 ? 10 : 0,
-    })),
+    schemaVersion: 3,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods: { week: weekId },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+        characterId: character.characterId,
+        week: index === 0 ? 10 : 0,
+      })),
+    },
   };
 }
 

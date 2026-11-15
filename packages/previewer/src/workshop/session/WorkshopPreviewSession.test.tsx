@@ -135,7 +135,7 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
@@ -162,7 +162,7 @@ import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffCons
 import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
 import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 
-const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
+const READY_STATE = workshopPreviewWorkerViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -1376,7 +1376,7 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
     observability.reportWorkshopClientWatermark.mockClear();
 
-    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+    currentState = workshopPreviewWorkerViewStateSchema.parse({
       ...READY_STATE,
       projection: {
         ...createEmptyLocalPreviewProjectionV1(),
@@ -1402,7 +1402,7 @@ describe('Workshop preview React session boundary', () => {
     expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
 
     // A projection below the ratio stays silent.
-    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+    currentState = workshopPreviewWorkerViewStateSchema.parse({
       ...READY_STATE,
       projection: {
         ...createEmptyLocalPreviewProjectionV1(),
@@ -1443,7 +1443,7 @@ describe('Workshop preview React session boundary', () => {
     }));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
 
-    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+    currentState = workshopPreviewWorkerViewStateSchema.parse({
       ...READY_STATE,
       projection: removedActualPackageProjection('dlc:daoyuan.a'),
     });

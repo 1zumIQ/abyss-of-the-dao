@@ -194,7 +194,7 @@ export interface ImagesProvision {
   readonly manifestPath: string;
   /** The selected registered versions; fails naming the registered ones. */
   selectVersions(selection: Readonly<{ versions?: readonly string[]; all: boolean }>): readonly string[];
-  readCatalog(versions: readonly string[], all: boolean): Readonly<{ entries: unknown; current: unknown }>;
+  readCatalog(versions: readonly string[]): Readonly<{ entries: unknown; current: unknown }>;
   sync(
     request: Readonly<{ entries: unknown; current: unknown; cdnBaseUrl: string; force: boolean; dryRun: boolean; verifyContent: boolean }>,
     context: ProvisionContext,
