@@ -39,11 +39,15 @@ const readModel: WorkshopPackageReleaseGovernanceReadModelV1 = {
     packageRecordId: ids.packageRecord,
     packageId,
     packageType: 'mod',
-    ownerPublisherId: publisherId,
+    title: 'Snow',
+    publisher: { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
     firstPublishedAt: '2026-07-19T00:00:00.000Z',
+    latestVersion: '1.0.0',
+    releaseCount: 1,
     availability: 'withdrawn',
     availabilityRevision: 1,
     availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+    unlistedBy: { publisherId, displayName: 'Moderator', username: 'moderator' },
   },
   items: [{
     releaseId: ids.release,
@@ -52,7 +56,7 @@ const readModel: WorkshopPackageReleaseGovernanceReadModelV1 = {
     availability: 'available',
     availabilityRevision: 0,
     availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
-    yankedAt: null,
+    withdrawnBy: null,
   }],
   nextCursor: null,
 };
@@ -140,7 +144,7 @@ describe('Workshop package release governance reads', () => {
       items: [{
         ...readModel.items[0]!,
         availability: 'yanked',
-        yankedAt: null,
+        withdrawnBy: null,
       }],
     });
 

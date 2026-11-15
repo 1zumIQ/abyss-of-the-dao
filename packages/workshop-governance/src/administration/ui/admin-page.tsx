@@ -39,13 +39,20 @@ export function AdministrationPage({
   lead,
   section,
   search,
+  entityHead,
   children,
 }: Readonly<{
   title: string;
   lead: string;
   section?: AdministrationSection;
   search?: MobileShellSearchRegistration;
+  /** The children open with the entity's own head; see ManagementPage. */
+  entityHead?: boolean;
   children: ReactNode;
 }>) {
-  return <ManagementPage title={title} lead={lead} section={section} search={search}>{children}</ManagementPage>;
+  return (
+    <ManagementPage entityHead={entityHead} lead={lead} search={search} section={section} title={title}>
+      {children}
+    </ManagementPage>
+  );
 }

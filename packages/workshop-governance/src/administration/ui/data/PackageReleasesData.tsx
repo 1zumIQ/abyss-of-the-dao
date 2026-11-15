@@ -11,6 +11,7 @@ import {
 import type {
   ListWorkshopPackageReleaseGovernanceQueryV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
+import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -41,12 +42,18 @@ export function PackageReleasesData({
   const returnTo = packageReleaseGovernanceRoute(packageRecordId, {
     cursor: pages.cursors.releases,
   });
+  // The loaded work heads its own page, as AdministrationDataState shows it; until then, and in
+  // place of a failure, the page head names the section.
+  const work = state.data !== undefined && !shouldWithdrawWorkshopData(state.error)
+    ? state.data.package
+    : undefined;
 
   return (
     <AdministrationPage
+      entityHead={work !== undefined}
       lead={translateCopy("administrationpackagereleasesdata.setVisibilityForEachPublishedVersionVersionFilesStay")}
       section="packages"
-      title={translateCopy("administrationpackagereleasesdata.versionManagement")}
+      title={work?.title ?? translateCopy("administrationpackagereleasesdata.versionManagement")}
     >
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpackagereleasesdata.loadingVersionStatusAndPublicationTimes")}

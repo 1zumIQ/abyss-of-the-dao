@@ -143,6 +143,19 @@ export function workshopAdminSearchPattern(search: string): string {
 /** A publisher's name as administration lists show it: the account's last known display name. */
 export const workshopPublisherDisplayNameSchemaV1 = z.string().min(1).max(100);
 
+/** A publisher's last known Discord username, which administration shows after an @. */
+export const workshopPublisherUsernameSchemaV1 = z.string().min(1).max(80);
+
+/**
+ * An account named on an administration page, such as a work's publisher or the operator who
+ * unlisted it: its name and @username, and the publisher ID its page is found by.
+ */
+export const workshopPublisherReferenceSchemaV1 = z.object({
+  publisherId: publisherIdSchema,
+  displayName: workshopPublisherDisplayNameSchemaV1,
+  username: workshopPublisherUsernameSchemaV1,
+});
+
 export const listWorkshopPublishersQuerySchemaV1 = z.object({
   search: workshopAdminSearchSchemaV1.default(''),
   status: z.enum(['all', 'active', 'banned']).default('all'),
@@ -164,7 +177,7 @@ export const listWorkshopAdminHistoryQuerySchemaV1 = z.object({
 export const workshopPublisherSummarySchemaV1 = z.object({
   publisherId: publisherIdSchema,
   securityRevision: workshopPublisherSecurityRevisionSchemaV1,
-  username: z.string().min(1).max(80),
+  username: workshopPublisherUsernameSchemaV1,
   displayName: workshopPublisherDisplayNameSchemaV1,
   status: workshopProfileStatusSchema,
   roles: canonicalRolesSchema,
@@ -438,6 +451,9 @@ export class WorkshopPublisherAdministrationError extends Error {
 }
 export type WorkshopPublisherAdminMutationResultV1 = z.infer<
   typeof workshopPublisherAdminMutationResultSchemaV1
+>;
+export type WorkshopPublisherReferenceV1 = z.infer<
+  typeof workshopPublisherReferenceSchemaV1
 >;
 export type ListWorkshopPublishersQueryV1 = z.infer<
   typeof listWorkshopPublishersQuerySchemaV1

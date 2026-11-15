@@ -9,4 +9,5 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
 | CardManifest administration response | shipped v1 | Retain v1; administration/domain/contracts |
-| Authoring/moderation/governance/audit | each shipped v1 | HTTP/durable audit/database/rolling deployment require readers; owning authoring/moderation modules |
+| Authoring/moderation commands and audit | each shipped v1 | HTTP/durable audit/database/rolling deployment require readers; owning authoring/moderation modules |
+| Works and work-version administration responses | current v1 | Current-only first-party page projections (schema evolution §2.1): changed in place with their pages, shipped bytes rejected, an open page refreshes; moderation/domain/governance and release-governance |

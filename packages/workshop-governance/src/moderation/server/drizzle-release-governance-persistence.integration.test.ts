@@ -18,9 +18,17 @@ const ids = {
   emptyPublishedPackage: '019b1022-8a8e-7a86-96e8-3d458ac39d04',
   olderRelease: '019b1022-8a8e-7a86-96e8-3d458ac39d05',
   newerRelease: '019b1022-8a8e-7a86-96e8-3d458ac39d06',
+  moderator: '019b1022-8a8e-7a86-96e8-3d458ac39d07',
 } as const;
 
 const publisherId = `pub_v1_${'d'.repeat(32)}`;
+const moderatorPublisherId = `pub_v1_${'e'.repeat(32)}`;
+const owner = { publisherId, displayName: 'Snow Studio', username: 'snowstudio' };
+const moderator = {
+  publisherId: moderatorPublisherId,
+  displayName: 'Moderator',
+  username: 'moderator',
+};
 const packageId = `mod:${publisherId}.snow`;
 const hash = 'a'.repeat(64);
 
@@ -71,7 +79,7 @@ async function seedRelease(input: Readonly<{
     baseId.replace('9e', 'a5'),
     publishedAt,
     input.yanked ? availabilityUpdatedAt : null,
-    input.yanked ? ids.owner : null,
+    input.yanked ? ids.moderator : null,
     input.yanked ? 1 : 0,
     availabilityUpdatedAt,
   ]);
@@ -82,6 +90,30 @@ beforeEach(async () => {
   database = testDatabase.database;
 
   await withReplicaFixtureWrites(database, async () => {
+    for (const [profileId, account, subjectKeyDigit] of [
+      [ids.owner, owner, 'a'],
+      [ids.moderator, moderator, 'b'],
+    ] as const) {
+      await database.query(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name, public_display_name,
+          public_projection_revision, public_projection_changed_at,
+          identity_snapshot_observed_at, created_at, updated_at, last_seen_at
+        ) values (
+          $1, $2, $3, $4, $5, $5, 0,
+          '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
+          '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
+          '2026-07-18T00:00:00Z'
+        )
+      `, [
+        profileId,
+        `dsk_v1_${subjectKeyDigit.repeat(64)}`,
+        account.publisherId,
+        account.username,
+        account.displayName,
+      ]);
+    }
     await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -91,7 +123,7 @@ beforeEach(async () => {
       ) values
         ($1, 'mod', 'snow', $2, $3, $2,
           '2026-07-19T00:00:00.999999Z', '2026-07-20T00:00:00.999999Z',
-          $2, 1, '2026-07-20T00:00:00.999999Z',
+          $6, 1, '2026-07-20T00:00:00.999999Z',
           '2026-07-18T00:00:00Z', '2026-07-20T00:00:00.999999Z'),
         ($4, 'mod', 'rain', $2, $3, $2,
           null, null, null, 0, '2026-07-18T00:00:00Z',
@@ -106,6 +138,7 @@ beforeEach(async () => {
       publisherId,
       ids.unpublishedPackage,
       ids.emptyPublishedPackage,
+      ids.moderator,
     ]);
     await seedRelease({
       releaseId: ids.olderRelease,
@@ -127,7 +160,7 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop package release governance persistence', () => {
-  it('returns withdrawn package context and paginates exact releases stably', async () => {
+  it('names the work, its publisher and its operators, and paginates exact releases stably', async () => {
     const persistence = createDrizzleWorkshopPackageReleaseReadPersistence();
     const firstPage = await inTransaction((transaction) => (
       persistence.readPackageReleases(transaction, ids.withdrawnPackage, {
@@ -141,11 +174,15 @@ describe('Drizzle Workshop package release governance persistence', () => {
         packageRecordId: ids.withdrawnPackage,
         packageId,
         packageType: 'mod',
-        ownerPublisherId: publisherId,
+        title: 'Snow',
+        publisher: owner,
         firstPublishedAt: '2026-07-19T00:00:00.999Z',
+        latestVersion: '2.0.0',
+        releaseCount: 2,
         availability: 'withdrawn',
         availabilityRevision: 1,
         availabilityUpdatedAt: '2026-07-20T00:00:00.999Z',
+        unlistedBy: moderator,
       },
       items: [{
         releaseId: ids.newerRelease,
@@ -154,7 +191,7 @@ describe('Drizzle Workshop package release governance persistence', () => {
         availability: 'yanked',
         availabilityRevision: 1,
         availabilityUpdatedAt: '2026-07-20T02:00:00.456Z',
-        yankedAt: '2026-07-20T02:00:00.456Z',
+        withdrawnBy: moderator,
       }],
       nextCursor: {
         publishedAt: '2026-07-19T01:00:00.123Z',
@@ -175,7 +212,7 @@ describe('Drizzle Workshop package release governance persistence', () => {
       availability: 'available',
       availabilityRevision: 0,
       availabilityUpdatedAt: '2026-07-19T01:00:00.123Z',
-      yankedAt: null,
+      withdrawnBy: null,
     }]);
     expect(secondPage?.nextCursor).toBeNull();
   });
