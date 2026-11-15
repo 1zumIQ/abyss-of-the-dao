@@ -3,7 +3,15 @@ import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminNotificationCodec, createNotificationCommandCodec, editNotificationCommandCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import {
+  adminNotificationCodec,
+  editNotificationCommandCodec,
+  notificationErrorCodec,
+  notificationRecipientDirectoryCodec,
+  notificationSendResultCodec,
+  sendNotificationCommandCodec,
+  type SendNotificationCommand,
+} from '@daoyuan/notifications/contracts';
 import { ADMINISTRATION_TEST_FAILURE_ID_HEADER, AdministrationTestHost } from '../../../testing/administration-host';
 import { NotificationForm as HostlessNotificationForm } from './notification-form';
 
@@ -18,6 +26,39 @@ const second = 'c33a92bd-1957-410b-aa6e-a11d6ea70320';
 const notice = { id, title: 'Favorite theme', body: 'Vote below', polls: [{ id: pollId, question: 'Theme?', type: 'single' as const, options: [{ id: first, label: 'Night' }, { id: second, label: 'Day' }] }], closesAt: new Date('2020-01-01T00:00:01.123Z').getTime(), audience: 'global' as const, publishedAt: 1, contentRevision: 2 };
 afterEach(() => vi.unstubAllGlobals());
 
+const QINGFENG = { discordId: '123456789012345678', publisherId: 'pub_v1_qingfeng', displayName: '清风', username: 'qingfeng' };
+
+/** The people directory the form reads, then the given handler for everything else. */
+function withDirectory(handler: (path: string, options?: RequestInit) => Promise<Response> | Response) {
+  return vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.includes('/people')) {
+      const search = new URL(path, 'https://admin.test').searchParams.get('q') ?? '';
+      return Response.json(notificationRecipientDirectoryCodec.encode({
+        people: search !== '' && '清风qingfeng'.includes(search.replace(/^@/u, '')) ? [QINGFENG] : [],
+        roles: { moderator: 3, admin: 1 },
+        sender: { key: 'administrator:pub_v1_baize', kind: 'administrator', name: '白泽', username: 'baize' },
+      }));
+    }
+    return handler(path, options);
+  });
+}
+
+/** The send result the Worker answers with for a command. */
+function sent(command: unknown): Response {
+  const { batchId, audience, ...content } = sendNotificationCommandCodec.decode(command).data as SendNotificationCommand;
+  return Response.json(notificationSendResultCodec.encode({
+    batchId, count: 1,
+    first: { ...content, id: batchId, audience: audience.type === 'global' ? 'global' : 'personal', publishedAt: 1, contentRevision: 1 },
+  }));
+}
+
+/** Picks one person through the recipient search. */
+async function pickRecipient() {
+  fireEvent.click(screen.getByRole('radio', { name: /Specific people/u }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Add a recipient' }), { target: { value: '清' } });
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /清风/u }));
+}
+
 function PermissionAwareForm({ editing = false }: Readonly<{ editing?: boolean }>) {
   const [accessFailure, setAccessFailure] = useState<'loginRequired' | 'denied' | null>(null);
   return accessFailure
@@ -29,12 +70,11 @@ function PermissionAwareForm({ editing = false }: Readonly<{ editing?: boolean }
 describe('notification authoring', () => {
   it('allows correcting a definitively rejected publication before creating a new intent', async () => {
     const requests: unknown[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {
+    vi.stubGlobal('fetch', withDirectory(async (_path: string, options?: RequestInit) => {
       const command = JSON.parse(options?.body as string) as unknown;
       requests.push(command);
       if (requests.length === 1) return Response.json(notificationErrorCodec.encode({ code: 'DEADLINE_CHANGE_NOT_ALLOWED' }), { status: 400 });
-      const parsed = createNotificationCommandCodec.decode(command).data;
-      return Response.json(adminNotificationCodec.encode({ ...parsed, id: parsed.notificationId, audience: 'global', publishedAt: 1, contentRevision: 1 }));
+      return sent(command);
     }));
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
@@ -48,21 +88,20 @@ describe('notification authoring', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
-    const original = createNotificationCommandCodec.decode(requests[0]).data;
-    const corrected = createNotificationCommandCodec.decode(requests[1]).data;
+    const original = sendNotificationCommandCodec.decode(requests[0]).data;
+    const corrected = sendNotificationCommandCodec.decode(requests[1]).data;
     expect(original.title).toBe('Rejected update');
     expect(corrected.title).toBe('Corrected update');
-    expect(corrected.notificationId).not.toBe(original.notificationId);
+    expect(corrected.batchId).not.toBe(original.batchId);
   });
-  it('retries an uncertain publication with the same ID, content and recipient', async () => {
+  it('retries an uncertain send with the same batch ID, content and recipients', async () => {
     const user = userEvent.setup();
     const requests: unknown[] = [];
-    const fetch = vi.fn(async (_path: string, options?: RequestInit) => {
+    const fetch = withDirectory(async (_path: string, options?: RequestInit) => {
       const command = JSON.parse(options?.body as string) as unknown;
       requests.push(command);
       if (requests.length === 1) throw new Error('Disconnected');
-      const parsed = createNotificationCommandCodec.decode(command).data;
-      return Response.json(adminNotificationCodec.encode({ id: parsed.notificationId, ...parsed, audience: 'personal', publishedAt: 1, contentRevision: 1 }));
+      return sent(command);
     });
     vi.stubGlobal('fetch', fetch);
     const onSaved = vi.fn();
@@ -70,44 +109,73 @@ describe('notification authoring', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });
     await user.click(screen.getByRole('textbox', { name: 'Body (Markdown)' }));
     await user.paste('Keep this message for the recipient.');
-    fireEvent.change(screen.getByLabelText('Audience'), { target: { value: 'personal' } });
-    fireEvent.change(screen.getByLabelText(/Discord user ID/), { target: { value: '123456789012345678' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    await pickRecipient();
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 1 people' }));
     await screen.findByRole('button', { name: 'Try again' });
     expect(screen.getByLabelText('Title')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
-    expect(createNotificationCommandCodec.decode(requests[0]).data).toMatchObject({
+    expect(sendNotificationCommandCodec.decode(requests[0]).data).toMatchObject({
       title: 'Hello',
       body: 'Keep this message for the recipient.',
-      audience: { type: 'personal', recipientDiscordId: '123456789012345678' },
+      audience: { type: 'people', recipientDiscordIds: ['123456789012345678'] },
     });
     expect(requests[1]).toEqual(requests[0]);
     expect(fetch.mock.calls.every(([path]) => !path.includes('123456789012345678'))).toBe(true);
   });
-  it('confirms an uncertain personal publication through the retry action', async () => {
+  it('confirms an uncertain personal send through the retry action', async () => {
     const requests: Array<{ path: string; command: unknown }> = [];
-    vi.stubGlobal('fetch', vi.fn(async (path: string, options?: RequestInit) => {
+    vi.stubGlobal('fetch', withDirectory(async (path: string, options?: RequestInit) => {
       const command = JSON.parse(options?.body as string) as unknown;
       requests.push({ path, command });
       if (requests.length === 1) return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503 });
-      const value = createNotificationCommandCodec.decode(command).data;
-      return Response.json(adminNotificationCodec.encode({ ...value, id: value.notificationId, audience: 'personal', publishedAt: 1, contentRevision: 1 }));
+      return sent(command);
     }));
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Personal update' } });
-    fireEvent.change(screen.getByLabelText('Audience'), { target: { value: 'personal' } });
-    fireEvent.change(screen.getByLabelText(/Discord user ID/), { target: { value: '123456789012345678' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    await pickRecipient();
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 1 people' }));
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', { name: 'Refresh notification' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
-    expect(screen.getByLabelText(/Discord user ID/)).toHaveValue('');
+    expect(requests[0]?.path).toMatch(/\/sends$/u);
+    expect(screen.queryByRole('button', { name: /^Remove/u })).not.toBeInTheDocument();
+  });
+
+  it('sends to a role by name, or to pasted Discord IDs, and names who it sends as', async () => {
+    const requests: unknown[] = [];
+    vi.stubGlobal('fetch', withDirectory(async (_path: string, options?: RequestInit) => {
+      const command = JSON.parse(options?.body as string) as unknown;
+      requests.push(command);
+      return sent(command);
+    }));
+    const onSaved = vi.fn();
+    render(<NotificationForm initialAudience="people" onSaved={onSaved} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rota' } });
+    expect(await screen.findByText(/Sends as 白泽/u)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 0 people' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Add at least one recipient.');
+    fireEvent.paste(screen.getByRole('combobox', { name: 'Add a recipient' }), { clipboardData: { getData: () => '100000000000000001\n100000000000000002' } });
+    expect(screen.getByRole('button', { name: 'Remove 100000000000000001' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(sendNotificationCommandCodec.decode(requests[0]).data.audience)
+      .toEqual({ type: 'people', recipientDiscordIds: ['100000000000000001', '100000000000000002'] });
+
+    onSaved.mockClear();
+    render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
+    const forms = screen.getAllByRole('radio', { name: /Everyone with a role/u });
+    fireEvent.click(forms.at(-1)!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Administrators · 1' }));
+    fireEvent.change(screen.getAllByLabelText('Title').at(-1)!, { target: { value: 'For admins' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to all administrators' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(sendNotificationCommandCodec.decode(requests[1]).data.audience).toEqual({ type: 'role', role: 'admin' });
   });
   it('retries an unconfirmed edit using its exact command before replacing the form', async () => {
     const requests: unknown[] = [];
@@ -132,7 +200,7 @@ describe('notification authoring', () => {
   });
   it('states an unconfirmed publication and keeps its server failure ID copyable', async () => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(
+    vi.stubGlobal('fetch', withDirectory(async () => Response.json(
       notificationErrorCodec.encode({ code: 'UNAVAILABLE' }),
       { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
     )));
@@ -199,10 +267,9 @@ describe('notification authoring', () => {
   it('publishes poll settings and image lines through the authoring controls', async () => {
     const user = userEvent.setup();
     let submitted: unknown;
-    vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {
+    vi.stubGlobal('fetch', withDirectory(async (_path: string, options?: RequestInit) => {
       submitted = JSON.parse(options?.body as string) as unknown;
-      const value = createNotificationCommandCodec.decode(submitted).data;
-      return Response.json(adminNotificationCodec.encode({ ...value, id: value.notificationId, audience: 'global', publishedAt: 1, contentRevision: 1 }));
+      return sent(submitted);
     }));
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
@@ -221,7 +288,7 @@ describe('notification authoring', () => {
     fireEvent.change(screen.getByLabelText(/^Deadline/), { target: { value: '2030-01-01T00:00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-    const value = createNotificationCommandCodec.decode(submitted).data;
+    const value = sendNotificationCommandCodec.decode(submitted).data;
     expect(value.polls[0]?.type).toBe('multiple');
     expect(value.polls[0]?.options[0]?.images).toEqual([
       { src: 'https://media.example.com/theme-1/a.png', alt: '' },
@@ -294,7 +361,7 @@ describe('notification authoring', () => {
     ['UNAUTHENTICATED', 401, 'Sign in to continue'],
     ['FORBIDDEN', 403, 'Access denied'],
   ] as const)('withdraws publishing controls when the server reports %s', async (code, status, message) => {
-    vi.stubGlobal('fetch', async () => Response.json(notificationErrorCodec.encode({ code }), { status }));
+    vi.stubGlobal('fetch', withDirectory(async () => Response.json(notificationErrorCodec.encode({ code }), { status })));
     render(<PermissionAwareForm />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Community update' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));

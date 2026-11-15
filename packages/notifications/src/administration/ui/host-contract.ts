@@ -30,8 +30,21 @@ export type NotificationAdministrationFailureDetails = Readonly<{
 export type NotificationAdministrationHost = Readonly<{
   /** Same-origin base path of the administration API. */
   apiPath: string;
-  /** The administration page frame with its navigation. */
-  Frame: ComponentType<Readonly<{ title: string; lead: string; children: ReactNode }>>;
+  /** The administration page frame with its navigation; `actions` sit at the end of the page head. */
+  Frame: ComponentType<Readonly<{ title: string; lead: string; actions?: ReactNode; children: ReactNode }>>;
+  /**
+   * The delivery's side drawer for one item of a long list, so the list keeps its place: an
+   * eyebrow and title, the body, and the actions in its footer.
+   */
+  Drawer: ComponentType<Readonly<{
+    open: boolean;
+    onOpenChange(open: boolean): void;
+    eyebrow?: string;
+    title: string;
+    closeLabel: string;
+    footer?: ReactNode;
+    children: ReactNode;
+  }>>;
   /** Links out of administration, offered beside page-level failures. */
   ReturnActions: ComponentType;
   /** The sign-in entry offered when the session is missing or expired. */

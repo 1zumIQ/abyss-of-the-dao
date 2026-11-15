@@ -1,5 +1,5 @@
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 
 import {
@@ -29,13 +29,26 @@ function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
   return <details><summary>Diagnostics</summary><p>{lines.join('\n')}</p></details>;
 }
 
-function TestFrame({ title, lead, children }: Readonly<{ title: string; lead: string; children: ReactNode }>) {
+function TestFrame({ title, lead, actions, children }: Readonly<{ title: string; lead: string; actions?: ReactNode; children: ReactNode }>) {
   return <main>
     <nav aria-label="Administration navigation" />
     <h1>{title}</h1>
     <p>{lead}</p>
+    {actions}
     {children}
   </main>;
+}
+
+/** A labelled region in place of the delivery's side drawer. */
+function TestDrawer({ open, onOpenChange, eyebrow, title, closeLabel, footer, children }: ComponentProps<NotificationAdministrationHost['Drawer']>) {
+  if (!open) return null;
+  return <section role="dialog" aria-label={title}>
+    {eyebrow ? <p>{eyebrow}</p> : null}
+    <h2>{title}</h2>
+    <button type="button" onClick={() => onOpenChange(false)}>{closeLabel}</button>
+    {children}
+    {footer}
+  </section>;
 }
 
 function TestReturnActions() {
@@ -53,6 +66,7 @@ function useTestSessionKey(): string | null {
 export const administrationTestHost: NotificationAdministrationHost = Object.freeze({
   apiPath: ADMINISTRATION_TEST_API_PATH,
   Frame: TestFrame,
+  Drawer: TestDrawer,
   ReturnActions: TestReturnActions,
   LoginAction: TestLoginAction,
   FailureDetails: TestFailureDetails,
@@ -73,7 +87,9 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
 
 /** Notification administration under the test host, with one data cache per session. */
 export function AdministrationTestHost({ children, searchParams }: Readonly<{ children: ReactNode; searchParams?: string }>) {
-  return <NuqsTestingAdapter hasMemory searchParams={searchParams}>
+  // Resetting nuqs's queue happens while the adapter renders, and announces aborted keys to the
+  // mounted page, so an update still queued from a tab switch would update the page mid-render.
+  return <NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} searchParams={searchParams}>
     <SWRConfig key={administrationTestSession.key ?? 'anonymous'} value={{ provider: () => new Map() }}>
       <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
     </SWRConfig>
