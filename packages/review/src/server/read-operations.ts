@@ -237,6 +237,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
       }
       return projectReviewSubmissionDetailTransport({
         submission: submission.queueItem,
+        publisher: submission.owner,
         content: submission.contentEnvelope,
         validationReport: submission.validationReportEnvelope,
         decision: submission.decision,

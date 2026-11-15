@@ -80,6 +80,7 @@ async function lockCurrentDecisionActors(
   actor: WorkshopActor;
   effectiveRole: WorkshopRole;
   modOwnerProfileStatus: WorkshopProfileStatus | null;
+  owner: ReviewSubmissionContextRows['owner'];
 }>>> {
   if (
     packageHint.packageType === 'mod'
@@ -96,6 +97,8 @@ async function lockCurrentDecisionActors(
     profileId: workshopPublisherProfiles.profileId,
     publisherId: workshopPublisherProfiles.publisherId,
     status: workshopPublisherProfiles.status,
+    displayName: workshopPublisherProfiles.lastKnownDisplayName,
+    username: workshopPublisherProfiles.lastKnownUsername,
   }).from(workshopPublisherProfiles).where(inArray(
     workshopPublisherProfiles.profileId,
     profileIds,
@@ -133,7 +136,9 @@ async function lockCurrentDecisionActors(
   )).orderBy(asc(workshopRoleGrants.role)).for('update');
 
   const parsed = workshopActorSchema.safeParse({
-    ...reviewerProfile,
+    profileId: reviewerProfile.profileId,
+    publisherId: reviewerProfile.publisherId,
+    status: reviewerProfile.status,
     roles: grants.map(({ role }) => role),
   });
   if (!parsed.success) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
@@ -143,6 +148,13 @@ async function lockCurrentDecisionActors(
     actor: parsed.data,
     effectiveRole,
     modOwnerProfileStatus: modOwnerProfile?.status ?? null,
+    owner: modOwnerProfile
+      ? {
+        publisherId: modOwnerProfile.publisherId,
+        displayName: modOwnerProfile.displayName,
+        username: modOwnerProfile.username,
+      }
+      : null,
   }));
 }
 
@@ -236,6 +248,7 @@ async function lockSubmissionContext(
     submittedAt: submission.submittedAt.toISOString(),
     packageType: packageRow.packageType,
     ownerProfileId: packageRow.ownerProfileId,
+    owner: reviewer.value.owner,
     packageDeletedAt: packageRow.deletedAt,
     workflowStatus: workflow.status,
     baseReleaseId: workflow.baseReleaseId,

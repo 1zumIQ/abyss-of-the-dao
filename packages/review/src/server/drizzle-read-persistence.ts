@@ -102,10 +102,14 @@ export type ReviewSubmissionContextRows = Readonly<{
   submittedAt: string;
   packageType: WorkshopPackageType;
   ownerProfileId: string | null;
+  /** The MOD owner's profile as the page names it; official DLC has none. */
+  owner: ReviewSubmissionRead['owner'];
   packageDeletedAt: Date | null;
   workflowStatus: string;
   baseReleaseId: string | null;
 }>;
+
+const submissionOwnerProfile = alias(workshopPublisherProfiles, 'review_submission_owner');
 
 async function readReviewSubmissionContextRows(
   transaction: WorkshopDatabaseTransaction,
@@ -119,6 +123,9 @@ async function readReviewSubmissionContextRows(
     packageDeletedAt: workshopPackages.deletedAt,
     workflowStatus: workshopPackageVersionWorkflows.status,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+    ownerPublisherId: submissionOwnerProfile.publisherId,
+    ownerDisplayName: submissionOwnerProfile.lastKnownDisplayName,
+    ownerUsername: submissionOwnerProfile.lastKnownUsername,
   }).from(workshopPackages).innerJoin(
     workshopPackageVersionWorkflows,
     and(
@@ -128,11 +135,19 @@ async function readReviewSubmissionContextRows(
         workshopPackages.packageRecordId,
       ),
     ),
+  ).leftJoin(
+    submissionOwnerProfile,
+    eq(submissionOwnerProfile.profileId, workshopPackages.ownerProfileId),
   ).where(eq(workshopPackages.packageRecordId, submission.packageRecordId));
-  return row === undefined ? null : {
+  if (row === undefined) return null;
+  const { ownerPublisherId, ownerDisplayName, ownerUsername, ...context } = row;
+  return {
     submission,
     submittedAt: submission.submittedAt.toISOString(),
-    ...row,
+    ...context,
+    owner: ownerPublisherId === null || ownerDisplayName === null || ownerUsername === null
+      ? null
+      : { publisherId: ownerPublisherId, displayName: ownerDisplayName, username: ownerUsername },
   };
 }
 
@@ -349,7 +364,13 @@ export async function projectPersistedReviewSubmission(
 ): Promise<ReviewPersistenceResult<ReviewSubmissionRead>> {
   const row = context.submission;
   const lineage = submissionLineage(row);
-  if (!lineage || context.packageDeletedAt !== null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  if (
+    !lineage
+    || context.packageDeletedAt !== null
+    || (context.packageType === 'dlc') !== (context.owner === null)
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
   const decisionResult = await readPersistedReviewDecision(
     transaction,
     lineage,
@@ -441,6 +462,7 @@ export async function projectPersistedReviewSubmission(
 
     return reviewPersistenceSuccess(Object.freeze({
       queueItem,
+      owner: context.owner,
       baseReleaseId: context.baseReleaseId,
       workflowStatus: context.workflowStatus,
       contentEnvelope,

@@ -134,6 +134,11 @@ function reviewDetail(draft = createReviewTestDraft()) {
   return {
     ...detail,
     content: { schemaVersion: detail.content.schemaVersion, data: detail.content.data },
+    publisher: {
+      publisherId: `pub_v1_${'a'.repeat(32)}`,
+      displayName: '雪原工作室',
+      username: 'snowfield',
+    },
   };
 }
 

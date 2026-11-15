@@ -314,11 +314,13 @@ export function projectReviewSubmissionDetailTransport(
   detail: Omit<ReviewSubmissionDetailReadModelV2, 'diff'> & Readonly<{
     diff: Parameters<typeof projectReviewDiffMetadataTransport>[0];
     initialSections?: ReviewSubmissionSectionTransport[];
+    publisher: ReviewSubmissionDetailTransport['publisher'];
   }>,
 ): ReviewSubmissionDetailTransport {
   const content = detail.content.data;
   const projected = reviewSubmissionDetailTransportSchemaV4.parse({
     submission: projectReviewQueueItemTransport(detail.submission),
+    publisher: detail.publisher,
     ...(detail.initialSections ? { initialSections: detail.initialSections } : {}),
     mutationToken: projectReviewMutationToken(detail.submission),
     contentSummary: {
