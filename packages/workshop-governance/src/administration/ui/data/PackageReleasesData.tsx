@@ -3,7 +3,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { useSWRConfig } from 'swr';
 
 import {
   packageGovernanceRoute,
@@ -12,7 +11,7 @@ import {
 import type {
   ListWorkshopPackageReleaseGovernanceQueryV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
-import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -29,7 +28,7 @@ export function PackageReleasesData({
   query: ListWorkshopPackageReleaseGovernanceQueryV1;
 }>) {
   const translateCopy = useTranslations(messages);
-  const { mutate } = useSWRConfig();
+  const reload = useWorkshopDataReload();
   const pages = useCursorPages({
     initial: { releases: query.cursor },
     hrefFor: (cursors) => packageReleaseGovernanceRoute(packageRecordId, {
@@ -70,11 +69,11 @@ export function PackageReleasesData({
         {(releases, actionsDisabled) => (
           <ReleaseGovernance
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={() => Promise.all(
+            onReadModelChanged={() => reload(
               administrationDataInvalidations.packageReleaseChanged(
                 packageRecordId,
                 { ...query, cursor: pages.cursors.releases },
-              ).map((key) => mutate(key)),
+              ),
             )}
             pager={pages.pager('releases', {
               nextCursor: releases.nextCursor,

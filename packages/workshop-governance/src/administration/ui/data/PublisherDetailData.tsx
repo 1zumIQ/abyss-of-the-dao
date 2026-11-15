@@ -3,12 +3,12 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { useSWRConfig } from 'swr';
 
 import {
   publisherAdministrationDetailRoute,
   publisherAdministrationListRoute,
 } from '@daoyuan/workshop-governance/administration/routes';
+import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -44,7 +44,7 @@ export function PublisherDetailData({
   queries: PublisherAdministrationDetailQueries;
 }>) {
   const translateCopy = useTranslations(messages);
-  const { mutate } = useSWRConfig();
+  const reload = useWorkshopDataReload();
   const pages = useCursorPages({
     initial: {
       punishments: queries.punishments.cursor ?? null,
@@ -91,11 +91,11 @@ export function PublisherDetailData({
           <PublisherDetail
             {...data}
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={() => Promise.all(
+            onReadModelChanged={() => reload(
               administrationDataInvalidations.publisherChanged(
                 publisherId,
                 currentQueries,
-              ).map((key) => mutate(key)),
+              ),
             )}
             pagers={{
               punishments: pages.pager('punishments', {
