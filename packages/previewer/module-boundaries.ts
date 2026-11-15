@@ -173,6 +173,7 @@ export default {
       'workshop-client.browser',
       'workshop-client.data',
       'workshop-observability.failure',
+      'ui.embed-abort-signal',
     ],
     'previewer.workshop.session': [
       'domain.registry',
@@ -187,6 +188,7 @@ export default {
       'previewer.workshop.client',
       'ui.button',
       'ui.diagnostics',
+      'ui.embed-capabilities',
       'ui.loading-icon',
       'ui.notice',
       'ui.popover',

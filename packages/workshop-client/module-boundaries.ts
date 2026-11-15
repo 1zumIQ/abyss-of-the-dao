@@ -48,6 +48,7 @@ export default {
       'workshop-observability.failure',
       'workshop-observability.route-failure-reporting',
     ],
+    'workshop-client.browser': ['ui.embed-random-id'],
     'workshop-client.data': ['monitoring.request-lifetime', 'workshop-observability.failure'],
     'workshop-client.server.browser-json': ['monitoring.failure-phase'],
   },

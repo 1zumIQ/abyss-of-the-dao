@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { sessionHistoryMarker } from './session-history';
 import { installWorkshopHistoryTracker } from './session-history-tracker';
@@ -54,5 +54,33 @@ describe('installWorkshopHistoryTracker', () => {
       sessionId: directoryMarker?.sessionId,
       position: (directoryMarker?.position ?? -1) + 1,
     });
+  });
+});
+
+describe('installWorkshopHistoryTracker outside a secure context', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('marks history without crypto.randomUUID, as in a frame beneath an HTTP Tavern host', () => {
+    // Non-secure contexts expose getRandomValues but not randomUUID.
+    const insecureCrypto = { getRandomValues: crypto.getRandomValues.bind(crypto) };
+    vi.stubGlobal('crypto', insecureCrypto);
+    const history = {
+      state: null as unknown,
+      pushState(state: unknown) { this.state = state; },
+      replaceState(state: unknown) { this.state = state; },
+    };
+    const frameWindow = {
+      crypto: insecureCrypto,
+      history,
+      location: { href: 'https://workshop.example/workshop/configurations' },
+      addEventListener: () => undefined,
+    } as unknown as Window;
+
+    const tracker = installWorkshopHistoryTracker(frameWindow);
+
+    expect(tracker.current?.sessionId).toEqual(expect.any(String));
+    expect(sessionHistoryMarker(history.state)).toEqual(tracker.current);
   });
 });

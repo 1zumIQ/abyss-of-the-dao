@@ -15,6 +15,7 @@ export class WorkshopBootstrapError extends Error {
 }
 
 export type WorkshopBootstrapFailureReason =
+  | 'browser-capabilities-missing'
   | 'helper-api-missing' | 'host-api-missing' | 'host-unavailable' | 'context-unavailable'
   | 'character-refresh-unavailable' | 'character-refresh-timeout'
   | 'controller-timeout' | 'public-api-conflict' | 'public-api-publication-failed'
