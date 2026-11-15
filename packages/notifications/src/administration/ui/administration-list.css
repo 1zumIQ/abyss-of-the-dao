@@ -1,0 +1,311 @@
+/* Administration lists inside the host's frame: tabs, a toolbar, one table, a row menu and a pager,
+   with the list primitives (segmented, pagination, notices) from the shared stylesheet. */
+
+.c-notification-admin-tabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.c-notification-admin-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: -0.0625rem;
+  padding: var(--space-3);
+  border: 0;
+  border-bottom: 0.125rem solid transparent;
+  color: var(--text-muted);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-notification-admin-tabs__tab:hover {
+  color: var(--text);
+}
+
+.c-notification-admin-tabs__tab[aria-current="page"] {
+  border-bottom-color: var(--gold);
+  color: var(--text);
+}
+
+.c-notification-admin-tabs__count {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-notification-admin-tabs__count[data-tone="attention"] {
+  color: var(--warning);
+}
+
+.c-notification-admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.c-notification-admin-toolbar__count {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c-notification-admin-search {
+  display: flex;
+  min-width: 0;
+  height: 2.5rem;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-faint);
+  background: var(--panel);
+  cursor: text;
+}
+
+.c-notification-admin-search:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
+}
+
+@media (forced-colors: active) {
+  .c-notification-admin-search:focus-within {
+    outline: 0.125rem solid Highlight;
+    outline-offset: 0.1875rem;
+  }
+}
+
+.c-notification-admin-search svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+}
+
+.c-notification-admin-search input {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.c-notification-admin-search kbd {
+  padding: 0 0.375rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.c-notification-admin-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-notification-admin-filter__label {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Wide tables scroll inside their frame rather than the page. */
+.c-notification-admin-table {
+  overflow-x: auto;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-notification-admin-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.c-notification-admin-table th {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.c-notification-admin-table td {
+  height: 3.25rem;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.c-notification-admin-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.c-notification-admin-table tbody tr:hover {
+  background: color-mix(in srgb, var(--panel-raised) 60%, transparent);
+}
+
+.c-notification-admin-table tbody tr[aria-selected="true"] {
+  background: var(--gold-softer);
+}
+
+.c-notification-admin-table :is(th, td)[data-align="end"] {
+  text-align: end;
+}
+
+/* The primary cell takes the free width and truncates; the others keep their content's width. */
+.c-notification-admin-table td[data-cell="primary"] {
+  width: 100%;
+  max-width: 0;
+  color: var(--text);
+  white-space: normal;
+}
+
+.c-notification-admin-table :is(th, td)[data-cell="select"] {
+  width: 1%;
+  padding-inline-end: 0;
+}
+
+.c-notification-admin-table td[data-cell="actions"] {
+  width: 1%;
+  padding-inline-start: 0;
+}
+
+.c-notification-admin-table__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.c-notification-admin-ident {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.c-notification-admin-ident__title {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-notification-admin-ident__open {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-notification-admin-ident__open:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.c-notification-admin-ident__sub {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-notification-admin-icon-button {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.c-notification-admin-icon-button:hover {
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+.c-notification-admin-icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.c-notification-admin-icon-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-notification-admin-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-notification-admin-dot::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+  content: "";
+}
+
+.c-notification-admin-dot[data-tone="ok"]::before {
+  background: var(--success);
+}
+
+.c-notification-admin-dot[data-tone="gold"]::before {
+  background: var(--gold);
+}
+
+.c-notification-admin-dot[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.c-notification-admin-dot[data-tone="warning"]::before {
+  background: var(--warning);
+}
+
+.c-notification-admin-dot[data-tone="none"] {
+  color: var(--text-faint);
+}
+
+.c-notification-admin-dot[data-tone="none"]::before {
+  border: 0.0625rem solid var(--text-faint);
+  background: none;
+}

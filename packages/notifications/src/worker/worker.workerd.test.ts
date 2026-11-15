@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   NOTIFICATION_PATHS,
@@ -358,6 +358,55 @@ describe('administration', () => {
     const id = uuid();
     await expect(harness.admin('create', envelope({ ...votingContent('Late', Date.now() - 1), notificationId: id, audience: { type: 'global' } })))
       .resolves.toEqual(envelope({ code: 'DEADLINE_CHANGE_NOT_ALLOWED' }));
+  });
+});
+
+type AdminPage = { items: { id: string; title: string; pollCount?: number; edited?: boolean }[]; total: number; next: { publishedAt: number; id: string } | null; tabs: { announcements: number; personal: number } };
+
+async function adminList(method: 'announcements' | 'messages', query: object): Promise<AdminPage> {
+  const result = await harness.admin(method, envelope(query)) as { data: AdminPage };
+  return result.data;
+}
+
+describe('administration lists', () => {
+  it('orders announcements by publication time, so an open poll does not rise above newer notices', async () => {
+    const tag = `Order ${uuid()}`;
+    const poll = await publish(votingContent(`${tag} poll`, Date.now() + 86_400_000));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const plain = await publish(plainContent(`${tag} plain`));
+    const page = await adminList('announcements', { search: tag, polls: 'all', cursor: null });
+    expect(page.items.map((item) => item.id)).toEqual([plain.id, poll.id]);
+    expect(page.total).toBe(2);
+    await expect(adminList('announcements', { search: tag, polls: 'open', cursor: null })).resolves.toMatchObject({ items: [{ id: poll.id, pollCount: 2 }], total: 1 });
+    await expect(adminList('announcements', { search: tag, polls: 'none', cursor: null })).resolves.toMatchObject({ items: [{ id: plain.id }], total: 1 });
+    // Wildcards in a search are literal text.
+    await expect(adminList('announcements', { search: `${tag.slice(0, 5)}%`, polls: 'all', cursor: null })).resolves.toMatchObject({ total: 0 });
+  });
+
+  it('keeps announcements and personal messages in separate lists and pages each by cursor', async () => {
+    const tag = `Split ${uuid()}`;
+    const personal = await publish(plainContent(`${tag} personal`), { type: 'personal', recipientDiscordId: ALICE });
+    const announcements = await adminList('announcements', { search: tag, polls: 'all', cursor: null });
+    expect(announcements.items).toEqual([]);
+    const messages = await adminList('messages', { cursor: null });
+    expect(messages.items[0]).toMatchObject({ id: personal.id, title: `${tag} personal` });
+    expect(messages.tabs.personal).toBe(messages.total);
+
+    const published = [];
+    for (let index = 0; index < 51; index += 1) published.push((await publish(plainContent(`${tag} ${index}`))).id);
+    const first = await adminList('announcements', { search: tag, polls: 'all', cursor: null });
+    expect(first).toMatchObject({ total: 51 });
+    expect(first.items).toHaveLength(50);
+    const second = await adminList('announcements', { search: tag, polls: 'all', cursor: first.next });
+    expect(second.next).toBeNull();
+    expect([...first.items, ...second.items].map((item) => item.id).sort()).toEqual([...published].sort());
+  });
+
+  it('logs and throws on a malformed list query from an incompatible caller', async () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(harness.admin('announcements', envelope({ search: '', polls: 'soon', cursor: null }))).rejects.toThrow();
+    await vi.waitFor(() => expect(output).toHaveBeenCalledWith(expect.stringContaining('admin_announcements')));
+    output.mockRestore();
   });
 });
 

@@ -121,7 +121,10 @@ function feedOf(environment: NotificationWorkerEnvironment) {
  * getter here would hand callers the stub and with it the unauthenticated connect path.
  */
 export class NotificationAdministration extends WorkerEntrypoint<NotificationWorkerEnvironment> {
+  /** The shipped page-numbered list, kept for Workshop deployments that still call it. */
   list(page: number): Promise<unknown> { return feedOf(this.env).adminList(page) as Promise<unknown>; }
+  announcements(query: unknown): Promise<unknown> { return feedOf(this.env).adminAnnouncements(query) as Promise<unknown>; }
+  messages(query: unknown): Promise<unknown> { return feedOf(this.env).adminMessages(query) as Promise<unknown>; }
   get(id: string): Promise<unknown> { return feedOf(this.env).adminGet(id) as Promise<unknown>; }
   create(command: unknown): Promise<unknown> { return feedOf(this.env).adminCreate(command) as Promise<unknown>; }
   edit(id: string, command: unknown): Promise<unknown> { return feedOf(this.env).adminEdit(id, command) as Promise<unknown>; }

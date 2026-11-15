@@ -16,7 +16,7 @@ const notice = { id, title: 'Site update', body: 'News', polls: [], closesAt: nu
 const command = createNotificationCommandCodec.encode({ notificationId: id, title: notice.title, body: notice.body, polls: [], closesAt: null, audience: { type: 'global' } });
 
 function setup(overrides: Partial<Parameters<typeof createWorkshopNotificationAdministrationHandlers>[0]> = {}) {
-  const backend = { list: vi.fn(async () => null), get: vi.fn(async () => adminNotificationCodec.encode(notice)), create: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
+  const backend = { announcements: vi.fn(async () => null), messages: vi.fn(async () => null), get: vi.fn(async () => adminNotificationCodec.encode(notice)), create: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
   const requireAccess = vi.fn(async () => undefined);
   const handlers = createWorkshopNotificationAdministrationHandlers({ environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' }, requireAccess, evaluateMutation: () => ({ ok: true }), parseJson: async (request, schema) => ({ ok: true, value: schema.parse(await request.json() as unknown) }), backend, ...overrides });
   return { handlers, backend, requireAccess };
