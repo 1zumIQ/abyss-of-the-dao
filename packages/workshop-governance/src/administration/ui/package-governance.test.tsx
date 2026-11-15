@@ -139,7 +139,7 @@ describe('PackageGovernance', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Versions' }))
       .toHaveAttribute('href', `/workshop/admin/packages/${modRecordId}`);
     expect(within(menu).getByRole('menuitem', { name: 'Wiki entries' }))
-      .toHaveAttribute('href', `/workshop/admin/wiki/packages/${encodeURIComponent(modPackageId)}`);
+      .toHaveAttribute('href', `/workshop/admin/packages/${modRecordId}/wiki`);
     expect(within(menu).getByRole('menuitem', { name: 'Open in public directory' }))
       .toHaveAttribute('href', `/workshop/packages/${encodeURIComponent(modPackageId)}`);
     expect(within(menu).getByRole('menuitem', { name: 'Copy package ID' })).toBeInTheDocument();

@@ -44,6 +44,7 @@ const model = {
     firstPublishedAt: '2026-07-19T00:00:00.000Z',
     latestVersion: '1.2.3',
     releaseCount: 1,
+    wikiEntryCount: 0,
     availability: 'withdrawn' as const,
     availabilityRevision: 1,
     availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',

@@ -7,6 +7,11 @@ import {
 import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { workshopAdminSearchSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  workshopModerationPackageRecordIdSchema,
+  workshopPackageReleaseGovernancePackageSchemaV1,
+} from '@daoyuan/workshop-governance/moderation/domain';
 
 /**
  * HTTP contract of the Wiki entry editor: what moderators read and send when
@@ -81,6 +86,7 @@ export const wikiEntryEditorResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
     entryId: uuidSchema,
+    packageRecordId: workshopModerationPackageRecordIdSchema,
     packageId: packageIdSchemaV1,
     packageWithdrawn: z.boolean(),
     /** The kind a document of this entry has; null when no available release holds it. */
@@ -121,11 +127,15 @@ export const wikiEntryRevisionResponseSchema = z.strictObject({
 });
 export type WikiEntryRevisionContentView = z.infer<typeof wikiEntryRevisionResponseSchema>['data'];
 
+/**
+ * A work's Wiki entries tab: the work as its versions page heads it, then the entries of its
+ * highest available release. A first-party page projection (schema evolution §2.1): it changes
+ * in place with the page, and an open page refreshes past older bytes.
+ */
 export const wikiPackageEntriesResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.strictObject({
-    packageId: packageIdSchemaV1,
-    withdrawn: z.boolean(),
+    package: workshopPackageReleaseGovernancePackageSchemaV1,
     /** The highest available release, whose entries are listed. */
     release: releaseSchema.nullable(),
     entries: z.array(z.strictObject({
@@ -145,6 +155,18 @@ export const wikiPackageEntriesResponseSchema = z.strictObject({
   }),
 });
 export type WikiPackageEntriesView = z.infer<typeof wikiPackageEntriesResponseSchema>['data'];
+
+/**
+ * What a work's Wiki entries tab shows of the listed entries: a search of their names, one kind,
+ * and the entries that still need work (no Wiki page yet, or a page written for an older release).
+ * The page filters the entries it read; the URL holds the choice.
+ */
+export const wikiPackageEntriesFilterSchema = z.object({
+  search: workshopAdminSearchSchemaV1.default(''),
+  kind: z.enum(['all', 'character', 'lore']).default('all'),
+  show: z.enum(['all', 'no-page', 'older-release']).default('all'),
+});
+export type WikiPackageEntriesFilter = z.infer<typeof wikiPackageEntriesFilterSchema>;
 
 export const wikiEntryRevisionCommandSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
