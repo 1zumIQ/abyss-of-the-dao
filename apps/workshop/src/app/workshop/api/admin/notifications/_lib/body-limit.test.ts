@@ -24,7 +24,7 @@ function setup() {
     parseJson: parseWorkshopJson,
     readSender: async () => ({ key: 'administrator:pub_v1_baize', kind: 'administrator', name: '白泽', username: 'baize' }),
     people: { byDiscordIds: vi.fn(), search: vi.fn(), roleMembers: vi.fn() },
-    backend: { announcements: vi.fn(), send: create, edit: vi.fn(), get: vi.fn(), messages: vi.fn(), remove: vi.fn(), retract: vi.fn() },
+    backend: { announcements: vi.fn(), send: create, edit: vi.fn(), get: vi.fn(), messages: vi.fn(), remove: vi.fn(), retract: vi.fn(), senders: vi.fn(), pauseSender: vi.fn() },
   });
   return { handlers, create };
 }

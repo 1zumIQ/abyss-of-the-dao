@@ -262,6 +262,8 @@ export const notificationSendResultSchema = z.object({
 const adminNotificationTabsSchema = z.object({
   announcements: countSchema,
   personal: countSchema,
+  senders: countSchema,
+  pausedSenders: countSchema,
 });
 
 export const adminAnnouncementQuerySchema = z.object({
@@ -343,6 +345,28 @@ export const adminMessageListSchema = adminMessagePageSchema.safeExtend({
   items: z.array(adminMessageSchema.safeExtend({ recipient: adminNotificationPersonSchema.nullable() })).max(NOTIFICATION_ADMIN_PAGE_SIZE),
 });
 
+/**
+ * One sender with its recent volume and read share. Read counts only messages whose marks
+ * reached the feed; `tracked` is how many those are.
+ */
+const adminSenderSchema = z.object({
+  sender: notificationSenderSchema,
+  paused: z.boolean(),
+  /** Personal messages sent in the last seven days. */
+  lastWeek: countSchema,
+  lastSentAt: notificationTimestampSchema.nullable(),
+  read: z.object({ read: countSchema, tracked: countSchema }),
+  /** The sender's latest send, which the list can retract as a whole. */
+  lastBatch: z.object({ batchId: notificationIdSchema, count: countSchema, sentAt: notificationTimestampSchema }).nullable(),
+});
+export const adminSenderListSchema = z.object({
+  items: z.array(adminSenderSchema).max(ADMIN_SENDER_LIMIT),
+  now: notificationTimestampSchema,
+  tabs: adminNotificationTabsSchema,
+});
+/** Pausing stops a sender's new sends at once; what it already sent stays until retracted. */
+export const pauseSenderCommandSchema = z.object({ key: notificationSenderKeySchema, paused: z.boolean() });
+
 const retractTargetSchema = <Filter extends z.ZodType>(filter: Filter) => z.discriminatedUnion('type', [
   z.object({
     type: z.literal('ids'),
@@ -370,12 +394,14 @@ export const notificationErrorCodeSchema = z.enum([
   'INVALID_SELECTION',
   'INVALID_POLL_STRUCTURE',
   'DEADLINE_CHANGE_NOT_ALLOWED',
+  'SENDER_PAUSED',
   'UNAVAILABLE',
 ]);
 export const NOTIFICATION_ERROR_HTTP_STATUS = Object.freeze({
   INVALID_REQUEST: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
   CONTENT_REVISION_CONFLICT: 409, POLL_CLOSED: 409,
   INVALID_SELECTION: 400, INVALID_POLL_STRUCTURE: 400, DEADLINE_CHANGE_NOT_ALLOWED: 400,
+  SENDER_PAUSED: 409,
   UNAVAILABLE: 503,
 } satisfies Record<z.infer<typeof notificationErrorCodeSchema>, number>);
 export const notificationErrorSchema = z.object({ code: notificationErrorCodeSchema });
@@ -400,6 +426,8 @@ export const notificationSendRequestCodec = createCurrentVersionedEnvelopeCodec(
 export const notificationSendResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationSendResultSchema });
 export const sendNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: sendNotificationCommandSchema });
 export const notificationRecipientDirectoryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationRecipientDirectorySchema });
+export const adminSenderListCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminSenderListSchema });
+export const pauseSenderCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: pauseSenderCommandSchema });
 export const retractNotificationsCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: retractNotificationsCommandSchema });
 export const retractNotificationsRequestCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: retractNotificationsRequestSchema });
 export const retractNotificationsResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: retractNotificationsResultSchema });
@@ -428,6 +456,7 @@ export type NotificationSender = z.infer<typeof notificationSenderSchema>;
 export type NotificationRecipientRole = z.infer<typeof notificationRecipientRoleSchema>;
 export type NotificationRecipientDirectory = z.infer<typeof notificationRecipientDirectorySchema>;
 export type SendNotificationCommand = z.infer<typeof sendNotificationCommandSchema>;
+export type AdminSenderList = z.infer<typeof adminSenderListSchema>;
 export type RetractNotificationsCommand = z.infer<typeof retractNotificationsCommandSchema>;
 export type RetractNotificationsRequest = z.infer<typeof retractNotificationsRequestSchema>;
 export type NotificationReadStage = z.infer<typeof notificationReadStageSchema>;

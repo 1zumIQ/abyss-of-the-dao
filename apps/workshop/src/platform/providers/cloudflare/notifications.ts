@@ -14,6 +14,8 @@ export const notificationAdministrationBackend: NotificationAdministrationBacken
   get: (id) => administration().get(id),
   send: (request) => administration().send(request),
   retract: (request) => administration().retract(request),
+  senders: () => administration().senders(),
+  pauseSender: (command) => administration().pauseSender(command),
   edit: (id, command) => administration().edit(id, command),
   remove: (id, command) => administration().remove(id, command),
 };

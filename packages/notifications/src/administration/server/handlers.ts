@@ -8,6 +8,8 @@ import {
   NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT,
   adminMessageFilterSchema,
   adminMessageListCodec,
+  adminSenderListCodec,
+  pauseSenderCommandCodec,
   adminMessagePageCodec,
   adminMessageQueryCodec,
   adminMessageQuerySchema,
@@ -49,11 +51,13 @@ export type NotificationAdministrationBackend = Readonly<{
   get(id: string): Promise<unknown>;
   send(request: unknown): Promise<unknown>;
   retract(request: unknown): Promise<unknown>;
+  senders(): Promise<unknown>;
+  pauseSender(command: unknown): Promise<unknown>;
   edit(id: string, command: unknown): Promise<unknown>;
   remove(id: string, command: unknown): Promise<unknown>;
 }>;
 
-export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'recipients' | 'get' | 'create' | 'send' | 'edit' | 'remove' | 'retract';
+export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'recipients' | 'senders' | 'get' | 'create' | 'send' | 'edit' | 'remove' | 'retract' | 'pause_sender';
 
 /** A person administration names: the profile behind a Discord account. */
 export type NotificationPerson = Readonly<{ discordId: string; publisherId: string; displayName: string; username: string }>;
@@ -206,7 +210,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     operation: NotificationAdministrationOperation,
     run: (call: <Raw>(notificationId: string | undefined, rpc: () => Promise<Raw>) => Promise<Raw>) => Promise<Response>,
   ): Promise<Response> {
-    const mutation = operation !== 'announcements' && operation !== 'messages' && operation !== 'recipients' && operation !== 'get';
+    const mutation = !(['announcements', 'messages', 'recipients', 'senders', 'get'] as const).some((read) => read === operation);
     let stage: NotificationFailureStage | undefined;
     let notificationId: string | undefined;
     const subject = (): NotificationFailureSubject => ({
@@ -324,6 +328,16 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
         audience: audience.type === 'role' ? { type: 'people', recipientDiscordIds: recipients } : audience,
       });
       return storedResponse(await call(content.batchId, () => backend.send(send)), notificationSendResultCodec);
+    }),
+    senders: (request: Request) => execute(request, 'senders', async (call) => {
+      if (!readListQuery(request, [])) return invalidRequest();
+      return storedResponse(await call(undefined, () => backend.senders()), adminSenderListCodec);
+    }),
+    /** Pauses or resumes one sender and answers with the updated list. */
+    pauseSender: (request: Request) => execute(request, 'pause_sender', async (call) => {
+      const command = await readCommand(request, pauseSenderCommandCodec.currentSchema, 1024);
+      if (!command) return invalidRequest();
+      return storedResponse(await call(undefined, () => backend.pauseSender(command)), adminSenderListCodec);
     }),
     retract: (request: Request) => execute(request, 'retract', async (call) => {
       const command = await readCommand(request, retractNotificationsCommandCodec.currentSchema, 16 * 1024);

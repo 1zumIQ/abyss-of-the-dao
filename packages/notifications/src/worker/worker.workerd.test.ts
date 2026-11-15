@@ -487,6 +487,37 @@ describe('sends, marks and retraction', () => {
   });
 });
 
+describe('senders', () => {
+  type SenderRow = { sender: { key: string }; paused: boolean; lastWeek: number; read: { read: number; tracked: number }; lastBatch: { batchId: string; count: number } | null };
+  const senderList = async (method = 'senders', ...args: unknown[]) => ((await harness.admin(method, ...args)) as { data: { items: SenderRow[]; tabs: { pausedSenders: number } } }).data;
+
+  it('lists each sender with its weekly volume, read share and latest send', async () => {
+    const pauser = { ...SENDER, key: `administrator:pub_v1_${uuid().slice(-12)}`, name: 'Weekly' };
+    const batchId = uuid();
+    await harness.admin('send', envelope({ ...plainContent('Weekly'), batchId, sender: pauser, audience: { type: 'people', recipientDiscordIds: [ALICE, BOB] } }));
+    const row = (await senderList()).items.find((item) => item.sender.key === pauser.key);
+    expect(row).toMatchObject({ paused: false, lastWeek: 2, read: { read: 0, tracked: 2 }, lastBatch: { batchId, count: 2 } });
+  });
+
+  it('refuses a paused sender\'s new sends until it resumes, and keeps what it already sent', async () => {
+    const pauser = { ...SENDER, key: `administrator:pub_v1_${uuid().slice(-12)}`, name: 'Pauser' };
+    const first = uuid();
+    await harness.admin('send', envelope({ ...plainContent('Before pause'), batchId: first, sender: pauser, audience: { type: 'global' } }));
+    const paused = await senderList('pauseSender', envelope({ key: pauser.key, paused: true }));
+    expect(paused.items.find((item) => item.sender.key === pauser.key)?.paused).toBe(true);
+    expect(paused.tabs.pausedSenders).toBeGreaterThanOrEqual(1);
+    await expect(harness.admin('send', envelope({ ...plainContent('During pause'), batchId: uuid(), sender: pauser, audience: { type: 'global' } })))
+      .resolves.toEqual(envelope({ code: 'SENDER_PAUSED' }));
+    // A retry of a send that finished before the pause still answers with its result.
+    await expect(harness.admin('send', envelope({ ...plainContent('Before pause'), batchId: first, sender: pauser, audience: { type: 'global' } })))
+      .resolves.toMatchObject({ data: { batchId: first } });
+    await senderList('pauseSender', envelope({ key: pauser.key, paused: false }));
+    await expect(harness.admin('send', envelope({ ...plainContent('After resume'), batchId: uuid(), sender: pauser, audience: { type: 'global' } })))
+      .resolves.toMatchObject({ data: { count: 1 } });
+    await expect(harness.admin('pauseSender', envelope({ key: 'administrator:pub_v1_nobody', paused: true }))).resolves.toEqual(envelope({ code: 'NOT_FOUND' }));
+  });
+});
+
 describe('pagination and hibernation', () => {
   it('walks history by cursor without skipping or repeating a row', async () => {
     const published: string[] = [];

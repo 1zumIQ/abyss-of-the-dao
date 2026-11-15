@@ -38,6 +38,8 @@ export type NotificationListProps = Readonly<{
   onOpen(id: string, action: 'edit' | 'delete'): void;
   renderTabs(tabs: NotificationListTabs): ReactNode;
   onAccessFailure(failure: AccessFailure): void;
+  /** Opens the personal list narrowed to one sender. */
+  onShowSender?(senderKey: string): void;
 }>;
 
 /**
