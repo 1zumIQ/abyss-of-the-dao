@@ -298,6 +298,11 @@ const feedbackDetail: ReviewSubmissionDetailTransport = {
     ...submission,
     owner: { kind: 'community', publisherId: diff.currentPackage.publisherId },
   },
+  publisher: {
+    publisherId: diff.currentPackage.publisherId,
+    displayName: 'Feedback Studio',
+    username: 'feedbackstudio',
+  },
   mutationToken,
   contentSummary: {
     dependencyCount: 1, conflictCount: 0, entryCount: feedbackEntries.length, styleCount: 1,

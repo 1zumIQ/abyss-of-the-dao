@@ -13,6 +13,8 @@ import { ExpandableIdentifier } from './ExpandableIdentifier';
 
 export interface HeroProps {
   submission: ReviewSubmissionDetailTransport['submission'];
+  /** The MOD owner by name and @username; official DLC has none. */
+  publisher?: ReviewSubmissionDetailTransport['publisher'];
   summary?: string;
   tags?: ReviewSubmissionDetailTransport['tags'];
   decision: ReviewSubmissionDetailTransport['decision'];
@@ -21,6 +23,7 @@ export interface HeroProps {
 /** Review submission hero matches the release-page c-pub-hero structure. review-package and review-version anchors support validation deep links. */
 export function Hero({
   decision,
+  publisher = null,
   submission,
   summary,
   tags,
@@ -71,11 +74,11 @@ export function Hero({
 
       <div className="c-pub-hero__meta">
         <span>
-          {translateCopy("reviewhero.owner")}{' '}{submission.owner
-            ? submission.owner.kind === 'official'
-              ? translateCopy("reviewhero.officialDaoyuan")
-              : submission.owner.publisherId
-            : translateCopy("reviewhero.unknown")}
+          {translateCopy("reviewhero.owner")}{' '}{submission.owner.kind === 'official'
+            ? translateCopy("reviewhero.officialDaoyuan")
+            : publisher
+              ? <>{publisher.displayName}{' '}<span className="c-review-hero__username">@{publisher.username}</span></>
+              : submission.owner.publisherId}
         </span>
         {submission.submittedAt ? (
           <time dateTime={submission.submittedAt}>

@@ -174,6 +174,9 @@ function submissionRead(options: Readonly<{
         : (options.ownerProfileId ?? ids.publisher),
       submittedAt: '2026-07-19T00:00:00.000Z',
     },
+    owner: packageType === 'dlc'
+      ? null
+      : { publisherId: `pub_v1_${'a'.repeat(32)}`, displayName: 'Snow Studio', username: 'snowstudio' },
     baseReleaseId: options.baseReleaseId ?? null,
     workflowStatus: options.decision ? options.decision.outcome : 'awaiting_review',
     contentEnvelope: { schemaVersion: 4, data: packageContent },

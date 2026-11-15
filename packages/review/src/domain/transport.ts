@@ -601,6 +601,8 @@ export type ReviewSubmissionSectionTransport = z.infer<typeof reviewSubmissionSe
 
 export const reviewSubmissionDetailTransportSchemaV4 = z.object({
   submission: reviewQueueItemTransportSchemaV1,
+  /** The MOD owner by name and @username; null for official DLC. */
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
   mutationToken: reviewSubmissionMutationTokenSchemaV1,
   locatorOptions: reviewLocatorOptionsTransportSchemaV1,
   validation: reviewValidationSummaryTransportSchemaV1,

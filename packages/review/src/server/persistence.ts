@@ -8,6 +8,7 @@ import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import type {
   WorkshopActor,
   WorkshopProfileStatus,
+  WorkshopPublisherReferenceV1,
   WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type {
@@ -58,6 +59,8 @@ export type ReviewSubmissionAccessRead = Readonly<{
 
 export type ReviewSubmissionRead = Readonly<{
   queueItem: ReviewQueueItemV1;
+  /** The MOD owner by publisher ID, name and @username; null for official DLC. */
+  owner: WorkshopPublisherReferenceV1 | null;
   baseReleaseId: string | null;
   workflowStatus: string;
   contentEnvelope: Readonly<{ schemaVersion: 4; data: StoredSubmissionContentData }>;
