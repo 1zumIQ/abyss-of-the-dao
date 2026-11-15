@@ -219,11 +219,11 @@ function ManagementPages() {
           </ReviewStaleData>
         </ReviewPage>
       ) : (
-        <AdministrationPage lead="Unlist or restore published content." section="packages" title="Content management">
+        <AdministrationPage lead="Unlist or restore published MODs and DLC." section="packages" title="Works">
           <StaleData error={null} onRetry={() => undefined}>
-            <form aria-label="Content filters" className="c-toolbar c-admin-filters">
-              <button type="submit">Filter</button>
-            </form>
+            <div aria-label="Works search" className="c-toolbar" role="search">
+              <input aria-label="Search works" type="search" />
+            </div>
           </StaleData>
         </AdministrationPage>
       )}
@@ -249,7 +249,7 @@ const views: Readonly<Record<string, () => ReactNode>> = {
       </ReviewPage>
     </Shell>
   ),
-  'content-management': ManagementPages,
+  works: ManagementPages,
 };
 const View = views[view] ?? Publications;
 

@@ -62,6 +62,7 @@ function withSearch(pathname: string, search: URLSearchParams): string {
 
 function publisherListPath(query: ListWorkshopPublishersQueryV1): string {
   const search = new URLSearchParams();
+  if (query.search) search.set('q', query.search);
   if (query.status !== 'all') search.set('status', query.status);
   if (query.role !== 'all') search.set('role', query.role);
   if (query.cursor) search.set('cursor', query.cursor);
@@ -140,6 +141,7 @@ function packageGovernancePath(
   query: ListWorkshopPackageGovernanceQueryV1,
 ): string {
   const search = new URLSearchParams();
+  if (query.search) search.set('q', query.search);
   if (query.packageType !== 'all') search.set('packageType', query.packageType);
   if (query.deletion !== 'all') search.set('deletion', query.deletion);
   if (query.cursor) {

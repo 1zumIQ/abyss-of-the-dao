@@ -1,15 +1,5 @@
 /* Administration-specific structures for packages, publishers, and card manifests reuse primitives.css containers, headers, panels, facts, empty states, selectors, and skeletons. BEM uses c-admin; breakpoints are 40rem and 64rem. */
 
-/* GET filter toolbar parameter names follow the query contract. Fields keep their content width
-   beside the submit button. */
-.c-admin-filters {
-  align-items: flex-end;
-}
-
-.c-admin-filters > [data-slot="field"] {
-  width: auto;
-}
-
 /* Secondary inline facts with labels and values. */
 .c-admin-facts {
   display: flex;
@@ -483,8 +473,7 @@ summary.c-admin-component {
   }
 }
 
-/* Mobile filters stack at full width; controls keep the shared mobile control height. Lane cards
-   pair up so the summary stays a glance rather than a screen. */
+/* Lane cards pair up on phones so the summary stays a glance rather than a screen. */
 @media (max-width: 40rem) {
   .c-admin-lanes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -492,13 +481,6 @@ summary.c-admin-component {
 
   .c-admin-lane {
     padding: var(--space-3) var(--space-4);
-  }
-
-  .c-admin-filters,
-  .c-admin-filters > [data-slot="field"],
-  .c-admin-filters [data-slot="native-select-wrapper"],
-  .c-admin-filters [data-slot="button"] {
-    width: 100%;
   }
 }
 

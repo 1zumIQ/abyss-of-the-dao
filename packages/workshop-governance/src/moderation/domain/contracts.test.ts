@@ -98,18 +98,14 @@ const governanceItemV1 = {
   packageRecordId,
   packageId,
   packageType: 'mod' as const,
-  ownerPublisherId: publisherId,
+  title: 'Snow',
+  publisherDisplayName: 'Snow Studio',
   firstPublishedAt: availableAt,
+  latestVersion: '1.0.0',
+  releaseCount: 1,
   availability: 'available' as const,
   availabilityRevision: 2,
   availabilityUpdatedAt: availableAt,
-  deletedAt: null,
-  updatedAt: availableAt,
-  latestRelease: {
-    version: '1.0.0',
-    publishedAt: availableAt,
-  },
-  releaseCount: 1,
 };
 
 describe('Workshop package availability commands', () => {
@@ -331,8 +327,19 @@ describe('Workshop package governance responses', () => {
     }).success).toBe(false);
     expect(workshopPackageGovernanceItemSchemaV1.safeParse({
       ...governanceItemV1,
-      updatedAt: '2026-07-18T23:59:59.000Z',
+      publisherDisplayName: null,
     }).success).toBe(false);
+    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
+      ...governanceItemV1,
+      packageId: 'dlc:daoyuan.snow',
+      packageType: 'dlc',
+    }).success).toBe(false);
+    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
+      ...governanceItemV1,
+      packageId: 'dlc:daoyuan.snow',
+      packageType: 'dlc',
+      publisherDisplayName: null,
+    }).success).toBe(true);
     expect(workshopPackageGovernanceResponseCodec.safeDecode({
       schemaVersion: 2,
       data: { items: [governanceItemV1], nextCursor: null },

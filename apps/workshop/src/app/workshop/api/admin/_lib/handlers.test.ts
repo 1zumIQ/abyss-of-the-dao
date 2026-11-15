@@ -412,5 +412,19 @@ describe('Workshop publisher administration HTTP handlers', () => {
     ));
     expect(response.status).toBe(200);
     expect(JSON.stringify(await response.json())).not.toContain('dsk_v1_');
+
+    const searched = await handlers.listPublishers(new Request(
+      'https://daoyuan.example/workshop/api/admin/publishers?q=%20Snow%20%20Studio',
+    ));
+    expect(searched.status).toBe(200);
+    expect(leakingService.listPublishers).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ search: 'Snow Studio' }),
+    );
+    const tooLong = await handlers.listPublishers(new Request(
+      `https://daoyuan.example/workshop/api/admin/publishers?q=${'a'.repeat(129)}`,
+    ));
+    expect(tooLong.status).toBe(400);
   });
 });

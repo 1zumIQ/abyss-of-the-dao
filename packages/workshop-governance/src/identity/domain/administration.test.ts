@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
+  WORKSHOP_ADMIN_SEARCH_MAX_CHARS,
   grantWorkshopPublisherRoleCommandSchemaV1,
+  listWorkshopPublishersQuerySchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
+  workshopAdminSearchPattern,
+  workshopAdminSearchSchemaV1,
   workshopPublisherAdministrationAuditCodec,
   workshopPublisherDetailReadModelSchemaV1,
   workshopPublisherReleaseHistoryItemSchemaV1,
@@ -115,6 +119,18 @@ describe('Workshop publisher administration contracts', () => {
       before: { securityRevision: 0, status: 'active' },
       after: { securityRevision: 1, status: 'banned' },
     });
+  });
+
+  it('normalizes list search text and bounds it before matching', () => {
+    expect(workshopAdminSearchSchemaV1.parse('  Café \n  Studio ')).toBe('Café Studio');
+    expect(workshopAdminSearchSchemaV1.parse('   ')).toBe('');
+    expect(workshopAdminSearchSchemaV1.safeParse('a'.repeat(WORKSHOP_ADMIN_SEARCH_MAX_CHARS)).success)
+      .toBe(true);
+    expect(workshopAdminSearchSchemaV1.safeParse('a'.repeat(WORKSHOP_ADMIN_SEARCH_MAX_CHARS + 1)).success)
+      .toBe(false);
+    expect(workshopAdminSearchSchemaV1.safeParse('\uD800').success).toBe(false);
+    expect(listWorkshopPublishersQuerySchemaV1.parse({})).toMatchObject({ search: '' });
+    expect(workshopAdminSearchPattern('50%_off\\')).toBe('%50\\%\\_off\\\\%');
   });
 
   it('preserves auth-valid Discord display data in safe publisher DTOs', () => {

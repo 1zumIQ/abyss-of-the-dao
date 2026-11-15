@@ -123,7 +123,28 @@ export const workshopPublisherAdminMutationResponseSchemaV1 = createEnvelopeSche
   workshopPublisherAdminMutationResultSchemaV1,
 );
 
+/** Long enough for a whole package ID or work title, the longest values an administration list matches. */
+export const WORKSHOP_ADMIN_SEARCH_MAX_CHARS = 128;
+
+/**
+ * The search text of an administration list, matched as a case-insensitive
+ * substring. It is trimmed NFC with single spaces; empty searches nothing.
+ */
+export const workshopAdminSearchSchemaV1 = z.string()
+  .max(WORKSHOP_ADMIN_SEARCH_MAX_CHARS)
+  .transform((value) => value.normalize('NFC').trim().replace(/\s+/gu, ' '))
+  .pipe(normalizedTextSchema.max(WORKSHOP_ADMIN_SEARCH_MAX_CHARS));
+
+/** The ILIKE pattern of a non-empty search: a substring in which LIKE wildcards match themselves. */
+export function workshopAdminSearchPattern(search: string): string {
+  return `%${search.replace(/[\\%_]/gu, '\\$&')}%`;
+}
+
+/** A publisher's name as administration lists show it: the account's last known display name. */
+export const workshopPublisherDisplayNameSchemaV1 = z.string().min(1).max(100);
+
 export const listWorkshopPublishersQuerySchemaV1 = z.object({
+  search: workshopAdminSearchSchemaV1.default(''),
   status: z.enum(['all', 'active', 'banned']).default('all'),
   role: z.enum(['all', 'moderator', 'admin']).default('all'),
   cursor: publisherIdSchema.nullable().default(null),
@@ -144,7 +165,7 @@ export const workshopPublisherSummarySchemaV1 = z.object({
   publisherId: publisherIdSchema,
   securityRevision: workshopPublisherSecurityRevisionSchemaV1,
   username: z.string().min(1).max(80),
-  displayName: z.string().min(1).max(100),
+  displayName: workshopPublisherDisplayNameSchemaV1,
   status: workshopProfileStatusSchema,
   roles: canonicalRolesSchema,
   createdAt: z.iso.datetime({ offset: true }),

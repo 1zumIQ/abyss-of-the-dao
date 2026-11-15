@@ -49,7 +49,7 @@ describe('ReleaseGovernance', () => {
     render(<ReleaseGovernance releases={releases} />);
 
     expect(screen.getByText("Package unlisted")).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "Return to content management" }))
+    expect(screen.getByRole('link', { name: "Return to works" }))
       .toHaveAttribute('href', '/workshop/admin/packages');
     const target = `${packageId} v1.2.3`;
     fireEvent.click(screen.getByRole('button', { name: `Restore ${target}` }));

@@ -68,10 +68,11 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
   canPrevious: (lane: keyof Lanes & string) => boolean;
   previous: (lane: keyof Lanes & string) => void;
   advance: (lane: keyof Lanes & string, nextCursor: unknown) => void;
-  /** Lane pager uses the latest nextCursor and loading state. */
+  /** Lane pager uses the latest nextCursor and loading state; a caption names the lane's order and page size. */
   pager: <Lane extends keyof Lanes & string>(lane: Lane, state: Readonly<{
     nextCursor: Lanes[Lane] | null | undefined;
     pending: boolean;
+    caption?: ReactNode;
   }>) => ReactNode;
 }> {
   const { hrefFor, initial } = options;
@@ -112,10 +113,12 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
     laneState: Readonly<{
       nextCursor: Lanes[Lane] | null | undefined;
       pending: boolean;
+      caption?: ReactNode;
     }>,
   ): ReactNode {
     return (
       <ListPager
+        caption={laneState.caption}
         nextAvailable={laneState.nextCursor !== null && laneState.nextCursor !== undefined}
         onNext={() => {
           if (laneState.nextCursor !== null && laneState.nextCursor !== undefined) {

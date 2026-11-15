@@ -71,7 +71,7 @@ export function ReleaseGovernance({
           <div>
             <Button asChild variant="ghost">
               <ReturnLink href={packageGovernanceRoute()}>
-                {translateCopy("returnToContentManagement")}</ReturnLink>
+                {translateCopy("returnToWorks")}</ReturnLink>
             </Button>
           </div>
         </div>
