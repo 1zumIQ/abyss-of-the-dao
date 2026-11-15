@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
+import useSWR from 'swr';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -13,17 +14,24 @@ import { MarkdownViewTabs, type MarkdownView } from '@daoyuan/ui/markdown-view-t
 import { NotificationPreview } from './notification-preview';
 import './notification-form.css';
 import {
-  createNotificationCommandCodec,
   editNotificationCommandCodec,
   NOTIFICATION_LIMITS,
+  sendNotificationCommandCodec,
   type AdminNotification,
-  type CreateNotificationCommand,
   type NotificationOptionImage,
   type NotificationPoll,
+  type NotificationRecipientRole,
+  type SendNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
 import { NotificationAdministrationClientError, type NotificationAdministrationClient } from './client';
 import { useNotificationAdministration } from './host';
+import { RecipientPicker, type PickedRecipient } from './recipient-picker';
+
+/** Who a new notification goes to: everyone, picked people, or everyone holding a role. */
+type NotificationAudienceChoice = 'global' | 'people' | 'role';
+const AUDIENCES = ['global', 'people', 'role'] as const;
+const ROLES = ['moderator', 'admin'] as const;
 
 function localDateTime(value: number | null): string {
   if (value === null) return '';
@@ -43,15 +51,17 @@ function parseOptionImages(text: string, previous: NotificationOptionImage[] | u
   return images.length > 0 ? images : undefined;
 }
 
-export function NotificationForm({ notification, onSaved, onCancel, onAccessFailure }: Readonly<{
+export function NotificationForm({ notification, initialAudience = 'global', onSaved, onCancel, onAccessFailure }: Readonly<{
   notification?: AdminNotification;
+  /** The audience a new notification starts with. */
+  initialAudience?: NotificationAudienceChoice;
   onSaved(notification: AdminNotification): void;
   onCancel(): void;
   onAccessFailure?(failure: 'loginRequired' | 'denied'): void;
 }>) {
   const copy = useTranslations(messages);
   const { client, host: { FailureDetails } } = useNotificationAdministration();
-  const { editNotification, loadNotification, failureDetails: notificationFailureDetails, publishNotification } = client;
+  const { editNotification, loadNotification, failureDetails: notificationFailureDetails, sendNotification } = client;
   const formId = useId();
   const [view, setView] = useState<MarkdownView>('source');
   const [current, setCurrent] = useState(notification);
@@ -60,14 +70,19 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
   const [polls, setPolls] = useState<NotificationPoll[]>(notification?.polls ?? []);
   const [imageText, setImageText] = useState<Record<string, string>>(() => optionImageText(notification?.polls ?? []));
   const [deadline, setDeadline] = useState(localDateTime(notification?.closesAt ?? null));
-  const [audience, setAudience] = useState<'global' | 'personal'>(notification?.audience ?? 'global');
-  const [recipient, setRecipient] = useState('');
+  const [audience, setAudience] = useState<NotificationAudienceChoice>(notification ? notification.audience === 'personal' ? 'people' : 'global' : initialAudience);
+  const [recipients, setRecipients] = useState<readonly PickedRecipient[]>([]);
+  const [role, setRole] = useState<NotificationRecipientRole>('moderator');
+  // Role sizes and who the form sends as; a failure only hides them.
+  const directory = useSWR(notification ? null : ['notification-administration', 'recipients', ''], () => client.loadRecipients(''), {
+    refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false,
+  });
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'retryHint' | 'saveRetryHint'
+  const [failure, setFailure] = useState<'invalid' | 'noRecipients' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'retryHint' | 'saveRetryHint'
     | 'publishUnconfirmed' | 'saveUnconfirmed' | null>(null);
   // Request failures keep their facts for the copyable details; local validation has none.
   const [failureDetails, setFailureDetails] = useState<ReturnType<NotificationAdministrationClient['failureDetails']>>(null);
-  const pendingCreate = useRef<ReturnType<typeof createNotificationCommandCodec.encode> | null>(null);
+  const pendingCreate = useRef<ReturnType<typeof sendNotificationCommandCodec.encode> | null>(null);
   const pendingEdit = useRef<ReturnType<typeof editNotificationCommandCodec.encode> | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -106,16 +121,20 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
         pendingEdit.current = null;
       } else {
         if (!pendingCreate.current) {
-          const command: CreateNotificationCommand = {
+          if (audience === 'people' && recipients.length === 0) { setFailure('noRecipients'); return; }
+          // One batch ID per send intent: every copy shares it, and a retry reuses it.
+          const command: SendNotificationCommand = {
             ...content,
-            notificationId: crypto.randomUUID(),
-            audience: audience === 'global' ? { type: 'global' } : { type: 'personal', recipientDiscordId: recipient.trim() },
+            batchId: crypto.randomUUID(),
+            audience: audience === 'global' ? { type: 'global' }
+              : audience === 'people' ? { type: 'people', recipientDiscordIds: recipients.map((item) => item.discordId) }
+                : { type: 'role', role },
           };
-          pendingCreate.current = createNotificationCommandCodec.encode(command);
+          pendingCreate.current = sendNotificationCommandCodec.encode(command);
         }
-        saved = await publishNotification(pendingCreate.current);
+        saved = (await sendNotification(pendingCreate.current)).first;
         pendingCreate.current = null;
-        setRecipient('');
+        setRecipients([]);
       }
       setRetrying(false);
       onSaved(saved);
@@ -149,7 +168,7 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
       const latest = await loadNotification(id);
       pendingCreate.current = null;
       pendingEdit.current = null;
-      setRecipient('');
+      setRecipients([]);
       setRetrying(false);
       setCurrent(latest);
       setTitle(latest.title);
@@ -157,7 +176,7 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
       setPolls(latest.polls);
       setImageText(optionImageText(latest.polls));
       setDeadline(localDateTime(latest.closesAt));
-      setAudience(latest.audience);
+      setAudience(latest.audience === 'personal' ? 'people' : 'global');
       setNow(Date.now());
       setFailure(null);
       setFailureDetails(null);
@@ -272,16 +291,24 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
           <section className="c-notification-form__panel">
             <h3 id={`${formId}-settings`}>{copy('settings')}</h3>
             <fieldset disabled={frozen} className="c-notification-form__fields">
-              {!current ? <label className="c-notification-form__field">
-                <span>{copy('audience')}</span>
-                <NativeSelect value={audience} onChange={(event) => setAudience(event.target.value === 'personal' ? 'personal' : 'global')}><NativeSelectOption value="global">{copy('global')}</NativeSelectOption><NativeSelectOption value="personal">{copy('personal')}</NativeSelectOption></NativeSelect>
-              </label> : <div className="c-notification-form__field"><span className="c-notification-form__label">{copy('audience')}</span><p>{copy(audience === 'global' ? 'global' : 'personal')}</p></div>}
+              {!current ? <fieldset className="c-notification-form__audiences">
+                <legend className="c-notification-form__label">{copy('audience')}</legend>
+                {AUDIENCES.map((choice) => <label key={choice} className="c-notification-form__audience" data-checked={audience === choice}>
+                  <input type="radio" name={`${formId}-audience`} checked={audience === choice} onChange={() => setAudience(choice)} />
+                  <span><strong>{copy(`audience.${choice}`)}</strong><span>{copy(`audienceHint.${choice}`)}</span></span>
+                </label>)}
+              </fieldset> : <div className="c-notification-form__field"><span className="c-notification-form__label">{copy('audience')}</span><p>{copy(audience === 'global' ? 'global' : 'personal')}</p></div>}
               <p className="c-notification-form__hint">{copy(current ? 'audienceFixed' : audience === 'global' ? 'globalSummary' : 'personalSummary')}</p>
-              {!current && audience === 'personal' ? <label className="c-notification-form__field">
-                <span>{copy('recipient')}</span>
-                <Input required inputMode="numeric" autoComplete="off" pattern="[0-9]{17,20}" value={recipient} onChange={(event) => setRecipient(event.target.value)} />
-                <span className="c-notification-form__hint">{copy('recipientHint')}</span>
-              </label> : null}
+              {!current && audience === 'people' ? <RecipientPicker value={recipients} disabled={frozen} onChange={setRecipients} /> : null}
+              {!current && audience === 'role' ? <div className="c-notification-form__field">
+                <span className="c-notification-form__label" id={`${formId}-role`}>{copy('roleLabel')}</span>
+                <div aria-labelledby={`${formId}-role`} className="c-segmented" role="group">
+                  {ROLES.map((choice) => <button key={choice} aria-pressed={role === choice} className="c-segmented__item" type="button" onClick={() => setRole(choice)}>
+                    {copy(`role.${choice}`)}{directory.data ? ` · ${directory.data.roles[choice]}` : ''}
+                  </button>)}
+                </div>
+              </div> : null}
+              {!current && directory.data ? <p className="c-notification-form__hint">{copy('sendsAs', { name: directory.data.sender.name })}</p> : null}
               {polls.length ? <label className="c-notification-form__field">
                 <span>{copy('deadline')}</span>
                 <Input type="datetime-local" required value={deadline} disabled={ended} onChange={(event) => setDeadline(event.target.value)} />
@@ -290,7 +317,10 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
             </fieldset>
             {!current ? <p className="c-notification-form__publish-hint">{copy('settingsHint')}</p> : null}
             <div className="c-notification-form__actions">
-              <Button type="submit" disabled={busy}>{copy(busy ? 'saving' : retrying ? 'retry' : current ? 'save' : 'publish')}</Button>
+              <Button type="submit" disabled={busy}>{busy ? copy('saving') : retrying ? copy('retry') : current ? copy('save')
+                : audience === 'people' ? copy('sendToPeople', { count: recipients.length })
+                  : audience === 'role' ? copy(`sendToRole.${role}`)
+                    : copy('publish')}</Button>
               <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{copy('cancel')}</Button>
             </div>
           </section>

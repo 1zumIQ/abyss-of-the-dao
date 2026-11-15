@@ -11,8 +11,12 @@ import {
   adminMessagePageCodec,
   adminMessageQueryCodec,
   adminMessageQuerySchema,
+  NOTIFICATION_ADMIN_SEARCH_MAX_CHARS,
+  NOTIFICATION_SEND_RECIPIENT_LIMIT,
+  notificationRecipientDirectoryCodec,
   notificationSendRequestCodec,
   notificationSendResultCodec,
+  sendNotificationCommandCodec,
   retractNotificationsCommandCodec,
   retractNotificationsRequestCodec,
   retractNotificationsResultCodec,
@@ -27,6 +31,7 @@ import {
   type AdminMessageFilter,
   type AdminNotificationCursor,
   type NotificationErrorCode,
+  type NotificationRecipientRole,
   type NotificationSender,
 } from '@daoyuan/notifications/contracts';
 import type { z } from 'zod';
@@ -48,7 +53,7 @@ export type NotificationAdministrationBackend = Readonly<{
   remove(id: string, command: unknown): Promise<unknown>;
 }>;
 
-export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'get' | 'create' | 'edit' | 'remove' | 'retract';
+export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'recipients' | 'get' | 'create' | 'send' | 'edit' | 'remove' | 'retract';
 
 /** A person administration names: the profile behind a Discord account. */
 export type NotificationPerson = Readonly<{ discordId: string; publisherId: string; displayName: string; username: string }>;
@@ -58,6 +63,8 @@ export type NotificationPeopleDirectory = Readonly<{
   byDiscordIds(discordIds: readonly string[]): Promise<readonly NotificationPerson[]>;
   /** People whose name or username contains the text, best matches first. */
   search(text: string): Promise<readonly NotificationPerson[]>;
+  /** Everyone currently holding the role who can receive notifications. */
+  roleMembers(role: NotificationRecipientRole): Promise<readonly NotificationPerson[]>;
 }>;
 
 /** Safe classification facts the configured delivery reads from a failure. */
@@ -199,7 +206,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     operation: NotificationAdministrationOperation,
     run: (call: <Raw>(notificationId: string | undefined, rpc: () => Promise<Raw>) => Promise<Raw>) => Promise<Response>,
   ): Promise<Response> {
-    const mutation = operation !== 'announcements' && operation !== 'messages' && operation !== 'get';
+    const mutation = operation !== 'announcements' && operation !== 'messages' && operation !== 'recipients' && operation !== 'get';
     let stage: NotificationFailureStage | undefined;
     let notificationId: string | undefined;
     const subject = (): NotificationFailureSubject => ({
@@ -285,6 +292,38 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
           }),
         });
       });
+    }),
+    /** People to address by name or @username, each role's size, and who the form sends as. */
+    recipients: (request: Request) => execute(request, 'recipients', async () => {
+      const parameters = readListQuery(request, ['q']);
+      const search = parameters?.q?.trim() ?? '';
+      if (!parameters || search.length > NOTIFICATION_ADMIN_SEARCH_MAX_CHARS) return invalidRequest();
+      const [found, moderators, admins, sender] = await Promise.all([
+        search === '' ? [] : people.search(search),
+        people.roleMembers('moderator'),
+        people.roleMembers('admin'),
+        dependencies.readSender(request, environment),
+      ]);
+      return dependencies.json(notificationRecipientDirectoryCodec.currentSchema, notificationRecipientDirectoryCodec.encode({
+        people: found.slice(0, NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
+        roles: { moderator: moderators.length, admin: admins.length },
+        sender,
+      }), { headers: noStoreHeaders });
+    }),
+    /** One send from the form: everyone, picked people, or a role resolved to its members now. */
+    send: (request: Request) => execute(request, 'send', async (call) => {
+      const command = await readCommand(request, sendNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
+      if (!command) return invalidRequest();
+      const { audience, ...content } = command.data;
+      const recipients = audience.type === 'role' ? (await people.roleMembers(audience.role)).map((person) => person.discordId) : [];
+      if (audience.type === 'role' && (recipients.length === 0 || recipients.length > NOTIFICATION_SEND_RECIPIENT_LIMIT)) return invalidRequest();
+      const sender = await dependencies.readSender(request, environment);
+      const send = notificationSendRequestCodec.encode({
+        ...content,
+        sender,
+        audience: audience.type === 'role' ? { type: 'people', recipientDiscordIds: recipients } : audience,
+      });
+      return storedResponse(await call(content.batchId, () => backend.send(send)), notificationSendResultCodec);
     }),
     retract: (request: Request) => execute(request, 'retract', async (call) => {
       const command = await readCommand(request, retractNotificationsCommandCodec.currentSchema, 16 * 1024);

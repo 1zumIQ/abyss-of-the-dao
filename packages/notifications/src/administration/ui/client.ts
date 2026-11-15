@@ -6,6 +6,8 @@ import {
   deleteNotificationResultCodec,
   formatAdminNotificationCursor,
   notificationErrorCodec,
+  notificationRecipientDirectoryCodec,
+  notificationSendResultCodec,
   retractNotificationsCommandCodec,
   retractNotificationsResultCodec,
   type AdminAnnouncementPage,
@@ -133,8 +135,14 @@ export function createNotificationAdministrationClient(host: Pick<
   async function loadNotification(id: string): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
   }
-  async function publishNotification(command: unknown): Promise<AdminNotification> {
-    return request(base, (raw) => adminNotificationCodec.decode(raw).data, 'POST', command);
+  /** One send from the form; a retry with the same batch ID returns its first result. */
+  async function sendNotification(command: unknown) {
+    return request(`${base}/sends`, (raw) => notificationSendResultCodec.decode(raw).data, 'POST', command);
+  }
+  /** People matching a name or @username, each role's size, and who the form sends as. */
+  async function loadRecipients(search: string) {
+    const path = search === '' ? `${base}/people` : `${base}/people?${new URLSearchParams({ q: search })}`;
+    return request(path, (raw) => notificationRecipientDirectoryCodec.decode(raw).data);
   }
   async function editNotification(id: string, command: unknown): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data, 'PUT', command);
@@ -156,7 +164,8 @@ export function createNotificationAdministrationClient(host: Pick<
     loadMessages,
     retractNotifications,
     loadNotification,
-    publishNotification,
+    sendNotification,
+    loadRecipients,
     editNotification,
     deleteNotification,
     failureDetails,

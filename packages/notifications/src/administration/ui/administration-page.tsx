@@ -154,6 +154,7 @@ function NotificationManagement() {
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
       notification={editor === 'new' ? undefined : editor}
+      initialAudience={tab === 'personal' ? 'people' : 'global'}
       onAccessFailure={setListAccessFailure}
       onCancel={closeEditor}
       onSaved={() => { closeEditor(); setNotice('saved'); void refreshLists(); }}
