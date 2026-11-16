@@ -92,6 +92,7 @@ export default {
       'ui.badge',
       'ui.button',
       'ui.cn',
+      'ui.drawer',
       'ui.help-hint',
       'ui.input-group',
       'ui.native-select',

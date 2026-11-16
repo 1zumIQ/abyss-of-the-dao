@@ -213,3 +213,94 @@ describe('ConfigurationWorkbench checks', () => {
     expect(props.setPackageIntent).toHaveBeenCalledWith(ids.leijie.slice('package:'.length), { operation: 'clear' });
   });
 });
+
+describe('ConfigurationWorkbench on a phone', () => {
+  function renderPhone(overrides: Partial<ConfigurationWorkbenchProps> = {}) {
+    let controls: Parameters<NonNullable<ConfigurationWorkbenchProps['phoneChrome']>>[0] | null = null;
+    const rendered = renderWorkbench({
+      layout: 'phone',
+      phoneChrome: (value) => {
+        controls = value;
+        return null;
+      },
+      checksActions: <button type="button">Auto-resolve</button>,
+      ...overrides,
+    });
+    return { ...rendered, controls: () => controls! };
+  }
+
+  it('draws the map under one row of Search and Browse, without the desktop panels', () => {
+    renderPhone();
+    expect(screen.getByRole('button', { name: 'Search 312 items and entries' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Browse' })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(map()).getByRole('button', { name: '182 MODs need only 道源核心, group' })).toBeInTheDocument();
+    // The status line and find row stand in for the map's head and stats; the legend opens from the ⋯ menu.
+    expect(screen.queryByText('312 items in 15 nodes · 3 requiring action')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Legend' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'View controls' })).getByRole('button', { name: 'Fit view' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Browse' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Inspector' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('raises an item at half height, pulls it up, and closes back to the overview', () => {
+    renderPhone();
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    const sheet = screen.getByRole('dialog', { name: '青云宗扩展' });
+    expect(sheet).toHaveAttribute('data-size', 'half');
+    expect(within(sheet).getByRole('region', { name: 'Relations' })).toBeInTheDocument();
+    // Focus redraws the neighbourhood.
+    expect(screen.getByText(/^青云宗扩展 · \d+ of 312 shown$/)).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Raise the sheet to show entries' }));
+    expect(sheet).toHaveAttribute('data-size', 'full');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close 青云宗扩展' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText(/of 312 shown$/)).not.toBeInTheDocument();
+  });
+
+  it('shows a group’s breakdown, whose Open list opens its windowed list', () => {
+    renderPhone();
+    fireEvent.click(within(map()).getByRole('button', { name: '182 MODs need only 道源核心, group' }));
+    const sheet = screen.getByRole('dialog', { name: '182 MODs need only 道源核心' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Open list' }));
+    const list = screen.getByRole('region', { name: '182 MODs' });
+    expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0);
+  });
+
+  it('opens category tiles from Browse, a tile’s list, and goes back to Browse', () => {
+    renderPhone();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    const browse = screen.getByRole('dialog', { name: 'Browse' });
+    fireEvent.click(within(browse).getByRole('button', { name: 'MOD, 247' }));
+    expect(within(screen.getByRole('dialog', { name: 'Browse' })).getByRole('region', { name: 'MOD' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Browse' })).getByRole('button', { name: 'Browse' }));
+    expect(within(screen.getByRole('dialog', { name: 'Browse' })).getByRole('button', { name: 'MOD, 247' })).toBeInTheDocument();
+  });
+
+  it('opens Checks and Adjustments from the status line with the actions in their header', () => {
+    const { controls } = renderPhone({ undoDepth: 2 });
+    act(() => controls().openChecks());
+    const sheet = screen.getByRole('dialog', { name: 'Checks and adjustments' });
+    expect(within(sheet).getByRole('button', { name: 'Auto-resolve' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: /^Checks · / })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Adjustments · / }));
+    expect(within(sheet).getByRole('button', { name: /^Adjustments · / })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('searches in its own sheet and focuses the picked item', async () => {
+    renderPhone();
+    fireEvent.click(screen.getByRole('button', { name: 'Search 312 items and entries' }));
+    const sheet = screen.getByRole('dialog', { name: 'Search items, groups and entries' });
+    fireEvent.change(within(sheet).getByRole('combobox', { name: 'Search items, groups and entries' }), { target: { value: '青云' } });
+    fireEvent.click(within(sheet).getAllByRole('option', { name: /青云宗扩展/ })[0]!);
+    expect(await screen.findByRole('dialog', { name: '青云宗扩展' })).toBeInTheDocument();
+  });
+
+  it('opens the legend from the page menu’s control', () => {
+    const { controls } = renderPhone();
+    expect(controls().legendOpen).toBe(false);
+    act(() => controls().setLegendOpen(true));
+    expect(screen.getByRole('dialog', { name: 'Legend' })).toBeInTheDocument();
+    expect(controls().legendOpen).toBe(true);
+  });
+});

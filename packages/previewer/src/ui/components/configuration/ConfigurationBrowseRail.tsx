@@ -355,3 +355,53 @@ export function ConfigurationBrowseRail({
     </aside>
   );
 }
+
+/** Browse on a phone: each category as a tile with its count and status bar; a tile opens its own list. */
+export function ConfigurationCategoryTiles({
+  categories,
+  onOpenCategory,
+}: Readonly<{ categories: ConfigurationCategoriesV1; onOpenCategory(id: ConfigurationCategoryIdV1): void }>) {
+  const t = useTranslations(configurationWorkbenchMessages);
+  const groups = [
+    ['rail.group.needsYou', categories.needsYou],
+    ['rail.group.byType', categories.byType],
+    ['rail.group.groupedBy', categories.groupedBy],
+  ] as const;
+  return (
+    <div className={styles.tileGroups}>
+      {groups.map(([groupKey, list]) => (
+        <section aria-label={t(groupKey)} key={groupKey}>
+          <h3 className={styles.groupLabel}>{t(groupKey)}</h3>
+          <div className={styles.tiles}>
+            {list.map((category) => {
+              const Icon = CATEGORY_ICONS[category.id];
+              const total = category.bar ? Object.values(category.bar).reduce((sum, value) => sum + value, 0) : 0;
+              return (
+                <button
+                  aria-label={t('rail.categoryLabel', { label: t(`category.${category.id}`), count: category.count })}
+                  className={styles.tile}
+                  key={category.id}
+                  onClick={() => onOpenCategory(category.id)}
+                  type="button"
+                >
+                  <Icon aria-hidden="true" className={styles.tile__icon} />
+                  <span className={styles.tile__label}>{t(`category.${category.id}`)}</span>
+                  <b className={styles.tile__count} data-tone={categoryTone(category.id)}>{category.count}</b>
+                  {category.bar && total > 0 ? (
+                    <span aria-label={barLabel(category, t)} className={cn(styles.bar, styles.tile__bar)} role="img">
+                      {(['ok', 'changed', 'action', 'warning', 'inactive'] as const).map((status) => (
+                        category.bar![status] > 0
+                          ? <i data-status={status} key={status} style={{ width: `${(category.bar![status] / total) * 100}%` }} />
+                          : null
+                      ))}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
