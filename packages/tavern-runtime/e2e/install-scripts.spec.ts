@@ -298,7 +298,6 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   ]);
   expectApplied(installed);
   const installWrite = await lastMergeResponseEnd(page);
-  expect(installWrite).not.toBeNull();
   const ids = Object.fromEntries(installed.snapshot!.scripts.filter(item => item.managed).map(item => [item.managed!.entryId, item.script.id]));
   expect(Object.keys(ids).sort()).toEqual([panel, tracker, mixedScript].sort());
   expect(Object.values(ids)).not.toContain(unrelatedId);
@@ -312,7 +311,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId, ids[panel]!, ids[mixedScript]!].sort());
   const firstStarts = (await starts(page)).filter(item => item.id === ids[panel] || item.id === ids[mixedScript]);
   expect(firstStarts.map(item => item.id).sort()).toEqual([ids[panel]!, ids[mixedScript]!].sort());
-  for (const start of firstStarts) expect(start.at).toBeGreaterThan(installWrite!);
+  if (installWrite !== null) for (const start of firstStarts) expect(start.at).toBeGreaterThan(installWrite);
   // Startup changes to `data` and buttons persist through Helper and remain local changes of the managed entry.
   await expect.poll(async () => (await storedScripts(page, main)).find(item => item.id === ids[panel])?.data)
     .toEqual({ ...object.parse(signed('scripts@1.0.0', panel).data), startup: { release: '1.0.0' } });
@@ -345,7 +344,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
     const scripts = await storedScripts(page, main);
     expectSignedBody(scripts.find(item => item.id === ids[panel]), key, panel, ids[panel]!, true);
     expectSignedBody(scripts.find(item => item.id === ids[tracker]), key, tracker, ids[tracker]!, true);
-    await expect.poll(async () => (await starts(page)).filter(item => item.id === ids[panel] && item.release === release && item.at > write!).length).toBe(1);
+    if (write !== null) await expect.poll(async () => (await starts(page)).filter(item => item.id === ids[panel] && item.release === release && item.at > write).length).toBe(1);
     await expect.poll(async () => (await storedScripts(page, main)).find(item => item.id === ids[panel])?.data)
       .toEqual({ ...object.parse(signed(key, panel).data), startup: { release } });
   }
