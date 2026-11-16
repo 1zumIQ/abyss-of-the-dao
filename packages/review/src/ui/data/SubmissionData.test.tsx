@@ -211,6 +211,18 @@ describe('SubmissionData', () => {
       .toHaveAttribute('href', '/workshop/review');
   });
 
+  it('loads the submission in one status inside the review frame', () => {
+    mocks.detailState.data = undefined;
+    mocks.detailState.isLoading = true;
+
+    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+
+    expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Review submission' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading submitted content…' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+  });
+
   it('keeps other read failures inside the review frame with a reload', () => {
     mocks.detailState.data = undefined;
     mocks.detailState.error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE');

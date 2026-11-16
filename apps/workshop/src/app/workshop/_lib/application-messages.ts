@@ -75,8 +75,6 @@ export const messages = defineMessages({
     "loadingCreationCenter": "Loading creation center",
     "openingEditorSection2": "Opening editor section",
     "loadingDraft2": "Loading draft",
-    "checkingTheCurrentSessionPermissionsAndSubmissionDataReading": "Please wait a moment.",
-    "loadingReviewContent": "Loading review…",
     "noPublicContentHere": "Content unavailable",
     "thisPackageVersionOrPublisherMayNotExistOr": "This work, version, or author is unavailable or was removed.",
     "packagewikilink.viewInWiki": "View in Wiki"
@@ -155,8 +153,6 @@ export const messages = defineMessages({
     "loadingCreationCenter": "正在载入创作中心",
     "openingEditorSection2": "正在打开编辑分区",
     "loadingDraft2": "正在读取草稿",
-    "checkingTheCurrentSessionPermissionsAndSubmissionDataReading": "请稍候。",
-    "loadingReviewContent": "正在读取审核…",
     "noPublicContentHere": "内容不可用",
     "thisPackageVersionOrPublisherMayNotExistOr": "此作品、版本或作者不可用或已移除。",
     "packagewikilink.viewInWiki": "在 WIKI 中查看"

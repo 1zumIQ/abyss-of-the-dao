@@ -28,7 +28,7 @@ import { PublicationRetry } from '@daoyuan/review/ui/client/publication-retry';
 import {
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
-import { StatePanel } from '@daoyuan/ui/state-panel';
+import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 import {
   reviewDecisionsPagePath,
   reviewDeskViewPath,
@@ -154,10 +154,9 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
           scopeLabel={translateCopy("reviewqueuedatapage.reviewQueue")}
         />
       ) : (
-        <StatePanel
-          eyebrow={translateCopy("reviewqueuedatapage.reviewQueue")}
-          title={translateCopy("reviewqueuedatapage.loadingPendingSubmissions")}
+        <ManagementLoading
           description={translateCopy("reviewqueuedatapage.loadingTheReviewQueueForTheCurrentFilters")}
+          title={translateCopy("reviewqueuedatapage.loadingPendingSubmissions")}
         />
       )}
     </DeskPage>
@@ -215,10 +214,10 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
           scopeLabel={translateCopy("reviewqueuedatapage.publicationTaskList")}
         />
       ) : (
-        <StatePanel
-          eyebrow={translateCopy("reviewqueuedatapage.publicationTasks")}
-          title={translateCopy("reviewqueuedatapage.loadingPublicationTasks")}
+        <ManagementLoading
           description={translateCopy("reviewqueuedatapage.loadingPublicationStatesRequiringReviewerAttention")}
+          shape="lane"
+          title={translateCopy("reviewqueuedatapage.loadingPublicationTasks")}
         />
       )}
     </DeskPage>
@@ -266,10 +265,9 @@ function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>)
           scopeLabel={translateCopy("reviewqueuedatapage.reviewQueue")}
         />
       ) : (
-        <StatePanel
-          eyebrow={translateCopy("reviewqueuedatapage.reviewQueue")}
-          title={translateCopy("reviewqueuedatapage.loadingRecentDecisions")}
+        <ManagementLoading
           description={translateCopy("reviewqueuedatapage.loadingTheDecisionsOfTheLastThirtyDays")}
+          title={translateCopy("reviewqueuedatapage.loadingRecentDecisions")}
         />
       )}
     </DeskPage>
