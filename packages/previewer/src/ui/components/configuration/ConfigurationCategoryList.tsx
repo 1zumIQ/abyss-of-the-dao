@@ -4,7 +4,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 
 import { Button } from '@daoyuan/ui/button';
-import { cn } from '@daoyuan/ui/cn';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Search, X } from 'lucide-react';
@@ -28,8 +27,6 @@ export type ConfigurationListRow = Readonly<{
   type: ConfigurationItemTypeV1 | 'group';
   /** Version or count at the row's end. */
   end: string;
-  /** A phone row's second line: type, publisher, status and how many items build on it. */
-  sub?: string;
   hasUpdate: boolean;
   publisherKey: string | null;
 }>;
@@ -63,6 +60,8 @@ interface ConfigurationCategoryListProps {
   variant?: 'overlay' | 'sheet';
   /** A control before the title, such as a phone sheet's way back to Browse. */
   leading?: ReactNode;
+  /** The filter's placeholder; "Filter {count} {title}" when omitted. */
+  filterPlaceholder?: string;
 }
 
 /** A category's own list over the graph's edge: filtered, sorted and windowed. It closes back to the graph. */
@@ -75,6 +74,7 @@ export function ConfigurationCategoryList({
   onClose,
   variant = 'overlay',
   leading,
+  filterPlaceholder,
 }: ConfigurationCategoryListProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const rowHeight = ROW_HEIGHT[variant];
@@ -156,23 +156,23 @@ export function ConfigurationCategoryList({
         </Button>
       </div>
       <div className={styles.sheet__tools}>
-        <InputGroup>
+        <InputGroup className={styles.searchField}>
           <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
           <InputGroupInput
             aria-label={t('list.filter', { title })}
             onChange={(event) => changeFilter(event.currentTarget.value)}
-            placeholder={t('list.filterPlaceholder', { count: rows.length, title })}
+            placeholder={filterPlaceholder ?? t('list.filterPlaceholder', { count: rows.length, title })}
             type="search"
             value={filter}
           />
         </InputGroup>
-        <div aria-label={t('list.chips')} className={cn('c-segmented', styles.sheet__chips)} role="group">
+        <div aria-label={t('list.chips')} className={styles.sheet__chips} role="group">
           {(['all', 'action', 'changed', 'updates'] as const).map((candidate) => (
             // A phone sheet keeps every chip, at zero too, so the row never shifts.
             chipCounts[candidate] > 0 || candidate === 'all' || sheet ? (
               <button
                 aria-pressed={chip === candidate}
-                className="c-segmented__item"
+                className={styles.chip}
                 key={candidate}
                 onClick={() => changeChip(candidate)}
                 type="button"
@@ -181,10 +181,23 @@ export function ConfigurationCategoryList({
               </button>
             ) : null
           ))}
+          {/* A phone sheet sorts from a chip at the row's end: "Sort: attention ▾". */}
+          {sheet ? (
+            <label className={styles.chip} data-select="true">
+              {t('list.sortOption', { option: t(`list.sortShort.${sort}`) })}
+              <span aria-hidden="true">▾</span>
+              <select aria-label={t('list.sort')} onChange={(event) => changeSort(event.currentTarget.value as Sort)} value={sort}>
+                {(['attention', 'name', 'type'] as const).map((option) => (
+                  <option key={option} value={option}>{t('list.sortOption', { option: t(`list.sort.${option}`) })}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
+        {sheet ? null : (
         <div className={styles.sheet__row}>
           {/* Each option reads with its control's name, as the closed select shows only the chosen one. */}
-          <NativeSelect aria-label={t('list.sort')} onChange={(event) => changeSort(event.currentTarget.value as Sort)} size="sm" value={sort}>
+          <NativeSelect aria-label={t('list.sort')} className={styles.select} onChange={(event) => changeSort(event.currentTarget.value as Sort)} size="sm" value={sort}>
             {(['attention', 'name', 'type'] as const).map((option) => (
               <NativeSelectOption key={option} value={option}>
                 {t('list.sortOption', { option: t(`list.sort.${option}`) })}
@@ -193,6 +206,7 @@ export function ConfigurationCategoryList({
           </NativeSelect>
           <NativeSelect
             aria-label={t('list.publisher')}
+            className={styles.select}
             disabled={publishers.length === 0}
             onChange={(event) => changePublisher(event.currentTarget.value)}
             size="sm"
@@ -206,6 +220,7 @@ export function ConfigurationCategoryList({
             ))}
           </NativeSelect>
         </div>
+        )}
       </div>
       <div
         className={styles.sheet__list}
@@ -230,13 +245,13 @@ export function ConfigurationCategoryList({
                   type="button"
                 >
                   <span aria-hidden="true" className={styles.dot} data-tone={row.status} />
-                  {sheet && row.sub ? (
+                  {sheet ? (
                     <span className={styles.row__main}>
                       <span className={styles.row__name}>{row.name}</span>
-                      <span className={styles.row__sub}>{row.sub}</span>
+                      {row.by ? <span className={styles.row__sub}>{row.by}</span> : null}
                     </span>
                   ) : <span className={styles.row__name}>{row.name}{row.by ? <small>{row.by}</small> : null}</span>}
-                  <span className={styles.row__end} data-tone={row.status}>{row.end}</span>
+                  <span className={styles.row__end} data-tone={row.status === 'ok' && row.hasUpdate ? 'changed' : row.status}>{row.end}</span>
                 </button>
               </li>
             ))}
@@ -249,7 +264,7 @@ export function ConfigurationCategoryList({
         </p>
       ) : (
         <div className={styles.sheet__foot}>
-          <span>{t('list.range', range)}</span>
+          <span>{t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}</span>
           <span>{t('list.selectToFocus')}</span>
         </div>
       )}

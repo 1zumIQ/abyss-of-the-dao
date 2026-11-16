@@ -26,12 +26,20 @@ describe('resolveModalCharacterAvailability', () => {
       v52: [{ id: 2, name: '林若悠', aliases: [] }, { id: 241, name: '魏喑', aliases: [] }],
     });
     expect(resolveModalCharacterAvailability(catalog, '林若悠'))
-      .toEqual({ canonicalName: '林若悠', versions: ['v51', 'v52'] });
+      .toEqual({ canonicalName: '林若悠', versions: ['v51', 'v52'], aliases: [] });
     expect(resolveModalCharacterAvailability(catalog, '圣女'))
-      .toEqual({ canonicalName: '林若悠', versions: ['v51'] });
+      .toEqual({ canonicalName: '林若悠', versions: ['v51'], aliases: ['圣女'] });
     expect(resolveModalCharacterAvailability(catalog, '魏喑'))
-      .toEqual({ canonicalName: '魏喑', versions: ['v52'] });
+      .toEqual({ canonicalName: '魏喑', versions: ['v52'], aliases: [] });
     expect(resolveModalCharacterAvailability(catalog, '无名')).toBeNull();
+  });
+
+  it('gives the aliases of the latest version with the character, as that version routes them', () => {
+    const catalog = indexes({
+      v51: [{ id: 3, name: '万璇玑', aliases: ['旧称'] }],
+      v52: [{ id: 3, name: '万璇玑', aliases: ['万宝楼大小姐', '青衣', '万宝楼大小姐'] }, { id: 9, name: '青衣', aliases: [] }],
+    });
+    expect(resolveModalCharacterAvailability(catalog, '万璇玑')?.aliases).toEqual(['万宝楼大小姐']);
   });
 
   it('keeps a character apart from another one that a version gives the same alias', () => {
@@ -40,8 +48,8 @@ describe('resolveModalCharacterAvailability', () => {
       v52: [{ id: 7, name: '甲', aliases: [] }, { id: 9, name: '青衣', aliases: [] }],
     });
     expect(resolveModalCharacterAvailability(catalog, '青衣'))
-      .toEqual({ canonicalName: '青衣', versions: ['v52'] });
+      .toEqual({ canonicalName: '青衣', versions: ['v52'], aliases: [] });
     expect(resolveModalCharacterAvailability(catalog, '甲'))
-      .toEqual({ canonicalName: '甲', versions: ['v51', 'v52'] });
+      .toEqual({ canonicalName: '甲', versions: ['v51', 'v52'], aliases: [] });
   });
 });

@@ -173,13 +173,15 @@ export function ConsumerPackageDirectory<
     downloadsHint: collectionPending ? t("sorting_available_after_full_directory_loads") : t("download_count_unavailable"),
   };
 
+  const listControls = <>{headingActions}<DirectorySortControl {...sortControlProps} /></>;
+
   return (
     <section className="l-stack" aria-labelledby={titleId}>
       <div className="c-pub-list-head c-pub-list-head--gallery c-app-entrance__controls">
         {lead}
-        {headingActions}
         <h2 className="sr-only" id={titleId} tabIndex={-1}>{title}</h2>
-        <DirectorySortControl {...sortControlProps} />
+        {/* Beside a title, scope and sort stay together and wrap under it as one group. */}
+        {lead ? <div className="c-pub-list-head__controls">{listControls}</div> : listControls}
       </div>
       <DirectorySortMenuContent><DirectorySortControl {...sortControlProps} mobile /></DirectorySortMenuContent>
       {filters}

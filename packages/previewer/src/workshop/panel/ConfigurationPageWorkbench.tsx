@@ -3,20 +3,19 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
-import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
+import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/diagnostic-copy';
 
-import { Maximize, RotateCcw, Shapes, Undo2 } from 'lucide-react';
+import { Info, Maximize, RotateCcw, Undo2 } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useHeaderSidebarToggle } from '@daoyuan/workshop-client/shell/HeaderActions';
 
 import {
-  ConfigurationCommandBar,
   ConfigurationWorkbench,
   type ConfigurationEmptyCanvasFile,
   type ConfigurationWorkbenchPhoneControls,
 } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
-import type { LocalPreviewGraphHeaderStat } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
-import { localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model';
+import { ConfigurationCommandBar, useConfigurationVerdict } from '@daoyuan/previewer/ui/components/ConfigurationCommandBar';
+import { configurationChecksSummary, localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   MobileShellChrome,
@@ -27,6 +26,8 @@ import {
   type MobileShellStatusTone,
 } from '@daoyuan/ui/mobile-shell';
 
+import { useConfigurationSession } from './configuration-session';
+import type { WorkshopPreviewHeaderStat } from './presentation';
 import styles from './workshop-preview-panel.module.css';
 
 export interface ConfigurationPageWorkbenchProps {
@@ -39,7 +40,7 @@ export interface ConfigurationPageWorkbenchProps {
   busy: boolean;
   surface: 'file' | 'tavern';
   layout: 'desktop' | 'phone';
-  headerStats: readonly LocalPreviewGraphHeaderStat[];
+  headerStats: readonly WorkshopPreviewHeaderStat[];
   /** Auto-resolve, Undo and Reset all: the command bar's on the desktop, the Checks sheet's on a phone. */
   actions: ReactNode;
   /** The file picker, or Tavern's read and save steps. */
@@ -104,11 +105,17 @@ function PhoneChrome({
     onValueChange: phoneSearch.onValueChange,
     expanded: true,
     onCancel: phoneSearch.onCancel,
+    resetIcon: 'clear',
   } : undefined), [phoneSearch]);
   const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translateGraph);
   const tone = localPreviewOverlayToneV1(projection.overlay, projection.graph.verdict);
-  const blocked = projection.overlay.items.filter(({ severity }) => severity === 'blocked').length;
-  const pageState = blocked > 0 ? translateWorkbench('phone.status.resolve', { count: blocked }) : verdict.title;
+  const blocked = useMemo(
+    () => configurationChecksSummary(projection.graph, projection.overlay).toResolve,
+    [projection.graph, projection.overlay],
+  );
+  // The verdict in the status line's few words: "2 conflicts", or the verdict's own title.
+  const pageState = blocked === 1 ? translateWorkbench('phone.status.conflict')
+    : blocked > 1 ? translateWorkbench('phone.status.conflicts', { count: blocked }) : verdict.title;
   const undoDepth = state.undoDepth;
   const changed = projection.diff.summary.changedNodes;
 
@@ -135,17 +142,18 @@ function PhoneChrome({
           onSelect: () => void actions.resetChanges(),
         },
         {
-          kind: 'toggle',
+          kind: 'action',
           key: 'configuration-legend',
           label: translateWorkbench('map.legend'),
-          icon: Shapes,
-          checked: legendOpen,
-          onCheckedChange: setLegendOpen,
+          icon: Info,
+          onSelect: () => setLegendOpen(!legendOpen),
         },
       );
     }
     // With unread notifications on its badge the ⋯ trigger says so; otherwise the shell names it.
-    const triggerLabel = (count: number | undefined) => (count ? translateWorkbench('phone.menu.more', { count }) : undefined);
+    const triggerLabel = (count: number | undefined) => (count
+      ? translateWorkbench('phone.menu.more', { count })
+      : translateWorkbench('phone.menu.moreNone'));
     return items.length > 0 ? { label: menuLabel, items, triggerLabel } : undefined;
   }, [actions, changed, hasCard, legendOpen, menuItems, menuLabel, mutationDisabled, setLegendOpen, translateWorkbench, undoDepth]);
 
@@ -205,25 +213,13 @@ export function ConfigurationPageWorkbench({
   selectedNodeId,
   onSelectedNodeIdChange,
 }: ConfigurationPageWorkbenchProps) {
-  const translateGraph = useTranslations(localPreviewGraphMessages);
-  const { state } = preview;
-  const { projection } = state;
-  const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translateGraph);
-  const hasCard = state.card !== null || projection.graph.nodes.length > 0;
-  const mutationDisabled = busy || state.readOnly || state.analysis.status === 'checking';
-  // The card and core read as empty until they are known, like the counts at zero.
-  const stats = useMemo(() => headerStats.map((stat) => ({
-    ...stat,
-    empty: stat.emphasis === 'identity'
-      ? state.card === null || (stat.id === 'core' && !state.card.coreVersion)
-      : stat.value === '0',
-  })), [headerStats, state.card]);
+  const session = useConfigurationSession(preview, { busy, headerStats });
+  const { hasCard, mutationDisabled } = session;
+  const verdict = useConfigurationVerdict({ ...session, surface });
   return (
     <ConfigurationWorkbench
+      {...session}
       useRailToggle={useHeaderSidebarToggle}
-      applyPackageContentAction={preview.actions.applyPackageContent}
-      applySwitchAction={preview.actions.applyDirectSwitch}
-      checking={busy || state.analysis.status === 'checking'}
       checksActions={phoneChecksAction ?? actions}
       commandBar={({ openChecks }) => (
         <ConfigurationCommandBar
@@ -232,25 +228,14 @@ export function ConfigurationPageWorkbench({
           onOpenChecks={openChecks}
           setup={setup}
           task={task}
-          verdict={{
-            ...verdict,
-            tone: localPreviewOverlayToneV1(projection.overlay, projection.graph.verdict),
-          }}
+          verdict={verdict}
         />
       )}
-      diff={projection.diff}
       emptyCanvas={emptyCanvas}
-      graph={projection.graph}
-      hasCard={hasCard}
+      emptyCanvasTask={surface === 'tavern' ? task : undefined}
       initialSelectedNodeId={selectedNodeId}
       layout={layout}
-      loadEntryContentDetail={preview.localDetails.loadEntryContent}
-      loadNodeDetail={preview.localDetails.loadNode}
-      mutationDisabled={mutationDisabled}
-      onResetAll={() => void preview.actions.resetChanges()}
       onSelectedNodeIdChange={onSelectedNodeIdChange}
-      onUndo={() => void preview.actions.undo()}
-      overlay={projection.overlay}
       phoneChrome={(controls) => (
         <PhoneChrome
           controls={controls}
@@ -265,13 +250,9 @@ export function ConfigurationPageWorkbench({
           surface={surface}
         />
       )}
-      revision={preview.revision}
-      setPackageIntent={preview.actions.setPackageIntent}
-      stats={stats}
       surface={surface}
       tavernConnecting={surface === 'tavern'
         && (preview.tavern.bridge.status === 'connecting' || preview.tavern.bridge.status === 'unavailable')}
-      undoDepth={state.undoDepth}
     />
   );
 }

@@ -4,7 +4,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 
 import { Button } from '@daoyuan/ui/button';
-import { cn } from '@daoyuan/ui/cn';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@daoyuan/ui/drawer';
 import { ChevronLeft, IdCard, LayoutGrid, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -185,18 +184,18 @@ export function ConfigurationPhone({
           title={t('phone.sheet.checks')}
         />
         <div className={styles.phoneSheet__tools}>
-          <div aria-label={t('phone.sheet.checks')} className={cn('c-segmented', styles.phoneSheet__tabs)} role="group">
+          <div aria-label={t('phone.sheet.checks')} className={styles.phoneSeg} role="tablist">
             {(['checks', 'adjustments'] as const).map((candidate) => (
               <button
-                aria-pressed={checksTab === candidate}
-                className="c-segmented__item"
+                aria-selected={checksTab === candidate}
                 key={candidate}
                 onClick={() => onChecksTabChange(candidate)}
+                role="tab"
                 type="button"
               >
                 {t(candidate === 'checks' ? 'inspector.checks' : 'inspector.adjustments')}
                 {' · '}
-                <b>{candidate === 'checks' ? checks.count : checks.adjustments}</b>
+                {candidate === 'checks' ? checks.count : checks.adjustments}
               </button>
             ))}
           </div>

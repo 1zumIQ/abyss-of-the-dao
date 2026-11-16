@@ -4,7 +4,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { Button } from '@daoyuan/ui/button';
-import type { ReactNode } from 'react';
 import { RotateCcw, Undo2, WandSparkles } from 'lucide-react';
 
 import type {
@@ -16,7 +15,6 @@ import styles from './workshop-preview-panel.module.css';
 
 export interface PanelActionsProps {
   preview: WorkshopPreviewContextValue;
-  applyAction?: ReactNode;
   /** Bare variant removes borders, background, and padding for inline header actions. */
   bare?: boolean;
   busy?: boolean;
@@ -31,7 +29,6 @@ export interface PanelActionsProps {
 
 export function PanelActions({
   preview,
-  applyAction,
   bare = false,
   busy = false,
   repairOnly = false,
@@ -41,7 +38,7 @@ export function PanelActions({
   const { actions, state } = preview;
   const canRepair = state.projection.capabilities.repair;
 
-  if (!canRepair && state.undoDepth === 0 && !applyAction) return null;
+  if (!canRepair && state.undoDepth === 0) return null;
 
   const mutationDisabled = busy
     || state.readOnly
@@ -58,7 +55,6 @@ export function PanelActions({
         size="sm"
         type="button"
       >
-        <WandSparkles aria-hidden="true" data-icon="inline-start" />
         {t("resolve_automatically")}</Button>
     ) : null;
   }
@@ -114,7 +110,6 @@ export function PanelActions({
             <RotateCcw aria-hidden="true" data-icon="inline-start" />
           </Button>
         ) : null}
-        {applyAction}
       </div>
     </section>
   );

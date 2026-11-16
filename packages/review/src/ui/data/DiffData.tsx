@@ -85,6 +85,7 @@ export function DiffData({
         description={translateCopy("reviewdiffdata.theCompleteDiffCouldNotBeRefreshedShowingThe")}
         legend={translateCopy("reviewdiffdata.outdatedReviewDiffInteractionPaused")}
         onRetry={state.mutate}
+        subject={translateCopy("reviewdiffdata.staleSubject")}
       >
         <ReviewSection
           anchorId="review-section-diff"

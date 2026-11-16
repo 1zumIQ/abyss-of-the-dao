@@ -59,22 +59,29 @@ function withQuery(pathname: string, values: Readonly<Record<string, string | nu
   return encoded === '' ? pathname : `${pathname}?${encoded}`;
 }
 
-/** A queue's page and counts. The previous page stays shown while the next one loads. */
-export function useWikiQueue(query: WikiQueueQuery) {
+async function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
+  return (await requestWorkshopData(
+    withQuery(`${API_ROOT}/queue`, {
+      queue: query.queue,
+      q: query.search,
+      work: query.packageRecordId,
+      kind: query.kind === 'all' ? null : query.kind,
+      model: query.model,
+      cursorSortAt: query.cursor?.sortAt,
+      cursorEntryId: query.cursor?.entryId,
+    }),
+    wikiQueueResponseSchema,
+  )).data;
+}
+
+/**
+ * A queue's page and counts. The previous page stays shown while the next one loads. A null query
+ * reads nothing, for a page that needs the queue only once a dialog opens.
+ */
+export function useWikiQueue(query: WikiQueueQuery | null) {
   return useSWR<WikiQueueView, WorkshopDataError>(
-    wikiAdministrationDataKeys.queue(query),
-    async () => (await requestWorkshopData(
-      withQuery(`${API_ROOT}/queue`, {
-        queue: query.queue,
-        q: query.search,
-        work: query.packageRecordId,
-        kind: query.kind === 'all' ? null : query.kind,
-        model: query.model,
-        cursorSortAt: query.cursor?.sortAt,
-        cursorEntryId: query.cursor?.entryId,
-      }),
-      wikiQueueResponseSchema,
-    )).data,
+    query === null ? null : wikiAdministrationDataKeys.queue(query),
+    () => readWikiQueue(query!),
     { keepPreviousData: true },
   );
 }
@@ -86,6 +93,7 @@ export function useWikiRuns(query: WikiRunsQuery) {
       withQuery(`${API_ROOT}/runs`, {
         q: query.search,
         status: query.status === 'all' ? null : query.status,
+        by: query.startedBy === 'anyone' ? null : query.startedBy,
         cursorStartedAt: query.cursor?.startedAt,
         cursorRunId: query.cursor?.runId,
       }),

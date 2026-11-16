@@ -33,6 +33,7 @@ describe('generated modal assets manifest', () => {
       matchedBy: 'name',
       // Later releases may add versions; the published history stays.
       versionsWithCharacter: expect.arrayContaining(['v53', 'v54', 'v55']),
+      aliases: expect.any(Array),
     });
     expect(resolveModalCharacterAssetData('v53', '不存在的人物')).toBeNull();
     for (const inheritedName of ['toString', 'constructor', '__proto__']) {

@@ -18,3 +18,21 @@
 .fixture-image-action img {
   display: block;
 }
+
+/* Directory cards behind the configuration dock. */
+.fixture-directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-4);
+  padding: 0;
+  margin: var(--space-4) 0;
+  list-style: none;
+}
+
+.fixture-directory li {
+  block-size: 14rem;
+  padding: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--panel);
+}

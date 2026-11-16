@@ -587,7 +587,7 @@ export function ApplauseButton({
       aria-description={quotaExhausted
         ? t('exhaustedQuotaHelp')
         : t('applauseGestureHelp')}
-      title={quotaExhausted ? t('viewDailyQuota') : t('continuousApplauseTitle', { p0: label })}
+      title={quotaExhausted ? t('viewDailyQuota') : label}
       aria-expanded={open}
       aria-controls={open ? `${ownerId}-count-popover` : undefined}
       disabled={disabled}
