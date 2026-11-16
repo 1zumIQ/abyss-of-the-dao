@@ -121,8 +121,10 @@ describe('DataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Sign in to continue to Review desk' }))
+    expect(screen.getByRole('heading', { name: 'Sign in to manage the Workshop' }))
       .toBeInTheDocument();
+    expect(screen.getByRole('alert'))
+      .toHaveTextContent('Review desk needs a Discord sign-in. Embedded Tavern sessions don’t count.');
     expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument();
     expect(screen.getByRole('alert')).not.toHaveTextContent('Include this page link');
@@ -150,11 +152,33 @@ describe('DataFailure', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('Include this page link');
     expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
       .not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Diagnostics'));
+    // A refusal says who can help; it carries no diagnostics line.
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/Diagnostics/u);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('private permission detail');
+  });
+
+  it('draws a failed read as the page panel with a quiet diagnostics line', () => {
+    const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
+    render(
+      <DataFailure
+        error={new WorkshopDataError('http', 'private detail', 503, 'SERVICE_UNAVAILABLE', null, failureId)}
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
+        onRetry={vi.fn()}
+        pageLabel="Works"
+        returnTo="/workshop/admin/packages"
+        scopeLabel="Administration"
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Works couldn’t load' })).toBeInTheDocument();
+    expect(screen.getByRole('alert'))
+      .toHaveTextContent('The server didn’t answer. Your search and filters are kept; try again in a moment.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    fireEvent.click(screen.getByText('Diagnostics · copy for support'));
     expect(screen.getByText(/Diagnostic ID:/u)).toBeVisible();
     expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
-    expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent('FORBIDDEN');
-    expect(screen.getByRole('alert')).not.toHaveTextContent('private permission detail');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('private detail');
   });
 
   it('retries a recoverable data failure through the shared action', () => {
@@ -172,11 +196,11 @@ describe('DataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: /Could not connect to Review desk/u }))
+    expect(screen.getByRole('heading', { name: 'Review desk couldn’t load' }))
       .toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(/connection.*reload/iu);
+    expect(screen.getByRole('alert')).toHaveTextContent(/The server didn’t answer\./u);
     expect(screen.getByRole('alert')).toHaveTextContent('Include this page link in your report.');
-    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(retry).toHaveBeenCalledOnce();
   });

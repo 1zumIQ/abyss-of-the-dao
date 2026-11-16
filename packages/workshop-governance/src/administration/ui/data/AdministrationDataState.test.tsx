@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -89,9 +89,11 @@ describe('AdministrationDataState', () => {
       mutate,
     });
 
-    expect(screen.getByRole('heading', { name: /administration.*unavailable/iu }))
+    expect(screen.getByRole('heading', { name: 'Administration couldn’t load' }))
       .toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(screen.getByRole('alert'))
+      .toHaveTextContent('The server didn’t answer. Your search and filters are kept; try again in a moment.');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 
@@ -102,14 +104,21 @@ describe('AdministrationDataState', () => {
     }, {
       title: 'This work isn’t here',
       requested: '019b1022-8a8e-7a86-96e8-3d458ac39601',
-      back: { href: '/workshop/admin/packages', label: 'Back to Works' },
+      back: { href: '/workshop/admin/packages', label: 'Back to Works', list: 'Works' },
     });
 
     expect(mocks.notFound).not.toHaveBeenCalled();
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Works' }))
+      .toHaveAttribute('href', '/workshop/admin/packages');
+    expect(crumbs).toHaveTextContent('Not found');
     expect(screen.getByRole('heading', { name: 'This work isn’t here' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Works' }))
       .toHaveAttribute('href', '/workshop/admin/packages');
-    expect(screen.getByRole('button', { name: 'Copy the requested ID' })).toBeInTheDocument();
+    // The board names the requested ID without a copy button.
+    expect(screen.getByText('Requested')).toBeInTheDocument();
+    expect(screen.getByTitle('019b1022-8a8e-7a86-96e8-3d458ac39601')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copy/iu })).not.toBeInTheDocument();
   });
 
   it('shows one list-shaped loading state before the first response', () => {
@@ -151,8 +160,10 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: /sign in.*administration/iu }))
+    expect(screen.getByRole('heading', { name: 'Sign in to manage the Workshop' }))
       .toBeInTheDocument();
+    expect(screen.getByRole('alert'))
+      .toHaveTextContent('Administration needs a Discord sign-in. Embedded Tavern sessions don’t count.');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
@@ -197,8 +208,8 @@ describe('AdministrationDataFailure', () => {
     );
 
     expect(mocks.notFound).not.toHaveBeenCalled();
-    expect(screen.getByRole('heading', { name: /administration.*unavailable/iu }))
+    expect(screen.getByRole('heading', { name: 'Administration couldn’t load' }))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
   });
 });

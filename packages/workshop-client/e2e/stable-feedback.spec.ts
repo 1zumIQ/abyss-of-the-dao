@@ -45,7 +45,7 @@ for (const width of [1440, 390]) {
       await page.emulateMedia({ reducedMotion: 'reduce' });
     });
 
-    test('stale warning remains visible and recovery preserves disabled local state', async ({ page }) => {
+    test('stale note pauses the content and recovery preserves local state', async ({ page }) => {
       await page.goto(`${server.origin}/stale`);
       const input = page.getByLabel('Name being edited', { exact: true });
       const save = page.getByRole('button', { name: 'Save content', exact: true, includeHidden: true });
@@ -56,28 +56,17 @@ for (const width of [1440, 390]) {
       const originalButton = await bounds(save);
       await screenshot(page, 'stale-initial', width);
       await page.getByRole('button', { name: 'Fail refresh' }).click();
-      const warning = page.getByRole('alert', { name: "Outdated data" }).filter({ hasText: "Paused" });
-      await expect(warning).toBeVisible();
-      const triggerBounds = await bounds(page.getByRole('button', { name: 'Fail refresh' }));
-      const warningBounds = await bounds(warning);
-      expect(warningBounds.y).toBeLessThan(triggerBounds.y + triggerBounds.height);
-      expect(warningBounds.y + warningBounds.height).toBeGreaterThan(triggerBounds.y);
+      // The note stands above the paused content, as the management boards draw a failed refresh.
+      const note = page.getByRole('status').filter({ hasText: 'Refreshing failed' });
+      await expect(note).toBeVisible();
+      await expect(note).toContainText(/^Showing the data from .+\. Refreshing failed, so its actions are paused until it works\./u);
+      const noteBounds = await bounds(note);
+      expect(noteBounds.y + noteBounds.height).toBeLessThanOrEqual((await bounds(input)).y);
       await expect(input).toBeDisabled();
       await expect(save).toBeDisabled();
       await expect(input).toHaveValue('尚未保存的本地编辑');
-      await settle(page);
-      await unchanged(input, originalInput);
-      await unchanged(save, originalButton);
       await screenshot(page, 'stale', width);
-      await page.getByRole('button', { name: 'View Outdated data warning', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toBeVisible();
-      await expect(input).toBeDisabled();
-      await unchanged(input, originalInput);
-      await screenshot(page, 'stale-open', width);
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog', { name: 'Outdated data warning', exact: true })).toBeHidden();
-      await expect(page.getByRole('button', { name: 'View Outdated data warning', exact: true })).toBeFocused();
-      const retry = page.getByRole('button', { name: "Reload latest data", exact: true });
+      const retry = note.getByRole('button', { name: 'Retry', exact: true });
       await expect(retry).toBeEnabled();
       await retry.focus();
       await expect(retry).toBeFocused();
@@ -85,36 +74,32 @@ for (const width of [1440, 390]) {
       await expect(input).not.toBeFocused();
       await expect(save).not.toBeFocused();
       await retry.click();
+      await expect(note).toBeHidden();
       await expect(input).toBeEnabled();
       await expect(save).toBeEnabled();
       await expect(input).toHaveValue('尚未保存的本地编辑');
+      await settle(page);
       await unchanged(input, originalInput);
       await unchanged(save, originalButton);
       await save.click();
-      await expect(page.getByRole('status')).toContainText('Save count: 1');
+      await expect(page.getByRole('status').filter({ hasText: 'Save count' })).toContainText('Save count: 1');
       await noHorizontalOverflow(page);
     });
   });
 }
 
-test('compact stale feedback shares a narrow toolbar without clipping its actions', async ({ page }) => {
+test('compact stale note keeps its retry inside a narrow page', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(`${server.origin}/stale`);
-  const trigger = page.getByRole('button', { name: 'Fail refresh' });
   const input = page.getByLabel('Name being edited', { exact: true });
   await expect(input).toBeVisible();
-  await settle(page);
-  const originalInput = await bounds(input);
-  await trigger.click();
-  const warning = page.getByRole('alert', { name: "Outdated data" });
-  await expect(warning).toContainText("Paused");
-  const triggerBounds = await bounds(trigger);
-  const warningBounds = await bounds(warning);
-  expect(warningBounds.y).toBeLessThan(triggerBounds.y + triggerBounds.height);
-  await unchanged(input, originalInput);
-  const hint = await bounds(page.getByRole('button', { name: 'View Outdated data warning' }));
-  const retry = await bounds(page.getByRole('button', { name: "Reload latest data" }));
-  expect(hint.x + hint.width).toBeLessThanOrEqual(retry.x);
+  await page.getByRole('button', { name: 'Fail refresh' }).click();
+  const note = page.getByRole('status').filter({ hasText: 'Refreshing failed' });
+  await expect(note).toBeVisible();
+  const noteBounds = await bounds(note);
+  const retry = await bounds(note.getByRole('button', { name: 'Retry', exact: true }));
+  expect(retry.x).toBeGreaterThanOrEqual(noteBounds.x);
+  expect(retry.x + retry.width).toBeLessThanOrEqual(noteBounds.x + noteBounds.width);
   expect(retry.x + retry.width).toBeLessThanOrEqual(320);
   await noHorizontalOverflow(page);
   await screenshot(page, 'stale-compact', 320);

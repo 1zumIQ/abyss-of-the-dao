@@ -4,6 +4,7 @@ import { selectMessage } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
 
+import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
@@ -97,16 +98,26 @@ export function CleanupReprocessAction({
   }
 
   const unavailable = disabled || scheduling || committed;
+  // A task the server is already scheduling says so in place of a retry nobody can press.
+  if (scheduling && !pending && !committed) {
+    return (
+      <div className="c-review-actions">
+        <Badge variant="info">{translateCopy("cleanupreprocessaction.scheduling")}</Badge>
+        <AdministrationNotice notice={message} />
+      </div>
+    );
+  }
   return (
     <div className="c-review-actions">
       <Button
         disabled={unavailable || pending}
         onClick={() => setConfirmationOpen(true)}
         ref={trigger}
+        size="sm"
         type="button"
         variant="outline"
       >
-        {scheduling ? translateCopy("cleanupreprocessaction.scheduling") : pending ? translateCopy("scheduling2") : committed ? translateCopy("cleanupreprocessaction.registered") : translateCopy("cleanupreprocessaction.reprocess")}
+        {pending ? translateCopy("scheduling2") : committed ? translateCopy("cleanupreprocessaction.registered") : translateCopy("cleanupreprocessaction.reprocess")}
       </Button>
       <AdministrationNotice notice={message} />
       <HighRiskConfirmDialog

@@ -22,6 +22,7 @@ export function AdministrationEntityHead({
   actions,
   by,
   crumbs,
+  identifier,
   phoneMenu = false,
   tags,
   title,
@@ -35,8 +36,10 @@ export function AdministrationEntityHead({
   crumbs: readonly AdministrationCrumb[];
   /** The phone top bar's ⋯ menu carries the actions, so phones hide their buttons. */
   phoneMenu?: boolean;
-  /** Badges and the ID chip. */
+  /** The badges. */
   tags: ReactNode;
+  /** The raw ID chip: after the badges, on its own row on phones. */
+  identifier?: ReactNode;
   title: string;
 }> & AdministrationCover) {
   return (
@@ -48,6 +51,7 @@ export function AdministrationEntityHead({
           <h1 className="c-admin-entity__title">{title}</h1>
           {by ? <p className="c-admin-entity__by">{by}</p> : null}
           <div className="c-admin-entity__tags">{tags}</div>
+          {identifier ? <div className="c-admin-entity__id">{identifier}</div> : null}
         </div>
       </div>
       {actions ? <div className="c-admin-entity__actions">{actions}</div> : null}
@@ -103,17 +107,42 @@ function abbreviateAdministrationId(value: string): string {
 
 /**
  * A raw ID as one chip: a label, the ID shortened in the middle, and a button that copies it whole.
- * When every copy method fails, the whole ID is shown for manual copying.
+ * When every copy method fails, the whole ID is shown for manual copying. Without `copyLabel` the
+ * chip only names the ID, as a missing record's "Requested" chip does.
  */
-export function AdministrationIdChip({
+export function AdministrationIdChip(props: Readonly<{
+  /** The shortened form shown in the chip; the ID with its hexadecimal run shortened by default. */
+  display?: string;
+  label: string;
+  value: string;
+} & (
+  | {
+    /** Names the button, e.g. "Copy package ID". */
+    copyLabel: string;
+    operation: string;
+  }
+  | { copyLabel?: undefined; operation?: undefined }
+)>) {
+  const { display, label, value } = props;
+  const chip = (copy?: ReactNode) => (
+    <span className="c-admin-id" title={value}>
+      <span className="c-admin-id__label">{label}</span>
+      <span className="c-admin-id__value">{display ?? abbreviateAdministrationId(value)}</span>
+      {copy}
+    </span>
+  );
+  if (props.copyLabel === undefined) return chip();
+  return <CopyableIdChip chip={chip} copyLabel={props.copyLabel} operation={props.operation} value={value} />;
+}
+
+function CopyableIdChip({
+  chip,
   copyLabel,
-  label,
   operation,
   value,
 }: Readonly<{
-  /** Names the button, e.g. "Copy package ID". */
+  chip: (copy: ReactNode) => ReactNode;
   copyLabel: string;
-  label: string;
   operation: string;
   value: string;
 }>) {
@@ -126,9 +155,7 @@ export function AdministrationIdChip({
   }, [copied]);
   return (
     <>
-      <span className="c-admin-id" title={value}>
-        <span className="c-admin-id__label">{label}</span>
-        <span className="c-admin-id__value">{abbreviateAdministrationId(value)}</span>
+      {chip(
         <button
           aria-label={copyLabel}
           className="c-admin-id__copy"
@@ -138,8 +165,8 @@ export function AdministrationIdChip({
           type="button"
         >
           <Copy aria-hidden="true" />
-        </button>
-      </span>
+        </button>,
+      )}
       <span
         className="c-admin-id__status"
         data-tone={copied === false ? 'manual' : undefined}
@@ -153,10 +180,15 @@ export function AdministrationIdChip({
 
 /** The values under a detail head, each a label over its value. */
 export function AdministrationFactBar({
+  bare = false,
   facts,
-}: Readonly<{ facts: readonly Readonly<{ label: string; value: ReactNode }>[] }>) {
+}: Readonly<{
+  /** Inside a panel the bar loses its frame and its first value sits on the panel's edge. */
+  bare?: boolean;
+  facts: readonly Readonly<{ label: string; value: ReactNode }>[];
+}>) {
   return (
-    <dl className="c-admin-factbar">
+    <dl className={bare ? 'c-admin-factbar c-admin-factbar--bare' : 'c-admin-factbar'}>
       {facts.map((fact) => (
         <div key={fact.label} className="c-admin-factbar__item">
           <dt>{fact.label}</dt>

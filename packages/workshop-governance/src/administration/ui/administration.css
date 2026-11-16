@@ -109,6 +109,12 @@
   font-weight: 600;
 }
 
+/* Clear lanes, one line each, together after the stalled ones. */
+.c-admin-clear-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
 /* A clear state inside a panel, without the dashed frame it has on its own. */
 .c-admin-clear--bare {
   padding: 0;
