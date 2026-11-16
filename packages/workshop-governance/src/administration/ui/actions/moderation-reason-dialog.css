@@ -1,4 +1,45 @@
-/* The reason dialog every moderation and account action opens: target card, consequences, reason. */
+/* The reason dialog every moderation and account action opens: target card, consequences, reason.
+   The board's dialog: 32rem, a hairline-strong card with the large radius over a lightly blurred
+   page, the management pages' 16px / 1.5 text, 20px between its sections and Cancel as its only
+   way out. */
+.c-dialog__content.c-workshop-overlay__surface.c-admin-reason-dialog {
+  --dialog-content-width: min(calc(100vw - 2rem), 32rem);
+
+  max-height: calc(100dvh - 2rem);
+  border-color: var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.c-admin-reason-backdrop.c-dialog__overlay.c-workshop-overlay__backdrop {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.c-admin-reason-dialog > .c-workshop-overlay__header {
+  padding-inline-end: var(--space-6);
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__title {
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__description {
+  line-height: 1.6;
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__body {
+  padding-top: var(--space-5);
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__footer {
+  padding-top: var(--space-5);
+}
+
 
 .c-admin-reason {
   display: grid;
@@ -63,6 +104,24 @@
 .c-admin-reason__field label {
   font-size: var(--text-sm);
   font-weight: 500;
+}
+
+.c-admin-reason__field textarea {
+  min-height: 5.5rem;
+  padding: var(--space-3);
+  border-color: var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-admin-reason__field textarea::placeholder {
+  color: color-mix(in oklab, currentcolor 50%, transparent);
+}
+
+.c-admin-reason__field textarea:focus-visible {
+  border-color: var(--line-gold);
 }
 
 .c-admin-reason__hint {

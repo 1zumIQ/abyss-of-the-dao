@@ -56,11 +56,11 @@ describe('ScriptReviewReportCleanupSection', () => {
     expect(within(section).getByRole('heading', { name: 'Script analysis report cleanup' }))
       .toBeInTheDocument();
     expect(within(section).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      'Item', 'Status', 'Scheduled', 'Delayed', 'Reports awaiting deletion', 'Latest failure', 'Actions',
+      'Item', 'Status', 'Scheduled', 'Overdue', 'Reports awaiting deletion', 'Latest failure', 'Actions',
     ]);
     const [, row] = within(section).getAllByRole('row');
     expect(within(row!).getAllByRole('cell').slice(0, 6).map((cell) => cell.textContent)).toEqual([
-      'Script analysis reports of deleted contentNo linked work',
+      '—Script analysis reports of deleted contentNo linked package',
       'Awaiting deletion',
       expect.any(String),
       '3 hours',
@@ -82,10 +82,11 @@ describe('ScriptReviewReportCleanupSection', () => {
     });
   });
 
-  it('disables another recovery while a handoff is pending', () => {
+  it('says a task is scheduling instead of offering another recovery', () => {
     render(<ScriptReviewReportCleanupSection items={[{ ...item, scheduling: true }]} />);
 
-    expect(screen.getByRole('button', { name: 'Scheduling' })).toBeDisabled();
+    expect(screen.getByText('Scheduling')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Retry cleanup|Scheduling/u })).toBeNull();
   });
 
   it('keeps conflict diagnostics beside a notice that follows the active locale', async () => {
@@ -138,7 +139,7 @@ describe('ScriptReviewReportCleanupSection', () => {
     render(<ScriptReviewReportCleanupSection items={[]} />);
 
     const section = screen.getByRole('region', { name: 'Script analysis report cleanup' });
-    expect(section).toHaveTextContent('Script analysis report cleanupNo script analysis report cleanup needs attention.');
+    expect(section).toHaveTextContent('Script analysis report cleanupNo report cleanup needs attention.');
     expect(within(section).queryByRole('table')).not.toBeInTheDocument();
   });
 });
@@ -198,9 +199,9 @@ describe('CleanupLaneSummary', () => {
     const lanes = within(screen.getByRole('navigation', { name: 'Cleanup lanes' })).getAllByRole('link');
     expect(lanes.map((lane) => [lane.textContent, lane.getAttribute('href')])).toEqual([
       ['—Expired upload cleanup', '#cleanup-uploads'],
+      ['1+Publication asset cleanup1 failing', '#cleanup-publications'],
       ['0Private asset reclamationNothing stalled', '#cleanup-private-objects'],
-      ['1+Publication asset cleanupOldest 1 day 2 hours overdue', '#cleanup-publications'],
-      ['1Script analysis report cleanupOldest 3 hours overdue', '#cleanup-script-review-reports'],
+      ['1Script analysis report cleanup1 failing', '#cleanup-script-review-reports'],
     ]);
   });
 });

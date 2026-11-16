@@ -13,7 +13,7 @@ import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages'
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherDetail } from '../publisher-detail';
-import { AdministrationDataState } from './AdministrationDataState';
+import { AdministrationDataState, isAdministrationRecordMissing } from './AdministrationDataState';
 import type {
   PublisherAdministrationDetailQueries,
 } from './client';
@@ -74,7 +74,7 @@ export function PublisherDetailData({
 
   return (
     <AdministrationPage
-      entityHead={account !== undefined}
+      entityHead={account !== undefined || isAdministrationRecordMissing(state.error)}
       lead={translateCopy("administrationpublisherdetaildata.eachAccountOrPermissionChangeRechecksCurrentAdministratorPermissions")}
       section="publishers"
       title={account?.displayName ?? translateCopy("administrationpublisherdetaildata.publisherDetails")}
@@ -88,6 +88,7 @@ export function PublisherDetailData({
           back: {
             href: publisherAdministrationListRoute(),
             label: translateCopy('administrationmissing.backToPublishers'),
+            list: translateCopy('administrationmissing.publishers'),
           },
         }}
         returnTo={returnTo}

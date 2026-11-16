@@ -6,7 +6,6 @@ import { messages } from './messages';
 
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
-import { ShieldCheck } from 'lucide-react';
 
 import { Button } from '@daoyuan/ui/button';
 import { shouldWithdrawWorkshopData, workshopDataFailureKind } from '@daoyuan/workshop-client/data';
@@ -15,7 +14,7 @@ import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { AdministrationReturnActions } from '../admin-page';
-import { AdministrationIdChip } from '../administration-detail';
+import { AdministrationCrumbs, AdministrationIdChip } from '../administration-detail';
 import {
   useManagementNavigationAccess,
   useManagementPageDestination,
@@ -30,7 +29,24 @@ export type AdministrationMissingRecord = Readonly<{
   title: string;
   /** The ID the page was opened with, offered for copying. */
   requested: string;
-  back: Readonly<{ href: Route; label: string }>;
+  /** The list the record belongs to: the crumb over the state ("Works / Not found") and its button. */
+  back: Readonly<{ href: Route; label: string; list: string }>;
+}>;
+
+/**
+ * Whether a record page's read says the record isn't there. Such a page leaves out its own head: the
+ * missing state opens with the crumbs back to the list.
+ */
+export function isAdministrationRecordMissing(error: unknown): boolean {
+  return workshopDataFailureKind(error) === 'not_found';
+}
+
+/** How a list or record names itself while a failed refresh pauses it; see StaleData. */
+type AdministrationStaleCopy =Readonly<{
+  /** "list" in "Showing the list from 9:41 AM". */
+  subject?: string;
+  /** What is paused: "Refreshing failed, so unlisting and restoring are paused until it works." */
+  description?: string;
 }>;
 
 /**
@@ -46,6 +62,7 @@ export function AdministrationDataState<Data>({
   loadingTitle,
   missing,
   returnTo,
+  stale,
   state,
 }: Readonly<{
   children: (data: Data, actionsDisabled: boolean) => ReactNode;
@@ -56,6 +73,7 @@ export function AdministrationDataState<Data>({
   /** A record page's missing state; without one a 404 reads as a service failure. */
   missing?: AdministrationMissingRecord;
   returnTo: string;
+  stale?: AdministrationStaleCopy;
   state: Readonly<{
     data: Data | undefined;
     error: unknown;
@@ -76,7 +94,7 @@ export function AdministrationDataState<Data>({
   }
   if (data !== undefined) {
     return (
-      <AdministrationStaleData error={error} reset={reset}>
+      <AdministrationStaleData error={error} reset={reset} stale={stale}>
         {children(data, Boolean(error))}
       </AdministrationStaleData>
     );
@@ -104,18 +122,21 @@ function AdministrationStaleData({
   children,
   error,
   reset,
+  stale,
 }: Readonly<{
   children: ReactNode;
   error: unknown;
   reset: () => void;
+  stale?: AdministrationStaleCopy;
 }>) {
   const translateCopy = useTranslations(messages);
   return (
     <StaleData
       error={error}
-      description={translateCopy("administrationstaledata.thisRefreshFailedAllAdministrationFormsArePausedTo")}
+      description={stale?.description ?? translateCopy("administrationstaledata.changesArePaused")}
       legend={translateCopy("administrationstaledata.outdatedAdministrationDataActionsPaused")}
       onRetry={reset}
+      subject={stale?.subject}
     >
       {children}
     </StaleData>
@@ -161,9 +182,13 @@ function AdministrationFailure({
   returnTo: string;
 }>) {
   const translateCopy = useTranslations(messages);
-  return (
+  const destination = useManagementPageDestination();
+  const recordMissing = missing !== undefined && isAdministrationRecordMissing(error);
+  const failure = (
     <DataFailure
       error={error}
+      // A missing record's state stands where the record's own head would be.
+      headingLevel={recordMissing ? 1 : 2}
       forbiddenActions={forbidden?.actions}
       forbiddenDescription={forbidden?.description ?? ''}
       forbiddenTitle={forbidden?.title ?? ''}
@@ -177,17 +202,27 @@ function AdministrationFailure({
         ),
         details: (
           <AdministrationIdChip
-            copyLabel={translateCopy('administrationmissing.copyRequestedId')}
             label={translateCopy('administrationmissing.requested')}
-            operation="copy_missing_record_id"
             value={missing.requested}
           />
         ),
       } : undefined}
       onRetry={reset}
+      pageLabel={destination?.label}
       returnTo={returnTo}
       scopeLabel={translateCopy("administrationdatafailure.administration")}
     />
+  );
+  // A missing record opens with the way back to its list, where the page head would be.
+  if (!recordMissing) return failure;
+  return (
+    <div className="c-admin-missing">
+      <AdministrationCrumbs
+        crumbs={[{ href: missing.back.href, label: missing.back.list }]}
+        current={translateCopy('administrationmissing.notFound')}
+      />
+      {failure}
+    </div>
   );
 }
 
@@ -229,7 +264,6 @@ function AdministrationAccessDenied({
         actions: reviewer ? (
           <Button asChild variant="outline">
             <NavigationLink href={'/workshop/review' as Route}>
-              <ShieldCheck aria-hidden="true" />
               {translateCopy('administrationdenied.backToTheReviewDesk')}
             </NavigationLink>
           </Button>

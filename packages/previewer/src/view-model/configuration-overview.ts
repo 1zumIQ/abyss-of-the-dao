@@ -6,6 +6,7 @@ import type {
   LocalPreviewGraphUnresolvedRelationV1,
   LocalPreviewGraphViewModelV1,
 } from './graph';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
 import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
 /**
@@ -204,6 +205,39 @@ function statusOf(
 export function configurationItemStatuses(graph: ConfigurationGraphInput): ReadonlyMap<string, ConfigurationItemStatusV1> {
   const unresolved = unresolvedByDeclarer(graph);
   return new Map(graph.nodes.map((node) => [node.nodeId, statusOf(node, unresolved)] as const));
+}
+
+export type ConfigurationChecksSummaryV1 = Readonly<{
+  /** What to resolve before saving: each blocking finding, plus each item needing action that no finding names. */
+  toResolve: number;
+  /** Items needing nothing from the user. */
+  needNothing: number;
+  total: number;
+  /** Whether the overview folds the items that need nothing into groups. */
+  folded: boolean;
+}>;
+
+/** The counts the verdict and the Checks summary read: what to resolve, and how much needs nothing. */
+export function configurationChecksSummary(
+  graph: ConfigurationGraphInput,
+  overlay: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'items'>,
+  statuses: ReadonlyMap<string, ConfigurationItemStatusV1> = configurationItemStatuses(graph),
+): ConfigurationChecksSummaryV1 {
+  const blocked = overlay.items.filter(({ severity }) => severity === 'blocked');
+  const named = new Set(blocked.flatMap(({ nodeIds }) => nodeIds));
+  let action = 0;
+  let unnamed = 0;
+  for (const { nodeId } of graph.nodes) {
+    if (statuses.get(nodeId) !== 'action') continue;
+    action += 1;
+    if (!named.has(nodeId)) unnamed += 1;
+  }
+  return {
+    toResolve: blocked.length + unnamed,
+    needNothing: graph.nodes.length - action,
+    total: graph.nodes.length,
+    folded: graph.nodes.length > DEFAULT_MINIMUM_FOLDED_NODES,
+  };
 }
 
 type GraphIndex = Readonly<{

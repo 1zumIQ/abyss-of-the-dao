@@ -22,7 +22,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = publicPageRoute(
   type?: string | null;
   tag?: string | null;
   onSubmit?: FormEventHandler<HTMLFormElement>;
-  /** Visible for tag/query filters; clears both when selected. Wired only on directory pages. */
+  /** Visible while the field holds a query; clears the query only, the theme keeps its own chip. Directory pages only. */
   onClearFilters?: () => void;
 }>) {
   const { locale } = useLocale();
@@ -30,13 +30,13 @@ function SearchForm({ value = '', type, tag, onSubmit, action = publicPageRoute(
   const [localMode, setLocalMode] = useState<DirectorySearchMode>('brief');
   const mode = searchMode ?? localMode;
   const inputRef = useRef<HTMLInputElement>(null);
-  const hasFilters = tag != null || value !== '';
+  const hasQuery = value !== '';
   return (
     <Form action={action} prefetch={false} role="search" className="c-topbar__search" onSubmit={onSubmit}>
       <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={getDirectorySearchModes(locale)} />
       <input key={value} ref={inputRef} type="search" name="query" maxLength={256}
         aria-label={translateCopy("searchform.searchPublicContent")} placeholder={mode === 'brief' ? translateCopy("searchform.searchTitlesDescriptionsOrAuthors") : translateCopy("searchform.searchTitlesDescriptionsAuthorsAndEntries")} defaultValue={value} />
-      {onClearFilters && hasFilters ? (
+      {onClearFilters && hasQuery ? (
         <button type="button" className="c-topbar__search-clear" aria-label={translateCopy("searchform.clearFilters")} title={translateCopy("searchform.clearFilters")}
           onClick={() => {
             onClearFilters();
@@ -69,7 +69,7 @@ function DirectorySearch({ action }: { action: Route }) {
       const value = new FormData(event.currentTarget).get('query');
       void setQuery({ query: typeof value === 'string' ? value.trim() || null : null, cursor: null });
     }} onClearFilters={() => {
-      void setQuery({ query: null, tag: null, cursor: null });
+      void setQuery({ query: null, cursor: null });
     }} />
   );
 }

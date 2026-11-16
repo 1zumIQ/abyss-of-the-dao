@@ -243,6 +243,14 @@ describe('ShareButton', () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
+  it('focuses the dialog itself when sharing a selected passage, so the passage stays selected', async () => {
+    const user = userEvent.setup();
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" fragment="一段设定" />);
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(screen.getByRole('dialog', { name: /苏媚/ })).toHaveFocus();
+  });
+
   it('owns keyboard focus while open and returns it to the trigger on Escape', async () => {
     const user = userEvent.setup();
     renderShareButton(<ShareButton characterName="苏媚" version="v50" />);

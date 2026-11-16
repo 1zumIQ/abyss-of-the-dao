@@ -100,7 +100,6 @@
     "@vinext/cloudflare": "catalog:",
     "agents": "catalog:",
     "drizzle-orm": "catalog:",
-    "elkjs": "catalog:",
     "image-size": "catalog:",
     "jsonc-parser": "catalog:",
     "lucide-react": "catalog:",

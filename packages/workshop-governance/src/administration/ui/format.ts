@@ -21,6 +21,11 @@ export function formatAdministrationDate(value: string, locale: Locale = DEFAULT
   return administrationDateFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
 }
 
+/** An account's roles as lists show them: the administrator role before the reviewer role. */
+export function rolesByRank<Role extends 'admin' | 'moderator'>(roles: readonly Role[]): Role[] {
+  return [...roles].sort((left, right) => Number(right === 'admin') - Number(left === 'admin'));
+}
+
 export function roleLabel(role: 'admin' | 'moderator', locale: Locale = DEFAULT_LOCALE): string {
   return role === 'admin' ? translate(messages, locale, "administrator") : translate(messages, locale, "reviewer");
 }

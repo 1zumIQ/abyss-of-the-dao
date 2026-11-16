@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Ellipsis, Search } from 'lucide-react';
+import { Ellipsis, Search } from 'lucide-react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
@@ -50,13 +50,14 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 /**
  * A list search that applies once typing pauses; text still being composed with an input method
- * waits for its commit. `/` focuses it from anywhere on the page.
+ * waits for its commit. `/` focuses it from anywhere on the page; `shortcutHint` shows the key.
  */
-export function AdministrationSearch({ label, placeholder, value, onCommit }: Readonly<{
+export function AdministrationSearch({ label, placeholder, value, onCommit, shortcutHint = true }: Readonly<{
   label: string;
   placeholder: string;
   value: string;
   onCommit(value: string): void;
+  shortcutHint?: boolean;
 }>) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(value);
@@ -95,7 +96,7 @@ export function AdministrationSearch({ label, placeholder, value, onCommit }: Re
       onCompositionStart={() => setComposing(true)}
       onCompositionEnd={(event) => { setComposing(false); setDraft(event.currentTarget.value); }}
     />
-    <kbd aria-hidden="true">/</kbd>
+    {shortcutHint ? <kbd aria-hidden="true">/</kbd> : null}
   </label>;
 }
 
@@ -126,8 +127,11 @@ export function AdministrationCount({ children }: Readonly<{ children: ReactNode
   return <span className="c-admin-toolbar__count" role="status">{children}</span>;
 }
 
-export function AdministrationTable({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <div className="c-admin-table"><table aria-label={label}>{children}</table></div>;
+/** The list's table; `compact` rows suit a long list of people and messages. */
+export function AdministrationTable({ label, compact = false, children }: Readonly<{ label: string; compact?: boolean; children: ReactNode }>) {
+  return <div className={`c-admin-table c-notification-admin-table${compact ? ' c-admin-table--compact' : ''}`}>
+    <table aria-label={label}>{children}</table>
+  </div>;
 }
 
 /** A row's ⋯ menu, which holds everything but the row's one inline action. */
@@ -142,6 +146,13 @@ export function AdministrationRowMenu({ label, disabled = false, children }: Rea
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="c-admin-menu" collisionPadding={12}>{children}</DropdownMenuContent>
   </DropdownMenu>;
+}
+
+/** A day without its year or time, e.g. a poll's deadline: "Nov 20". */
+export function useAdministrationDayFormat(): (time: number) => string {
+  const { locale } = useLocale();
+  const format = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }), [locale]);
+  return (time) => format.format(time);
 }
 
 /** Publication date and time in the viewer's language. */
@@ -195,10 +206,32 @@ export function AdministrationPager({ label, pageIndex, shown, total, hasNext, d
       total: number(total),
     })}</span>
     <div className="c-list-pagination__actions">
-      <Button variant="outline" disabled={pageIndex === 0 || disabled} onClick={onPrevious}><ChevronLeft aria-hidden="true" />{copy('previous')}</Button>
-      <Button variant="outline" disabled={!hasNext || disabled} onClick={onNext}>{copy('next')}<ChevronRight aria-hidden="true" /></Button>
+      <Button variant="outline" disabled={pageIndex === 0 || disabled} onClick={onPrevious}>{copy('previous')}</Button>
+      <Button variant="outline" disabled={!hasNext || disabled} onClick={onNext}>{copy('next')}</Button>
     </div>
   </nav>;
+}
+
+const IDENTITY_TONES = ['gold', 'jade', 'ink'] as const;
+
+/** A stable avatar tone per account: the Workshop lists' hash, so one person keeps one colour. */
+function identityTone(key: string): (typeof IDENTITY_TONES)[number] {
+  let hash = 0;
+  for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return IDENTITY_TONES[hash % IDENTITY_TONES.length]!;
+}
+
+/** A person's round avatar: the name's first character in the account's tone. */
+export function AdministrationPersonCover({ name, toneKey, size = 'md' }: Readonly<{
+  name: string;
+  /** The account's stable key, e.g. its publisher ID. */
+  toneKey: string;
+  /** `md` in a table row, `sm` in a suggestion, `xs` in a picked chip. */
+  size?: 'md' | 'sm' | 'xs';
+}>) {
+  return <span aria-hidden="true" className="c-admin-ident__cover c-notification-admin-cover" data-shape="round" data-size={size} data-tone={identityTone(toneKey)}>
+    {Array.from(name)[0]}
+  </span>;
 }
 
 /** A status with a dot; a hollow dot means none. */

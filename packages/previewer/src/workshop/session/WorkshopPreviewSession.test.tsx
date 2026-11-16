@@ -1634,7 +1634,7 @@ describe('Workshop preview React session boundary', () => {
       });
       fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
       const toast = within(await screen.findByRole('alertdialog', { hidden: true }));
-      fireEvent.click(toast.getByRole('button', { name: "Copy error", hidden: true }));
+      fireEvent.click(toast.getByRole('button', { name: "Copy failure details", hidden: true }));
       await waitFor(() => expect(writeText).toHaveBeenCalled());
       const copied = writeText.mock.calls[0]![0];
       for (const value of [failureId, 'LOCAL_PREVIEW_PROJECTION_INVALID', 'automatic-check', 'capture_tavern_snapshot']) {
@@ -1841,7 +1841,7 @@ describe('Workshop preview React session boundary', () => {
       renderTavernPreview();
       fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
       const copy = within(await screen.findByRole('alertdialog', { hidden: true }))
-        .getByRole('button', { name: "Copy error", hidden: true });
+        .getByRole('button', { name: "Copy failure details", hidden: true });
       fireEvent.click(copy);
       await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
       const exported = writeText.mock.calls[0]?.[0];
@@ -2659,7 +2659,9 @@ describe('Workshop installation maintenance in the Preview session', () => {
       : failureStage === 'Tavern capture' ? 'operation did not finish' : 'INDEX_SOURCE_UNAVAILABLE';
     const toast = await screen.findByRole('alertdialog', { hidden: true });
     expect(toast).toHaveTextContent(expected);
-    expect(within(toast).getByRole('button', { name: 'Copy error', hidden: true })).toBeInTheDocument();
+    // Tavern's apply toast words its copy action as the boards do; the migration notices keep "Copy error".
+    const copyLabel = failureStage === 'Tavern capture' ? 'Copy failure details' : 'Copy error';
+    expect(within(toast).getByRole('button', { name: copyLabel, hidden: true })).toBeInTheDocument();
     await act(async () => fireEvent.click(within(toast).getByLabelText('Close')));
     expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();

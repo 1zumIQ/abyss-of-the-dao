@@ -10,6 +10,11 @@ import {
   FileWarning,
   House,
   Inbox,
+  Info,
+  Library,
+  PenSquare,
+  RefreshCw,
+  Save,
   Settings,
   ShieldCheck,
   Sun,
@@ -26,6 +31,8 @@ import {
   MobileShellSession,
   MobileShellStatus,
   MobileShellTopBarBack,
+  MobileShellTopBarTool,
+  useMobileShellThemeMenuItem,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
@@ -162,4 +169,107 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+/*
+ * The slot bar boards (MobileBar.dc.html): Configuration in Tavern with a save waiting (TopbarPhoneConfig), a draft
+ * whose save failed (TopbarPhoneDraft) and a package page in Tavern with ⋯ open (TopbarPhoneMenu).
+ */
+const board = parameters.get('board');
+
+function SessionClose({ label }: Readonly<{ label: string }>) {
+  const control = useMemo(() => (
+    <button type="button" className="c-mobile-topbar__action c-workshop-tavern-control" aria-label={label}>
+      <span className="c-workshop-tavern-control__status c-workshop-tavern-control__status--ready" aria-hidden="true" />
+      <X aria-hidden="true" />
+    </button>
+  ), [label]);
+  const menuItem = useMemo<MobileShellMenuItem>(() => ({
+    kind: 'action',
+    key: 'close',
+    label: 'Close Workshop',
+    ariaLabel: 'Close Workshop',
+    icon: X,
+    tone: 'accent',
+    trailing: <><span className="c-mobile-menu__trailing-dot" aria-hidden="true" />Connected</>,
+  }), []);
+  const status = useMemo(() => ({ label: 'Connected', shortLabel: 'Connected', tone: 'accent' as const, indicator: true }), []);
+  return <MobileShellSession control={control} menuItem={menuItem} status={status} />;
+}
+
+function BoardApp() {
+  const theme = useMobileShellThemeMenuItem();
+  const footer = useMemo<readonly MobileShellMenuItem[]>(() => [
+    { kind: 'action', key: 'notifications', label: 'Notifications', icon: Bell, trailing: '3 unread' },
+    theme,
+    { kind: 'action', key: 'settings', label: 'Settings', icon: Settings },
+  ], [theme]);
+  const active = board === 'draft' ? 'create' : board === 'config' ? 'configuration' : 'directory';
+  const tabs = [
+    { key: 'directory', label: 'Directory', href: '#directory', icon: Library },
+    { key: 'configuration', label: 'Settings', ariaLabel: 'Local configuration', href: '#configuration', icon: Settings },
+    { key: 'create', label: 'Create', href: '#create', icon: PenSquare },
+    { key: 'admin', label: 'Admin', href: '#admin', icon: ShieldCheck },
+    // The Workshop's separate WIKI destination outside Tavern (?wiki), which the directory boards draw.
+    ...(parameters.has('wiki') ? [{ key: 'wiki', label: 'WIKI', href: '#wiki', icon: BookOpen, standalone: true }] : []),
+  ].map((tab) => ({ ...tab, active: tab.key === active }));
+  const title = board === 'draft' ? '[Draft name]' : board === 'config' ? 'Configuration' : '[Package name]';
+  return (
+    <MobileShell
+      appearance="bar"
+      title={title}
+      tabs={tabs}
+      brandMarkSrc="/daoyuan-logo.png"
+      menuBadgeCount={3}
+      menuFooterItems={footer}
+      linkComponent={Link}
+      navigationLabel="Workshop tabs"
+      scrollToTop
+    >
+      {board === 'draft' ? (
+        <>
+          <MobileShellTopBarBack>
+            <a className="c-back-button" href="#drafts" aria-label="Back to creation center"><ArrowLeft aria-hidden="true" /></a>
+          </MobileShellTopBarBack>
+          <MobileShellTopBarTool>
+            <button type="button" className="c-mobile-topbar__action" aria-label="Issues">
+              <Info aria-hidden="true" />
+              <span className="c-mobile-topbar__action-badge" aria-hidden="true">3</span>
+            </button>
+          </MobileShellTopBarTool>
+          <MobileShellStatus label="Save failed" tone="danger" indicator />
+          <MobileShellDock>
+            <MobileShellDockAction>Details</MobileShellDockAction>
+            <MobileShellDockAction icon={<RefreshCw aria-hidden="true" />} variant="primary">Retry save</MobileShellDockAction>
+          </MobileShellDock>
+        </>
+      ) : null}
+      {board === 'config' ? (
+        <>
+          <SessionClose label="Connected, Close Workshop" />
+          <MobileShellDock>
+            <MobileShellDockAction icon={<X aria-hidden="true" />}>Cancel</MobileShellDockAction>
+            <MobileShellDockAction icon={<Check aria-hidden="true" />} variant="primary">Confirm</MobileShellDockAction>
+          </MobileShellDock>
+        </>
+      ) : null}
+      {board === 'menu' ? (
+        <>
+          <MobileShellTopBarBack>
+            <a className="c-back-button" href="#directory" aria-label="Back to directory"><ArrowLeft aria-hidden="true" /></a>
+          </MobileShellTopBarBack>
+          <SessionClose label="Connected, Close Workshop" />
+          <MobileShellDock>
+            <MobileShellDockAction icon={<Save aria-hidden="true" />} variant="primary">Save</MobileShellDockAction>
+          </MobileShellDock>
+        </>
+      ) : null}
+      <main className="c-workshop-main fixture-board">
+        <h2 className="sr-only">Shared mobile shell preview</h2>
+        <div className="fixture-board__blocks" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, index) => <div key={index} />)}
+        </div>
+      </main>
+    </MobileShell>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(board ? <BoardApp /> : <App />);

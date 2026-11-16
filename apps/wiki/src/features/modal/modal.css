@@ -1,5 +1,5 @@
-/* Wiki entry chrome shared by Character and Lore without sharing their layouts. */
-:is(.c-character-modal, .c-lore-modal) {
+/* The Wiki's character Modal chrome; the Lore Modal is ModalLoreLayout (`@daoyuan/modal/lore.css`). */
+.c-character-modal {
   --modal-content-padding: 1.5rem;
   --modal-header-control-size: 2.125rem;
   --modal-header-control-icon-size: 1.25rem;
@@ -14,9 +14,6 @@
   --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
   --wiki-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
   --modal-canvas: var(--panel-strong);
-}
-
-.c-character-modal {
   border: 0.0625rem solid var(--line-strong);
   border-radius: 0.375rem;
   background: var(--modal-canvas);
@@ -28,50 +25,6 @@
 .c-character-modal:focus-visible {
   border-color: color-mix(in srgb, var(--gold-bright) 52%, transparent);
 }
-
-.c-lore-modal {
-  border-radius: 0.375rem;
-  background: var(--modal-canvas);
-  box-shadow: var(--shadow);
-}
-
-.c-lore-modal__content {
-  gap: 1.125rem;
-}
-
-.c-lore-modal__summary {
-  display: grid;
-  flex: 0 0 auto;
-  gap: 1rem;
-}
-
-.c-lore-modal__title-row {
-  flex-wrap: wrap;
-}
-
-.c-lore-modal__badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.c-lore-modal__badges.c-character-detail__meta-badges {
-  margin-bottom: 0;
-}
-
-.c-lore-modal__title {
-  line-height: 1.15;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.c-lore-modal__separator {
-  flex: 0 0 auto;
-  width: 100%;
-  border-top: 0.0625rem solid var(--wiki-modal-line-soft);
-}
-
 
 .c-character-detail-content__actions {
   display: flex;
@@ -147,6 +100,7 @@
   width: 100%;
   min-height: var(--modal-header-track-height, 2.125rem);
   margin-top: var(--modal-header-block-nudge, -0.375rem);
+  background: var(--modal-canvas, var(--panel));
 }
 
 .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
@@ -336,9 +290,11 @@
 }
 
 .c-missing-state.is-entering .c-missing-state__body > :nth-child(2) { animation-delay: 50ms; }
-.c-missing-state.is-entering .c-missing-state__body > :nth-child(3) { animation-delay: 100ms; }
-.c-missing-state.is-entering .c-missing-state__body > :nth-child(4) { animation-delay: 160ms; }
-.c-missing-state.is-entering .c-missing-state__body > :nth-child(5) { animation-delay: 230ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(3) { animation-delay: 90ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(4) { animation-delay: 140ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(5) { animation-delay: 180ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(6) { animation-delay: 230ms; }
+.c-missing-state.is-entering .c-missing-state__body > :nth-child(7) { animation-delay: 300ms; }
 
 .c-missing-state__title h2 {
   color: var(--text);
@@ -347,8 +303,15 @@
   font-weight: 700;
 }
 
+/* The aliases it is known by in the versions that have it. */
+.c-missing-state__alias {
+  margin-top: 0.25rem !important;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
 .c-missing-state__message {
-  margin-top: 1.25rem !important;
+  margin-top: 1.375rem !important;
   color: var(--text);
   font-size: 1rem;
   line-height: 1.6;
@@ -711,17 +674,15 @@ button.c-version-track__node:focus-visible,
   outline-offset: 0.125rem;
 }
 
-/* Header controls squeeze slightly when pressed. */
-.c-character-modal__control-btn {
-  transition:
-    background-color 140ms var(--ease-out, ease-out),
-    border-color 140ms var(--ease-out, ease-out),
-    color 140ms var(--ease-out, ease-out),
-    transform 260ms var(--ease-spring, ease-out);
-}
-
+/* Header controls squeeze slightly when pressed, on the icon button's own 120ms transform. */
 .c-character-modal__control-btn:active:not(:disabled) {
   transform: scale(0.92);
+}
+
+/* A control whose drawer or card is open: gold ink on a gold tint. */
+.c-icon-button.c-character-modal__control-btn:is(.is-open, [data-state="open"]) {
+  color: var(--gold-bright);
+  background: var(--gold-softer);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -730,111 +691,37 @@ button.c-version-track__node:focus-visible,
   }
 }
 
-/* ── Lore entry modal ──────────────────────────────────────────────────────
- * Back and close share one bar: same size, same inset from each edge, one
- * centre line. Neither enters the reading flow. A text-only entry sets its
- * header on that same axis, between the two, and keeps it pinned; an entry
- * with artwork floats the bar over the artwork and sets the header below. */
-.c-lore-modal {
-  --lore-control-inset: 1rem;
-  --lore-content-inline: clamp(1.5rem, 4vw, 3rem);
-  --lore-header-gap: 0.75rem;
-  --lore-controls-width: var(--modal-header-control-size);
+
+/*
+ * Entrance, once per opening: the dialog rises 1rem and settles from 98% over 520ms while the backdrop fades
+ * in over 360ms. ModalFrameEnvelope marks the opening (data-entering) and lets the loaded entry that replaces
+ * its skeleton continue the entrance; prev/next and linked entries stay still. Backwards fill keeps the
+ * settled dialog free for the cover's own transforms.
+ */
+.c-modal-frame__backdrop[data-entering] > .c-modal-frame__wrapper > .c-character-modal {
+  animation: c-character-modal-in 520ms var(--ease-out) var(--modal-entrance-offset, 0ms) backwards;
 }
 
-.c-lore-modal:has(> .c-modal-frame__controls > :nth-child(2)) {
-  --lore-controls-width: calc(2 * var(--modal-header-control-size) + 0.5rem);
+.c-modal-frame__backdrop[data-entering]:has(> .c-modal-frame__wrapper > .c-character-modal) > .c-modal-frame__backdrop-surface {
+  animation: c-character-modal-backdrop-in 360ms var(--ease-out) var(--modal-entrance-offset, 0ms) backwards;
 }
 
-.c-lore-modal:has(> .c-modal-frame__controls > :nth-child(3)) {
-  --lore-controls-width: calc(3 * var(--modal-header-control-size) + 1rem);
-}
-
-.c-lore-modal.c-modal-entry > .c-modal-frame__controls.c-character-modal__absolute-controls {
-  top: var(--lore-control-inset);
-  right: var(--lore-control-inset);
-  inset-block-start: var(--lore-control-inset);
-  inset-inline-end: var(--lore-control-inset);
-}
-
-.c-lore-modal > .c-character-modal__back-btn {
-  top: var(--lore-control-inset);
-  left: var(--lore-control-inset);
-}
-
-.c-lore-modal.c-modal-entry:not(.c-modal-entry--media) > .c-lore-modal__content {
-  padding-block-start: 0;
-  padding-inline: var(--lore-content-inline);
-}
-
-.c-lore-modal:not(.c-modal-entry--media) .c-lore-modal__summary > .c-character-modal__header {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-modal-fg, 2);
-  min-height: calc(var(--modal-header-control-size) + var(--lore-control-inset) + 0.25rem);
-  margin-top: 0;
-  padding-block: var(--lore-control-inset) 0.25rem;
-  padding-inline-end: max(
-    0rem,
-    calc(var(--lore-control-inset) + var(--lore-controls-width) + var(--lore-header-gap) - var(--lore-content-inline))
-  );
-  background: var(--modal-canvas);
-}
-
-/* With a back button, the whole column (title, keywords, body) starts after it,
- * so they share one left edge. */
-.c-lore-modal.c-modal-entry:not(.c-modal-entry--media):has(> .c-character-modal__back-btn) > .c-lore-modal__content {
-  padding-inline-start: max(
-    var(--lore-content-inline),
-    calc(var(--lore-control-inset) + var(--modal-header-control-size) + var(--lore-header-gap))
-  );
-}
-
-/* The read toggle: a labelled pill on the title's axis. */
-.c-modal-entry__read-toggle {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  height: var(--modal-header-control-size, 2.125rem);
-  padding-inline: 1rem 0.75rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold) 50%, transparent);
-  border-radius: var(--radius-full);
-  color: var(--gold-bright);
-  background: transparent;
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 140ms var(--ease-out, ease-out),
-    transform 260ms var(--ease-spring, ease-out);
-}
-
-.c-modal-entry__read-toggle-icon {
-  width: 1rem;
-  height: 1rem;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .c-modal-entry__read-toggle:hover {
-    background: color-mix(in srgb, var(--gold) 10%, transparent);
+@keyframes c-character-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.98);
   }
 }
 
-.c-modal-entry__read-toggle:active {
-  transform: scale(0.96);
-}
-
-.c-modal-entry__read-toggle:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: 0.125rem;
+@keyframes c-character-modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-modal-entry__read-toggle:active {
-    transform: none;
+  .c-modal-frame__backdrop[data-entering] > .c-modal-frame__wrapper > .c-character-modal,
+  .c-modal-frame__backdrop[data-entering]:has(> .c-modal-frame__wrapper > .c-character-modal) > .c-modal-frame__backdrop-surface {
+    animation: none;
   }
 }
