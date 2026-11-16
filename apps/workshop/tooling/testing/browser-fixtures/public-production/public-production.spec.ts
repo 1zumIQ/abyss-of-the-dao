@@ -341,7 +341,7 @@ test('the empty directory stays aligned when the desktop header grows', async ({
 
   const results = page.getByRole('region', { name: 'Filtered results' });
   const preview = page.getByRole('region', { name: 'Preview', exact: true });
-  await expect(results.getByText('No matches', { exact: true })).toBeVisible();
+  await expect(results.getByText('No matching works', { exact: true })).toBeVisible();
   await expect(preview).toBeVisible();
   await page.getByRole('banner').evaluate((header) => {
     header.style.paddingBlockEnd = `calc(${getComputedStyle(header).paddingBlockEnd} + 1rem)`;

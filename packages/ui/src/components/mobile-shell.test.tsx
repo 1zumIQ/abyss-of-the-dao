@@ -12,6 +12,7 @@ import {
   MobileShellChrome,
   MobileShellDock,
   MobileShellDockAction,
+  MobileShellFloatAction,
   MobileShellSession,
   MobileShellStatus,
   MobileShellTopBarBack,
@@ -123,5 +124,76 @@ describe('MobileShell slots', () => {
     const busy = within(dock).getByRole('button', { name: 'Saving to SillyTavern' });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
+  });
+});
+
+describe('MobileShell page registrations', () => {
+  it('puts a page float action in the end slot, hidden while the menu is open', async () => {
+    const onSelect = vi.fn();
+    renderShell(
+      <>
+        <MobileShellChrome menu={{ label: 'Page menu', items: [closeItem] }} />
+        <MobileShellFloatAction icon={<X aria-hidden="true" />} label="Fit view" onSelect={onSelect} />
+      </>,
+    );
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('button', { name: 'Fit view' }));
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument();
+
+    await openMenu();
+    expect(screen.queryByRole('button', { name: 'Fit view' })).not.toBeInTheDocument();
+  });
+
+  it('lets a page open search itself: no bar button, its field while expanded, Cancel back to the page', async () => {
+    const onCancel = vi.fn();
+    const search = { label: 'Search items', value: '', onValueChange: vi.fn(), onCancel };
+    const { rerender } = renderShell(<MobileShellChrome search={{ ...search, expanded: false }} />);
+    await flushPendingUpdates();
+    expect(screen.queryByRole('button', { name: 'Search items' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+
+    rerender(
+      <MobileShell tabs={[]} title="Public directory" linkComponent={TestLink} menuFooterItems={[]}>
+        <MobileShellChrome search={{ ...search, expanded: true }} />
+      </MobileShell>,
+    );
+    await flushPendingUpdates();
+    expect(screen.getByRole('searchbox', { name: 'Search items' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it('names the menu trigger from its badge, falling back to the shell’s name', async () => {
+    const triggerLabel = (count: number | undefined) => (count ? `More, ${count} unread notifications` : undefined);
+    const { rerender } = renderShell(<MobileShellChrome menu={{ label: 'Page menu', items: [closeItem], triggerLabel }} />);
+    await flushPendingUpdates();
+    expect(screen.getByRole('button', { name: 'Open filters and settings' })).toBeInTheDocument();
+
+    rerender(
+      <MobileShell tabs={[]} title="Public directory" linkComponent={TestLink} menuBadgeCount={3}>
+        <MobileShellChrome menu={{ label: 'Page menu', items: [closeItem], triggerLabel }} />
+      </MobileShell>,
+    );
+    await flushPendingUpdates();
+    expect(screen.getByRole('button', { name: 'More, 3 unread notifications' })).toBeInTheDocument();
+  });
+
+  it('shortens a status only while another shares the line', async () => {
+    const session = <MobileShellSession control={closeControl} menuItem={closeItem} status={{ label: 'Connection expired', shortLabel: 'Expired' }} />;
+    const { rerender } = renderShell(session);
+    await flushPendingUpdates();
+    expect(within(screen.getByRole('banner')).getByRole('status')).toHaveTextContent('Connection expired');
+
+    rerender(
+      <MobileShell tabs={[]} title="Public directory" linkComponent={TestLink} menuFooterItems={[]}>
+        <MobileShellStatus label="2 to resolve" />
+        {session}
+      </MobileShell>,
+    );
+    await flushPendingUpdates();
+    const line = within(screen.getByRole('banner')).getByRole('status');
+    expect(line).toHaveTextContent(/2 to resolve.*Expired/);
+    expect(line).not.toHaveTextContent('Connection expired');
   });
 });

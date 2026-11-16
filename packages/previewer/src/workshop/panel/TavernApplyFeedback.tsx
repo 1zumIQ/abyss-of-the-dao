@@ -54,7 +54,8 @@ export function TavernApplyFeedback({ preview }: Readonly<{
     }
     showToast({
       id: TAVERN_APPLY_TOAST_ID,
-      message,
+      // Marked so the phone page can keep it out of the way while a sheet or the ⋯ menu is open.
+      message: <span data-tavern-apply-toast="">{message}</span>,
       actions: operation.status === 'failed' && operation.diagnostic
         ? <LocalPreviewCopyFailureButton failure={operation.diagnostic} />
         : undefined,

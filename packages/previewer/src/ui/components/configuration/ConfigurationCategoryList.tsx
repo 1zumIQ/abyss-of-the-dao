@@ -28,6 +28,8 @@ export type ConfigurationListRow = Readonly<{
   type: ConfigurationItemTypeV1 | 'group';
   /** Version or count at the row's end. */
   end: string;
+  /** A phone row's second line: type, publisher, status and how many items build on it. */
+  sub?: string;
   hasUpdate: boolean;
   publisherKey: string | null;
 }>;
@@ -35,7 +37,8 @@ export type ConfigurationListRow = Readonly<{
 type Chip = 'all' | 'action' | 'changed' | 'updates';
 type Sort = 'attention' | 'name' | 'type';
 
-const ROW_HEIGHT = 40;
+/** Row pitch: 40px over the desktop map, 52px two-line rows in a phone sheet. */
+const ROW_HEIGHT = { overlay: 40, sheet: 52 } as const;
 /** Rows drawn when the list cannot measure itself, and beyond each edge of the visible window. */
 const FALLBACK_ROWS = 40;
 const OVERSCAN = 6;
@@ -74,6 +77,8 @@ export function ConfigurationCategoryList({
   leading,
 }: ConfigurationCategoryListProps) {
   const t = useTranslations(configurationWorkbenchMessages);
+  const rowHeight = ROW_HEIGHT[variant];
+  const sheet = variant === 'sheet';
   const [filter, setFilter] = useState('');
   const [chip, setChip] = useState<Chip>('all');
   const [sort, setSort] = useState<Sort>('attention');
@@ -130,22 +135,23 @@ export function ConfigurationCategoryList({
   const changeSort = restart(setSort);
   const changePublisher = restart(setPublisher);
 
-  const first = viewportHeight > 0 ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN) : 0;
-  const count = viewportHeight > 0 ? Math.ceil(viewportHeight / ROW_HEIGHT) + OVERSCAN * 2 : FALLBACK_ROWS;
+  const first = viewportHeight > 0 ? Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN) : 0;
+  const count = viewportHeight > 0 ? Math.ceil(viewportHeight / rowHeight) + OVERSCAN * 2 : FALLBACK_ROWS;
   const windowed = visibleRows.slice(first, first + count);
   const shownEnd = viewportHeight > 0
-    ? Math.min(visibleRows.length, Math.floor((scrollTop + viewportHeight) / ROW_HEIGHT))
+    ? Math.min(visibleRows.length, Math.floor((scrollTop + viewportHeight) / rowHeight))
     : Math.min(visibleRows.length, FALLBACK_ROWS);
-  const shownStart = visibleRows.length === 0 ? 0 : Math.min(visibleRows.length, Math.floor(scrollTop / ROW_HEIGHT) + 1);
+  const shownStart = visibleRows.length === 0 ? 0 : Math.min(visibleRows.length, Math.floor(scrollTop / rowHeight) + 1);
+  const range = { start: shownStart, end: shownEnd, total: visibleRows.length };
 
   return (
     <div aria-label={title} className={styles.sheet} data-variant={variant} role={variant === 'overlay' ? 'dialog' : 'region'}>
       <div className={styles.sheet__head}>
         {leading}
         <h3>{title}</h3>
-        <span className={styles.head__meta}>{rows.length}</span>
+        <span className={sheet ? styles.tag : styles.head__meta}>{rows.length}</span>
         <span className={styles.spacer} />
-        <Button aria-label={t('list.close', { title })} onClick={onClose} size="icon-sm" type="button" variant="ghost">
+        <Button aria-label={t('list.close', { title })} onClick={onClose} size={sheet ? 'icon' : 'icon-sm'} type="button" variant={sheet ? 'outline' : 'ghost'}>
           <X aria-hidden="true" />
         </Button>
       </div>
@@ -155,14 +161,15 @@ export function ConfigurationCategoryList({
           <InputGroupInput
             aria-label={t('list.filter', { title })}
             onChange={(event) => changeFilter(event.currentTarget.value)}
-            placeholder={t('list.filterPlaceholder', { count: rows.length })}
+            placeholder={t('list.filterPlaceholder', { count: rows.length, title })}
             type="search"
             value={filter}
           />
         </InputGroup>
         <div aria-label={t('list.chips')} className={cn('c-segmented', styles.sheet__chips)} role="group">
           {(['all', 'action', 'changed', 'updates'] as const).map((candidate) => (
-            chipCounts[candidate] > 0 || candidate === 'all' ? (
+            // A phone sheet keeps every chip, at zero too, so the row never shifts.
+            chipCounts[candidate] > 0 || candidate === 'all' || sheet ? (
               <button
                 aria-pressed={chip === candidate}
                 className="c-segmented__item"
@@ -176,19 +183,28 @@ export function ConfigurationCategoryList({
           ))}
         </div>
         <div className={styles.sheet__row}>
+          {/* Each option reads with its control's name, as the closed select shows only the chosen one. */}
           <NativeSelect aria-label={t('list.sort')} onChange={(event) => changeSort(event.currentTarget.value as Sort)} size="sm" value={sort}>
-            <NativeSelectOption value="attention">{t('list.sort.attention')}</NativeSelectOption>
-            <NativeSelectOption value="name">{t('list.sort.name')}</NativeSelectOption>
-            <NativeSelectOption value="type">{t('list.sort.type')}</NativeSelectOption>
+            {(['attention', 'name', 'type'] as const).map((option) => (
+              <NativeSelectOption key={option} value={option}>
+                {t('list.sortOption', { option: t(`list.sort.${option}`) })}
+              </NativeSelectOption>
+            ))}
           </NativeSelect>
-          {publishers.length > 1 ? (
-            <NativeSelect aria-label={t('list.publisher')} onChange={(event) => changePublisher(event.currentTarget.value)} size="sm" value={publisher}>
-              <NativeSelectOption value="">{t('list.publisher.any')}</NativeSelectOption>
-              {publishers.map((option) => (
-                <NativeSelectOption key={option.key} value={option.key}>{option.label}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          ) : null}
+          <NativeSelect
+            aria-label={t('list.publisher')}
+            disabled={publishers.length === 0}
+            onChange={(event) => changePublisher(event.currentTarget.value)}
+            size="sm"
+            value={publisher}
+          >
+            <NativeSelectOption value="">{t('list.publisherOption', { option: t('list.publisher.any') })}</NativeSelectOption>
+            {publishers.map((option) => (
+              <NativeSelectOption key={option.key} value={option.key}>
+                {t('list.publisherOption', { option: option.label })}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
         </div>
       </div>
       <div
@@ -199,13 +215,13 @@ export function ConfigurationCategoryList({
         {visibleRows.length === 0 ? (
           <p className={styles.placeholder}>{t('list.empty')}</p>
         ) : (
-          <ul aria-label={title} style={{ height: visibleRows.length * ROW_HEIGHT }}>
+          <ul aria-label={title} style={{ height: visibleRows.length * rowHeight }}>
             {windowed.map((row, offset) => (
               <li
                 aria-posinset={first + offset + 1}
                 aria-setsize={visibleRows.length}
                 key={row.id}
-                style={{ top: (first + offset) * ROW_HEIGHT }}
+                style={{ top: (first + offset) * rowHeight }}
               >
                 <button
                   aria-current={selectedId === row.id || undefined}
@@ -214,7 +230,12 @@ export function ConfigurationCategoryList({
                   type="button"
                 >
                   <span aria-hidden="true" className={styles.dot} data-tone={row.status} />
-                  <span className={styles.row__name}>{row.name}{row.by ? <small>{row.by}</small> : null}</span>
+                  {sheet && row.sub ? (
+                    <span className={styles.row__main}>
+                      <span className={styles.row__name}>{row.name}</span>
+                      <span className={styles.row__sub}>{row.sub}</span>
+                    </span>
+                  ) : <span className={styles.row__name}>{row.name}{row.by ? <small>{row.by}</small> : null}</span>}
                   <span className={styles.row__end} data-tone={row.status}>{row.end}</span>
                 </button>
               </li>
@@ -222,10 +243,16 @@ export function ConfigurationCategoryList({
           </ul>
         )}
       </div>
-      <div className={styles.sheet__foot}>
-        <span>{t('list.range', { start: shownStart, end: shownEnd, total: visibleRows.length })}</span>
-        <span>{t('list.selectToFocus')}</span>
-      </div>
+      {sheet ? (
+        <p className={styles.sheet__foot}>
+          {t(range.end < range.total ? 'list.rangeMore' : 'list.range', range)}
+        </p>
+      ) : (
+        <div className={styles.sheet__foot}>
+          <span>{t('list.range', range)}</span>
+          <span>{t('list.selectToFocus')}</span>
+        </div>
+      )}
     </div>
   );
 }
