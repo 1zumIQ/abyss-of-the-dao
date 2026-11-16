@@ -7,6 +7,7 @@ import type {
   ConfigurationOverviewGroupNodeV1,
   ConfigurationOverviewItemNodeV1,
   LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewGraphUnresolvedRelationV1,
 } from '@daoyuan/previewer/view-model';
 
 import type { LocalPreviewGraphTranslator } from '../graph-text';
@@ -45,20 +46,88 @@ const STATUS_LABEL_PRIORITY = [
   'activated',
 ] as const satisfies readonly LocalPreviewGraphNodeViewModelV1['statusLabels'][number][];
 
-/** One short status for a card or list row, from the labels the graph already carries. */
+export type ConfigurationStatusNode = Pick<
+  LocalPreviewGraphNodeViewModelV1,
+  | 'statusLabels'
+  | 'statusTokens'
+  | 'availableUpdateVersion'
+  | 'attention'
+  | 'change'
+  | 'changedEntryCount'
+  | 'hardPinned'
+  | 'membership'
+  | 'required'
+>;
+
+/**
+ * One short status for a card or list row, in the board's words: "Conflict", "Install · conflict", "Requires 藏道书阁",
+ * "Will uninstall", "Version locked", "2 adjusted", "Update 1.4.0", "Required" and "Activated". `requires` names
+ * what a missing requirement leaves unselected. A phone card's 140px says less, as its board does: "Conflict" for an
+ * install too, "Missing 1", "Locked" and "Update"; `phone.missing` counts the requirements left unselected.
+ */
 export function configurationItemStatusText(
-  node: Pick<LocalPreviewGraphNodeViewModelV1, 'statusLabels' | 'availableUpdateVersion'>,
+  node: ConfigurationStatusNode,
   status: ConfigurationItemStatusV1,
   graphT: LocalPreviewGraphTranslator,
   t: ConfigurationTranslator,
+  requires: string | null = null,
+  phone: Readonly<{ missing: number }> | null = null,
 ): string {
   const label = STATUS_LABEL_PRIORITY.find((candidate) => node.statusLabels.includes(candidate));
-  if (status === 'action' && label !== 'action-required' && label !== 'conflicting') return t('status.action');
-  if (label === undefined) return t(`status.${status}`);
-  if (label === 'update-available') {
-    return graphT('update_available_vvalue', { value1: node.availableUpdateVersion ?? '' });
+  const installing = !node.membership.actual && node.membership.proposed;
+  if (status === 'action') {
+    const conflict = node.attention === 'conflict' || node.statusTokens.includes('conflict') || label === 'conflicting';
+    if (conflict) return t(installing && !phone ? 'status.installConflict' : 'status.conflict');
+    if (phone && phone.missing > 0) return t('phone.status.missing', { count: phone.missing });
+    if (requires !== null) return t('status.requires', { name: requires });
+    return label === 'action-required' ? graphT('graph.nodeStatus.action-required') : t('status.action');
   }
+  if (status === 'changed') {
+    if (installing) return t('status.install');
+    if (node.membership.actual && !node.membership.proposed) {
+      return graphT(label === 'will-deactivate' ? 'graph.nodeStatus.will-deactivate' : 'graph.nodeStatus.will-uninstall');
+    }
+    if (node.change === 'version-changed') {
+      if (phone && node.hardPinned) return t('phone.status.locked');
+      return graphT(node.hardPinned ? 'graph.nodeStatus.version-locked' : 'graph.nodeStatus.will-change-version');
+    }
+    if (node.changedEntryCount > 0) return t('status.adjusted', { count: node.changedEntryCount });
+  }
+  if (status === 'ok' || status === 'changed') {
+    if (node.availableUpdateVersion !== null) {
+      return phone ? t('phone.status.update') : t('status.update', { version: node.availableUpdateVersion });
+    }
+    if (node.required) return t('status.required');
+  }
+  if (label === undefined) return t(`status.${status}`);
+  if (label === 'update-available') return phone ? t('phone.status.update') : t('status.update', { version: node.availableUpdateVersion ?? '' });
+  if (label === 'installed') return graphT('graph.nodeStatus.activated');
   return graphT(`graph.nodeStatus.${label}`);
+}
+
+/** The first requirement an item declares that is not selected. */
+export function configurationMissingRelation(
+  graph: Readonly<{ unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[] }>,
+  nodeId: string,
+): LocalPreviewGraphUnresolvedRelationV1 | undefined {
+  return graph.unresolvedRelations.find((relation) => (
+    relation.kind === 'dependency' && relation.declaredByNodeId === nodeId
+  ));
+}
+
+/** What an item requires that is not selected, by the target's owner ID: the name a missing card shows. */
+export function configurationMissingTarget(
+  graph: Readonly<{ unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[] }>,
+  nodeId: string,
+): string | null {
+  return configurationMissingRelation(graph, nodeId)?.targetOwnerId ?? null;
+}
+
+/** A declared range as the board writes it: "≥0.3.0" for ">=0.3.0", "any version" for "*". */
+export function configurationRangeText(range: string, t: ConfigurationTranslator): string {
+  const trimmed = range.trim();
+  if (trimmed === '' || trimmed === '*') return t('checks.anyVersion');
+  return trimmed.replace(/>=\s*/gu, '≥').replace(/<=\s*/gu, '≤');
 }
 
 export function configurationTypeText(type: ConfigurationItemTypeV1, t: ConfigurationTranslator): string {
@@ -115,8 +184,24 @@ export function configurationGroupFacts(group: ConfigurationOverviewGroupNodeV1,
   return facts.length > 0 ? facts.slice(0, 2).join(' · ') : t('group.allEnabled');
 }
 
-/** A publisher's name. Display names are not in the projection yet, so MODs show a shortened publisher ID. */
+/** A publisher as a byline: "by 清风", or Official. */
 export function configurationPublisherText(key: string, t: ConfigurationTranslator): string {
   if (key === 'official') return t('publisher.official');
-  return t('publisher.id', { id: key.length > 12 ? `${key.slice(0, 11)}…` : key });
+  return t('publisher.id', { id: configurationPublisherName(key, t) });
+}
+
+/**
+ * A publisher's name alone, as a list row's second column and the publisher filter show it. Display names are not in
+ * the projection yet, so MODs show a shortened publisher ID.
+ */
+export function configurationPublisherName(key: string, t: ConfigurationTranslator): string {
+  if (key === 'official') return t('publisher.official');
+  return key.length > 12 ? `${key.slice(0, 11)}…` : key;
+}
+
+/** A long ID kept readable at both ends, as the board writes it: "mod:pub_v1_6394…azure_cloud_sect". */
+export function configurationIdText(id: string): string {
+  const HEAD = 15;
+  const TAIL = 16;
+  return id.length > HEAD + TAIL + 1 ? `${id.slice(0, HEAD)}…${id.slice(-TAIL)}` : id;
 }

@@ -1,9 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Gift, Pencil, Settings2, ShieldCheck } from 'lucide-react';
+import { Bell, Library, PenSquare, Settings, ShieldCheck } from 'lucide-react';
 
 import { ConfigurationWorkbench, type ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
-import { configurationTestIds, heavyConfigurationGraph } from '@daoyuan/previewer/testing/configuration-overview-fixture';
+import {
+  configurationDiffFixture,
+  configurationNodeDetailFixture,
+  configurationTestIds,
+  heavyConfigurationGraph,
+} from '@daoyuan/previewer/testing/configuration-overview-fixture';
 import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
@@ -19,7 +24,14 @@ import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/se
 
 type TavernOperation = WorkshopPreviewContextValue['tavern']['operation'];
 type TavernBridge = WorkshopPreviewContextValue['tavern']['bridge'];
-import { MobileShell, MobileShellDock, type MobileShellLinkComponentProps, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShell,
+  MobileShellDock,
+  useMobileShellThemeMenuItem,
+  type MobileShellLinkComponentProps,
+  type MobileShellMenuItem,
+} from '@daoyuan/ui/mobile-shell';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { TavernSessionControls } from '@daoyuan/workshop-client/shell/TavernSessionControls';
 
@@ -36,6 +48,11 @@ import './fixture.css';
 const params = new URLSearchParams(window.location.search);
 const empty = createEmptyLocalPreviewProjectionV1();
 const pending = () => new Promise<never>(() => undefined);
+// Item details load as the Worker would answer: the inspector draws the item's switch, actions and entries.
+const fixtureGraph = heavyConfigurationGraph();
+const loadNode = async (request: Readonly<{ nodeKind: 'component' | 'package'; ownerId: string }>) => (
+  configurationNodeDetailFixture(fixtureGraph, request)
+);
 const id = configurationTestIds;
 
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
@@ -66,10 +83,7 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
   highlightedUnresolvedRelationIds: [],
 });
 
-const diff: LocalPreviewUnifiedDiffViewModelV1 = {
-  groups: [],
-  summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 },
-};
+const diff: LocalPreviewUnifiedDiffViewModelV1 = configurationDiffFixture();
 
 const PREPARED = { snapshotId: 'snapshot_0123456789', previewId: 'preview_0123456789', planHash: 'a'.repeat(64) };
 
@@ -101,7 +115,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
     state: {
       analysis: { status: 'verdict', verdict: 'invalid', reason: null },
       readOnly: false,
-      card: hasCard ? { status: 'exact', coreVersion: '5.2.0' } : null,
+      card: hasCard ? { status: 'exact', coreVersion: '5.5.0' } : null,
       undoDepth: hasCard ? 3 : 0,
       packageIntentDirection: null,
       projection: hasCard ? {
@@ -119,7 +133,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
     tavern: tavernValue
       ? { bridge: tavernValue.bridge, operation: tavernValue.operation, snapshotAvailable: tavernValue.snapshotAvailable }
       : { bridge: { status: 'unavailable' }, operation: { status: 'idle' }, snapshotAvailable: false },
-    localDetails: { loadNode: pending, loadEntryContent: pending },
+    localDetails: { loadNode, loadEntryContent: pending },
     actions: {
       activateTavernBridge: async () => undefined,
       start: async () => true,
@@ -143,12 +157,36 @@ function FixtureLink({ href, children, ...props }: MobileShellLinkComponentProps
   return <a href={href} {...props} onClick={(event) => event.preventDefault()}>{children}</a>;
 }
 
+// The Workshop shell's phone tabs, brand mark and ⋯ footer (WorkshopMobileShell), with three unread notifications.
 const tabs = [
-  { key: 'directory', label: 'Directory', icon: Gift, href: '#directory' },
-  { key: 'configuration', label: 'Configuration', icon: Settings2, href: '#configuration', active: true },
-  { key: 'create', label: 'Create', icon: Pencil, href: '#create' },
+  { key: 'directory', label: 'Directory', icon: Library, href: '#directory' },
+  { key: 'configuration', label: 'Settings', ariaLabel: 'Local configuration', icon: Settings, href: '#configuration', active: true },
+  { key: 'create', label: 'Create', icon: PenSquare, href: '#create' },
   { key: 'admin', label: 'Admin', icon: ShieldCheck, href: '#admin' },
 ];
+const UNREAD = 3;
+
+function useShellFooter(): readonly MobileShellMenuItem[] {
+  const theme = useMobileShellThemeMenuItem();
+  return [
+    { kind: 'action', key: 'notifications', label: 'Notifications', icon: Bell, trailing: `${UNREAD} unread` },
+    theme,
+    { kind: 'action', key: 'settings', label: 'Settings', icon: Settings },
+  ];
+}
+
+/** The map's header strip as the page fills it, with the design's counts: the fixture carries no package selections. */
+function headerStats(hasCard: boolean) {
+  const count = (value: string) => (hasCard ? value : '0');
+  return [
+    { id: 'character-card', label: 'Character card', value: hasCard ? 'Loaded' : 'Not selected', emphasis: 'identity' },
+    { id: 'core', label: 'Core', value: hasCard ? 'v5.5.0' : 'Unconfirmed', emphasis: 'identity' },
+    { id: 'installed', label: 'Installed', value: count('287'), emphasis: 'count' },
+    { id: 'adjustments', label: 'Adjustments', value: count('4'), emphasis: 'count' },
+    { id: 'locked', label: 'Locked', value: count('1'), emphasis: 'count' },
+    { id: 'remove', label: 'Remove', value: count('1'), emphasis: 'count' },
+  ] as const;
+}
 
 function Layout({
   emptyCanvas,
@@ -180,8 +218,13 @@ function Layout({
         emptyCanvas={emptyCanvas}
         feedback={null}
         fileName={fileName}
-        headerStats={[]}
-        heading={<h1>Configuration</h1>}
+        headerStats={headerStats(preview.state.card !== null)}
+        heading={(
+          <>
+            <h1>Configuration</h1>
+            <HelpHint label="Configuration">Select a character card to see its installed content and how it fits together.</HelpHint>
+          </>
+        )}
         layout={phone ? 'phone' : 'desktop'}
         menuItems={menuItems}
         menuLabel="Configuration menu"
@@ -204,11 +247,23 @@ function Page() {
   const step = params.get('step') ?? 'confirm';
   const session = params.get('session') ?? 'connected';
   const [preview] = useState(() => createPreview(mode, step, session));
-  const selection = useEphemeralFileSelection(preview.actions);
+  const fileSelection = useEphemeralFileSelection(preview.actions);
+  // The file the card was read from, as the page names it after an import.
+  const selection = mode === 'file' ? { ...fileSelection, selectedFileName: '林婉儿.json' } : fileSelection;
   const surface = mode === 'tavern' ? 'tavern' : 'file';
   const bridge = preview.tavern.bridge;
+  const footer = useShellFooter();
   return (
-    <MobileShell linkComponent={FixtureLink} tabs={tabs} title="Configuration">
+    <MobileShell
+      appearance="bar"
+      brand="DaoYuan Workshop"
+      brandMarkSrc="/daoyuan-logo.png"
+      linkComponent={FixtureLink}
+      menuBadgeCount={UNREAD}
+      menuFooterItems={footer}
+      tabs={tabs}
+      title="Configuration"
+    >
       {surface === 'tavern' ? (
         <header className="fixture-header">
           <strong>DaoYuan Workshop</strong>
@@ -262,17 +317,17 @@ function Workbench() {
     <main>
       <ConfigurationWorkbench
         graph={heavyConfigurationGraph()}
-        overlay={empty.overlay}
-        diff={empty.diff}
+        overlay={overlay(false)}
+        diff={diff}
         hasCard
         revision={1}
         checking={false}
         applyPackageContentAction={async () => true}
         applySwitchAction={async () => true}
         loadEntryContentDetail={pending}
-        loadNodeDetail={pending}
+        loadNodeDetail={loadNode}
         setPackageIntent={async () => true}
-        undoDepth={0}
+        undoDepth={3}
         mutationDisabled={false}
         onUndo={() => undefined}
         onResetAll={() => undefined}

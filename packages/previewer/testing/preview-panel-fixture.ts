@@ -2,10 +2,18 @@ import {
   localPreviewProjectionSchemaV1,
   type LocalPreviewGraphEdgeViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
+  type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewInteractionNodeV1,
 } from '@daoyuan/previewer/view-model';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+
+import {
+  configurationDiffFixture,
+  configurationNodeDetailFixture,
+  configurationTestIds,
+  heavyConfigurationGraph,
+} from './configuration-overview-fixture';
 
 export const packageId = 'dlc:daoyuan.preview_fixture';
 export const version = '1.0.0';
@@ -160,5 +168,65 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
       })) : [],
     };
   },
+  loadEntryContent: unavailable,
+};
+
+/**
+ * The configuration canvas's sample card, as the dock reads it from the session: the heavy overview graph with the
+ * design's conflict, four adjustments waiting and the stat line's counts (287 installed, 4 adjustments, 1 locked,
+ * 1 to remove).
+ */
+export function configurationPreviewProjection(): WorkshopPreviewContextValue['state']['projection'] {
+  const graph = heavyConfigurationGraph();
+  const id = configurationTestIds;
+  type PackageSelection = WorkshopPreviewContextValue['state']['projection']['packages'][number];
+  const packages: PackageSelection[] = Array.from({ length: 287 }, (_, index) => ({
+    packageId: `dlc:daoyuan.installed_${index}`,
+    actualVersion: '1.0.0',
+    proposedVersion: '1.0.0',
+    actual: true,
+    proposed: true,
+    hardPinned: index === 0,
+    intent: index < 3 ? { operation: 'pin', version: '1.0.0' } : null,
+  }));
+  packages.push({
+    packageId: 'dlc:daoyuan.removed',
+    actualVersion: '1.0.0',
+    proposedVersion: null,
+    actual: false,
+    proposed: false,
+    hardPinned: false,
+    intent: { operation: 'remove', version: null },
+  });
+  const overlay: LocalPreviewDiagnosticOverlayViewModelV1 = {
+    state: 'conflict',
+    ariaLive: 'polite',
+    items: [{
+      code: 'DEPENDENCY_CONFLICT',
+      severity: 'blocked',
+      nodeIds: [id.qingyun, id.leijie],
+      edgeIds: [],
+      unresolvedRelationIds: [],
+      explanations: [],
+    }],
+    minimumConflict: null,
+    highlightedNodeIds: [id.qingyun, id.leijie],
+    highlightedEdgeIds: [],
+    highlightedUnresolvedRelationIds: [],
+  };
+  return {
+    ...emptyProjection,
+    kind: 'resolved',
+    packages,
+    graph,
+    overlay,
+    diff: configurationDiffFixture(),
+    capabilities: { repair: true, tavernApply: null },
+  } as WorkshopPreviewContextValue['state']['projection'];
+}
+
+/** Item details as the Worker would load them for the configuration sample card. */
+export const configurationPreviewDetails: WorkshopPreviewContextValue['localDetails'] = {
+  loadNode: async (request) => configurationNodeDetailFixture(heavyConfigurationGraph(), request),
   loadEntryContent: unavailable,
 };

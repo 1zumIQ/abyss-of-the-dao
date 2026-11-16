@@ -2,8 +2,11 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { FileText } from 'lucide-react';
 
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+
+import styles from './workshop-preview-panel.module.css';
 
 /**
  * The command bar's line beside the title in Tavern, in place of the file's: whether a character is read and what
@@ -29,6 +32,8 @@ export function TavernTaskLine({ preview }: Readonly<{ preview: WorkshopPreviewC
               : [t('tavern.line.none'), t('tavern.line.noneDetail')];
   return (
     <p aria-live="polite">
+      {/* The card's icon leads the line, as the file's does. */}
+      <FileText aria-hidden="true" className={styles.fileIcon} />
       <span><strong>{title}</strong></span>
       <span>{detail}</span>
     </p>

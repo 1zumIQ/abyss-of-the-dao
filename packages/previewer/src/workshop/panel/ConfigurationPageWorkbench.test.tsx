@@ -104,10 +104,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe('ConfigurationPageWorkbench on the desktop', () => {
   it('puts the page task after the adjustment actions in the command bar', () => {
     renderPage(createPreview(), 'desktop');
-    const autoResolve = screen.getByRole('button', { name: 'Auto-resolve' });
+    // The command bar's, before the Checks note's own.
+    const autoResolve = screen.getAllByRole('button', { name: 'Auto-resolve' })[0]!;
     const task = screen.getByRole('button', { name: 'Read again' });
     expect(autoResolve.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Open checks: / })).toBeInTheDocument();
+    // A conflict reads as what to resolve and how many adjustments wait, as the board words it.
+    expect(screen.getByRole('button', { name: /^Open checks: / })).toHaveTextContent('Conflicts found2 to resolve · 4 adjustments');
   });
 
   it('words the Tavern line from the session and the task', () => {
@@ -198,8 +200,9 @@ describe('ConfigurationPageWorkbench on a phone', () => {
   it('leads the status line with the page state, a button to Checks, then the file', () => {
     renderPage(createPreview(), 'phone');
     const status = document.querySelector('.c-mobile-topbar__status')!;
-    expect(status).toHaveTextContent('1 to resolve林婉儿.json');
-    fireEvent.click(within(status as HTMLElement).getByRole('button', { name: /^Open checks: 1 to resolve/ }));
+    // The board's few words: what the Checks sheet lists to resolve first, as conflicts.
+    expect(status).toHaveTextContent(/^\d+ conflicts?林婉儿\.json$/u);
+    fireEvent.click(within(status as HTMLElement).getByRole('button', { name: /^Open checks: \d+ conflicts?/u }));
     expect(screen.getByRole('dialog', { name: 'Checks and adjustments' })).toBeInTheDocument();
   });
 
@@ -214,13 +217,15 @@ describe('ConfigurationPageWorkbench on a phone', () => {
   it('adds Undo, Reset all and Legend to the ⋯ menu', async () => {
     const preview = createPreview();
     renderPage(preview, 'phone');
-    const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
+    const trigger = screen.getByRole('button', { name: 'More' });
     act(() => {
       fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
     });
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: /^Undo/ })).toHaveTextContent('3 steps');
     expect(within(menu).getByRole('menuitem', { name: /^Reset all/ })).toHaveTextContent('4 changes');
+    // Legend is a plain row: it opens the legend over the map.
+    expect(within(menu).getByRole('menuitem', { name: 'Legend' })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole('menuitem', { name: /^Undo/ }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
   });

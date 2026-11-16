@@ -11,6 +11,7 @@ import {
   Gift,
   Layers,
   Layers3,
+  Map as MapIcon,
   Maximize,
   Minus,
   Package,
@@ -46,6 +47,7 @@ import {
   configurationItemFacts,
   configurationItemStatusText,
   configurationItemVersion,
+  configurationRangeText,
   configurationTypeText,
 } from './configuration-text';
 import {
@@ -71,6 +73,9 @@ const FIT_PADDING = 12;
 const PHONE_MIN_FIT_SCALE = 1;
 /** Room above a phone map that is taller than the screen, for the focus chip. */
 const PHONE_TOP_CLEARANCE = 52;
+/** The board's left edge for a phone overview's first column, and the layout's own padding before it. */
+const PHONE_LEFT_INSET = 8;
+const LAYOUT_PADDING = 16;
 
 type ConfigurationMapFocus = Readonly<{
   name: string;
@@ -135,6 +140,73 @@ function edgeTone(edge: ConfigurationOverviewEdgeV1): string {
   if (edge.change === 'added') return 'added';
   if (edge.change === 'removed') return 'removed';
   return edge.kind === 'bundle' ? 'bundle' : 'dependency';
+}
+
+const MINIMAP_WIDTH = 180;
+const MINIMAP_HEIGHT = 120;
+
+/**
+ * The whole map in miniature, with the part in view outlined: a press centres the view there. It draws every card
+ * in its status tone, so a large overview shows where its attention lies.
+ */
+function Minimap({
+  layout,
+  nodes,
+  viewport,
+  canvas,
+  nodeSize,
+  onCenter,
+}: Readonly<{
+  layout: ReturnType<typeof layoutConfigurationMap>;
+  nodes: readonly ConfigurationOverviewNodeV1[];
+  viewport: Viewport;
+  canvas: Readonly<{ width: number; height: number }>;
+  nodeSize: Readonly<{ width: number; height: number }>;
+  onCenter(x: number, y: number): void;
+}>) {
+  const t = useTranslations(configurationWorkbenchMessages);
+  const scale = Math.min(MINIMAP_WIDTH / layout.width, MINIMAP_HEIGHT / layout.height);
+  const width = layout.width * scale;
+  const height = layout.height * scale;
+  const tone = (node: ConfigurationOverviewNodeV1) => (
+    node.kind === 'item' ? node.status : node.kind === 'missing' ? 'action' : node.counts.mixed > 0 ? 'warning' : 'ok'
+  );
+  const view = {
+    x: (-viewport.x / viewport.scale) * scale,
+    y: (-viewport.y / viewport.scale) * scale,
+    width: (canvas.width / viewport.scale) * scale,
+    height: (canvas.height / viewport.scale) * scale,
+  };
+  return (
+    <div aria-label={t('map.minimap')} className={styles.minimap} id="configuration-map-minimap" role="dialog">
+      <svg
+        aria-hidden="true"
+        height={height}
+        onPointerDown={(event) => {
+          const bounds = event.currentTarget.getBoundingClientRect();
+          onCenter((event.clientX - bounds.left) / scale, (event.clientY - bounds.top) / scale);
+        }}
+        width={width}
+      >
+        {nodes.map((node) => {
+          const position = layout.nodes.get(node.id);
+          if (!position) return null;
+          return (
+            <rect
+              data-tone={tone(node)}
+              height={nodeSize.height * scale}
+              key={node.id}
+              rx={2}
+              width={nodeSize.width * scale}
+              x={position.x * scale}
+              y={position.y * scale}
+            />
+          );
+        })}
+        <rect className={styles.minimap__view} height={view.height} width={view.width} x={view.x} y={view.y} />
+      </svg>
+    </div>
+  );
 }
 
 function Legend({ onClose }: Readonly<{ onClose(): void }>) {
@@ -231,6 +303,8 @@ export function ConfigurationMap({
   // The part of the canvas a fit uses: on a phone, what the dock, tab bar or a half-height sheet leaves clear.
   const fitAreaRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 });
+  const [minimapOpen, setMinimapOpen] = useState(false);
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const [legendOpenState, setLegendOpenState] = useState(false);
   const legendOpen = legendOpenProp ?? legendOpenState;
   const setLegendOpen = useCallback((open: boolean) => {
@@ -241,6 +315,7 @@ export function ConfigurationMap({
   const userMoved = useRef(false);
   const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
 
+  const focused = focus !== null;
   const fit = useCallback(() => {
     const canvas = canvasRef.current;
     const area = fitAreaRef.current;
@@ -255,15 +330,25 @@ export function ConfigurationMap({
       (width - FIT_PADDING * 2) / layout.width,
       (height - FIT_PADDING * 2) / layout.height,
     )));
-    // A phone keeps cards legible: an overview wider than the screen starts at its first column, to pan from.
+    // A phone focus centres the selected card in what the dock or the sheet leaves clear, as the board pans to it.
+    const centred = phone && focused && selectedId !== null ? layout.nodes.get(selectedId) : undefined;
+    if (centred) {
+      setViewport({
+        x: width / 2 - (centred.x + nodeSize.width / 2),
+        y: top + height / 2 - (centred.y + nodeSize.height / 2),
+        scale: 1,
+      });
+      return;
+    }
+    // A phone keeps cards legible: an overview wider than the screen starts at its first column, 8px in, to pan from.
     const x = (width - layout.width * scale) / 2;
     const y = (height - layout.height * scale) / 2;
     setViewport({
-      x: phone && x < FIT_PADDING ? FIT_PADDING : x,
+      x: phone && x < FIT_PADDING ? PHONE_LEFT_INSET - LAYOUT_PADDING : x,
       y: top + (phone && y < FIT_PADDING ? PHONE_TOP_CLEARANCE : Math.max(FIT_PADDING / 2, y)),
       scale,
     });
-  }, [layout, phone]);
+  }, [focused, layout, nodeSize, phone, selectedId]);
 
   // New structure fits again; so does a resize until the user moves the view. Status changes keep the view.
   const structureKey = useMemo(() => (
@@ -289,8 +374,10 @@ export function ConfigurationMap({
     const canvas = canvasRef.current;
     if (!canvas || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
+      setCanvasSize({ width: canvas.clientWidth, height: canvas.clientHeight });
       if (!userMoved.current) latestFit.current();
     });
+    setCanvasSize({ width: canvas.clientWidth, height: canvas.clientHeight });
     observer.observe(canvas);
     if (fitAreaRef.current) observer.observe(fitAreaRef.current);
     return () => observer.disconnect();
@@ -363,6 +450,18 @@ export function ConfigurationMap({
       ? t('map.metaOverview', { items: overview.itemCount, nodes: nodeCount, action: overview.actionCount })
       : t('map.metaWhole', { items: overview.itemCount });
 
+  // An item missing a requirement names it, as its missing card does: "Requires 藏道书阁"; a phone card counts
+  // them instead: "Missing 1".
+  const requiresOf = new Map<string, string>();
+  const missingCountOf = new Map<string, number>();
+  for (const node of overview.nodes) {
+    if (node.kind !== 'missing') continue;
+    for (const id of node.requiredByNodeIds) {
+      if (!requiresOf.has(id)) requiresOf.set(id, node.targetOwnerId);
+      missingCountOf.set(id, (missingCountOf.get(id) ?? 0) + 1);
+    }
+  }
+
   const renderNode = (node: ConfigurationOverviewNodeV1) => {
     const position = layout.nodes.get(node.id);
     if (!position) return null;
@@ -388,7 +487,7 @@ export function ConfigurationMap({
             <TypeIcon aria-hidden="true" className={styles.card__icon} />
             <span className={styles.card__name}>{name}</span>
           </span>
-          <span className={styles.card__status}><span>{status}</span></span>
+          <span className={styles.card__status}><code>{t(`group.code.${node.type}`)}</code><span>{status}</span></span>
           <span className={styles.card__facts}>{configurationGroupFacts(node, t)}</span>
         </button>
       );
@@ -410,7 +509,7 @@ export function ConfigurationMap({
             {type === 'component' ? null : <span className={styles.tag}>{configurationTypeText(type, t)}</span>}
           </span>
           <span className={styles.card__status}>
-            <code>{node.ranges.join(', ')}</code>
+            <code>{node.ranges.map((range) => configurationRangeText(range, t)).join(', ')}</code>
             <span data-tone="danger">{t('node.missingStatus')}</span>
           </span>
           <span className={styles.card__facts}>
@@ -421,7 +520,14 @@ export function ConfigurationMap({
     }
     const TypeIcon = configurationTypeIcons[node.type] ?? Shapes;
     const name = labelOf(node.id);
-    const status = configurationItemStatusText(node.node, node.status, graphT, t);
+    const status = configurationItemStatusText(
+      node.node,
+      node.status,
+      graphT,
+      t,
+      requiresOf.get(node.id) ?? null,
+      phone ? { missing: missingCountOf.get(node.id) ?? 0 } : null,
+    );
     const version = configurationItemVersion(node.node);
     return (
       <button
@@ -469,11 +575,10 @@ export function ConfigurationMap({
           {focus ? (
             <>
               <span className={styles.head__label} id="configuration-map-depth">{t('map.depth')}</span>
-              <div aria-labelledby="configuration-map-depth" className="c-segmented" role="group">
+              <div aria-labelledby="configuration-map-depth" className={styles.seg} role="group">
                 {([1, 2, 'all'] as const).map((depth) => (
                   <button
                     aria-pressed={focus.depth === depth}
-                    className="c-segmented__item"
                     key={depth}
                     onClick={() => focus.onDepthChange(depth)}
                     type="button"
@@ -547,13 +652,34 @@ export function ConfigurationMap({
         {/* A phone's legend opens where the chip sits, so the chip gives way while it is open. */}
         {focus && !(phone && legendOpen) ? (
           <div className={styles.focusChip} role="status">
-            <span>{t('map.focusStatus', { name: focus.name, shown: focus.shown, total: focus.total })}</span>
+            <span>
+              <b>{focus.name}</b>
+              {' · '}
+              {t(phone ? 'phone.focusShown' : 'map.focusShown', { shown: focus.shown, total: focus.total })}
+            </span>
             <Button onClick={focus.onBack} size="sm" type="button" variant="ghost">
               {phone ? t('map.overview') : t('map.backToOverview')}
             </Button>
           </div>
         ) : null}
         {legendOpen ? <Legend onClose={() => setLegendOpen(false)} /> : null}
+        {minimapOpen && !phone && overview.nodes.length > 0 ? (
+          <Minimap
+            canvas={canvasSize}
+            layout={layout}
+            nodeSize={nodeSize}
+            nodes={overview.nodes}
+            onCenter={(x, y) => {
+              userMoved.current = true;
+              setViewport((current) => ({
+                ...current,
+                x: canvasSize.width / 2 - x * current.scale,
+                y: canvasSize.height / 2 - y * current.scale,
+              }));
+            }}
+            viewport={viewport}
+          />
+        ) : null}
         {phone ? null : (
         <div aria-label={t('map.controls')} className={styles.controls} role="group">
           <Button aria-label={t('map.zoomOut')} disabled={viewport.scale <= MIN_SCALE} onClick={() => zoomBy(1 / 1.2)} size="icon-sm" title={t('map.zoomOut')} type="button" variant="ghost">
@@ -566,12 +692,30 @@ export function ConfigurationMap({
           <Button aria-label={t('map.fit')} onClick={() => { userMoved.current = false; fit(); }} size="icon-sm" title={t('map.fit')} type="button" variant="ghost">
             <Maximize aria-hidden="true" />
           </Button>
+          <Button
+            aria-controls="configuration-map-minimap"
+            aria-expanded={minimapOpen}
+            aria-label={t('map.minimap')}
+            onClick={() => {
+              setMinimapOpen(!minimapOpen);
+              if (!minimapOpen) setLegendOpen(false);
+            }}
+            size="icon-sm"
+            title={t('map.minimap')}
+            type="button"
+            variant="ghost"
+          >
+            <MapIcon aria-hidden="true" />
+          </Button>
           <span aria-hidden="true" className={styles.controls__sep} />
           <Button
             aria-controls="configuration-map-legend"
             aria-expanded={legendOpen}
             aria-label={t('map.legend')}
-            onClick={() => setLegendOpen(!legendOpen)}
+            onClick={() => {
+              setLegendOpen(!legendOpen);
+              if (!legendOpen) setMinimapOpen(false);
+            }}
             size="icon-sm"
             title={t('map.legend')}
             type="button"
