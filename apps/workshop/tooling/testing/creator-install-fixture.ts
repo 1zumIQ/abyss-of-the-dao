@@ -14,7 +14,7 @@ import { createLocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver
 import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { identifyRegistryIndex, registryIndexWireSchemaV3, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
+import { encodeRegistryIndexWire, identifyRegistryIndex, RegistryIndexSchemaVersion, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import {
   createPublishedWorkshopTrustedCatalogLoader,
@@ -50,11 +50,11 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
 }));
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
-const index = registryIndexWireSchemaV3.parse({ schemaVersion: 3, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory), packages: packages.map(pkg => ({
+const index = encodeRegistryIndexWire({ schemaVersion: RegistryIndexSchemaVersion, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory), packages: packages.map(pkg => ({
   packageId: pkg.content.package.id, type: 'mod', publisher: { publisherId: pkg.content.package.type === 'mod' ? pkg.content.package.publisherId : '', currentDisplayName: 'Local acceptance', currentAvatarUrl: null }, availability: 'available',
-  releases: [{ version: '1.0.0', availability: 'available', displayName: pkg.content.package.displayName, summary: pkg.content.summary, tags: pkg.content.tags, publishedAt: new Date(now - 1000).toISOString(),
+    releases: [{ contentVersion: 2, version: '1.0.0', availability: 'available', displayName: pkg.content.package.displayName, summary: pkg.content.summary, tags: pkg.content.tags, publishedAt: new Date(now - 1000).toISOString(),
     artifact: { sha256: pkg.built.artifactSha256, byteLength: pkg.built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, dependencies: pkg.content.dependencies, conflicts: pkg.content.conflicts, thumbnail: null,
-    counts: { dependencies: 1, conflicts: pkg.kind === 'creator' ? 1 : 0, worldbookEntries: pkg.kind === 'regular' ? 1 : 0, characterEntries: 0, regexEntries: pkg.kind === 'creator' ? 1 : 0, openingPresets: 0, styles: 0, assets: 0 },
+    counts: { dependencies: 1, conflicts: pkg.kind === 'creator' ? 1 : 0, worldbookEntries: pkg.kind === 'regular' ? 1 : 0, characterEntries: 0, regexEntries: pkg.kind === 'creator' ? 1 : 0, scriptEntries: 0, openingPresets: 0, styles: 0, assets: 0 },
     releaseDocument: { pathname: `packages/${pkg.recordId}/releases/1.0.0/release-document.json`, sha256: pkg.document.sha256, byteLength: pkg.document.byteLength, mediaType: 'application/json' } }],
 })) });
 const indexIdentity = await identifyRegistryIndex(index);
