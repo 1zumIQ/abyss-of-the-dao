@@ -33,13 +33,13 @@ function connectionSummary(
 }> | null {
   switch (status) {
     case 'connecting':
-      return { label: translate(messages, locale, "workshoptavernconnectionlabel.connectingToTavern"), variant: 'outline' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.connecting"), variant: 'outline' };
     case 'ready':
-      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnected"), variant: 'secondary' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.connected"), variant: 'secondary' };
     case 'failed':
-      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnectionFailed"), variant: 'destructive' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.connectionFailed"), variant: 'destructive' };
     case 'invalidated':
-      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnectionExpired"), variant: 'destructive' };
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.connectionExpired"), variant: 'destructive' };
     default:
       return null;
   }
@@ -76,18 +76,19 @@ export function TavernSessionControls({
   const closeLabel = dismissible === true
     ? translateCopy("workshoptavernsessioncontrols.closeWorkshop")
     : status === 'ready' || status === 'invalidated'
-      ? translateCopy("workshoptavernsessioncontrols.localChangesAreBeingAppliedWorkshopCannotBeClosed")
+      ? translateCopy("workshoptavernsessioncontrols.applyingChangesWorkshopCannotBeClosed")
       : translateCopy("workshoptavernsessioncontrols.workshopCannotBeClosedYet");
-  const mobileCloseLabel = summary
-    ? `${summary.label}，${closeLabel}`
-    : closeLabel;
   // A connected session that cannot be dismissed is applying local changes; say so instead of "connected".
   const applying = dismissible !== true && (status === 'ready' || status === 'invalidated');
+  const statusLabel = applying ? translateCopy("workshoptavernconnectionlabel.applyingChanges") : summary?.label;
+  const mobileCloseLabel = statusLabel
+    ? translateCopy("workshoptavernsessioncontrols.statusThenClose", { value1: statusLabel, value2: closeLabel })
+    : closeLabel;
   const mobileStatus = useMemo<MobileShellStatusRegistration | undefined>(() => (summary ? {
-    label: applying ? translateCopy("workshoptavernconnectionlabel.applyingLocalChanges") : summary.label,
+    label: statusLabel ?? summary.label,
     tone: applying ? 'warning' : mobileStatusTone[status],
     indicator: true,
-  } : undefined), [applying, status, summary?.label, translateCopy]);
+  } : undefined), [applying, status, statusLabel, summary?.label]);
   const mobileMenuItem = useMemo<MobileShellMenuItem>(() => ({
     kind: 'action',
     key: 'tavern-close-workshop',
@@ -125,10 +126,10 @@ export function TavernSessionControls({
         {summary ? (
           <Badge
             className="c-workshop-header__connection"
-            data-state={status}
+            data-state={applying ? 'applying' : status}
             variant={summary.variant}
           >
-            {summary.label}
+            {statusLabel}
           </Badge>
         ) : null}
       </div>
