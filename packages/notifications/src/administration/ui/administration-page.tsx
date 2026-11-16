@@ -27,7 +27,8 @@ const NotificationForm = dynamic(
 
 function NotificationEditorLoading() {
   const copy = useTranslations(messages);
-  return <p role="status">{copy('opening')}</p>;
+  const { host: { Loading } } = useNotificationAdministration();
+  return <Loading title={copy('title')} description={copy('opening')} shape="record" />;
 }
 
 const NOTIFICATION_TABS = ['announcements', 'personal', 'senders'] as const;

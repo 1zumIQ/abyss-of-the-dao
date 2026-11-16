@@ -8,7 +8,6 @@ import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
 
-import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
 import { shouldWithdrawWorkshopData, workshopDataFailureKind } from '@daoyuan/workshop-client/data';
 import { DataFailure } from '@daoyuan/workshop-client/shell/DataFailure';
@@ -21,6 +20,7 @@ import {
   useManagementNavigationAccess,
   useManagementPageDestination,
 } from '../administration-navigation';
+import { ManagementLoading } from '../management-loading';
 
 /**
  * A record page's missing state, shown inside the frame in place of the public not-found page: what
@@ -92,7 +92,7 @@ export function AdministrationDataState<Data>({
     );
   }
   return (
-    <AdministrationDataLoading
+    <ManagementLoading
       description={loadingDescription}
       shape={loadingShape}
       title={loadingTitle}
@@ -238,30 +238,5 @@ function AdministrationAccessDenied({
       reset={reset}
       returnTo={returnTo}
     />
-  );
-}
-
-/** One skeleton in the list's final shape, inside the frame; a document load keeps the preloader over it. */
-function AdministrationDataLoading({
-  description,
-  shape,
-  title,
-}: Readonly<{ description: string; shape: 'lane' | 'list'; title: string }>) {
-  const rows = shape === 'list' ? [0, 1, 2, 3, 4] : [0, 1];
-  return (
-    <div aria-label={title} className="c-admin-skel" role="status">
-      <AppEntranceHold />
-      {shape === 'list' ? <span aria-hidden="true" className="c-skeleton c-admin-skel__toolbar" /> : null}
-      <div aria-hidden="true" className="c-admin-skel__table">
-        {rows.map((row) => (
-          <div key={row} className="c-admin-skel__row">
-            <span className="c-skeleton c-admin-skel__cover" />
-            <span className="c-skeleton c-admin-skel__line" />
-            <span className="c-skeleton c-admin-skel__pill" />
-          </div>
-        ))}
-      </div>
-      <span className="sr-only">{description}</span>
-    </div>
   );
 }
