@@ -32,6 +32,8 @@ import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilter
 import type { ModalInteractionVariant } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { messages as galleryMessages } from './gallery-client-messages';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];
@@ -55,6 +57,15 @@ export const GALLERY_SEARCH_MODES = [
   { value: GALLERY_SEARCH_MODE_VALUES[0], label: 'keywordSearch', description: 'keywordSearchDescription' },
   { value: GALLERY_SEARCH_MODE_VALUES[1], label: 'fullTextSearch', description: 'fullTextSearchDescription' },
 ] as const;
+
+/** The search modes in the reader's language, for a SearchModeSwitch. */
+export function useGallerySearchModes() {
+  const t = useTranslations(galleryMessages);
+  return useMemo(() => [
+    { ...GALLERY_SEARCH_MODES[0], label: t(GALLERY_SEARCH_MODES[0].label), description: t(GALLERY_SEARCH_MODES[0].description) },
+    { ...GALLERY_SEARCH_MODES[1], label: t(GALLERY_SEARCH_MODES[1].label), description: t(GALLERY_SEARCH_MODES[1].description) },
+  ] as const, [t]);
+}
 type GallerySearchMode = GalleryFilterValues['searchMode'];
 
 function hasSameMembers(selected: ReadonlySet<string>, values: readonly string[]): boolean {

@@ -24,7 +24,6 @@ export type RegistryEntryKind = Readonly<{
   /** How a projected ModalAsset of this kind is laid out; only entity kinds project one. */
   modalAsset?: Readonly<{
     labelKey: keyof typeof registryMessages.en;
-    imagePlacement: 'top' | 'side';
     groupImages: typeof projectCharacterModalImageGroups;
   }>;
 }>;

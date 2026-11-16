@@ -6,51 +6,40 @@
   pointer-events: none;
 }
 
-/* Ready cards reveal with a staggered lift using shared reveal timings and keyframes. */
+/* Ready cards rise 0.875rem and settle from 98% over 640ms, staggered by row and column (gallery-reveal.ts). */
 .c-reveal-completing .c-character-card:not(.c-character-card--loading) {
-  animation: c-reveal-rise var(--reveal-rise-ms) var(--ease-standard) backwards;
+  animation: c-gallery-card-in 640ms var(--ease-out) backwards;
   animation-delay: var(--reveal-delay, 0ms);
 }
 
-/*
- * A featured row's gold frame and flame marker are decoration painted outside the cards, so they need their own
- * seat in the reveal. They ride the same cascade as the cards: the frame starts with the row's leading card and the
- * marker lands with it. Only opacity and translate animate, so the marker keeps the transform that centres it on
- * the border and the frame's positioned pseudo-element never disturbs the measured grid.
- *
- * The marker uses longhands: a shorthand that mixes a calc() duration with var() timing is dropped as invalid.
- * Every var() keeps a fallback, because the gallery host only carries --reveal-* while its window is open.
- */
-.c-reveal-completing .c-character-virtual-grid__featured-group::before {
-  animation: c-reveal-settle var(--reveal-rise-ms, 420ms) var(--ease-standard) var(--reveal-delay, 0ms) backwards;
-}
-
-.c-reveal-completing .c-character-virtual-grid__featured-label {
-  animation-name: c-reveal-settle;
-  animation-duration: calc(var(--reveal-rise-ms, 420ms) * 0.78);
-  animation-timing-function: var(--ease-standard);
-  animation-delay: calc(var(--reveal-delay, 0ms) + var(--reveal-rise-ms, 420ms) * 0.22);
-  animation-fill-mode: backwards;
-}
-
-@keyframes c-reveal-settle {
+@keyframes c-gallery-card-in {
   from {
     opacity: 0;
-    translate: 0 0.75rem;
+    transform: translateY(0.875rem) scale(0.98);
+  }
+}
+
+/* A featured row's gold frame fades in over 720ms, 120ms after its cards start; its flame marker stays put. */
+.c-reveal-completing .c-character-virtual-grid__featured-group::before {
+  animation: c-gallery-frame-in 720ms var(--ease-out) 120ms backwards;
+}
+
+@keyframes c-gallery-frame-in {
+  from {
+    opacity: 0;
   }
 }
 
 /* During the site entrance, cards tilt up out of depth in the shared entrance wave, with or without a reveal. */
 :root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
   animation: c-app-entrance-card var(--app-entrance-card) var(--app-entrance-ease) backwards;
-  animation-delay: calc(var(--app-entrance-card-delay) + var(--reveal-delay, 0ms) * var(--app-entrance-card-stagger));
+  animation-delay: calc(var(--app-entrance-card-delay) + var(--entrance-delay, 0ms) * var(--app-entrance-card-stagger));
 }
 
 @media (prefers-reduced-motion: reduce) {
 
   .c-reveal-completing .c-character-card:not(.c-character-card--loading),
   .c-reveal-completing .c-character-virtual-grid__featured-group::before,
-  .c-reveal-completing .c-character-virtual-grid__featured-label,
   :root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
     animation: none;
   }

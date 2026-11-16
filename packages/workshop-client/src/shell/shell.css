@@ -77,16 +77,20 @@
   position: relative;
 }
 
+/* The session's state on its close control: a flat 10px dot, ringed in the bar's colour, at the top right. */
 .c-workshop-tavern-control__status {
   position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-end: 0.25rem;
-  width: 0.5rem;
-  height: 0.5rem;
-  border: 0.0625rem solid var(--bg);
+  inset-block-start: 0.1875rem;
+  inset-inline-end: 0.1875rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid var(--panel);
   border-radius: 50%;
   background: currentcolor;
-  box-shadow: 0 0 0 0.0625rem color-mix(in srgb, currentColor 24%, transparent);
+}
+
+.c-mobile-topbar .c-workshop-tavern-control:disabled .c-workshop-tavern-control__status {
+  opacity: 1;
 }
 
 .c-workshop-tavern-control__status--connecting {

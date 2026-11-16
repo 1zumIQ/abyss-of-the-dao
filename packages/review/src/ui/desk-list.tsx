@@ -5,7 +5,8 @@ import type { Route } from 'next';
 
 import { reviewDeskViewPath, type ReviewDeskView } from '@daoyuan/review/ui/routes';
 import { AdministrationDetailTabs } from '@daoyuan/workshop-governance/administration/ui/administration-detail';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { AdministrationFilter } from '@daoyuan/workshop-governance/administration/ui/administration-list';
+import { useManagementNavigationAccess } from '@daoyuan/workshop-governance/administration/ui/administration-navigation';
 
 import { messages } from './messages';
 
@@ -21,13 +22,19 @@ import { messages } from './messages';
 export function DeskTabs({
   view,
   packageType,
+  publishingFailures,
   waitingCount,
 }: Readonly<{
   view: ReviewDeskView;
   packageType: 'all' | WorkshopPackageType;
+  /** Failed publication tasks; the Publishing tab counts them in the attention tone. */
+  publishingFailures?: number;
   waitingCount?: number;
 }>) {
   const translateCopy = useTranslations(messages);
+  // Off the Waiting tab, the rail's own read counts the queue.
+  const navigation = useManagementNavigationAccess();
+  const waiting = waitingCount ?? navigation?.counts.pendingReviews ?? undefined;
   return (
     <AdministrationDetailTabs
       label={translateCopy('desktabs.reviewDesk')}
@@ -35,9 +42,16 @@ export function DeskTabs({
         {
           view: 'waiting' as const,
           label: translateCopy('desktabs.waiting'),
-          ...(waitingCount === undefined ? {} : { count: String(waitingCount), attention: waitingCount > 0 }),
+          ...(waiting === undefined ? {} : { count: String(waiting), attention: waiting > 0 }),
         },
-        { view: 'publishing' as const, label: translateCopy('desktabs.publishing') },
+        {
+          view: 'publishing' as const,
+          label: translateCopy('desktabs.publishing'),
+          ...(publishingFailures ? {
+            count: translateCopy('desktabs.failedCount', { count: String(publishingFailures) }),
+            attention: true,
+          } : {}),
+        },
         { view: 'decided' as const, label: translateCopy('desktabs.decided'), count: translateCopy('desktabs.lastThirtyDays') },
       ].map(({ view: tabView, ...tab }) => ({
         ...tab,
@@ -68,18 +82,14 @@ export function DeskTypeFilter({
     mod: translateCopy('typelabels.communityMod'),
   });
   return (
-    <nav aria-label={translateCopy('reviewqueue.reviewTypeFilter')} className="c-segmented">
-      {(['all', ...allowedPackageTypes] as const).map((type) => (
-        <NavigationLink
-          aria-current={packageType === type ? 'page' : undefined}
-          className="c-segmented__item"
-          href={hrefFor(type)}
-          key={type}
-          replace
-        >
-          {type === 'all' ? translateCopy('reviewqueue.all') : typeLabels[type]}
-        </NavigationLink>
-      ))}
-    </nav>
+    <AdministrationFilter
+      label={translateCopy('reviewqueue.type')}
+      options={(['all', ...allowedPackageTypes] as const).map((type) => ({
+        value: type,
+        label: type === 'all' ? translateCopy('reviewqueue.all') : typeLabels[type],
+        href: hrefFor(type),
+      }))}
+      value={packageType}
+    />
   );
 }

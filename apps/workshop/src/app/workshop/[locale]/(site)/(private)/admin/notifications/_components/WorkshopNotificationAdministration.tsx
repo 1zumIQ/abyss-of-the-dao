@@ -1,53 +1,70 @@
 'use client';
 
-import type { ComponentProps, ReactNode } from 'react';
-import { SideDrawer } from '@daoyuan/ui/side-drawer';
+import type { ComponentProps } from 'react';
+import type { Route } from 'next';
+import { X } from 'lucide-react';
+import { SideDrawer, SideDrawerClose } from '@daoyuan/ui/side-drawer';
 import {
   NotificationAdministrationHostProvider,
   NotificationAdministrationPage,
   type NotificationAdministrationHost,
 } from '@daoyuan/notifications/administration/ui';
 import { AdministrationPage, AdministrationReturnActions } from '@daoyuan/workshop-governance/administration/ui/admin-page';
+import { publisherAdministrationDetailRoute } from '@daoyuan/workshop-governance/administration/routes';
 import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 // The notification lists draw the shared administration list classes; the frame brings the tabs'.
 import '@daoyuan/workshop-governance/administration/ui/administration-list.css';
 import { workshopMutationFailureFactsDetails } from '@daoyuan/workshop-client/shell/client-http';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
-import {
-  WorkshopOverlayBody,
-  WorkshopOverlayFooter,
-  WorkshopOverlayHeader,
-  WorkshopSideDrawerContent,
-  WorkshopSideDrawerTitle,
-} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { WorkshopSideDrawerContent, WorkshopSideDrawerTitle } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
-function NotificationAdministrationFrame({ title, lead, actions, children }: Readonly<{
-  title: string;
-  lead: string;
-  actions?: ReactNode;
-  children: ReactNode;
-}>) {
-  return <AdministrationPage actions={actions} title={title} lead={lead} section="notifications">{children}</AdministrationPage>;
+import styles from './notification-administration.module.css';
+
+const NOTIFICATIONS_PATH = '/workshop/admin/notifications';
+
+/** The administration frame; a page opened from a list (New message) names it in the crumbs. */
+function NotificationAdministrationFrame({ title, lead, actions, parent, children }: ComponentProps<NotificationAdministrationHost['Frame']>) {
+  return <AdministrationPage
+    actions={actions}
+    crumbs={parent ? [{ label: parent.label, href: `${NOTIFICATIONS_PATH}${parent.search}` as Route }] : undefined}
+    lead={lead}
+    section="notifications"
+    title={title}
+  >{children}</AdministrationPage>;
 }
 
-/** One message of a long list in the Workshop's side drawer, so the list keeps its place. */
+/**
+ * One message of a long list in the Workshop's side drawer, so the list keeps its place: the head
+ * with its close button, a scrolling body and the actions pinned to the foot.
+ */
 function NotificationAdministrationDrawer({ open, onOpenChange, eyebrow, title, closeLabel, footer, children }: ComponentProps<NotificationAdministrationHost['Drawer']>) {
   return (
     <SideDrawer open={open} onOpenChange={(next) => onOpenChange(next)} swipeDirection="right">
-      <WorkshopSideDrawerContent aria-label={title} closeLabel={closeLabel}>
-        <WorkshopOverlayHeader>
-          {eyebrow ? <span className="c-section-label">{eyebrow}</span> : null}
-          <WorkshopSideDrawerTitle>{title}</WorkshopSideDrawerTitle>
-        </WorkshopOverlayHeader>
-        <WorkshopOverlayBody>{children}</WorkshopOverlayBody>
-        {footer ? <WorkshopOverlayFooter>{footer}</WorkshopOverlayFooter> : null}
+      <WorkshopSideDrawerContent aria-label={title} className={styles.drawer} showCloseButton={false}>
+        <div className={styles.head}>
+          <div className={styles.heading}>
+            {eyebrow ? <span className={`c-section-label ${styles.eyebrow}`}>{eyebrow}</span> : null}
+            <WorkshopSideDrawerTitle>{title}</WorkshopSideDrawerTitle>
+          </div>
+          <SideDrawerClose render={<button aria-label={closeLabel} className="c-admin-icon-button" type="button"><X aria-hidden="true" /></button>} />
+        </div>
+        <div className={`c-scroll-region ${styles.body}`} data-vaul-no-drag>{children}</div>
+        {footer ? <div className={styles.foot}>{footer}</div> : null}
       </WorkshopSideDrawerContent>
     </SideDrawer>
   );
+}
+
+/** A recipient's name opens their account page when the ID is a Workshop publisher's. */
+function NotificationAdministrationPersonLink({ publisherId, className, children }: ComponentProps<NonNullable<NotificationAdministrationHost['PersonLink']>>) {
+  let href: Route;
+  try { href = publisherAdministrationDetailRoute(publisherId); } catch { return <span className={className}>{children}</span>; }
+  return <NavigationLink className={className} href={href}>{children}</NavigationLink>;
 }
 
 function NotificationAdministrationLogin() {
@@ -64,6 +81,7 @@ const workshopNotificationAdministrationHost: NotificationAdministrationHost = O
   Frame: NotificationAdministrationFrame,
   Loading: ManagementLoading,
   Drawer: NotificationAdministrationDrawer,
+  PersonLink: NotificationAdministrationPersonLink,
   ReturnActions: AdministrationReturnActions,
   LoginAction: NotificationAdministrationLogin,
   FailureDetails,

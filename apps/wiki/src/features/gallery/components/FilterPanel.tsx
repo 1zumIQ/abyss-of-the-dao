@@ -12,7 +12,7 @@ import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@daoyuan/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
-import { memo, type ComponentProps, type ReactNode, useId, useState, useEffect } from 'react';
+import { memo, type AnimationEvent, type ComponentProps, type MouseEvent, type ReactNode, useId, useState, useEffect } from 'react';
 import {
   ArrowUpToLine,
   ChevronDown,
@@ -484,6 +484,18 @@ function FilterAccordionSection({
 }
 
 /**
+ * Checking a box pops its mark once. The pop belongs to the reader's click, not to the checked state: a keyframe on
+ * the state would replay whenever the box renders or its scroll region remeasures.
+ */
+function popCheckOnCheck(event: MouseEvent<HTMLButtonElement>) {
+  if (event.currentTarget.getAttribute('data-state') !== 'checked') event.currentTarget.dataset.popping = 'true';
+}
+
+function endCheckPop(event: AnimationEvent<HTMLButtonElement>) {
+  delete event.currentTarget.dataset.popping;
+}
+
+/**
  * One group of the desktop panel. Titled sections head their own options and
  * counts; a group without them is one grid.
  */
@@ -500,7 +512,8 @@ const FilterGroup = memo(function FilterGroup({ group, idPrefix }: { group: Gall
       const id = `${idPrefix}-${value}`;
       return (
         <Field className="c-filter-option" data-disabled={disabled} orientation="horizontal" key={value}>
-          <Checkbox id={id} checked={selected.has(value)} disabled={disabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
+          <Checkbox id={id} checked={selected.has(value)} disabled={disabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))}
+            onClick={popCheckOnCheck} onAnimationEnd={endCheckPop} />
           <FieldContent>
             <FieldLabel htmlFor={id}>{optionLabel(group, value)}</FieldLabel>
           </FieldContent>

@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
-import { ChevronRight, FileText, RotateCcw } from 'lucide-react';
+import { ChevronRight, FileText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import type {
@@ -36,7 +36,7 @@ import {
 import { formatAdministrationDateTime } from '../format';
 import { retryWikiRun, useWikiRun } from './client';
 import { messages } from './messages';
-import { useWikiNumber, useWikiReason, WikiTabs } from './wiki-destination';
+import { useWikiNumber, useWikiReason, WikiChipFilter, WikiTabs } from './wiki-destination';
 import './wiki.css';
 
 const STATUS_TONES = Object.freeze({
@@ -62,9 +62,7 @@ function useRunTrigger(): (run: WikiRunView) => Readonly<{ name: string; kind: s
     if (run.trigger.type === 'manual') {
       return {
         name: t(run.trigger.retryOfRunId === null ? 'runs.trigger.manual' : 'runs.trigger.retry'),
-        kind: run.trigger.actor === null
-          ? t('runs.unknownActor')
-          : `${run.trigger.actor.displayName} @${run.trigger.actor.username}`,
+        kind: run.trigger.actor === null ? t('runs.unknownActor') : run.trigger.actor.displayName,
       };
     }
     const event = run.trigger.event;
@@ -77,9 +75,17 @@ function useRunTrigger(): (run: WikiRunView) => Readonly<{ name: string; kind: s
 /** One run's entries by outcome, read when the run is opened. */
 function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
   const t = useTranslations(messages);
-  const { locale } = useLocale();
   const number = useWikiNumber();
   const reasonText = useWikiReason();
+  /** How long a run took: minutes and seconds, as a run's summary says it. */
+  const runDuration = (seconds: number) => {
+    const minutes = Math.floor(seconds / 60);
+    const rest = seconds % 60;
+    if (minutes === 0) return t('runs.durationSeconds', { seconds: number(rest) });
+    return rest === 0
+      ? t('runs.durationMinutes', { minutes: number(minutes) })
+      : t('runs.durationMinutesSeconds', { minutes: number(minutes), seconds: number(rest) });
+  };
   const state = useWikiRun(run.runId);
   const [view, setView] = useState<OutcomeView | null>(null);
   if (state.error && state.data === undefined) {
@@ -93,17 +99,16 @@ function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
     if (shown !== 'pending') counts[shown] += 1;
   }
   const shown = view ?? (counts.failed > 0 ? 'failed' : counts.written > 0 ? 'written' : 'skipped');
-  const minutes = run.finishedAt === null
+  const duration = run.finishedAt === null
     ? null
-    : Math.max(1, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 60_000));
+    : runDuration(Math.max(1, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000)));
   const rows = entries.filter((entry) => outcomeView(entry.outcome) === shown);
   return (
     <>
       <div className="c-wiki-runs__summary">
         <span>
           {t('runs.summary', { planned: number(run.planned), written: number(run.written), failed: number(run.failed) })}
-          {minutes === null ? '' : ` · ${t('runs.duration', { minutes: number(minutes) })}`}
-          {run.finishedAt === null ? '' : ` · ${formatAdministrationDateTime(run.finishedAt, locale)}`}
+          {duration === null ? '' : ` · ${t('runs.duration', { duration })}`}
         </span>
         <div aria-label={t('runs.outcome')} className="c-segmented" role="group">
           {(['failed', 'skipped', 'written'] as const).map((option) => (
@@ -132,7 +137,10 @@ function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
                   {name}
                   {entry.kind === null ? null : <small> · {t(`kind.${entry.kind}`)}</small>}
                 </span>
-                <span className="c-admin-dot" data-tone={tone}>{t(`runs.outcomeState.${entry.outcome}`)}</span>
+                <span className="c-admin-dot" data-tone={tone}>
+                  {/* A refusal is a failure of the run; its reason says the checks refused the page. */}
+                  {t(`runs.outcomeState.${entry.outcome === 'refused' ? 'failed' : entry.outcome}`)}
+                </span>
                 <span className="c-wiki-runs__reason">
                   {entry.problems ?? reasonText(entry.reason) ?? ''}
                 </span>
@@ -160,6 +168,7 @@ function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
  */
 export function WikiRuns({
   actionsDisabled = false,
+  generationNotice = null,
   onReadModelChanged,
   pager,
   query,
@@ -167,6 +176,8 @@ export function WikiRuns({
   view,
 }: Readonly<{
   actionsDisabled?: boolean;
+  /** What the page head's Generate pages… started. */
+  generationNotice?: AdministrationNoticeState | null;
   onReadModelChanged?: () => void | Promise<unknown>;
   pager: ReactNode;
   query: WikiRunsQuery;
@@ -181,7 +192,7 @@ export function WikiRuns({
   const [notice, setNotice] = useState<AdministrationNoticeState | null>(null);
   const retry = useAdministrationMutation(onReadModelChanged);
   const busy = actionsDisabled || retry.pending;
-  const filtered = query.search !== '' || query.status !== 'all';
+  const filtered = query.search !== '' || query.status !== 'all' || query.startedBy !== 'anyone';
   const href = (next: Partial<WikiRunsQuery>) => wikiRunsAdministrationRoute({ ...query, cursor: null, ...next });
 
   async function retryFailed(run: WikiRunView) {
@@ -213,13 +224,13 @@ export function WikiRuns({
   );
   const context = (run: WikiRunView) => [
     `v${run.work.version}`,
-    t('runs.lanes', { count: number(run.lanes) }),
+    t(run.lanes === 1 ? 'runs.lane' : 'runs.lanes', { count: number(run.lanes) }),
     ...(run.rewrite ? [t('runs.rewrite')] : []),
     ...(run.fallback ? [t('runs.fallback')] : []),
   ].join(' · ');
 
   return (
-    <div className="l-stack">
+    <div className="c-wiki-stack" data-search-hint="false">
       <WikiTabs
         counts={view.counts}
         current="runs"
@@ -227,7 +238,7 @@ export function WikiRuns({
         filter={{ search: '', packageRecordId: null, kind: 'all', model: null }}
       />
       <p className="c-admin-section-lead">{t('runs.lead')}</p>
-      <AdministrationNotice notice={notice} />
+      <AdministrationNotice notice={notice ?? generationNotice} />
       <AdministrationToolbar>
         <AdministrationSearchField search={search} />
         <AdministrationFilter
@@ -238,6 +249,16 @@ export function WikiRuns({
             { value: 'failures', label: t('runs.withFailures'), href: href({ status: 'failures' }) },
           ]}
           value={query.status}
+        />
+        <WikiChipFilter
+          hrefFor={(startedBy) => href({ startedBy })}
+          label={t('runs.startedBy')}
+          options={[
+            { value: 'anyone', label: t('runs.startedBy.anyone') },
+            { value: 'automatic', label: t('runs.automatic') },
+            { value: 'manual', label: t('runs.trigger.manual') },
+          ]}
+          value={query.startedBy}
         />
         <span className="c-admin-toolbar__count" role="status">{t('runs.total', { count: number(view.total) })}</span>
       </AdministrationToolbar>
@@ -270,7 +291,7 @@ export function WikiRuns({
                   <th data-cell="select" scope="col"><span className="sr-only">{t('runs.expand')}</span></th>
                   <th scope="col">{t('runs.run')}</th>
                   <th scope="col">{t('runs.startedBy')}</th>
-                  <th aria-sort="descending" scope="col">{t('runs.started')}</th>
+                  <th aria-sort="descending" scope="col">{t('runs.started')}<span aria-hidden="true"> ↓</span></th>
                   <th scope="col">{t('runs.countsHeading')}</th>
                   <th scope="col">{t('runs.statusHeading')}</th>
                   <th data-cell="actions" scope="col"><span className="sr-only">{t('packages.actions')}</span></th>
@@ -340,7 +361,7 @@ export function WikiRuns({
                               type="button"
                               variant="outline"
                             >
-                              <RotateCcw aria-hidden="true" />{t('runs.retry')}
+                              {t('runs.retry')}
                             </Button>
                           ) : null}
                           <AdministrationRowMenu disabled={busy} label={t('runs.moreFor', { name })}>

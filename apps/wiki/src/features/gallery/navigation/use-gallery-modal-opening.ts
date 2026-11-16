@@ -71,6 +71,7 @@ export function useGalleryModalOpening({
   const { patchModalInteractionState } = useModalInteractionActions();
   const { openRouteModal, prefetchRouteModal } = useRouteModalActions();
   const version = gallerySourceVersion(source) ?? undefined;
+  const galleryPath = gallerySourcePath(source);
   const characterSequenceEntries = useMemo(
     () => filteredCharacters.map((character) => gallerySequenceEntry(source, character)),
     [filteredCharacters, source],
@@ -98,16 +99,16 @@ export function useGalleryModalOpening({
       closeToPath: previous.variant === 'gallery' ? previous.closeToPath : undefined,
       closeStrategy: previous.shareLanding ? previous.closeStrategy : undefined,
       resolveRoute: previous.shareLanding ? previous.resolveRoute : resolveGalleryRoute,
+      galleryPath,
     }));
 
     return () => {
-      patchModalInteractionState((previous) => (
-        previous.resolveRoute === resolveGalleryRoute
-          ? { resolveRoute: undefined }
-          : {}
-      ));
+      patchModalInteractionState((previous) => ({
+        ...(previous.resolveRoute === resolveGalleryRoute ? { resolveRoute: undefined } : {}),
+        ...(previous.galleryPath === galleryPath ? { galleryPath: undefined } : {}),
+      }));
     };
-  }, [characterSequenceEntries, galleryBackgroundSearch, patchModalInteractionState, resolveGalleryRoute, version]);
+  }, [characterSequenceEntries, galleryBackgroundSearch, galleryPath, patchModalInteractionState, resolveGalleryRoute, version]);
 
   // The detail callback is a memoized card prop; changing its identity during reorder
   // rerenders the grid. A committed ref keeps identity stable while reading fresh input.

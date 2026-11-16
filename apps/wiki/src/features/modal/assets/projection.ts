@@ -74,11 +74,24 @@ export function resolveModalCharacterAvailability(indexes: ModalCatalogIndexes, 
   });
   const canonical = (matches.find(({ entry }) => entry.name === name) ?? matches[0])?.entry;
   if (!canonical) return null;
+  const same = matches.filter(({ entry }) => entry.id === canonical.id);
+  const latest = same.at(-1);
 
   return {
     canonicalName: canonical.name,
-    versions: matches.flatMap(({ version, entry }) => (entry.id === canonical.id ? [version] : [])),
+    versions: same.map(({ version }) => version),
+    /**
+     * The aliases the latest version that has the character routes to it,
+     * as its alias map (createVersionAliases) has them: no alias that names
+     * another character, in the generated manifest's sorted order.
+     */
+    aliases: latest ? versionAliasesOf(indexes.get(latest.version)!, latest.entry) : [],
   };
+}
+
+function versionAliasesOf(index: DatasetIndex, entry: ModalAliasSource): string[] {
+  const canonicalNames = new Set(index.characters.map((character) => character.name));
+  return [...new Set(entry.aliases.filter((alias) => !canonicalNames.has(alias)))].sort();
 }
 
 type ModalAliasSource = Pick<DatasetIndex['characters'][number], 'aliases' | 'name'>;

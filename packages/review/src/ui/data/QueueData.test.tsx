@@ -19,8 +19,9 @@ vi.mock('next/link', () => ({
     children,
     prefetch: _prefetch,
     replace: _replace,
+    scroll: _scroll,
     ...props
-  }: ComponentProps<'a'> & { prefetch?: boolean | null; replace?: boolean }) => (
+  }: ComponentProps<'a'> & { prefetch?: boolean | null; replace?: boolean; scroll?: boolean }) => (
     <a {...props}>{children}</a>
   ),
 }));
@@ -129,7 +130,7 @@ describe('Review desk', () => {
     expect(within(row).getByText('@moxuan')).toBeVisible();
     expect(within(row).getByRole('link', { name: 'Open the decided review of 灵兽图鉴 v1.3.0' }))
       .toHaveAttribute('href', '/workshop/review/submissions/01890d57-02d8-7cc1-98a1-123456789a02');
-    expect(within(screen.getByRole('navigation', { name: 'Review type' }))
+    expect(within(screen.getByRole('group', { name: 'Type' }))
       .getByRole('link', { name: 'DLC' })).toHaveAttribute('href', '/workshop/review?view=decided&packageType=dlc');
   });
 });

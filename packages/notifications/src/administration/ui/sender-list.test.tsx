@@ -15,11 +15,15 @@ import { NotificationAdministrationPage } from './administration-page';
 const NOW = Date.UTC(2026, 10, 15, 12);
 const batchId = '9d0e4c1a-2b3c-4d5e-8f60-718293a4b5c6';
 const baize = { key: 'administrator:pub_v1_baize', kind: 'administrator' as const, name: '白泽', username: 'baize' };
+const review = { key: 'workflow:review-decisions', kind: 'workflow' as const, name: 'Review decisions', username: null };
 const tabs = { announcements: 12, personal: 18_406, senders: 1, pausedSenders: 0 };
 
 function senders(paused: boolean): AdminSenderList {
   return {
-    items: [{ sender: baize, paused, lastWeek: 3_920, lastSentAt: NOW - 60_000, read: { read: 71, tracked: 100 }, lastBatch: { batchId, count: 5, sentAt: NOW - 60_000 } }],
+    items: [
+      { sender: review, paused, lastWeek: 3_920, lastSentAt: NOW - 60_000, read: { read: 71, tracked: 100 }, lastBatch: null },
+      { sender: baize, paused: false, lastWeek: 5, lastSentAt: NOW - 60_000, read: { read: 5, tracked: 5 }, lastBatch: { batchId, count: 5, sentAt: NOW - 60_000 } },
+    ],
     now: NOW,
     tabs: { ...tabs, pausedSenders: paused ? 1 : 0 },
   };
@@ -51,20 +55,24 @@ describe('notification senders', () => {
       : undefined));
     mount();
     const table = await screen.findByRole('table', { name: 'Senders' });
-    const row = within(table).getAllByRole('row')[1]!;
-    expect(row).toHaveTextContent('白泽Administrator · @baize');
+    const [row, person] = within(table).getAllByRole('row').slice(1);
+    expect(row).toHaveTextContent('Review decisionsWorkflow');
     expect(row).toHaveTextContent('3,920');
     expect(row).toHaveTextContent('71%');
-    expect(within(row).getByText('Sending')).toBeVisible();
+    expect(within(row!).getByText('Sending')).toBeVisible();
     expect(screen.queryByRole('button', { name: /^New/u })).not.toBeInTheDocument();
+    // A person sends by hand from New message, so their row reads Manual and has no switch.
+    expect(person).toHaveTextContent('白泽Administrator · @baize');
+    expect(within(person!).getByText('Manual')).toBeVisible();
+    expect(within(person!).queryByRole('button', { name: 'Pause 白泽' })).toBeNull();
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Pause 白泽' }));
-    expect(await within(row).findByText('Paused')).toBeVisible();
-    expect(pauseSenderCommandCodec.decode(calls.at(-1)!.body).data).toEqual({ key: baize.key, paused: true });
+    fireEvent.click(within(row!).getByRole('button', { name: 'Pause Review decisions' }));
+    expect(await within(row!).findByText('Paused')).toBeVisible();
+    expect(pauseSenderCommandCodec.decode(calls.at(-1)!.body).data).toEqual({ key: review.key, paused: true });
     expect(calls.at(-1)!.url.pathname).toBe(`${ADMINISTRATION_TEST_API_PATH}/senders`);
     expect(screen.getByRole('button', { name: /Senders\s*1 paused/u })).toBeVisible();
-    fireEvent.click(within(row).getByRole('button', { name: 'Resume 白泽' }));
-    expect(await within(row).findByText('Sending')).toBeVisible();
+    fireEvent.click(within(row!).getByRole('button', { name: 'Resume Review decisions' }));
+    expect(await within(row!).findByText('Sending')).toBeVisible();
   });
 
   it('retracts the latest send after confirming its count, and opens the sender\'s messages', async () => {

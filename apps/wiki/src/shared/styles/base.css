@@ -16,6 +16,23 @@ html {
   scroll-behavior: auto;
 }
 
+/* The Wiki's content cards (gallery, rankings) lift 0.125rem on hover, every property on one 160ms ease. */
+:root {
+  --content-card-hover-transform: translateY(-0.125rem);
+  --content-card-transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --content-card-hover-transform: none;
+    --content-card-transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* Document-level smooth scrolling is reserved for changelog hash links. */
   html:has(.c-changelog-page) {

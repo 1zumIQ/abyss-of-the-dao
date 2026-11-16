@@ -64,6 +64,10 @@ export function RankingsPodium({
                 rank: entry.rank,
               }}
             />
+            {/* Desktop draws the rank as a flat numbered badge in the medal's place. */}
+            <span className="c-rankings-board__podium-badge c-rankings-board__podium-rank" aria-hidden="true">
+              {entry.rank}
+            </span>
             <span className="c-rankings-board__podium-body">
               <span className="c-rankings-board__podium-name">{entry.name}</span>
               {entry.affiliation ? (

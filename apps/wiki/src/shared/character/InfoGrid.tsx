@@ -29,33 +29,52 @@ export type InfoGridFacet = 'world' | 'affiliation' | 'realm';
 /** Where each filterable fact leads: its gallery, filtered to it. A fact without one is plain text. */
 export type InfoGridFilterHrefs = Readonly<Partial<Record<InfoGridFacet, string>>>;
 
+/**
+ * Filters the gallery the grid sits over to a fact's href in place, and says
+ * whether it did. Given only where that gallery is open behind a Modal.
+ */
+export type InfoGridFilterInPlace = (href: string) => boolean;
+
 const NEW_TAB_PROPS = { target: '_blank', rel: 'noopener noreferrer' } as const;
-/** How long a copied alias says so. */
-const COPIED_MS = 1600;
+/** How long a copied alias or a filtered fact says so. */
+const CONFIRM_MS = 1600;
 
 /**
  * A character's facts as one hairline panel: the aliases on the first row as
  * tokens that copy themselves, then world, faction and realm (with gender on
- * phones), each of which opens the gallery filtered to it. Long alias lists
- * fold after two rows behind a +N token.
+ * phones), each of which filters the gallery to it. Over its gallery the grid
+ * filters it in place and confirms in the cell; elsewhere a fact opens the
+ * filtered gallery. Long alias lists fold after two rows behind a +N token.
  */
 export const InfoGrid = memo(function InfoGrid({
   character,
   filterHrefs,
+  filterInPlace,
   openLinksInNewTab = false,
 }: {
   character: InfoGridCharacter;
   filterHrefs?: InfoGridFilterHrefs;
+  filterInPlace?: InfoGridFilterInPlace;
   openLinksInNewTab?: boolean;
 }) {
   const t = useTranslations(messages);
+  const [filtered, setFiltered] = useState<InfoGridFacet | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const facets: readonly { facet: InfoGridFacet; label: string; value: string }[] = [
     { facet: 'world', label: t('world'), value: character.world },
     { facet: 'affiliation', label: t('affiliation'), value: character.affiliation || t('unknown') },
     { facet: 'realm', label: t('realm'), value: displayRealmLabel(character.realm, character.realmTier) },
   ];
+  const filter = (facet: InfoGridFacet, href: string) => {
+    if (!filterInPlace?.(href)) return;
+    clearTimeout(timer.current);
+    setFiltered(facet);
+    timer.current = setTimeout(() => setFiltered(null), CONFIRM_MS);
+  };
 
   return (
+    <>
     <dl className="c-facts">
       <div className="c-facts__aliases">
         <dt>{t('aliases')}</dt>
@@ -67,17 +86,22 @@ export const InfoGrid = memo(function InfoGrid({
       </div>
       {facets.map(({ facet, label, value }) => {
         const href = filterHrefs?.[facet];
+        const action = t('filterGallery', { p0: value });
         return (
-          <div key={facet} className={cn('c-facts__cell', href && 'is-filter')}>
+          <div key={facet} className={cn('c-facts__cell', href && 'is-filter', filtered === facet && 'is-done')}>
             <dt>{label}</dt>
             <dd>
-              {href ? (
+              {href && filterInPlace && !openLinksInNewTab ? (
+                <button type="button" className="c-facts__value" aria-label={action} title={action} onClick={() => filter(facet, href)}>
+                  <SearchHighlightedText text={value} />
+                </button>
+              ) : href ? (
                 <Link
                   href={href as Route}
                   prefetch={false}
                   className="c-facts__value"
-                  aria-label={t('filterGalleryBy', { p0: label, p1: value })}
-                  title={t('filterGalleryBy', { p0: label, p1: value })}
+                  aria-label={action}
+                  title={action}
                   {...(openLinksInNewTab ? NEW_TAB_PROPS : {})}
                 >
                   <SearchHighlightedText text={value} />
@@ -85,16 +109,25 @@ export const InfoGrid = memo(function InfoGrid({
               ) : (
                 <span className="c-facts__value"><SearchHighlightedText text={value} /></span>
               )}
-              {href ? <Funnel aria-hidden="true" className="c-facts__filter-mark" /> : null}
+              {href ? (
+                <span className="c-facts__act" aria-hidden="true">
+                  <Funnel className="c-facts__icon c-facts__icon--idle" />
+                  <Check className="c-facts__icon c-facts__icon--done" strokeWidth={2.25} />
+                  <span className="c-facts__act-text">{t('filtered')}</span>
+                </span>
+              ) : null}
             </dd>
           </div>
         );
       })}
       <div className="c-facts__cell c-facts__gender">
         <dt>{t('gender')}</dt>
-        <dd><span className="c-facts__value"><SearchHighlightedText text={character.gender} /></span></dd>
+        <dd><SearchHighlightedText text={character.gender} /></dd>
       </div>
     </dl>
+    {/* A polite live region: the cell's own confirmation is decoration. */}
+    <span className="sr-only" aria-live="polite" data-testid="fact-filter-status">{filtered === null ? '' : t('filtered')}</span>
+    </>
   );
 });
 
@@ -120,7 +153,7 @@ function AliasTokens({ aliases }: { aliases: readonly string[] }) {
       if (!result.ok) return;
       clearTimeout(timer.current);
       setCopied(index);
-      timer.current = setTimeout(() => setCopied(null), COPIED_MS);
+      timer.current = setTimeout(() => setCopied(null), CONFIRM_MS);
     });
   };
   const hiddenCount = typeof limit === 'number' ? aliases.length - limit : 0;
@@ -147,15 +180,16 @@ function AliasTokens({ aliases }: { aliases: readonly string[] }) {
           >
             <button
               type="button"
-              className={cn('c-facts__alias', copied === index && 'is-copied')}
+              className={cn('c-facts__alias', copied === index && 'is-done')}
               aria-label={t('copyAlias', { p0: alias })}
-              title={t('copyAlias', { p0: alias })}
+              title={t('copyAliasHint')}
               onClick={() => copy(alias, index)}
             >
               <span className="c-facts__alias-text"><SearchHighlightedText text={alias} /></span>
-              {/* A check in the alias's own width; the status below says it in words. */}
-              <span className="c-facts__alias-copied" aria-hidden="true">
-                <Check aria-hidden="true" />
+              {/* "Copied" stacks in the alias's own cell, so the token keeps its width; the status below says it too. */}
+              <span className="c-facts__alias-done" aria-hidden="true">
+                <Check className="c-facts__icon c-facts__icon--done" strokeWidth={2.25} />
+                {t('aliasCopied')}
               </span>
             </button>
           </li>

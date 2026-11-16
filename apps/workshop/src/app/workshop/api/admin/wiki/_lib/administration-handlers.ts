@@ -120,7 +120,7 @@ export function parseWikiQueueQuery(request: Request): WikiQueueQuery | null {
 }
 
 function parseWikiRunsQuery(request: Request) {
-  const values = readQuery(request, ['q', 'status', 'cursorStartedAt', 'cursorRunId']);
+  const values = readQuery(request, ['q', 'status', 'by', 'cursorStartedAt', 'cursorRunId']);
   if (values === null) return null;
   const startedAt = values.get('cursorStartedAt');
   const runId = values.get('cursorRunId');
@@ -128,6 +128,7 @@ function parseWikiRunsQuery(request: Request) {
   const parsed = wikiRunsQuerySchema.safeParse({
     search: values.get('q') ?? undefined,
     status: values.get('status') ?? undefined,
+    startedBy: values.get('by') ?? undefined,
     cursor: startedAt === null || runId === null ? undefined : { startedAt, runId },
   });
   return parsed.success ? parsed.data : null;

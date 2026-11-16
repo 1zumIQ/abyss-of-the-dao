@@ -52,7 +52,7 @@ describe('HeaderSearch', () => {
     expect(params.has('cursor')).toBe(false);
   });
 
-  it('clears the query and tag filters together from the search field', async () => {
+  it('clears only the query from the search field; the theme keeps its chip', async () => {
     const onUrlUpdate = vi.fn();
     render(
       <NuqsTestingAdapter searchParams="?query=shan+hai&tag=story" hasMemory onUrlUpdate={onUrlUpdate}>
@@ -64,12 +64,12 @@ describe('HeaderSearch', () => {
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams as URLSearchParams;
     expect(params.has('query')).toBe(false);
-    expect(params.has('tag')).toBe(false);
+    expect(params.get('tag')).toBe('story');
   });
 
-  it('hides the filter clear button without active filters and on other routes', () => {
+  it('hides the clear button without a query and on other routes', () => {
     render(
-      <NuqsTestingAdapter hasMemory>
+      <NuqsTestingAdapter searchParams="?tag=story" hasMemory>
         <HeaderSearch directory />
       </NuqsTestingAdapter>,
     );

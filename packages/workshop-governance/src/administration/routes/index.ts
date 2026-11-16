@@ -118,6 +118,7 @@ export function wikiRunsAdministrationRoute(query: Partial<WikiRunsQuery> = {}):
   return withSearch('/workshop/admin/wiki/runs', {
     q: query.search || undefined,
     status: query.status === undefined || query.status === 'all' ? undefined : query.status,
+    by: query.startedBy === undefined || query.startedBy === 'anyone' ? undefined : query.startedBy,
     cursorStartedAt: query.cursor?.startedAt,
     cursorRunId: query.cursor?.runId,
   });
