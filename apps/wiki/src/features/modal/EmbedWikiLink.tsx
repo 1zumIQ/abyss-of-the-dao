@@ -8,13 +8,15 @@ import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
 
 type EmbedWikiLinkProps = {
   href: Route;
+  /** The surface's own control class, in place of the character Modal's. */
+  className?: string;
 };
 
-export function EmbedWikiLink({ href }: EmbedWikiLinkProps) {
+export function EmbedWikiLink({ href, className = 'c-icon-button c-character-modal__control-btn' }: EmbedWikiLinkProps) {
   const t = useTranslations(messages);
   return (
     <a
-      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-embed-modal__wiki-link`}
+      className={`${MODAL_FRAME_ACTION_CLASS_NAME} ${className} c-embed-modal__wiki-link`}
       href={href}
       target="_blank"
       rel="noopener noreferrer"

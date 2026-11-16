@@ -106,11 +106,17 @@
     overscroll-behavior: contain;
   }
 
-  .c-filter-panel,
-  [data-theme='light'] .c-filter-panel,
+  .c-filter-panel {
+    box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
+  }
+
+  [data-theme='light'] .c-filter-panel {
+    box-shadow: 0 1.25rem 2.5rem -1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
+  }
+
   .c-filter-panel.is-pinned,
   [data-theme='light'] .c-filter-panel.is-pinned {
-    box-shadow: var(--shadow-surface);
+    box-shadow: 0 0.75rem 1.75rem -1.25rem color-mix(in srgb, var(--shadow-color) 40%, transparent);
   }
 
   .c-filter-panel__toolbar {

@@ -13,6 +13,8 @@ type ModalCloseStrategy = 'history-first' | 'replace';
 export type ModalInteractionState = {
   variant: ModalInteractionVariant;
   backgroundSearch?: string;
+  /** The gallery mounted behind a gallery modal, which a character's facts filter in place. */
+  galleryPath?: string;
   closeToPath?: import('next').Route;
   closeStrategy?: ModalCloseStrategy;
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
@@ -146,4 +148,13 @@ const NO_STORE = createExternalStore<ModalInteractionState | null>(null);
 export function useOptionalModalInteractionSelector<S>(selector: (state: ModalInteractionState | null) => S): S {
   const value = useContext(ModalInteractionContext);
   return useExternalStoreSelector<ModalInteractionState | null, S>(value?.store ?? NO_STORE, selector);
+}
+
+/** The stable setters, or null outside the provider tree. */
+export function useOptionalModalInteractionActions(): ModalInteractionActions | null {
+  const value = useContext(ModalInteractionContext);
+  return useMemo(
+    () => (value ? { setModalInteractionState: value.setModalInteractionState, patchModalInteractionState: value.patchModalInteractionState } : null),
+    [value],
+  );
 }
