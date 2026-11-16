@@ -451,13 +451,16 @@
 
 .c-rankings-board__podium-item[data-rank='2'] {
   order: 1;
-  animation-delay: 80ms;
 }
 
 .c-rankings-board__podium-item[data-rank='3'] {
   order: 3;
-  animation-delay: 160ms;
 }
+
+/* After the view, the podium rises 2-1-3 and the standings follow. */
+.c-rankings-board__podium-item[data-rank='2'] { animation-delay: 120ms; }
+.c-rankings-board__podium-item[data-rank='1'] { animation-delay: 200ms; }
+.c-rankings-board__podium-item[data-rank='3'] { animation-delay: 280ms; }
 
 .c-rankings-board__podium-card {
   position: relative;
@@ -646,7 +649,7 @@
 
 .c-rankings-board__row {
   animation: c-rankings-rise 420ms var(--ease-standard) both;
-  animation-delay: min(calc(var(--stagger-index, 0) * 24ms), 360ms);
+  animation-delay: min(calc(var(--stagger-index, 0) * 30ms + 220ms), 580ms);
 }
 
 .c-rankings-board__row + .c-rankings-board__row {
@@ -882,6 +885,38 @@
 }
 
 /* Motion. */
+
+/* Desktop: rankings are a view of the gallery. The board fades in and rises 8px, 90ms after the trophy. */
+@media (width > 45rem) {
+  .c-rankings-page > .c-character-detail__stage {
+    animation: c-rankings-view-in 360ms var(--ease-standard) 90ms both;
+  }
+}
+
+@keyframes c-rankings-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes c-rankings-view-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion keeps only the view's fade. */
+@media (width > 45rem) and (prefers-reduced-motion: reduce) {
+  .c-rankings-page > .c-character-detail__stage {
+    animation: c-rankings-view-fade 220ms ease both;
+  }
+}
 
 @keyframes c-rankings-rise {
   from {
