@@ -5,6 +5,7 @@ import {
   adminAnnouncementPageCodec,
   adminMessageListCodec,
   adminNotificationCodec,
+  adminSenderListCodec,
   deleteNotificationResultCodec,
   notificationErrorCodec,
   type AdminAnnouncementPage,
@@ -17,6 +18,7 @@ import {
   AdministrationTestHost,
 } from '../../../testing/administration-host';
 import { NotificationAdministrationPage } from './administration-page';
+import { MobileShell } from '@daoyuan/ui/mobile-shell';
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const NOW = Date.UTC(2026, 10, 15, 12);
@@ -166,6 +168,24 @@ describe('notification management', () => {
     expect(screen.getByRole('button', { name: 'New message' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Announcements/u }));
     await waitFor(() => expect(requests.at(-1)).toBe(ADMINISTRATION_TEST_API_PATH));
+  });
+
+  it('offers both creation actions in the mobile dock, then yields to the editor', async () => {
+    vi.stubGlobal('fetch', async (path: string) => path.endsWith('/senders')
+      ? Response.json(adminSenderListCodec.encode({ items: [], now: NOW, tabs }))
+      : path.endsWith('/messages') ? personal() : announcements());
+    const view = render(<MobileShell tabs={[]} title="Workshop" linkComponent={() => null}><Management /></MobileShell>);
+    expect(await screen.findByRole('toolbar', { name: 'Page actions' })).toBeVisible();
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Page actions' })).getByRole('button', { name: 'New announcement' }));
+    expect(await screen.findByRole('button', { name: 'Publish' })).toBeVisible();
+    expect(screen.queryByRole('toolbar', { name: 'Page actions' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: /Personal/u }));
+    expect(await within(screen.getByRole('toolbar', { name: 'Page actions' })).findByRole('button', { name: 'New message' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Senders/u }));
+    expect(await screen.findByRole('heading', { name: 'No senders yet' })).toBeVisible();
+    expect(screen.queryByRole('toolbar', { name: 'Page actions' })).not.toBeInTheDocument();
+    view.unmount();
   });
 
   it('cancels deletion without changing the notification, then removes it after confirmation', async () => {
