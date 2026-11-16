@@ -6,13 +6,14 @@ import { packageInstallMessages } from './package-install-messages';
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, ChevronLeft } from 'lucide-react';
+import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, MoreHorizontal, Pin, PinOff, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import {
   useWorkshopPreviewPackage,
 } from './WorkshopPreviewSession';
+import { availablePackageUpdateVersion } from '@daoyuan/previewer/view-model/package-update';
 import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
@@ -159,23 +160,36 @@ export function DirectoryPackageIntentStatus({
     && selection.actualVersion !== selection.proposedVersion;
   const planned = selection.actual !== selection.proposed || switching;
   const failed = command.state.status === 'failed';
-  const Icon = failed || selection.unsupportedCard ? CircleAlert : planned ? Clock3 : CircleCheck;
+  // The same rule that offers the card's Update action, so the pill and the button never disagree.
+  const updatable = !failed && !selection.unsupportedCard && !planned && availablePackageUpdateVersion({
+    actualVersion: selection.actualVersion,
+    proposedVersion: selection.proposedVersion,
+    latestAvailableVersion: item.latestRelease.version,
+  }) !== null;
+  const Icon = failed || selection.unsupportedCard ? CircleAlert
+    : planned ? Clock3 : updatable ? ArrowUpCircle : CircleCheck;
   const shortText = failed ? t("action_failed") : selection.unsupportedCard ? t("unsupported")
-    : !selection.actual ? t("pending_installation") : !selection.proposed ? t("pending_removal") : switching ? t("pending_switch") : t("installed");
+    : !selection.actual ? t("pending_installation") : !selection.proposed ? t("pending_removal") : switching ? t("pending_switch")
+      : updatable ? t("update_available") : t("installed");
+  const state = failed || selection.unsupportedCard ? 'failed' : planned ? 'planned' : updatable ? 'update' : 'installed';
   return (
-    <p className="c-pub-action-status" data-state={failed ? 'failed' : planned ? 'planned' : 'installed'} role="status" title={text} aria-label={text}>
+    <p className="c-pub-action-status" data-state={state} role="status" title={text} aria-label={text}>
       <Icon aria-hidden="true" className="c-pub-action-status__icon" />
       <span>{shortText}</span>
     </p>
   );
 }
 
-/** Card utilities: feedback and share placeholders, then the favorite control the page supplies. */
+/**
+ * Card utilities: feedback and share, then the favorite control the page supplies. Feedback and share are not
+ * available yet; they keep the row's full colour and stay focusable, announcing that through aria-disabled and
+ * their hint instead of a native disabled state that would drop them from the tab order and dim them.
+ */
 function CardUtilityButtons({ favorite }: Readonly<{ favorite: ReactNode }>) {
   const t = useTranslations(packageInstallMessages);
   return <>
-    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></Button>
-    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></Button>
+    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" aria-disabled="true" aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></Button>
+    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" aria-disabled="true" aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></Button>
     {favorite}
   </>;
 }
@@ -378,7 +392,7 @@ export function DirectoryPackageIntentAction({
                 ref={utilityToggleRef}
                 disabled={!utilitiesCollapsed}
                 aria-label={utilitiesOpen ? t("collapse_additional_card_actions") : t("expand_additional_card_actions")}>
-                <ChevronLeft aria-hidden="true" />
+                <MoreHorizontal aria-hidden="true" />
               </Button>
             </PopoverTrigger>
             </span>
