@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   MobileShell,
+  MobileShellStatus,
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 import { describe, expect, it, vi } from 'vitest';
@@ -64,5 +65,19 @@ describe('TavernSessionControls', () => {
       fireEvent.click(closeControl);
     }
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('shortens the session state beside the page’s own status line', async () => {
+    const { rerender } = renderControls(undefined, vi.fn(), 'failed');
+    const line = await within(screen.getByRole('banner')).findByRole('status');
+    expect(line).toHaveTextContent('Connection failed');
+    rerender(
+      <MobileShell tabs={[]} title="Local configuration preview" linkComponent={TestLink}>
+        <MobileShellStatus label="2 to resolve" />
+        <TavernSessionControls status="failed" dismissible={undefined} onDismiss={vi.fn()} />
+      </MobileShell>,
+    );
+    expect(await within(screen.getByRole('banner')).findByText('Failed')).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByText('Connection failed')).not.toBeInTheDocument();
   });
 });

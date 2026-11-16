@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Gift, Pencil, Settings2, ShieldCheck } from 'lucide-react';
 
-import { ConfigurationWorkbench } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
+import { ConfigurationWorkbench, type ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { configurationTestIds, heavyConfigurationGraph } from '@daoyuan/previewer/testing/configuration-overview-fixture';
 import {
   createEmptyLocalPreviewProjectionV1,
@@ -151,6 +151,7 @@ const tabs = [
 ];
 
 function Layout({
+  emptyCanvas,
   preview,
   phone,
   surface,
@@ -160,6 +161,7 @@ function Layout({
   mobileAction,
   menuItems,
 }: Readonly<{
+  emptyCanvas?: ConfigurationEmptyCanvasFile;
   preview: WorkshopPreviewContextValue;
   phone: boolean;
   surface: 'file' | 'tavern';
@@ -175,6 +177,7 @@ function Layout({
       <ConfigurationPageWorkbench
         actions={<PanelActions bare onRepairFeedback={() => undefined} preview={preview} />}
         busy={false}
+        emptyCanvas={emptyCanvas}
         feedback={null}
         fileName={fileName}
         headerStats={[]}
@@ -183,6 +186,7 @@ function Layout({
         menuItems={menuItems}
         menuLabel="Configuration menu"
         onSelectedNodeIdChange={() => undefined}
+        phoneChecksAction={<PanelActions onRepairFeedback={() => undefined} preview={preview} repairOnly />}
         preview={preview}
         selectedNodeId={null}
         setup={surface === 'tavern' ? <TavernTaskLine preview={preview} /> : setup}
@@ -233,8 +237,9 @@ function Page() {
           </TavernSnapshotPicker>
         ) : (
           <LocalFilePicker preview={preview} selection={selection}>
-            {({ action, details, mobileAction }) => (
+            {({ action, details, emptyCanvas, mobileAction }) => (
               <Layout
+                emptyCanvas={emptyCanvas}
                 fileName={mode === 'file' ? '林婉儿.json' : null}
                 menuItems={[]}
                 mobileAction={mobileAction}

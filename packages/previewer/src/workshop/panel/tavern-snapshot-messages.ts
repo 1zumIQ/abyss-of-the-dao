@@ -23,7 +23,8 @@ export const tavernSnapshotMessages = defineMessages({
     confirm_apply_to_sillytavern: "Confirm save",
     applying: "Saving",
     confirm_apply: "Confirm",
-    cancel_apply: "Cancel"
+    cancel_apply: "Cancel",
+    busy_label: "{label}…"
   },
   zh: {
     ...localPreviewMessages.zh,
@@ -45,6 +46,7 @@ export const tavernSnapshotMessages = defineMessages({
     confirm_apply_to_sillytavern: "确认保存",
     applying: "保存中",
     confirm_apply: "确认",
-    cancel_apply: "取消"
+    cancel_apply: "取消",
+    busy_label: "{label}…"
   },
 });

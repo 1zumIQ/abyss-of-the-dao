@@ -26,6 +26,7 @@ import {
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 
 import type {
+  ConfigurationItemStatusV1,
   ConfigurationCategoriesV1,
   ConfigurationCategoryIdV1,
   ConfigurationCategoryV1,
@@ -121,7 +122,7 @@ export function ConfigurationSearchField({
 }: ConfigurationSearchFieldProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   return (
-    <InputGroup className={styles.searchField}>
+    <InputGroup className={styles.searchField} data-open={open}>
       <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
       <InputGroupInput
         aria-activedescendant={open && activeDescendant ? activeDescendant : undefined}
@@ -177,21 +178,24 @@ export function ConfigurationSearchResults({
   describe,
   onScopeChange,
   onPick,
+  variant = 'desktop',
 }: Readonly<{
   result: ConfigurationSearchResultV1;
   scope: ConfigurationSearchScopeFilter;
   activeIndex: number;
-  /** End label and sub line for one hit. */
-  describe(hit: ConfigurationSearchHitV1): Readonly<{ end: string; sub: ReactNode }>;
+  /** End label and sub line for one hit, and the status a phone row leads with. */
+  describe(hit: ConfigurationSearchHitV1): Readonly<{ end: string; sub: ReactNode; status?: ConfigurationItemStatusV1 }>;
   onScopeChange(scope: ConfigurationSearchScopeFilter): void;
   onPick(hit: ConfigurationSearchHitV1): void;
+  /** A phone's rows lead with the item's status dot; entry rows lead with nothing. */
+  variant?: 'desktop' | 'phone';
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const total = result.totals.item + result.totals.group + result.totals.entry;
   const visible = configurationVisibleHits(result, scope);
   let index = -1;
   return (
-    <div className={styles.results}>
+    <div className={styles.results} data-variant={variant}>
       <div aria-label={t('search.scope')} className={cn('c-segmented', styles.results__scope)} role="group">
         {(['all', 'item', 'group', 'entry'] as const).map((candidate) => (
           <button
@@ -234,7 +238,11 @@ export function ConfigurationSearchResults({
                     onMouseDown={(event) => event.preventDefault()}
                     role="option"
                   >
-                    <Icon aria-hidden="true" className={styles.hit__icon} />
+                    {variant === 'phone' ? (
+                      candidate === 'entry' ? <span aria-hidden="true" /> : (
+                        <span aria-hidden="true" className={styles.dot} data-tone={described.status ?? 'ok'} />
+                      )
+                    ) : <Icon aria-hidden="true" className={styles.hit__icon} />}
                     <span className={styles.hit__name}><Highlighted hit={hit} /></span>
                     <span className={styles.hit__end}>{described.end}</span>
                     <span className={styles.hit__sub}>{described.sub}</span>
@@ -257,16 +265,22 @@ export function ConfigurationSearchResults({
   );
 }
 
+/** The Browse rail's id: the top bar's leading toggle controls it. */
+export const CONFIGURATION_BROWSE_SIDEBAR_ID = 'configuration-browse-sidebar';
+
 interface ConfigurationBrowseRailProps {
   categories: ConfigurationCategoriesV1 | null;
   itemCount: number;
   expanded: boolean;
   openCategoryId: ConfigurationCategoryIdV1 | null;
-  onToggle(): void;
+  /** The rail's own collapse control, only where no top bar toggle owns the rail (outside the Workshop shell). */
+  onToggle?: () => void;
   onOpenCategory(id: ConfigurationCategoryIdV1): void;
   onSearch(): void;
   /** The search field, drawn when the rail is expanded. */
   searchField: ReactNode;
+  /** Where the card comes from, which words the empty rail. */
+  surface?: 'file' | 'tavern';
 }
 
 /** Search first, then categories only: no item lists here. A category opens its own list over the graph. */
@@ -279,6 +293,7 @@ export function ConfigurationBrowseRail({
   onOpenCategory,
   onSearch,
   searchField,
+  surface = 'file',
 }: ConfigurationBrowseRailProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const groups = categories ? [
@@ -288,11 +303,13 @@ export function ConfigurationBrowseRail({
   ] as const : [];
   if (!expanded) {
     return (
-      <aside aria-label={t('rail.title')} className={cn(styles.panel, styles.rail)} data-expanded="false" id="configuration-browse-rail">
+      <aside aria-label={t('rail.title')} className={cn(styles.panel, styles.rail)} data-expanded="false" id={CONFIGURATION_BROWSE_SIDEBAR_ID}>
         <div className={styles.mini}>
-          <Button aria-expanded={false} aria-label={t('rail.expand')} onClick={onToggle} size="icon" title={t('rail.expand')} type="button" variant="ghost">
-            <PanelLeftOpen aria-hidden="true" />
-          </Button>
+          {onToggle ? (
+            <Button aria-controls={CONFIGURATION_BROWSE_SIDEBAR_ID} aria-expanded={false} aria-label={t('rail.expand')} onClick={onToggle} size="icon" title={t('rail.expand')} type="button" variant="ghost">
+              <PanelLeftOpen aria-hidden="true" />
+            </Button>
+          ) : null}
           {categories ? (
             <>
               <Button aria-label={`${t('search.label')} (/)`} onClick={onSearch} size="icon" type="button" variant="ghost">
@@ -326,14 +343,18 @@ export function ConfigurationBrowseRail({
     );
   }
   return (
-    <aside aria-label={t('rail.title')} className={cn(styles.panel, styles.rail)} data-expanded="true" id="configuration-browse-rail">
+    <aside aria-label={t('rail.title')} className={cn(styles.panel, styles.rail)} data-expanded="true" id={CONFIGURATION_BROWSE_SIDEBAR_ID}>
       <div className={styles.head}>
         <h2 className={styles.head__title}>{t('rail.title')}</h2>
         {categories ? <span className={styles.head__meta}>{t('rail.items', { count: itemCount })}</span> : null}
-        <span className={styles.spacer} />
-        <Button aria-expanded aria-label={t('rail.collapse')} onClick={onToggle} size="icon-sm" title={t('rail.collapse')} type="button" variant="ghost">
-          <PanelLeftClose aria-hidden="true" />
-        </Button>
+        {onToggle ? (
+          <>
+            <span className={styles.spacer} />
+            <Button aria-controls={CONFIGURATION_BROWSE_SIDEBAR_ID} aria-expanded aria-label={t('rail.collapse')} onClick={onToggle} size="icon-sm" title={t('rail.collapse')} type="button" variant="ghost">
+              <PanelLeftClose aria-hidden="true" />
+            </Button>
+          </>
+        ) : null}
       </div>
       {categories ? (
         <>
@@ -350,7 +371,7 @@ export function ConfigurationBrowseRail({
           </div>
         </>
       ) : (
-        <p className={styles.placeholder}>{t('rail.empty')}</p>
+        <p className={cn(styles.placeholder, styles.rail__empty)}>{t(surface === 'tavern' ? 'rail.emptyTavern' : 'rail.empty')}</p>
       )}
     </aside>
   );

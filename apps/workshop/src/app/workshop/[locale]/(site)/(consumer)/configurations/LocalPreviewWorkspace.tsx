@@ -16,6 +16,7 @@ import { LocalFilePicker } from '@daoyuan/previewer/workshop/panel/LocalFilePick
 import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
 import { TavernTaskLine } from '@daoyuan/previewer/workshop/panel/TavernTaskLine';
 import { ConfigurationPageWorkbench } from '@daoyuan/previewer/workshop/panel/ConfigurationPageWorkbench';
+import type { ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { useRepairFeedback } from '@daoyuan/previewer/workshop/panel/useRepairFeedback';
 import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
 import {
@@ -47,6 +48,7 @@ const NO_MOBILE_MENU_ITEMS: readonly MobileShellMenuItem[] = [];
 const PHONE_QUERY = '(max-width: 40rem)';
 
 function LocalPreviewWorkspaceLayout({
+  emptyCanvas,
   headerAction,
   mobileAction,
   mobileMenuItems = NO_MOBILE_MENU_ITEMS,
@@ -56,6 +58,7 @@ function LocalPreviewWorkspaceLayout({
   setup,
   surface,
 }: Readonly<{
+  emptyCanvas?: ConfigurationEmptyCanvasFile;
   headerAction?: ReactNode;
   mobileAction?: ReactNode;
   mobileMenuItems?: readonly MobileShellMenuItem[];
@@ -137,6 +140,7 @@ function LocalPreviewWorkspaceLayout({
             />
           )}
           busy={busy}
+          emptyCanvas={emptyCanvas}
           feedback={repairFeedback.message}
           fileName={selection.selectedFileName}
           headerStats={headerStats}
@@ -150,6 +154,14 @@ function LocalPreviewWorkspaceLayout({
           layout={phone ? 'phone' : 'desktop'}
           menuItems={mobileMenuItems}
           menuLabel={translateCopy("localpreviewpageheader.mobileMenu")}
+          phoneChecksAction={(
+            <PanelActions
+              busy={busy}
+              onRepairFeedback={repairFeedback.report}
+              preview={preview}
+              repairOnly
+            />
+          )}
           onSelectedNodeIdChange={recordSelectedNodeId}
           preview={preview}
           selectedNodeId={selectedNodeId}
@@ -179,17 +191,20 @@ export function LocalPreviewWorkspaceView({
   const renderLayout = ({
     action,
     details,
+    emptyCanvas,
     mobileAction,
     mobileMenuItems,
     previewAction,
   }: Readonly<{
     action: ReactNode;
     details: ReactNode;
+    emptyCanvas?: ConfigurationEmptyCanvasFile;
     mobileAction: ReactNode;
     mobileMenuItems?: readonly MobileShellMenuItem[];
     previewAction?: ReactNode;
   }>) => (
     <LocalPreviewWorkspaceLayout
+      emptyCanvas={emptyCanvas}
       headerAction={action}
       mobileAction={mobileAction}
       mobileMenuItems={mobileMenuItems}
