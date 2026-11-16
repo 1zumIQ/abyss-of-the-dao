@@ -10,6 +10,7 @@
   gap: var(--space-6) var(--space-8);
   width: min(var(--admin-layout-max), calc(100% - 2 * var(--workshop-gutter)));
   margin-inline: auto;
+  padding-block-end: var(--space-12);
 }
 
 .c-admin-layout__nav {
@@ -19,6 +20,41 @@
 
 .c-admin-layout__main {
   flex: 999 1 35rem;
+}
+
+/* One rhythm and one page head on every management page: the title sits close under the top bar at
+   one fixed size, with a short lead. */
+.c-admin-layout__main.l-page {
+  gap: var(--space-5);
+  padding-block-end: 0;
+}
+
+.c-admin-layout__main .c-page-head {
+  align-items: flex-end;
+  padding-block: var(--space-2) 0;
+}
+
+.c-admin-layout__main .c-page-head__title {
+  font-size: var(--text-2xl);
+}
+
+.c-admin-layout__main .c-page-head__description {
+  font-size: var(--text-sm);
+}
+
+/* Beside the page (the row holds 14rem + 2rem + 35rem from about 54rem), the rail stays put under the
+   sticky top bar while the page scrolls, and scrolls on its own when it is taller than the viewport.
+   Stacked above the page on narrower screens, it scrolls away with it. */
+@media (width > 56rem) {
+  .c-admin-layout__nav {
+    position: sticky;
+    top: var(--workshop-header-block-size, 5rem);
+    max-height: calc(100dvh - var(--workshop-header-block-size, 5rem));
+    padding-block-end: var(--space-6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
 }
 
 /* Crumbs sit tight over the page head they belong to; phones go back through the top bar. */

@@ -304,24 +304,6 @@
   }
 }
 
-/* A static label for a page that has no section menu. */
-.c-topbar__location {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.c-topbar__location svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  color: var(--muted-foreground);
-}
-
 .c-topbar__icon, .c-topbar .c-theme-toggle {
   display: inline-flex;
   align-items: center;

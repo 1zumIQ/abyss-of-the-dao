@@ -20,6 +20,8 @@ export interface PanelActionsProps {
   /** Bare variant removes borders, background, and padding for inline header actions. */
   bare?: boolean;
   busy?: boolean;
+  /** Auto-resolve alone, as a small primary button: the phone Checks tab's action. Undo and Reset live elsewhere. */
+  repairOnly?: boolean;
   /**
  * Render automatic resolution feedback in the existing status row, temporarily replacing ordinary content. The
  * action row carries no message and feedback does not change layout height.
@@ -32,6 +34,7 @@ export function PanelActions({
   applyAction,
   bare = false,
   busy = false,
+  repairOnly = false,
   onRepairFeedback,
 }: PanelActionsProps) {
   const t = useTranslations(localPreviewMessages);
@@ -44,6 +47,22 @@ export function PanelActions({
     || state.readOnly
     || state.analysis.status === 'checking';
 
+  if (repairOnly) {
+    return canRepair ? (
+      <Button
+        data-action="repair"
+        disabled={mutationDisabled}
+        onClick={() => {
+          void actions.repair().then(onRepairFeedback);
+        }}
+        size="sm"
+        type="button"
+      >
+        <WandSparkles aria-hidden="true" data-icon="inline-start" />
+        {t("resolve_automatically")}</Button>
+    ) : null;
+  }
+
   return (
     <section
       aria-label={t("preview_actions")}
@@ -53,6 +72,7 @@ export function PanelActions({
       <div className={styles.previewActions__buttons}>
         {canRepair ? (
           <Button
+            data-action="repair"
             disabled={mutationDisabled}
             onClick={() => {
               void actions.repair().then(onRepairFeedback);

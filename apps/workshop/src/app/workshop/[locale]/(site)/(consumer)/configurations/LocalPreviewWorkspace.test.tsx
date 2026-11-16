@@ -278,7 +278,7 @@ describe('LocalPreviewWorkspace', () => {
       expect(preview.actions.importCardFile).toHaveBeenCalledWith(file);
     });
     expect(preview.actions.importCardFile).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('Loaded: 桃幽.json')).toBeInTheDocument();
+    expect(await screen.findByText('桃幽.json')).toBeInTheDocument();
   });
 
   it('clears visible file state on bfcache pagehide and fences a pending import', async () => {
@@ -300,7 +300,7 @@ describe('LocalPreviewWorkspace', () => {
     };
 
     selectFile(new File(['{}'], '桃幽.json', { type: 'application/json' }));
-    expect(await screen.findByText('Loaded: 桃幽.json')).toBeInTheDocument();
+    expect(await screen.findByText('桃幽.json')).toBeInTheDocument();
 
     selectFile(new File(['{}'], '晚雪.json', { type: 'application/json' }));
     expect(await screen.findByLabelText("Reading")).toBeDisabled();
@@ -310,14 +310,14 @@ describe('LocalPreviewWorkspace', () => {
     fireEvent(window, pageHide);
 
     expect(screen.getByText("No file selected")).toBeInTheDocument();
-    expect(screen.queryByText('Loaded: 桃幽.json')).not.toBeInTheDocument();
+    expect(screen.queryByText('桃幽.json')).not.toBeInTheDocument();
     expect(input).toHaveValue('');
 
     await act(async () => {
       finishPendingImport(true);
       await Promise.resolve();
     });
-    expect(screen.queryByText('Loaded: 晚雪.json')).not.toBeInTheDocument();
+    expect(screen.queryByText('晚雪.json')).not.toBeInTheDocument();
     expect(screen.getByText("No file selected")).toBeInTheDocument();
   });
 
@@ -448,7 +448,7 @@ describe('LocalPreviewWorkspace', () => {
     await screen.findByRole('group', { name: 'Configuration map' });
 
     // The setup bar normally displays the picker detail row.
-    expect(screen.getByText("Replacing the file resets adjustments.")).toBeInTheDocument();
+    expect(screen.getByText("Loaded · replacing the file resets adjustments")).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', {
       name: "Auto-resolve",
@@ -456,7 +456,7 @@ describe('LocalPreviewWorkspace', () => {
 
     // Feedback temporarily replaces the detail row without changing layout height.
     expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
-    expect(screen.queryByText("Replacing the file resets adjustments."))
+    expect(screen.queryByText("Loaded · replacing the file resets adjustments"))
       .not.toBeInTheDocument();
     await flushPendingUpdates();
   });
@@ -522,7 +522,8 @@ describe('LocalPreviewWorkspace', () => {
       { timeout: 15_000 },
     );
 
-    const mobileButton = screen.getByRole('button', { name: "Select JSON file" });
+    // The dock's button; the empty canvas draws its own Select JSON file through the same input.
+    const mobileButton = within(screen.getByRole('toolbar', { name: 'Page actions' })).getByRole('button', { name: "Select JSON file" });
     expect(mobileButton).toBeEnabled();
 
     const input = rendered.container.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -554,7 +555,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   describe('desktop workbench', () => {
-    it('shows the command bar, browse rail and empty canvas before a card is read', () => {
+    it('shows the command bar, browse rail and empty canvas before a card is read', async () => {
       const preview = createPreview();
       renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
@@ -565,8 +566,15 @@ describe('LocalPreviewWorkspace', () => {
       // Below 1440px the rail rests collapsed; expanded, it says what appears after a card is read.
       fireEvent.click(within(screen.getByRole('complementary', { name: 'Browse' })).getByRole('button', { name: 'Expand browse' }));
       expect(screen.getByRole('complementary', { name: 'Browse' }))
-        .toHaveTextContent('Categories, counts and search appear after a character card is read.');
+        .toHaveTextContent('Categories, counts and search appear after you select a character card.');
       expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeInTheDocument();
+      // The empty canvas takes the file too: its own Select JSON file, or a JSON file dropped on it.
+      const zone = screen.getByRole('region', { name: 'Drop a character card JSON file' });
+      const card = new File(['{}'], '桃幽.json', { type: 'application/json' });
+      await act(async () => {
+        fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [card] } });
+      });
+      expect(preview.actions.importCardFile).toHaveBeenCalledWith(card);
       expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
       // The phone page's find row is not drawn on the desktop.
       expect(screen.queryByRole('button', { name: /^Search \d+ items and entries$/ })).not.toBeInTheDocument();

@@ -45,6 +45,15 @@ function connectionSummary(
   }
 }
 
+/** Beside the page's own status the session's state is shortened, so both fit the title column. */
+const mobileShortLabelKey = {
+  unavailable: null,
+  connecting: 'workshoptavernconnectionlabel.short.connecting',
+  ready: 'workshoptavernconnectionlabel.short.connected',
+  failed: 'workshoptavernconnectionlabel.short.failed',
+  invalidated: 'workshoptavernconnectionlabel.short.expired',
+} as const satisfies Record<TavernConnectionStatus, keyof typeof messages.en | null>;
+
 const mobileStatusTone: Record<TavernConnectionStatus, MobileShellStatusTone> = {
   unavailable: 'neutral',
   connecting: 'neutral',
@@ -84,11 +93,14 @@ export function TavernSessionControls({
   const mobileCloseLabel = statusLabel
     ? translateCopy("workshoptavernsessioncontrols.statusThenClose", { value1: statusLabel, value2: closeLabel })
     : closeLabel;
+  const shortKey = applying ? 'workshoptavernconnectionlabel.short.applying' : mobileShortLabelKey[status];
+  const shortLabel = shortKey ? translateCopy(shortKey) : undefined;
   const mobileStatus = useMemo<MobileShellStatusRegistration | undefined>(() => (summary ? {
     label: statusLabel ?? summary.label,
+    shortLabel,
     tone: applying ? 'warning' : mobileStatusTone[status],
     indicator: true,
-  } : undefined), [applying, status, statusLabel, summary?.label]);
+  } : undefined), [applying, shortLabel, status, statusLabel, summary?.label]);
   const mobileMenuItem = useMemo<MobileShellMenuItem>(() => ({
     kind: 'action',
     key: 'tavern-close-workshop',

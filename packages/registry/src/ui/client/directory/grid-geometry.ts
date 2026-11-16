@@ -16,8 +16,8 @@ export type DirectoryGridGeometry = {
   textHeight: number;
 };
 
-const DEFAULT_GAP_PX = 12;
-const DEFAULT_CARD_MIN_REM = 15;
+const DEFAULT_GAP_PX = 16;
+const DEFAULT_CARD_MIN_REM = 14;
 const DEFAULT_ROOT_FONT_SIZE_PX = 16;
 const CARD_TEXT_HEIGHT_REM = 8;
 
@@ -30,11 +30,13 @@ export function readDirectoryGridGeometry(element: HTMLElement, width: number): 
   const minimumWidth = (Number.parseFloat(style.getPropertyValue('--directory-card-min'))
     || DEFAULT_CARD_MIN_REM) * rootFontSize;
   const fixedColumns = Number.parseInt(style.getPropertyValue('--directory-columns'), 10);
+  const maxColumns = Number.parseInt(style.getPropertyValue('--directory-max-columns'), 10);
   const { columns, columnWidth } = resolveGridGeometry({
     width,
     cardMinPx: minimumWidth,
     gapPx: gap,
     fixedColumns,
+    maxColumns,
   });
 
   return {

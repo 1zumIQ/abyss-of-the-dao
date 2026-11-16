@@ -82,9 +82,9 @@
 .c-admin-entity__title {
   margin: 0;
   overflow-wrap: anywhere;
-  font-family: var(--font-family-serif);
   font-size: var(--text-2xl);
-  font-weight: 700;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 

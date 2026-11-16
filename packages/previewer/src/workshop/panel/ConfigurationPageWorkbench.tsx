@@ -5,12 +5,14 @@ import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages'
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
 
-import { RotateCcw, Shapes, Undo2 } from 'lucide-react';
+import { Maximize, RotateCcw, Shapes, Undo2 } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
+import { useHeaderSidebarToggle } from '@daoyuan/workshop-client/shell/HeaderActions';
 
 import {
   ConfigurationCommandBar,
   ConfigurationWorkbench,
+  type ConfigurationEmptyCanvasFile,
   type ConfigurationWorkbenchPhoneControls,
 } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type { LocalPreviewGraphHeaderStat } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
@@ -18,8 +20,10 @@ import { localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   MobileShellChrome,
+  MobileShellFloatAction,
   MobileShellStatus,
   type MobileShellMenuItem,
+  type MobileShellSearchRegistration,
   type MobileShellStatusTone,
 } from '@daoyuan/ui/mobile-shell';
 
@@ -40,6 +44,10 @@ export interface ConfigurationPageWorkbenchProps {
   actions: ReactNode;
   /** The file picker, or Tavern's read and save steps. */
   task: ReactNode;
+  /** Auto-resolve alone, over the phone Checks tab; the page's actions when omitted. */
+  phoneChecksAction?: ReactNode;
+  /** The file picker's Select JSON file and drop target on the empty canvas; Tavern reads in the command bar. */
+  emptyCanvas?: ConfigurationEmptyCanvasFile;
   /** File status or Tavern line; auto-resolve feedback replaces it while shown. */
   setup: ReactNode;
   /** The selected file's name, for the phone status line. */
@@ -52,7 +60,12 @@ export interface ConfigurationPageWorkbenchProps {
   onSelectedNodeIdChange(nodeId: string | null): void;
 }
 
-/** The phone page's status line and ⋯ menu, registered with the shell; the Tavern session follows on its own. */
+const FIT_ICON = <Maximize aria-hidden="true" />;
+
+/**
+ * The phone page's status line, ⋯ menu, search and Fit view, registered with the shell; the Tavern session follows
+ * on its own.
+ */
 function PhoneChrome({
   controls,
   title,
@@ -81,7 +94,17 @@ function PhoneChrome({
   const translateWorkspace = useTranslations(localPreviewWorkspaceMessages);
   const { state, actions } = preview;
   const { projection } = state;
-  const { openChecks, legendOpen, setLegendOpen } = controls;
+  const { openChecks, legendOpen, setLegendOpen, fitView } = controls;
+  const phoneSearch = controls.search;
+  // The page's find row opens search; the shell's field and Cancel then take the top bar.
+  const search = useMemo<MobileShellSearchRegistration | undefined>(() => (phoneSearch ? {
+    label: phoneSearch.label,
+    placeholder: phoneSearch.placeholder,
+    value: phoneSearch.value,
+    onValueChange: phoneSearch.onValueChange,
+    expanded: true,
+    onCancel: phoneSearch.onCancel,
+  } : undefined), [phoneSearch]);
   const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translateGraph);
   const tone = localPreviewOverlayToneV1(projection.overlay, projection.graph.verdict);
   const blocked = projection.overlay.items.filter(({ severity }) => severity === 'blocked').length;
@@ -121,7 +144,9 @@ function PhoneChrome({
         },
       );
     }
-    return items.length > 0 ? { label: menuLabel, items } : undefined;
+    // With unread notifications on its badge the ⋯ trigger says so; otherwise the shell names it.
+    const triggerLabel = (count: number | undefined) => (count ? translateWorkbench('phone.menu.more', { count }) : undefined);
+    return items.length > 0 ? { label: menuLabel, items, triggerLabel } : undefined;
   }, [actions, changed, hasCard, legendOpen, menuItems, menuLabel, mutationDisabled, setLegendOpen, translateWorkbench, undoDepth]);
 
   // Page state first, as a button that opens Checks; then the file. In Tavern the session's state follows.
@@ -148,8 +173,9 @@ function PhoneChrome({
 
   return (
     <>
-      <MobileShellChrome menu={menu} title={title} />
+      <MobileShellChrome menu={menu} search={search} title={title} />
       {label !== null ? <MobileShellStatus label={label} tone={statusTone} /> : null}
+      {fitView ? <MobileShellFloatAction icon={FIT_ICON} label={translateWorkbench('map.fit')} onSelect={fitView} /> : null}
     </>
   );
 }
@@ -170,6 +196,8 @@ export function ConfigurationPageWorkbench({
   headerStats,
   actions,
   task,
+  phoneChecksAction,
+  emptyCanvas,
   setup,
   fileName,
   feedback,
@@ -183,12 +211,20 @@ export function ConfigurationPageWorkbench({
   const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translateGraph);
   const hasCard = state.card !== null || projection.graph.nodes.length > 0;
   const mutationDisabled = busy || state.readOnly || state.analysis.status === 'checking';
+  // The card and core read as empty until they are known, like the counts at zero.
+  const stats = useMemo(() => headerStats.map((stat) => ({
+    ...stat,
+    empty: stat.emphasis === 'identity'
+      ? state.card === null || (stat.id === 'core' && !state.card.coreVersion)
+      : stat.value === '0',
+  })), [headerStats, state.card]);
   return (
     <ConfigurationWorkbench
+      useRailToggle={useHeaderSidebarToggle}
       applyPackageContentAction={preview.actions.applyPackageContent}
       applySwitchAction={preview.actions.applyDirectSwitch}
       checking={busy || state.analysis.status === 'checking'}
-      checksActions={actions}
+      checksActions={phoneChecksAction ?? actions}
       commandBar={({ openChecks }) => (
         <ConfigurationCommandBar
           actions={actions}
@@ -203,6 +239,7 @@ export function ConfigurationPageWorkbench({
         />
       )}
       diff={projection.diff}
+      emptyCanvas={emptyCanvas}
       graph={projection.graph}
       hasCard={hasCard}
       initialSelectedNodeId={selectedNodeId}
@@ -230,8 +267,10 @@ export function ConfigurationPageWorkbench({
       )}
       revision={preview.revision}
       setPackageIntent={preview.actions.setPackageIntent}
-      stats={headerStats}
+      stats={stats}
       surface={surface}
+      tavernConnecting={surface === 'tavern'
+        && (preview.tavern.bridge.status === 'connecting' || preview.tavern.bridge.status === 'unavailable')}
       undoDepth={state.undoDepth}
     />
   );

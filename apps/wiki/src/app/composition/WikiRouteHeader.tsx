@@ -8,7 +8,7 @@ import { NotificationBell } from '@daoyuan/notifications/ui/notification-center'
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
-import { ArrowLeft, ArrowUpRight, BookOpen, History, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, History, House, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
@@ -23,6 +23,7 @@ import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/content/lore/rout
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import { RankingsToggle } from '@/shared/shell/RankingsToggle';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
@@ -67,6 +68,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
   const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
+  const galleryHref = versionPath(version);
   const breadcrumbs = section === 'workshop'
     ? pageBreadcrumbs ?? []
     : buildBreadcrumbs(version, section, pathname, t);
@@ -75,7 +77,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
       icon: Users,
       section: 'character',
       label: t('characters'),
-      href: versionPath(version),
+      href: galleryHref,
     },
     {
       icon: BookOpen,
@@ -107,6 +109,11 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
     label: string;
     href: string;
   }[];
+  // The pressed trophy says where the rankings view is; the section menu stays the gallery's.
+  const menuSection = section === 'rankings' ? 'character' : section;
+  const menuItems = section === 'rankings'
+    ? mainNavigationItems.filter((item) => item.section !== 'rankings')
+    : mainNavigationItems;
 
   return (
     <div className={`c-wiki-route-shell${collapsed ? ' c-wiki-route-shell--sidebar-collapsed' : ''}`}>
@@ -117,33 +124,36 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           aria-expanded={!collapsed} aria-controls={`${section}-directory`}
           onClick={() => setCollapsed((value) => !value)}><Menu aria-hidden="true" /></button> : null}
         {section === 'rankings' ? (
-          <WikiMainNavigationLink href={versionPath(version)} className="c-back-button"
-            aria-label={t('returnToCharacters')}>
+          // Rankings are a view of the gallery: Back takes the filter toggle's place and returns there.
+          <WikiMainNavigationLink href={galleryHref} className="c-back-button"
+            aria-label={t('returnToCharacters')} title={t('returnToCharacters')}>
             <ArrowLeft aria-hidden="true" />
           </WikiMainNavigationLink>
-        ) : null}
-        <a href="/" className="c-topbar__brand">{t('daoyuan')} <em>WIKI</em></a>
-        {section === 'rankings' ? (
-          // Rankings is reached from the gallery, so it returns there instead of offering the section menu.
-          <span className="c-topbar__location"><Trophy aria-hidden="true" />{t('rankings')}</span>
-        ) : (
-          <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
-            <nav aria-label={t('wikiNavigation')}>
-              {mainNavigationItems.map((item) => (
-                <WikiMainNavigationLink key={item.section} href={item.href}
-                  aria-current={section === item.section ? 'page' : undefined}>
-                  <item.icon aria-hidden="true" />{item.label}
-                </WikiMainNavigationLink>
-              ))}
-            </nav>
-          </TopbarMenu>
+        ) : hasSidebar ? null : (
+          // No back link and no sidebar to collapse: the leading slot holds Home, the character catalog.
+          <WikiMainNavigationLink href={galleryHref} className="c-back-button c-topbar__home"
+            aria-label={t('backToWikiHome')} title={t('backToWikiHome')}>
+            <House aria-hidden="true" />
+          </WikiMainNavigationLink>
         )}
+        <a href="/" className="c-topbar__brand">{t('daoyuan')} <em>WIKI</em></a>
+        <TopbarMenu label={mainNavigationItems.find((item) => item.section === menuSection)?.label ?? 'WIKI'}>
+          <nav aria-label={t('wikiNavigation')}>
+            {menuItems.map((item) => (
+              <WikiMainNavigationLink key={item.section} href={item.href}
+                aria-current={menuSection === item.section ? 'page' : undefined}>
+                <item.icon aria-hidden="true" />{item.label}
+              </WikiMainNavigationLink>
+            ))}
+          </nav>
+        </TopbarMenu>
         <Form action={versionPath(version) as Route} prefetch={false} className="c-topbar__search" role="search">
           <Search aria-hidden="true" />
           <input type="search" name="q" aria-label={t('searchCharacters')} placeholder={t('searchPlaceholder')} />
         </Form>
         <div className="c-topbar__actions">
           <NotificationBell className="c-topbar__icon" />
+          {section === 'rankings' ? <RankingsToggle href={galleryHref} current /> : null}
           <ThemeToggle />
           <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
             <Settings aria-hidden="true" />
