@@ -128,7 +128,8 @@ describe('PackageGovernance', () => {
       .toHaveAttribute('href', '/workshop/admin/packages?q=%E9%9B%AA&packageType=dlc&deletion=deleted');
     const status = screen.getByRole('group', { name: 'Status' });
     expect(within(status).getByRole('link', { name: 'Unlisted' })).toHaveAttribute('aria-current', 'page');
-    expect(within(status).getByRole('link', { name: 'All' }))
+    // Phones name the option "Any status"; both names render and CSS shows one.
+    expect(within(status).getByRole('link', { name: /^All/u }))
       .toHaveAttribute('href', '/workshop/admin/packages?q=%E9%9B%AA');
   });
 
@@ -196,7 +197,7 @@ describe('PackageGovernance', () => {
     renderWorks({ packages: { items: [], nextCursor: null } });
 
     expect(screen.getByRole('status')).toHaveTextContent('0 shown');
-    expect(screen.getByText('No matching works')).toBeInTheDocument();
+    expect(screen.getByText('No works match')).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
     // Nothing narrows an unfiltered list, so there is nothing to clear.
     expect(screen.queryByRole('link', { name: 'Clear filters' })).toBeNull();

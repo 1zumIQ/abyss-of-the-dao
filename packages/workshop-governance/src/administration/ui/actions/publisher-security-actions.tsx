@@ -333,12 +333,13 @@ export function PublisherAccountMenu({
   const status = usePublisherAdministrationAction({ disabled, onReadModelChanged, publisher, slot: 'status' });
   const moderator = usePublisherAdministrationAction({ disabled, onReadModelChanged, publisher, slot: 'moderator' });
   const admin = usePublisherAdministrationAction({ disabled, onReadModelChanged, publisher, slot: 'admin' });
-  const item = ({ trigger }: typeof status) => (
+  // Only banning takes the danger tone in the menu; a role's revocation reads as an ordinary item.
+  const item = ({ trigger }: typeof status, tone?: 'danger') => (
     <AdministrationRowMenuAction
       disabled={trigger.disabled}
       icon={trigger.icon}
       onSelect={trigger.open}
-      tone={trigger.danger ? 'danger' : undefined}
+      tone={tone}
     >
       {translateCopy('publisheraccountmenu.item', { action: trigger.label })}
     </AdministrationRowMenuAction>
@@ -353,11 +354,11 @@ export function PublisherAccountMenu({
             <ChevronDown aria-hidden="true" data-icon="inline-end" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="c-admin-menu" collisionPadding={12}>
+        <DropdownMenuContent align="end" className="c-admin-menu c-admin-menu--account" collisionPadding={12}>
           {item(moderator)}
           {item(admin)}
           <AdministrationRowMenuSeparator />
-          {item(status)}
+          {item(status, status.trigger.danger ? 'danger' : undefined)}
         </DropdownMenuContent>
       </DropdownMenu>
       {status.dialog}

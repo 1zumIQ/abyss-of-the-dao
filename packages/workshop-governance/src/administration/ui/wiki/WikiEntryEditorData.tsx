@@ -38,7 +38,7 @@ import {
 
 import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
-import { AdministrationDataState } from '../data/AdministrationDataState';
+import { AdministrationDataState, isAdministrationRecordMissing } from '../data/AdministrationDataState';
 import { messages as dataMessages } from '../data/messages';
 import { formatAdministrationDateTime } from '../format';
 import {
@@ -455,14 +455,23 @@ export function WikiEntryEditorData({ entryId }: Readonly<{ entryId: string }>) 
   const reloadData = useWorkshopDataReload();
   const reload = () => reloadData([wikiAdministrationDataKeys.entry(entryId)]);
   return (
-    <AdministrationPage lead={t('editor.lead')} section="packages" title={t('editor.title')}>
+    <AdministrationPage
+      entityHead={isAdministrationRecordMissing(state.error)}
+      lead={t('editor.lead')}
+      section="packages"
+      title={t('editor.title')}
+    >
       <AdministrationDataState
         loadingDescription={t('editor.loadingDescription')}
         loadingTitle={t('editor.loadingTitle')}
         missing={{
           title: dataCopy('administrationmissing.wikiEntryTitle'),
           requested: entryId,
-          back: { href: packageGovernanceRoute(), label: dataCopy('administrationmissing.backToWorks') },
+          back: {
+            href: packageGovernanceRoute(),
+            label: dataCopy('administrationmissing.backToWorks'),
+            list: dataCopy('administrationmissing.works'),
+          },
         }}
         returnTo={wikiEntryAdministrationRoute(entryId)}
         state={state}

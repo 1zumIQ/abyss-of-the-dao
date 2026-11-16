@@ -83,6 +83,7 @@ export function CardManifestCatalog({
         </div>
         <div className="c-panel__body l-stack">
           <AdministrationFactBar
+            bare
             facts={[
               { label: translateCopy("cardmanifestcatalog.coreVersion"), value: selected.coreVersion },
               {
@@ -96,12 +97,14 @@ export function CardManifestCatalog({
           <div className="c-admin-entity__tags">
             <AdministrationIdChip
               copyLabel={translateCopy("cardmanifestcatalog.copyManifestChecksum")}
+              display={abbreviateChecksum(selected.cardManifestHash)}
               label={translateCopy("cardmanifestcatalog.manifestChecksum")}
               operation="copy-card-manifest-hash"
               value={selected.cardManifestHash}
             />
             <AdministrationIdChip
               copyLabel={translateCopy("cardmanifestcatalog.copySourceContentChecksum")}
+              display={abbreviateChecksum(selected.source.contentHash)}
               label={translateCopy("cardmanifestcatalog.sourceContentChecksum")}
               operation="copy-card-manifest-hash"
               value={selected.source.contentHash}
@@ -110,7 +113,7 @@ export function CardManifestCatalog({
         </div>
       </section>
 
-      <section aria-labelledby="manifest-components-title" className="l-stack">
+      <section aria-labelledby="manifest-components-title" className="c-admin-section">
         <div className="c-admin-section-head">
           <h2 id="manifest-components-title">{translateCopy("cardmanifestcatalog.componentsAndEntries")}</h2>
           <p>{translateCopy("cardmanifestcatalog.componentsLead")}</p>
@@ -189,7 +192,7 @@ function ManifestComponents({
                   <td data-align="end">{component.entries.length}</td>
                   <td data-cell="detail" title={dependencies ?? undefined}>
                     <span className="c-admin-table__detail">
-                      <span>{dependencies ?? translateCopy("cardmanifestcatalog.none")}</span>
+                      <span>{dependencies ?? '—'}</span>
                     </span>
                   </td>
                 </tr>
@@ -213,20 +216,26 @@ function relationText(relations: ManifestComponent['dependencies']): string | nu
     : relations.map((relation) => `${relation.targetId} ${relation.range}`).join(' · ');
 }
 
-/** A component's description, conflicts and entries. */
+/** A checksum's hex ends without its algorithm: `sha256:3f9a1c…e07b` shows as `3f9a1c…e07b`. */
+function abbreviateChecksum(value: string): string {
+  const hex = value.replace(/^sha256:/u, '');
+  return hex.length > 12 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex;
+}
+
+/** A component's entries, after its description and conflicts when it has them. */
 function ComponentDetail({ component }: Readonly<{ component: ManifestComponent }>) {
   const translateCopy = useTranslations(messages);
   const conflicts = relationText(component.conflicts);
   return (
     <div className="c-admin-manifest-component">
-      <p className="c-admin-manifest-component__description">
-        {component.description || translateCopy("cardmanifestcatalog.noDescriptionProvided")}
-      </p>
-      <p className="c-admin-manifest-component__conflicts">
-        {translateCopy("cardmanifestcatalog.conflictsWith", {
-          conflicts: conflicts ?? translateCopy("cardmanifestcatalog.none"),
-        })}
-      </p>
+      {component.description ? (
+        <p className="c-admin-manifest-component__description">{component.description}</p>
+      ) : null}
+      {conflicts === null ? null : (
+        <p className="c-admin-manifest-component__conflicts">
+          {translateCopy("cardmanifestcatalog.conflictsWith", { conflicts })}
+        </p>
+      )}
       {component.entries.length === 0 ? null : (
         <ul
           aria-label={translateCopy("cardmanifestcatalog.entriesOf", { name: component.displayName })}
@@ -239,25 +248,23 @@ function ComponentDetail({ component }: Readonly<{ component: ManifestComponent 
   );
 }
 
+/** An entry: its name over its ID, which names its source and checksum on hover; its kind and default. */
 function ManifestEntryRow({ entry }: Readonly<{ entry: ManifestEntry }>) {
   const translateCopy = useTranslations(messages);
   const sourceBacked = entry.provenance === 'source-backed';
+  const provenance = [
+    sourceBacked
+      ? translateCopy("cardmanifestcatalog.source", { value1: String(entry.sourceBinding.sourceId) })
+      : translateCopy("cardmanifestcatalog.builtFrom", { value1: entry.derivedFromEntryId }),
+    sourceBacked
+      ? translateCopy("cardmanifestcatalog.checksumValue", { value: entry.sourceBinding.contentHash })
+      : translateCopy("cardmanifestcatalog.targetValue", { value: entry.targetIdentity.id }),
+  ].join(' · ');
   return (
     <li>
       <span className="c-admin-manifest-entries__name">
         {sourceBacked ? entry.sourceBinding.sourceName : entry.targetIdentity.scriptName}
-        <small>
-          {entry.entryId}
-          {' · '}
-          {sourceBacked
-            ? translateCopy("cardmanifestcatalog.source", { value1: String(entry.sourceBinding.sourceId) })
-            : translateCopy("cardmanifestcatalog.builtFrom", { value1: entry.derivedFromEntryId })}
-        </small>
-        <small className="c-truncate" title={sourceBacked ? entry.sourceBinding.contentHash : entry.targetIdentity.id}>
-          {sourceBacked
-            ? translateCopy("cardmanifestcatalog.checksumValue", { value: entry.sourceBinding.contentHash })
-            : translateCopy("cardmanifestcatalog.targetValue", { value: entry.targetIdentity.id })}
-        </small>
+        <small title={provenance}>{entry.entryId}</small>
       </span>
       <span>{entry.kind}</span>
       <span>

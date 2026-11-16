@@ -101,8 +101,13 @@ export const wikiQueueResponseSchema = z.strictObject({
       packageRecordId: workshopModerationPackageRecordIdSchema,
       packageId: packageIdSchemaV1,
       title: z.string().min(1),
+      /** The publisher's display name; null for official DLC. */
+      publisherDisplayName: z.string().min(1).nullable(),
       version: z.string().min(1),
       entries: countSchema,
+      /** Entries without a page and listed pages written for an older release, whatever the filters. */
+      missing: countSchema,
+      outdated: countSchema,
     })),
     /** The Agent models of the pages, for the Model filter. */
     models: z.array(z.string().min(1)),
@@ -260,12 +265,16 @@ export type WikiGenerationView = z.infer<typeof wikiGenerationResponseSchema>['d
 
 export const wikiRunStatusFilterSchema = z.enum(['all', 'running', 'failures']);
 
+/** Who started the runs a list shows: a Registry event, an operator, or either. */
+export const wikiRunStartedBySchema = z.enum(['anyone', 'automatic', 'manual']);
+
 export const wikiRunCursorSchema = z.strictObject({ startedAt: z.iso.datetime(), runId: uuidSchema });
 export type WikiRunCursor = z.infer<typeof wikiRunCursorSchema>;
 
 export const wikiRunsQuerySchema = z.object({
   search: workshopAdminSearchSchemaV1.default(''),
   status: wikiRunStatusFilterSchema.default('all'),
+  startedBy: wikiRunStartedBySchema.default('anyone'),
   cursor: wikiRunCursorSchema.nullable().default(null),
 });
 export type WikiRunsQuery = z.infer<typeof wikiRunsQuerySchema>;

@@ -61,6 +61,10 @@ export function PackagesData({
         loadingDescription={translateCopy("administrationpackagesdata.loadingPublishedContentAndListingStatus")}
         loadingTitle={translateCopy("administrationpackagesdata.loadingWorks")}
         returnTo={returnTo}
+        stale={{
+          subject: translateCopy('administrationstaledata.list'),
+          description: translateCopy('administrationstaledata.unlistingIsPaused'),
+        }}
         state={state}
       >
         {(packages, actionsDisabled) => (
