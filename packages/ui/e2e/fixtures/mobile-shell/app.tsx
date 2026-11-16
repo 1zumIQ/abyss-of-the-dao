@@ -72,7 +72,7 @@ function SlotOccupants() {
       <MobileShellSession
         control={closeControl}
         menuItem={closeItem}
-        status={{ label: 'Tavern connected', tone: 'accent', indicator: true }}
+        status={{ label: 'Connected', tone: 'accent', indicator: true }}
       />
       <MobileShellStatus label="Not saved" tone="warning" indicator />
       <MobileShellDock>

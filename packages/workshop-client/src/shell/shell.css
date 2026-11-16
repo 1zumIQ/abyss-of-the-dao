@@ -61,6 +61,11 @@
   color: var(--error);
 }
 
+.c-workshop-header__connection[data-state="applying"] {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 48%, transparent);
+}
+
 .c-workshop-header__tavern-controls {
   display: inline-flex;
   min-width: 0;
@@ -319,8 +324,12 @@
 .c-workshop-header__leading:empty { display: none; }
 .c-workshop-header__leading { display: flex; align-items: center; flex: none; }
 
+/* Home fills the leading slot only while no page has projected its back link into it. */
+.c-workshop-header__leading:not(:empty) ~ .c-workshop-header__home { display: none; }
+
 @media (width <= 40rem) {
-  .c-workshop-header__leading { display: none; }
+  .c-workshop-header__leading,
+  .c-workshop-header__home { display: none; }
 }
 
 /* The Tavern close button is smaller than the bar's other controls; give it the same gap at the end as it

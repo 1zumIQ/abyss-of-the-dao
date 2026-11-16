@@ -60,7 +60,7 @@ describe('MobileShell slots', () => {
         <MobileShellSession
           control={closeControl}
           menuItem={closeItem}
-          status={{ label: 'Tavern connected', tone: 'accent', indicator: true }}
+          status={{ label: 'Connected', tone: 'accent', indicator: true }}
         />
       </>,
     );
@@ -68,7 +68,7 @@ describe('MobileShell slots', () => {
 
     const line = within(screen.getByRole('banner')).getByRole('status');
     expect(line).toHaveAttribute('aria-live', 'polite');
-    expect(line).toHaveTextContent(/Not saved.*Save now.*Tavern connected/);
+    expect(line).toHaveTextContent(/Not saved.*Save now.*Connected/);
     fireEvent.click(within(line).getByRole('button', { name: 'Save changes now' }));
     expect(onSelect).toHaveBeenCalledOnce();
   });

@@ -135,7 +135,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     await waitFor(() => expect(testState.subscriberLoaded)
       .toHaveBeenCalledTimes(1));
     await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("Connecting to Tavern")).toBeInTheDocument();
+    expect(await screen.findByText("Connecting")).toBeInTheDocument();
 
     act(() => {
       fixture.publish({
@@ -145,7 +145,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         dismissible: true,
       });
     });
-    expect(screen.getByText("Tavern connected")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
 
     act(() => {
       fixture.publish({
@@ -153,7 +153,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         reason: 'controller-incompatible',
       });
     });
-    expect(screen.getByText("Tavern connection failed")).toBeInTheDocument();
+    expect(screen.getByText("Connection failed")).toBeInTheDocument();
 
     act(() => {
       fixture.publish({
@@ -162,7 +162,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         dismissible: true,
       });
     });
-    expect(screen.getByText("Tavern connection expired")).toBeInTheDocument();
+    expect(screen.getByText("Connection expired")).toBeInTheDocument();
 
     act(() => fixture.publish({ status: 'unavailable' }));
     expect(screen.queryByText(/Tavern/u)).not.toBeInTheDocument();

@@ -398,12 +398,13 @@
   border-bottom: 0.0625rem solid var(--gallery-line-soft);
 }
 
-.c-filter-panel__sort-control[data-sort-mode="discovery"]::before {
-  --sort-control-indicator-center: 50%;
+/* The shared indicator slides by index (segmented.css); set it on the track so ::before inherits it. */
+.c-filter-panel__sort-control[data-sort-mode="discovery"] {
+  --sort-control-index: 1;
 }
 
-.c-filter-panel__sort-control[data-sort-mode="ranked"]::before {
-  --sort-control-indicator-center: calc(100% * 5 / 6);
+.c-filter-panel__sort-control[data-sort-mode="ranked"] {
+  --sort-control-index: 2;
 }
 
 .c-filter-panel__sort-control[data-sort-mode="ranked"][data-ranking-state="failed"]::before {

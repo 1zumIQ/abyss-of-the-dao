@@ -279,49 +279,36 @@ test('the client preview surface is responsive and keyboard operable', async ({
   // This page starts its preview session on mount, independently of the shell.
   await previewWorker;
 
-  // The modal drawer makes the remaining page inert. Check initial mobile
-  // touch targets before opening it.
   if (testInfo.project.name.startsWith('mobile-')) {
-    const fileAction = page.getByRole('button', {
-      name: "Select JSON file",
-      exact: true,
-    });
-    await expect(fileAction).toHaveCount(1);
+    // Phones: the page task sits in the shell's dock, and ⋯ opens and closes from the keyboard.
+    const fileAction = page.getByRole('toolbar', { name: 'Page actions' })
+      .getByRole('button', { name: "Select JSON file", exact: true });
     await expect(fileAction).toBeVisible();
-    await expectMinimumControlSize(
-      page.getByRole('button', {
-        name: "Open filters and settings",
-        exact: true,
-      }),
-    );
+    const menuTrigger = page.getByRole('button', { name: "Open filters and settings", exact: true });
+    await expectMinimumControlSize(menuTrigger);
+    await menuTrigger.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await saveScreenshot(page, testInfo.project.name);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(menuTrigger).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
   } else {
-    // The mobile shell's dock keeps a hidden copy of the file action on desktop.
-    await expect(page.getByText("Select JSON file", { exact: true })
-      .filter({ visible: true })).toBeVisible();
-  }
-
-  // The empty configuration has no diagnostic details; exercise the drawer controls.
-  const expand = page.getByRole('button', {
-    name: "Open checks and adjustments", exact: true, includeHidden: true,
-  });
-  await expect(expand).toHaveCount(1);
-  await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expand.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
-  await expect(expand).toBeFocused();
-  await expect.poll(async () => expand.evaluate((element) => (
-    element.matches(':focus-visible')
-  ))).toBe(true);
-  await expand.click();
-  const drawer = page.getByRole('dialog', { name: "Checks and adjustments", exact: true });
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole('status')).toContainText(/select one to check/iu);
-  await expect(expand).toHaveAttribute('aria-expanded', 'true');
-  const collapse = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
-
-  if (testInfo.project.name.startsWith('mobile-')) {
-    await expectMinimumControlSize(collapse);
+    // Desktop: the empty workbench asks for a card, and the inspector tabs follow the arrow keys.
+    await expect(page.getByRole('heading', { name: 'Select a character card', exact: true })).toBeVisible();
+    await expect(page.getByText("Select JSON file", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    const details = page.getByRole('tab', { name: 'Details', exact: true });
+    const checks = page.getByRole('tab', { name: /^Checks/u });
+    await details.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(checks).toBeFocused();
+    await expect(checks).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(async () => checks.evaluate((element) => (
+      element.matches(':focus-visible')
+    ))).toBe(true);
+    await saveScreenshot(page, testInfo.project.name);
   }
 
   if (testInfo.project.name.includes('-a11y-')) {
@@ -333,22 +320,14 @@ test('the client preview surface is responsive and keyboard operable', async ({
     ))).toBe(true);
   }
 
-  await saveScreenshot(page, testInfo.project.name);
-  await collapse.click();
-  await expect(drawer).toBeHidden();
-  await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expect(expand).toBeFocused();
-
   if (testInfo.project.name === 'desktop-config') {
+    // The no-scroll workbench absorbs a taller header instead of scrolling the page.
     await page.setViewportSize({ width: 1280, height: 450 });
     await page.getByRole('banner').evaluate((header) => {
       header.style.paddingBlockEnd = `calc(${getComputedStyle(header).paddingBlockEnd} + 1rem)`;
     });
-    await expand.scrollIntoViewIfNeeded();
-    const emptyGraph = await page.getByRole('heading', { name: 'No active dependencies' }).boundingBox();
-    const verdict = await expand.boundingBox();
-    expect(emptyGraph!.y + emptyGraph!.height).toBeLessThanOrEqual(verdict!.y);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+      .toBeLessThanOrEqual(1);
   }
 
   expect(browserErrors).toEqual([]);

@@ -7,7 +7,7 @@ import { messages } from './messages';
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
-import { ArrowUpRight, BookOpen, Menu, Moon, Settings, Sun } from 'lucide-react';
+import { ArrowUpRight, BookOpen, House, Menu, Moon, Settings, Sun } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
@@ -83,6 +83,13 @@ export function Header({
       <header className="c-workshop-header c-app-entrance__topbar">
         <Topbar className="c-app-entrance__cascade">
           <div ref={leadingRef} className="c-workshop-header__leading" />
+          {/* The leading slot is never empty: a page with no back link and no sidebar to collapse gets Home. */}
+          {onToggleSidebar ? null : (
+            <NavigationLink className="c-back-button c-workshop-header__home" href={navigation.home}
+              aria-label={translateCopy("workshopheader.backToHome")} title={translateCopy("workshopheader.backToHome")}>
+              <House aria-hidden="true" />
+            </NavigationLink>
+          )}
           {onToggleSidebar ? (
             <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.toggleDirectorySidebar")}
               aria-expanded={sidebarOpen} aria-controls="workshop-directory-sidebar" onClick={onToggleSidebar}>

@@ -1,6 +1,7 @@
 /*
- * Configuration workbench: a masthead panel (title, file status, actions) above two panels, the dependency graph
- * with its verdict bar and the selected-content details. Panels follow the directory's surface language.
+ * Configuration page: the workbench from 40rem (command bar, browse rail, overview map, inspector), the phone page
+ * below it. The masthead, workspace and column rules shape the loading skeleton. Panels follow the directory's
+ * surface language.
  */
 
 .viewport {
@@ -86,123 +87,6 @@
 
 .inspectorColumn {
   min-width: 0;
-}
-
-/* Verdict bar: the drawer trigger states the check result and pending adjustments in the graph panel. */
-.verdictBar {
-  --verdict-tone: var(--info);
-  display: grid;
-  min-width: 0;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  min-block-size: 2.75rem;
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--text);
-  background: var(--panel-soft);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
-
-.verdictBar:hover {
-  border-color: var(--line-strong);
-  background: color-mix(in srgb, var(--panel-soft) 70%, var(--muted));
-}
-
-.verdictBar:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: 0.125rem;
-}
-
-.verdictBar[data-tone="success"] {
-  --verdict-tone: var(--success);
-}
-
-.verdictBar[data-tone="warning"] {
-  --verdict-tone: var(--warning);
-}
-
-.verdictBar[data-tone="danger"] {
-  --verdict-tone: var(--error);
-}
-
-.verdictBar__dot {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: var(--radius-full);
-  background: var(--verdict-tone);
-  box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--verdict-tone) 18%, transparent);
-}
-
-.verdictBar__copy {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: var(--space-2);
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.verdictBar__copy strong {
-  flex: none;
-  font-size: var(--text-sm);
-  font-weight: 650;
-}
-
-.verdictBar__copy span {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-}
-
-.verdictBar__meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.verdictBar__count {
-  display: inline-grid;
-  min-inline-size: 1.25rem;
-  block-size: 1.25rem;
-  place-items: center;
-  padding-inline: 0.375rem;
-  border-radius: var(--radius-full);
-  color: var(--panel);
-  background: var(--verdict-tone);
-  font-size: 0.6875rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-.verdictBar__count[data-kind="adjustments"] {
-  color: var(--primary-foreground);
-  background: var(--gold);
-}
-
-.verdictBar__chevron {
-  color: var(--text-faint);
-  transition: transform 180ms var(--ease-standard);
-}
-
-.verdictBar:hover .verdictBar__chevron {
-  transform: translateY(-0.125rem);
-}
-
-@media (max-width: 40rem) {
-  .verdictBar__copy span,
-  .verdictBar__label {
-    display: none;
-  }
 }
 
 /* Panels from tablet width up: the masthead and both workbench columns share the directory surface. */
@@ -303,11 +187,11 @@
   }
 }
 
-/* Desktop (>=64rem): the workbench fills the remaining viewport height without
+/* Desktop (>40rem): the workbench fills the remaining viewport height without
    page scrolling. Graph and inspector columns fill their height side by side.
    The inspector has no internal scroll area: content fits the column and overflow
    is clipped. An absent notice leaves no empty row. */
-@media (min-width: 64rem) {
+@media (width > 40rem) {
   /* This fixed-viewport page owns main's vertical space. Remove the shell's
    document-page bottom spacing and contain later changes inside the workbench,
    keeping scrollbars off the root document. */
@@ -353,10 +237,6 @@
     overscroll-behavior: contain;
   }
 
-  .mainColumn > .verdictBar {
-    flex: none;
-  }
-
   .inspectorColumn {
     display: flex;
     min-height: 0;
@@ -369,11 +249,13 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .verdictBar,
-  .verdictBar__chevron {
-    transition: none;
-  }
+/* The workbench: a 56px command bar over the browse rail, overview map and inspector; on phones the map alone. */
+.workbench {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding-bottom: var(--space-4);
 }
 
 /* Loading and ready states share the viewport and projection geometry. */
@@ -390,4 +272,11 @@
 .loadingPanel {
   flex: 1;
   min-block-size: 18rem;
+}
+
+/* Phone (≤40rem): the page is the map under the shell's slot bar; nothing scrolls the document. */
+@media (max-width: 40rem) {
+  :global(.c-workshop-main):has(.viewport[data-layout="phone"]) {
+    overflow: hidden;
+  }
 }

@@ -37,7 +37,6 @@ function App() {
       <span>DaoYuan Workshop · Card animation fixture</span></Topbar>
     <div className="c-directory">
       <DirectoryFilters query={query}
-        setQuery={(value) => setQuery((current) => ({ ...current, query: value }))}
         setTag={(tag) => setQuery((current) => ({ ...current, tag }))}
         setType={(type) => setQuery((current) => ({ ...current, type }))} />
       <main className="c-directory__main">
