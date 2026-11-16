@@ -8,7 +8,7 @@ import { cn } from '@daoyuan/ui/cn';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Search, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
   normalizeConfigurationSearchText,
@@ -56,6 +56,10 @@ interface ConfigurationCategoryListProps {
   publishers: readonly Readonly<{ key: string; label: string }>[];
   onSelect(id: string): void;
   onClose(): void;
+  /** Over the map's edge on the desktop; in a phone sheet it fills the sheet, which owns the dialog. */
+  variant?: 'overlay' | 'sheet';
+  /** A control before the title, such as a phone sheet's way back to Browse. */
+  leading?: ReactNode;
 }
 
 /** A category's own list over the graph's edge: filtered, sorted and windowed. It closes back to the graph. */
@@ -66,6 +70,8 @@ export function ConfigurationCategoryList({
   publishers,
   onSelect,
   onClose,
+  variant = 'overlay',
+  leading,
 }: ConfigurationCategoryListProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const [filter, setFilter] = useState('');
@@ -133,8 +139,9 @@ export function ConfigurationCategoryList({
   const shownStart = visibleRows.length === 0 ? 0 : Math.min(visibleRows.length, Math.floor(scrollTop / ROW_HEIGHT) + 1);
 
   return (
-    <div aria-label={title} className={styles.sheet} role="dialog">
+    <div aria-label={title} className={styles.sheet} data-variant={variant} role={variant === 'overlay' ? 'dialog' : 'region'}>
       <div className={styles.sheet__head}>
+        {leading}
         <h3>{title}</h3>
         <span className={styles.head__meta}>{rows.length}</span>
         <span className={styles.spacer} />

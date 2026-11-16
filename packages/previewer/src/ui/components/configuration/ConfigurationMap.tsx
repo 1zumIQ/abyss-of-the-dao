@@ -66,6 +66,10 @@ const TYPE_ICONS: Readonly<Record<ConfigurationItemTypeV1, LucideIcon>> = {
 const MIN_SCALE = 0.3;
 const MAX_SCALE = 1.6;
 const FIT_PADDING = 12;
+/** On a phone the fit never shrinks cards below this; the map pans instead. */
+const PHONE_MIN_FIT_SCALE = 0.7;
+/** Room above a phone map that is taller than the screen, for the focus chip. */
+const PHONE_TOP_CLEARANCE = 52;
 
 type ConfigurationMapFocus = Readonly<{
   name: string;
@@ -90,6 +94,14 @@ interface ConfigurationMapProps {
   onSelect(nodeId: string): void;
   /** Overlays drawn over the canvas edge, such as a category's list. */
   children?: ReactNode;
+  /**
+   * The phone map has no head or stats: the page's status line and find row stand in for them. Its view controls
+   * sit at the top edge, clear of the dock, tab bar and sheets, and the legend opens from the page menu.
+   */
+  variant?: 'desktop' | 'phone';
+  /** Controlled legend; uncontrolled when omitted. */
+  legendOpen?: boolean;
+  onLegendOpenChange?(open: boolean): void;
 }
 
 type Viewport = Readonly<{ x: number; y: number; scale: number }>;
@@ -165,34 +177,50 @@ export function ConfigurationMap({
   stats = [],
   onSelect,
   children,
+  variant = 'desktop',
+  legendOpen: legendOpenProp,
+  onLegendOpenChange,
 }: ConfigurationMapProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
   const layout = useMemo(() => layoutConfigurationMap(overview.nodes, overview.edges), [overview]);
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  // The part of the canvas a fit uses: on a phone, what the dock, tab bar or a half-height sheet leaves clear.
+  const fitAreaRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 });
-  const [legendOpen, setLegendOpen] = useState(false);
+  const [legendOpenState, setLegendOpenState] = useState(false);
+  const legendOpen = legendOpenProp ?? legendOpenState;
+  const setLegendOpen = useCallback((open: boolean) => {
+    setLegendOpenState(open);
+    onLegendOpenChange?.(open);
+  }, [onLegendOpenChange]);
+  const phone = variant === 'phone';
   const userMoved = useRef(false);
   const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
 
   const fit = useCallback(() => {
     const canvas = canvasRef.current;
+    const area = fitAreaRef.current;
     const width = canvas?.clientWidth ?? 0;
-    const height = canvas?.clientHeight ?? 0;
+    const height = area ? area.clientHeight : canvas?.clientHeight ?? 0;
+    const top = area?.offsetTop ?? 0;
     if (width === 0 || height === 0) {
       setViewport({ x: 0, y: 0, scale: 1 });
       return;
     }
-    const scale = Math.min(1, Math.max(MIN_SCALE, Math.min(
+    const scale = Math.min(1, Math.max(phone ? PHONE_MIN_FIT_SCALE : MIN_SCALE, Math.min(
       (width - FIT_PADDING * 2) / layout.width,
       (height - FIT_PADDING * 2) / layout.height,
     )));
+    // A phone keeps cards legible: an overview wider than the screen starts at its first column, to pan from.
+    const x = (width - layout.width * scale) / 2;
+    const y = (height - layout.height * scale) / 2;
     setViewport({
-      x: (width - layout.width * scale) / 2,
-      y: Math.max(FIT_PADDING / 2, (height - layout.height * scale) / 2),
+      x: phone && x < FIT_PADDING ? FIT_PADDING : x,
+      y: top + (phone && y < FIT_PADDING ? PHONE_TOP_CLEARANCE : Math.max(FIT_PADDING / 2, y)),
       scale,
     });
-  }, [layout]);
+  }, [layout, phone]);
 
   // New structure fits again; so does a resize until the user moves the view. Status changes keep the view.
   const structureKey = useMemo(() => (
@@ -213,6 +241,7 @@ export function ConfigurationMap({
       if (!userMoved.current) latestFit.current();
     });
     observer.observe(canvas);
+    if (fitAreaRef.current) observer.observe(fitAreaRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -366,39 +395,43 @@ export function ConfigurationMap({
   };
 
   return (
-    <section aria-labelledby="configuration-map-title" className={cn(styles.panel, styles.map)}>
-      <div className={styles.head}>
-        <h2 className={styles.crumbs} id="configuration-map-title">
+    <section aria-labelledby="configuration-map-title" className={cn(styles.panel, styles.map)} data-variant={variant}>
+      {phone ? (
+        <h2 className="sr-only" id="configuration-map-title">{focus ? focus.name : t('map.dependencies')}</h2>
+      ) : (
+        <div className={styles.head}>
+          <h2 className={styles.crumbs} id="configuration-map-title">
+            {focus ? (
+              <>
+                <button className={styles.crumbs__back} onClick={focus.onBack} type="button">{t('map.overview')}</button>
+                <ChevronRight aria-hidden="true" />
+                <span>{focus.name}</span>
+              </>
+            ) : t('map.dependencies')}
+          </h2>
+          <span className={styles.head__meta}>{meta}</span>
+          <span className={styles.spacer} />
           {focus ? (
             <>
-              <button className={styles.crumbs__back} onClick={focus.onBack} type="button">{t('map.overview')}</button>
-              <ChevronRight aria-hidden="true" />
-              <span>{focus.name}</span>
+              <span className={styles.head__label} id="configuration-map-depth">{t('map.depth')}</span>
+              <div aria-labelledby="configuration-map-depth" className="c-segmented" role="group">
+                {([1, 2, 'all'] as const).map((depth) => (
+                  <button
+                    aria-pressed={focus.depth === depth}
+                    className="c-segmented__item"
+                    key={depth}
+                    onClick={() => focus.onDepthChange(depth)}
+                    type="button"
+                  >
+                    {depth === 'all' ? t('map.depthAll') : depth}
+                  </button>
+                ))}
+              </div>
             </>
-          ) : t('map.dependencies')}
-        </h2>
-        <span className={styles.head__meta}>{meta}</span>
-        <span className={styles.spacer} />
-        {focus ? (
-          <>
-            <span className={styles.head__label} id="configuration-map-depth">{t('map.depth')}</span>
-            <div aria-labelledby="configuration-map-depth" className="c-segmented" role="group">
-              {([1, 2, 'all'] as const).map((depth) => (
-                <button
-                  aria-pressed={focus.depth === depth}
-                  className="c-segmented__item"
-                  key={depth}
-                  onClick={() => focus.onDepthChange(depth)}
-                  type="button"
-                >
-                  {depth === 'all' ? t('map.depthAll') : depth}
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
-      </div>
-      {stats.length > 0 ? (
+          ) : null}
+        </div>
+      )}
+      {stats.length > 0 && !phone ? (
         <dl className={styles.stats}>
           {stats.map((stat) => (
             <div data-empty={stat.value === '0' || undefined} key={stat.id}>
@@ -455,10 +488,13 @@ export function ConfigurationMap({
             {overview.nodes.map(renderNode)}
           </div>
         )}
+        {phone ? <div aria-hidden="true" className={styles.fitArea} ref={fitAreaRef} /> : null}
         {focus ? (
           <div className={styles.focusChip} role="status">
             <span>{t('map.focusStatus', { name: focus.name, shown: focus.shown, total: focus.total })}</span>
-            <Button onClick={focus.onBack} size="sm" type="button" variant="ghost">{t('map.backToOverview')}</Button>
+            <Button onClick={focus.onBack} size="sm" type="button" variant="ghost">
+              {phone ? t('map.overview') : t('map.backToOverview')}
+            </Button>
           </div>
         ) : null}
         {legendOpen ? <Legend onClose={() => setLegendOpen(false)} /> : null}
@@ -473,19 +509,23 @@ export function ConfigurationMap({
           <Button aria-label={t('map.fit')} onClick={() => { userMoved.current = false; fit(); }} size="icon-sm" title={t('map.fit')} type="button" variant="ghost">
             <Maximize aria-hidden="true" />
           </Button>
-          <span aria-hidden="true" className={styles.controls__sep} />
-          <Button
-            aria-controls="configuration-map-legend"
-            aria-expanded={legendOpen}
-            aria-label={t('map.legend')}
-            onClick={() => setLegendOpen((open) => !open)}
-            size="icon-sm"
-            title={t('map.legend')}
-            type="button"
-            variant="ghost"
-          >
-            <Shapes aria-hidden="true" />
-          </Button>
+          {phone ? null : (
+            <>
+              <span aria-hidden="true" className={styles.controls__sep} />
+              <Button
+                aria-controls="configuration-map-legend"
+                aria-expanded={legendOpen}
+                aria-label={t('map.legend')}
+                onClick={() => setLegendOpen(!legendOpen)}
+                size="icon-sm"
+                title={t('map.legend')}
+                type="button"
+                variant="ghost"
+              >
+                <Shapes aria-hidden="true" />
+              </Button>
+            </>
+          )}
         </div>
         {children}
       </div>

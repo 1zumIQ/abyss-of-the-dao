@@ -46,6 +46,7 @@ import { entryKindLabel, entryTitle } from './entry-presentation';
 import { localPreviewNodeLabelText } from './node-label-text';
 import {
   ConfigurationBrowseRail,
+  ConfigurationCategoryTiles,
   ConfigurationSearchField,
   ConfigurationSearchResults,
   configurationHitId,
@@ -54,12 +55,23 @@ import {
 } from './configuration/ConfigurationBrowseRail';
 import { ConfigurationCategoryList, type ConfigurationListRow } from './configuration/ConfigurationCategoryList';
 import {
+  ConfigurationChecksPane,
+  ConfigurationDetails,
   ConfigurationInspector,
   type ConfigurationInspectorProps,
   type ConfigurationInspectorSelection,
   type ConfigurationInspectorTab,
 } from './configuration/ConfigurationInspector';
 import { ConfigurationMap, type ConfigurationMapStat } from './configuration/ConfigurationMap';
+
+export { ConfigurationCommandBar } from './configuration/ConfigurationCommandBar';
+import {
+  ConfigurationPhone,
+  ConfigurationPhoneBack,
+  type ConfigurationPhoneChecksTab,
+  type ConfigurationPhoneSheet,
+} from './configuration/ConfigurationPhone';
+import { LocalPreviewUnifiedDiff } from './LocalPreviewUnifiedDiff';
 import {
   configurationGroupName,
   configurationGroupTitle,
@@ -106,6 +118,12 @@ export type ConfigurationWorkbenchCommandBarControls = Readonly<{
   openChecks(): void;
 }>;
 
+/** What the phone page's shell registrations (status line and ⋯ menu) can do on the workbench. */
+export type ConfigurationWorkbenchPhoneControls = ConfigurationWorkbenchCommandBarControls & Readonly<{
+  legendOpen: boolean;
+  setLegendOpen(open: boolean): void;
+}>;
+
 type DetailProps = Pick<
   ConfigurationInspectorProps,
   | 'applyPackageContentAction'
@@ -135,6 +153,12 @@ export interface ConfigurationWorkbenchProps extends DetailProps {
   commandBar(controls: ConfigurationWorkbenchCommandBarControls): ReactNode;
   /** Where the card comes from, which words the empty canvas. */
   surface?: 'file' | 'tavern';
+  /** The desktop workbench from 40rem; on phones the map fills the page and sheets rise over it. */
+  layout?: 'desktop' | 'phone';
+  /** The phone page's shell registrations: its status line and ⋯ menu. */
+  phoneChrome?(controls: ConfigurationWorkbenchPhoneControls): ReactNode;
+  /** Auto-resolve, Undo and Reset all, in the phone Checks sheet's header. */
+  checksActions?: ReactNode;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -157,7 +181,10 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     onSelectedNodeIdChange,
     commandBar,
     surface = 'file',
+    layout = 'desktop',
+    phoneChrome,
   } = props;
+  const phone = layout === 'phone';
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
   const explorerT = useTranslations(localPreviewExplorerMessages);
@@ -175,6 +202,9 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const [scope, setScope] = useState<ConfigurationSearchScopeFilter>('all');
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadedEntries, setLoadedEntries] = useState<ReadonlyMap<string, readonly ConfigurationEntryTitleV1[]>>(() => new Map());
+  const [phoneSheet, setPhoneSheet] = useState<'browse' | 'checks' | 'search' | null>(null);
+  const [checksTab, setChecksTab] = useState<ConfigurationPhoneChecksTab>('checks');
+  const [legendOpen, setLegendOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const focusSearchOnExpand = useRef(false);
 
@@ -269,12 +299,15 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     setSelection({ kind: 'item', id: nodeId });
     setTab('details');
     setPanel(null);
+    setPhoneSheet(null);
   }, [nodesById]);
+  // The desktop opens a group's list beside its breakdown; a phone shows the breakdown, whose Open list opens it.
   const selectGroup = useCallback((group: ConfigurationOverviewGroupNodeV1) => {
     setSelection({ kind: 'group', id: group.id, group });
     setTab('details');
-    setPanel({ kind: 'group', id: group.id, group });
-  }, []);
+    setPanel(phone ? null : { kind: 'group', id: group.id, group });
+    setPhoneSheet(null);
+  }, [phone]);
   const selectMapNode = useCallback((id: string) => {
     const node = displayed.nodes.find((candidate) => candidate.id === id) as ConfigurationOverviewNodeV1 | undefined;
     if (!node) return;
@@ -284,6 +317,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       setSelection({ kind: 'missing', id: node.id, missing: node });
       setTab('details');
       setPanel(null);
+      setPhoneSheet(null);
     }
   }, [displayed.nodes, selectGroup, selectItem]);
   const toOverview = useCallback(() => {
@@ -327,13 +361,23 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   };
 
   const focusSearch = useCallback(() => {
+    if (phone) {
+      setPhoneSheet('search');
+      return;
+    }
     if (!railExpanded) {
       focusSearchOnExpand.current = true;
       setRailPreference(true);
       return;
     }
     searchRef.current?.focus();
-  }, [railExpanded]);
+  }, [phone, railExpanded]);
+  // The phone's search sheet takes the keyboard as it rises.
+  useEffect(() => {
+    if (!phone || phoneSheet !== 'search') return;
+    const frame = requestAnimationFrame(() => searchRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [phone, phoneSheet]);
   useEffect(() => {
     if (!railExpanded || !focusSearchOnExpand.current) return;
     focusSearchOnExpand.current = false;
@@ -473,7 +517,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     setTab('checks');
     setSelection(null);
     setPanel(null);
+    setChecksTab('checks');
+    setPhoneSheet('checks');
   }, []);
+  const phoneControls = useMemo<ConfigurationWorkbenchPhoneControls>(() => ({
+    openChecks,
+    legendOpen,
+    setLegendOpen,
+  }), [legendOpen, openChecks]);
 
   const searchField = (
     <div className={styles.searchAnchor}>
@@ -493,6 +544,174 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       />
     </div>
   );
+
+  if (phone) {
+    const blocked = overlay.items.filter(({ severity }) => severity === 'blocked').length;
+    const activeSheet: ConfigurationPhoneSheet | null = phoneSheet ?? (listView ? 'category' : inspectorSelection ? 'item' : null);
+    const closePhoneSheet = () => {
+      if (phoneSheet !== null) {
+        if (phoneSheet === 'search') closeSearch();
+        setPhoneSheet(null);
+      } else if (listView) setPanel(null);
+      else toOverview();
+    };
+    const itemTitle = selectedItem ? labelOf(selectedItem.nodeId)
+      : selectedGroup ? groupTitle(selectedGroup)
+        : selectedMissing ? selectedMissing.targetOwnerId : null;
+    return (
+      <>
+        {phoneChrome?.(phoneControls)}
+        <ConfigurationPhone
+          browse={hasCard ? (
+            <ConfigurationCategoryTiles
+              categories={categories}
+              onOpenCategory={(id) => {
+                setPanel({ kind: 'category', id });
+                setSelection(null);
+                setPhoneSheet(null);
+              }}
+            />
+          ) : null}
+          category={listView ? (
+            <ConfigurationCategoryList
+              key={panel?.kind === 'group' ? panel.id : panel?.id}
+              leading={panel?.kind === 'category' ? (
+                <ConfigurationPhoneBack onBack={() => {
+                  setPanel(null);
+                  setPhoneSheet('browse');
+                }} />
+              ) : null}
+              onClose={() => setPanel(null)}
+              onSelect={(id) => {
+                if (listView.groups) {
+                  const group = groupsById.get(id);
+                  if (group) selectGroup(group);
+                } else selectItem(id);
+              }}
+              publishers={publisherOptions}
+              rows={listView.rows}
+              selectedId={mapSelectedId}
+              title={listView.title}
+              variant="sheet"
+            />
+          ) : null}
+          checks={{
+            count: blocked > 0 ? blocked : overlay.items.length,
+            adjustments: diff.summary.changedNodes,
+            actions: props.checksActions,
+            checks: (
+              <ConfigurationChecksPane
+                dependentsOf={dependentsOf}
+                graph={graph}
+                labelOf={labelOf}
+                onSelectItem={selectItem}
+                overlay={overlay}
+                runConflictAction={runConflictAction}
+                statuses={statuses}
+              />
+            ),
+            diff: <div className={styles.pane}><LocalPreviewUnifiedDiff diff={diff} /></div>,
+          }}
+          checksTab={checksTab}
+          hasCard={hasCard}
+          item={itemTitle !== null ? {
+            title: itemTitle,
+            details: (
+              <ConfigurationDetails
+                applyPackageContentAction={props.applyPackageContentAction}
+                applySwitchAction={applySwitchAction}
+                checking={props.checking}
+                conflictsOf={conflictsOf}
+                dependentsOf={dependentsOf}
+                graph={graph}
+                hasCard={hasCard}
+                isCore={isCore}
+                labelOf={labelOf}
+                loadEntryContentDetail={props.loadEntryContentDetail}
+                loadNodeDetail={recordingLoadNodeDetail}
+                onOpenGroupList={(groupId) => {
+                  const group = groupsById.get(groupId) ?? selectedGroup;
+                  if (group) setPanel({ kind: 'group', id: group.id, group });
+                }}
+                onSelectItem={selectItem}
+                requirementsOf={requirementsOf}
+                revision={props.revision}
+                selection={inspectorSelection}
+                setPackageIntent={setPackageIntent}
+                statuses={statuses}
+              />
+            ),
+          } : null}
+          itemCount={overview.itemCount}
+          map={(
+            <ConfigurationMap
+              focus={selectedItem && focus ? {
+                name: labelOf(selectedItem.nodeId),
+                depth,
+                shown: focus.itemCount,
+                total: overview.itemCount,
+                onBack: toOverview,
+                onDepthChange: setDepth,
+              } : null}
+              highlightIds={highlightIds}
+              isCore={isCore}
+              labelOf={labelOf}
+              legendOpen={legendOpen}
+              onLegendOpenChange={setLegendOpen}
+              onSelect={selectMapNode}
+              overview={displayed}
+              selectedId={mapSelectedId}
+              variant="phone"
+            />
+          )}
+          onChecksTabChange={setChecksTab}
+          onCloseSheet={closePhoneSheet}
+          onOpenBrowse={() => setPhoneSheet('browse')}
+          onOpenSearch={() => setPhoneSheet('search')}
+          search={{
+            field: (
+              <ConfigurationSearchField
+                activeDescendant={activeHit ? configurationHitId(activeHit) : null}
+                inputRef={searchRef}
+                onClose={() => undefined}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape') {
+                    onSearchKeyDown(event);
+                    return;
+                  }
+                  event.preventDefault();
+                  closePhoneSheet();
+                }}
+                onOpen={() => setSearchOpen(true)}
+                onQueryChange={(value) => {
+                  setQuery(value);
+                  setSearchOpen(true);
+                  setActiveIndex(0);
+                }}
+                open={query.trim().length > 0}
+                query={query}
+              />
+            ),
+            results: query.trim().length > 0 ? (
+              <ConfigurationSearchResults
+                activeIndex={Math.min(activeIndex, Math.max(0, visibleHits.length - 1))}
+                describe={describeHit}
+                onPick={pickHit}
+                onScopeChange={(next) => {
+                  setScope(next);
+                  setActiveIndex(0);
+                }}
+                result={searchResult}
+                scope={scope}
+              />
+            ) : <p className={styles.placeholder}>{t('phone.searchHint')}</p>,
+          }}
+          sheet={activeSheet}
+          surface={surface}
+        />
+      </>
+    );
+  }
 
   return (
     <div className={styles.body}>
