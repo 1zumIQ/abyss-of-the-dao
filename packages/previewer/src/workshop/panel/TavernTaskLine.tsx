@@ -7,7 +7,8 @@ import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/se
 
 /**
  * The command bar's line beside the title in Tavern, in place of the file's: whether a character is read and what
- * the page task is doing with it. It reads the same session state as TavernSnapshotPicker and changes nothing.
+ * the page task is doing with it. It reads the same session state as TavernSnapshotPicker and changes nothing. The
+ * snapshot carries no character name, so the title says that a character is read rather than naming it.
  */
 export function TavernTaskLine({ preview }: Readonly<{ preview: WorkshopPreviewContextValue }>) {
   const t = useTranslations(configurationWorkbenchMessages);
@@ -21,9 +22,11 @@ export function TavernTaskLine({ preview }: Readonly<{ preview: WorkshopPreviewC
         ? [t(hasCard ? 'tavern.line.read' : 'tavern.line.none'), t('tavern.line.reading')]
         : operation.status === 'applying'
           ? [t('tavern.line.read'), t('tavern.line.saving')]
-          : hasCard
-            ? [t('tavern.line.read'), t('tavern.line.readDetail')]
-            : [t('tavern.line.none'), t('tavern.line.noneDetail')];
+          : operation.status === 'prepared'
+            ? [t('tavern.line.read'), t('tavern.line.prepared')]
+            : hasCard
+              ? [t('tavern.line.read'), t('tavern.line.readDetail')]
+              : [t('tavern.line.none'), t('tavern.line.noneDetail')];
   return (
     <p aria-live="polite">
       <span><strong>{title}</strong></span>

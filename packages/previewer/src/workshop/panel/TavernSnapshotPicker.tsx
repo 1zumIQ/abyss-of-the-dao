@@ -10,6 +10,7 @@ import {
   Check,
   RefreshCw,
   Save,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +25,7 @@ import {
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
+import styles from './workshop-preview-panel.module.css';
 
 export interface TavernSnapshotPickerRenderProps {
   action: ReactNode;
@@ -192,7 +194,7 @@ export function TavernSnapshotPicker({
           }}
           variant="primary"
         >
-          {preparing ? t("verifying") : t("apply_to_sillytavern")}
+          {preparing ? t("busy_label", { label: t("verifying") }) : t("apply_to_sillytavern")}
         </MobileShellDockAction>
       ) : null}
       {preparedPreview && applyDismissible ? (
@@ -216,7 +218,7 @@ export function TavernSnapshotPicker({
           }}
           variant="primary"
         >
-          {applying ? t("applying_to_sillytavern") : t("confirm_apply")}
+          {applying ? t("busy_label", { label: t("applying_to_sillytavern") }) : t("confirm_apply")}
         </MobileShellDockAction>
       ) : null}
     </>
@@ -237,11 +239,20 @@ export function TavernSnapshotPicker({
           onClick={captureTavernSnapshot}
           variant={canPrepare ? 'secondary' : 'primary'}
         >
-          {tavernActionLabel}
+          {capturing ? t("busy_label", { label: tavernActionLabel }) : tavernActionLabel}
         </MobileShellDockAction>
       )}
       {mobileApplyAction}
     </>
+  ) : state.status === 'connecting' ? (
+    // The dock keeps the page task's place while the session connects or after it expired.
+    <MobileShellDockAction icon={<RefreshCw aria-hidden="true" />} loading>
+      {t("busy_label", { label: t("connecting") })}
+    </MobileShellDockAction>
+  ) : state.status === 'invalidated' ? (
+    <MobileShellDockAction className={styles.dockDestructive} disabled icon={<TriangleAlert aria-hidden="true" />}>
+      {t("session_expired")}
+    </MobileShellDockAction>
   ) : null;
 
   const mobileMenuItems: readonly MobileShellMenuItem[] = state.status === 'ready' && preparedPreview ? [{

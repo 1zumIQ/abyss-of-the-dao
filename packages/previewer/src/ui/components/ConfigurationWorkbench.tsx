@@ -6,6 +6,7 @@ import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-mes
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
 import { cn } from '@daoyuan/ui/cn';
+import { IdCard } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -13,6 +14,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type DragEvent,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -36,6 +38,7 @@ import {
   type ConfigurationOverviewV1,
   type ConfigurationSearchHitV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
+  type LocalPreviewGraphEdgeViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewUnifiedDiffViewModelV1,
@@ -45,6 +48,7 @@ import type { LocalPreviewConflictNodeAction } from './conflict-action';
 import { entryKindLabel, entryTitle } from './entry-presentation';
 import { localPreviewNodeLabelText } from './node-label-text';
 import {
+  CONFIGURATION_BROWSE_SIDEBAR_ID,
   ConfigurationBrowseRail,
   ConfigurationCategoryTiles,
   ConfigurationSearchField,
@@ -54,10 +58,12 @@ import {
   type ConfigurationSearchScopeFilter,
 } from './configuration/ConfigurationBrowseRail';
 import { ConfigurationCategoryList, type ConfigurationListRow } from './configuration/ConfigurationCategoryList';
+import { Button } from '@daoyuan/ui/button';
 import {
   ConfigurationChecksPane,
   ConfigurationDetails,
   ConfigurationInspector,
+  configurationItemSheetIdentity,
   type ConfigurationInspectorProps,
   type ConfigurationInspectorSelection,
   type ConfigurationInspectorTab,
@@ -104,6 +110,89 @@ export function useConfigurationMediaQuery(query: string, fallback: boolean): bo
   );
 }
 
+/** The file picker's part on the empty canvas: its own Select JSON file and the drop it takes. */
+export type ConfigurationEmptyCanvasFile = Readonly<{
+  /** The primary Select JSON file, through the picker's input. */
+  action: ReactNode;
+  disabled: boolean;
+  /** A JSON file dropped on the canvas, through the picker's own import, size limit and validation. */
+  onDropFile(file: File): void;
+}>;
+
+function draggingFiles(event: DragEvent<HTMLElement>): boolean {
+  return [...event.dataTransfer.types].includes('Files');
+}
+
+/** What the file input accepts: `.json,application/json`. */
+function isJsonFile(file: File): boolean {
+  return file.type === 'application/json' || /\.json$/iu.test(file.name);
+}
+
+/**
+ * The canvas before a card is read: a dashed drop box with what the graph will show. With a file picker it holds
+ * Select JSON file and takes a dropped JSON file through the same import; Tavern reads from the command bar.
+ */
+function EmptyCanvas({
+  surface,
+  file,
+}: Readonly<{ surface: 'file' | 'tavern'; file?: ConfigurationEmptyCanvasFile }>) {
+  const t = useTranslations(configurationWorkbenchMessages);
+  const [dragging, setDragging] = useState(false);
+  const depth = useRef(0);
+  const tavern = surface === 'tavern';
+  const picker = tavern ? undefined : file;
+  const droppable = picker !== undefined;
+  const dropTarget = picker ? {
+    onDragEnter: (event: DragEvent<HTMLDivElement>) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      depth.current += 1;
+      setDragging(!picker.disabled);
+    },
+    onDragOver: (event: DragEvent<HTMLDivElement>) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = picker.disabled ? 'none' : 'copy';
+    },
+    onDragLeave: () => {
+      depth.current = Math.max(0, depth.current - 1);
+      if (depth.current === 0) setDragging(false);
+    },
+    onDrop: (event: DragEvent<HTMLDivElement>) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      depth.current = 0;
+      setDragging(false);
+      const dropped = event.dataTransfer.files[0];
+      if (dropped && !picker.disabled && isJsonFile(dropped)) picker.onDropFile(dropped);
+    },
+  } : {};
+  return (
+    <div className={styles.canvas} data-empty="" {...dropTarget}>
+      <div className={styles.empty}>
+        <div
+          aria-label={droppable ? t('map.empty.dropZone') : undefined}
+          className={styles.drop}
+          data-dragging={dragging || undefined}
+          role={droppable ? 'region' : undefined}
+        >
+          <span aria-hidden="true" className={styles.drop__icon}><IdCard /></span>
+          <h3>{t(tavern ? 'map.emptyTavern.title' : 'map.empty.title')}</h3>
+          <p>{t(tavern ? 'map.emptyTavern.text' : 'map.empty.text')}</p>
+          {picker ? picker.action : null}
+          <p className={styles.drop__hint}>
+            {t(tavern ? 'map.emptyTavern.hint' : droppable ? 'map.empty.dropHint' : 'map.empty.hint')}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function edgeRange(edge: LocalPreviewGraphEdgeViewModelV1): string | null {
+  return edge.declarations.proposed[0]?.range ?? edge.declarations.actual[0]?.range ?? null;
+}
+
 type Selection =
   | Readonly<{ kind: 'item'; id: string }>
   | Readonly<{ kind: 'group'; id: string; group: ConfigurationOverviewGroupNodeV1 }>
@@ -118,10 +207,23 @@ export type ConfigurationWorkbenchCommandBarControls = Readonly<{
   openChecks(): void;
 }>;
 
-/** What the phone page's shell registrations (status line and ⋯ menu) can do on the workbench. */
+/** The phone's search while it is open: the shell's top bar field drives the workbench's query. */
+export type ConfigurationPhoneSearch = Readonly<{
+  label: string;
+  placeholder: string;
+  value: string;
+  onValueChange(value: string): void;
+  onCancel(): void;
+}>;
+
+/** What the phone page's shell registrations (status line, ⋯ menu, search and float slot) can do on the workbench. */
 export type ConfigurationWorkbenchPhoneControls = ConfigurationWorkbenchCommandBarControls & Readonly<{
   legendOpen: boolean;
   setLegendOpen(open: boolean): void;
+  /** Search, while the page's find row opened it; null otherwise. */
+  search: ConfigurationPhoneSearch | null;
+  /** Fit view, for the shell's float slot: shown while a card is read and no sheet is open. */
+  fitView: (() => void) | null;
 }>;
 
 type DetailProps = Pick<
@@ -133,6 +235,17 @@ type DetailProps = Pick<
   | 'revision'
   | 'setPackageIntent'
 >;
+
+/** The Browse rail as a host top bar toggle sees it. */
+export interface ConfigurationRailToggle {
+  expanded: boolean;
+  /** The rail element's id. */
+  controls: string;
+  label: string;
+  onToggle(): void;
+}
+
+const keepRailToggle = (): boolean => false;
 
 export interface ConfigurationWorkbenchProps extends DetailProps {
   graph: LocalPreviewGraphViewModelV1;
@@ -157,8 +270,17 @@ export interface ConfigurationWorkbenchProps extends DetailProps {
   layout?: 'desktop' | 'phone';
   /** The phone page's shell registrations: its status line and ⋯ menu. */
   phoneChrome?(controls: ConfigurationWorkbenchPhoneControls): ReactNode;
-  /** Auto-resolve, Undo and Reset all, in the phone Checks sheet's header. */
+  /**
+   * A hook that hands the Browse rail to the host's top bar toggle and reports whether it took it; the rail then
+   * draws no collapse control of its own. Must stay the same function for the component's lifetime.
+   */
+  useRailToggle?: (control: ConfigurationRailToggle | null) => boolean;
+  /** Auto-resolve, over the phone Checks tab; the Adjustments tab draws its own Undo and Reset all. */
   checksActions?: ReactNode;
+  /** Tavern while its session connects: the phone's empty page says so. */
+  tavernConnecting?: boolean;
+  /** The file picker's Select JSON file and drop target on the desktop's empty canvas. */
+  emptyCanvas?: ConfigurationEmptyCanvasFile;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -183,6 +305,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     surface = 'file',
     layout = 'desktop',
     phoneChrome,
+    useRailToggle = keepRailToggle,
   } = props;
   const phone = layout === 'phone';
   const t = useTranslations(configurationWorkbenchMessages);
@@ -191,6 +314,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const wideRail = useConfigurationMediaQuery(WIDE_RAIL_QUERY, true);
   const [railPreference, setRailPreference] = useState<boolean | null>(null);
   const railExpanded = railPreference ?? wideRail;
+  const toggleRail = () => setRailPreference(!railExpanded);
+  // One collapse control: the top bar's leading toggle opens and collapses the Browse rail.
+  const headerOwnsRailToggle = useRailToggle(phone ? null : {
+    expanded: railExpanded,
+    controls: CONFIGURATION_BROWSE_SIDEBAR_ID,
+    label: t('rail.toggle'),
+    onToggle: toggleRail,
+  });
   const [selection, setSelection] = useState<Selection | null>(() => (
     initialSelectedNodeId ? { kind: 'item', id: initialSelectedNodeId } : null
   ));
@@ -221,18 +352,26 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     const requirements = new Map<string, string[]>();
     const dependents = new Map<string, string[]>();
     const conflicts = new Map<string, string[]>();
+    // Declared ranges by dependent and requirement; a conflict's either way.
+    const ranges = new Map<string, string>();
     const push = (map: Map<string, string[]>, key: string, value: string) => map.set(key, [...(map.get(key) ?? []), value]);
     for (const edge of graph.edges) {
+      const range = edgeRange(edge);
+      if (range !== null) ranges.set(`${edge.sourceNodeId}\u0000${edge.targetNodeId}`, range);
       if (edge.kind === 'dependency') {
         push(requirements, edge.sourceNodeId, edge.targetNodeId);
         push(dependents, edge.targetNodeId, edge.sourceNodeId);
       } else {
         push(conflicts, edge.sourceNodeId, edge.targetNodeId);
         push(conflicts, edge.targetNodeId, edge.sourceNodeId);
+        if (range !== null) ranges.set(`${edge.targetNodeId}\u0000${edge.sourceNodeId}`, range);
       }
     }
-    return { requirements, dependents, conflicts };
+    return { requirements, dependents, conflicts, ranges };
   }, [graph.edges]);
+  const rangeOf = useCallback((sourceId: string, targetId: string) => (
+    relations.ranges.get(`${sourceId}\u0000${targetId}`) ?? null
+  ), [relations]);
   const none: readonly string[] = useMemo(() => [], []);
   const requirementsOf = useCallback((id: string) => relations.requirements.get(id) ?? none, [none, relations]);
   const dependentsOf = useCallback((id: string) => relations.dependents.get(id) ?? none, [none, relations]);
@@ -244,6 +383,11 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const groupsById = useMemo(() => new Map(
     overview.nodes.filter((node): node is ConfigurationOverviewGroupNodeV1 => node.kind === 'group').map((group) => [group.id, group] as const),
   ), [overview]);
+  /** The overview group an item folds into, or null when the overview draws it on its own. */
+  const groupOf = useCallback((nodeId: string) => {
+    const representative = overview.representativeByNodeId.get(nodeId);
+    return representative && representative !== nodeId ? groupsById.get(representative) ?? null : null;
+  }, [groupsById, overview.representativeByNodeId]);
 
   // A selection that left the graph reads as none.
   const selectedItem = selection?.kind === 'item' ? nodesById.get(selection.id) ?? null : null;
@@ -372,12 +516,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     }
     searchRef.current?.focus();
   }, [phone, railExpanded]);
-  // The phone's search sheet takes the keyboard as it rises.
-  useEffect(() => {
-    if (!phone || phoneSheet !== 'search') return;
-    const frame = requestAnimationFrame(() => searchRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [phone, phoneSheet]);
   useEffect(() => {
     if (!railExpanded || !focusSearchOnExpand.current) return;
     focusSearchOnExpand.current = false;
@@ -396,7 +534,10 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   }, [focusSearch, hasCard]);
 
   const describeHit = useCallback((hit: ConfigurationSearchHitV1) => {
-    if (hit.scope === 'group') return { end: t('group.tag'), sub: t('search.groupHit') };
+    if (hit.scope === 'group') {
+      const group = groupsById.get(hit.targetId);
+      return { end: t('group.tag'), sub: t('search.groupHit'), status: group && group.counts.mixed > 0 ? 'warning' as const : 'ok' as const };
+    }
     const node = nodesById.get(hit.targetId);
     if (hit.scope === 'entry') {
       return { end: entryKindLabel(hit.kind ?? '', explorerT), sub: t('search.entryHit', { item: labelOf(hit.targetId) }) };
@@ -415,6 +556,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return {
       end: configurationItemVersion(node) ?? '',
       sub: <span data-tone={status}>{parts.join(' · ')}</span>,
+      status,
     };
   }, [explorerT, graphT, groupTitle, groupsById, labelOf, nodesById, overview.representativeByNodeId, statuses, t]);
 
@@ -423,17 +565,26 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     if (!node) return null;
     const type = configurationItemType(node);
     const publisher = configurationPublisherKey(node);
+    const status = statuses.get(nodeId) ?? 'ok';
+    const dependents = dependentsOf(nodeId).length;
     return {
       id: nodeId,
       name: labelOf(nodeId),
       by: publisher ? configurationPublisherText(publisher, t) : configurationTypeText(type, t),
-      status: statuses.get(nodeId) ?? 'ok',
+      // A phone row's second line: "MOD · publisher · status · used by N".
+      sub: [
+        configurationTypeText(type, t),
+        ...(publisher ? [configurationPublisherText(publisher, t)] : []),
+        configurationItemStatusText(node, status, graphT, t),
+        ...(dependents > 0 ? [t('node.usedBy', { count: dependents })] : []),
+      ].join(' · '),
+      status,
       type,
       end: configurationItemVersion(node) ?? '',
       hasUpdate: node.availableUpdateVersion !== null,
       publisherKey: publisher,
     };
-  }, [labelOf, nodesById, statuses, t]);
+  }, [dependentsOf, graphT, labelOf, nodesById, statuses, t]);
   const listView = useMemo(() => {
     if (panel === null) return null;
     if (panel.kind === 'group') {
@@ -520,11 +671,32 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     setChecksTab('checks');
     setPhoneSheet('checks');
   }, []);
+  // The phone's Fit view lives in the shell's float slot; each request fits the map again.
+  const [fitRequest, setFitRequest] = useState(0);
+  const fitView = useCallback(() => setFitRequest((count) => count + 1), []);
+  const phoneSheetOpen = phoneSheet !== null || panel !== null || selection !== null;
+  const phoneSearch = useMemo<ConfigurationPhoneSearch | null>(() => (phone && phoneSheet === 'search' ? {
+    label: t('search.label'),
+    placeholder: t('search.placeholder'),
+    value: query,
+    onValueChange: (value) => {
+      setQuery(value);
+      setSearchOpen(true);
+      setActiveIndex(0);
+    },
+    onCancel: () => {
+      setSearchOpen(false);
+      setActiveIndex(0);
+      setPhoneSheet(null);
+    },
+  } : null), [phone, phoneSheet, query, t]);
   const phoneControls = useMemo<ConfigurationWorkbenchPhoneControls>(() => ({
     openChecks,
     legendOpen,
     setLegendOpen,
-  }), [legendOpen, openChecks]);
+    search: phoneSearch,
+    fitView: hasCard && !phoneSheetOpen ? fitView : null,
+  }), [fitView, hasCard, legendOpen, openChecks, phoneSearch, phoneSheetOpen]);
 
   const searchField = (
     <div className={styles.searchAnchor}>
@@ -599,6 +771,16 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
             count: blocked > 0 ? blocked : overlay.items.length,
             adjustments: diff.summary.changedNodes,
             actions: props.checksActions,
+            adjustmentActions: (
+              <>
+                <Button disabled={props.mutationDisabled || props.undoDepth === 0} onClick={props.onUndo} size="sm" type="button" variant="ghost">
+                  {props.undoDepth > 0 ? t('adjustments.undo', { count: props.undoDepth }) : t('adjustments.undoNone')}
+                </Button>
+                <Button disabled={props.mutationDisabled || props.undoDepth === 0} onClick={props.onResetAll} size="sm" type="button" variant="ghost">
+                  {t('adjustments.reset')}
+                </Button>
+              </>
+            ),
             checks: (
               <ConfigurationChecksPane
                 dependentsOf={dependentsOf}
@@ -608,14 +790,17 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 overlay={overlay}
                 runConflictAction={runConflictAction}
                 statuses={statuses}
+                variant="sheet"
               />
             ),
             diff: <div className={styles.pane}><LocalPreviewUnifiedDiff diff={diff} /></div>,
           }}
           checksTab={checksTab}
+          connecting={props.tavernConnecting}
           hasCard={hasCard}
           item={itemTitle !== null ? {
             title: itemTitle,
+            identity: selectedItem ? configurationItemSheetIdentity(selectedItem, t) : undefined,
             details: (
               <ConfigurationDetails
                 applyPackageContentAction={props.applyPackageContentAction}
@@ -660,6 +845,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
               onLegendOpenChange={setLegendOpen}
               onSelect={selectMapNode}
               overview={displayed}
+              fitRequest={fitRequest}
               selectedId={mapSelectedId}
               variant="phone"
             />
@@ -669,29 +855,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           onOpenBrowse={() => setPhoneSheet('browse')}
           onOpenSearch={() => setPhoneSheet('search')}
           search={{
-            field: (
-              <ConfigurationSearchField
-                activeDescendant={activeHit ? configurationHitId(activeHit) : null}
-                inputRef={searchRef}
-                onClose={() => undefined}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Escape') {
-                    onSearchKeyDown(event);
-                    return;
-                  }
-                  event.preventDefault();
-                  closePhoneSheet();
-                }}
-                onOpen={() => setSearchOpen(true)}
-                onQueryChange={(value) => {
-                  setQuery(value);
-                  setSearchOpen(true);
-                  setActiveIndex(0);
-                }}
-                open={query.trim().length > 0}
-                query={query}
-              />
-            ),
             results: query.trim().length > 0 ? (
               <ConfigurationSearchResults
                 activeIndex={Math.min(activeIndex, Math.max(0, visibleHits.length - 1))}
@@ -703,6 +866,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 }}
                 result={searchResult}
                 scope={scope}
+                variant="phone"
               />
             ) : <p className={styles.placeholder}>{t('phone.searchHint')}</p>,
           }}
@@ -726,9 +890,10 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
             setSelection(null);
           }}
           onSearch={focusSearch}
-          onToggle={() => setRailPreference(!railExpanded)}
+          onToggle={headerOwnsRailToggle ? undefined : toggleRail}
           openCategoryId={panel?.kind === 'category' ? panel.id : null}
           searchField={searchField}
+          surface={surface}
         />
         {hasCard ? (
           <ConfigurationMap
@@ -769,21 +934,16 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           <section aria-labelledby="configuration-map-title" className={cn(styles.panel, styles.map)}>
             <div className={styles.head}>
               <h2 className={styles.crumbs} id="configuration-map-title">{t('map.dependencies')}</h2>
+              <span className={styles.head__meta}>{t('map.metaWhole', { items: 0 })}</span>
             </div>
             {stats && stats.length > 0 ? (
               <dl className={styles.stats}>
                 {stats.map((stat) => (
-                  <div data-empty={stat.value === '0' || undefined} key={stat.id}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>
+                  <div data-empty={(stat.empty ?? stat.value === '0') || undefined} key={stat.id}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>
                 ))}
               </dl>
             ) : null}
-            <div className={styles.canvas}>
-              <div className={styles.empty}>
-                <h3>{t(surface === 'tavern' ? 'map.emptyTavern.title' : 'map.empty.title')}</h3>
-                <p>{t(surface === 'tavern' ? 'map.emptyTavern.text' : 'map.empty.text')}</p>
-                <p className={styles.muted}>{t(surface === 'tavern' ? 'map.emptyTavern.hint' : 'map.empty.hint')}</p>
-              </div>
-            </div>
+            <EmptyCanvas file={props.emptyCanvas} surface={surface} />
           </section>
         )}
         <ConfigurationInspector
@@ -794,6 +954,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           dependentsOf={dependentsOf}
           diff={diff}
           graph={graph}
+          groupOf={groupOf}
           hasCard={hasCard}
           isCore={isCore}
           labelOf={labelOf}
@@ -805,16 +966,19 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
             if (group) setPanel({ kind: 'group', id: group.id, group });
           }}
           onResetAll={props.onResetAll}
+          onSelectGroup={selectGroup}
           onSelectItem={selectItem}
           onTabChange={setTab}
           onUndo={props.onUndo}
           overlay={overlay}
+          rangeOf={rangeOf}
           requirementsOf={requirementsOf}
           revision={props.revision}
           runConflictAction={runConflictAction}
           selection={inspectorSelection}
           setPackageIntent={setPackageIntent}
           statuses={statuses}
+          surface={surface}
           tab={tab}
           undoDepth={props.undoDepth}
         />
