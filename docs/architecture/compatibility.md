@@ -11,7 +11,6 @@ A single version covers both named browsers; `/` separates differing versions.
 | Capability / use | Chrome / Edge | Firefox | Safari / iOS | When unavailable |
 | --- | --- | --- | --- | --- |
 | [Ed25519][crypto-ed25519] · Registry / `.dymod` verification | 137+ | 129+ | 17+ | Strict `@noble/curves` verification loads on demand. A fallback load failure or native execution fault stays a visible crypto failure, never an invalid signature. |
-| [`details[name]`][dependency-graph] · graph disclosures | 120+ | 130+ | 17.2+ | Legend and minimap can remain open together. |
 | [`AbortSignal.any()`][abort-signal] · opening-directory preview, [ReleaseDocument loading][release-document-fetch] | 116+ | 124+ | 17.4+ | `anyAbortSignal()` composes the signals itself. |
 | [`AbortSignal.timeout()`][authoring-api] · Authoring / [Term Widget][term-runtime] requests | 103+ [1] | 100+ | 16+ | No alternate timer on the widget path. |
 | [CSS `:has()`][directory-styles] · layout states | 105+ | 121+ | 15.4+ | Affected layout rules do not apply. |
@@ -129,7 +128,6 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [crypto-p256]: ../../packages/crypto/src/p256.ts
 [crypto-ed25519-keys]: ../../packages/crypto/src/ed25519-keys.ts
 [crypto-test-boundary]: ../../packages/crypto/testing/native-subtle.ts
-[dependency-graph]: ../../packages/previewer/src/ui/components/dependency-graph/DependencyGraph.tsx
 [abort-signal]: ../../packages/ui/src/embed/abort-signal.ts
 [release-document-fetch]: ../../packages/previewer/src/workshop/client/release-document-fetch.ts
 [embed-capabilities]: ../../packages/ui/src/embed/capabilities.ts

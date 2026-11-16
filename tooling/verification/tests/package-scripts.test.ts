@@ -224,8 +224,8 @@ describe('monorepo operational safety', () => {
       },
       previewer: {
         used: 'packages/previewer/e2e/fixtures/preview-panel/app.tsx',
-        unrelated: 'packages/previewer/e2e/fixtures/local-preview-inspector/app.tsx',
-        spec: 'packages/previewer/e2e/local-preview-inspector.spec.ts',
+        unrelated: 'packages/previewer/e2e/fixtures/toast-clearance/app.tsx',
+        spec: 'packages/previewer/e2e/toast-clearance.spec.ts',
       },
       registry: {
         used: 'packages/registry/e2e/fixtures/lightbox/app.tsx',

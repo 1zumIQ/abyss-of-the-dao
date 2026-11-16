@@ -18,23 +18,45 @@ import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/se
 import { SectionHead } from '@daoyuan/ui/section-head';
 
 import { workshopPreviewSessionStatus } from './presentation';
-import { PanelActions } from './PanelActions';
 import { FullPreviewLink } from './FullPreviewLink';
 import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
 
-const LazyGraphExplorer = dynamic(
-  () => import('./GraphExplorer').then((module) => module.GraphExplorer),
-  { loading: () => <p role="status"><LocalizedMessage message={selectMessage(localPreviewMessages, 'loading_preview')} /></p>, ssr: false },
+// The command bar's pieces and the workbench are configuration UI: they load with the dock, not the page.
+const LazyDockCommands = dynamic(
+  () => import('./PreviewDockCommands').then((module) => module.PreviewDockCommands),
+  { ssr: false },
+);
+
+const LazyDockWorkbench = dynamic(
+  () => import('./PreviewDockWorkbench').then((module) => module.PreviewDockWorkbench),
+  {
+    loading: () => (
+      <p className={styles.dockLoading} role="status">
+        <LocalizedMessage message={selectMessage(localPreviewMessages, 'loading_preview')} />
+      </p>
+    ),
+    ssr: false,
+  },
 );
 
 const TOAST_VIEWPORT_BOTTOM_PROPERTY = '--toast-viewport-bottom';
 
 export interface PreviewPanelContentProps {
+  /** Tavern's save step, after the adjustment actions as the command bar's page task. */
   applyAction?: ReactNode;
   expanded: boolean;
   onExpandedChange(expanded: boolean): void;
   preview: WorkshopPreviewContextValue;
+  /** Where the card comes from: a file read on the configuration page, or Tavern's open character. */
+  surface?: 'file' | 'tavern';
+}
+
+/** A search field whose results are open takes Escape for itself before the dock does. */
+function isOpenCombobox(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement
+    && target.getAttribute('role') === 'combobox'
+    && target.getAttribute('aria-expanded') === 'true';
 }
 
 export function PreviewPanelContent({
@@ -42,6 +64,7 @@ export function PreviewPanelContent({
   expanded,
   onExpandedChange,
   preview,
+  surface = 'file',
 }: PreviewPanelContentProps) {
   const t = useTranslations(localPreviewMessages);
   const headingId = useId();
@@ -51,6 +74,8 @@ export function PreviewPanelContent({
   const outsidePointerRef = useRef<AbortController | null>(null);
   const status = workshopPreviewSessionStatus(preview.state, t);
   const repairFeedback = useRepairFeedback();
+  // The frame's verdict pill opens the workbench's Checks, as the page's command bar does.
+  const [checksRequest, setChecksRequest] = useState(0);
   // Keep the server-rendered desktop shell; CSS already hides it on mobile.
   const [desktop, setDesktop] = useState(true);
 
@@ -154,44 +179,54 @@ export function PreviewPanelContent({
       aria-labelledby={headingId}
       // The dock joins the site entrance as its last, separate participant.
       className={`${styles.dock} c-app-entrance__panel`}
+      // Expanded, the frame's own width sets the command bar pieces' narrow layout; the workbench reads its own.
+      data-configuration-frame={expanded || undefined}
       data-expanded={expanded}
       role="region"
     >
       <SectionHead
         actions={
           <>
-            <PanelActions
+            <LazyDockCommands
               applyAction={applyAction}
-              bare
+              expanded={expanded}
+              onOpenChecks={() => setChecksRequest((count) => count + 1)}
               onRepairFeedback={repairFeedback.report}
               preview={preview}
+              surface={surface}
             />
-            <FullPreviewLink />
-            <Button
-              ref={toggleRef}
-              aria-label={expanded ? t("collapse_preview") : t("expand_preview")}
-              title={expanded ? t("collapse_preview") : t("expand_preview")}
-              size="icon"
-              aria-controls={contentId}
-              aria-expanded={expanded}
-              onClick={() => changeExpanded(!expanded, true)}
-              type="button"
-              variant="outline"
-            >
-              {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
-            </Button>
+            <div className={styles.dockControls}>
+              <FullPreviewLink />
+              <Button
+                ref={toggleRef}
+                aria-label={expanded ? t("collapse_preview") : t("expand_preview")}
+                title={expanded ? t("collapse_preview") : t("expand_preview")}
+                size="icon"
+                aria-controls={contentId}
+                aria-expanded={expanded}
+                onClick={() => changeExpanded(!expanded, true)}
+                type="button"
+                variant="outline"
+              >
+                {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
+              </Button>
+            </div>
           </>
         }
         actionsLabel={t("preview_actions")}
         className={styles.dockHead}
         compact
-        // Automatic resolution feedback temporarily replaces the status description instead of adding another row.
-        description={repairFeedback.message ?? status.detail}
+        // Collapsed, the status badge and line carry the verdict, and auto-resolve feedback briefly replaces the
+        // line. Expanded, the command bar's verdict pill carries it alone; the feedback takes the bar's setup place
+        // beside the title, as a polite live region that stays mounted while the dock is open.
+        description={expanded ? undefined : repairFeedback.message ?? status.detail}
         descriptionAriaLive="polite"
         descriptionClassName="c-truncate"
         headingId={headingId}
         title={t("preview")}
-        titleExtras={(
+        titleExtras={expanded ? (
+          <span aria-live="polite" className={styles.dockFeedback} role="status">{repairFeedback.message}</span>
+        ) : (
           <Badge className={styles.dockStatus} data-tone={status.tone} variant="outline">
             {status.label}
           </Badge>
@@ -200,7 +235,12 @@ export function PreviewPanelContent({
 
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
-          <LazyGraphExplorer preview={preview} />
+          <LazyDockWorkbench
+            checksRequest={checksRequest}
+            onRepairFeedback={repairFeedback.report}
+            preview={preview}
+            surface={surface}
+          />
         ) : null}
       </div>
     </section>
@@ -213,6 +253,7 @@ export function PreviewPanelContent({
       onPointerDownOutside={dismissAfterOutsideClick}
       onEscapeKeyDown={(event) => {
         event.preventDefault();
+        if (isOpenCombobox(event.target)) return;
         changeExpanded(false, true);
       }}
       onFocusOutside={(event) => event.preventDefault()}

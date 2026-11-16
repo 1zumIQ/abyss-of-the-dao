@@ -1,4 +1,4 @@
-import { devices, expect, test, type Route } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 
 import {
   compileFixtureStyles,
@@ -124,221 +124,142 @@ test('a short page keeps both preview states and its page action reachable', asy
   await expect(expand).toBeFocused();
 });
 
-for (const width of [800, 1280]) {
-  test(`preview opening preserves early zoom, pan and locate at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const archive = page.getByRole('group', { name: 'The mountain archive, Installed', exact: true });
-    const graph = page.getByLabel('Content and dependencies', { exact: true });
-    // Relative positions must come from one animation frame while the canvas is moving.
-    const geometry = async () => {
-      const node = await archive.elementHandle();
-      if (!node) throw new Error('Preview node geometry is unavailable');
-      return graph.evaluate((canvas, node) => {
-        const bounds = (element: Element) => {
-          const { x, y, width, height } = element.getBoundingClientRect();
-          return { x, y, width, height };
-        };
-        return { node: bounds(node), graph: bounds(canvas) };
-      }, node);
-    };
+// The dock holds the configuration page's own workbench; its layout follows the dock's width, not the viewport's.
+const dockViewports = [
+  { width: 1600, height: 1000 },
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 1024, height: 768 },
+];
+const shots = process.env.PREVIEW_DOCK_SHOTS;
 
-    for (const gesture of ['zoom', 'pan', 'locate', 'locate-then-zoom']) {
-      await page.goto(fixture.origin);
-      // Keep the opening in flight long enough for real input even on a busy runner.
-      await graph.evaluate((canvas) => {
-        document.addEventListener('transitionrun', function slowOpening(event) {
-          if (!(event.target instanceof Element) || !event.target.contains(canvas)) return;
-          for (const animation of event.target.getAnimations()) animation.updatePlaybackRate(0.1);
-          document.removeEventListener('transitionrun', slowOpening);
-        });
-      });
-      await archive.click();
-      const { graph: opening, node: before } = await geometry();
-      let panStartX = 0;
-      let zoomStartWidth = before.width;
+async function setTheme(page: Page, theme: string) {
+  await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+}
 
-      if (gesture.startsWith('locate')) {
-        await page.getByRole('button', { name: 'Locate selection', exact: true }).focus();
-        await page.keyboard.press('Enter');
-        const located = await archive.boundingBox();
-        if (!located) throw new Error('Located preview geometry is unavailable');
-        zoomStartWidth = located.width;
-      }
-      if (gesture === 'zoom' || gesture === 'locate-then-zoom') {
-        // Locator.click waits for the moving control to settle, missing the interruption.
-        await page.getByRole('button', { name: 'Zoom in', exact: true }).focus();
-        await page.keyboard.press('Enter');
-      } else if (gesture === 'pan') {
-        // Start in the unobstructed pane while its other edge is still moving.
-        await page.mouse.move(opening.x + 3, opening.y + opening.height / 3);
-        await page.mouse.down();
-        await page.mouse.move(opening.x + 8, opening.y + opening.height / 3);
-        const { node: dragging, graph: draggingGraph } = await geometry();
-        panStartX = dragging.x - draggingGraph.x;
-        await page.mouse.move(opening.x + 63, opening.y + opening.height / 3, { steps: 3 });
-        await page.mouse.up();
-      }
+for (const viewport of dockViewports) {
+  test(`the dock lays the configuration workbench out from its own width at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${fixture.origin}/?configuration`);
+    const dock = page.getByRole('region', { name: 'Preview', exact: true });
+    const map = dock.getByRole('group', { name: 'Configuration map' });
+    await expect(map.getByRole('button', { name: /^青云宗扩展, MOD/ })).toBeVisible();
 
-      const { node: afterGesture, graph: afterGestureGraph } = await geometry();
-      await page.evaluate(() => {
-        for (const animation of document.getAnimations()) animation.updatePlaybackRate(1);
-      });
-      // Observe beyond both the inspector opening and the zoom animation: an eventual
-      // assertion alone could pass on the user's first frame before a later resize reset it.
-      await page.waitForTimeout(400);
-      const { node: settled, graph: settledGraph } = await geometry();
-      expect(Math.abs(settledGraph.width - opening.width) + Math.abs(settledGraph.height - opening.height))
-        .toBeGreaterThan(10);
-      if (gesture === 'zoom' || gesture === 'locate-then-zoom') {
-        expect(settled.width).toBeGreaterThan(zoomStartWidth * 1.1);
-      } else if (gesture === 'pan') {
-        expect(afterGesture.x - afterGestureGraph.x).toBeGreaterThan(panStartX + 30);
-        expect(settled.x - settledGraph.x).toBeCloseTo(afterGesture.x - afterGestureGraph.x, 0);
-        expect(settled.y - settledGraph.y).toBeCloseTo(afterGesture.y - afterGestureGraph.y, 0);
-      } else {
-        expect(settled.x).toBeGreaterThanOrEqual(settledGraph.x);
-        expect(settled.y).toBeGreaterThanOrEqual(settledGraph.y);
-        expect(settled.x + settled.width).toBeLessThanOrEqual(settledGraph.x + settledGraph.width);
-        expect(settled.y + settled.height).toBeLessThanOrEqual(settledGraph.y + settledGraph.height);
-        expect(settled.width).toBeGreaterThan(before.width * 1.1);
-      }
-      await expect(page.getByRole('region', { name: 'The mountain archive', exact: true })).toBeVisible();
+    // About 75rem by 50rem, inside the gutters and clear of the header, without sideways scroll.
+    const box = await dock.boundingBox();
+    if (!box) throw new Error('The dock has no bounds');
+    const gutter = Math.min(32, Math.max(16, viewport.width * 0.03));
+    // The dock's 100% is its parent's content width, the main column beside any page sidebar.
+    const parentWidth = await dock.evaluate((element) => {
+      const parent = element.parentElement;
+      if (!parent) return 0;
+      const style = getComputedStyle(parent);
+      return parent.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    });
+    expect(box.width).toBeCloseTo(Math.min(1200, parentWidth - 2 * gutter), 0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect(box.height).toBeLessThanOrEqual(800);
+    expect(await dock.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+
+    // The narrower boards: the browse rail folded to its category counts with no control of its own, a 344px
+    // inspector beside the map.
+    await expect(dock.getByRole('complementary', { name: 'Browse' })).toHaveAttribute('data-expanded', 'false');
+    await expect(dock.getByRole('complementary', { name: 'Browse' }).getByRole('button', { name: /browse/iu })).toHaveCount(0);
+    const inspector = await dock.getByRole('region', { name: 'Inspector' }).boundingBox();
+    expect(inspector?.width).toBeCloseTo(344, 0);
+    await expect(dock.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(dock.getByText('312 items in 15 nodes', { exact: false })).toBeVisible();
+
+    for (const theme of ['dark', 'light']) {
+      await setTheme(page, theme);
+      // Flat colour only: no gradient fills and no glow text shadows; the canvas's dot grid is the one pattern.
+      const decorated = await dock.evaluate((element) => [element, ...element.querySelectorAll('*')].flatMap((node) => {
+        const style = getComputedStyle(node);
+        const dotGrid = style.backgroundImage.startsWith('radial-gradient') && style.backgroundSize === '22px 22px';
+        return [
+          ...(style.backgroundImage.includes('gradient') && !dotGrid ? [`${node.className}: ${style.backgroundImage}`] : []),
+          ...(style.textShadow === 'none' ? [] : [`${node.className}: text-shadow ${style.textShadow}`]),
+        ];
+      }));
+      expect(decorated).toEqual([]);
+      if (shots) await page.screenshot({ path: `${shots}/dock-checks-${viewport.width}-${theme}.png` });
     }
 
-    // Explicit fit restores the responsive overview after a manually chosen viewport.
-    await page.getByRole('button', { name: 'Fit view', exact: true }).click();
-    await page.setViewportSize({ width: width === 800 ? 1280 : 800, height: 900 });
-    await page.waitForTimeout(400);
-    await expect(archive).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('group', { name: 'Archive helpers, Installed', exact: true }))
-      .toBeInViewport({ ratio: 1 });
-  });
-
-  test(`selected preview details paginate without clipping at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(fixture.origin);
-    await page.getByRole('group', { name: 'The mountain archive, Installed', exact: true }).click();
-    const inspector = page.getByRole('region', { name: 'The mountain archive', exact: true });
-    const pager = inspector.getByRole('navigation', { name: 'The mountain archive entry pages' });
-    await pager.getByRole('button', { name: 'Next page', exact: true }).click();
-    await expect(inspector.getByRole('heading', { name: 'Character 01', exact: true })).toHaveCount(0);
-    const previous = pager.getByRole('button', { name: 'Previous page', exact: true });
-    await previous.focus();
-    await page.keyboard.press('Enter');
-    await expect(inspector.getByRole('heading', { name: 'Character 01', exact: true })).toBeInViewport();
-    await expect(previous).toBeDisabled();
+    await setTheme(page, 'dark');
+    await map.getByRole('button', { name: /^青云宗扩展, MOD/ }).click();
+    await expect(dock.getByRole('tab', { name: /^Details/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(dock.getByRole('heading', { level: 3, name: /^青云宗扩展/ })).toBeVisible();
+    if (shots) {
+      for (const theme of ['dark', 'light']) {
+        await setTheme(page, theme);
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: `${shots}/dock-item-${viewport.width}-${theme}.png` });
+      }
+    }
   });
 }
 
-test('the legend and minimap stay readable by expanding one at a time at 800×800', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 800 });
+test('the frame carries the command bar\'s verdict and adjustment actions', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(fixture.origin);
-  await page.getByRole('group', { name: 'The mountain archive, Installed', exact: true }).click();
-  const graph = page.getByLabel('Content and dependencies', { exact: true });
-  const minimap = page.getByLabel('Dependency minimap', { exact: true });
-  await expect(minimap).toBeVisible();
+  await page.goto(`${fixture.origin}/?configuration&expanded=false`);
+  const dock = page.getByRole('region', { name: 'Preview', exact: true });
+  // Collapsed, the frame keeps its status and actions; the verdict waits for the workbench.
+  await expect(dock.getByRole('button', { name: 'Auto-resolve', exact: true })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Undo (3 steps)', exact: true })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Reset all (3 changes)', exact: true })).toBeVisible();
+  await expect(dock.getByRole('button', { name: /^Open checks/ })).toHaveCount(0);
+  await expect(dock.getByText('Action required', { exact: true })).toBeVisible();
+  await expect(dock.getByText('Resolve the highlighted conflicts.', { exact: true })).toBeVisible();
 
-  await page.getByText('Legend', { exact: true }).focus();
-  await page.keyboard.press('Space');
-  await expect(minimap).toBeHidden();
-  for (const label of ['Dependency', 'Conflict', 'Warning', 'Needs attention']) {
-    const explanation = graph.getByText(label, { exact: true });
-    await expect(explanation).toBeInViewport();
-    // Also verify that the visible text is not covered by another canvas control.
-    await explanation.click({ trial: true });
+  await dock.getByRole('button', { name: 'Expand preview', exact: true }).click();
+  const verdict = dock.getByRole('button', { name: 'Open checks: Conflicts found, 2 to resolve · 4 adjustments' });
+  await expect(verdict).toBeVisible();
+  // Expanded, the verdict pill carries the status alone, as on the page's command bar.
+  await expect(dock.getByText('Action required', { exact: true })).toHaveCount(0);
+  await expect(dock.getByText('Resolve the highlighted conflicts.', { exact: true })).toHaveCount(0);
+  await dock.getByRole('group', { name: 'Configuration map' }).getByRole('button', { name: /^青云宗扩展, MOD/ }).click();
+  await expect(dock.getByRole('tab', { name: /^Details/ })).toHaveAttribute('aria-selected', 'true');
+  await verdict.click();
+  await expect(dock.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true');
+
+  await dock.getByRole('button', { name: 'Auto-resolve', exact: true }).first().click();
+  await expect(dock.getByRole('status').filter({ hasText: 'Adjusted automatically.' })).toBeVisible();
+});
+
+test('Escape closes the dock\'s search before the dock, then returns to its toggle', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${fixture.origin}/?configuration`);
+  const dock = page.getByRole('region', { name: 'Preview', exact: true });
+  await expect(dock.getByRole('group', { name: 'Configuration map' })).toBeVisible();
+  await page.keyboard.press('/');
+  const search = dock.getByRole('combobox', { name: 'Search items, groups and entries' });
+  await expect(search).toBeFocused();
+  await page.keyboard.type('青云');
+  await expect(search).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await expect(dock.getByRole('button', { name: 'Collapse preview', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dock.getByRole('button', { name: 'Expand preview', exact: true })).toBeFocused();
+});
+
+test('the legend and minimap open inside a short dock at 1024×768', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${fixture.origin}/?configuration`);
+  const dock = page.getByRole('region', { name: 'Preview', exact: true });
+  const controls = dock.getByRole('group', { name: 'View controls' });
+  for (const name of ['Legend', 'Minimap']) {
+    await controls.getByRole('button', { name, exact: true }).click();
+    const dialog = dock.getByRole('dialog', { name, exact: true });
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    const [panel, map] = await Promise.all([dialog.boundingBox(), dock.getByRole('group', { name: 'Configuration map' }).boundingBox()]);
+    if (!panel || !map) throw new Error(`${name} geometry is unavailable`);
+    expect(panel.y).toBeGreaterThanOrEqual(map.y);
+    await controls.getByRole('button', { name, exact: true }).click();
+    await expect(dialog).toBeHidden();
   }
-
-  const toggleMap = page.getByLabel('Toggle minimap', { exact: true });
-  await toggleMap.focus();
-  await page.keyboard.press('Space');
-  await expect(minimap).toBeVisible();
-  await expect(graph.getByText('Needs attention', { exact: true })).toBeHidden();
-  await toggleMap.click();
-  await expect(minimap).toBeHidden();
-  await expect(page.getByText('Minimap', { exact: true })).toBeVisible();
 });
-
-test('an edge tooltip follows the pointer while retaining its details', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(fixture.origin);
-  await expect(page.getByRole('group', { name: 'Archive helpers, Installed', exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const edge = page.getByRole('group', {
-    name: 'Dependency: Archive helpers and DaoYuan core; Dependency', exact: true,
-  });
-  const tooltip = page.getByRole('tooltip');
-  await expect(async () => {
-    const bounds = await edge.boundingBox();
-    if (!bounds) throw new Error('The dependency edge has no bounds');
-    await page.mouse.move(bounds.x + bounds.width / 4, bounds.y + bounds.height / 2);
-    await expect(tooltip).toBeVisible();
-  }).toPass();
-  await expect(tooltip).toContainText('Archive helpers → DaoYuan core');
-  const edgeBounds = await edge.boundingBox();
-  const before = await tooltip.boundingBox();
-  if (!before || !edgeBounds) throw new Error('The dependency tooltip has no bounds');
-  const pointerX = edgeBounds.x + edgeBounds.width * 3 / 4;
-  const pointerY = edgeBounds.y + edgeBounds.height / 2;
-  await page.mouse.move(pointerX, pointerY);
-  await expect.poll(async () => (await tooltip.boundingBox())!.x - before.x)
-    .toBeCloseTo(edgeBounds.width / 2, 0);
-
-  await expect(tooltip).toContainText('Archive helpers → DaoYuan core');
-  await page.mouse.move(0, 0);
-  await expect(tooltip).toHaveCount(0);
-});
-
-for (const width of [800, 1280]) {
-  test(`preview selection settles after delayed details and failure at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const pending: Route[] = [];
-    await page.route('**/fixture/node-detail?*', (route) => { pending.push(route); });
-    await page.goto(`${fixture.origin}/?hold-details`);
-    const archive = page.getByRole('group', { name: 'The mountain archive, Installed', exact: true });
-    const helpers = page.getByRole('group', { name: 'Archive helpers, Installed', exact: true });
-    const archiveInspector = page.getByRole('region', { name: 'The mountain archive', exact: true });
-    const helpersInspector = page.getByRole('region', { name: 'Archive helpers', exact: true });
-    await archive.click();
-    await expect.poll(() => pending.length).toBe(1);
-    await expect(page.getByRole('status').filter({ hasText: 'Loading details' })).toBeVisible();
-    await helpers.focus();
-    await page.keyboard.press('Enter');
-    await expect.poll(() => pending.length).toBe(2);
-    await pending[1]!.fulfill({ status: 200, body: '' });
-    await expect(helpersInspector).toBeVisible();
-    await pending[0]!.fulfill({ status: 200, body: '' });
-    await expect(archiveInspector).toHaveCount(0);
-
-    const graph = page.getByLabel('Content and dependencies', { exact: true });
-    const bounds = await graph.boundingBox();
-    if (!bounds) throw new Error('Dependency graph is unavailable');
-    await graph.click({ position: { x: 3, y: bounds.height / 2 } });
-    await expect(helpersInspector).toHaveCount(0);
-
-    await archive.click();
-    await expect.poll(() => pending.length).toBe(3);
-    await pending[2]!.fulfill({ status: 503, body: '' });
-    await expect(page.getByRole('alert').filter({ hasText: 'Details unavailable' })).toBeVisible();
-    await helpers.focus();
-    await page.keyboard.press('Enter');
-    await expect.poll(() => pending.length).toBe(4);
-    await pending[3]!.fulfill({ status: 200, body: '' });
-    await expect(helpersInspector).toBeVisible();
-    await expect(page.getByRole('alert').filter({ hasText: 'Details unavailable' })).toHaveCount(0);
-
-    const beforeZoom = await helpers.boundingBox();
-    await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
-    await expect.poll(async () => (await helpers.boundingBox())?.width ?? 0).toBeGreaterThan(beforeZoom?.width ?? 0);
-    const beforePan = await helpers.boundingBox();
-    await page.mouse.move(bounds.x + 3, bounds.y + bounds.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(bounds.x + 43, bounds.y + bounds.height / 2, { steps: 4 });
-    await page.mouse.up();
-    await expect.poll(async () => (await helpers.boundingBox())?.x ?? 0).toBeGreaterThan(beforePan?.x ?? 0);
-    await expect(helpersInspector).toBeVisible();
-  });
-}
