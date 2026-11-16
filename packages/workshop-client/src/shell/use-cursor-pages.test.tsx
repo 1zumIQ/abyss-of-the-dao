@@ -35,6 +35,21 @@ describe('useCursorPages', () => {
     expect(replaceState).not.toHaveBeenCalled();
   });
 
+  it('counts pages from the first page, and not from a later page a link opened on', () => {
+    const fromStart = renderHook(() => useCursorPages<TestLanes>({ initial: { list: null }, hrefFor }));
+    expect(fromStart.result.current.pageIndex('list')).toBe(0);
+    act(() => fromStart.result.current.advance('list', firstCursor));
+    act(() => fromStart.result.current.advance('list', secondCursor));
+    expect(fromStart.result.current.pageIndex('list')).toBe(2);
+    act(() => fromStart.result.current.previous('list'));
+    expect(fromStart.result.current.pageIndex('list')).toBe(1);
+    fromStart.unmount();
+    window.history.replaceState(null, '', '/');
+
+    const fromLink = renderHook(() => useCursorPages<TestLanes>({ initial: { list: firstCursor }, hrefFor }));
+    expect(fromLink.result.current.pageIndex('list')).toBeNull();
+  });
+
   it('advances by pushing the next cursor and syncs the route', () => {
     const hook = renderHook(() => useCursorPages<TestLanes>({
       initial: { list: firstCursor },

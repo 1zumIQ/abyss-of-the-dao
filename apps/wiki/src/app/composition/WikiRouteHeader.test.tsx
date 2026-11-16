@@ -69,8 +69,13 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
     expect(trophy).toHaveAttribute('href', '/v51');
     expect(trophy).toHaveAttribute('title', 'Back to characters');
 
-    fireEvent.click(within(topbar()).getByRole('button', { name: 'Switch section: Characters' }));
-    expect(screen.getByRole('link', { name: 'Characters', current: 'page' })).toHaveAttribute('href', '/v51');
+    // The gallery's bar: its brand, section menu, version and search mode.
+    expect(within(topbar()).getByRole('link', { name: 'DaoyuanWIKI' })).toBeInTheDocument();
+    expect(within(topbar()).getByRole('search')).toContainElement(within(topbar()).getByRole('button', { name: /Keywords/ }));
+    expect(within(topbar()).getByRole('searchbox', { name: 'Search characters' })).toHaveAttribute('placeholder', 'Search characters');
+
+    fireEvent.click(within(topbar()).getByRole('button', { name: 'Switch section: Character list' }));
+    expect(screen.getByRole('link', { name: 'Character list', current: 'page' })).toHaveAttribute('href', '/v51');
     expect(screen.getAllByRole('link', { name: 'Rankings' })).toEqual([trophy]);
   });
 });

@@ -56,7 +56,7 @@ function renderWork(pkg: WorkHeadPackage = work) {
 
 async function openPhoneMenu() {
   fireEvent.pointerDown(
-    within(screen.getByRole('banner')).getByRole('button', { name: 'Open filters and settings' }),
+    within(screen.getByRole('banner')).getByRole('button', { name: 'More for 青云宗扩展' }),
     { button: 0, ctrlKey: false },
   );
   await flushPendingUpdates();

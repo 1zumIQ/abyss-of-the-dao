@@ -62,8 +62,9 @@ const workshopObservabilityLoader = fileURLToPath(new URL(
   './src/platform/observability/client/loader.ts',
   import.meta.url,
 ));
-const localPreviewGraphModule = fileURLToPath(new URL(
-  '../../packages/previewer/src/ui/components/LocalPreviewGraph.tsx',
+// The directory's Preview dock loads its configuration workbench only when it opens.
+const previewDockWorkbenchModule = fileURLToPath(new URL(
+  '../../packages/previewer/src/workshop/panel/PreviewDockWorkbench.tsx',
   import.meta.url,
 ));
 
@@ -79,13 +80,8 @@ function isOptionalBrowserObservabilityModule(moduleId: string): boolean {
       || cleanModuleId.includes('/node_modules/zod/'));
 }
 
-function isDeferredLocalPreviewGraphModule(moduleId: string): boolean {
-  const cleanModuleId = moduleId.split('?', 1)[0]!;
-  return cleanModuleId === localPreviewGraphModule
-    || cleanModuleId.includes('/node_modules/.pnpm/@xyflow+')
-    || cleanModuleId.includes('/node_modules/@xyflow/')
-    || cleanModuleId.includes('/node_modules/.pnpm/elkjs@')
-    || cleanModuleId.includes('/node_modules/elkjs/');
+function isDeferredPreviewDockModule(moduleId: string): boolean {
+  return moduleId.split('?', 1)[0] === previewDockWorkbenchModule;
 }
 
 function isNodeNativeSharpModule(moduleId: string): boolean {
@@ -222,7 +218,7 @@ function enforceCloudflareBundleBoundaries(): Plugin {
               `Optional module: ${optionalObservabilityModule}`,
             ].join('\n'));
           }
-          const localPreviewGraphDependency = findStaticClosureModule(
+          const previewDockDependency = findStaticClosureModule(
             [output],
             (fileName) => {
               const importedOutput = bundle[fileName];
@@ -230,12 +226,12 @@ function enforceCloudflareBundleBoundaries(): Plugin {
                 ? importedOutput
                 : undefined;
             },
-            isDeferredLocalPreviewGraphModule,
+            isDeferredPreviewDockModule,
           );
-          if (localPreviewGraphDependency !== undefined) {
+          if (previewDockDependency !== undefined) {
             throw new Error([
-              `Vinext browser entry ${output.fileName} contains the deferred Local Preview graph`,
-              `Deferred module: ${localPreviewGraphDependency}`,
+              `Vinext browser entry ${output.fileName} contains the deferred Preview dock workbench`,
+              `Deferred module: ${previewDockDependency}`,
             ].join('\n'));
           }
         }

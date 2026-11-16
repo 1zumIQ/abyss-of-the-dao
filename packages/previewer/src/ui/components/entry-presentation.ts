@@ -6,8 +6,6 @@ import type {
   LocalPreviewInteractionEntryV1,
 } from '@daoyuan/previewer/view-model';
 
-import type { LocalPreviewStatusPointTone } from './LocalPreviewStatusPoint';
-
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
@@ -15,12 +13,6 @@ export function enabledLabel(value: boolean | null, t: MessageTranslator = engli
   if (value === true) return t("enabled_109");
   if (value === false) return t("disabled_158");
   return t("unconfirmed");
-}
-
-export function enabledTone(value: boolean | null): LocalPreviewStatusPointTone {
-  if (value === true) return 'positive';
-  if (value === false) return 'negative';
-  return 'neutral';
 }
 
 export function entryKindLabel(

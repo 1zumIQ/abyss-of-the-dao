@@ -6,7 +6,7 @@ import { packageInstallMessages } from './package-install-messages';
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, MoreHorizontal, Pin, PinOff, Share2 } from 'lucide-react';
+import { ArrowUpCircle, Check, CircleCheck, Clock3, CircleAlert, MoreHorizontal, Pin, PinOff, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
@@ -181,16 +181,15 @@ export function DirectoryPackageIntentStatus({
 }
 
 /**
- * Card utilities: feedback and share, then the favorite control the page supplies. Feedback and share are not
- * available yet; they keep the row's full colour and stay focusable, announcing that through aria-disabled and
- * their hint instead of a native disabled state that would drop them from the tab order and dim them.
+ * Card utilities: feedback and share. Neither is available yet; they keep the row's full colour and stay focusable,
+ * announcing that through aria-disabled and their hint instead of a native disabled state that would drop them from
+ * the tab order and dim them.
  */
-function CardUtilityButtons({ favorite }: Readonly<{ favorite: ReactNode }>) {
+function CardUtilityButtons() {
   const t = useTranslations(packageInstallMessages);
   return <>
     <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" aria-disabled="true" aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></Button>
     <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" aria-disabled="true" aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></Button>
-    {favorite}
   </>;
 }
 
@@ -236,7 +235,11 @@ function PinVersionSelect({
   );
 }
 
-/** Directory actions: primary install or retry, secondary action, and version pin. */
+/**
+ * Directory actions: one primary control, the card utilities and the version pin. On the card an installed work
+ * shows a quiet Installed mark and a planned install offers Cancel install in the primary slot; uninstalling stays
+ * on the package page and in Local Preview, where the whole plan is in view.
+ */
 export function DirectoryPackageIntentAction({
   item,
   interactive,
@@ -271,21 +274,25 @@ export function DirectoryPackageIntentAction({
     );
   const secondaryActions = [
     ...retryAlternates(model, primary?.intent ?? null),
-    ...model.secondary,
+    ...model.secondary.filter((action) => action.intent.operation !== 'remove'),
   ];
-  const revealInstallOnHover = !selection.actual && !selection.proposed && !selection.hardPinned
-    && primary?.intent?.operation === 'add-unlocked' && command.state.status === 'idle';
+  // A planned install takes Cancel install as its primary control.
+  const cancelInstall = !selection.actual && selection.proposed && primary?.intent == null
+    ? secondaryActions.find((action) => action.intent.operation === 'clear')
+    : undefined;
+  const otherActions = secondaryActions.filter((action) => action !== cancelInstall);
+  const installedMark = primary?.intent == null && selection.actual && selection.proposed;
   const actionBarRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
   const fullUtilitiesRef = useRef<HTMLSpanElement>(null);
+  const favoriteRef = useRef<HTMLSpanElement>(null);
   const pinRef = useRef<HTMLSpanElement>(null);
   const utilityToggleRef = useRef<HTMLButtonElement>(null);
   const utilityMenuRef = useRef<HTMLDivElement>(null);
+  // Narrow cards and phones keep the star on the card and put feedback, share and the pin behind ⋯.
   const [utilitiesCollapsed, setUtilitiesCollapsed] = useState(false);
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
-  // Phones keep the favorite star on the card and put feedback and share behind ⋯.
-  const [compactUtilities, setCompactUtilities] = useState(false);
-  const actionLayoutKey = [primary?.label, ...secondaryActions.map((action) => action.label)].join('|');
+  const actionLayoutKey = [primary?.label, cancelInstall?.label, ...otherActions.map((action) => action.label)].join('|');
   const focusStableControl = useCallback(() => {
     const target = pinRef.current?.querySelector<HTMLElement>('select:not(:disabled)')
       ?? leadingRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
@@ -297,12 +304,11 @@ export function DirectoryPackageIntentAction({
     const bar = actionBarRef.current;
     const leading = leadingRef.current;
     const full = fullUtilitiesRef.current;
-    const pin = pinRef.current;
-    if (!bar || !leading || !full || !pin || typeof ResizeObserver === 'undefined') return;
+    if (!bar || !leading || !full || typeof ResizeObserver === 'undefined') return;
     const desktop = window.matchMedia('(width > 40rem)');
     // Shared border-box sizing gives layout widths for buttons and the pending
     // SVG alike, without including the card's entrance or reflow transform.
-    // Mobile hides utilities, whose computed width then stays `max-content`.
+    // Collapsed feedback and share keep their `max-content` computed width.
     const layoutWidth = (element: Element) => Number.parseFloat(getComputedStyle(element).width) || 0;
     const measure = () => {
       const availableWidth = bar.clientWidth;
@@ -310,24 +316,24 @@ export function DirectoryPackageIntentAction({
       const actions = Array.from(leading.children);
       const leadingGap = Number.parseFloat(getComputedStyle(leading).columnGap) || 0;
       const barGap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
-      const utilityGap = Number.parseFloat(getComputedStyle(pin.parentElement!).columnGap) || 0;
       const leadingWidth = actions.reduce((width, action) => width + layoutWidth(action), 0)
         + Math.max(0, actions.length - 1) * leadingGap;
       const fullWidth = layoutWidth(full);
-      const utilityWidth = fullWidth + layoutWidth(pin) + utilityGap;
-      pin.parentElement!.style.setProperty('--card-utility-items-width', `${fullWidth}px`);
-      const compact = !desktop.matches;
-      const collapsed = compact || leadingWidth + utilityWidth + barGap > availableWidth;
+      // Every utility control shares one size: the full row adds the pin, the star is on the card either way.
+      const control = favoriteRef.current ?? utilityToggleRef.current ?? pinRef.current;
+      const controlWidth = control ? layoutWidth(control) : 0;
+      const utilityWidth = fullWidth + controlWidth * (favoriteRef.current ? 2 : 1);
+      full.parentElement!.style.setProperty('--card-utility-items-width', `${fullWidth}px`);
+      const collapsed = !desktop.matches || leadingWidth + utilityWidth + barGap > availableWidth;
       if (!collapsed && (document.activeElement === utilityToggleRef.current
         || utilityMenuRef.current?.contains(document.activeElement))) {
         focusStableControl();
       }
       setUtilitiesCollapsed(collapsed);
-      setCompactUtilities(compact);
       if (!collapsed) setUtilitiesOpen(false);
     };
     const observer = new ResizeObserver(measure);
-    [bar, leading, full, pin, ...Array.from(leading.children)].forEach((element) => observer.observe(element));
+    [bar, leading, full, ...Array.from(leading.children)].forEach((element) => observer.observe(element));
     desktop.addEventListener('change', measure);
     measure();
     return () => {
@@ -335,6 +341,16 @@ export function DirectoryPackageIntentAction({
       desktop.removeEventListener('change', measure);
     };
   }, [actionLayoutKey, focusStableControl]);
+
+  const pinSelect = (
+    <PinVersionSelect
+      candidateDisabled={candidateDisabled}
+      pinned={selection.hardPinned}
+      item={item}
+      key={command.state.successToken}
+      onPin={(version) => command.execute({ operation: 'pin', version })}
+    />
+  );
 
   return (
     <div className="c-pub-card-action">
@@ -351,7 +367,7 @@ export function DirectoryPackageIntentAction({
         {primary?.intent != null ? <Button
           className="c-action-button"
           size="sm"
-          data-reveal-on-hover={revealInstallOnHover || undefined}
+          data-tone={primary.icon === 'update' ? 'update' : undefined}
           aria-busy={pending}
           title={pending ? t("updating_installation_plan") : primary?.label}
           type="button"
@@ -363,7 +379,25 @@ export function DirectoryPackageIntentAction({
           <ActionGlyph icon={primary?.icon ?? null} pending={pending} />
           <span className="c-pub-split-action__label">{primary?.label}</span>
         </Button> : null}
-        {secondaryActions.map((action) => (
+        {cancelInstall ? (
+          <Button
+            className="c-action-button"
+            size="sm"
+            type="button"
+            disabled={disabled}
+            onClick={() => void command.execute(cancelInstall.intent)}
+          >
+            <span className="c-pub-split-action__label">{t("cancel_installation")}</span>
+          </Button>
+        ) : null}
+        {installedMark && !pending ? (
+          // The cover's status pill names the installation for assistive technology; this mark only repeats it.
+          <span className="c-pub-card-installed" aria-hidden="true">
+            <Check aria-hidden="true" />
+            <span>{t("installed")}</span>
+          </span>
+        ) : null}
+        {otherActions.map((action) => (
           <Button
             key={action.label}
             size="sm"
@@ -382,46 +416,30 @@ export function DirectoryPackageIntentAction({
         ))}
         </div>
         <span className="c-pub-card-utilities">
-          {/* Inert while collapsed: the favorite is enabled, so the hidden row must leave the tab order too. */}
+          {/* Inert while collapsed, so the hidden row leaves the tab order too. */}
           <span className="c-pub-card-placeholders"
             data-collapsed={utilitiesCollapsed || undefined} aria-hidden={utilitiesCollapsed || undefined}
             inert={utilitiesCollapsed || undefined}>
-            <span className="c-pub-card-placeholder-items" ref={fullUtilitiesRef}><CardUtilityButtons favorite={favorite} /></span>
+            <span className="c-pub-card-placeholder-items" ref={fullUtilitiesRef}><CardUtilityButtons /></span>
           </span>
-          <Popover open={utilitiesCollapsed && utilitiesOpen} onOpenChange={setUtilitiesOpen}>
-            <span className="c-pub-card-utility-toggle-slot" data-visible={utilitiesCollapsed}
-              aria-hidden={!utilitiesCollapsed || undefined}>
-            <PopoverTrigger asChild>
-              <Button className="c-pub-card-utility-toggle" size="icon-sm" variant="ghost" type="button"
-                ref={utilityToggleRef}
-                disabled={!utilitiesCollapsed}
-                aria-label={utilitiesOpen ? t("collapse_additional_card_actions") : t("expand_additional_card_actions")}>
-                <MoreHorizontal aria-hidden="true" />
-              </Button>
-            </PopoverTrigger>
-            </span>
-            <PopoverContent side="left" align="center" sideOffset={4}
-              ref={utilityMenuRef}
-              onCloseAutoFocus={(event) => {
-                if (!utilitiesCollapsed) {
-                  event.preventDefault();
-                  focusStableControl();
-                }
-              }}
-              className="c-pub-card-utility-menu" aria-label={t("additional_card_actions")}>
-              <CardUtilityButtons favorite={compactUtilities ? null : favorite} />
-            </PopoverContent>
-          </Popover>
-          {compactUtilities && favorite ? <span className="c-pub-card-favorite-slot">{favorite}</span> : null}
-          <span className="c-pub-card-pin" ref={pinRef}>
-            <PinVersionSelect
-            candidateDisabled={candidateDisabled}
-            pinned={selection.hardPinned}
-            item={item}
-            key={command.state.successToken}
-            onPin={(version) => command.execute({ operation: 'pin', version })}
-            />
-          </span>
+          {favorite ? <span className="c-pub-card-favorite-slot" ref={favoriteRef}>{favorite}</span> : null}
+          {utilitiesCollapsed ? (
+            <Popover open={utilitiesOpen} onOpenChange={setUtilitiesOpen}>
+              <PopoverTrigger asChild>
+                <Button className="c-pub-card-utility-toggle" size="icon-sm" variant="ghost" type="button"
+                  ref={utilityToggleRef}
+                  aria-label={utilitiesOpen ? t("collapse_additional_card_actions") : t("expand_additional_card_actions")}>
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent side="left" align="center" sideOffset={4}
+                ref={utilityMenuRef}
+                className="c-pub-card-utility-menu" aria-label={t("additional_card_actions")}>
+                <CardUtilityButtons />
+                <span className="c-pub-card-pin">{pinSelect}</span>
+              </PopoverContent>
+            </Popover>
+          ) : <span className="c-pub-card-pin" ref={pinRef}>{pinSelect}</span>}
         </span>
       </div>
     </div>

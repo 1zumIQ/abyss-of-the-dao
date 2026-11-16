@@ -44,7 +44,8 @@ export function AdministrationFilter<Value extends string>({
 }: Readonly<{
   label: string;
   value: Value;
-  options: readonly Readonly<{ value: Value; label: string; href: Route }>[];
+  /** `phoneLabel` names an option on phones, where the filter's label is hidden ("Any status"). */
+  options: readonly Readonly<{ value: Value; label: string; phoneLabel?: string; href: Route }>[];
 }>) {
   const labelId = useId();
   return (
@@ -60,7 +61,10 @@ export function AdministrationFilter<Value extends string>({
             replace
             scroll={false}
           >
-            {option.label}
+            {option.phoneLabel === undefined ? option.label : <>
+              <span className="c-admin-filter__option-wide">{option.label}</span>
+              <span className="c-admin-filter__option-phone">{option.phoneLabel}</span>
+            </>}
           </NavigationLink>
         ))}
       </div>
@@ -201,7 +205,8 @@ export function AdministrationEmptyResults({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <div className="c-empty">
+    <div className="c-empty c-admin-empty">
+      <span aria-hidden="true" className="c-admin-empty__icon"><Search /></span>
       <p className="c-empty__title">{title}</p>
       <p className="c-empty__description">{description}</p>
       {clearHref ? (

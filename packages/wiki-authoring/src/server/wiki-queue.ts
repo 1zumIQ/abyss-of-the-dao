@@ -14,6 +14,7 @@ import {
   workshopPackageReleaseEntries,
   workshopPackageReleases,
   workshopPackages,
+  workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
 
 /**
@@ -68,8 +69,13 @@ export type WikiQueueWork = Readonly<{
   packageRecordId: string;
   packageId: string;
   title: string;
+  /** The owner's display name; null for official DLC, which has no publisher. */
+  publisherDisplayName: string | null;
   version: string;
   entries: number;
+  /** Entries without a page, and listed pages written for an older release, before any filter. */
+  missing: number;
+  outdated: number;
 }>;
 
 export type WikiQueuePage = Readonly<{
@@ -267,11 +273,22 @@ export function listWikiQueue(
         packageRecordId: universe.packageRecordId,
         packageId: universe.packageId,
         title: universe.title,
+        publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
         version: universe.version,
         entries: count(),
+        missing: tally('missing'),
+        outdated: tally('outdated'),
       })
       .from(universe)
-      .groupBy(universe.packageRecordId, universe.packageId, universe.title, universe.version)
+      .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, universe.packageRecordId))
+      .leftJoin(workshopPublisherProfiles, eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId))
+      .groupBy(
+        universe.packageRecordId,
+        universe.packageId,
+        universe.title,
+        universe.version,
+        workshopPublisherProfiles.lastKnownDisplayName,
+      )
       .orderBy(asc(universe.title), asc(universe.packageId))
       .limit(WORK_OPTIONS_LIMIT);
     const models = await transaction.with(universe)

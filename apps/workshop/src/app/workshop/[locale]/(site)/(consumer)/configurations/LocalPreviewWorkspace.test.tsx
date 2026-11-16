@@ -38,6 +38,8 @@ import { translate } from '@daoyuan/i18n/core';
 import { buildWorkshopSiteNavigation } from '../../_components/site-navigation';
 import { messages as siteNavigationMessages } from '../../_components/site-navigation-messages';
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
+import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/diagnostic-copy';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
 const configurationNavigation = buildWorkshopSiteNavigation(
   '/workshop/configurations',
@@ -202,16 +204,12 @@ describe('LocalPreviewWorkspace', () => {
       configurationHelp.focus();
     });
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/installed content/);
-    const fileHelp = screen.getByRole('button', { name: 'View help for JSON file' });
-    act(() => {
-      fileHelp.focus();
-    });
-    await waitFor(() => {
-      expect(screen.getByRole('tooltip')).toHaveTextContent(/16 MiB/);
-    });
-    // Before a card the map says what to select, and the inspector opens on Checks.
+    // The file's format sits in the status line beside the title, not behind a help hint.
+    expect(screen.queryByRole('button', { name: 'View help for JSON file' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('SillyTavern card JSON, max 16 MiB').length).toBeGreaterThan(0);
+    // Before a card the map says what to select, and the inspector rests on Details.
     expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('uses one accessible page heading without nesting another main landmark', () => {
@@ -330,10 +328,15 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
     expect(screen.queryByText("Checks passed")).not.toBeInTheDocument();
 
-    // Diagnostics and the diff are the inspector's Checks and Adjustments tabs.
-    expect(screen.getAllByText("Incomplete").length).toBeGreaterThan(0);
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Adjustments/ }));
-    expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
+    // Diagnostics and the diff are the inspector's Checks and Adjustments tabs; Checks sums the Worker's verdict.
+    const verdict = getLocalPreviewDiagnosticOverlayCopy(
+      cardState.projection.overlay,
+      cardState.projection.graph.verdict,
+      (key, params) => translate(localPreviewGraphMessages, 'en', key, params),
+    );
+    expect(within(screen.getByRole('tabpanel')).getAllByRole('status')[0]).toHaveTextContent(verdict.title);
+    fireEvent.click(screen.getByRole('tab', { name: /^Adjustments/ }));
+    expect(await screen.findByText(/Not installed → v2\.0\.0/)).toBeInTheDocument();
     expect(screen.queryByText("No adjustments yet")).not.toBeInTheDocument();
     await flushPendingUpdates();
   });
@@ -450,9 +453,10 @@ describe('LocalPreviewWorkspace', () => {
     // The setup bar normally displays the picker detail row.
     expect(screen.getByText("Loaded · replacing the file resets adjustments")).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole('button', {
+    // The command bar's, before the Checks note's own.
+    fireEvent.click((await screen.findAllByRole('button', {
       name: "Auto-resolve",
-    }));
+    }))[0]!);
 
     // Feedback temporarily replaces the detail row without changing layout height.
     expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
@@ -563,10 +567,10 @@ describe('LocalPreviewWorkspace', () => {
       expect(screen.getByRole('region', { name: 'Configuration' })).toBeInTheDocument();
       expect(screen.getByLabelText('Select JSON file')).toBeEnabled();
       expect(screen.getByText('No file selected')).toBeInTheDocument();
-      // Below 1440px the rail rests collapsed; expanded, it says what appears after a card is read.
-      fireEvent.click(within(screen.getByRole('complementary', { name: 'Browse' })).getByRole('button', { name: 'Expand browse' }));
-      expect(screen.getByRole('complementary', { name: 'Browse' }))
-        .toHaveTextContent('Categories, counts and search appear after you select a character card.');
+      // Below 1440px the rail rests collapsed, with no control of its own: the top bar's toggle opens it.
+      const rail = screen.getByRole('complementary', { name: 'Browse' });
+      expect(rail).toHaveAttribute('data-expanded', 'false');
+      expect(within(rail).queryByRole('button', { name: /browse/iu })).not.toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeInTheDocument();
       // The empty canvas takes the file too: its own Select JSON file, or a JSON file dropped on it.
       const zone = screen.getByRole('region', { name: 'Drop a character card JSON file' });
@@ -575,7 +579,8 @@ describe('LocalPreviewWorkspace', () => {
         fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [card] } });
       });
       expect(preview.actions.importCardFile).toHaveBeenCalledWith(card);
-      expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+      // Before a card is read the inspector rests on Details, as the empty board shows it.
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
       // The phone page's find row is not drawn on the desktop.
       expect(screen.queryByRole('button', { name: /^Search \d+ items and entries$/ })).not.toBeInTheDocument();
     });
@@ -615,11 +620,11 @@ describe('LocalPreviewWorkspace', () => {
       expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
 
       fireEvent.click(screen.getByRole('button', { name: /^Open checks: / }));
-      expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true');
       expect(document.getElementById('configuration-map-title')).toHaveTextContent('Dependencies');
 
-      fireEvent.mouseDown(screen.getByRole('tab', { name: /^Adjustments/ }));
-      expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: /^Adjustments/ }));
+      expect(await screen.findByText(/Not installed → v2\.0\.0/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Undo · 1 steps' }));
       expect(preview.actions.undo).toHaveBeenCalledTimes(1);
       await flushPendingUpdates();

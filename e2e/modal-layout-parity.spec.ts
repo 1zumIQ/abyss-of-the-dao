@@ -133,7 +133,7 @@ test('sparse mobile summary ends near its visible title and action', async ({ pa
   const dialog = await openWorkshop(page, name);
   const { frame } = await geometry(dialog, name);
   const title = (await dialog.getByRole('heading', { name, exact: true }).boundingBox())!;
-  const action = (await dialog.getByRole('button', { name: "Expand entry content" }).boundingBox())!;
+  const action = (await dialog.getByRole('button', { name: "Expand entry" }).boundingBox())!;
   const trailingSpace = frame.y + frame.height - Math.max(title.y + title.height, action.y + action.height);
   const visibleRowHeight = Math.max(title.height, action.height);
   await testInfo.attach('summary-spacing', {
@@ -201,13 +201,19 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }
         await workshop.getByRole('button', { name: "image 2" }).click();
         await expect(workshop.getByRole('button', { name: "image 2" })).toHaveAttribute('aria-pressed', 'true');
         await expect(workshop.getByRole('switch')).toHaveCount(0);
-        await workshop.getByRole('button', { name: "Expand entry content" }).click();
+        // Both surfaces draw the one Lore layout: the read toggle opens the body under the artwork strip.
+        await expect(wiki.getByRole('button', { name: 'Read entry' })).toBeVisible();
+        await workshop.getByRole('button', { name: 'Read entry' }).click();
+        await expect(workshop.getByRole('button', { name: 'Hide entry' })).toHaveAttribute('aria-expanded', 'true');
       } else {
+        // The Lore dialog rises in; compare the settled frames.
+        await settleAnimations(page);
+        await settleAnimations(workshopPage);
         const baseline = (await wiki.boundingBox())!;
         const actual = (await workshop.boundingBox())!;
         expect(actual.width).toBeCloseTo(baseline.width, 0);
         expect(actual.height).toBeCloseTo(baseline.height, 0);
-        await expect(workshop.getByRole('button', { name: "Expand entry content" })).toHaveCount(0);
+        await expect(workshop.getByRole('button', { name: 'Read entry' })).toHaveCount(0);
       }
       await expect(workshop.getByRole('heading', { name: '正文起点' })).toBeVisible();
       inside((await wiki.boundingBox())!, viewport);
@@ -256,7 +262,7 @@ for (const initialHeight of [600, 844]) {
     const title = dialog.getByRole('heading', { name, exact: true });
     const image = dialog.getByRole('img', { name, exact: true });
     const preview = dialog.getByRole('button', { name: `Preview ${name} at full size` });
-    const reveal = dialog.getByRole('button', { name: "Expand entry content" });
+    const reveal = dialog.getByRole('button', { name: "Expand entry" });
     const close = dialog.getByRole('button', { name: "Close details" });
     // Intersection checks include clipping by the modal and its scroll region,
     // so a nominally in-viewport element in a zero-width card cannot pass.
@@ -292,7 +298,7 @@ for (const input of ['wheel', 'touch'] as const) {
     const dialog = await openWorkshop(page, name, 'character', { metadata: true });
     const { frame } = await geometry(dialog, name);
     const end = dialog.getByText('行过北境雪山与南方海岸，仍在寻找归途', { exact: true });
-    const reveal = dialog.getByRole('button', { name: "Expand entry content" });
+    const reveal = dialog.getByRole('button', { name: "Expand entry" });
     const body = dialog.getByRole('heading', { name: '正文起点' });
     const x = frame.x + frame.width / 2;
     const y = frame.y + frame.height * 0.8;
@@ -361,7 +367,7 @@ test('mobile portrait switching preserves the reading intent and can expand agai
   expect(Math.abs(second.media.height - first.media.height)).toBeGreaterThan(2);
   const body = dialog.getByRole('heading', { name: '正文起点' });
   await expect(body).toBeHidden();
-  await dialog.getByRole('button', { name: "Expand entry content" }).click();
+  await dialog.getByRole('button', { name: "Expand entry" }).click();
   await expect(body).toBeVisible();
   const compact = await geometry(dialog, name);
   expect(compact.media.height).toBeLessThan(second.media.height);
@@ -381,7 +387,7 @@ test('mobile portrait switching preserves the reading intent and can expand agai
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 80 }] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(dialog.getByRole('button', { name: "Expand entry content" })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: "Expand entry" })).toBeVisible();
   } finally {
     await session.detach();
   }
@@ -406,67 +412,64 @@ test('mobile cover motion stays composited and responds to interrupted touch ges
     }
   });
   try {
-    for (const kind of ['character', 'lore']) {
-      const name = 'Cover motion';
-      const dialog = await openWorkshop(page, name, kind, { many: true });
-      await geometry(dialog, name);
-      await session.send('Tracing.start', {
-        categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
-      });
-      if (kind === 'character') {
-        const portrait = dialog.getByRole('button', { name: 'portrait 4', exact: true });
-        await portrait.tap();
-        await expect(portrait).toHaveAttribute('aria-pressed', 'true');
-        await settleAnimations(page);
-      }
-      await dialog.getByRole('button', { name: 'Expand entry content' }).tap();
-      await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) => (
-        animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity
-      ))), { message: 'the cover change plays an animation' }).toBe(true);
-      const textScale = await dialog.getByRole('heading', { name, exact: true }).evaluate((element: HTMLElement) => (
-        element.getBoundingClientRect().height / element.offsetHeight
-      ));
-      expect(Math.abs(textScale - 1), 'frame resizing does not squash the text').toBeLessThan(0.02);
-      const imageDistortion = await dialog.getByRole('img', { name, exact: true }).evaluate((element: HTMLElement) => {
-        const box = element.getBoundingClientRect();
-        return Math.abs((box.width / element.offsetWidth) / (box.height / element.offsetHeight) - 1);
-      });
-      expect(imageDistortion, 'the portrait retains its proportions during frame resizing').toBeLessThan(0.02);
-      const body = dialog.getByRole('heading', { name: '正文起点' });
-      await expect(body).toBeVisible();
-      await body.evaluate((heading) => {
-        let node = heading.parentElement;
-        while (node && (!/auto|scroll/.test(getComputedStyle(node).overflowY)
-          || node.scrollHeight <= node.clientHeight)) node = node.parentElement;
-        if (!node) throw new Error('Missing readable scroll container');
-        node.scrollTop = 0;
-      });
-      const bodyBox = (await body.boundingBox())!;
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 }],
-      });
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 + 80 }],
-      });
-      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await expect(body, 'a fresh pull at the top can reverse the running animation').toBeHidden();
-      const endJump = await dialog.evaluate(async (element) => {
-        await Promise.all(element.getAnimations({ subtree: true })
-          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
-          .map((animation) => animation.finished.catch(() => undefined)));
-        const before = element.getBoundingClientRect();
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-        const after = element.getBoundingClientRect();
-        return Math.max(Math.abs(after.y - before.y), Math.abs(after.height - before.height));
-      });
-      await expect(dialog.getByRole('button', { name: 'Expand entry content' })).toBeVisible();
-      expect(endJump, 'finishing the animation does not move or resize the card').toBeLessThan(1);
-      const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
-      await session.send('Tracing.end');
-      await complete;
-    }
+    // A Lore entry has no cover gesture: its read toggle collapses the artwork (see the Lore layout test).
+    const name = 'Cover motion';
+    const dialog = await openWorkshop(page, name, 'character', { many: true });
+    await geometry(dialog, name);
+    await session.send('Tracing.start', {
+      categories: 'devtools.timeline,blink.animations', transferMode: 'ReportEvents',
+    });
+    const portrait = dialog.getByRole('button', { name: 'portrait 4', exact: true });
+    await portrait.tap();
+    await expect(portrait).toHaveAttribute('aria-pressed', 'true');
+    await settleAnimations(page);
+    await dialog.getByRole('button', { name: 'Expand entry' }).tap();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) => (
+      animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity
+    ))), { message: 'the cover change plays an animation' }).toBe(true);
+    const textScale = await dialog.getByRole('heading', { name, exact: true }).evaluate((element: HTMLElement) => (
+      element.getBoundingClientRect().height / element.offsetHeight
+    ));
+    expect(Math.abs(textScale - 1), 'frame resizing does not squash the text').toBeLessThan(0.02);
+    const imageDistortion = await dialog.getByRole('img', { name, exact: true }).evaluate((element: HTMLElement) => {
+      const box = element.getBoundingClientRect();
+      return Math.abs((box.width / element.offsetWidth) / (box.height / element.offsetHeight) - 1);
+    });
+    expect(imageDistortion, 'the portrait retains its proportions during frame resizing').toBeLessThan(0.02);
+    const body = dialog.getByRole('heading', { name: '正文起点' });
+    await expect(body).toBeVisible();
+    await body.evaluate((heading) => {
+      let node = heading.parentElement;
+      while (node && (!/auto|scroll/.test(getComputedStyle(node).overflowY)
+        || node.scrollHeight <= node.clientHeight)) node = node.parentElement;
+      if (!node) throw new Error('Missing readable scroll container');
+      node.scrollTop = 0;
+    });
+    const bodyBox = (await body.boundingBox())!;
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 }],
+    });
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 + 80 }],
+    });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(body, 'a fresh pull at the top can reverse the running animation').toBeHidden();
+    const endJump = await dialog.evaluate(async (element) => {
+      await Promise.all(element.getAnimations({ subtree: true })
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)));
+      const before = element.getBoundingClientRect();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const after = element.getBoundingClientRect();
+      return Math.max(Math.abs(after.y - before.y), Math.abs(after.height - before.height));
+    });
+    await expect(dialog.getByRole('button', { name: 'Expand entry' })).toBeVisible();
+    expect(endJump, 'finishing the animation does not move or resize the card').toBeLessThan(1);
+    const complete = new Promise<void>((resolve) => session.once('Tracing.tracingComplete', () => resolve()));
+    await session.send('Tracing.end');
+    await complete;
     expect(unsupportedProperties, 'no animated property requires main-thread rendering').toEqual([]);
   } finally {
     await session.detach();
@@ -477,14 +480,14 @@ test('a new image settles cover motion built for the previous proportions', asyn
   await page.setViewportSize({ width: 390, height: 844 });
   const dialog = await openWorkshop(page, 'Interrupted proportions', 'character', { many: true });
   await geometry(dialog, 'Interrupted proportions');
-  await dialog.getByRole('button', { name: 'Expand entry content' }).tap();
+  await dialog.getByRole('button', { name: 'Expand entry' }).tap();
   await geometry(dialog, 'Interrupted proportions');
   await dialog.evaluate((element) => {
     const content = element.querySelector<HTMLElement>('.c-modal-entry__content')!;
     content.scrollTop = 0;
     content.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -80 }));
   });
-  await expect(dialog.getByRole('button', { name: 'Expand entry content' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Expand entry' })).toBeVisible();
   const paused = await dialog.evaluate((element) => {
     const animations = element.getAnimations({ subtree: true }).filter((animation) => (
       !(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition)
@@ -666,7 +669,7 @@ test('missing portrait keeps a visible fallback and readable body', async ({ pag
   const fallback = dialog.getByRole('img', { name: "缺图词条 image unavailable" });
   await expect(fallback).toBeVisible();
   inside((await fallback.boundingBox())!, { width: 390, height: 720 });
-  await dialog.getByRole('button', { name: "Expand entry content" }).click();
+  await dialog.getByRole('button', { name: "Expand entry" }).click();
   await expect(dialog.getByRole('heading', { name: '正文起点' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();

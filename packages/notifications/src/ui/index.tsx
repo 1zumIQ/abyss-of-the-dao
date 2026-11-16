@@ -263,6 +263,7 @@ export function useNotificationMenuItem(): MobileShellMenuItem {
     icon: Bell,
     label: t('notifications'),
     ariaLabel: unreadCount > 0 ? t('unreadNotifications', { count: unreadCount }) : t('notifications'),
+    trailing: unreadCount > 0 ? t('unreadCount', { count: unreadCount }) : undefined,
     // Mirror the bell trigger: while the session is still resolving, opening
     // would be swallowed by the login gate and the tap would be lost.
     disabled: loading,

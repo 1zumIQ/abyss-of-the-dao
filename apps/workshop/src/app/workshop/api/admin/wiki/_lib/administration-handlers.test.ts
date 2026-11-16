@@ -95,7 +95,10 @@ describe('the Wiki queue read', () => {
       }],
       total: 1,
       counts: { unreviewed: 4, missing: 1, outdated: 0, hidden: 0, all: 5 },
-      works: [{ packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', version: '0.9.4', entries: 5 }],
+      works: [{
+        packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', publisherDisplayName: null,
+        version: '0.9.4', entries: 5, missing: 1, outdated: 0,
+      }],
       models: [],
       nextCursor: null,
     });

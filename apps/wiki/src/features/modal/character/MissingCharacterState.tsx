@@ -52,11 +52,14 @@ export function MissingCharacterState({
   name,
   version,
   availableVersions,
+  aliases = [],
   onVersionChange,
 }: {
   name: string;
   version: VersionKey;
   availableVersions: readonly VersionKey[];
+  /** The aliases the character goes by in the versions that have it. */
+  aliases?: readonly string[];
   onVersionChange: (version: VersionKey) => void;
 }) {
   const t = useTranslations(messages);
@@ -90,6 +93,7 @@ export function MissingCharacterState({
             onVersionChange={onVersionChange}
           />
         </div>
+        {aliases.length > 0 ? <p className="c-missing-state__alias">{aliases.join(t('aliasSeparator'))}</p> : null}
         <p className="c-missing-state__message">{t('missingCharacterLore', { name, version: versionLabel })}</p>
         {first && latest ? (
           <>
@@ -119,7 +123,11 @@ export function MissingCharacterState({
                       <VersionTrackNodeContent node={node} />
                     </button>
                   ) : (
-                    <span className="c-version-track__node" aria-current={node.state === 'current' ? 'true' : undefined}>
+                    <span
+                      className="c-version-track__node"
+                      aria-current={node.state === 'current' ? 'true' : undefined}
+                      title={node.state === 'current' ? `${VERSION_LABELS[node.version]} · ${t('notIncluded')}` : undefined}
+                    >
                       <VersionTrackNodeContent node={node} />
                     </span>
                   )}

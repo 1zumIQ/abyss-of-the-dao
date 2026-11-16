@@ -18,7 +18,7 @@ function RouteModalOpeningStateView() {
       state.image && 'c-route-modal-opening--with-image',
     )}>
       {state.targetKind === 'lore' ? (
-        <LoreModalLoadingState label={state.label} onCancel={state.onCancel} />
+        <LoreModalLoadingState onCancel={state.onCancel} />
       ) : (
         <CharacterModalLoadingState
           label={state.label}

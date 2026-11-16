@@ -251,9 +251,11 @@ function useManagementNavigationMenu(
       ...group.destinations.map((destination): MobileShellMenuItem => ({
         kind: 'action',
         key: destination.section,
-        label: destination.label,
+        // The phone menu names destinations without icons; the current one reads gold, with its check.
+        label: section === destination.section
+          ? <span className="c-admin-nav__menu-current">{destination.label}</span>
+          : destination.label,
         ariaLabel: destination.count ? `${destination.label} ${destination.count.label}` : undefined,
-        icon: destination.icon,
         trailing: destination.count || section === destination.section ? <>
           {destination.count ? <NavigationCount count={destination.count} /> : null}
           {section === destination.section ? <Check aria-hidden="true" /> : null}
@@ -270,7 +272,9 @@ function useManagementNavigationMenu(
     [embedMode, groups, router, section],
   );
 
-  return { label: translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings"), items };
+  const label = translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings");
+  // The ⋯ button takes the menu's own name, as the boards give it.
+  return { label, triggerLabel: () => label, items };
 }
 
 /** Desktop rail: destinations grouped by job; the current one carries aria-current. */
@@ -301,8 +305,9 @@ function AdministrationNavigation({
               >
                 <Icon aria-hidden="true" />
                 <span>{destination.label}</span>
-                {/* The space keeps the count a word of its own in the link's name. */}
-                {destination.count ? <> <NavigationCount count={destination.count} /></> : null}
+                {/* The space keeps the count a word of its own in the link's name. A page that opens
+                    in a new window shows only that mark; its queue is counted where it opens. */}
+                {destination.count && !openInNewWindow ? <> <NavigationCount count={destination.count} /></> : null}
                 {openInNewWindow ? <>
                   <ArrowUpRight aria-hidden="true" className="c-admin-nav__external" />
                   <span className="sr-only">{translateCopy("administrationtabs.opensInANewWindow")}</span>

@@ -111,36 +111,40 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
             <th scope="col">{copy('lastSentColumn')}</th>
             <th scope="col">{copy('readColumn')}</th>
             <th scope="col">{copy('statusColumn')}</th>
-            <th scope="col"><span className="sr-only">{copy('actionsColumn')}</span></th>
+            <th scope="col" data-cell="actions"><span className="sr-only">{copy('actionsColumn')}</span></th>
           </tr>
         </thead>
         <tbody>
           {data.items.map((row) => {
             const Icon = KIND_ICONS[row.sender.kind];
             const kind = copy(`senderKind.${row.sender.kind}`);
+            // A person sends by hand from New message; only a paused one has a switch, to resume.
+            const manual = row.sender.kind === 'administrator' && !row.paused;
             return <tr key={row.sender.key}>
               <td data-cell="primary">
-                <div className="c-notification-admin-sender-ident">
-                  <span aria-hidden="true" className="c-notification-admin-sender-ident__kind"><Icon /></span>
-                  <div className="c-notification-admin-ident">
-                    <button className="c-notification-admin-ident__open" type="button" onClick={() => onShowSender?.(row.sender.key)}>{row.sender.name}</button>
-                    <span className="c-notification-admin-ident__sub">{row.sender.username ? `${kind} · @${row.sender.username}` : kind}</span>
+                <div className="c-admin-ident">
+                  <span aria-hidden="true" className="c-notification-admin-sender-kind"><Icon /></span>
+                  <div className="c-admin-ident__text">
+                    <button className="c-admin-ident__title c-notification-admin-sender-open" type="button" onClick={() => onShowSender?.(row.sender.key)}>{row.sender.name}</button>
+                    <span className="c-admin-ident__sub">{row.sender.username ? `${kind} · @${row.sender.username}` : kind}</span>
                   </div>
                 </div>
               </td>
               <td data-align="end">{number(row.lastWeek)}</td>
               <td>{row.lastSentAt === null ? '—' : date(row.lastSentAt)}</td>
               <td><ReadShare read={row.read} /></td>
-              <td><AdministrationDot tone={row.paused ? 'warning' : 'ok'}>{copy(row.paused ? 'paused' : 'sending')}</AdministrationDot></td>
+              <td>{manual
+                ? <AdministrationDot tone="none">{copy('manual')}</AdministrationDot>
+                : <AdministrationDot tone={row.paused ? 'warning' : 'ok'}>{copy(row.paused ? 'paused' : 'sending')}</AdministrationDot>}</td>
               <td data-cell="actions">
                 <div className="c-notification-admin-table__actions">
-                  <Button
+                  {manual ? null : <Button
                     size="sm"
                     variant="outline"
                     disabled={busy || toggling !== null}
                     aria-label={copy(row.paused ? 'resumeSender' : 'pauseSender', { name: row.sender.name })}
                     onClick={() => { void toggle(row); }}
-                  >{copy(row.paused ? 'resume' : 'pause')}</Button>
+                  >{copy(row.paused ? 'resume' : 'pause')}</Button>}
                   <AdministrationRowMenu label={copy('moreFor', { title: row.sender.name })} disabled={busy}>
                     <DropdownMenuItem onSelect={() => onShowSender?.(row.sender.key)}><Inbox aria-hidden="true" />{copy('senderMessages')}</DropdownMenuItem>
                     {row.lastBatch ? <DropdownMenuItem data-tone="danger" onSelect={() => { setRetractError(null); setRetracted(null); setRetraction(row); }}>

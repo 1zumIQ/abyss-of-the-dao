@@ -71,7 +71,7 @@ function renderRuns() {
     <WikiRuns
       onReadModelChanged={onReadModelChanged}
       pager={null}
-      query={{ search: '', status: 'all', cursor: null }}
+      query={{ search: '', status: 'all', startedBy: 'anyone', cursor: null }}
       search={{ label: 'Search runs', placeholder: 'Search', value: '', onValueChange: vi.fn() }}
       view={view}
     />,

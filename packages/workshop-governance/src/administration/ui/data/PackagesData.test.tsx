@@ -83,13 +83,13 @@ describe('PackagesData stale revalidation state', () => {
   it('keeps stale data visible, announces the error, and disables dangerous controls', () => {
     render(<PackagesData query={query} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /Paused/ui,
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Refreshing failed, so unlisting and restoring are paused until it works.',
     );
-    expect(screen.getByRole('alert')).not.toHaveTextContent('refresh unavailable');
+    expect(screen.getByRole('status')).not.toHaveTextContent('refresh unavailable');
     expect(screen.getByRole('button', { name: "Unlist package" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Reload latest/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
   });
 });

@@ -70,7 +70,7 @@ const administrator: WorkshopAdministrationNavigationViewV1 = {
 
 async function openMobileMenu() {
   fireEvent.pointerDown(
-    screen.getByRole('button', { name: "Open filters and settings" }),
+    screen.getByRole('button', { name: "Administration navigation and settings" }),
     { button: 0, ctrlKey: false },
   );
   await flushPendingUpdates();
@@ -134,7 +134,7 @@ describe('AdministrationPage', () => {
     renderAdminPage('packages');
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: "Open filters and settings" }),
+      screen.getByRole('button', { name: "Administration navigation and settings" }),
       { button: 0, ctrlKey: false },
     );
     await flushPendingUpdates();
@@ -163,7 +163,7 @@ describe('AdministrationPage', () => {
     renderAdminPage('packages');
 
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: "Open filters and settings" }),
+      screen.getByRole('button', { name: "Administration navigation and settings" }),
       { button: 0, ctrlKey: false },
     );
     await flushPendingUpdates();
