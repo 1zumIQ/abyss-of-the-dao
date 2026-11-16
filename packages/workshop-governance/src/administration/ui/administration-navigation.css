@@ -1,11 +1,14 @@
 /* Management frame shared by review and administration: a rail of destinations grouped by job beside
    the page. On phones the top bar menu carries the destinations, so the rail hides. */
 .c-admin-layout {
+  /* The frame's own cap; it stays the same under every shell layout, and fixed controls align to it. */
+  --admin-layout-max: 90rem;
+
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-6) var(--space-8);
-  width: min(90rem, calc(100% - 2 * var(--workshop-gutter)));
+  width: min(var(--admin-layout-max), calc(100% - 2 * var(--workshop-gutter)));
   margin-inline: auto;
 }
 
