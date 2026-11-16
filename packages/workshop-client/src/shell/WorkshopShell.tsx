@@ -11,7 +11,7 @@ import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 
-import { HeaderLeadingContext } from './HeaderActions';
+import { HeaderLeadingContext, HeaderSidebarContext, type HeaderSidebarControl } from './HeaderActions';
 import { Header } from './Header';
 import { NavigationProgress } from './NavigationLink';
 import type { WorkshopShellNavigation } from './navigation';
@@ -49,8 +49,16 @@ export function WorkshopShell({
   const { directory, workspace } = navigation;
   const [sidebarOpen, setSidebarOpen] = useSidebarState(true);
   const [leadingTarget, setLeadingTarget] = useState<HTMLDivElement | null>(null);
+  const [pageSidebar, setPageSidebar] = useState<HeaderSidebarControl | null>(null);
+  const sidebarControl: HeaderSidebarControl | null = pageSidebar ?? (directory ? {
+    expanded: sidebarOpen,
+    controls: 'workshop-directory-sidebar',
+    label: translateCopy('workshopheader.toggleDirectorySidebar'),
+    onToggle: () => setSidebarOpen((open) => !open),
+  } : null);
   return (
     <HeaderLeadingContext.Provider value={leadingTarget}>
+    <HeaderSidebarContext.Provider value={setPageSidebar}>
     <div className={cn('c-workshop-shell',
       safeAreaOwner === 'host' && 'c-workshop-shell--host-safe-area',
       directory && 'c-workshop-shell--directory',
@@ -63,8 +71,7 @@ export function WorkshopShell({
         <Header reportingAvailable={reportingAvailable} navigation={navigation} search={search} notificationAction={notificationAction}
           leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           accountSettingsSections={accountSettingsSections}
-          sidebarOpen={sidebarOpen}
-          onToggleSidebar={directory ? () => setSidebarOpen((open) => !open) : undefined} />
+          sidebar={sidebarControl} />
         <main
           className="c-workshop-main"
           id="workshop-main-content"
@@ -74,6 +81,7 @@ export function WorkshopShell({
         </main>
       </WorkshopMobileShell></NavigationProgress>
     </div>
+    </HeaderSidebarContext.Provider>
     </HeaderLeadingContext.Provider>
   );
 }

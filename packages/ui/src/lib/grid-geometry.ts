@@ -9,6 +9,7 @@ export function resolveGridGeometry({
   cardMinPx,
   gapPx,
   fixedColumns,
+  maxColumns,
 }: {
   width: number;
   /** Minimum card width in pixels; callers convert rem values from CSS. */
@@ -17,10 +18,13 @@ export function resolveGridGeometry({
   gapPx: number;
   /** Fixed column count, such as at mobile breakpoints; a positive value bypasses adaptive division. */
   fixedColumns?: number;
+  /** Most adaptive columns; wider frames widen the cards instead of adding a column. */
+  maxColumns?: number;
 }): GridGeometry {
+  const adaptive = Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
   const columns = fixedColumns && fixedColumns > 0
     ? Math.floor(fixedColumns)
-    : Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
+    : maxColumns && maxColumns > 0 ? Math.min(adaptive, Math.floor(maxColumns)) : adaptive;
 
   return {
     columns,

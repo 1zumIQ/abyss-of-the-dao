@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -246,6 +247,20 @@ describe('TavernSnapshotPicker', () => {
       </TavernSnapshotPicker>,
     );
     expect(screen.getByRole('button', { name: "Reading" })).toBeDisabled();
+  });
+
+  it('keeps the dock’s place while connecting or after the session expired, with busy labels ending in …', () => {
+    const view = renderPicker(createPreview({ bridge: { status: 'connecting' } }));
+    const dock = () => screen.getByLabelText('移动操作');
+    expect(within(dock()).getByRole('button', { name: 'Connecting…' })).toBeDisabled();
+    view.unmount();
+
+    renderPicker(createPreview({ bridge: { status: 'invalidated', reason: 'closed', dismissible: true } }));
+    expect(within(dock()).getByRole('button', { name: 'Session expired' })).toBeDisabled();
+    cleanup();
+
+    renderPicker(createPreview({ operation: { status: 'capturing' } }));
+    expect(within(dock()).getByRole('button', { name: 'Reading…' })).toHaveAttribute('aria-busy', 'true');
   });
 
   it('relabels capture after a Tavern baseline is available', () => {

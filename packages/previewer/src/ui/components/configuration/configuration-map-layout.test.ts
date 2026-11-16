@@ -6,7 +6,7 @@ import {
   configurationTestIds as ids,
   heavyConfigurationGraph,
 } from '@daoyuan/previewer/testing/configuration-overview-fixture';
-import { layoutConfigurationMap } from './configuration-map-layout';
+import { configurationMapPhoneGeometry, layoutConfigurationMap } from './configuration-map-layout';
 
 describe('layoutConfigurationMap', () => {
   const overview = foldConfigurationGraph(heavyConfigurationGraph());
@@ -47,5 +47,12 @@ describe('layoutConfigurationMap', () => {
   it('routes every edge between drawn nodes and is deterministic', () => {
     expect(layout.edges.size).toBe(overview.edges.length);
     expect(layoutConfigurationMap(overview.nodes, overview.edges)).toEqual(layout);
+  });
+
+  it('draws a phone’s smaller cards on a 172px column pitch', () => {
+    const phone = layoutConfigurationMap(overview.nodes, overview.edges, configurationMapPhoneGeometry);
+    const xs = [...new Set([...phone.nodes.values()].map((node) => node.x))].sort((left, right) => left - right);
+    expect(xs.slice(1).map((x, index) => x - xs[index]!)).toEqual(xs.slice(1).map(() => 172));
+    expect(phone.width).toBeLessThan(layout.width);
   });
 });
