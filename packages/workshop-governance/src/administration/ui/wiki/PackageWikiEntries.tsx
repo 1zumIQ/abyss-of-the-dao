@@ -23,6 +23,7 @@ import {
 } from '../administration-list';
 import { WorkFrame } from '../work-head';
 import { messages } from './messages';
+import './wiki.css';
 
 type WikiPackageEntry = WikiPackageEntriesView['entries'][number];
 
@@ -99,7 +100,7 @@ export function PackageWikiEntries({
         pkg={pkg}
       />
 
-      <section aria-label={t('packages.title')} className="l-stack">
+      <section aria-label={t('packages.title')} className="c-wiki-stack" data-search-hint="false">
         {view.release === null ? (
           <div className="c-empty"><p className="c-empty__title">{t('packages.noRelease')}</p></div>
         ) : view.entries.length === 0 ? (

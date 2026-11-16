@@ -69,12 +69,14 @@ function DeskPage({
   packageType,
   busy,
   waitingCount,
+  publishingFailures,
   children,
 }: Readonly<{
   view: 'waiting' | 'publishing' | 'decided';
   packageType: 'all' | WorkshopPackageType;
   busy: boolean;
   waitingCount?: number;
+  publishingFailures?: number;
   children: ReactNode;
 }>) {
   const translateCopy = useTranslations(messages);
@@ -84,7 +86,12 @@ function DeskPage({
       lead={translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs")}
       title={translateCopy("reviewqueuedatapage.reviewQueue")}
     >
-      <DeskTabs packageType={packageType} view={view} waitingCount={waitingCount} />
+      <DeskTabs
+        packageType={packageType}
+        publishingFailures={publishingFailures}
+        view={view}
+        waitingCount={waitingCount}
+      />
       {children}
     </ReviewPage>
   );
@@ -140,6 +147,7 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
             pager={queuePages.pager('queue', {
               nextCursor: data.nextCursor,
               pending: isLoading,
+              caption: translateCopy('reviewqueuedatapage.oldestFirstPerPage', { count: query.data.limit }),
             })}
             query={queueQuery}
             queue={data}
@@ -183,7 +191,13 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
     return <DeskAccessFailure error={operations.error} onRetry={operations.mutate} returnTo={returnTo} />;
   }
   return (
-    <DeskPage busy={operations.isLoading} packageType={packageType} view="publishing">
+    <DeskPage
+      busy={operations.isLoading}
+      packageType={packageType}
+      // The page's failed tasks, which the tab counts while it is open.
+      publishingFailures={operations.data?.items.filter(({ operation }) => operation.status === 'failed').length}
+      view="publishing"
+    >
       {operations.data ? (
         <ReviewStaleData error={operations.error} onRetry={operations.mutate}>
           <PublicationOperations
@@ -201,6 +215,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
                 onProjectionRefresh={operations.mutate}
                 releasePublicationId={operation.releasePublicationId}
                 targetLabel={`${approval.displayName} v${operation.version}`}
+                variant="row"
               />
             ) : null}
           />

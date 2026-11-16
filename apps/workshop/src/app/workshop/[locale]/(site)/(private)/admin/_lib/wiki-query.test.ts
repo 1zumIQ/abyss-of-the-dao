@@ -31,7 +31,9 @@ describe('Wiki destination page queries', () => {
   });
 
   it('reads the runs filters and rejects another status', () => {
-    expect(parseWikiRunsPageQuery({ status: 'failures' })).toEqual({ search: '', status: 'failures', cursor: null });
+    expect(parseWikiRunsPageQuery({ status: 'failures' })).toEqual({ search: '', status: 'failures', startedBy: 'anyone', cursor: null });
+    expect(parseWikiRunsPageQuery({ by: 'automatic' })).toMatchObject({ startedBy: 'automatic' });
+    expect(parseWikiRunsPageQuery({ by: 'someone' })).toBeNull();
     expect(parseWikiRunsPageQuery({ status: 'done' })).toBeNull();
     expect(parseWikiRunsPageQuery({ cursorRunId: ENTRY })).toBeNull();
   });

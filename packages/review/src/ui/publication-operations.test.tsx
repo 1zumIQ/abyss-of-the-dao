@@ -56,8 +56,9 @@ describe('PublicationOperations', () => {
     expect(within(row).getByRole('link', { name: 'Publication record of 雷劫重制 v1.0.0' }))
       .toHaveAttribute('href', `/workshop/review/publications/${publicationId}`);
     expect(within(row).getByRole('button', { name: "Retry publication" })).toBeEnabled();
-    expect(within(row).getByRole('alert')).toHaveTextContent('PUBLICATION_INFRASTRUCTURE_UNAVAILABLE');
-    expect(within(row).getByRole('alert')).toHaveTextContent('Retryable');
+    // The board states the failure in one line under the status; the code rides in its title.
+    expect(within(row).getByText(/ · can be retried$/u)).toBeVisible();
+    expect(within(row).getByTitle(/PUBLICATION_INFRASTRUCTURE_UNAVAILABLE/u)).toBeInTheDocument();
   });
 
   it('names official DLC as official and opens the record from a phone row', () => {

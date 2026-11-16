@@ -9,9 +9,6 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MobileShell } from '@daoyuan/ui/mobile-shell';
 import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
-import { LocalPreviewGraph } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
-import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
-import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
@@ -191,37 +188,6 @@ function Diffs() {
   );
 }
 
-function Ledger() {
-  const t = (key: keyof typeof localPreviewMessages.en) => translate(localPreviewMessages, locale, key);
-  const card = parameters.get('card') === 'loaded' ? { status: 'exact' as const, coreVersion: '5.2.0' } : null;
-  return (
-    <Shell workspace>
-      <div className="l-container">
-        <LocalPreviewGraph
-          graph={{
-            nodes: [],
-            edges: [],
-            unresolvedRelations: [],
-            componentChoices: [],
-            verdict: { status: 'no-verdict', verdict: null, reason: 'checking', diagnosticCodes: [] },
-            summary: {
-              nodeCount: 0, edgeCount: 0, addedNodes: 0, removedNodes: 0, changedNodes: 0,
-              conflictNodes: 0, blockedNodes: 0, unresolvedRelations: 0, componentsToActivate: 0,
-              rolePoolSwitches: 0, packagesToInstall: 0, componentsToDeactivate: 0, packagesToUninstall: 0,
-            },
-          }}
-          headerStats={workshopPreviewHeaderStats(card, [], t)}
-          overlay={{
-            state: 'checking', ariaLive: 'polite', items: [], minimumConflict: null,
-            highlightedNodeIds: [], highlightedEdgeIds: [], highlightedUnresolvedRelationIds: [],
-          }}
-          renderOverlay={false}
-        />
-      </div>
-    </Shell>
-  );
-}
-
 /** Both management pages wrap loaded content in the shared stale-data boundary. */
 function ManagementPages() {
   return (
@@ -257,7 +223,6 @@ const views: Readonly<Record<string, () => ReactNode>> = {
   'review-feedback': () => <Shell><ReviewFeedbackFixture /></Shell>,
   publications: Publications,
   diffs: Diffs,
-  ledger: Ledger,
   'review-desk': ManagementPages,
   'review-submission': () => (
     <Shell>

@@ -27,12 +27,21 @@ export function ManagementLoading({
         </div>
       ) : (
         <>
-          {shape === 'list' ? <span aria-hidden="true" className="c-skeleton c-admin-skel__toolbar" /> : null}
+          {shape === 'list' ? (
+            <div aria-hidden="true" className="c-admin-skel__toolbar">
+              <span className="c-skeleton c-admin-skel__search" />
+              <span className="c-skeleton c-admin-skel__filter" />
+              <span className="c-skeleton c-admin-skel__filter" />
+            </div>
+          ) : null}
           <div aria-hidden="true" className="c-admin-skel__table">
-            {(shape === 'list' ? [0, 1, 2, 3, 4] : [0, 1]).map((row) => (
+            {(shape === 'list' ? [0, 1, 2] : [0, 1]).map((row) => (
               <div key={row} className="c-admin-skel__row">
                 <span className="c-skeleton c-admin-skel__cover" />
-                <span className="c-skeleton c-admin-skel__line" />
+                <span className="c-admin-skel__text">
+                  <span className="c-skeleton c-admin-skel__line" />
+                  <span className="c-skeleton c-admin-skel__line" />
+                </span>
                 <span className="c-skeleton c-admin-skel__pill" />
               </div>
             ))}

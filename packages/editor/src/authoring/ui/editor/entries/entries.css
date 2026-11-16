@@ -235,6 +235,8 @@
 /* Entry browser. */
 .c-entries-browser {
   min-width: 0;
+  /* Its head, rows and toolbars run to the panel's edges, so it leaves out the panel's inset. */
+  padding: 0;
   background: var(--panel-soft);
 }
 

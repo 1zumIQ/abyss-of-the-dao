@@ -230,7 +230,7 @@ describe('SubmissionData', () => {
     render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
 
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
-    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Reload' }));
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' }));
     expect(mocks.detailState.mutate).toHaveBeenCalledOnce();
   });
 
@@ -259,11 +259,11 @@ describe('SubmissionData', () => {
     );
 
     expect(screen.queryByRole('region', { name: 'Review decision' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Diagnostics'));
+    fireEvent.click(screen.getByText('Diagnostics · copy for support'));
     expect(screen.getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
     expect(screen.queryByText(/Diagnostic ID:/u)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(mocks.publicationState.mutate).toHaveBeenCalledOnce();
     expect(mocks.detailState.mutate).not.toHaveBeenCalled();
     expect(mocks.sectionState.mutate).not.toHaveBeenCalled();
@@ -284,23 +284,23 @@ describe('SubmissionData', () => {
     expect(screen.getByText('styles')).toBeInTheDocument();
     expect(screen.getByText('presets')).toBeInTheDocument();
     expect(screen.getByText('modal:null')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: "Rejection reason" }))
+    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
       .not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
     expect(screen.getByRole('dialog', { name: "Review workspace" })).toBeInTheDocument();
     expect(screen.getByText('relations')).toBeInTheDocument();
     expect(screen.getByText('resolution')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject' }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Rejection reason" }), {
+    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
       target: { value: '保留这份未提交原因' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: "Close workspace" }));
-    expect(screen.queryByRole('textbox', { name: "Rejection reason" }))
+    fireEvent.click(screen.getByRole('button', { name: "Close review workspace" }));
+    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
       .not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
-    expect(screen.getByRole('textbox', { name: "Rejection reason" }))
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('保留这份未提交原因');
 
     mocks.detailState.isLoading = true;
@@ -310,7 +310,7 @@ describe('SubmissionData', () => {
         submissionId={submissionId}
       />,
     );
-    expect(screen.getByRole('textbox', { name: "Rejection reason" }))
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('保留这份未提交原因');
   });
 
@@ -336,8 +336,8 @@ describe('SubmissionData', () => {
     expect(screen.getByText('readme')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject' }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Rejection reason" }), {
+    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
       target: { value: '下一份提交不应保留' },
     });
     mocks.detailState.data = detail(nextSubmissionId);
@@ -347,11 +347,11 @@ describe('SubmissionData', () => {
         submissionId={nextSubmissionId}
       />,
     );
-    expect(screen.queryByRole('textbox', { name: "Rejection reason" }))
+    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
       .not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject' }));
-    expect(screen.getByRole('textbox', { name: "Rejection reason" }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('');
   });
 
@@ -365,17 +365,17 @@ describe('SubmissionData', () => {
 
     const openWorkspace = screen.getByRole('button', { name: 'Review workspace' });
     fireEvent.click(openWorkspace);
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add issue by location' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add location issue' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Issue description' }), {
       target: { value: 'First issue' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close workspace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close review workspace' }));
     expect(screen.queryByRole('textbox', { name: 'Issue description' }))
       .not.toBeInTheDocument();
     fireEvent.click(openWorkspace);
-    fireEvent.click(screen.getByRole('button', { name: 'Add issue by location' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add location issue' }));
 
     const descriptions = screen.getAllByRole('textbox', { name: 'Issue description' });
     expect(descriptions).toHaveLength(2);
@@ -455,9 +455,9 @@ describe('SubmissionData', () => {
     );
     expect(await screen.findByRole('dialog', { name: "Review workspace" }))
       .toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Reject' }))
+    expect(screen.getByRole('tab', { name: 'Reject and request revisions' }))
       .toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('textbox', { name: "Rejection reason" }))
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toBeInTheDocument();
   });
 
