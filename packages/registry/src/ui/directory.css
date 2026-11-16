@@ -1193,7 +1193,8 @@
   }
 }
 
-/* Publisher, downloads and date on a flat translucent band across the foot of the cover. */
+/* Publisher, downloads and date over the foot of the cover, on a scrim that fades from clear to near-black so the
+   cover runs into it with no edge. */
 .c-pub-card__media-meta {
   --package-meta-font-size: 0.75rem;
   --package-meta-line-height: 1.125rem;
@@ -1207,11 +1208,9 @@
   position: absolute;
   z-index: 1;
   inset: auto 0 0;
-  padding: 0.4375rem 0.75rem;
+  padding: 1.5rem 0.75rem 0.4375rem;
   color: rgb(255 255 255 / 0.9);
-  background: rgb(10 10 10 / 0.62);
-  -webkit-backdrop-filter: blur(0.375rem);
-  backdrop-filter: blur(0.375rem);
+  background: linear-gradient(to bottom, transparent, rgb(10 10 10 / 0.82) 45%);
   pointer-events: none;
 }
 
@@ -1618,11 +1617,11 @@
   .c-pub-card__media-meta {
     --package-meta-font-size: 0.6875rem;
     --package-meta-gap: 0.375rem;
-    padding: 0.375rem 0.5rem;
+    padding: 1.5rem 0.5rem 0.375rem;
   }
 }
 
-/* Phone cards: smaller pills and no date on the band. Cover art and body measurements live with their base
+/* Phone cards: smaller pills and no date on the scrim. Cover art and body measurements live with their base
    rules in registry.css, which loads after this file. */
 @media (width <= 40rem) {
   .c-pub-card--gallery .c-pub-card__type [data-slot="badge"],
@@ -1637,7 +1636,7 @@
   .c-pub-card__media-meta {
     --package-meta-font-size: 0.6875rem;
     --package-meta-gap: 0.375rem;
-    padding: 0.375rem 0.5rem;
+    padding: 1.5rem 0.5rem 0.375rem;
   }
 
   .c-pub-card__media-meta .c-pub-card__meta time { display: none; }
