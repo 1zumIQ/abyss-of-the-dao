@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
 import { WORKSHOP_VALIDATION_WAIT_MS } from '../workshop/contract';
+import { reviewAnalysisViewTokenFlag } from '../workshop/review-contract';
 
 /** Character Creator operations; contracts only, so `--help` loads no Vite build graph. */
 export const creatorBuildContract = defineOperationContract({
@@ -79,6 +80,7 @@ export const creatorSubmissionApproveContract = defineOperationContract({
   input: z.strictObject({
     target: targetSchema,
     submissionId: submissionIdSchema,
+    analysisViewToken: reviewAnalysisViewTokenFlag,
     note: noteSchema,
     apply: switchFlag('Approve the submission'),
   }),
