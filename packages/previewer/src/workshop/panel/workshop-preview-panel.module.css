@@ -245,8 +245,17 @@
   line-height: 1.55;
 }
 
-.fileHint[data-tone="warning"] {
-  color: var(--warning);
+/* The dock's expired-session step reads in the error tone. */
+.dockDestructive,
+.dockDestructive:disabled {
+  color: var(--error);
+}
+
+.fileIcon {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--text-muted);
 }
 
 .previewActions {
