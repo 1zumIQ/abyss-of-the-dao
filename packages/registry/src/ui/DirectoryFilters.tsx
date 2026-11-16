@@ -54,7 +54,7 @@ export function DirectoryFilters({ query, setTag, setType, links }: Readonly<{
   const typeIndex = Math.max(0, DIRECTORY_TYPE_OPTIONS.findIndex(({ value }) => value === query.type));
   const tagOptions = [{ id: null, label: t("all_themes") }, ...getWorkshopPackageTagDefinitions(locale)];
   return (
-    <aside className="c-directory-sidebar c-grid-reflow-sidebar c-app-entrance__sidebar c-app-entrance__cascade" id="workshop-directory-sidebar" aria-label={t("directory_filters")}>
+    <aside className="c-directory-sidebar c-grid-sidebar c-grid-reflow-sidebar c-app-entrance__sidebar c-app-entrance__cascade" id="workshop-directory-sidebar" aria-label={t("directory_filters")}>
       <fieldset className="c-directory-sidebar__group">
         <legend className="c-directory-sidebar__label">{t("content_type")}</legend>
         <div
