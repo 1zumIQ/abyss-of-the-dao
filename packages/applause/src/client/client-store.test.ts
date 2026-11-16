@@ -18,7 +18,7 @@ import {
   getApplausePeriodEndMs,
   getBeijingPeriods,
 } from '@daoyuan/applause/domain';
-import { APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
+import { APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION, APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
 import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 
 beforeEach(() => {
@@ -176,33 +176,37 @@ function rankingBody(
   total = 1_000,
 ) {
   return {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods: getBeijingPeriods(new Date(asOf)),
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
-      characterId: character.characterId,
-      counts: {
-        day: index === 0 ? 1 : 0,
-        week: index === 0 ? week : 0,
-        month: index === 0 ? 3 : 0,
-        year: index === 0 ? 4 : 0,
-        total: index === 0 ? total : 0,
-      },
-    })),
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods: getBeijingPeriods(new Date(asOf)),
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+        characterId: character.characterId,
+        counts: {
+          day: index === 0 ? 1 : 0,
+          week: index === 0 ? week : 0,
+          month: index === 0 ? 3 : 0,
+          year: index === 0 ? 4 : 0,
+          total: index === 0 ? total : 0,
+        },
+      })),
+    },
   };
 }
 
 function weeklyBody(week = 10, asOf = '2026-07-10T12:00:00.000Z') {
   return {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods: { week: getBeijingPeriods(new Date(asOf)).week },
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
-      characterId: character.characterId,
-      week: index === 0 ? week : 0,
-    })),
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods: { week: getBeijingPeriods(new Date(asOf)).week },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+        characterId: character.characterId,
+        week: index === 0 ? week : 0,
+      })),
+    },
   };
 }
 
@@ -525,14 +529,16 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockImplementation(async (_input, init) => {
       const increments = decodePostedIncrements(init?.body);
       return jsonResponse({
-        schemaVersion: 1,
-        appliedAt: new Date(env.wall).toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods: getBeijingPeriods(new Date(env.wall)),
-        applied: increments.map((increment) => ({
-          ...increment,
-          counts: { day: 80, week: 80, month: 80, year: 80, total: 80 },
-        })),
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        data: {
+          appliedAt: new Date(env.wall).toISOString(),
+          timezone: 'Asia/Shanghai',
+          periods: getBeijingPeriods(new Date(env.wall)),
+          applied: increments.map((increment) => ({
+            ...increment,
+            counts: { day: 80, week: 80, month: 80, year: 80, total: 80 },
+          })),
+        },
       });
     });
     const store = authenticatedStore(env.value);
@@ -577,14 +583,16 @@ describe('ApplauseStore', () => {
 
     const increments = decodePostedIncrements(postCalls()[0][1]?.body);
     resolvePost?.(jsonResponse({
-      schemaVersion: 1,
-      appliedAt: new Date(env.wall).toISOString(),
-      timezone: 'Asia/Shanghai',
-      periods: getBeijingPeriods(new Date(env.wall)),
-      applied: increments.map((increment) => ({
-        ...increment,
-        counts: { day: 15, week: 15, month: 15, year: 15, total: 15 },
-      })),
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        appliedAt: new Date(env.wall).toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(env.wall)),
+        applied: increments.map((increment) => ({
+          ...increment,
+          counts: { day: 15, week: 15, month: 15, year: 15, total: 15 },
+        })),
+      },
     }));
     await env.flush();
     expect(postCalls()).toHaveLength(2);
@@ -600,14 +608,16 @@ describe('ApplauseStore', () => {
       if (postAttempts === 1) throw new TypeError('network failed');
       const increments = decodePostedIncrements(init.body);
       return jsonResponse({
-        schemaVersion: 1,
-        appliedAt: new Date(env.wall).toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods: getBeijingPeriods(new Date(env.wall)),
-        applied: increments.map((increment) => ({
-          ...increment,
-          counts: { day: 11, week: 11, month: 11, year: 11, total: 11 },
-        })),
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        data: {
+          appliedAt: new Date(env.wall).toISOString(),
+          timezone: 'Asia/Shanghai',
+          periods: getBeijingPeriods(new Date(env.wall)),
+          applied: increments.map((increment) => ({
+            ...increment,
+            counts: { day: 11, week: 11, month: 11, year: 11, total: 11 },
+          })),
+        },
       });
     });
     const store = authenticatedStore(env.value);
@@ -677,7 +687,7 @@ describe('ApplauseStore', () => {
       if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
       if (init?.method === 'POST') {
         const quota = quotaResponse(env.wall, 50, exhausted.characterId, 0);
-        return jsonResponse({ schemaVersion: 1, error: { code: 'RATE_LIMITED', message: 'limited' } }, 429, {
+        return jsonResponse({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { error: { code: 'RATE_LIMITED', message: 'limited' } } }, 429, {
           Date: quota.headers.get('Date')!,
           RateLimit: quota.headers.get('RateLimit')!,
         });
@@ -870,15 +880,17 @@ describe('ApplauseStore', () => {
 
     const appliedAt = new Date(env.wall).toISOString();
     resolvePost?.(jsonResponse({
-      schemaVersion: 1,
-      appliedAt,
-      timezone: 'Asia/Shanghai',
-      periods: getBeijingPeriods(new Date(appliedAt)),
-      applied: [{
-        characterId: character.characterId,
-        delta: 1,
-        counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
-      }],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        appliedAt,
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(appliedAt)),
+        applied: [{
+          characterId: character.characterId,
+          delta: 1,
+          counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
+        }],
+      },
     }));
     await env.flush();
 
@@ -985,15 +997,17 @@ describe('ApplauseStore', () => {
     // A 200 merges confirmed counts (generation mismatch → no inFlight steal).
     const appliedAtA = new Date(env.wall).toISOString();
     postResolvers[0]!(jsonResponse({
-      schemaVersion: 1,
-      appliedAt: appliedAtA,
-      timezone: 'Asia/Shanghai',
-      periods: getBeijingPeriods(new Date(appliedAtA)),
-      applied: [{
-        characterId: character.characterId,
-        delta: 1,
-        counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
-      }],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        appliedAt: appliedAtA,
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(appliedAtA)),
+        applied: [{
+          characterId: character.characterId,
+          delta: 1,
+          counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
+        }],
+      },
     }));
     await env.flush();
     // Drain is scheduled after A settles; fire idle/0 timers so B can seal.
@@ -1009,15 +1023,17 @@ describe('ApplauseStore', () => {
     // Batch B success settles its own ownership.
     const appliedAtB = new Date(env.wall).toISOString();
     postResolvers[1]!(jsonResponse({
-      schemaVersion: 1,
-      appliedAt: appliedAtB,
-      timezone: 'Asia/Shanghai',
-      periods: getBeijingPeriods(new Date(appliedAtB)),
-      applied: [{
-        characterId: character.characterId,
-        delta: 2,
-        counts: { day: 13, week: 13, month: 13, year: 13, total: 1_013 },
-      }],
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        appliedAt: appliedAtB,
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(appliedAtB)),
+        applied: [{
+          characterId: character.characterId,
+          delta: 2,
+          counts: { day: 13, week: 13, month: 13, year: 13, total: 1_013 },
+        }],
+      },
     }));
     await env.flush();
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
@@ -1061,14 +1077,16 @@ describe('ApplauseStore', () => {
       if (init?.method !== 'POST') return new Response('rate', { status: 429 });
       const increments = decodePostedIncrements(init.body);
       return jsonResponse({
-        schemaVersion: 1,
-        appliedAt: new Date(env.wall).toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods: getBeijingPeriods(new Date(env.wall)),
-        applied: increments.map((increment) => ({
-          ...increment,
-          counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
-        })),
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        data: {
+          appliedAt: new Date(env.wall).toISOString(),
+          timezone: 'Asia/Shanghai',
+          periods: getBeijingPeriods(new Date(env.wall)),
+          applied: increments.map((increment) => ({
+            ...increment,
+            counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
+          })),
+        },
       });
     });
     const store = authenticatedStore(env.value);
@@ -1229,11 +1247,11 @@ describe('ApplauseStore', () => {
     env.wall = Date.parse('2026-07-10T12:00:02.000Z');
     const futureId = 999_999;
     const full = rankingBody(10, '2026-07-10T12:00:01.000Z');
-    full.characters[0] = {
-      ...full.characters[0],
-      counts: { ...full.characters[0].counts, week: 10 },
+    full.data.characters[0] = {
+      ...full.data.characters[0],
+      counts: { ...full.data.characters[0].counts, week: 10 },
     };
-    full.characters.push({
+    full.data.characters.push({
       characterId: futureId,
       counts: { day: 20, week: 20, month: 20, year: 20, total: 20 },
     });
@@ -1407,15 +1425,17 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') {
         return jsonResponse({
-          schemaVersion: 1,
-          appliedAt: '2026-07-13T12:00:00.000Z',
-          timezone: 'Asia/Shanghai',
-          periods: getBeijingPeriods(new Date('2026-07-13T12:00:00.000Z')),
-          applied: [{
-            characterId: character.characterId,
-            delta: 1,
-            counts: { day: 1, week: 50, month: 50, year: 50, total: 50 },
-          }],
+          schemaVersion: APPLAUSE_SCHEMA_VERSION,
+          data: {
+            appliedAt: '2026-07-13T12:00:00.000Z',
+            timezone: 'Asia/Shanghai',
+            periods: getBeijingPeriods(new Date('2026-07-13T12:00:00.000Z')),
+            applied: [{
+              characterId: character.characterId,
+              delta: 1,
+              counts: { day: 1, week: 50, month: 50, year: 50, total: 50 },
+            }],
+          },
         });
       }
       return jsonResponse(weeklyBody(10, '2026-07-10T12:00:00.000Z'));
@@ -1440,15 +1460,17 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') {
         return jsonResponse({
-          schemaVersion: 1,
-          appliedAt: '2026-07-10T12:00:05.000Z',
-          timezone: 'Asia/Shanghai',
-          periods: getBeijingPeriods(new Date('2026-07-10T12:00:05.000Z')),
-          applied: [{
-            characterId: character.characterId,
-            delta: 1,
-            counts: { day: 20, week: 20, month: 20, year: 20, total: 1_020 },
-          }],
+          schemaVersion: APPLAUSE_SCHEMA_VERSION,
+          data: {
+            appliedAt: '2026-07-10T12:00:05.000Z',
+            timezone: 'Asia/Shanghai',
+            periods: getBeijingPeriods(new Date('2026-07-10T12:00:05.000Z')),
+            applied: [{
+              characterId: character.characterId,
+              delta: 1,
+              counts: { day: 20, week: 20, month: 20, year: 20, total: 1_020 },
+            }],
+          },
         });
       }
       if (phase === 'stale') {
@@ -1861,22 +1883,23 @@ describe('ApplauseStore daily quota', () => {
     env.value.sessionStorage = storage;
     const dayId = getBeijingPeriods(new Date(env.wall)).day;
     const resetAtEpochMs = getApplausePeriodEndMs('day', dayId)!;
-    storage.setItem('daoyuan:applause-quota:v2', '{"legacy":true}');
     storage.setItem(APPLAUSE_QUOTA_STORAGE_KEY, JSON.stringify({
-      schemaVersion: 3,
-      sessionKey: TEST_AUTH_SESSION_KEY,
-      request: { dayId, resetAtEpochMs, hasLocalAuthority: false },
-      characters: [{
-        characterId: character.characterId,
-        request: { dayId, resetAtEpochMs, hasLocalAuthority: true },
-        localSnapshot: {
-          policy: 'applause-character-day',
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      data: {
+        sessionKey: TEST_AUTH_SESSION_KEY,
+        request: { dayId, resetAtEpochMs, hasLocalAuthority: false },
+        characters: [{
           characterId: character.characterId,
-          dayId,
-          remaining: 0,
-          resetAtEpochMs,
-        },
-      }],
+          request: { dayId, resetAtEpochMs, hasLocalAuthority: true },
+          localSnapshot: {
+            policy: 'applause-character-day',
+            characterId: character.characterId,
+            dayId,
+            remaining: 0,
+            resetAtEpochMs,
+          },
+        }],
+      },
     }));
 
     const store = authenticatedStore(env.value);
@@ -1896,7 +1919,6 @@ describe('ApplauseStore daily quota', () => {
       quotaExhausted: true,
       writeDisabled: false,
     });
-    expect(storage.getItem('daoyuan:applause-quota:v2')).toBeNull();
   });
 
   it('rolls back a whole mixed batch and discards later work only for the exhausted character', async () => {
@@ -1929,8 +1951,10 @@ describe('ApplauseStore daily quota', () => {
     const resetSeconds = quota.headers.get('RateLimit')?.match(/;t=(\d+)/u)?.[1];
     if (!resetSeconds) throw new Error('Expected quota reset seconds');
     resolveFirstPost?.(new Response(JSON.stringify({
-      schemaVersion: 1,
-      error: { code: 'RATE_LIMITED', message: '请求过于频繁' },
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        error: { code: 'RATE_LIMITED', message: '请求过于频繁' },
+      },
     }), {
       status: 429,
       headers: {
@@ -2048,14 +2072,16 @@ describe('ApplauseStore daily quota', () => {
         const increments = decodePostedIncrements(init.body);
         const appliedAt = new Date(env.wall).toISOString();
         return jsonResponse({
-          schemaVersion: 1,
-          appliedAt,
-          timezone: 'Asia/Shanghai',
-          periods: getBeijingPeriods(new Date(appliedAt)),
-          applied: increments.map((increment) => ({
-            ...increment,
-            counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
-          })),
+          schemaVersion: APPLAUSE_SCHEMA_VERSION,
+          data: {
+            appliedAt,
+            timezone: 'Asia/Shanghai',
+            periods: getBeijingPeriods(new Date(appliedAt)),
+            applied: increments.map((increment) => ({
+              ...increment,
+              counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
+            })),
+          },
         });
       }
       return jsonResponse(weeklyBody());
@@ -2140,8 +2166,10 @@ describe('ApplauseStore daily quota', () => {
         if (init?.method === 'POST') {
           if (failure === 'network rejection') throw new TypeError('response lost');
           return jsonResponse({
-            schemaVersion: 1,
-            error: { code: 'SERVICE_UNAVAILABLE', message: '服务暂时不可用' },
+            schemaVersion: APPLAUSE_SCHEMA_VERSION,
+            data: {
+              error: { code: 'SERVICE_UNAVAILABLE', message: '服务暂时不可用' },
+            },
           }, 503, { 'Retry-After': '60' });
         }
         return jsonResponse(weeklyBody());
@@ -2357,8 +2385,10 @@ describe('ApplauseStore daily quota', () => {
       if (init?.method === 'POST') {
         const quota = quotaResponse(env.wall - 1_000, 0, character.characterId, 0);
         return new Response(JSON.stringify({
-          schemaVersion: 1,
-          error: { code: 'RATE_LIMITED', message: '请求过于频繁' },
+          schemaVersion: APPLAUSE_SCHEMA_VERSION,
+          data: {
+            error: { code: 'RATE_LIMITED', message: '请求过于频繁' },
+          },
         }), {
           status: 429,
           headers: {
@@ -2422,11 +2452,13 @@ describe('ApplauseStore daily quota', () => {
     const dayId = getBeijingPeriods(new Date(dateMs)).day;
     const resetAtEpochMs = getApplausePeriodEndMs('day', dayId)!;
     sender.postMessage({
-      schemaVersion: 3,
-      policy: 'applause-day',
-      dayId,
-      remaining: 0,
-      resetAtEpochMs,
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      data: {
+        policy: 'applause-day',
+        dayId,
+        remaining: 0,
+        resetAtEpochMs,
+      },
     });
 
     expect(store.getQuotaSnapshot()).toMatchObject({
@@ -2501,11 +2533,13 @@ describe('ApplauseStore daily quota', () => {
 
     const localQuota = fresh.getQuotaSnapshot();
     sender.postMessage({
-      schemaVersion: 3,
-      policy: 'applause-day',
-      dayId: localQuota.dayId,
-      remaining: 0,
-      resetAtEpochMs: localQuota.resetAtEpochMs,
+      schemaVersion: APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION,
+      data: {
+        policy: 'applause-day',
+        dayId: localQuota.dayId,
+        remaining: 0,
+        resetAtEpochMs: localQuota.resetAtEpochMs,
+      },
     });
     expect(fresh.getQuotaSnapshot()).toMatchObject({
       state: 'authoritative',

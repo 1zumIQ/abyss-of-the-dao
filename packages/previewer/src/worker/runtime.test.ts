@@ -67,9 +67,9 @@ import {
   type WorkshopPreviewWorkerResponse,
 } from '@daoyuan/previewer/worker/protocol';
 import {
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerResponseV3,
+  decodeWorkshopTavernApplyWorkerResponse,
+  encodeWorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -1041,7 +1041,7 @@ function createHarness(options: Readonly<{
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
-  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV3[] = [];
+  const tavernApplyResponses: WorkshopTavernApplyWorkerResponse[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     reportFailure: recordFailure,
     postMessage(message, transfer = []) {
@@ -1056,7 +1056,7 @@ function createHarness(options: Readonly<{
       }
       try {
         tavernApplyResponses.push(
-          workshopTavernApplyWorkerResponseCodec.decode(delivered).data,
+          decodeWorkshopTavernApplyWorkerResponse(delivered),
         );
       } catch {
         detailResponses.push(decodeWorkshopLocalPreviewDetailResponse(delivered));
@@ -1110,9 +1110,9 @@ function createHarness(options: Readonly<{
     currentRevision: () => revision,
     async createTavernApplyPlan(
       snapshotId: string,
-    ): Promise<readonly WorkshopTavernApplyWorkerResponseV3[]> {
+    ): Promise<readonly WorkshopTavernApplyWorkerResponse[]> {
       tavernApplyResponses.length = 0;
-      await runtime.handleMessage(workshopTavernApplyWorkerRequestCodec.encode({
+      await runtime.handleMessage(encodeWorkshopTavernApplyWorkerRequest({
         source: 'daoyuan-workshop-tavern-apply-worker',
         type: 'create-apply-plan',
         requestId: `tavern_apply_${revision}`,

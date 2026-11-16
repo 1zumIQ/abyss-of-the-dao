@@ -415,14 +415,16 @@ function createWeeklyRankingStore(
   const asOf = now + authorityOffsetMs;
   const weekId = getBeijingPeriods(new Date(asOf)).week;
   const body = {
-    schemaVersion: 1,
-    asOf: new Date(asOf).toISOString(),
-    timezone: 'Asia/Shanghai',
-    periods: { week: weekId },
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-      characterId: character.characterId,
-      week: counts.get(character.characterId) ?? 0,
-    })),
+    schemaVersion: 3,
+    data: {
+      asOf: new Date(asOf).toISOString(),
+      timezone: 'Asia/Shanghai',
+      periods: { week: weekId },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+        characterId: character.characterId,
+        week: counts.get(character.characterId) ?? 0,
+      })),
+    },
   };
   return createTestApplauseStore(vi.fn(async () => new Response(JSON.stringify(body), {
     status: 200,
@@ -859,28 +861,32 @@ describe('GalleryClient', () => {
       [qiao.id, 20],
     ]);
     const weekly = {
-      schemaVersion: 1,
-      asOf: new Date(APPLAUSE_TEST_NOW - 1_000).toISOString(),
-      timezone: 'Asia/Shanghai',
-      periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
-        characterId,
-        week: initialCounts.get(characterId) ?? 0,
-      })),
+      schemaVersion: 3,
+      data: {
+        asOf: new Date(APPLAUSE_TEST_NOW - 1_000).toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
+          characterId,
+          week: initialCounts.get(characterId) ?? 0,
+        })),
+      },
     };
     const fullAsOf = new Date(APPLAUSE_TEST_NOW).toISOString();
     const full = {
-      schemaVersion: 1,
-      asOf: fullAsOf,
-      timezone: 'Asia/Shanghai',
-      periods: getBeijingPeriods(new Date(fullAsOf)),
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => {
-        const week = latestCounts.get(characterId) ?? 0;
-        return {
-          characterId,
-          counts: { day: week, week, month: week, year: week, total: week },
-        };
-      }),
+      schemaVersion: 3,
+      data: {
+        asOf: fullAsOf,
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(fullAsOf)),
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => {
+          const week = latestCounts.get(characterId) ?? 0;
+          return {
+            characterId,
+            counts: { day: week, week, month: week, year: week, total: week },
+          };
+        }),
+      },
     };
     const store = createTestApplauseStore(vi.fn(async (input) => new Response(
       JSON.stringify(String(input).endsWith('/rankings/weekly') ? weekly : full),

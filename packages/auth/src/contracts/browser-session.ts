@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -8,7 +9,6 @@ import { z } from 'zod';
 export const AUTH_BROWSER_SCHEMA_VERSION = 2 as const;
 
 export const AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth';
-export const LEGACY_AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth:v1';
 
 export const authSessionKeySchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 
@@ -57,24 +57,9 @@ export const authSessionResponseCodec = createVersionedEnvelopeCodec({
 const authSessionBroadcastDataSchema = z.object({
   type: z.literal('session-changed'),
 });
-const authSessionBroadcastEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authSessionBroadcastDataSchema,
-);
-const legacyAuthSessionBroadcastSchema = z.object({
-  schemaVersion: z.literal(1),
-  type: z.literal('session-changed'),
-});
-const authSessionBroadcastPersistedSchema = z.union([
-  authSessionBroadcastEnvelopeSchema,
-  legacyAuthSessionBroadcastSchema,
-]);
-
-const authSessionBroadcastCodec = createVersionedEnvelopeCodec({
+const authSessionBroadcastCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authSessionBroadcastDataSchema,
-  persistedSchema: authSessionBroadcastPersistedSchema,
-  migrate: () => ({ type: 'session-changed' as const }),
 });
 
 export type AuthProfile = z.infer<typeof authProfileSchema>;
@@ -91,10 +76,6 @@ export function encodeAuthSessionResponse(value: AuthSessionResponse) {
 export function decodeAuthSessionResponse(value: unknown): AuthSessionResponse | null {
   const decoded = authSessionResponseCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
-}
-
-export function isAuthSessionResponse(value: unknown): value is AuthSessionResponse {
-  return authSessionResponseDataSchema.safeParse(value).success;
 }
 
 export function isAuthSessionKey(value: unknown): value is string {

@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
-  registryConsumerCacheRefreshCodec,
+  encodeRegistryConsumerCacheRefreshHeader,
   type RegistryConsumerCacheRefreshTarget,
 } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
@@ -121,7 +121,7 @@ function createRequest(
         Accept: '*/*',
         Authorization: `Bearer ${secret.data}`,
         ...(target === undefined ? {} : {
-          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: registryConsumerCacheRefreshCodec.encodeJson(target),
+          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: encodeRegistryConsumerCacheRefreshHeader(target),
         }),
       },
       redirect: 'manual',

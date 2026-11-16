@@ -11,8 +11,6 @@ import {
   CARD_MANIFEST_CORE_VERSIONS,
 } from '@daoyuan/content/versioning/cards';
 
-const BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION = 2 as const;
-
 const V1_CARD_COMPONENT_IDS = [
   'daoyuan.core',
   'daoyuan.worldbook.core',
@@ -240,8 +238,7 @@ function locatorIdentityKey(locator: Readonly<{
   return `${locator.sourceType}:${locator.sourceId}:${locator.sourceName}`;
 }
 
-export const builtinEntryRegistrySchemaV2 = z.strictObject({
-  schemaVersion: z.literal(BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION),
+export const builtinEntryRegistrySchema = z.strictObject({
   reviewState: z.literal('reviewed'),
   entries: z.array(registryEntrySchema).min(1),
 }).superRefine((registry, context) => {
@@ -340,8 +337,8 @@ export const builtinEntryRegistrySchemaV2 = z.strictObject({
 
 export type CardManifestCoreVersion = z.infer<typeof coreVersionSchema>;
 export type V1CardComponentId = z.infer<typeof v1CardComponentIdSchema>;
-type BuiltinEntryRegistryV2 = z.infer<typeof builtinEntryRegistrySchemaV2>;
-export type ReviewedBuiltinEntry = BuiltinEntryRegistryV2['entries'][number];
+type BuiltinEntryRegistry = z.infer<typeof builtinEntryRegistrySchema>;
+export type ReviewedBuiltinEntry = BuiltinEntryRegistry['entries'][number];
 export type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][number];
 
 /**
@@ -349,7 +346,7 @@ export type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][numbe
  * code never derives an entryId from a source name, numeric ID, UUID, or array
  * position. Candidate generation lives in a separate build-only script.
  */
-export const BUILTIN_ENTRY_REGISTRY = builtinEntryRegistrySchemaV2.parse(
+export const BUILTIN_ENTRY_REGISTRY = builtinEntryRegistrySchema.parse(
   reviewedRegistryJson,
 );
 

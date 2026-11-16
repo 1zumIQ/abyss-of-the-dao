@@ -98,10 +98,7 @@ const currentEmbedMessageEnvelopeSchema = createEnvelopeSchema(
   daoyuanEmbedMessageDataSchema,
 );
 
-const legacyEmbedMessageSchema = z.unknown().transform((value, context): {
-  legacyVersion: typeof DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION;
-  data: DaoyuanEmbedMessage;
-} | typeof z.NEVER => {
+const legacyEmbedMessageSchema = z.unknown().transform((value, context): { data: DaoyuanEmbedMessage } | typeof z.NEVER => {
   const version = z.object({
     version: z.literal(DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION),
   }).safeParse(value);
@@ -116,10 +113,7 @@ const legacyEmbedMessageSchema = z.unknown().transform((value, context): {
     }
     return z.NEVER;
   }
-  return {
-    legacyVersion: DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION,
-    data: message.data,
-  };
+  return { data: message.data };
 });
 
 const daoyuanEmbedMessageCodec = createVersionedEnvelopeCodec({

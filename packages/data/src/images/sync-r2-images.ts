@@ -14,7 +14,6 @@ import {
 import cliProgress from 'cli-progress';
 import pc from 'picocolors';
 import sharp, { type ResizeOptions, type SharpOptions } from 'sharp';
-import { z } from 'zod';
 
 import { managedImageOgSize } from '@daoyuan/content/images';
 
@@ -38,13 +37,10 @@ import {
   LOSSLESS_IMAGE_NORMALIZER_PROFILE,
 } from '@daoyuan/data/image-normalizer-profile';
 import {
-  IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
   IMAGE_NAMESPACE,
   OG_PROFILE,
   compareUsages,
-  createImageAssetManifest,
   createImageProfileFingerprint,
-  decodeImageAssetManifest,
   imageAssetManifestDataSchema,
   usageKey,
   type ImageAssetManifest,
@@ -84,10 +80,6 @@ const SOURCE_DECODE_OPTIONS = Object.freeze({
   limitInputPixels: 40_000_000,
   sequentialRead: true,
 }) satisfies SharpOptions;
-
-const manifestVersionSchema = z.object({
-  schemaVersion: z.number().int(),
-});
 
 export interface ImageAssetUpload {
   key: string;
@@ -1194,31 +1186,8 @@ export function readSourceImageEntries(
   });
 }
 
-export function decodeImageAssetManifestForSync(
-  value: unknown,
-  rebuildAllVersions: boolean,
-): ImageAssetManifest {
-  const version = manifestVersionSchema.safeParse(value);
-  if (
-    rebuildAllVersions
-    && version.success
-    && version.data.schemaVersion < IMAGE_ASSET_MANIFEST_SCHEMA_VERSION
-  ) {
-    return createImageAssetManifest();
-  }
-  return decodeImageAssetManifest(value).data;
-}
-
 /** The checked-in manifest that `daoyuan assets images sync` reads and writes. */
 export const IMAGE_ASSET_MANIFEST_PATH = catalogDataPath('data', 'catalog', 'image-assets.json');
-
-export function readImageAssetManifestForSync(
-  pathname: string,
-  rebuildAllVersions: boolean,
-): ImageAssetManifest {
-  if (!fs.existsSync(pathname)) return createImageAssetManifest();
-  return decodeImageAssetManifestForSync(readJson(pathname), rebuildAllVersions);
-}
 
 /** Validates requested registered versions, deduplicated in request order. */
 export function resolveImageSyncVersions(values: readonly string[]): ConcreteVersionKey[] {

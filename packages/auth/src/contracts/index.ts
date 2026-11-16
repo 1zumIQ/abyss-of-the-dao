@@ -4,7 +4,6 @@ import { z } from 'zod';
 export {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_SESSION_CHANNEL_NAME,
-  LEGACY_AUTH_SESSION_CHANNEL_NAME,
   authSessionKeySchema,
   authSessionResponseCodec,
   decodeAuthSessionBroadcast,
@@ -12,7 +11,6 @@ export {
   encodeAuthSessionBroadcast,
   encodeAuthSessionResponse,
   isAuthSessionKey,
-  isAuthSessionResponse,
   type AuthProfile,
   type AuthSessionBroadcast,
   type AuthSessionResponse,

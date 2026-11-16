@@ -1,11 +1,9 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
   APPLAUSE_ERROR_CODES,
-  APPLAUSE_LEGACY_SCHEMA_VERSION,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorResponse,
   type ApplauseErrorResponseData,
@@ -86,134 +84,37 @@ const errorResponseDataSchema = z.object({
   }),
 }) satisfies z.ZodType<ApplauseErrorResponseData>;
 
-const weeklyCurrentSchema = createEnvelopeSchema(
-  APPLAUSE_SCHEMA_VERSION,
-  weeklyResponseDataSchema,
-);
-const weeklyLegacySchema = weeklyResponseDataSchema.extend({
-  schemaVersion: z.literal(APPLAUSE_LEGACY_SCHEMA_VERSION),
-});
-// Envelope v2 carried the per-version featured Top N inside the weekly body.
-// Readers migrate it away; writers no longer produce it.
-const weeklyV2DataSchema = weeklyResponseDataSchema.extend({
-  featuredTopByVersion: z.record(z.string(), z.unknown()),
-});
-const weeklyCurrentV2Schema = z.object({
-  schemaVersion: z.literal(2),
-  data: weeklyV2DataSchema,
-});
-
-export const applauseWeeklyResponseCodec = createVersionedEnvelopeCodec({
+// Every Applause HTTP body is current-only; see the README lineage rows.
+export const applauseWeeklyResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: APPLAUSE_SCHEMA_VERSION,
   dataSchema: weeklyResponseDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    weeklyLegacySchema,
-    weeklyCurrentV2Schema,
-    weeklyCurrentSchema,
-  ]),
-  migrate: (persisted) => {
-    const data = persisted.schemaVersion === 2
-      ? { ...persisted.data }
-      : { ...persisted };
-    Reflect.deleteProperty(data, 'schemaVersion');
-    Reflect.deleteProperty(data, 'featuredTopByVersion');
-    return data;
-  },
 });
 
-const rankingCurrentSchema = createEnvelopeSchema(
-  APPLAUSE_SCHEMA_VERSION,
-  rankingResponseDataSchema,
-);
-const rankingLegacySchema = rankingResponseDataSchema.extend({
-  schemaVersion: z.literal(APPLAUSE_LEGACY_SCHEMA_VERSION),
-});
-
-export const applauseRankingResponseCodec = createVersionedEnvelopeCodec({
+export const applauseRankingResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: APPLAUSE_SCHEMA_VERSION,
   dataSchema: rankingResponseDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    rankingLegacySchema,
-    rankingCurrentSchema,
-  ]),
-  migrate: (persisted) => {
-    const data = { ...persisted };
-    Reflect.deleteProperty(data, 'schemaVersion');
-    return data;
-  },
 });
 
-const postRequestCurrentSchema = createEnvelopeSchema(
-  APPLAUSE_SCHEMA_VERSION,
-  postRequestDataSchema,
-);
-const postRequestLegacySchema = postRequestDataSchema.extend({
-  schemaVersion: z.literal(APPLAUSE_LEGACY_SCHEMA_VERSION),
-});
-
-export const applausePostRequestCodec = createVersionedEnvelopeCodec({
-  schemaVersion: APPLAUSE_SCHEMA_VERSION,
-  dataSchema: postRequestDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    postRequestLegacySchema,
-    postRequestCurrentSchema,
-  ]),
-  migrate: (persisted) => {
-    const data = { ...persisted };
-    Reflect.deleteProperty(data, 'schemaVersion');
-    return data;
-  },
-});
-
-const postResponseCurrentSchema = createEnvelopeSchema(
-  APPLAUSE_SCHEMA_VERSION,
-  postResponseDataSchema,
-);
-const postResponseLegacySchema = postResponseDataSchema.extend({
-  schemaVersion: z.literal(APPLAUSE_LEGACY_SCHEMA_VERSION),
-});
-
-export const applausePostResponseCodec = createVersionedEnvelopeCodec({
+export const applausePostResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: APPLAUSE_SCHEMA_VERSION,
   dataSchema: postResponseDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    postResponseLegacySchema,
-    postResponseCurrentSchema,
-  ]),
-  migrate: (persisted) => {
-    const data = { ...persisted };
-    Reflect.deleteProperty(data, 'schemaVersion');
-    return data;
-  },
 });
 
-const errorCurrentSchema = createEnvelopeSchema(
-  APPLAUSE_SCHEMA_VERSION,
-  errorResponseDataSchema,
-);
-const errorLegacySchema = errorResponseDataSchema.extend({
-  schemaVersion: z.literal(APPLAUSE_LEGACY_SCHEMA_VERSION),
+export const applauseErrorResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: APPLAUSE_SCHEMA_VERSION,
+  dataSchema: errorResponseDataSchema,
 });
 
 export const applauseHttpResponseSchema = z.union([
-  weeklyCurrentSchema,
-  rankingCurrentSchema,
-  postResponseCurrentSchema,
-  errorCurrentSchema,
+  applauseWeeklyResponseCodec.currentSchema,
+  applauseRankingResponseCodec.currentSchema,
+  applausePostResponseCodec.currentSchema,
+  applauseErrorResponseCodec.currentSchema,
 ]);
 
-export const applauseErrorResponseCodec = createVersionedEnvelopeCodec({
+export const applausePostRequestCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: APPLAUSE_SCHEMA_VERSION,
-  dataSchema: errorResponseDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    errorLegacySchema,
-    errorCurrentSchema,
-  ]),
-  migrate: (persisted) => {
-    const data = { ...persisted };
-    Reflect.deleteProperty(data, 'schemaVersion');
-    return data;
-  },
+  dataSchema: postRequestDataSchema,
 });
 
 export function encodeApplauseWeeklyResponse(response: ApplauseWeeklyResponse) {

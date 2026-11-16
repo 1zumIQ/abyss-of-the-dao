@@ -18,8 +18,8 @@ import {
 import { workshopTavernUnavailableInputEvidence } from './tavern-apply-evidence';
 import { projectWorkshopWorkerException } from './worker-exception';
 import type {
-  WorkshopTavernApplyWorkerRequestV1,
-  WorkshopTavernApplyWorkerResponseV3,
+  WorkshopTavernApplyWorkerRequest,
+  WorkshopTavernApplyWorkerResponse,
 } from './tavern-apply-protocol';
 
 type PlanInput = Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
@@ -46,7 +46,7 @@ type WorkshopTavernApplyRequestState = Readonly<{
 }>;
 
 type WorkshopTavernApplyRequestOutcome = Readonly<{
-  response: WorkshopTavernApplyWorkerResponseV3;
+  response: WorkshopTavernApplyWorkerResponse;
   transfer: readonly Transferable[];
 }>;
 
@@ -56,7 +56,7 @@ type WorkshopTavernApplyRequestOutcome = Readonly<{
  * other request receives a typed error instead of a plan.
  */
 export function respondToTavernApplyRequest(
-  request: WorkshopTavernApplyWorkerRequestV1,
+  request: WorkshopTavernApplyWorkerRequest,
   state: WorkshopTavernApplyRequestState,
   preflight: WorkshopTavernApplyPreflight,
 ): WorkshopTavernApplyRequestOutcome {
@@ -138,10 +138,10 @@ export function respondToTavernApplyRequest(
  * fields nor its class name, and WebKit also drops its cause.
  */
 export function workshopTavernApplyPlanErrorResponse(
-  request: WorkshopTavernApplyWorkerRequestV1,
+  request: WorkshopTavernApplyWorkerRequest,
   error: unknown,
   failureId: string | null = null,
-): Extract<WorkshopTavernApplyWorkerResponseV3, { type: 'error' }> {
+): Extract<WorkshopTavernApplyWorkerResponse, { type: 'error' }> {
   const rejection = workshopTavernApplyPlanRejectionV1(error);
   const evidence = workshopTavernApplyPlanFailureEvidenceSchemaV1.safeParse(
     rejection.evidence,
