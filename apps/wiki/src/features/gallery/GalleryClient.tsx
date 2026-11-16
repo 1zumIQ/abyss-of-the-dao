@@ -30,6 +30,7 @@ import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
 import { useHydrated } from '@/shared/shell/useHydrated';
 import { useToast } from '@daoyuan/ui/toast';
+import { RankingsToggle } from '@/shared/shell/RankingsToggle';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import {
   MobileShellChrome,
@@ -453,7 +454,7 @@ function GalleryClientContent({
           <div className="c-topbar__actions">
             <NotificationBell className="c-topbar__icon" />
             {rankingsHref === undefined ? null : (
-              <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label={t('rankings')}><Trophy aria-hidden="true" /></WikiMainNavigationLink>
+              <RankingsToggle href={rankingsHref} current={false} />
             )}
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>
