@@ -244,7 +244,7 @@ test.describe('mobile top bar slots', () => {
       const bar = await box(page.getByRole('banner'));
       const title = await box(page.getByRole('heading', { level: 1 }));
       expect(title.x + title.width / 2).toBeCloseTo(bar.x + bar.width / 2, 0);
-      await expect(page.getByRole('banner').getByRole('status')).toContainText(/Not saved.*Tavern connected/);
+      await expect(page.getByRole('banner').getByRole('status')).toContainText(/Not saved.*Connected/);
     });
   }
 
