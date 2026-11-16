@@ -59,7 +59,9 @@ describe('notification management', () => {
     let resolve!: (response: Response) => void;
     vi.stubGlobal('fetch', () => new Promise<Response>((done) => { resolve = done; }));
     mount();
-    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+    // One loading layer from the host under the page head, not a second titled panel.
+    expect(screen.getByRole('status', { name: 'Notifications' })).toHaveTextContent('Loading');
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
     await act(async () => resolve(Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 })));
     expect(await screen.findByRole('alert')).toHaveTextContent('can’t manage');
     expect(screen.queryByRole('button', { name: 'New announcement' })).not.toBeInTheDocument();

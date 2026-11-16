@@ -21,6 +21,7 @@
     "./administration/ui/administration-list.css": "./src/administration/ui/administration-list.css",
     "./administration/ui/administration-navigation": "./src/administration/ui/administration-navigation.tsx",
     "./administration/ui/administration.css": "./src/administration/ui/administration.css",
+    "./administration/ui/management-loading": "./src/administration/ui/management-loading.tsx",
     "./administration/ui/data/AdministrationDataState": "./src/administration/ui/data/AdministrationDataState.tsx",
     "./administration/ui/data/AdministrationNavigationData": "./src/administration/ui/data/AdministrationNavigationData.tsx",
     "./administration/ui/data/CardManifestData": "./src/administration/ui/data/CardManifestData.tsx",

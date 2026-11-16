@@ -32,7 +32,7 @@ import { ReviewWorkspace } from '@daoyuan/review/ui/client/review-workspace';
 import {
   ReviewInlineDataState,
 } from '@daoyuan/review/ui/client/inline-data-state';
-import { StatePanel } from '@daoyuan/ui/state-panel';
+import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
@@ -245,10 +245,10 @@ export function SubmissionData({
         lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
         title={translateCopy("reviewsubmissiondata.reviewSubmission")}
       >
-        <StatePanel
-          eyebrow={translateCopy("reviewsubmissiondata.reviewDetails")}
-          title={translateCopy("reviewsubmissiondata.loadingSubmittedContent")}
+        <ManagementLoading
           description={translateCopy("reviewsubmissiondata.loadingValidationDependencyChecksDiffsAndSubmittedContent")}
+          shape="record"
+          title={translateCopy("reviewsubmissiondata.loadingSubmittedContent")}
         />
       </ReviewPage>
     );
