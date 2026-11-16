@@ -39,6 +39,11 @@ function TestFrame({ title, lead, actions, children }: Readonly<{ title: string;
   </main>;
 }
 
+/** The delivery's loading layer, reduced to what it announces. */
+function TestLoading({ title, description }: ComponentProps<NotificationAdministrationHost['Loading']>) {
+  return <div role="status" aria-label={title}>{description}</div>;
+}
+
 /** A labelled region in place of the delivery's side drawer. */
 function TestDrawer({ open, onOpenChange, eyebrow, title, closeLabel, footer, children }: ComponentProps<NotificationAdministrationHost['Drawer']>) {
   if (!open) return null;
@@ -66,6 +71,7 @@ function useTestSessionKey(): string | null {
 export const administrationTestHost: NotificationAdministrationHost = Object.freeze({
   apiPath: ADMINISTRATION_TEST_API_PATH,
   Frame: TestFrame,
+  Loading: TestLoading,
   Drawer: TestDrawer,
   ReturnActions: TestReturnActions,
   LoginAction: TestLoginAction,

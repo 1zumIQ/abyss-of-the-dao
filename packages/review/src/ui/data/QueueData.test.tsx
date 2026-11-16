@@ -70,6 +70,21 @@ describe('Review desk', () => {
       .toHaveAttribute('href', '/workshop/review?view=decided&packageType=mod');
   });
 
+  it('loads each tab in one status inside the desk frame, with the tabs kept', () => {
+    mocks.queue.isLoading = true;
+    const { rerender } = render(<QueueData desk={waiting} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Review desk' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Review desk' })).toBeVisible();
+    expect(screen.getByRole('status', { name: 'Loading pending submissions…' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+
+    mocks.operations.isLoading = true;
+    rerender(<QueueData desk={{ view: 'publishing', packageType: 'all' }} />);
+    expect(screen.getByRole('status', { name: 'Loading publication tasks…' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+  });
+
   it('keeps an access failure inside the desk frame', () => {
     mocks.queue.error = new WorkshopDataError('http', 'Forbidden', 403, 'REVIEW_FORBIDDEN');
 

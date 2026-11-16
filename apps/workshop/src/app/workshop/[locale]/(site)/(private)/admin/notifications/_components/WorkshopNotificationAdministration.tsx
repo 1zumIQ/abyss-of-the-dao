@@ -8,6 +8,7 @@ import {
   type NotificationAdministrationHost,
 } from '@daoyuan/notifications/administration/ui';
 import { AdministrationPage, AdministrationReturnActions } from '@daoyuan/workshop-governance/administration/ui/admin-page';
+import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 // The notification lists draw the shared administration list classes; the frame brings the tabs'.
 import '@daoyuan/workshop-governance/administration/ui/administration-list.css';
 import { workshopMutationFailureFactsDetails } from '@daoyuan/workshop-client/shell/client-http';
@@ -61,6 +62,7 @@ function useWorkshopSessionKey(): string | null {
 const workshopNotificationAdministrationHost: NotificationAdministrationHost = Object.freeze({
   apiPath: '/workshop/api/admin/notifications',
   Frame: NotificationAdministrationFrame,
+  Loading: ManagementLoading,
   Drawer: NotificationAdministrationDrawer,
   ReturnActions: AdministrationReturnActions,
   LoginAction: NotificationAdministrationLogin,

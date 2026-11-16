@@ -12,7 +12,7 @@ import { PublicationRetry } from '@daoyuan/review/ui/client/publication-retry';
 import {
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
-import { StatePanel } from '@daoyuan/ui/state-panel';
+import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 
 import { useReviewPublication } from './hooks';
 import { ReviewFrameFailure, reviewDeskCrumbs } from './review-frame';
@@ -74,10 +74,10 @@ export function PublicationData({
           </PublicationStatus>
         </ReviewStaleData>
       ) : (
-        <StatePanel
-          eyebrow={translateCopy("publicationRecord2")}
-          title={translateCopy("reviewpublicationdata.loadingPublicationStatus")}
+        <ManagementLoading
           description={translateCopy("reviewpublicationdata.loadingPublicationStatusAndExecutionRecords")}
+          shape="record"
+          title={translateCopy("reviewpublicationdata.loadingPublicationStatus")}
         />
       )}
     </ReviewPage>
