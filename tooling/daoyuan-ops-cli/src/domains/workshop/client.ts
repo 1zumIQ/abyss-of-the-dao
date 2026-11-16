@@ -249,7 +249,6 @@ export type ValidationRun = z.infer<typeof validationRunSchema>;
 export type DraftValidationFinding = z.infer<typeof validationFindingSchemaV1>;
 export type SubmitOutcome = z.infer<typeof submitResponseSchema>['data'];
 export type SubmissionDetail = z.infer<typeof submissionResponseSchema>['data'];
-export type ReviewDecision = z.infer<typeof decisionSchema>;
 export type PublicationStatus = z.infer<typeof publicationResponseSchema>['data'];
 
 export async function readDraftEditor(client: OperatorClient, draftId: string): Promise<DraftEditor> {
@@ -404,19 +403,23 @@ export async function readSubmissionFindings(client: OperatorClient, submissionI
   return section.kind === 'validation' ? section : null;
 }
 
-/** Approves with the detail's mutation token; a replayed decision answers 200. */
-export async function approveSubmission(
+/** Sends either decision with the detail's mutation token; a replay answers 200. */
+export async function submitReviewDecision(
   client: OperatorClient,
-  input: Readonly<{ submissionId: string; mutationToken: string; note: string | null }>,
-): Promise<Readonly<{ changed: boolean; decision: ReviewDecision }>> {
-  const body = {
-    schemaVersion: REVIEW_PROTOCOL_VERSION,
-    data: { mutationToken: input.mutationToken, action: 'approve', note: input.note },
-  };
+  input: Readonly<{
+    submissionId: string;
+    mutationToken: string;
+    analysisViewToken?: string | undefined;
+  } & ({ action: 'approve'; note: string | null } | { action: 'reject'; reason: string })>,
+) {
+  const { submissionId, ...decision } = input;
   const response = await client.json({
     method: 'POST',
-    path: `${submissionPath(input.submissionId)}/decisions`,
-    body,
+    path: `${submissionPath(submissionId)}/decisions`,
+    body: {
+      schemaVersion: REVIEW_PROTOCOL_VERSION,
+      data: decision.action === 'reject' ? { ...decision, feedback: [] } : decision,
+    },
     schema: decisionResponseSchema,
     statuses: [200, 201],
   });
