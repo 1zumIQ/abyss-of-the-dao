@@ -283,6 +283,8 @@ export function DirectoryPackageIntentAction({
   const utilityMenuRef = useRef<HTMLDivElement>(null);
   const [utilitiesCollapsed, setUtilitiesCollapsed] = useState(false);
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
+  // Phones keep the favorite star on the card and put feedback and share behind ⋯.
+  const [compactUtilities, setCompactUtilities] = useState(false);
   const actionLayoutKey = [primary?.label, ...secondaryActions.map((action) => action.label)].join('|');
   const focusStableControl = useCallback(() => {
     const target = pinRef.current?.querySelector<HTMLElement>('select:not(:disabled)')
@@ -314,12 +316,14 @@ export function DirectoryPackageIntentAction({
       const fullWidth = layoutWidth(full);
       const utilityWidth = fullWidth + layoutWidth(pin) + utilityGap;
       pin.parentElement!.style.setProperty('--card-utility-items-width', `${fullWidth}px`);
-      const collapsed = desktop.matches && leadingWidth + utilityWidth + barGap > availableWidth;
+      const compact = !desktop.matches;
+      const collapsed = compact || leadingWidth + utilityWidth + barGap > availableWidth;
       if (!collapsed && (document.activeElement === utilityToggleRef.current
         || utilityMenuRef.current?.contains(document.activeElement))) {
         focusStableControl();
       }
       setUtilitiesCollapsed(collapsed);
+      setCompactUtilities(compact);
       if (!collapsed) setUtilitiesOpen(false);
     };
     const observer = new ResizeObserver(measure);
@@ -405,9 +409,10 @@ export function DirectoryPackageIntentAction({
                 }
               }}
               className="c-pub-card-utility-menu" aria-label={t("additional_card_actions")}>
-              <CardUtilityButtons favorite={favorite} />
+              <CardUtilityButtons favorite={compactUtilities ? null : favorite} />
             </PopoverContent>
           </Popover>
+          {compactUtilities && favorite ? <span className="c-pub-card-favorite-slot">{favorite}</span> : null}
           <span className="c-pub-card-pin" ref={pinRef}>
             <PinVersionSelect
             candidateDisabled={candidateDisabled}

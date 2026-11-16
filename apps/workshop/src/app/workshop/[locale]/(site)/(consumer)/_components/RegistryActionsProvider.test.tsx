@@ -312,7 +312,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     expect(screen.queryByRole('heading', { name: 'Other item' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Remove Kept item from favorites" }));
-    expect(await screen.findByText("No favorites")).toBeInTheDocument();
+    expect(await screen.findByText("No favorites yet")).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
