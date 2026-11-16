@@ -9,13 +9,12 @@ export default defineOperation(workshopSubmissionListContract, async (input, con
   const client = await operatorClient(input.target, context);
   const items: unknown[] = [];
   const cursors = new Set<string>();
-  let cursor = input.cursor ?? null;
-  let nextCursor: string | null = null;
+  let nextCursor = input.cursor ?? null;
   let pages = 0;
   do {
     pages += 1;
     const page = await context.steps.run(`read-page-${pages}`, () => listReviewSubmissions(client, {
-      packageType: input.packageType, limit: Number(input.limit), cursor,
+      packageType: input.packageType, limit: Number(input.limit), cursor: nextCursor,
     }));
     items.push(...page.items);
     nextCursor = page.nextCursor;
@@ -23,7 +22,6 @@ export default defineOperation(workshopSubmissionListContract, async (input, con
       if (cursors.has(nextCursor)) throw failed('The review queue returned a repeated pagination cursor');
       cursors.add(nextCursor);
     }
-    cursor = nextCursor;
   } while (input.all && nextCursor !== null);
   const data = { target: input.target, packageType: input.packageType, pages, count: items.length, complete: nextCursor === null, nextCursor, items };
   const artifactPath = await context.artifacts.writeJson('review-queue.json', data);

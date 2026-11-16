@@ -43,8 +43,9 @@ export type NotificationListProps = Readonly<{
 }>;
 
 /**
- * A list's loading and failure states. Before data arrives a failure replaces the list with a
- * retry; afterwards a failed refresh is announced over the rows it keeps.
+ * A list's loading and failure states. Before data arrives the host's loading layer stands in for
+ * the list and a failure replaces it with a retry; afterwards a failed refresh is announced over
+ * the rows it keeps.
  */
 export function ListState<Data>({ state, operation, onAccessFailure, children }: Readonly<{
   state: SWRResponse<Data>;
@@ -53,17 +54,19 @@ export function ListState<Data>({ state, operation, onAccessFailure, children }:
   children: ReactNode;
 }>) {
   const copy = useTranslations(messages);
-  const { client, host: { FailureDetails, ReturnActions } } = useNotificationAdministration();
+  const { client, host: { FailureDetails, Loading, ReturnActions } } = useNotificationAdministration();
   const failure = accessFailureOf(state.error);
   useEffect(() => { if (failure) onAccessFailure(failure); }, [failure, onAccessFailure]);
   const details = client.failureDetails(state.error, operation);
 
+  if (state.data === undefined && !state.error) return <Loading title={copy('title')} description={copy('loading')} shape="list" />;
+
   if (state.data === undefined) return <StatePanel
-    icon={state.error ? <CircleAlert strokeWidth={1.5} /> : undefined}
-    tone={state.error ? 'error' : 'neutral'}
+    icon={<CircleAlert strokeWidth={1.5} />}
+    tone="error"
     title={copy('title')}
-    description={state.error ? <span role="alert">{copy('unavailable')}</span> : <span role="status">{copy('loading')}</span>}
-    action={state.error ? <><Button onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><ReturnActions /></> : undefined}
+    description={<span role="alert">{copy('unavailable')}</span>}
+    action={<><Button onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><ReturnActions /></>}
     details={details ? <FailureDetails {...details} /> : undefined}
   />;
 

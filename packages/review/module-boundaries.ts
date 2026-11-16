@@ -89,6 +89,7 @@ export default {
       'ui.state-panel',
       'workshop-client.data',
       'workshop-client.shell',
+      'workshop-governance.administration.ui',
     ],
     'review.server': [
       'content.workshop-identity',

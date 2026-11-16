@@ -57,6 +57,20 @@ describe('PublicationData frame', () => {
   });
 });
 
+describe('PublicationData loading', () => {
+  it('loads the record in one status inside the review frame', () => {
+    publication = undefined;
+    readError = undefined;
+
+    render(<PublicationData releasePublicationId={releasePublicationId} />);
+
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' }))
+      .getByRole('link', { name: 'Review desk' })).toHaveAttribute('href', '/workshop/review');
+    expect(screen.getByRole('status', { name: 'Loading publication status…' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+  });
+});
+
 describe('PublicationData retry lifecycle', () => {
   it('offers another retry only when the publication projection exposes a new attempt', async () => {
     const attempt = {
