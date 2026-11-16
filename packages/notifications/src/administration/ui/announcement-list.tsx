@@ -55,8 +55,10 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
   const filtered = search !== '' || polls !== 'all';
   const data = state.data;
 
-  return <ListState state={state} operation="list_announcements" onAccessFailure={onAccessFailure}>
-    {data ? <>
+  return <ListState
+    state={state}
+    onAccessFailure={onAccessFailure}
+    head={data ? <>
       {renderTabs(data.tabs)}
       <AdministrationToolbar>
         <AdministrationSearch label={copy('searchAnnouncements')} placeholder={copy('searchTitles')} shortcutHint={false} value={search} onCommit={(value) => url.update({ q: value === '' ? null : value })} />
@@ -73,6 +75,9 @@ export function AnnouncementList({ url, busy, onOpen, renderTabs, onAccessFailur
         />
         <AdministrationCount>{copy(filtered ? 'shown' : 'announcementTotal', { count: number(data.total) })}</AdministrationCount>
       </AdministrationToolbar>
+    </> : null}
+  >
+    {data ? <>
       {data.items.length === 0 ? <div className="c-empty">
         <Megaphone aria-hidden="true" className="c-empty__icon" />
         <h3 className="c-empty__title">{copy(filtered ? 'emptyFiltered' : 'emptyAnnouncementsTitle')}</h3>

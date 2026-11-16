@@ -41,7 +41,6 @@ export default {
       'ui.markdown-view-tabs',
       'ui.native-select',
       'ui.notice',
-      'ui.state-panel',
       'ui.text-code-editor-markdown',
       'ui.textarea',
     ],
