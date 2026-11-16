@@ -6,15 +6,25 @@ import { z } from 'zod';
 
 const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });
 const reviewQueueCursorSchema = z.strictObject({ submittedAt: z.iso.datetime({ offset: true }), submissionId: z.uuidv7() });
-const decisionSchema = z.discriminatedUnion('outcome', [
-  z.looseObject({ outcome: z.literal('approved') }), z.looseObject({ outcome: z.literal('rejected') }),
+const queueSubmissionSchema = z.object({
+  submissionId: z.uuidv7(),
+  packageId: z.string(),
+  version: z.string(),
+  packageType: packageTypeSchemaV1,
+  displayName: z.string(),
+  submittedAt: z.iso.datetime({ offset: true }),
+});
+// Preview wraps each submission in a desk row; Production still serves flat rows.
+// Project both to the existing CLI output, independent of fields used only by the desk.
+const queueItemSchema = z.union([
+  z.object({ submission: queueSubmissionSchema }).transform(({ submission }) => submission),
+  queueSubmissionSchema,
 ]);
 const queueSchema = envelope(1, z.object({
   allowedPackageTypes: z.array(packageTypeSchemaV1),
-  items: z.array(z.object({ submissionId: z.uuidv7(), packageId: z.string(), version: z.string(), packageType: packageTypeSchemaV1, displayName: z.string(), submittedAt: z.iso.datetime({ offset: true }) })),
+  items: z.array(queueItemSchema),
   nextCursor: reviewQueueCursorSchema.nullable(),
 }));
-const decisionResponseSchema = envelope(2, decisionSchema);
 const diffSchema = envelope(2, z.record(z.string(), z.unknown()));
 
 function encodeCursor(value: z.infer<typeof reviewQueueCursorSchema> | null) {
@@ -25,16 +35,7 @@ export async function listReviewSubmissions(client: OperatorClient, input: Reado
   const query = new URLSearchParams({ schemaVersion: '1', packageType: input.packageType, limit: String(input.limit) });
   if (input.cursor !== null) query.set('cursor', input.cursor);
   const page = (await client.json({ path: `/workshop/api/review/submissions?${query}`, schema: queueSchema })).data.data;
-  return { ...page, nextCursor: encodeCursor(page.nextCursor) };
-}
-
-export async function rejectReviewSubmission(client: OperatorClient, input: Readonly<{ submissionId: string; mutationToken: string; reason: string }>) {
-  const response = await client.json({
-    method: 'POST', path: `/workshop/api/review/submissions/${encodeURIComponent(input.submissionId)}/decisions`,
-    body: { schemaVersion: 1, data: { mutationToken: input.mutationToken, action: 'reject', reason: input.reason, feedback: [] } },
-    schema: decisionResponseSchema, statuses: [200, 201],
-  });
-  return { changed: response.status === 201, decision: response.data.data };
+  return { items: page.items, nextCursor: encodeCursor(page.nextCursor) };
 }
 
 export async function readReviewDiff(client: OperatorClient, submissionId: string) {
