@@ -89,6 +89,11 @@
   background: currentcolor;
 }
 
+/* On a phone the bar is the page's own background, so the ring is too. */
+.c-mobile-topbar .c-workshop-tavern-control__status {
+  border-color: var(--bg);
+}
+
 .c-mobile-topbar .c-workshop-tavern-control:disabled .c-workshop-tavern-control__status {
   opacity: 1;
 }

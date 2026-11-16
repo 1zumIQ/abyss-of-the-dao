@@ -991,7 +991,7 @@
   line-height: 0.9375rem;
   text-align: center;
   background: var(--gold-bright, #e4c878);
-  border: 0.09375rem solid var(--panel, #151515);
+  border: 0.09375rem solid var(--bg, #0a0a0a);
   border-radius: var(--radius-full);
   box-shadow: none;
 }
