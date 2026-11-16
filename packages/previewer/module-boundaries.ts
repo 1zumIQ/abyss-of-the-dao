@@ -31,6 +31,11 @@ export default {
   },
   testSupportEntries: [
     {
+      id: 'previewer.test.configuration-overview-fixture',
+      entryFile: 'packages/previewer/testing/configuration-overview-fixture.ts',
+      importPath: '@daoyuan/previewer/testing/configuration-overview-fixture',
+    },
+    {
       id: 'previewer.test.workshop-preview-context',
       entryFile: 'packages/previewer/testing/workshop-preview-context.ts',
       importPath: '@daoyuan/previewer/testing/workshop-preview-context',
@@ -88,7 +93,10 @@ export default {
       'ui.button',
       'ui.cn',
       'ui.help-hint',
+      'ui.input-group',
+      'ui.native-select',
       'ui.section-head',
+      'ui.tabs',
       'previewer.view-model',
       'previewer.ui',
     ],
