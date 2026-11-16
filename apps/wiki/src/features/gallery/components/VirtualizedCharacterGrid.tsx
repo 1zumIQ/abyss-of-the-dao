@@ -22,6 +22,7 @@ import { CharacterCard, type CharacterCardRouteTarget } from "./CharacterCard";
 import { CharacterCardSkeleton } from "./CharacterCardSkeleton";
 import { INITIAL_STATIC_CARD_COUNT } from "./grid-window";
 import { revealDelayMs } from '@daoyuan/ui/reveal';
+import { galleryRevealDelay } from './gallery-reveal';
 import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
@@ -562,10 +563,11 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
   const featuredCharacters = feature && featuredVirtualRow && rows[featuredVirtualRow.index]?.kind === 'characters'
     ? (rows[featuredVirtualRow.index] as CharacterGridRow).characters.slice(0, feature.count)
     : [];
-  const renderCharacter = (character: GalleryCharacter, firstRow: boolean, revealIndex: number) => (
+  const renderCharacter = (character: GalleryCharacter, firstRow: boolean, revealRow: number, revealColumn: number) => (
     <CharacterCard character={character} source={source}
       transitionName={cardTransitionName(source, character)}
-      revealDelay={revealDelayMs(revealIndex)}
+      revealDelay={galleryRevealDelay(revealRow, revealColumn)}
+      entranceDelay={revealDelayMs(revealRow * metrics.columns + revealColumn)}
       favorite={favoriteIds.has(character.entryId)} onToggleFavorite={onToggleFavorite}
       onOpen={onOpen} onRouteIntent={onRouteIntent} portraitPreferences={portraitPreferences}
       getRouteTarget={getRouteTarget} imageLoading={firstRow ? 'eager' : 'lazy'} />
@@ -585,7 +587,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
             } as CSSProperties}>
             <FeaturedRowMarker source={feature.source} count={featuredCharacters.length} />
             {featuredCharacters.map((character, column) => (
-              <div key={character.entryId}>{renderCharacter(character, true, column)}</div>
+              <div key={character.entryId}>{renderCharacter(character, true, 0, column)}</div>
             ))}
           </div>
         ) : null}
@@ -607,7 +609,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
               <div key={character.entryId} className="c-character-virtual-grid__item"
                 style={{ width: `${metrics.cardWidthPx}px`,
                   transform: `translate(${column * (metrics.cardWidthPx + metrics.gapPx)}px, calc(${start}px + ${featured ? 'var(--featured-row-padding-block-start)' : '0px'}))` }}>
-                {renderCharacter(character, row.characterRowIndex === 0, row.characterRowIndex * metrics.columns + column)}
+                {renderCharacter(character, row.characterRowIndex === 0, row.characterRowIndex, column)}
               </div>,
             ];
           });

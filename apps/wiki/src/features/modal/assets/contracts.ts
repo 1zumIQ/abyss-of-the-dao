@@ -107,6 +107,8 @@ export type ModalCharacterAssetRouteResolution =
     canonicalName: string;
     matchedBy: 'name' | 'alias';
     versionsWithCharacter: VersionKey[];
+    /** The aliases of the latest version that has the character. */
+    aliases?: readonly string[];
   }>;
 
 const modalManifestRouteSchema = z.strictObject({
