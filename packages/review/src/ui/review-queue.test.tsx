@@ -17,8 +17,9 @@ vi.mock('next/link', () => ({
     children,
     prefetch: _prefetch,
     replace: _replace,
+    scroll: _scroll,
     ...props
-  }: ComponentProps<'a'> & { prefetch?: boolean | null; replace?: boolean }) => (
+  }: ComponentProps<'a'> & { prefetch?: boolean | null; replace?: boolean; scroll?: boolean }) => (
     <a {...props}>{children}</a>
   ),
 }));
@@ -77,8 +78,8 @@ describe('ReviewQueue capability filters', () => {
   ] as const)('projects allowed package filters for %j', (allowedTypes, hasDlc) => {
     render(<ReviewQueue now={now} query={query()} queue={queue([...allowedTypes])} />);
 
-    const filters = within(screen.getByRole('navigation', { name: "Review type" }));
-    expect(filters.getByRole('link', { name: "MOD" }))
+    const filters = within(screen.getByRole('group', { name: 'Type' }));
+    expect(filters.getByRole('link', { name: 'Mod' }))
       .toHaveAttribute('href', '/workshop/review?packageType=mod');
     expect(filters.queryByRole('link', { name: "DLC" }) !== null).toBe(hasDlc);
     if (hasDlc) expect(filters.getByRole('link', { name: "DLC" }))
@@ -120,11 +121,12 @@ describe('ReviewQueue triage and rows', () => {
     const [older, newer] = within(table).getAllByRole('row').slice(1);
     expect(within(older!).getByRole('link', { name: '雷劫重制' }))
       .toHaveAttribute('href', `/workshop/review/submissions/${ids.older}`);
-    expect(within(older!).getByText('by 雷霆工作室')).toBeVisible();
+    expect(within(older!).getByText(/^by 雷霆工作室/u)).toBeVisible();
     expect(within(older!).queryByText(`mod:${publisherId}.snow`)).not.toBeInTheDocument();
     expect(within(older!).getByText('Update from 2.4.1')).toBeVisible();
-    expect(within(older!).getByText('Passed · 2 warnings')).toBeVisible();
+    expect(within(older!).getByText('2 warnings')).toBeVisible();
     expect(within(older!).getByText('Dependencies changed')).toBeVisible();
+    expect(within(older!).getByText('1 script')).toBeVisible();
     expect(within(older!).getByText('6 images · 1 script')).toBeVisible();
     expect(within(older!).getByText('3 days')).toBeVisible();
     expect(within(newer!).getByText('New work')).toBeVisible();
@@ -155,11 +157,13 @@ describe('ReviewQueue triage and rows', () => {
     const table = screen.getByRole('table');
     expect(within(table).getByRole('columnheader', { name: 'Reviewer' })).toBeVisible();
     const [older, newer] = within(table).getAllByRole('row').slice(1);
-    expect(within(older!).getByText('墨轩 @moxuan')).toBeVisible();
+    // The board names each reviewer and says who is reviewing; the @username is the item's title.
+    expect(within(older!).getByText('墨轩')).toBeVisible();
+    expect(within(older!).getByTitle('@moxuan')).toBeVisible();
     expect(within(older!).getByText('You')).toBeVisible();
     expect(within(newer!).getByText('No one has it open')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Waiting submissions' }))
-      .getByRole('link', { name: /墨轩 @moxuan, You reviewing/u }))
+      .getByRole('link', { name: /墨轩 is reviewing, You're reviewing/u }))
       .toHaveAttribute('href', `/workshop/review/submissions/${ids.older}`);
   });
 

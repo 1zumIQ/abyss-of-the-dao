@@ -11,6 +11,9 @@
   width: min(var(--admin-layout-max), calc(100% - 2 * var(--workshop-gutter)));
   margin-inline: auto;
   padding-block-end: var(--space-12);
+  /* The management boards set their text on a 16px, 1.5 base rather than the site's 15px, 1.6. */
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .c-admin-layout__nav {
@@ -27,6 +30,13 @@
 .c-admin-layout__main.l-page {
   gap: var(--space-5);
   padding-block-end: 0;
+}
+
+/* A page's own sections (a list's toolbar, table and pager) keep the same rhythm as the page around
+   them, whether or not they sit in the stale-data boundary. */
+.c-admin-layout__main > .l-stack,
+.c-admin-layout__main > .c-workshop-stale-data > .l-stack {
+  gap: var(--space-5);
 }
 
 .c-admin-layout__main .c-page-head {
@@ -146,9 +156,9 @@
   background: color-mix(in srgb, var(--warning) 16%, transparent);
 }
 
-/* The new-window mark follows a count instead of pushing it off the end. */
-.c-admin-nav__item .c-admin-nav__count + .c-admin-nav__external {
-  margin-inline-start: 0;
+/* The current destination in the phone top bar's menu. */
+.c-admin-nav__menu-current {
+  color: var(--gold-bright);
 }
 
 .c-admin-nav__item .c-admin-nav__external {
@@ -161,5 +171,12 @@
 @media (max-width: 40rem) {
   .c-admin-layout__nav {
     display: none;
+  }
+
+  /* Phones set a list's filters, rows and pager 12px apart. */
+  .c-admin-layout__main.l-page,
+  .c-admin-layout__main > .l-stack,
+  .c-admin-layout__main > .c-workshop-stale-data > .l-stack {
+    gap: var(--space-3);
   }
 }

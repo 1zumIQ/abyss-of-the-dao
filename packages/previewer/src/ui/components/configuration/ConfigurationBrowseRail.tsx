@@ -7,19 +7,21 @@ import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import {
+  Book,
   BookOpen,
   ChevronRight,
+  FileCode,
   CircleAlert,
   CircleSlash,
   Gift,
   Layers,
   Layers3,
   Package,
-  PanelLeftClose,
-  PanelLeftOpen,
   Puzzle,
+  Regex,
   Search,
   SlidersHorizontal,
+  UserRound,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -54,6 +56,14 @@ const HIT_ICONS: Readonly<Record<ConfigurationSearchScopeV1, LucideIcon>> = {
   item: Package,
   group: Layers3,
   entry: BookOpen,
+};
+
+/** An entry hit's icon, by its kind: a book for worldbook entries, as the board draws them. */
+const ENTRY_ICONS: Readonly<Record<string, LucideIcon>> = {
+  worldbook: Book,
+  character: UserRound,
+  regex: Regex,
+  script: FileCode,
 };
 
 function categoryTone(id: ConfigurationCategoryIdV1): 'danger' | 'gold' | undefined {
@@ -196,11 +206,11 @@ export function ConfigurationSearchResults({
   let index = -1;
   return (
     <div className={styles.results} data-variant={variant}>
-      <div aria-label={t('search.scope')} className={cn('c-segmented', styles.results__scope)} role="group">
+      <div aria-label={t('search.scope')} className={styles.results__scope} role="group">
         {(['all', 'item', 'group', 'entry'] as const).map((candidate) => (
           <button
             aria-pressed={scope === candidate}
-            className="c-segmented__item"
+            className={styles.chip}
             key={candidate}
             onClick={() => onScopeChange(candidate)}
             onMouseDown={(event) => event.preventDefault()}
@@ -242,7 +252,10 @@ export function ConfigurationSearchResults({
                       candidate === 'entry' ? <span aria-hidden="true" /> : (
                         <span aria-hidden="true" className={styles.dot} data-tone={described.status ?? 'ok'} />
                       )
-                    ) : <Icon aria-hidden="true" className={styles.hit__icon} />}
+                    ) : (() => {
+                      const HitIcon = candidate === 'entry' ? ENTRY_ICONS[hit.kind ?? ''] ?? Icon : Icon;
+                      return <HitIcon aria-hidden="true" className={styles.hit__icon} />;
+                    })()}
                     <span className={styles.hit__name}><Highlighted hit={hit} /></span>
                     <span className={styles.hit__end}>{described.end}</span>
                     <span className={styles.hit__sub}>{described.sub}</span>
@@ -273,8 +286,6 @@ interface ConfigurationBrowseRailProps {
   itemCount: number;
   expanded: boolean;
   openCategoryId: ConfigurationCategoryIdV1 | null;
-  /** The rail's own collapse control, only where no top bar toggle owns the rail (outside the Workshop shell). */
-  onToggle?: () => void;
   onOpenCategory(id: ConfigurationCategoryIdV1): void;
   onSearch(): void;
   /** The search field, drawn when the rail is expanded. */
@@ -283,13 +294,15 @@ interface ConfigurationBrowseRailProps {
   surface?: 'file' | 'tavern';
 }
 
-/** Search first, then categories only: no item lists here. A category opens its own list over the graph. */
+/**
+ * Search first, then categories only: no item lists here. A category opens its own list over the graph.
+ * The rail draws no collapse control: the Workshop top bar's leading toggle opens and collapses it.
+ */
 export function ConfigurationBrowseRail({
   categories,
   itemCount,
   expanded,
   openCategoryId,
-  onToggle,
   onOpenCategory,
   onSearch,
   searchField,
@@ -305,11 +318,6 @@ export function ConfigurationBrowseRail({
     return (
       <aside aria-label={t('rail.title')} className={cn(styles.panel, styles.rail)} data-expanded="false" id={CONFIGURATION_BROWSE_SIDEBAR_ID}>
         <div className={styles.mini}>
-          {onToggle ? (
-            <Button aria-controls={CONFIGURATION_BROWSE_SIDEBAR_ID} aria-expanded={false} aria-label={t('rail.expand')} onClick={onToggle} size="icon" title={t('rail.expand')} type="button" variant="ghost">
-              <PanelLeftOpen aria-hidden="true" />
-            </Button>
-          ) : null}
           {categories ? (
             <>
               <Button aria-label={`${t('search.label')} (/)`} onClick={onSearch} size="icon" type="button" variant="ghost">
@@ -347,14 +355,6 @@ export function ConfigurationBrowseRail({
       <div className={styles.head}>
         <h2 className={styles.head__title}>{t('rail.title')}</h2>
         {categories ? <span className={styles.head__meta}>{t('rail.items', { count: itemCount })}</span> : null}
-        {onToggle ? (
-          <>
-            <span className={styles.spacer} />
-            <Button aria-controls={CONFIGURATION_BROWSE_SIDEBAR_ID} aria-expanded aria-label={t('rail.collapse')} onClick={onToggle} size="icon-sm" title={t('rail.collapse')} type="button" variant="ghost">
-              <PanelLeftClose aria-hidden="true" />
-            </Button>
-          </>
-        ) : null}
       </div>
       {categories ? (
         <>
@@ -407,7 +407,7 @@ export function ConfigurationCategoryTiles({
                 >
                   <Icon aria-hidden="true" className={styles.tile__icon} />
                   <span className={styles.tile__label}>{t(`category.${category.id}`)}</span>
-                  <b className={styles.tile__count} data-tone={categoryTone(category.id)}>{category.count}</b>
+                  <b className={styles.tile__count} data-tone={categoryTone(category.id)}><span>{category.count}</span></b>
                   {category.bar && total > 0 ? (
                     <span aria-label={barLabel(category, t)} className={cn(styles.bar, styles.tile__bar)} role="img">
                       {(['ok', 'changed', 'action', 'warning', 'inactive'] as const).map((status) => (

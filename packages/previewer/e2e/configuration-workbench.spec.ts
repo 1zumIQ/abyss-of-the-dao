@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { expect, test } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 
@@ -23,11 +25,13 @@ for (const viewport of [{ width: 1600, height: 1000 }, { width: 1280, height: 80
     expect(overflow).toBeLessThanOrEqual(0);
     for (const theme of ['dark', 'light']) {
       await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
-      // Flat colour only: no gradient fills and no glow text shadows anywhere in the workbench.
+      // Flat colour only: no gradient fills and no glow text shadows anywhere in the workbench; the canvas's
+      // 22px dot grid is the one radial pattern the board draws.
       const decorated = await page.evaluate(() => [...document.querySelectorAll('main *')].flatMap((element) => {
         const style = getComputedStyle(element);
         const found = [];
-        if (style.backgroundImage.includes('gradient')) found.push(`${element.className}: ${style.backgroundImage}`);
+        const dotGrid = style.backgroundImage.startsWith('radial-gradient') && style.backgroundSize === '22px 22px';
+        if (style.backgroundImage.includes('gradient') && !dotGrid) found.push(`${element.className}: ${style.backgroundImage}`);
         if (style.textShadow !== 'none') found.push(`${element.className}: text-shadow ${style.textShadow}`);
         return found;
       }));
@@ -64,6 +68,47 @@ test('a group list, focus and search render over the map at 1600px', async ({ pa
   if (shots) await page.screenshot({ path: `${shots}/search-1600.png` });
 });
 
+test('the inspector draws the design’s tabs, checks, details and adjustments in both themes', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(fixture.origin);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const tabs = inspector.getByRole('tablist', { name: 'Inspector' });
+  await expect(tabs.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true');
+  // The bar is 44px with text tabs; the selected one carries a 2px gold underline.
+  expect(await tabs.evaluate((element) => element.getBoundingClientRect().height)).toBe(44);
+  await expect(inspector.getByText(/^Resolve first · \d+$/)).toBeVisible();
+  // Arrow keys move along the tabs and select as they go.
+  await tabs.getByRole('tab', { name: /^Checks/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('tab', { name: /^Adjustments/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab', { name: /^Adjustments/ })).toBeFocused();
+  await expect(inspector.getByText('Will change version')).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Undo · 3 steps' })).toBeEnabled();
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await page.waitForTimeout(200);
+    if (shots) await page.screenshot({ path: `${shots}/adjustments-1600-${theme}.png` });
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  const map = page.getByRole('group', { name: 'Configuration map' });
+  await map.getByRole('button', { name: /^青云宗扩展, MOD, / }).click();
+  await expect(inspector.getByRole('switch', { name: /toggle/i }).first()).toBeVisible();
+  await expect(inspector.getByRole('list', { name: /^Entries · / })).toBeVisible();
+  await page.mouse.move(800, 900);
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await page.waitForTimeout(250);
+    if (shots) await page.screenshot({ path: `${shots}/details-1600-${theme}.png` });
+  }
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await page.getByRole('button', { name: 'Back to overview' }).click();
+  await map.getByRole('button', { name: '182 MODs need only 道源核心, group' }).click();
+  await page.getByRole('dialog', { name: '182 MODs' }).getByRole('button', { name: 'Close 182 MODs' }).click();
+  await expect(inspector.getByRole('button', { name: 'Open list' })).toBeVisible();
+  await page.waitForTimeout(250);
+  if (shots) await page.screenshot({ path: `${shots}/group-1600.png` });
+});
+
 /** No document scroll, and no gradient fills or glow shadows anywhere on the page or its sheets. */
 async function expectFlatAndStill(page: import('@playwright/test').Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
@@ -71,7 +116,9 @@ async function expectFlatAndStill(page: import('@playwright/test').Page) {
   const decorated = await page.evaluate(() => [...document.querySelectorAll('body *')].flatMap((element) => {
     const style = getComputedStyle(element);
     const found = [];
-    if (style.backgroundImage.includes('gradient') && !element.closest('.c-mobile-topbar')) {
+    // The map's dot grid: 22px on the desktop, 20px on a phone, as the boards draw it.
+    const dotGrid = style.backgroundImage.startsWith('radial-gradient') && ['22px 22px', '20px 20px'].includes(style.backgroundSize);
+    if (style.backgroundImage.includes('gradient') && !dotGrid) {
       found.push(`${element.className}: ${style.backgroundImage}`);
     }
     if (style.textShadow !== 'none') found.push(`${element.className}: text-shadow ${style.textShadow}`);
@@ -110,13 +157,13 @@ test('the Tavern task steps through the command bar, each busy step in its place
       await expect(task.getByRole('button', { name: 'Saving' })).toBeDisabled();
     }
     if (step === 'failed') {
-      // A failed save turns the toast into a warning with the shipped copy button ("Copy error").
-      await expect(page.locator('.c-toaster__toast button').filter({ hasText: 'Copy error' })).toBeVisible();
+      // A failed save turns the toast into a warning with an outline "Copy failure details" button, as the board words it.
+      await expect(page.locator('.c-toaster__toast button').filter({ hasText: 'Copy failure details' })).toBeVisible();
     }
     if (step === 'loaded' || step === 'confirm') {
       // Checks carry the runtime notice only Tavern can give.
       await page.getByRole('tab', { name: /^Checks/ }).click();
-      await expect(page.getByText('Character scripts are turned off')).toBeVisible();
+      await expect(page.getByText('Character scripts are off in Tavern Helper')).toBeVisible();
     }
     await expectFlatAndStill(page);
     await page.waitForTimeout(300);
@@ -145,14 +192,154 @@ test('between 40rem and 64rem the desktop workbench keeps one line with the rail
   if (shots) await page.screenshot({ path: `${shots}/tablet-768.png` });
 });
 
+/** Focus 青云宗扩展 from the map, with its details loaded. */
+async function focusQingyun(page: import('@playwright/test').Page) {
+  await page.getByRole('group', { name: 'Configuration map' }).getByRole('button', { name: /^青云宗扩展, MOD, / }).click();
+  await expect(page.getByRole('switch').first()).toBeVisible();
+  await page.mouse.move(2, 2);
+}
+
+/**
+ * Every desktop board of the design, at its size and in its state, saved as board-<Board>.png beside the
+ * design's renders for a side-by-side check.
+ */
+const boards: readonly Readonly<{
+  name: string;
+  query: string;
+  viewport?: { width: number; height: number };
+  theme?: 'light';
+  arrange?(page: import('@playwright/test').Page): Promise<void>;
+}>[] = [
+  { name: 'ConfigDesk', query: 'mode=file' },
+  { name: 'ConfigDeskFocus', query: 'mode=file', arrange: focusQingyun },
+  {
+    name: 'ConfigDeskSearch',
+    query: 'mode=file',
+    arrange: async (page) => {
+      await page.keyboard.press('/');
+      await page.keyboard.type('青云');
+      await expect(page.getByRole('listbox', { name: 'Search results' })).toBeVisible();
+    },
+  },
+  {
+    name: 'ConfigDeskCategory',
+    query: 'mode=file',
+    arrange: async (page) => {
+      await page.getByRole('complementary', { name: 'Browse' }).getByRole('button', { name: /^MOD/ }).first().click();
+      await expect(page.getByRole('dialog', { name: /^MOD/ })).toBeVisible();
+    },
+  },
+  { name: 'ConfigDeskLaptop', query: 'mode=file', viewport: { width: 1280, height: 800 }, arrange: focusQingyun },
+  { name: 'ConfigDeskTablet', query: 'mode=file', viewport: { width: 1024, height: 768 } },
+  { name: 'ConfigDeskEmpty', query: 'mode=empty' },
+  { name: 'ConfigDeskLight', query: 'mode=file', theme: 'light', arrange: focusQingyun },
+  {
+    name: 'ConfigDeskTavern',
+    query: 'mode=tavern&step=confirm',
+    arrange: async (page) => {
+      await page.getByRole('tab', { name: /^Adjustments/ }).click();
+      await page.getByRole('button', { name: 'Legend' }).click();
+      await expect(page.getByRole('dialog', { name: 'Legend' })).toBeVisible();
+    },
+  },
+  { name: 'ConfigDeskTavernConnecting', query: 'mode=tavern&step=read&session=connecting' },
+  { name: 'ConfigDeskTavernRead', query: 'mode=tavern&step=read' },
+  { name: 'ConfigDeskTavernLoaded', query: 'mode=tavern&step=loaded' },
+  {
+    name: 'ConfigDeskTavernSaving',
+    query: 'mode=tavern&step=saving',
+    arrange: async (page) => { await page.getByRole('tab', { name: /^Adjustments/ }).click(); },
+  },
+  { name: 'ConfigDeskTavernFailed', query: 'mode=tavern&step=failed' },
+];
+
+for (const board of boards) {
+  test(`board ${board.name} draws flat at ${board.viewport?.width ?? 1600}px`, async ({ page }) => {
+    await page.setViewportSize(board.viewport ?? { width: 1600, height: 1000 });
+    await page.goto(`${fixture.origin}/?page=1&${board.query}`);
+    if (board.theme) await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, board.theme);
+    await expect(page.locator('[class*="commandBar_"]').first()).toBeVisible();
+    await board.arrange?.(page);
+    await page.waitForTimeout(300);
+    await expectFlatAndStill(page);
+    // Nor any sideways scroll.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (shots) await page.screenshot({ path: `${shots}/board-${board.name}.png` });
+  });
+}
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // The shell's brand mark, as Workshop serves it.
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/daoyuan-logo.png', (route) => route.fulfill({
+      path: fileURLToPath(new URL('../../../apps/workshop/public/daoyuan-logo.png', import.meta.url)),
+      contentType: 'image/png',
+    }));
+  });
+
+  // One shot per design board (ConfigPhone*.dc.html), at the board's 390×844, named as the board.
+  const boards: ReadonlyArray<readonly [string, string, ((page: import('@playwright/test').Page) => Promise<void>)?]> = [
+    ['ConfigPhone', 'mode=file'],
+    ['ConfigPhoneLight', 'mode=file', async (page) => {
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    }],
+    ['ConfigPhoneNode', 'mode=file', async (page) => {
+      await page.locator('[aria-label^="青云宗扩展, MOD, "]').click();
+      await expect(page.getByRole('dialog', { name: '青云宗扩展' }).getByRole('switch').first()).toBeVisible();
+    }],
+    ['ConfigPhoneEntries', 'mode=file', async (page) => {
+      await page.locator('[aria-label^="青云宗扩展, MOD, "]').click();
+      const sheet = page.getByRole('dialog', { name: '青云宗扩展' });
+      await sheet.getByRole('button', { name: 'Raise the sheet to show entries' }).click();
+      await sheet.getByRole('tab', { name: /^Entries/ }).click();
+    }],
+    ['ConfigPhoneChecks', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: /^Open checks: / }).click();
+    }],
+    ['ConfigPhoneMenu', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: /^More/ }).click();
+    }],
+    ['ConfigPhoneSearch', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: /^Search 312 items/ }).click();
+      await expect(page.getByRole('searchbox', { name: 'Search items, groups and entries' })).toBeFocused();
+      await page.keyboard.type('青云');
+    }],
+    ['ConfigPhoneBrowse', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: 'Browse' }).click();
+    }],
+    ['ConfigPhoneCategory', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: 'Browse' }).click();
+      await page.getByRole('dialog', { name: 'Browse' }).getByRole('button', { name: /^MOD, / }).click();
+    }],
+    ['ConfigPhoneEmpty', 'mode=empty'],
+    ['ConfigPhoneTavern', 'mode=tavern&step=confirm'],
+    ['ConfigPhoneTavernConnecting', 'mode=tavern&step=read&session=connecting'],
+    ['ConfigPhoneTavernRead', 'mode=tavern&step=read'],
+    ['ConfigPhoneTavernLoaded', 'mode=tavern&step=loaded'],
+    ['ConfigPhoneTavernMenu', 'mode=tavern&step=confirm', async (page) => {
+      await page.getByRole('button', { name: /^More/ }).click();
+    }],
+    ['ConfigPhoneTavernSaving', 'mode=tavern&step=saving'],
+    ['ConfigPhoneTavernFailed', 'mode=tavern&step=failed'],
+  ];
+  for (const [board, query, setup] of boards) {
+    test(`matches the ${board} board`, async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&${query}`);
+      await expect(page.getByRole('navigation', { name: 'Tab navigation' })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await setup?.(page);
+      await page.waitForTimeout(700);
+      await expectFlatAndStill(page);
+      if (shots) await page.screenshot({ path: `${shots}/${board}.png` });
+    });
+  }
 
   test('the map fills a page that never scrolls, under the status line, the dock and the tab bar', async ({ page }) => {
     await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
     const map = page.getByRole('group', { name: 'Configuration map' });
     await expect(map.getByRole('button', { name: '182 MODs need only 道源核心, group' })).toBeAttached();
-    await expect(page.getByRole('button', { name: /^Open checks: 1 to resolve/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Open checks: 2 conflicts/ })).toBeVisible();
     await expect(page.locator('.c-mobile-topbar__status')).toContainText('林婉儿.json');
     await expect(page.getByRole('toolbar', { name: 'Page actions' }).getByRole('button', { name: 'Replace JSON file' })).toBeVisible();
     // The canvas draws no view controls: Fit view sits in the shell's float slot, on the ⋯ axis.
@@ -210,11 +397,11 @@ test.describe('phone', () => {
     // Each tab carries its own actions: Auto-resolve over Checks, Undo and Reset all over Adjustments.
     await expect(sheet.getByRole('button', { name: 'Auto-resolve' })).toBeVisible();
     await expect(sheet.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
-    await expect(sheet.getByText('Character scripts are turned off')).toBeVisible();
+    await expect(sheet.getByText('Character scripts are off in Tavern Helper')).toBeVisible();
     await page.waitForTimeout(600);
     await expectFlatAndStill(page);
     if (shots) await page.screenshot({ path: `${shots}/phone-checks.png` });
-    await sheet.getByRole('button', { name: /^Adjustments/ }).click();
+    await sheet.getByRole('tab', { name: /^Adjustments/ }).click();
     await expect(sheet.getByRole('button', { name: /^Undo/ })).toBeVisible();
     await expect(sheet.getByRole('button', { name: /^Reset all/ })).toBeVisible();
     await expect(sheet.getByRole('button', { name: 'Auto-resolve' })).toHaveCount(0);
@@ -253,12 +440,16 @@ test.describe('phone', () => {
 
   test('the ⋯ menu adds Undo, Reset all and Legend before the shell’s own rows', async ({ page }) => {
     await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=confirm`);
-    await page.getByRole('button', { name: 'Open filters and settings' }).click();
+    // The ⋯ trigger names its unread notifications, as its badge shows them.
+    await page.getByRole('button', { name: 'More, 3 unread notifications' }).click();
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem', { name: /Read again/ })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /^Undo/ })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /^Reset all/ })).toBeVisible();
-    await expect(menu.getByRole('menuitemcheckbox', { name: /Legend/ })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /Legend/ })).toBeVisible();
+    // The shell's rows: Notifications with its count, and Light mode saying Off instead of drawing a switch.
+    await expect(menu.getByRole('menuitem', { name: 'Notifications' })).toContainText('3 unread');
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Light mode' })).toContainText('Off');
     await page.waitForTimeout(300);
     if (shots) await page.screenshot({ path: `${shots}/phone-tavern-menu.png` });
   });

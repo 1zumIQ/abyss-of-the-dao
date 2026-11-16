@@ -39,7 +39,7 @@ import {
 import { formatAdministrationDateTime } from '../format';
 import { sendWikiBulkAction } from './client';
 import { messages } from './messages';
-import { WikiGenerateDialog, type WikiGenerateSelection } from './WikiGenerateDialog';
+import { WikiGenerateDialog } from './WikiGenerateDialog';
 import { useWikiNumber, WikiChipFilter, WikiTabs } from './wiki-destination';
 import './wiki.css';
 
@@ -114,7 +114,17 @@ export function WikiQueue({
     };
 
   const [notice, setNotice] = useState<AdministrationNoticeState | null>(null);
-  const [regenerate, setRegenerate] = useState<WikiGenerateSelection | null>(null);
+  /** Whether Regenerate… opened the dialog, on the checked rows. */
+  const [regenerating, setRegenerating] = useState(false);
+  const checkedItems = selected.all ? [] : view.items.filter(({ entryId }) => selected.ids.has(entryId));
+  // The work the dialog writes for: the checked rows' one work, else the Work filter's.
+  const checkedWorks = new Set(checkedItems.map((item) => item.work.packageId));
+  const filterWork = query.packageRecordId === null
+    ? null
+    : view.works.find(({ packageRecordId }) => packageRecordId === query.packageRecordId)?.packageId
+      ?? view.items.find((item) => item.work.packageRecordId === query.packageRecordId)?.work.packageId
+      ?? null;
+  const contextPackageId = checkedWorks.size === 1 ? [...checkedWorks][0]! : checkedWorks.size > 1 ? null : filterWork;
   const review = useAdministrationMutation(onReadModelChanged);
   const busy = actionsDisabled || review.pending;
 
@@ -187,7 +197,7 @@ export function WikiQueue({
   );
 
   return (
-    <div className="l-stack">
+    <div className="c-wiki-stack" data-table="compact">
       <WikiTabs counts={view.counts} current={query.queue} failedRuns={view.failedRuns} filter={filter} />
       <p className="c-admin-section-lead">{t(`queue.lead.${query.queue}`)}</p>
       <AdministrationNotice notice={notice ?? hide.notice} />
@@ -238,7 +248,7 @@ export function WikiQueue({
             </Button>
             <Button
               disabled={busy || selectionCount > WIKI_REGENERATE_MAX_ENTRIES}
-              onClick={() => setRegenerate({ target, count: selectionCount })}
+              onClick={() => setRegenerating(true)}
               size="sm"
               title={selectionCount > WIKI_REGENERATE_MAX_ENTRIES
                 ? t('queue.regenerateTooMany', { count: number(WIKI_REGENERATE_MAX_ENTRIES) })
@@ -249,7 +259,7 @@ export function WikiQueue({
               <Sparkles aria-hidden="true" />{t('queue.regenerate')}
             </Button>
             <Button disabled={busy} onClick={() => hide.changeOpen(true)} size="sm" type="button" variant="outline">
-              <EyeOff aria-hidden="true" />{t('queue.hide')}
+              {t('queue.hide')}
             </Button>
             <Button onClick={() => select(new Set())} size="sm" type="button" variant="ghost">{t('queue.clear')}</Button>
           </div>
@@ -292,7 +302,7 @@ export function WikiQueue({
                   <th scope="col">{t('packages.page')}</th>
                   <th scope="col">{t('packages.writtenBy')}</th>
                   <th scope="col">{t('packages.source')}</th>
-                  <th aria-sort="descending" scope="col">{t('queue.written')}</th>
+                  <th aria-sort="descending" scope="col">{t('queue.written')}<span aria-hidden="true"> ↓</span></th>
                   <th data-cell="actions" scope="col"><span className="sr-only">{t('packages.actions')}</span></th>
                 </tr>
               </thead>
@@ -405,9 +415,10 @@ export function WikiQueue({
       />
 
       <WikiGenerateDialog
-        initialPackageId={view.works.find(({ packageRecordId }) => packageRecordId === query.packageRecordId)?.packageId ?? null}
+        contextPackageId={contextPackageId}
+        initialScope={regenerating ? 'selected' : 'missing'}
         onOpenChange={(open) => {
-          if (!open) setRegenerate(null);
+          if (!open) setRegenerating(false);
           onGenerateOpenChange(open);
         }}
         onStarted={(pages) => {
@@ -415,8 +426,12 @@ export function WikiQueue({
           setNotice({ tone: 'success', text: localized('generate.started', { count: number(pages) }) });
           void onReadModelChanged?.();
         }}
-        open={generateOpen || regenerate !== null}
-        selection={regenerate}
+        open={generateOpen || regenerating}
+        selection={selectionCount === 0 || selectionCount > WIKI_REGENERATE_MAX_ENTRIES ? null : {
+          target,
+          count: selectionCount,
+          names: selected.all ? null : checkedItems.map(entryTitle),
+        }}
         works={view.works}
       />
     </div>

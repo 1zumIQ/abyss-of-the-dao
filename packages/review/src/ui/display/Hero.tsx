@@ -47,7 +47,7 @@ export function Hero({
           Workshop / Submission
         </p>
         <div className="c-pub-hero__badges c-review-hero__badges">
-          <PackageTypeBadge size="md" type={submission.packageType ?? 'mod'} />
+          <PackageTypeBadge label="long" size="md" type={submission.packageType ?? 'mod'} />
           <span id="review-version">
             <Badge size="md" variant="outline">v{submission.version}</Badge>
           </span>

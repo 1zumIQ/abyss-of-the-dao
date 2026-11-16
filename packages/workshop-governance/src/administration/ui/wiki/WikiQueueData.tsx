@@ -6,7 +6,7 @@ import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages'
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
-import type { WikiQueueQuery } from '@daoyuan/workshop-governance/administration/domain';
+import { WIKI_ADMINISTRATION_PAGE_SIZE, type WikiQueueQuery } from '@daoyuan/workshop-governance/administration/domain';
 import { wikiAdministrationRoute } from '@daoyuan/workshop-governance/administration/routes';
 
 import { AdministrationPage } from '../admin-page';
@@ -15,11 +15,13 @@ import { AdministrationDataState } from '../data/AdministrationDataState';
 import { administrationDataKeys } from '../data/keys';
 import { useWikiQueue, wikiAdministrationDataKeys } from './client';
 import { messages } from './messages';
+import { useWikiNumber, wikiPageCaption } from './wiki-destination';
 import { WikiQueue } from './WikiQueue';
 
 /** The Wiki destination: every work's entries in queues, with search, filters, pages and bulk actions. */
 export function WikiQueueData({ query }: Readonly<{ query: WikiQueueQuery }>) {
   const t = useTranslations(messages);
+  const number = useWikiNumber();
   const reload = useWorkshopDataReload();
   const [generateOpen, setGenerateOpen] = useState(false);
   const filter = {
@@ -45,7 +47,7 @@ export function WikiQueueData({ query }: Readonly<{ query: WikiQueueQuery }>) {
   return (
     <AdministrationPage
       actions={(
-        <Button onClick={() => setGenerateOpen(true)} type="button" variant="outline">
+        <Button className="c-wiki-generate-trigger" onClick={() => setGenerateOpen(true)} type="button" variant="outline">
           <Sparkles aria-hidden="true" />{t('wiki.generate')}
         </Button>
       )}
@@ -70,7 +72,14 @@ export function WikiQueueData({ query }: Readonly<{ query: WikiQueueQuery }>) {
               administrationDataKeys.navigation(),
             ])}
             pager={pages.pager('entries', {
-              caption: t('queue.pageCaption', { count: 50 }),
+              caption: wikiPageCaption({
+                index: pages.pageIndex('entries'),
+                shown: view.items.length,
+                total: view.total,
+                range: (values) => t('queue.pageRange', values),
+                fallback: t('queue.pageCaption', { count: number(WIKI_ADMINISTRATION_PAGE_SIZE) }),
+                number,
+              }),
               nextCursor: view.nextCursor,
               pending: state.isLoading,
             })}

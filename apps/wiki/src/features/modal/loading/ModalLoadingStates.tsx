@@ -1,5 +1,7 @@
 'use client';
 import { messages } from "./messages";
+import { messages as loreMessages } from '../lore/messages';
+import { modalMessages } from '@daoyuan/modal/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -174,15 +176,15 @@ export function CharacterModalLoadingState({
   );
 }
 
+/** The Lore Modal's frame while its entry loads, with skeletons at the loaded sizes. */
 export function LoreModalLoadingState({
-  label: providedLabel,
   onCancel,
 }: {
-  label?: string;
   onCancel?: () => void;
 } = {}) {
-  const t = useTranslations(messages);
-  const label = providedLabel ?? t('openingLoreEntry');
+  const t = useTranslations(loreMessages);
+  const tModal = useTranslations(modalMessages);
+  const label = t('loadingEntry');
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
 
   useEffect(() => {
@@ -195,61 +197,49 @@ export function LoreModalLoadingState({
   return (
     <ModalFrameEnvelope onDismiss={onCancel}>
         <section
-          className="c-character-modal c-modal-frame__dialog c-modal-entry c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
+          className="c-modal-frame__dialog c-lore c-lore--loading"
           role="dialog"
           aria-modal="true"
           aria-label={label}
           aria-busy="true"
         >
-          <div className="c-character-modal__absolute-controls" aria-hidden={onCancel ? undefined : 'true'}>
+          <div className="c-lore__bar">
+            <span />
             {onCancel ? (
               <button
                 type="button"
-                className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
-                aria-label={t('cancelOpeningEntry')}
+                className="c-lore__control c-lore__close"
+                aria-label={tModal('closeDetails')}
+                title={tModal('closeDetails')}
                 onClick={onCancel}
               >
                 <X aria-hidden="true" className="size-5" />
               </button>
             ) : (
-              <LoadingSkeleton className="c-skeleton--icon-button" />
+              <LoadingSkeleton className="c-lore__control" />
             )}
           </div>
-
-          <div className="c-character-modal__content c-modal-entry__content c-lore-modal__content c-scroll-region">
-            <div className="c-character-modal__summary c-modal-entry__summary c-lore-modal__summary">
-              <div className="c-character-modal__header">
-                <div className="c-character-modal__title-stack">
-                  <div className="c-character-modal__title-row">
-                    <LoadingSkeleton className="c-skeleton--modal-title" />
-                    <LoadingSkeleton className="c-skeleton--version-tag" />
-                    <LoadingSkeleton className="c-skeleton--badge" />
-                  </div>
-                </div>
-              </div>
-
-              <div className="c-lore-keys c-lore-keys--loading c-lore-modal__facts" aria-hidden="true">
-                <LoadingSkeleton className="c-skeleton--lore-keys-label" />
-                <LoadingSkeleton className="c-skeleton--lore-key" />
-                <LoadingSkeleton className="c-skeleton--lore-key c-skeleton--lore-key-wide" />
-                <LoadingSkeleton className="c-skeleton--lore-key" />
-              </div>
-            </div>
-
-            <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading" aria-hidden="true">
-              {modalLoadingSections.map((index) => (
-                <div className="c-markdown c-markdown--loading" key={index}>
-                  <LoadingSkeleton className="c-skeleton--markdown-heading" />
-                  <LoadingSkeleton className="c-skeleton--line" />
-                  <LoadingSkeleton className={index === 1 ? 'c-skeleton--line c-skeleton--line-short' : 'c-skeleton--line c-skeleton--line-medium'} />
-                </div>
-              ))}
-            </section>
+          <div className="c-lore__media">
+            <LoadingSkeleton className="c-lore__sk c-lore__sk--media" />
           </div>
+          <div className="c-lore__content">
+            <header className="c-lore__header">
+              <div className="c-lore__title-row">
+                <LoadingSkeleton className="c-lore__sk c-lore__sk--title" />
+                <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
+                <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
+              </div>
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--toggle" />
+            </header>
+            <div className="c-lore__keys">
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--label" />
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--key" />
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--key c-lore__sk--key-wide" />
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--key" />
+            </div>
+          </div>
+          <div role="status" className="sr-only">{label}</div>
         </section>
-
-      <div role="status" className="sr-only">
-        {t('readingLoreEntry')}</div>
     </ModalFrameEnvelope>
   );
 }

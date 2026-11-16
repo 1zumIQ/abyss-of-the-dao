@@ -16,7 +16,7 @@ import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages'
 
 import { AdministrationPage } from '../admin-page';
 import { ReleaseGovernance } from '../release-governance';
-import { AdministrationDataState } from './AdministrationDataState';
+import { AdministrationDataState, isAdministrationRecordMissing } from './AdministrationDataState';
 import { useAdministrationPackageReleases } from './hooks';
 import { administrationDataInvalidations } from './keys';
 
@@ -50,7 +50,7 @@ export function PackageReleasesData({
 
   return (
     <AdministrationPage
-      entityHead={work !== undefined}
+      entityHead={work !== undefined || isAdministrationRecordMissing(state.error)}
       lead={translateCopy("administrationpackagereleasesdata.setVisibilityForEachPublishedVersionVersionFilesStay")}
       section="packages"
       title={work?.title ?? translateCopy("administrationpackagereleasesdata.versionManagement")}
@@ -61,7 +61,11 @@ export function PackageReleasesData({
         missing={{
           title: translateCopy('administrationmissing.workTitle'),
           requested: packageRecordId,
-          back: { href: packageGovernanceRoute(), label: translateCopy('administrationmissing.backToWorks') },
+          back: {
+            href: packageGovernanceRoute(),
+            label: translateCopy('administrationmissing.backToWorks'),
+            list: translateCopy('administrationmissing.works'),
+          },
         }}
         returnTo={returnTo}
         state={state}

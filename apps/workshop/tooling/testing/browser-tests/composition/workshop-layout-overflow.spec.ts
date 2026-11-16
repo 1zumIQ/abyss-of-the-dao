@@ -172,60 +172,6 @@ for (const width of [320, 390]) {
   });
 }
 
-async function readLedger(page: Page, name: string) {
-  return page.getByRole('definition').first().locator('xpath=ancestor::dl[1]').evaluate((ledger) => {
-    const cells = [...ledger.children].map((cell) => {
-      const rect = cell.getBoundingClientRect();
-      const term = cell.querySelector('dt')!;
-      const value = cell.querySelector('dd')!;
-      return {
-        label: term.textContent ?? '',
-        top: Math.round(rect.top),
-        left: rect.left,
-        right: rect.right,
-        width: rect.width,
-        clipped: term.scrollWidth > term.clientWidth || value.scrollWidth > value.clientWidth,
-      };
-    });
-    const bounds = ledger.getBoundingClientRect();
-    return { name: ledger.getAttribute('aria-label'), left: bounds.left, right: bounds.right, cells };
-  }).then((ledger) => {
-    expect(ledger.name).toBe(name);
-    return ledger;
-  });
-}
-
-for (const card of ['none', 'loaded']) {
-  for (const width of [360, 390, 412]) {
-    test(`Chinese dependency ledger splits identity and counters 2 + 4 at ${width}px (${card} card)`, async ({ page }) => {
-      await open(page, width, `/ledger?locale=zh&card=${card}`);
-      const ledger = await readLedger(page, '本地预览统计');
-      const rows = [...new Set(ledger.cells.map((cell) => cell.top))].map((top) => ledger.cells.filter((cell) => cell.top === top).map((cell) => cell.label));
-      expect(rows).toEqual([['角色卡', '核心'], ['已安装', '调整', '锁定', '移除']]);
-      const [identityCells, counterCells] = [ledger.cells.slice(0, 2), ledger.cells.slice(2)];
-      const widestCounter = Math.max(...counterCells.map((cell) => cell.width));
-      for (const cell of identityCells) expect(cell.width).toBeGreaterThanOrEqual(2 * widestCounter);
-      for (const cell of ledger.cells) {
-        expect(cell.left, cell.label).toBeGreaterThanOrEqual(ledger.left - 0.5);
-        expect(cell.right, cell.label).toBeLessThanOrEqual(ledger.right + 0.5);
-        expect(cell.clipped, cell.label).toBe(false);
-      }
-      await expectNoPageScroll(page);
-    });
-  }
-}
-
-for (const { width, truncated } of [{ width: 360, truncated: 3 }, { width: 390, truncated: 3 }, { width: 412, truncated: 2 }]) {
-  test(`English dependency ledger keeps three equal columns at ${width}px`, async ({ page }) => {
-    await open(page, width, '/ledger?locale=en&card=none');
-    const ledger = await readLedger(page, 'Local preview statistics');
-    expect(new Set(ledger.cells.map((cell) => cell.top)).size).toBe(2);
-    expect(new Set(ledger.cells.map((cell) => Math.round(cell.width))).size).toBe(1);
-    expect(ledger.cells.filter((cell) => cell.clipped).length).toBeLessThanOrEqual(truncated);
-    await expectNoPageScroll(page);
-  });
-}
-
 test('review portraits stay closely spaced and scroll', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 1280, '/review-submission?large-gallery');

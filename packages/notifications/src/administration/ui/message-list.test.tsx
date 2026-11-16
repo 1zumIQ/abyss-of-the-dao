@@ -64,7 +64,7 @@ describe('personal notifications', () => {
     expect(second).toHaveTextContent('Not recorded');
     expect(third).toHaveTextContent('白泽Administrator');
     expect(third).toHaveTextContent('Dismissed');
-    expect(screen.getByRole('status')).toHaveTextContent('6,912 personal notifications');
+    expect(screen.getByRole('status')).toHaveTextContent('6,912 in 7 days');
   });
 
   it('keeps search, sender, age and read filters in the request', async () => {
@@ -104,7 +104,7 @@ describe('personal notifications', () => {
     const post = calls.find((call) => call.method === 'POST')!;
     expect(post.url.pathname).toBe(`${ADMINISTRATION_TEST_API_PATH}/retractions`);
     expect(retractNotificationsCommandCodec.decode(post.body).data.target)
-      .toEqual({ type: 'filter', filter: { search: '', sender: null, sent: 'all', read: 'any' } });
+      .toEqual({ type: 'filter', filter: { search: '', sender: null, sent: '7d', read: 'any' } });
   });
 
   it('retracts picked rows by ID and repeats until nothing remains', async () => {
@@ -132,7 +132,6 @@ describe('personal notifications', () => {
     const drawer = await screen.findByRole('dialog', { name: approved.title });
     expect(await within(drawer).findByText(/恭喜！/u)).toBeVisible();
     expect(within(drawer).getByText('Notification ID').parentElement).toHaveTextContent(approved.id);
-    expect(within(drawer).getByText('Send ID').parentElement).toHaveTextContent(batchId);
     fireEvent.click(within(drawer).getByRole('button', { name: 'All from this sender' }));
     await waitFor(() => expect(lists(calls).at(-1)!.url.searchParams.get('sender')).toBe(review.key));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

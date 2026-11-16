@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
-import { REVEAL_STATE_CLASS, REVEAL_TIMINGS, useRevealPhase } from '@daoyuan/ui/reveal';
+import { REVEAL_STATE_CLASS, useRevealPhase } from '@daoyuan/ui/reveal';
+import { GALLERY_REVEAL_WINDOW_MS } from '@/features/gallery/components/gallery-reveal';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
@@ -55,7 +56,7 @@ import { useUserPreferences } from '@/features/preferences/UserPreferencesProvid
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
-import { GALLERY_SEARCH_MODES, useGalleryFilters } from "./use-gallery-filters";
+import { useGalleryFilters, useGallerySearchModes } from "./use-gallery-filters";
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from "./use-gallery-ordering";
 import { useGalleryModalOpening } from '@/features/gallery/navigation/use-gallery-modal-opening';
@@ -100,7 +101,7 @@ function GalleryPageRoot({
   filterPanelCollapsed,
   children,
 }: Readonly<{ pending: boolean; filterPanelCollapsed: boolean; children: ReactNode }>) {
-  const revealPhase = useRevealPhase(pending);
+  const revealPhase = useRevealPhase(pending, GALLERY_REVEAL_WINDOW_MS);
 
   if (pending) {
     return <GalleryLoadingState />;
@@ -109,7 +110,6 @@ function GalleryPageRoot({
   return (
     <main
       className={`l-app-shell c-gallery-page${filterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
-      style={REVEAL_TIMINGS}
     >
       {children}
     </main>
@@ -131,10 +131,7 @@ function GalleryClientContent({
   initialShareToastMessage,
 }: GalleryClientProps) {
   const t = useTranslations(messages);
-  const searchModes = useMemo(() => [
-    { ...GALLERY_SEARCH_MODES[0], label: t(GALLERY_SEARCH_MODES[0].label), description: t(GALLERY_SEARCH_MODES[0].description) },
-    { ...GALLERY_SEARCH_MODES[1], label: t(GALLERY_SEARCH_MODES[1].label), description: t(GALLERY_SEARCH_MODES[1].description) },
-  ] as const, [t]);
+  const searchModes = useGallerySearchModes();
   const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();

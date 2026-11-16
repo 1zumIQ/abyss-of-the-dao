@@ -112,6 +112,7 @@ export async function resolvePublishedModalCharacterAsset(
     canonicalName: availability.canonicalName,
     matchedBy: availability.canonicalName === name ? 'name' : 'alias',
     versionsWithCharacter: availability.versions,
+    aliases: availability.aliases,
   } : null;
 }
 

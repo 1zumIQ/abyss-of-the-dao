@@ -87,9 +87,9 @@ async function render(element: ReactElement) {
  * fact; a collapsible value is read without its measurement copy.
  */
 function facts(container: ParentNode): Array<[string, string]> {
-  const facts = container.querySelector('.c-lore-facts')!;
-  const keywords = [...facts.querySelectorAll('.c-lore-keys__key')].map((key) => key.textContent!.trim());
-  const summary = [...facts.querySelectorAll('dl > div')].map((fact): [string, string] => [
+  // The page draws its facts as one block; the Modal sets its keyword set and summary under its header.
+  const keywords = [...container.querySelectorAll('.c-lore-keys__key, .c-lore__key')].map((key) => key.textContent!.trim());
+  const summary = [...container.querySelectorAll('.c-lore-facts dl > div, dl.c-lore__summary > div')].map((fact): [string, string] => [
     fact.querySelector('dt')!.textContent!,
     (fact.querySelector('.c-collapsible-text__value') ?? fact.querySelector('dd')!).textContent!.trim(),
   ]);
@@ -102,8 +102,8 @@ function facts(container: ParentNode): Array<[string, string]> {
  */
 function expectProvenance(container: HTMLElement, newTab: boolean) {
   expect(container.querySelector('dl.c-workshop-provenance')).toBeNull();
-  fireEvent.click(within(container).getAllByRole('button', { name: 'Source information' })[0]);
-  const info = screen.getByRole('dialog', { name: 'Source information' });
+  fireEvent.click(within(container).getAllByRole('button', { name: 'Source' })[0]);
+  const info = screen.getByRole('dialog', { name: 'Source' });
   expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
     fact.querySelector('dd')!.textContent!.trim(),
@@ -139,11 +139,11 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     await render(<LoreModalShell source={source} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
-    expect(dialog).toHaveClass('c-lore-modal');
-    const badges = within(dialog).getByLabelText('Entry properties');
-    expect([...badges.children].map((badge) => badge.textContent)).toEqual(['Workshop 1.2.0', 'Factions']);
+    expect(dialog).toHaveClass('c-lore');
+    const badges = [...dialog.querySelector('.c-lore__title-row')!.children].filter((badge) => badge.tagName !== 'H2');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Workshop 1.2.0', 'Factions']);
     expect(facts(dialog)).toEqual(EXPECTED_FACTS);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Expand entry content' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read entry' }));
     expect(within(dialog).getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expectProvenance(dialog, false);
     expect(within(dialog).getByText('floats')).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     await render(<LoreModalShell source={linkingSource} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Expand entry content' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read entry' }));
     expect(within(dialog).getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
     const cloudCity = within(dialog).getByRole('link', { name: 'Cloud City' });
     expect(cloudCity).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);

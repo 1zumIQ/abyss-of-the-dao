@@ -269,10 +269,7 @@
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    transform 260ms var(--ease-spring);
+  transition: background-color 160ms ease, border-color 160ms ease;
 }
 
 .c-back-button svg {
@@ -333,6 +330,14 @@
 .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit {
   transition:
     background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+.c-topbar__icon, .c-topbar__exit {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     transform 260ms var(--ease-spring);
 }

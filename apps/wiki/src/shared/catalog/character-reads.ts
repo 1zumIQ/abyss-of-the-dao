@@ -31,6 +31,8 @@ export type CharacterVersionAvailability = {
   canonicalName: string;
   matchedBy: 'name' | 'alias';
   versions: VersionKey[];
+  /** The aliases of the latest version that has the character. */
+  aliases: string[];
 };
 
 export type CharacterRouteContext = CharacterRouteResolution & {
@@ -62,6 +64,7 @@ function availabilityOfName(
     version: VersionKey;
     canonicalName: string;
     matchedBy: 'name' | 'alias';
+    aliases: readonly string[];
   }> = [];
 
   for (const { version, index } of indexes) {
@@ -73,6 +76,8 @@ function availabilityOfName(
       version,
       canonicalName: entry.name,
       matchedBy: entry.name === decodedName ? 'name' : 'alias',
+      // As the version routes them: an alias that names another character is not this one's.
+      aliases: entry.aliases.filter((alias) => !index.characters.some((item) => item.name === alias)),
     });
   }
 
@@ -83,6 +88,7 @@ function availabilityOfName(
     canonicalName: canonicalMatch.canonicalName,
     matchedBy: canonicalMatch.matchedBy,
     versions: matches.map((item) => item.version),
+    aliases: [...new Set(matches.at(-1)?.aliases ?? [])].sort(),
   };
 }
 
