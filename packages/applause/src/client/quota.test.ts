@@ -117,8 +117,7 @@ describe('applause quota persistence contract', () => {
     expect(parseApplauseQuotaSessionRecord(JSON.stringify({
       schemaVersion: 3,
       ...record,
-      futureLegacyField: true,
-    }), Date.parse('2026-07-10T12:00:00.000Z'))).toEqual(record);
+    }), Date.parse('2026-07-10T12:00:00.000Z'))).toBeNull();
   });
 
   it('rejects authority flags without a snapshot and snapshots without authority', () => {
@@ -132,7 +131,7 @@ describe('applause quota persistence contract', () => {
     }), Date.parse('2026-07-10T12:00:00.000Z'))).toBeNull();
   });
 
-  it('uses extensible broadcast envelopes and normalizes legacy v3 payloads', () => {
+  it('uses extensible broadcast envelopes and rejects retired flat payloads', () => {
     const broadcast = encodeApplauseQuotaBroadcastMessage(localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage(broadcast)).toEqual(localSnapshot);
     expect(parseApplauseQuotaBroadcastMessage({
@@ -143,7 +142,7 @@ describe('applause quota persistence contract', () => {
     expect(parseApplauseQuotaBroadcastMessage({
       schemaVersion: 3,
       ...record.localSnapshot,
-    })).toEqual(localSnapshot);
+    })).toBeNull();
     expect(parseApplauseQuotaBroadcastMessage({ ...broadcast, schemaVersion: 1 })).toBeNull();
 
     const characterValue: ApplauseCharacterQuotaValue = {
@@ -158,9 +157,10 @@ describe('applause quota persistence contract', () => {
     )).toEqual(characterValue);
   });
 
-  it('decodes the shipped v2/v3 legacy and v4 current bytes frozen at the shipped reader', () => {
-    // Frozen bytes of the shipped localStorage/postMessage writers (Beijing day
-    // 2026-07-10 ends at epoch 1783699200000; character 2 is a shipped active id).
+  it('decodes current v4 bytes and rejects the retired flat v2/v3 bytes', () => {
+    // Frozen bytes of the shipped sessionStorage/BroadcastChannel writers (Beijing
+    // day 2026-07-10 ends at epoch 1783699200000; character 2 is a shipped active id).
+    // Flat v2/v3 writers retired with 7fa53c092; their bytes are now rejected.
     const frozenQuotaSessionV2Json =
       '{"schemaVersion":2,"sessionKey":"session_key_0123456789abcdef","request":{"dayId":"2026-07-10","resetAtEpochMs":1783699200000,"hasLocalAuthority":false}}';
     const frozenQuotaSessionV3Json =
@@ -182,25 +182,8 @@ describe('applause quota persistence contract', () => {
       remaining: 42,
       resetAtEpochMs: RESET_AT,
     };
-    expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV2Json, receivedAt)).toEqual({
-      sessionKey: 'session_key_0123456789abcdef',
-      request: {
-        dayId: '2026-07-10',
-        resetAtEpochMs: RESET_AT,
-        hasLocalAuthority: false,
-      },
-      characters: [],
-    });
-    expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV3Json, receivedAt)).toEqual({
-      sessionKey: 'session_key_0123456789abcdef',
-      request: {
-        dayId: '2026-07-10',
-        resetAtEpochMs: RESET_AT,
-        hasLocalAuthority: true,
-      },
-      localSnapshot,
-      characters: [],
-    });
+    expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV2Json, receivedAt)).toBeNull();
+    expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV3Json, receivedAt)).toBeNull();
     expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV4Json, receivedAt)).toEqual({
       sessionKey: 'session_key_0123456789abcdef',
       request: {
@@ -220,10 +203,8 @@ describe('applause quota persistence contract', () => {
       }],
     });
 
-    expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV2Json)))
-      .toEqual({ ...localSnapshot, remaining: 173 });
-    expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV3Json)))
-      .toEqual(characterValue);
+    expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV2Json))).toBeNull();
+    expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV3Json))).toBeNull();
     expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV4Json)))
       .toEqual({ ...localSnapshot, remaining: 173 });
   });

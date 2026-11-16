@@ -83,7 +83,10 @@ import {
   WorkshopTavernApplyPreflight,
   workshopTavernApplyPlanErrorResponse,
 } from '@daoyuan/previewer/worker/runtime-tavern-apply';
-import { workshopTavernApplyWorkerResponseCodec } from '@daoyuan/previewer/worker/tavern-apply-protocol';
+import {
+  decodeWorkshopTavernApplyWorkerResponse,
+  encodeWorkshopTavernApplyWorkerResponse,
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
 
 function createWorkshopTavernApplyPlanDraft(
@@ -3986,14 +3989,14 @@ describe('Workshop Tavern apply plan failure evidence', () => {
     const failure = rejection(() => createWorkshopTavernApplyPlanDraft(
       preservedRegexScenario(LEDGER_REGEX_ID),
     ));
-    const encoded = workshopTavernApplyWorkerResponseCodec.encode(workshopTavernApplyPlanErrorResponse({
+    const encoded = encodeWorkshopTavernApplyWorkerResponse(workshopTavernApplyPlanErrorResponse({
       source: 'daoyuan-workshop-tavern-apply-worker',
       type: 'create-apply-plan',
       requestId: 'request_0123456789',
       snapshotId: 'snapshot_body_intent_plan',
       sessionRevision: 3,
     }, failure));
-    const { data } = workshopTavernApplyWorkerResponseCodec.decode(structuredClone(encoded));
+    const data = decodeWorkshopTavernApplyWorkerResponse(structuredClone(encoded));
 
     expect(data).toMatchObject({
       type: 'error',
@@ -4032,14 +4035,14 @@ describe('Workshop Tavern apply plan failure evidence', () => {
         orderDiffers: false,
       },
     });
-    const encoded = workshopTavernApplyWorkerResponseCodec.encode(workshopTavernApplyPlanErrorResponse({
+    const encoded = encodeWorkshopTavernApplyWorkerResponse(workshopTavernApplyPlanErrorResponse({
       source: 'daoyuan-workshop-tavern-apply-worker',
       type: 'create-apply-plan',
       requestId: 'request_0123456789',
       snapshotId: 'snapshot_body_intent_plan',
       sessionRevision: 3,
     }, failure));
-    const { data } = workshopTavernApplyWorkerResponseCodec.decode(structuredClone(encoded));
+    const data = decodeWorkshopTavernApplyWorkerResponse(structuredClone(encoded));
 
     expect(data).not.toHaveProperty('evidence');
     expect(data).toMatchObject({

@@ -68,12 +68,12 @@ describe('restored Wiki account confirmation', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     reads = [];
-    sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
+    sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
       requestId: 'r'.repeat(32),
       ok: true,
       surface: 'settings',
-    }));
+    })));
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
       if (String(input) !== '/api/auth/session') throw new Error(`Unexpected request: ${String(input)}`);
       return new Promise<Response>((resolve) => reads.push(resolve));

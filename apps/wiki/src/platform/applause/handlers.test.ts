@@ -298,7 +298,7 @@ describe('applause API handlers', () => {
       getRuntimeServices: () => runtime({ repository: { apply } }),
       now: () => NOW,
     });
-    const response = await handlers.post(writePost(JSON.stringify({ schemaVersion: 1, increments: [] })));
+    const response = await handlers.post(writePost(JSON.stringify({ schemaVersion: 3, data: { increments: [] } })));
     expect(response.status).toBe(400);
     expect(apply).not.toHaveBeenCalled();
   });
@@ -316,8 +316,8 @@ describe('applause API handlers', () => {
     const quota = await handlers.quotaGet(new Request(QUOTA_URL));
     const head = await handlers.quotaGet(new Request(QUOTA_URL, { method: 'HEAD' }), true);
     const post = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] },
     })));
 
     for (const response of [quota, post]) {
@@ -368,14 +368,14 @@ describe('applause API handlers', () => {
     const missing = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      body: JSON.stringify({ schemaVersion: 3, data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] } }),
     }));
     const foreign = await handlers.post(writePost(
-      JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      JSON.stringify({ schemaVersion: 3, data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] } }),
       { Origin: 'https://evil.example' },
     ));
     const crossSite = await handlers.post(writePost(
-      JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      JSON.stringify({ schemaVersion: 3, data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] } }),
       { 'Sec-Fetch-Site': 'cross-site' },
     ));
     for (const response of [missing, foreign, crossSite]) {
@@ -404,8 +404,8 @@ describe('applause API handlers', () => {
         Origin: 'https://applause-migration.example',
       },
       body: JSON.stringify({
-        schemaVersion: 1,
-        increments: [{ characterId: character.characterId, delta: 1 }],
+        schemaVersion: 3,
+        data: { increments: [{ characterId: character.characterId, delta: 1 }] },
       }),
     }));
 
@@ -422,11 +422,11 @@ describe('applause API handlers', () => {
       now: () => NOW,
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [
+      schemaVersion: 3,
+      data: { increments: [
         { characterId: second.characterId, delta: 2 },
         { characterId: first.characterId, delta: 1 },
-      ],
+      ] },
     })));
     expect(response.status).toBe(200);
     expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
@@ -463,8 +463,8 @@ describe('applause API handlers', () => {
       random: () => 1,
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
     })));
 
     expect(response.status).toBe(429);
@@ -495,8 +495,8 @@ describe('applause API handlers', () => {
       logFailure: (record) => logs.push(record),
     });
     const body = JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
     });
 
     const skipped = await handlersAt(0.01).post(writePost(body));
@@ -523,8 +523,8 @@ describe('applause API handlers', () => {
       logFailure: (record) => logs.push(record),
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
     })));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('10');
@@ -554,8 +554,8 @@ describe('applause API handlers', () => {
       logFailure: (record) => logs.push(record),
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
     })));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('60');

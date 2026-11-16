@@ -387,6 +387,51 @@ describe('consumer package intent actions', () => {
       .toHaveAccessibleName("Installed v2.0.0, will switch to v3.0.0");
   });
 
+  it('marks an installed older release as updatable, matching the Update action', () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
+    };
+    const view = renderWithNotices(<DirectoryCard interactive />);
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent("Update available");
+    expect(status).toHaveAccessibleName(/Installed v1\.0\.0/);
+    expect(screen.getByRole('button', { name: "Update" })).toBeEnabled();
+
+    // A planned switch is pending, not updatable, even though a newer release exists.
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({ actual: '1.0.0', proposed: '2.0.0' }),
+    };
+    view.rerender(<DirectoryCard interactive />);
+    expect(screen.getByRole('status')).toHaveTextContent("Pending switch");
+    expect(screen.getByRole('status')).not.toHaveTextContent("Update available");
+
+    // The latest release installed is simply installed.
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
+    };
+    view.rerender(<DirectoryCard interactive />);
+    expect(screen.getByRole('status')).toHaveTextContent("Installed");
+    expect(screen.getByRole('status')).not.toHaveTextContent("Update available");
+  });
+
+  it('keeps unavailable feedback and share focusable but inert', () => {
+    renderWithNotices(<DirectoryCard interactive />);
+
+    for (const [name, hint] of [["Feedback", "Feedback unavailable"], ["Share", "Sharing unavailable"]] as const) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveAccessibleDescription(hint);
+      button.focus();
+      expect(button).toHaveFocus();
+      fireEvent.click(button);
+    }
+    expect(mockedPreview.setPackageIntent).not.toHaveBeenCalled();
+  });
+
   it("shows only the unsupported-card note without the redundant not-installed prefix", () => {
     mockedPreview.value = {
       ...mockedPreview.value,

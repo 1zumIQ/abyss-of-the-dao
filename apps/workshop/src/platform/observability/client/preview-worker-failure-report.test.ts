@@ -36,7 +36,7 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerFailure,
 } from '@daoyuan/previewer/worker/protocol';
 import {
@@ -46,10 +46,10 @@ import {
   type WorkshopLocalPreviewDetailResponse,
 } from '@daoyuan/previewer/worker/detail-protocol';
 import {
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV3,
+  decodeWorkshopTavernApplyWorkerRequest,
+  encodeWorkshopTavernApplyWorkerResponse,
+  type WorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import { respondToLocalPreviewDetailRequest } from '@daoyuan/previewer/worker/runtime-detail';
 import {
@@ -90,7 +90,7 @@ const evidence: WorkshopTavernApplyPlanFailureEvidenceV1 = {
   omittedRecordedIdObservationCount: 0,
 };
 
-const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+const emptyState = workshopPreviewWorkerViewStateSchema.parse({
   analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
   readOnly: false,
   card: null,
@@ -101,7 +101,7 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
 
 type WorkerAnswers = Readonly<{
   detail?: (request: WorkshopLocalPreviewDetailRequest) => WorkshopLocalPreviewDetailResponse;
-  apply?: (request: WorkshopTavernApplyWorkerRequestV1) => WorkshopTavernApplyWorkerResponseV3;
+  apply?: (request: WorkshopTavernApplyWorkerRequest) => WorkshopTavernApplyWorkerResponse;
   failure?: WorkshopPreviewWorkerFailure;
 }>;
 
@@ -126,9 +126,14 @@ function createWorker(answers: WorkerAnswers): WorkshopPreviewWorkerLike {
     },
     postMessage(message: unknown, transfer: readonly Transferable[] = []) {
       const received = structuredClone(message, { transfer: [...transfer] });
-      const apply = workshopTavernApplyWorkerRequestCodec.safeDecode(received);
-      if (apply.success) {
-        reply(workshopTavernApplyWorkerResponseCodec.encode(answers.apply!(apply.data.data)));
+      let apply: WorkshopTavernApplyWorkerRequest | null = null;
+      try {
+        apply = decodeWorkshopTavernApplyWorkerRequest(received);
+      } catch {
+        // Not a Tavern apply request.
+      }
+      if (apply !== null) {
+        reply(encodeWorkshopTavernApplyWorkerResponse(answers.apply!(apply)));
         return;
       }
       let detail: WorkshopLocalPreviewDetailRequest | null = null;
@@ -144,7 +149,7 @@ function createWorker(answers: WorkerAnswers): WorkshopPreviewWorkerLike {
       // Bootstrap is scaffolding here. Under jsdom, cloned Registry bytes come
       // from another realm than the decoder's Uint8Array, so only the action
       // identity is read from the Preview request.
-      const { data: action } = received as { data: { sessionRevision: number; actionId: string } };
+      const action = received as { sessionRevision: number; actionId: string };
       reply(encodeWorkshopPreviewWorkerResponse({
         sessionRevision: action.sessionRevision,
         actionId: action.actionId,

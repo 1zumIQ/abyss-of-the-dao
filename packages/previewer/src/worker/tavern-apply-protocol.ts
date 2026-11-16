@@ -3,9 +3,6 @@ import {
   workshopTavernReleaseIdentitySchemaV1,
   workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
-import {
-  createCurrentVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -20,11 +17,10 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
-import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
+import { workshopWorkerExceptionSchema } from './worker-exception';
 
-export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
-/** Reply v3 adds the Worker's failure ID and carries the exception as bounded text. */
-const WorkshopTavernApplyWorkerResponseSchemaVersion = 3 as const;
+// Page and dedicated Worker come from one build and share one session; no
+// request or reply is persisted, so messages carry no Envelope.
 const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
@@ -40,7 +36,7 @@ const releaseDocumentBytesSchema = z.custom<Uint8Array>(
   'Expected bounded ReleaseDocument bytes',
 );
 
-const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
+const workshopTavernApplyWorkerRequestSchema = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('create-apply-plan'),
   requestId: requestIdSchema,
@@ -48,12 +44,12 @@ const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
   sessionRevision: sessionRevisionSchema,
 });
 
-const workshopTavernReleaseDocumentTransferSchemaV1 = z.strictObject({
+const workshopTavernReleaseDocumentTransferSchema = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
   bytes: releaseDocumentBytesSchema,
 });
 
-const releaseDocumentTransfersSchemaV1 = z.unknown().superRefine(
+const releaseDocumentTransfersSchema = z.unknown().superRefine(
   (input: unknown, context) => {
     if (!Array.isArray(input)) return;
     let bytes = 0;
@@ -70,24 +66,24 @@ const releaseDocumentTransfersSchemaV1 = z.unknown().superRefine(
     }
   },
 ).pipe(
-  z.array(workshopTavernReleaseDocumentTransferSchemaV1)
+  z.array(workshopTavernReleaseDocumentTransferSchema)
     .max(REGISTRY_PREVIEW_MAX_RELEASES),
 );
 
-const workshopTavernApplyPlanWorkerResponseBaseSchemaV1 = z.strictObject({
+const workshopTavernApplyPlanWorkerResponseBaseSchema = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('apply-plan'),
   requestId: requestIdSchema,
   sessionRevision: sessionRevisionSchema,
 });
 
-export const workshopTavernApplyPlanWorkerResponseSchemaV1 =
-  workshopTavernApplyPlanWorkerResponseBaseSchemaV1.extend({
+export const workshopTavernApplyPlanWorkerResponseSchema =
+  workshopTavernApplyPlanWorkerResponseBaseSchema.extend({
     plan: workshopTavernApplyPlanSchemaV2,
-    releaseDocuments: releaseDocumentTransfersSchemaV1,
+    releaseDocuments: releaseDocumentTransfersSchema,
   });
 
-export const workshopTavernApplyWorkerErrorResponseSchemaV3 = z.strictObject({
+export const workshopTavernApplyWorkerErrorResponseSchema = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('error'),
   requestId: requestIdSchema,
@@ -106,8 +102,8 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV3 = z.strictObject({
   failureId: z.uuid().optional(),
   // Diagnostic only: never part of the Tavern apply plan. Structured clone
   // drops the Error's own fields, so its subject and evidence travel below.
-  exception: workshopWorkerExceptionSchemaV1.optional(),
-  // Optional additions to v2: an absent value means the rejection named none.
+  exception: workshopWorkerExceptionSchema.optional(),
+  // An absent value means the rejection named none.
   subject: workshopTavernApplyPlanFailureSubjectSchemaV1.optional(),
   evidence: workshopTavernApplyPlanFailureEvidenceSchemaV1.optional(),
   /** Evidence the Worker held but could not send within its schema. */
@@ -136,30 +132,42 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV3 = z.strictObject({
   }
 });
 
-export const workshopTavernApplyWorkerResponseDataSchemaV3 = z.union([
-  workshopTavernApplyPlanWorkerResponseSchemaV1,
-  workshopTavernApplyWorkerErrorResponseSchemaV3,
+const workshopTavernApplyWorkerResponseSchema = z.union([
+  workshopTavernApplyPlanWorkerResponseSchema,
+  workshopTavernApplyWorkerErrorResponseSchema,
 ]);
 
-export const workshopTavernApplyWorkerRequestCodec =
-  createCurrentVersionedEnvelopeCodec({
-    schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
-    dataSchema: workshopTavernApplyWorkerRequestDataSchemaV1,
-  });
-
-// Page and dedicated Worker share the same build-owned session; no reply is persisted.
-export const workshopTavernApplyWorkerResponseCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopTavernApplyWorkerResponseSchemaVersion,
-  dataSchema: workshopTavernApplyWorkerResponseDataSchemaV3,
-});
-
-export type WorkshopTavernApplyWorkerRequestV1 = z.infer<
-  typeof workshopTavernApplyWorkerRequestDataSchemaV1
+export type WorkshopTavernApplyWorkerRequest = z.infer<
+  typeof workshopTavernApplyWorkerRequestSchema
 >;
-export type WorkshopTavernApplyWorkerResponseV3 = z.infer<
-  typeof workshopTavernApplyWorkerResponseDataSchemaV3
+export type WorkshopTavernApplyWorkerResponse = z.infer<
+  typeof workshopTavernApplyWorkerResponseSchema
 >;
-export type WorkshopTavernApplyPlanWorkerResponseV1 = Extract<
-  WorkshopTavernApplyWorkerResponseV3,
+export type WorkshopTavernApplyPlanWorkerResponse = Extract<
+  WorkshopTavernApplyWorkerResponse,
   { type: 'apply-plan' }
 >;
+
+export function encodeWorkshopTavernApplyWorkerRequest(
+  input: WorkshopTavernApplyWorkerRequest,
+): WorkshopTavernApplyWorkerRequest {
+  return workshopTavernApplyWorkerRequestSchema.parse(input);
+}
+
+export function decodeWorkshopTavernApplyWorkerRequest(
+  input: unknown,
+): WorkshopTavernApplyWorkerRequest {
+  return workshopTavernApplyWorkerRequestSchema.parse(input);
+}
+
+export function encodeWorkshopTavernApplyWorkerResponse(
+  input: WorkshopTavernApplyWorkerResponse,
+): WorkshopTavernApplyWorkerResponse {
+  return workshopTavernApplyWorkerResponseSchema.parse(input);
+}
+
+export function decodeWorkshopTavernApplyWorkerResponse(
+  input: unknown,
+): WorkshopTavernApplyWorkerResponse {
+  return workshopTavernApplyWorkerResponseSchema.parse(input);
+}

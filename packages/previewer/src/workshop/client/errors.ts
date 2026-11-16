@@ -10,10 +10,10 @@ import type { WorkshopPreviewImportStage } from '@daoyuan/previewer/domain/error
 
 import type { WorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/protocol';
 import type {
-  WorkshopLocalPreviewDetailErrorCodeV1,
+  WorkshopLocalPreviewDetailErrorCode,
 } from '@daoyuan/previewer/worker/detail-protocol';
 import type {
-  WorkshopTavernApplyWorkerResponseV3,
+  WorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import type {
   WorkshopRegistrySnapshotFailureReason,
@@ -371,8 +371,8 @@ export class WorkshopPreviewWorkerRuntimeError extends Error {
   }
 }
 
-type WorkshopTavernApplyWorkerErrorV3 = Extract<
-  WorkshopTavernApplyWorkerResponseV3,
+type WorkshopTavernApplyWorkerError = Extract<
+  WorkshopTavernApplyWorkerResponse,
   { type: 'error' }
 >;
 
@@ -384,22 +384,22 @@ type WorkshopTavernApplyWorkerErrorV3 = Extract<
 export class WorkshopTavernApplyPlanError extends Error {
   readonly code = 'WORKSHOP_TAVERN_APPLY_PLAN_FAILED' as const;
   /** Null when the rejection named no package. */
-  readonly subject: NonNullable<WorkshopTavernApplyWorkerErrorV3['subject']> | null;
+  readonly subject: NonNullable<WorkshopTavernApplyWorkerError['subject']> | null;
   /** Null when the check recorded no comparison operands. */
-  readonly evidence: NonNullable<WorkshopTavernApplyWorkerErrorV3['evidence']> | null;
+  readonly evidence: NonNullable<WorkshopTavernApplyWorkerError['evidence']> | null;
   /** Evidence the Worker held but omitted because it failed its schema. */
-  readonly evidenceOmission: NonNullable<WorkshopTavernApplyWorkerErrorV3['evidenceOmission']> | null;
+  readonly evidenceOmission: NonNullable<WorkshopTavernApplyWorkerError['evidenceOmission']> | null;
   /** The Worker's own record of an unexpected failure; null for an expected rejection. */
   readonly failureId: string | null;
 
   constructor(
-    readonly workerCode: WorkshopTavernApplyWorkerErrorV3['code'],
-    readonly workerReason?: Exclude<WorkshopTavernApplyWorkerErrorV3['reason'], undefined>,
+    readonly workerCode: WorkshopTavernApplyWorkerError['code'],
+    readonly workerReason?: Exclude<WorkshopTavernApplyWorkerError['reason'], undefined>,
     options?: ErrorOptions & Readonly<{
       failureId?: string;
-      subject?: WorkshopTavernApplyWorkerErrorV3['subject'];
-      evidence?: WorkshopTavernApplyWorkerErrorV3['evidence'];
-      evidenceOmission?: WorkshopTavernApplyWorkerErrorV3['evidenceOmission'];
+      subject?: WorkshopTavernApplyWorkerError['subject'];
+      evidence?: WorkshopTavernApplyWorkerError['evidence'];
+      evidenceOmission?: WorkshopTavernApplyWorkerError['evidenceOmission'];
     }>,
   ) {
     super('Workshop Tavern apply plan could not be created', options);
@@ -417,7 +417,7 @@ export class WorkshopLocalPreviewDetailError extends Error {
   failureId: string | null;
 
   constructor(
-    readonly workerCode: WorkshopLocalPreviewDetailErrorCodeV1,
+    readonly workerCode: WorkshopLocalPreviewDetailErrorCode,
     options?: ErrorOptions & Readonly<{ failureId?: string }>,
   ) {
     super('Workshop local preview detail could not be loaded', options);

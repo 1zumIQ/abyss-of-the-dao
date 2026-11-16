@@ -22,5 +22,6 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | Fortune/Changelog | v2/v3 | Current-only rebuilt tree. Changelog canonical portrait/oldPortrait/newPortrait includes URL/dimensions/LQIP |
 | Catalog Image Manifest | v6 | Current-only Git state regenerated/synchronized with branch-matching reader; usage is version/name/index, reject v1–v5; physical namespace remains characters/images/v1 |
 | Public applause registry | v2 | Read flat v1; permanent identity owner unchanged |
+| Term summaries | v2 | Current only; reject flat v1. Committed `data/catalog/versions/*/term-summaries.json` and `generated/catalog/*` are v2 since c549a2aae (2026-07-28); Wiki Datasets first carried the `term-summaries` resource in 1e5cd9d2d (2026-11-09), from those v2 bytes, so no KV revision holds v1. The Wiki and Scripts otherwise read the files compiled into their own build |
 
 Term-summary instructions now have an English source and exact Chinese I18N translation; existing generation still explicitly selects the original Chinese bytes. promptVersion remains 2 and no summary regeneration/cache invalidation occurs. Its runtime prompt SHA-256 remains `5bfa50b06122e477e617aed06243155bebd47f6fbda283efe1b233f1a569379b`. This source-language change does not alter TermSummary wire or generated content identity.
