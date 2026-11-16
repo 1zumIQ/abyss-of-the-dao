@@ -886,21 +886,22 @@
 
 /* Motion. */
 
-/* Desktop: rankings are a view of the gallery. The board fades in and rises 8px, 90ms after the trophy. */
+/* Desktop: rankings are a view of the gallery. 90ms after the trophy the board fades in over 220ms and rises 8px
+   over 360ms. */
 @media (width > 45rem) {
   .c-rankings-page > .c-character-detail__stage {
-    animation: c-rankings-view-in 360ms var(--ease-standard) 90ms both;
+    animation:
+      c-rankings-view-fade 220ms ease 90ms both,
+      c-rankings-view-in 360ms cubic-bezier(0.22, 0.8, 0.2, 1) 90ms both;
   }
 }
 
 @keyframes c-rankings-view-in {
   from {
-    opacity: 0;
     transform: translateY(0.5rem);
   }
 
   to {
-    opacity: 1;
     transform: none;
   }
 }
@@ -1074,5 +1075,176 @@
 
   .c-rankings-board__count strong {
     font-size: 0.9375rem;
+  }
+}
+
+/*
+ * Desktop: the board, flattened. Solid surfaces and hairlines, no shadows, gradients or glows; one hairline under
+ * the hero instead of the ✦ separator; flat numbered podium badges and plain serif numerals in the standings.
+ * Phones keep the medal badges and the shell's own hero.
+ */
+.c-rankings-board__podium-rank,
+.c-rankings-board__rank-numeral--desktop {
+  display: none;
+}
+
+@media (width > 45rem) {
+  .c-rankings-page.c-character-detail {
+    width: min(100% - 3rem, 60rem);
+    margin-inline: auto;
+    padding: 5.5rem 0 3rem;
+  }
+
+  .c-rankings-page .c-rankings-board.c-character-detail__reader-panel {
+    min-height: 0;
+    gap: 1.25rem;
+    padding: 1.75rem 2rem 1.5rem;
+    border: 0.0625rem solid var(--line);
+    border-radius: var(--radius-xl);
+    background: var(--panel);
+    background-image: none;
+    box-shadow: none;
+  }
+
+  .c-rankings-page .c-rankings-board.c-character-detail__reader-panel::after,
+  .c-rankings-page .c-rankings-board .c-character-detail__separator {
+    display: none;
+  }
+
+  .c-rankings-page .c-rankings-board .c-character-detail__hero {
+    align-items: flex-start;
+    padding-bottom: 1.25rem;
+    border-bottom: 0.0625rem solid var(--line);
+  }
+
+  .c-rankings-page .c-rankings-board .c-character-detail__title-row h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .c-rankings-page .c-rankings-board .c-character-detail__title-stack p {
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .c-rankings-board .c-rankings-board__kinds,
+  .c-rankings-board .c-rankings-board__stepper {
+    border: 0.0625rem solid var(--line);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .c-rankings-board .c-rankings-board__kinds::before {
+    background: var(--gold-bright);
+    box-shadow: none;
+  }
+
+  .c-rankings-board .c-rankings-board__kind[aria-current='page'] {
+    color: var(--bg);
+  }
+
+  /* The period reads as plain text between the arrows; the picker still opens from it. */
+  .c-rankings-board .c-rankings-board__period-trigger {
+    align-self: stretch;
+    height: auto;
+    padding: 0 0.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+
+  .c-rankings-board .c-rankings-board__period-trigger svg {
+    display: none;
+  }
+
+  .c-rankings-board .c-rankings-board__podium {
+    --podium-first-width: 12.5rem;
+    --podium-side-width: 10.5rem;
+    --podium-first-badge: 2.25rem;
+    --podium-side-badge: 1.875rem;
+    gap: 1rem;
+    padding-top: 1.5rem;
+  }
+
+  .c-rankings-board .c-rankings-board__podium-card {
+    border: 0.0625rem solid var(--line);
+    background: var(--panel);
+    box-shadow: none;
+  }
+
+  .c-rankings-board .c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-card {
+    border-color: var(--gold-bright);
+  }
+
+  .c-rankings-board .c-rankings-board__podium-portrait {
+    aspect-ratio: 4 / 5;
+    background: var(--panel-raised, var(--panel-strong));
+  }
+
+  .c-rankings-board .c-rankings-board__podium-portrait::after {
+    box-shadow: none;
+  }
+
+  .c-rankings-board .c-rankings-board__podium-portrait > .c-text-avatar {
+    background: transparent;
+    font-size: 2rem;
+  }
+
+  .c-rankings-board .c-rankings-board__podium-count {
+    border: 0.0625rem solid var(--line);
+    background: transparent;
+  }
+
+  .c-rankings-board .c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-count {
+    border-color: var(--gold-bright);
+  }
+
+  .c-rankings-board .c-rankings-board__podium-badge.c-applause-rank-badge,
+  .c-rankings-board .c-rankings-board__rank .c-applause-rank-badge {
+    display: none;
+  }
+
+  .c-rankings-board .c-rankings-board__podium-rank {
+    display: grid;
+    place-items: center;
+    width: var(--rank-badge-size);
+    height: var(--rank-badge-size);
+    border: 0.0625rem solid var(--line-strong, var(--line));
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text);
+    font-family: var(--font-serif);
+    font-size: calc(var(--rank-badge-size) * 0.46);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    box-shadow: none;
+  }
+
+  .c-rankings-board .c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-rank {
+    border-color: var(--gold-bright);
+    background: var(--gold-bright);
+    color: var(--bg);
+  }
+
+  .c-rankings-board .c-rankings-board__rank-numeral {
+    display: block;
+    width: 2rem;
+    color: var(--text-muted);
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .c-rankings-board .c-rankings-board__thumb {
+    border: 0.0625rem solid var(--line);
+    box-shadow: none;
   }
 }

@@ -34,6 +34,7 @@ export function FavoriteButton({
   // Only a save made here pops the marker; a saved button that renders again (a card scrolled back into view, a
   // drawer reopened) stays still. See .is-popping in favorites.css.
   const [popping, setPopping] = useState(false);
+  const label = favorite ? t('unfavoriteCharacter', { p0: characterName }) : t('favoriteCharacter', { p0: characterName });
   return (
     <CharacterActionButton
       actionSize={size}
@@ -44,7 +45,9 @@ export function FavoriteButton({
         popping && 'is-popping',
         className,
       )}
-      aria-label={favorite ? t('unfavoriteCharacter', { p0: characterName }) : t('favoriteCharacter', { p0: characterName })}
+      aria-label={label}
+      // The round star names itself on hover; the card's bookmark sits on the portrait and does not.
+      title={appearance === 'star' ? label : undefined}
       aria-pressed={favorite}
       onClick={(e) => {
         e.stopPropagation();

@@ -41,7 +41,8 @@ export function WorkshopInfoButton({
         </Button>
       </PopoverTrigger>
       {/* An action drawer stays open under a layer one of its actions opened. */}
-      <PopoverContent align="end" className="c-workshop-info" aria-label={t('entryInfo')} data-action-drawer-layer="">
+      {/* 0.625rem under its button, 0.25rem past the button's end. */}
+      <PopoverContent align="end" sideOffset={10} alignOffset={-4} className="c-workshop-info" aria-label={t('entryInfo')} data-action-drawer-layer="">
         <div className="c-workshop-info__head">
           <p className="c-workshop-info__title" aria-hidden="true">{t('entryInfo')}</p>
           <span className="c-workshop-info__origin" aria-hidden="true">{t('workshopSource')}</span>

@@ -1,0 +1,416 @@
+/* ── Lore entry modal (ModalLoreLayout) ────────────────────────────────────────
+ * One control bar sits over the artwork: back on the left, close on the right,
+ * same size, same inset, same line. It never enters the reading flow. Below the
+ * artwork, the header is one row: title and badges on the left, the read toggle
+ * on the right. Keywords are one compact set; the entry number is gone.
+ *
+ * The dialog is the shared ModalFrame (`.c-modal-frame__dialog`); its controls
+ * row is the bar and its close button one of the bar's controls. The Wiki and
+ * the Workshop's Lore preview share this layout; hosts add their own keyword
+ * set, summary and loading skeleton.
+ */
+.c-lore {
+  --lore-inset: 1rem;
+  --lore-control: 2.25rem;
+  --lore-pad: 2.5rem;
+  --lore-media: 20rem;
+  --lore-media-collapsed: 8.5rem;
+  inline-size: min(52rem, calc(100vw - 3rem));
+  block-size: auto;
+  max-block-size: min(calc(100dvh - 3rem), 47.5rem);
+  background: var(--modal-canvas, var(--panel-strong));
+  transition: block-size 520ms var(--ease-out);
+}
+
+/* Entrance, once per opening (ModalFrameEnvelope marks it): the dialog rises and settles, the backdrop fades. */
+.c-modal-frame__backdrop[data-entering] > .c-modal-frame__wrapper > .c-lore {
+  animation: c-lore-modal-in 520ms var(--ease-out) var(--modal-entrance-offset, 0ms) both;
+}
+
+.c-lore.is-collapsed {
+  block-size: min(calc(100dvh - 3rem), 47.5rem);
+}
+
+.c-lore > .c-lore__bar {
+  position: absolute;
+  inset: var(--lore-inset) var(--lore-inset) auto;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: normal;
+  pointer-events: none;
+}
+
+/* Further bar actions (a Workshop entry's source, an embed's Wiki link) sit at the end, before close. */
+.c-lore__bar > :first-child {
+  margin-inline-end: auto;
+}
+
+.c-lore__bar > :not(:first-child, :last-child) {
+  margin-inline-end: 0.5rem;
+}
+
+.c-lore__bar > * {
+  pointer-events: auto;
+}
+
+.c-lore .c-lore__control {
+  display: grid;
+  place-items: center;
+  justify-content: normal;
+  inline-size: var(--lore-control);
+  min-inline-size: 0;
+  block-size: var(--lore-control);
+  min-block-size: 0;
+  padding: 0;
+  border: 0.0625rem solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 50%;
+  background: var(--modal-canvas, var(--panel-strong));
+  color: var(--text);
+  box-shadow: 0 0.375rem 1rem -0.375rem color-mix(in srgb, var(--shadow-color) 55%, transparent);
+  line-height: inherit;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast, 140ms) var(--ease-out),
+    color var(--duration-fast, 140ms) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+.c-lore .c-lore__control svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-lore .c-lore__control:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--gold-bright) 60%, transparent);
+    color: var(--gold-bright);
+    background: var(--modal-canvas, var(--panel-strong));
+    box-shadow: 0 0.375rem 1rem -0.375rem color-mix(in srgb, var(--shadow-color) 55%, transparent);
+  }
+}
+
+.c-lore .c-lore__control:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.c-lore .c-lore__control:focus-visible,
+.c-lore__toggle:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+/* Artwork: full height on the cover, a strip while reading. */
+.c-lore__media {
+  position: relative;
+  flex: 0 0 auto;
+  block-size: var(--lore-media);
+  overflow: hidden;
+  border-block-end: 0.0625rem solid var(--line);
+  background: var(--panel);
+  transition: block-size 520ms var(--ease-out);
+}
+
+.c-lore.is-collapsed .c-lore__media {
+  block-size: var(--lore-media-collapsed);
+}
+
+.c-lore__media > .c-modal-media {
+  block-size: 100%;
+  min-block-size: 0;
+  background: transparent;
+}
+
+/* The artwork fills the frame edge to edge, as the cover draws it; its preview shows it whole. */
+.c-lore__media .c-modal-media__image {
+  object-fit: cover;
+}
+
+.c-lore__media .c-modal-media__fallback {
+  min-block-size: 0;
+}
+
+.c-lore__media-fallback {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 3rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  transition: opacity 420ms var(--ease-out), transform 520ms var(--ease-out);
+}
+
+.c-lore.is-collapsed .c-lore__media-fallback {
+  opacity: 0.35;
+  transform: scale(0.72);
+}
+
+.c-lore__content {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: 0 var(--lore-pad) 2rem;
+  overflow-y: auto;
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
+.c-lore__content::-webkit-scrollbar {
+  display: none;
+}
+
+/* Header: one row, centred on one axis; sticks while reading. */
+.c-lore__header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1.5rem 1.25rem;
+  background: var(--modal-canvas, var(--panel-strong));
+  animation: c-lore-rise 520ms var(--ease-out) 80ms both;
+}
+
+.c-lore.is-collapsed .c-lore__header {
+  box-shadow: 0 0.0625rem 0 var(--line);
+}
+
+.c-lore__title-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.c-lore__title {
+  margin: 0 0.25rem 0 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-lore__badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  block-size: 1.375rem;
+  padding-inline: 0.5rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full, 999px);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.c-lore__badge--version {
+  border-color: color-mix(in srgb, var(--gold) 46%, transparent);
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-lore__toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+  block-size: 2.25rem;
+  padding-inline: 1rem 0.75rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 50%, transparent);
+  border-radius: var(--radius-full, 999px);
+  background: transparent;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast, 140ms) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+.c-lore__toggle-icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  transition: transform 420ms var(--ease-spring);
+}
+
+.c-lore.is-collapsed .c-lore__toggle-icon {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-lore__toggle:hover {
+    background: color-mix(in srgb, var(--gold) 10%, transparent);
+  }
+}
+
+.c-lore__toggle:active {
+  transform: scale(0.96);
+}
+
+/* Body: hidden on the cover; fades in under a hairline when reading. */
+.c-lore__body {
+  display: none;
+}
+
+.c-lore.is-collapsed .c-lore__body {
+  display: block;
+  margin-block-start: 1.75rem;
+  padding-block-start: 1.75rem;
+  border-block-start: 0.0625rem solid var(--line);
+  animation: c-lore-rise 520ms var(--ease-out) both;
+}
+
+/*
+ * A text-only entry has no artwork to hold the bar: its header sits on the
+ * bar's axis, between back and close, and stays pinned; the body is open from
+ * the start. With a back button the title, keywords and body share one left
+ * edge after it.
+ */
+.c-lore--text .c-lore__header {
+  min-block-size: calc(var(--lore-inset) * 2 + var(--lore-control));
+  padding-block: var(--lore-inset);
+  padding-inline-end: calc(var(--lore-inset) + var(--lore-control) + 1rem - var(--lore-pad));
+}
+
+.c-lore--text:has(> .c-lore__bar > .c-lore__control:nth-child(3)) .c-lore__header {
+  padding-inline-end: calc(var(--lore-inset) + 2 * var(--lore-control) + 0.5rem + 1rem - var(--lore-pad));
+}
+
+.c-lore--text:has(> .c-lore__bar > .c-lore__control:nth-child(4)) .c-lore__header {
+  padding-inline-end: calc(var(--lore-inset) + 3 * var(--lore-control) + 1rem + 1rem - var(--lore-pad));
+}
+
+.c-lore--text:has(> .c-lore__bar > .c-lore__back) > .c-lore__content {
+  padding-inline-start: max(var(--lore-pad), calc(var(--lore-inset) + var(--lore-control) + 1rem));
+}
+
+.c-lore--text .c-lore__body {
+  display: block;
+  margin-block-start: 1.75rem;
+  padding-block-start: 1.75rem;
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+/* Entrance: the backdrop fades in while the dialog rises and settles. */
+.c-modal-frame__backdrop[data-entering]:has(> .c-modal-frame__wrapper > .c-lore) > .c-modal-frame__backdrop-surface {
+  animation: c-lore-fade 360ms var(--ease-out) var(--modal-entrance-offset, 0ms) both;
+}
+
+@keyframes c-lore-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes c-lore-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.98);
+  }
+}
+
+@keyframes c-lore-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* Phone */
+@media (max-width: 47.99rem) {
+  .c-lore {
+    --lore-inset: 0.75rem;
+    --lore-control: 2rem;
+    --lore-pad: 1.25rem;
+    --lore-media: 12.75rem;
+    --lore-media-collapsed: 6.5rem;
+    inline-size: min(calc(100vw - 1.25rem), 24rem);
+    max-block-size: calc(100dvh - 1.25rem);
+  }
+
+  .c-lore.is-collapsed {
+    block-size: calc(100dvh - 1.25rem);
+  }
+
+  .c-lore .c-lore__control svg {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .c-lore__media-fallback {
+    font-size: 2.25rem;
+  }
+
+  .c-lore__content {
+    padding-block-end: 1.25rem;
+  }
+
+  .c-lore__header {
+    gap: 0.75rem;
+    padding-block: 1.125rem 1rem;
+  }
+
+  .c-lore__title {
+    font-size: 1.375rem;
+  }
+
+  /* The toggle keeps its place on the title's axis, as a round icon button. */
+  .c-lore__toggle {
+    justify-content: center;
+    inline-size: 2.25rem;
+    padding: 0;
+  }
+
+  .c-lore__toggle-text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .c-lore.is-collapsed .c-lore__body,
+  .c-lore--text .c-lore__body {
+    margin-block-start: 1.25rem;
+    padding-block-start: 1.25rem;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-modal-frame__backdrop[data-entering] > .c-modal-frame__wrapper > .c-lore,
+  .c-modal-frame__backdrop[data-entering]:has(> .c-modal-frame__wrapper > .c-lore) > .c-modal-frame__backdrop-surface {
+    animation: none;
+  }
+
+  .c-lore,
+  .c-lore__media,
+  .c-lore__media-fallback,
+  .c-lore__toggle-icon {
+    transition: none;
+  }
+
+  .c-lore__header,
+  .c-lore.is-collapsed .c-lore__body {
+    animation: none;
+  }
+
+  .c-lore .c-lore__control:active,
+  .c-lore__toggle:active {
+    transform: none;
+  }
+}

@@ -95,7 +95,7 @@ export function ConsumerDirectoryPage({
   const collection = useDirectoryCollection(result, registryQuery);
   const { searchMode } = useDirectorySearchMode();
   const entrySearch = useDirectoryEntrySearch(collection.items, query.query, searchMode === 'detailed');
-  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems } = useDirectoryScope(
+  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount } = useDirectoryScope(
     entrySearch.items,
     installedPackageIds,
     isPackageUpdatable,
@@ -164,6 +164,7 @@ export function ConsumerDirectoryPage({
           installedScope={installedScope}
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
+          updatableCount={updatableCount}
         />}
         title={hasActiveFilters ? t("filtered_results") : t("directory_content")}
         titleId="workshop-directory-title"

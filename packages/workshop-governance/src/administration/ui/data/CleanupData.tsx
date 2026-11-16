@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
+import type { ReactNode } from 'react';
 import { messages } from './messages';
 
 
@@ -100,6 +101,125 @@ export function CleanupData({
     scriptReviewReports.error,
   ].find(shouldWithdrawWorkshopData);
 
+  // Stalled lanes follow the summary in its order as panels; clear lanes fold to one line each,
+  // together at the end. A lane still loading, failing or paged keeps its place among the panels.
+  const laneStates = { uploads, publications, privateObjects, scriptReviewReports };
+  const clear = (lane: keyof typeof laneStates) => {
+    const state = laneStates[lane];
+    return state.data !== undefined
+      && state.error === undefined
+      && state.data.items.length === 0
+      && state.data.nextCursor === null
+      && pages.cursors[lane] === null;
+  };
+  const laneOrder = ['uploads', 'publications', 'privateObjects', 'scriptReviewReports'] as const;
+  const sections: Readonly<Record<(typeof laneOrder)[number], ReactNode>> = {
+    uploads: (
+      <AdministrationDataState
+        key="uploads"
+        loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
+        loadingShape="lane"
+        loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}
+        returnTo={returnTo}
+        state={uploads}
+      >
+        {(data, actionsDisabled) => (
+          <UploadCleanupSection
+            actionsDisabled={actionsDisabled}
+            items={data.items}
+            onReadModelChanged={() => reload(
+              administrationDataInvalidations.uploadCleanupChanged(
+                currentQueries.uploads,
+              ),
+            )}
+            pager={pages.pager('uploads', {
+              nextCursor: data.nextCursor,
+              pending: uploads.isLoading,
+            })}
+          />
+        )}
+      </AdministrationDataState>
+    ),
+    publications: (
+      <AdministrationDataState
+        key="publications"
+        loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPublicationAssetCleanup")}
+        loadingShape="lane"
+        loadingTitle={translateCopy("administrationcleanupdata.loadingPublicationAssetCleanup")}
+        returnTo={returnTo}
+        state={publications}
+      >
+        {(data, actionsDisabled) => (
+          <PublicationCleanupSection
+            actionsDisabled={actionsDisabled}
+            items={data.items}
+            onReadModelChanged={() => reload(
+              administrationDataInvalidations.publicationCleanupChanged(
+                currentQueries.publications,
+              ),
+            )}
+            pager={pages.pager('publications', {
+              nextCursor: data.nextCursor,
+              pending: publications.isLoading,
+            })}
+          />
+        )}
+      </AdministrationDataState>
+    ),
+    privateObjects: (
+      <AdministrationDataState
+        key="privateObjects"
+        loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPrivateAssetReclamation")}
+        loadingShape="lane"
+        loadingTitle={translateCopy("administrationcleanupdata.loadingPrivateAssetReclamation")}
+        returnTo={returnTo}
+        state={privateObjects}
+      >
+        {(data, actionsDisabled) => (
+          <PrivateObjectCleanupSection
+            actionsDisabled={actionsDisabled}
+            items={data.items}
+            onReadModelChanged={() => reload(
+              administrationDataInvalidations.privateObjectCleanupChanged(
+                currentQueries.privateObjects,
+              ),
+            )}
+            pager={pages.pager('privateObjects', {
+              nextCursor: data.nextCursor,
+              pending: privateObjects.isLoading,
+            })}
+          />
+        )}
+      </AdministrationDataState>
+    ),
+    scriptReviewReports: (
+      <AdministrationDataState
+        key="scriptReviewReports"
+        loadingDescription={translateCopy("administrationcleanupdata.loadingStalledScriptReviewReportCleanup")}
+        loadingShape="lane"
+        loadingTitle={translateCopy("administrationcleanupdata.loadingScriptReviewReportCleanup")}
+        returnTo={returnTo}
+        state={scriptReviewReports}
+      >
+        {(data, actionsDisabled) => (
+          <ScriptReviewReportCleanupSection
+            actionsDisabled={actionsDisabled}
+            items={data.items}
+            onReadModelChanged={() => reload(
+              administrationDataInvalidations.scriptReviewReportCleanupChanged(
+                currentQueries.scriptReviewReports,
+              ),
+            )}
+            pager={pages.pager('scriptReviewReports', {
+              nextCursor: data.nextCursor,
+              pending: scriptReviewReports.isLoading,
+            })}
+          />
+        )}
+      </AdministrationDataState>
+    ),
+  };
+
   return (
     <AdministrationPage
       lead={translateCopy("administrationcleanupdata.viewLongRunningCleanupItemsWithNoActiveTask")}
@@ -118,112 +238,22 @@ export function CleanupData({
           returnTo={returnTo}
         />
       ) : (
-        <div className="l-stack l-stack--lg">
+        <>
           <CleanupLaneSummary
             lanes={{
               uploads: uploads.data,
-              privateObjects: privateObjects.data,
               publications: publications.data,
+              privateObjects: privateObjects.data,
               scriptReviewReports: scriptReviewReports.data,
             }}
           />
-
-          <AdministrationDataState
-            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
-            loadingShape="lane"
-            loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}
-            returnTo={returnTo}
-            state={uploads}
-          >
-            {(data, actionsDisabled) => (
-              <UploadCleanupSection
-                actionsDisabled={actionsDisabled}
-                items={data.items}
-                onReadModelChanged={() => reload(
-                  administrationDataInvalidations.uploadCleanupChanged(
-                    currentQueries.uploads,
-                  ),
-                )}
-                pager={pages.pager('uploads', {
-                  nextCursor: data.nextCursor,
-                  pending: uploads.isLoading,
-                })}
-              />
-            )}
-          </AdministrationDataState>
-
-          <AdministrationDataState
-            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPrivateAssetReclamation")}
-            loadingShape="lane"
-            loadingTitle={translateCopy("administrationcleanupdata.loadingPrivateAssetReclamation")}
-            returnTo={returnTo}
-            state={privateObjects}
-          >
-            {(data, actionsDisabled) => (
-              <PrivateObjectCleanupSection
-                actionsDisabled={actionsDisabled}
-                items={data.items}
-                onReadModelChanged={() => reload(
-                  administrationDataInvalidations.privateObjectCleanupChanged(
-                    currentQueries.privateObjects,
-                  ),
-                )}
-                pager={pages.pager('privateObjects', {
-                  nextCursor: data.nextCursor,
-                  pending: privateObjects.isLoading,
-                })}
-              />
-            )}
-          </AdministrationDataState>
-
-          <AdministrationDataState
-            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPublicationAssetCleanup")}
-            loadingShape="lane"
-            loadingTitle={translateCopy("administrationcleanupdata.loadingPublicationAssetCleanup")}
-            returnTo={returnTo}
-            state={publications}
-          >
-            {(data, actionsDisabled) => (
-              <PublicationCleanupSection
-                actionsDisabled={actionsDisabled}
-                items={data.items}
-                onReadModelChanged={() => reload(
-                  administrationDataInvalidations.publicationCleanupChanged(
-                    currentQueries.publications,
-                  ),
-                )}
-                pager={pages.pager('publications', {
-                  nextCursor: data.nextCursor,
-                  pending: publications.isLoading,
-                })}
-              />
-            )}
-          </AdministrationDataState>
-
-          <AdministrationDataState
-            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledScriptReviewReportCleanup")}
-            loadingShape="lane"
-            loadingTitle={translateCopy("administrationcleanupdata.loadingScriptReviewReportCleanup")}
-            returnTo={returnTo}
-            state={scriptReviewReports}
-          >
-            {(data, actionsDisabled) => (
-              <ScriptReviewReportCleanupSection
-                actionsDisabled={actionsDisabled}
-                items={data.items}
-                onReadModelChanged={() => reload(
-                  administrationDataInvalidations.scriptReviewReportCleanupChanged(
-                    currentQueries.scriptReviewReports,
-                  ),
-                )}
-                pager={pages.pager('scriptReviewReports', {
-                  nextCursor: data.nextCursor,
-                  pending: scriptReviewReports.isLoading,
-                })}
-              />
-            )}
-          </AdministrationDataState>
-        </div>
+          {laneOrder.filter((lane) => !clear(lane)).map((lane) => sections[lane])}
+          {laneOrder.some(clear) ? (
+            <div className="c-admin-clear-list">
+              {laneOrder.filter(clear).map((lane) => sections[lane])}
+            </div>
+          ) : null}
+        </>
       )}
     </AdministrationPage>
   );

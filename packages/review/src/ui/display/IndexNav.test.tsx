@@ -52,8 +52,8 @@ describe('IndexNav', () => {
       />,
     );
 
-    expect(screen.queryByText('README')).not.toBeInTheDocument();
-    expect(screen.queryByText("Images")).not.toBeInTheDocument();
+    expect(screen.queryByText('Release description (README)')).not.toBeInTheDocument();
+    expect(screen.queryByText("Image asset")).not.toBeInTheDocument();
     expect(screen.queryByText("Style")).not.toBeInTheDocument();
     expect(screen.queryByText("Opening presets")).not.toBeInTheDocument();
   });

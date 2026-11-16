@@ -97,12 +97,13 @@ export function useRowFold<T extends HTMLElement>({
       }
       const lastTop = tops[rows - 1]!;
       const firstOverflow = items.findIndex((item) => centre(item) - lastTop > ROW_TOLERANCE_PX);
-      // Leave room for the more token at the end of the last allowed row.
-      setFold({ key: measureKey, limit: Math.max(1, firstOverflow - 1) });
+      // Start from every item the allowed rows hold; the pass below gives slots back until the more
+      // token ends the last allowed row instead of starting one of its own.
+      setFold({ key: measureKey, limit: Math.max(1, firstOverflow) });
       return;
     }
     if (limit === null || open) return;
-    // The more token must not start a row of its own; give it one more slot if it did.
+    // The more token must not start a row of its own; give it one more slot while it does.
     const more = set.querySelector<HTMLElement>(moreSelector);
     const tops = rowCentres([...items.filter((item) => !item.hidden), ...(more ? [more] : [])]);
     if (tops.length > rows && limit > 1) setFold({ key: measureKey, limit: limit - 1 });

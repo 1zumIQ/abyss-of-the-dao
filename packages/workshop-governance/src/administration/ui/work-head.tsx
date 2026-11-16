@@ -78,7 +78,10 @@ export function WorkFrame({
           },
           {
             label: translateCopy("statusUpdated2"),
-            value: formatAdministrationDateTime(pkg.availabilityUpdatedAt, locale),
+            value: <>
+              <span className="c-admin-wide-only">{formatAdministrationDateTime(pkg.availabilityUpdatedAt, locale)}</span>
+              <span className="c-admin-phone-only">{formatAdministrationDate(pkg.availabilityUpdatedAt, locale)}</span>
+            </>,
           },
         ]}
       />
@@ -146,7 +149,7 @@ function WorkHead({
           {(moderation) => (
             <>
               {pkg.availability === 'available' ? (
-                <Button asChild className="c-admin-entity__action" size="sm" variant="outline">
+                <Button asChild className="c-admin-entity__action" variant="outline">
                   <NavigationLink href={workshopPackagePagePath(pkg.packageId) as Route}>
                     {translateCopy("packagegovernance.openInPublicDirectory")}
                     <ExternalLink aria-hidden="true" />
@@ -158,7 +161,6 @@ function WorkHead({
                 className="c-admin-entity__action"
                 disabled={moderation.disabled}
                 onClick={moderation.open}
-                size="sm"
                 type="button"
                 variant={moderation.action === 'soft-delete' ? 'destructive' : 'outline'}
               >
@@ -187,6 +189,14 @@ function WorkHead({
           </>
         )}
       crumbs={[{ href: packageGovernanceRoute(), label: translateCopy("packagegovernance.works") }]}
+      identifier={(
+        <AdministrationIdChip
+          copyLabel={translateCopy("packagegovernance.copyPackageId")}
+          label={translateCopy("releasegovernance.packageId")}
+          operation="copy-administration-package-id"
+          value={pkg.packageId}
+        />
+      )}
       phoneMenu
       tags={(
         <>
@@ -196,12 +206,6 @@ function WorkHead({
           <Badge variant={availabilityBadgeVariant(pkg.availability)}>
             {pkg.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
           </Badge>
-          <AdministrationIdChip
-            copyLabel={translateCopy("packagegovernance.copyPackageId")}
-            label={translateCopy("releasegovernance.packageId")}
-            operation="copy-administration-package-id"
-            value={pkg.packageId}
-          />
         </>
       )}
       title={pkg.title}
@@ -245,6 +249,8 @@ function WorkPhoneChrome({
   const disabled = moderation.disabled;
   const menu = useMemo<MobileShellMenuRegistration>(() => ({
     label: translateCopy("packagegovernance.moreFor", { title }),
+    // The ⋯ button is named by the menu: "More for 青云宗扩展".
+    triggerLabel: () => translateCopy("packagegovernance.moreFor", { title }),
     items: [
       ...(available ? [{
         kind: 'action' as const,

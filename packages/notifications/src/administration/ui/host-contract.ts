@@ -30,8 +30,20 @@ export type NotificationAdministrationFailureDetails = Readonly<{
 export type NotificationAdministrationHost = Readonly<{
   /** Same-origin base path of the administration API. */
   apiPath: string;
-  /** The administration page frame with its navigation; `actions` sit at the end of the page head. */
-  Frame: ComponentType<Readonly<{ title: string; lead: string; actions?: ReactNode; children: ReactNode }>>;
+  /**
+   * The administration page frame with its navigation; `actions` sit at the end of the page head.
+   * A page opened from a list names it as `parent`: its label and the list's query string ('' or
+   * '?tab=personal'), which the frame links in the crumbs above the title.
+   */
+  Frame: ComponentType<Readonly<{
+    title: string;
+    lead: string;
+    actions?: ReactNode;
+    parent?: Readonly<{ label: string; search: string }>;
+    children: ReactNode;
+  }>>;
+  /** Links an account to the delivery's page for it, where there is one; without it the name is plain text. */
+  PersonLink?: ComponentType<Readonly<{ publisherId: string; className?: string; children: ReactNode }>>;
   /**
    * The delivery's loading layer under the frame, in the shape of what is loading: a list, or one
    * notification's editor. It names the page for assistive technology and announces `description`.

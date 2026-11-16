@@ -78,6 +78,8 @@ export function ModerationReasonDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <WorkshopModalContent
+        className="c-admin-reason-dialog"
+        overlayClassName="c-admin-reason-backdrop"
         onCloseAutoFocus={(event) => {
           const element = opener.current;
           opener.current = null;
@@ -89,6 +91,7 @@ export function ModerationReasonDialog({
         onOpenAutoFocus={() => {
           opener.current = focusReturnTarget(document.activeElement);
         }}
+        showCloseButton={false}
       >
         <WorkshopOverlayHeader>
           <WorkshopModalTitle className="wrap-anywhere">{title}</WorkshopModalTitle>

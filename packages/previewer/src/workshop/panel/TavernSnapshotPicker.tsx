@@ -25,7 +25,6 @@ import {
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
-import styles from './workshop-preview-panel.module.css';
 
 export interface TavernSnapshotPickerRenderProps {
   action: ReactNode;
@@ -117,12 +116,13 @@ export function TavernSnapshotPicker({
       ) : (
         <RefreshCw aria-hidden="true" data-icon="inline-start" />
       )}
-      {tavernActionLabel}
+      {/* A busy step trails off, as the board writes it: "Reading…", "Connecting…". */}
+      {capturing ? t("busy_label", { label: tavernActionLabel }) : tavernActionLabel}
     </Button>
   ) : state.status === 'connecting' ? (
     <Button disabled type="button" variant="outline">
       <LoadingIcon data-icon="inline-start" />
-      {t("connecting")}</Button>
+      {t("busy_label", { label: t("connecting") })}</Button>
   ) : state.status === 'invalidated' ? (
     <Button disabled type="button" variant="destructive">
       {t("session_expired")}</Button>
@@ -148,7 +148,7 @@ export function TavernSnapshotPicker({
       ) : (
         <Save aria-hidden="true" data-icon="inline-start" />
       )}
-      {preparing ? t("verifying") : t("apply")}
+      {preparing ? t("busy_label", { label: t("verifying") }) : t("apply")}
     </Button>
   ) : preparedPreview ? (
     <>
@@ -176,7 +176,7 @@ export function TavernSnapshotPicker({
         ) : (
           <Check aria-hidden="true" data-icon="inline-start" />
         )}
-        {applying ? t("applying") : t("confirm_apply")}
+        {applying ? t("busy_label", { label: t("applying") }) : t("confirm_apply")}
       </Button>
     </>
   ) : null;
@@ -250,7 +250,7 @@ export function TavernSnapshotPicker({
       {t("busy_label", { label: t("connecting") })}
     </MobileShellDockAction>
   ) : state.status === 'invalidated' ? (
-    <MobileShellDockAction className={styles.dockDestructive} disabled icon={<TriangleAlert aria-hidden="true" />}>
+    <MobileShellDockAction disabled icon={<TriangleAlert aria-hidden="true" />} variant="destructive">
       {t("session_expired")}
     </MobileShellDockAction>
   ) : null;

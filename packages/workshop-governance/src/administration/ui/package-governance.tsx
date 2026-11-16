@@ -4,7 +4,7 @@ import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
-import { ArrowDown, BookOpen, ExternalLink, EyeOff, Layers, RotateCcw } from 'lucide-react';
+import { BookOpen, ExternalLink, EyeOff, Layers, RotateCcw } from 'lucide-react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
@@ -95,6 +95,7 @@ export function PackageGovernance({
           ] as const).map(([value, label]) => ({
             value,
             label,
+            ...(value === 'all' ? { phoneLabel: translateCopy("packagegovernance.anyStatus") } : {}),
             href: packageGovernanceRoute({ deletion: value, packageType: query.packageType, search: query.search }),
           }))}
           value={query.deletion}
@@ -107,7 +108,12 @@ export function PackageGovernance({
           clearHref={query.search !== '' || query.packageType !== 'all' || query.deletion !== 'all'
             ? packageGovernanceRoute()
             : null}
-          description={translateCopy("packagegovernance.changeTheSearchTypeOrStatus")}
+          description={query.search === ''
+            ? translateCopy("packagegovernance.changeTheSearchTypeOrStatus")
+            : translateCopy("packagegovernance.nothingMatchesAmong", {
+              search: query.search,
+              scope: translateCopy(`packagegovernance.scope.${query.deletion}.${query.packageType}`),
+            })}
           title={translateCopy("packagegovernance.noMatchingWorks")}
         />
       ) : (
@@ -134,7 +140,7 @@ export function PackageGovernance({
                   <th scope="col">{translateCopy("packagegovernance.latest")}</th>
                   <th data-align="end" scope="col">{translateCopy("packagegovernance.versions")}</th>
                   <th aria-sort="descending" scope="col">
-                    {translateCopy("packagegovernance.firstPublished")}<ArrowDown aria-hidden="true" />
+                    {translateCopy("packagegovernance.firstPublished")}<span aria-hidden="true"> ↓</span>
                   </th>
                   <th scope="col">{translateCopy("packagegovernance.status")}</th>
                   <th data-cell="actions" scope="col">

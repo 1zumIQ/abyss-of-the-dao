@@ -60,11 +60,11 @@ describe('InfoGrid', () => {
 
     const panel = document.querySelector('dl.c-facts')!;
     expect([...panel.querySelectorAll(':scope > div > dt')].map((label) => label.textContent))
-      .toEqual(['Aliases', 'World', 'Sect / faction', 'Realm', 'Gender']);
+      .toEqual(['Aliases', 'World', 'Faction', 'Realm', 'Gender']);
     expect(visibleAliases()).toEqual(['瑶汐宫主', '广寒宫之主']);
-    expect(screen.getByRole('link', { name: 'Show characters with World 玄天界' }))
+    expect(screen.getByRole('link', { name: 'Filter the gallery by 玄天界' }))
       .toHaveAttribute('href', '/v55?world=玄天界');
-    expect(screen.getByRole('link', { name: 'Show characters with Sect / faction 广寒宫' }))
+    expect(screen.getByRole('link', { name: 'Filter the gallery by 广寒宫' }))
       .not.toHaveAttribute('target');
     // A fact without a filter is plain text.
     expect(within(panel as HTMLElement).getByText('大乘后期').closest('a')).toBeNull();
@@ -73,8 +73,36 @@ describe('InfoGrid', () => {
   it('opens a fact’s gallery in a new tab from an embed', () => {
     render(<InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} openLinksInNewTab />);
 
-    expect(screen.getByRole('link', { name: 'Show characters with World 玄天界' }))
+    expect(screen.getByRole('link', { name: 'Filter the gallery by 玄天界' }))
       .toHaveAttribute('target', '_blank');
+  });
+
+  it('filters the gallery behind it in place and says so in the cell until it clears', () => {
+    vi.useFakeTimers();
+    const filterInPlace = vi.fn(() => true);
+    render(<InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} filterInPlace={filterInPlace} />);
+
+    const world = screen.getByRole('button', { name: 'Filter the gallery by 玄天界' });
+    fireEvent.click(world);
+
+    expect(filterInPlace).toHaveBeenCalledWith('/v55?world=玄天界');
+    expect(world.closest('.c-facts__cell')).toHaveClass('is-done');
+    expect(screen.getByTestId('fact-filter-status')).toHaveTextContent('Filtered');
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(world.closest('.c-facts__cell')).not.toHaveClass('is-done');
+    expect(screen.getByTestId('fact-filter-status')).toBeEmptyDOMElement();
+  });
+
+  it('confirms nothing when the gallery could not be filtered in place', () => {
+    render(<InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} filterInPlace={() => false} />);
+
+    const world = screen.getByRole('button', { name: 'Filter the gallery by 玄天界' });
+    fireEvent.click(world);
+
+    expect(world.closest('.c-facts__cell')).not.toHaveClass('is-done');
   });
 
   it('copies an alias and says so in place until it clears', async () => {
@@ -88,13 +116,13 @@ describe('InfoGrid', () => {
     });
 
     expect(writeClipboardText).toHaveBeenCalledWith('广寒宫之主', { operation: 'copy-character-alias' });
-    expect(alias).toHaveClass('is-copied');
+    expect(alias).toHaveClass('is-done');
     expect(screen.getByTestId('alias-copy-status')).toHaveTextContent('Copied');
 
     act(() => {
       vi.advanceTimersByTime(1600);
     });
-    expect(alias).not.toHaveClass('is-copied');
+    expect(alias).not.toHaveClass('is-done');
     expect(screen.getByTestId('alias-copy-status')).toBeEmptyDOMElement();
   });
 
@@ -107,7 +135,7 @@ describe('InfoGrid', () => {
       fireEvent.click(alias);
     });
 
-    expect(alias).not.toHaveClass('is-copied');
+    expect(alias).not.toHaveClass('is-done');
   });
 
   it('folds aliases past two rows behind a +N token that ends the last row', () => {

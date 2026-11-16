@@ -36,13 +36,14 @@ export function parseWikiQueuePageQuery(params: SearchParams): WikiQueueQuery | 
 
 /** The generation runs page's search, status filter and page, or null for a query it does not take. */
 export function parseWikiRunsPageQuery(params: SearchParams): WikiRunsQuery | null {
-  const values = singles(params, ['q', 'status', 'cursorStartedAt', 'cursorRunId']);
+  const values = singles(params, ['q', 'status', 'by', 'cursorStartedAt', 'cursorRunId']);
   if (values === null) return null;
   const { cursorStartedAt, cursorRunId } = values;
   if ((cursorStartedAt === undefined) !== (cursorRunId === undefined)) return null;
   const parsed = wikiRunsQuerySchema.safeParse({
     search: values.q,
     status: values.status,
+    startedBy: values.by,
     cursor: cursorStartedAt === undefined ? undefined : { startedAt: cursorStartedAt, runId: cursorRunId },
   });
   return parsed.success ? parsed.data : null;

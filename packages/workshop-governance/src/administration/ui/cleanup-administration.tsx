@@ -3,7 +3,7 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-import { CircleCheck, FileText, ImageUp, Lock, Package } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
@@ -39,10 +39,11 @@ type CleanupItem = Omit<
 
 type CleanupLane = 'uploads' | 'privateObjects' | 'publications' | 'scriptReviewReports';
 
+/** The lanes in the order the summary and the page show them. */
 const cleanupLaneIds = {
   uploads: 'cleanup-uploads',
-  privateObjects: 'cleanup-private-objects',
   publications: 'cleanup-publications',
+  privateObjects: 'cleanup-private-objects',
   scriptReviewReports: 'cleanup-script-review-reports',
 } as const satisfies Readonly<Record<CleanupLane, string>>;
 
@@ -86,6 +87,8 @@ export function CleanupLaneSummary({
       {(Object.keys(cleanupLaneIds) as CleanupLane[]).map((lane) => {
         const page = lanes[lane];
         const oldest = page ? Math.max(0, ...page.items.map((item) => item.overdueMilliseconds)) : 0;
+        // A lane that records failures counts the failing items; the others say how late the oldest is.
+        const failing = page?.items.filter((item) => 'latestFailureAt' in item && item.latestFailureAt !== null).length ?? 0;
         return (
           <a
             className="c-admin-lane"
@@ -99,9 +102,11 @@ export function CleanupLaneSummary({
             <span className="c-admin-lane__label">{titles[lane]}</span>
             {page ? (
               <span className="c-admin-lane__meta">
-                {page.items.length > 0
-                  ? translateCopy("cleanuplanes.oldest", { value1: formatDelay(oldest, locale) })
-                  : translateCopy("cleanuplanes.clear")}
+                {page.items.length === 0
+                  ? translateCopy("cleanuplanes.clear")
+                  : failing > 0
+                    ? translateCopy("cleanuplanes.failing", { count: String(failing) })
+                    : translateCopy("cleanuplanes.oldest", { value1: formatDelay(oldest, locale) })}
               </span>
             ) : null}
           </a>
@@ -116,7 +121,6 @@ type CleanupColumns = Readonly<{ failure?: boolean; pendingReports?: boolean }>;
 function CleanupRow({
   actionsDisabled,
   columns,
-  icon,
   item,
   itemTitle,
   onReadModelChanged,
@@ -126,7 +130,6 @@ function CleanupRow({
 }: Readonly<{
   actionsDisabled: boolean;
   columns: CleanupColumns;
-  icon: ReactNode;
   item: CleanupItem;
   itemTitle: string;
   onReadModelChanged?: () => void | Promise<unknown>;
@@ -145,7 +148,7 @@ function CleanupRow({
       <td data-cell="primary">
         <AdministrationIdentity
           context={<CleanupItemOwners item={item} workName={workName} />}
-          icon={icon}
+          icon={item.work?.title ? Array.from(item.work.title)[0] : '—'}
           title={itemTitle}
           tone="ink"
         />
@@ -231,7 +234,6 @@ function CleanupSection({
   columns,
   description,
   emptyDescription,
-  icon,
   itemTitle,
   items,
   lane,
@@ -246,7 +248,6 @@ function CleanupSection({
   columns: CleanupColumns;
   description: string;
   emptyDescription: string;
-  icon: ReactNode;
   itemTitle: string;
   items: readonly CleanupItem[];
   lane: CleanupLane;
@@ -293,7 +294,6 @@ function CleanupSection({
                   <CleanupRow
                     actionsDisabled={actionsDisabled}
                     columns={columns}
-                    icon={icon}
                     item={item}
                     itemTitle={itemTitle}
                     key={resourceKey(item)}
@@ -339,7 +339,6 @@ export function UploadCleanupSection({
       columns={{}}
       description={translateCopy("uploadcleanupsection.showsOnlyTemporaryUploadsPastTheServerDeadlineWith")}
       emptyDescription={translateCopy("uploadcleanupsection.temporaryUploadsHaveSettledOrHaveNotReachedTheir")}
-      icon={<ImageUp />}
       itemTitle={translateCopy("cleanupkind.upload")}
       items={items}
       lane="uploads"
@@ -381,7 +380,6 @@ export function PrivateObjectCleanupSection({
       columns={{ failure: true }}
       description={translateCopy("privateobjectcleanupsection.showsOnlyPrivateAssetsDueForReclamationOrRetry")}
       emptyDescription={translateCopy("privateobjectcleanupsection.privateAssetReclamationHasCompletedOrIsWaitingOr")}
-      icon={<Lock />}
       itemTitle={translateCopy("cleanupkind.privateObject")}
       items={items}
       lane="privateObjects"
@@ -425,7 +423,6 @@ export function PublicationCleanupSection({
       columns={{ failure: true }}
       description={translateCopy("publicationcleanupsection.showsOnlyPublicationAssetCleanupStalledForOverTwo")}
       emptyDescription={translateCopy("publicationcleanupsection.publicationAssetCleanupHasCompletedOrIsWaitingOr")}
-      icon={<Package />}
       itemTitle={translateCopy("cleanupkind.publication")}
       items={items}
       lane="publications"
@@ -468,7 +465,6 @@ export function ScriptReviewReportCleanupSection({
       columns={{ failure: true, pendingReports: true }}
       description={translateCopy("scriptreviewreportcleanupsection.showsOnlyReportsOfDeletedPackagesStalledForOverTwo")}
       emptyDescription={translateCopy("scriptreviewreportcleanupsection.reportCleanupHasCompletedOrIsWaitingOrRetrying")}
-      icon={<FileText />}
       itemTitle={translateCopy("scriptreviewreportcleanupsection.analysisReportsOfADeletedPackage")}
       items={items}
       lane="scriptReviewReports"

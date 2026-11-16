@@ -145,7 +145,8 @@ describe('consumer package intent actions', () => {
     expect(screen.getByRole('status')).toHaveAccessibleName(/Installed v1\.0\.0/);
     const update = screen.getByRole('button', { name: "Update" });
     expect(update).toBeEnabled();
-    expect(screen.getByRole('button', { name: "Uninstall" })).toBeEnabled();
+    // The card keeps one install control; uninstalling stays on the package page and in Local Preview.
+    expect(screen.queryByRole('button', { name: "Uninstall" })).not.toBeInTheDocument();
     if (hardPinned) expect(screen.getByRole('button', { name: "Unpin" })).toBeEnabled();
     fireEvent.click(update);
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
@@ -202,9 +203,8 @@ describe('consumer package intent actions', () => {
   });
 
   it.each([
-    [{ proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } }, "Cancel", 'clear', 'Will install'],
+    [{ proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } }, "Cancel installation", 'clear', 'Will install'],
     [{ proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, "Cancel", 'clear', 'Will install'],
-    [{ actual: '3.0.0', proposed: '3.0.0' }, "Uninstall", 'remove', "Installed"],
     [{ actual: '3.0.0', proposedMember: false, intent: { operation: 'remove', version: null } }, "Undo uninstall", 'clear', "will uninstall"],
   ] as const)('runs the directory %s action: %s', async (selection, label, operation, status) => {
     mockedPreview.value = { ...mockedPreview.value, selection: packageSelection(selection) };
@@ -220,6 +220,15 @@ describe('consumer package intent actions', () => {
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId, { operation },
     ));
+  });
+
+  it('marks an installed work instead of offering uninstall on the card', () => {
+    mockedPreview.value = { ...mockedPreview.value, selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }) };
+    const { container } = renderWithNotices(<DirectoryCard interactive />);
+    expect(screen.getByRole('status')).toHaveAccessibleName(/Installed/);
+    expect(container.querySelector('.c-pub-card-installed')).toHaveTextContent("Installed");
+    expect(screen.queryByRole('button', { name: "Uninstall" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Installed" })).not.toBeInTheDocument();
   });
 
   it.each([

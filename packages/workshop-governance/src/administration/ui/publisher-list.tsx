@@ -21,6 +21,7 @@ import {
 import {
   formatAdministrationDateTime,
   roleLabel,
+  rolesByRank,
   statusBadgeVariant,
   statusLabel,
 } from './format';
@@ -105,7 +106,7 @@ export function PublisherList({
                   <td>
                     {publisher.roles.length > 0 ? (
                       <div className="c-admin-table__badges">
-                        {publisher.roles.map((publisherRole) => (
+                        {rolesByRank(publisher.roles).map((publisherRole) => (
                           <Badge key={publisherRole} variant="outline">
                             {roleLabel(publisherRole, locale)}
                           </Badge>

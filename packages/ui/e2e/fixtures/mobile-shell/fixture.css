@@ -9,3 +9,36 @@
     display: grid;
   }
 }
+
+/* The slot bar boards draw the page as six 150px blocks, two to a row, 16px in and 12px apart. */
+.fixture-board {
+  min-block-size: 200vh;
+  margin: 0;
+  padding: calc(var(--mobile-shell-topbar-size) + 1rem) 1rem 0;
+  background: var(--bg);
+}
+
+.fixture-board__blocks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.fixture-board__blocks > div {
+  block-size: 9.375rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 0.875rem;
+  background: var(--panel);
+}
+
+/* Workshop's session dot (workshop-client shell.css), which this fixture does not load. */
+.c-workshop-tavern-control__status {
+  position: absolute;
+  inset-block-start: 0.1875rem;
+  inset-inline-end: 0.1875rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid var(--panel);
+  border-radius: 50%;
+  background: var(--gold-bright);
+}
