@@ -66,6 +66,7 @@ export default {
       'modal.embed.ui.status',
       'modal.entry',
       'modal.frame',
+      'modal.lore',
       'modal.media',
       'modal.portrait-controls',
       'domain.dymod',
