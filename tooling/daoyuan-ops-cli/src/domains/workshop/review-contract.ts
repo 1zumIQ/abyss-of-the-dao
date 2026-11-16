@@ -8,6 +8,9 @@ import { defineOperationContract, inCli } from '../../kernel/operation';
 const submissionId = z.uuidv7().describe('Review submission ID');
 const publicationId = z.uuidv7().describe('Release publication ID');
 const mutationToken = z.string().min(1).describe('Mutation token copied from the current submission detail');
+// Mirrors the opaque token in Review's v1 decision command.
+export const reviewAnalysisViewTokenFlag = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/u).optional()
+  .describe('Script Review viewToken from the report actually reviewed');
 const note = z.string().min(1).max(2_000).optional().describe('Approval note');
 const reason = z.string().min(1).max(4_000).describe('Rejection reason');
 
@@ -27,13 +30,13 @@ export const workshopSubmissionStatusContract = defineOperationContract({
 
 export const workshopSubmissionApproveContract = defineOperationContract({
   id: 'workshop.submission.approve', summary: 'Plan approval; with --apply approve using the current mutation token and verify readback',
-  input: z.strictObject({ target: targetSchema, submissionId, mutationToken, note, apply: switchFlag('Approve the submission') }),
+  input: z.strictObject({ target: targetSchema, submissionId, mutationToken, analysisViewToken: reviewAnalysisViewTokenFlag, note, apply: switchFlag('Approve the submission') }),
   mutating: true, runsIn: inCli(), timeoutMs: 120_000,
 });
 
 export const workshopSubmissionRejectContract = defineOperationContract({
   id: 'workshop.submission.reject', summary: 'Plan rejection; with --apply reject using the current mutation token and verify readback',
-  input: z.strictObject({ target: targetSchema, submissionId, mutationToken, reason, apply: switchFlag('Reject the submission') }),
+  input: z.strictObject({ target: targetSchema, submissionId, mutationToken, analysisViewToken: reviewAnalysisViewTokenFlag, reason, apply: switchFlag('Reject the submission') }),
   mutating: true, runsIn: inCli(), timeoutMs: 120_000,
 });
 

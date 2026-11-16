@@ -460,19 +460,20 @@ describe('creator draft', () => {
 });
 
 describe('creator submission and publication', () => {
-  it('approves with the mutation token only with --apply, and not twice', async () => {
+  it('approves with the mutation and reviewed analysis tokens only with --apply, and not twice', async () => {
     const fake = workshop();
     fake.state.stage = 'awaiting_review';
+    const analysisViewToken = `script_review_view_v1_${'c'.repeat(43)}`;
     const plan = await run();
-    await expect(submissionApprove.run({ target, submissionId: ids.submission, apply: false }, plan.context))
+    await expect(submissionApprove.run({ target, submissionId: ids.submission, analysisViewToken, apply: false }, plan.context))
       .resolves.toMatchObject({ data: { applied: false, releasePublicationId: null } });
     expect(fake.writes()).toEqual([]);
 
     const apply = await run();
-    await expect(submissionApprove.run({ target, submissionId: ids.submission, note: 'Ship it', apply: true }, apply.context))
+    await expect(submissionApprove.run({ target, submissionId: ids.submission, analysisViewToken, note: 'Ship it', apply: true }, apply.context))
       .resolves.toMatchObject({ data: { applied: true, releasePublicationId: ids.publication } });
     expect(fake.writes()).toEqual([expect.objectContaining({
-      body: { schemaVersion: 1, data: { mutationToken, action: 'approve', note: 'Ship it' } },
+      body: { schemaVersion: 1, data: { mutationToken, action: 'approve', note: 'Ship it', analysisViewToken } },
     })]);
 
     const again = await run();
