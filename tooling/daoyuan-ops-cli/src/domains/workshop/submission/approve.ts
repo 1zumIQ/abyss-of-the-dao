@@ -2,7 +2,7 @@ import { failed } from '@daoyuan/cli/operation';
 
 import { defineOperation } from '../../../kernel/operation';
 import { approvedPublication, describeSubmission, operatorClient } from '../stages';
-import { approveSubmission, readSubmission } from '../client';
+import { readSubmission, submitReviewDecision } from '../client';
 import { workshopSubmissionApproveContract } from '../review-contract';
 
 export default defineOperation(workshopSubmissionApproveContract, async (input, context) => {
@@ -17,8 +17,9 @@ export default defineOperation(workshopSubmissionApproveContract, async (input, 
     context.steps.skip('approve-submission', 'Plan only: rerun with --apply to approve the submission');
     return { status: 'passed', data: { ...report, applied: false, releasePublicationId: null } };
   }
-  const result = await context.steps.run('approve-submission', () => approveSubmission(client, {
-    submissionId: input.submissionId, mutationToken: input.mutationToken, note: input.note ?? null,
+  const result = await context.steps.run('approve-submission', () => submitReviewDecision(client, {
+    submissionId: input.submissionId, mutationToken: input.mutationToken, action: 'approve', note: input.note ?? null,
+    analysisViewToken: input.analysisViewToken,
   }));
   if (result.decision.outcome !== 'approved') throw failed(`Submission ${input.submissionId} is ${result.decision.outcome}, not approved`);
   const readback = await context.steps.run('read-back-submission', () => readSubmission(client, input.submissionId));

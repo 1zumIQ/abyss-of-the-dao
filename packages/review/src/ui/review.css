@@ -697,7 +697,7 @@
 
 .c-review-workspace__trigger {
   position: fixed;
-  inset-inline-end: max(var(--workshop-gutter), calc((100vw - var(--workshop-max)) / 2));
+  inset-inline-end: max(var(--workshop-gutter), calc((100vw - var(--admin-layout-max, var(--workshop-max))) / 2));
   inset-block-end: var(--space-4);
   z-index: calc(var(--mobile-shell-z, 40) - 1);
   box-shadow: var(--shadow-lg);
@@ -938,17 +938,6 @@
   padding: 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
-}
-
-/* Loading skeleton. */
-.c-review-skeleton-stack {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.c-review-skeleton--panel {
-  min-height: 12rem;
-  border-radius: var(--radius-lg);
 }
 
 /* Mobile source height and workspace clearance. */
