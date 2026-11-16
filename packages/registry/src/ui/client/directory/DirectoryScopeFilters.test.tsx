@@ -216,7 +216,7 @@ describe('useDirectoryScope', () => {
     it('describes an empty favorited scope', () => {
       expect(directoryScopeEmptyState('favorited', 'all')).toEqual({
         title: "No favorites yet",
-        description: expect.stringContaining("Favorites are saved in this browser"),
+        description: "Star a work on its card to keep it here.",
       });
       expect(directoryScopeEmptyState('favorited', 'all', undefined, true)?.title).toBe("No favorites under these filters");
     });
