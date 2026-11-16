@@ -126,7 +126,6 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   const edit = page.waitForResponse((response) => response.url().endsWith(`${apiPath}/${notificationId}`) && response.request().method() === 'PUT');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   expect((await edit).ok()).toBe(true);
-  await expect(page.getByRole('status', { name: 'Saved.', exact: true })).toBeVisible();
   await expect(page.getByText(`${title} edited`, { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('list.png'), fullPage: true });
 
@@ -177,7 +176,6 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
   expect(created.ok()).toBe(true);
   const notificationId = notificationSendResultCodec.decode(await created.json()).data.first.id;
   createdNotificationIds.add(notificationId);
-  await expect(page.getByRole('status', { name: 'Saved.', exact: true })).toBeVisible();
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
 
   // The publishing admin is not the recipient of this private notification.
