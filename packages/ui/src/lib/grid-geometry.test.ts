@@ -23,4 +23,16 @@ describe('grid geometry', () => {
       columnWidth: 189,
     });
   });
+
+  it('widens the cards instead of adding a column past the cap', () => {
+    // 1920px of frame fits 7 columns of 14rem; the directory stops at 5.
+    expect(resolveGridGeometry({ width: 1856, cardMinPx: 224, gapPx: 16, maxColumns: 5 })).toEqual({
+      columns: 5,
+      columnWidth: 358.4,
+    });
+    expect(resolveGridGeometry({ width: 960, cardMinPx: 224, gapPx: 16, maxColumns: 5 })).toEqual({
+      columns: 4,
+      columnWidth: 228,
+    });
+  });
 });
