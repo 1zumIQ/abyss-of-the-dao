@@ -1,0 +1,494 @@
+'use client';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
+
+import { Button } from '@daoyuan/ui/button';
+import { cn } from '@daoyuan/ui/cn';
+import {
+  ChevronRight,
+  Gift,
+  Layers,
+  Layers3,
+  Maximize,
+  Minus,
+  Package,
+  Plus,
+  Puzzle,
+  Shapes,
+  Unlink,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+
+import type {
+  ConfigurationFocusDepthV1,
+  ConfigurationItemTypeV1,
+  ConfigurationOverviewEdgeV1,
+  ConfigurationOverviewNodeV1,
+  ConfigurationOverviewV1,
+} from '@daoyuan/previewer/view-model';
+
+import {
+  configurationGroupFacts,
+  configurationGroupName,
+  configurationGroupStatus,
+  configurationItemFacts,
+  configurationItemStatusText,
+  configurationItemVersion,
+  configurationTypeText,
+} from './configuration-text';
+import {
+  configurationMapNodeSize,
+  layoutConfigurationMap,
+  type ConfigurationMapEdgeRoute,
+} from './configuration-map-layout';
+import styles from './configuration.module.css';
+
+const TYPE_ICONS: Readonly<Record<ConfigurationItemTypeV1, LucideIcon>> = {
+  core: Layers,
+  component: Puzzle,
+  dlc: Gift,
+  mod: Package,
+};
+
+const MIN_SCALE = 0.3;
+const MAX_SCALE = 1.6;
+const FIT_PADDING = 12;
+
+type ConfigurationMapFocus = Readonly<{
+  name: string;
+  depth: ConfigurationFocusDepthV1;
+  shown: number;
+  total: number;
+  onDepthChange(depth: ConfigurationFocusDepthV1): void;
+  onBack(): void;
+}>;
+
+export type ConfigurationMapStat = Readonly<{ id: string; label: string; value: string }>;
+
+interface ConfigurationMapProps {
+  overview: ConfigurationOverviewV1;
+  labelOf(nodeId: string): string;
+  isCore(nodeId: string): boolean;
+  selectedId: string | null;
+  /** Overview nodes to emphasise, such as the open category's; the rest dim. */
+  highlightIds: ReadonlySet<string> | null;
+  focus: ConfigurationMapFocus | null;
+  stats?: readonly ConfigurationMapStat[];
+  onSelect(nodeId: string): void;
+  /** Overlays drawn over the canvas edge, such as a category's list. */
+  children?: ReactNode;
+}
+
+type Viewport = Readonly<{ x: number; y: number; scale: number }>;
+
+function pathOf(route: ConfigurationMapEdgeRoute): string {
+  const [first, ...rest] = route.points;
+  if (!first) return '';
+  return `M${first.x} ${first.y}${rest.map(({ x, y }) => ` L${x} ${y}`).join('')}`;
+}
+
+function edgeTone(edge: ConfigurationOverviewEdgeV1): string {
+  if (edge.kind === 'conflict' || edge.kind === 'missing') return 'danger';
+  if (edge.change === 'added') return 'added';
+  if (edge.change === 'removed') return 'removed';
+  return edge.kind === 'bundle' ? 'bundle' : 'dependency';
+}
+
+function Legend({ onClose }: Readonly<{ onClose(): void }>) {
+  const t = useTranslations(configurationWorkbenchMessages);
+  const nodes = [
+    ['action', t('legend.action')],
+    ['changed', t('legend.changed')],
+    ['ok', t('legend.ok')],
+    ['removed', t('legend.removed')],
+    ['missing', t('legend.missing')],
+    ['group', t('legend.group')],
+  ] as const;
+  const lines = [
+    ['dependency', t('legend.dependency')],
+    ['bundle', t('legend.bundle')],
+    ['added', t('legend.added')],
+    ['removed', t('legend.removedLine')],
+    ['missing', t('legend.missingLine')],
+    ['conflict', t('legend.conflict')],
+    ['related', t('legend.related')],
+  ] as const;
+  return (
+    <div aria-label={t('map.legend')} className={styles.legend} id="configuration-map-legend" role="dialog">
+      <div className={styles.legend__head}>
+        <h3>{t('map.legend')}</h3>
+        <Button aria-label={t('map.closeLegend')} onClick={onClose} size="icon-sm" type="button" variant="ghost">
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      <p className={styles.legend__section}>{t('legend.items')}</p>
+      <ul>
+        {nodes.map(([kind, text]) => (
+          <li key={kind}><span aria-hidden="true" className={styles.legend__node} data-kind={kind} />{text}</li>
+        ))}
+      </ul>
+      <p className={styles.legend__section}>{t('legend.lines')}</p>
+      <ul>
+        {lines.map(([kind, text]) => (
+          <li key={kind}><span aria-hidden="true" className={styles.legend__line} data-kind={kind} />{text}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The overview map: folded nodes on a pannable, zoomable canvas. Groups draw as stacks with one bundled line to
+ * what their members build on; missing requirements draw as dashed stubs. The map fits itself to new structure
+ * and to its container until the user pans or zooms.
+ */
+export function ConfigurationMap({
+  overview,
+  labelOf,
+  isCore,
+  selectedId,
+  highlightIds,
+  focus,
+  stats = [],
+  onSelect,
+  children,
+}: ConfigurationMapProps) {
+  const t = useTranslations(configurationWorkbenchMessages);
+  const graphT = useTranslations(localPreviewGraphMessages);
+  const layout = useMemo(() => layoutConfigurationMap(overview.nodes, overview.edges), [overview]);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, scale: 1 });
+  const [legendOpen, setLegendOpen] = useState(false);
+  const userMoved = useRef(false);
+  const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+
+  const fit = useCallback(() => {
+    const canvas = canvasRef.current;
+    const width = canvas?.clientWidth ?? 0;
+    const height = canvas?.clientHeight ?? 0;
+    if (width === 0 || height === 0) {
+      setViewport({ x: 0, y: 0, scale: 1 });
+      return;
+    }
+    const scale = Math.min(1, Math.max(MIN_SCALE, Math.min(
+      (width - FIT_PADDING * 2) / layout.width,
+      (height - FIT_PADDING * 2) / layout.height,
+    )));
+    setViewport({
+      x: (width - layout.width * scale) / 2,
+      y: Math.max(FIT_PADDING / 2, (height - layout.height * scale) / 2),
+      scale,
+    });
+  }, [layout]);
+
+  // New structure fits again; so does a resize until the user moves the view. Status changes keep the view.
+  const structureKey = useMemo(() => (
+    `${overview.nodes.map(({ id }) => id).join(' ')}|${overview.edges.map(({ id }) => id).join(' ')}`
+  ), [overview]);
+  const latestFit = useRef(fit);
+  useLayoutEffect(() => {
+    latestFit.current = fit;
+  }, [fit]);
+  useLayoutEffect(() => {
+    userMoved.current = false;
+    latestFit.current();
+  }, [structureKey]);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!userMoved.current) latestFit.current();
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+
+  const zoomBy = useCallback((factor: number, origin?: { x: number; y: number }) => {
+    userMoved.current = true;
+    setViewport((current) => {
+      const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, current.scale * factor));
+      const canvas = canvasRef.current;
+      const ox = origin?.x ?? (canvas?.clientWidth ?? 0) / 2;
+      const oy = origin?.y ?? (canvas?.clientHeight ?? 0) / 2;
+      const ratio = scale / current.scale;
+      return { scale, x: ox - (ox - current.x) * ratio, y: oy - (oy - current.y) * ratio };
+    });
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      // Lists and the legend over the canvas scroll as usual.
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
+      event.preventDefault();
+      const bounds = canvas.getBoundingClientRect();
+      zoomBy(event.deltaY < 0 ? 1.1 : 1 / 1.1, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [zoomBy]);
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button, a, input, select, [role="dialog"]')) return;
+    drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    drag.current = { ...start, x: event.clientX, y: event.clientY };
+    userMoved.current = true;
+    setViewport((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+  };
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointerId === event.pointerId) drag.current = null;
+  };
+
+  // Related: the selection and everything one line away.
+  const related = useMemo(() => {
+    if (selectedId === null) return null;
+    const ids = new Set([selectedId]);
+    for (const edge of overview.edges) {
+      if (edge.sourceId === selectedId) ids.add(edge.targetId);
+      if (edge.targetId === selectedId) ids.add(edge.sourceId);
+    }
+    return ids;
+  }, [overview.edges, selectedId]);
+  const emphasis = focus ? null : related ?? highlightIds;
+  const dimmed = (id: string) => emphasis !== null && !emphasis.has(id);
+  const edgeRelated = (edge: ConfigurationOverviewEdgeV1) => (
+    selectedId !== null && (edge.sourceId === selectedId || edge.targetId === selectedId)
+  );
+
+  const nodeCount = overview.nodes.filter((node) => node.kind !== 'missing').length;
+  const meta = focus
+    ? t('map.metaFocus', { depth: focus.depth === 'all' ? t('map.depthAll') : focus.depth, shown: focus.shown, items: focus.total })
+    : overview.folded
+      ? t('map.metaOverview', { items: overview.itemCount, nodes: nodeCount, action: overview.actionCount })
+      : t('map.metaWhole', { items: overview.itemCount });
+
+  const renderNode = (node: ConfigurationOverviewNodeV1) => {
+    const position = layout.nodes.get(node.id);
+    if (!position) return null;
+    const style = { left: position.x, top: position.y, width: configurationMapNodeSize.width, height: configurationMapNodeSize.height };
+    const selected = selectedId === node.id;
+    const common = {
+      'aria-pressed': selected,
+      className: cn(styles.card, dimmed(node.id) && styles.dimmed),
+      'data-selected': selected || undefined,
+      'data-highlighted': (!focus && !related && highlightIds?.has(node.id)) || undefined,
+      onClick: () => onSelect(node.id),
+      style,
+      type: 'button' as const,
+    };
+    if (node.kind === 'group') {
+      const name = configurationGroupName(node, t);
+      const status = configurationGroupStatus(node, labelOf, isCore, t);
+      const TypeIcon = Layers3;
+      return (
+        <button {...common} aria-label={t('group.label', { name, status })} data-kind="group" data-tone={node.counts.mixed > 0 ? 'warning' : 'ok'} key={node.id}>
+          <span className={styles.card__top}>
+            <span aria-hidden="true" className={styles.dot} data-tone={node.counts.mixed > 0 ? 'warning' : 'ok'} />
+            <TypeIcon aria-hidden="true" className={styles.card__icon} />
+            <span className={styles.card__name}>{name}</span>
+          </span>
+          <span className={styles.card__status}><span>{status}</span></span>
+          <span className={styles.card__facts}>{configurationGroupFacts(node, t)}</span>
+        </button>
+      );
+    }
+    if (node.kind === 'missing') {
+      return (
+        <button
+          {...common}
+          aria-label={t('node.label', { name: node.targetOwnerId, type: t('inspector.missingTitle'), status: t('node.missingStatus') })}
+          data-kind="missing"
+          key={node.id}
+        >
+          <span className={styles.card__top}>
+            <Unlink aria-hidden="true" className={styles.card__icon} />
+            <span className={styles.card__name}>{node.targetOwnerId}</span>
+          </span>
+          <span className={styles.card__status}>
+            <code>{node.ranges.join(', ')}</code>
+            <span data-tone="danger">{t('node.missingStatus')}</span>
+          </span>
+          <span className={styles.card__facts}>
+            {t('node.requiredBy', { name: node.requiredByNodeIds.map(labelOf).join(', ') })}
+          </span>
+        </button>
+      );
+    }
+    const TypeIcon = TYPE_ICONS[node.type] ?? Shapes;
+    const name = labelOf(node.id);
+    const status = configurationItemStatusText(node.node, node.status, graphT, t);
+    const version = configurationItemVersion(node.node);
+    return (
+      <button
+        {...common}
+        aria-label={t('node.label', { name, type: configurationTypeText(node.type, t), status })}
+        data-change={node.node.change}
+        data-kind="item"
+        data-status={node.status}
+        key={node.id}
+      >
+        <span className={styles.card__top}>
+          <span aria-hidden="true" className={styles.dot} data-tone={node.status} />
+          <TypeIcon aria-hidden="true" className={styles.card__icon} />
+          <span className={styles.card__name}>{name}</span>
+          {node.type === 'dlc' || node.type === 'mod' || node.type === 'core'
+            ? <span className={styles.tag}>{configurationTypeText(node.type, t)}</span>
+            : null}
+        </span>
+        <span className={styles.card__status}>
+          {version ? <code>{version}</code> : null}
+          <span data-tone={node.status}>{status}</span>
+        </span>
+        <span className={styles.card__facts}>{configurationItemFacts(node, t)}</span>
+      </button>
+    );
+  };
+
+  return (
+    <section aria-labelledby="configuration-map-title" className={cn(styles.panel, styles.map)}>
+      <div className={styles.head}>
+        <h2 className={styles.crumbs} id="configuration-map-title">
+          {focus ? (
+            <>
+              <button className={styles.crumbs__back} onClick={focus.onBack} type="button">{t('map.overview')}</button>
+              <ChevronRight aria-hidden="true" />
+              <span>{focus.name}</span>
+            </>
+          ) : t('map.dependencies')}
+        </h2>
+        <span className={styles.head__meta}>{meta}</span>
+        <span className={styles.spacer} />
+        {focus ? (
+          <>
+            <span className={styles.head__label} id="configuration-map-depth">{t('map.depth')}</span>
+            <div aria-labelledby="configuration-map-depth" className="c-segmented" role="group">
+              {([1, 2, 'all'] as const).map((depth) => (
+                <button
+                  aria-pressed={focus.depth === depth}
+                  className="c-segmented__item"
+                  key={depth}
+                  onClick={() => focus.onDepthChange(depth)}
+                  type="button"
+                >
+                  {depth === 'all' ? t('map.depthAll') : depth}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </div>
+      {stats.length > 0 ? (
+        <dl className={styles.stats}>
+          {stats.map((stat) => (
+            <div data-empty={stat.value === '0' || undefined} key={stat.id}>
+              <dt>{stat.label}</dt>
+              <dd>{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      <div
+        aria-label={t('map.label')}
+        className={styles.canvas}
+        onPointerCancel={onPointerUp}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        ref={canvasRef}
+        role="group"
+      >
+        {overview.nodes.length === 0 ? (
+          <p className={styles.canvas__empty}>{t('map.noItems')}</p>
+        ) : (
+          <div
+            className={styles.layer}
+            style={{
+              width: layout.width,
+              height: layout.height,
+              transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`,
+            }}
+          >
+            <svg aria-hidden="true" className={styles.edges} height={layout.height} width={layout.width}>
+              {overview.edges.map((edge) => {
+                const route = layout.edges.get(edge.id);
+                if (!route) return null;
+                const last = route.points[route.points.length - 1];
+                const arrow = edge.kind !== 'conflict' && last !== undefined;
+                const dim = emphasis !== null && !(emphasis.has(edge.sourceId) && emphasis.has(edge.targetId));
+                return (
+                  <g
+                    className={styles.edge}
+                    data-dimmed={dim || undefined}
+                    data-kind={edge.kind}
+                    data-related={edgeRelated(edge) || undefined}
+                    data-tone={edgeTone(edge)}
+                    key={edge.id}
+                  >
+                    <path d={pathOf(route)} />
+                    {arrow ? <polygon points={`${last.x - 7},${last.y - 4} ${last.x},${last.y} ${last.x - 7},${last.y + 4}`} /> : null}
+                    {route.marker ? <circle cx={route.marker.x} cy={route.marker.y} r={4.5} /> : null}
+                  </g>
+                );
+              })}
+            </svg>
+            {overview.nodes.map(renderNode)}
+          </div>
+        )}
+        {focus ? (
+          <div className={styles.focusChip} role="status">
+            <span>{t('map.focusStatus', { name: focus.name, shown: focus.shown, total: focus.total })}</span>
+            <Button onClick={focus.onBack} size="sm" type="button" variant="ghost">{t('map.backToOverview')}</Button>
+          </div>
+        ) : null}
+        {legendOpen ? <Legend onClose={() => setLegendOpen(false)} /> : null}
+        <div aria-label={t('map.controls')} className={styles.controls} role="group">
+          <Button aria-label={t('map.zoomOut')} disabled={viewport.scale <= MIN_SCALE} onClick={() => zoomBy(1 / 1.2)} size="icon-sm" title={t('map.zoomOut')} type="button" variant="ghost">
+            <Minus aria-hidden="true" />
+          </Button>
+          <span className={styles.controls__zoom}>{Math.round(viewport.scale * 100)}%</span>
+          <Button aria-label={t('map.zoomIn')} disabled={viewport.scale >= MAX_SCALE} onClick={() => zoomBy(1.2)} size="icon-sm" title={t('map.zoomIn')} type="button" variant="ghost">
+            <Plus aria-hidden="true" />
+          </Button>
+          <Button aria-label={t('map.fit')} onClick={() => { userMoved.current = false; fit(); }} size="icon-sm" title={t('map.fit')} type="button" variant="ghost">
+            <Maximize aria-hidden="true" />
+          </Button>
+          <span aria-hidden="true" className={styles.controls__sep} />
+          <Button
+            aria-controls="configuration-map-legend"
+            aria-expanded={legendOpen}
+            aria-label={t('map.legend')}
+            onClick={() => setLegendOpen((open) => !open)}
+            size="icon-sm"
+            title={t('map.legend')}
+            type="button"
+            variant="ghost"
+          >
+            <Shapes aria-hidden="true" />
+          </Button>
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}

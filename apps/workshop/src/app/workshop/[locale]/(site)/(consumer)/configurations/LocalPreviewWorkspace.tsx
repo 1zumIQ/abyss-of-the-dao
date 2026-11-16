@@ -38,6 +38,9 @@ import {
 import { useHistoryEntryState } from '@daoyuan/workshop-client/shell/use-history-entry-state';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
+import { useConfigurationMediaQuery } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
+
+import { LocalPreviewDesktopWorkbench } from './LocalPreviewDesktopWorkbench';
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
 
@@ -81,6 +84,9 @@ function LocalPreviewPageHeader({
  */
 const NO_MOBILE_MENU_ITEMS: readonly MobileShellMenuItem[] = [];
 
+/** The desktop workbench starts at 64rem, where the page stops scrolling; the server renders it. */
+const DESKTOP_WORKBENCH_QUERY = '(min-width: 64rem)';
+
 function LocalPreviewWorkspaceLayout({
   headerAction,
   mobileAction,
@@ -89,6 +95,7 @@ function LocalPreviewWorkspaceLayout({
   previewAction,
   selection,
   setup,
+  surface,
 }: Readonly<{
   headerAction?: ReactNode;
   mobileAction?: ReactNode;
@@ -97,8 +104,10 @@ function LocalPreviewWorkspaceLayout({
   previewAction?: ReactNode;
   selection: EphemeralFileSelection;
   setup?: ReactNode;
+  surface: 'file' | 'tavern';
 }>) {
   const translateCopy = useTranslations(messages);
+  const desktop = useConfigurationMediaQuery(DESKTOP_WORKBENCH_QUERY, true);
   const mobileMenu = useMemo(() => (mobileMenuItems.length > 0 ? {
     label: translateCopy("localpreviewpageheader.mobileMenu"),
     items: mobileMenuItems,
@@ -130,6 +139,56 @@ function LocalPreviewWorkspaceLayout({
       {repairFeedback.message}
     </p>
   );
+
+  const verdictAnnouncement = (
+    <p
+      aria-live={projection.overlay.ariaLive}
+      className="sr-only"
+      role="status"
+    >
+      {getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translatePreview).title}
+    </p>
+  );
+
+  if (desktop) {
+    return (
+      <div className={styles.viewport} data-layout="workbench">
+        {previewFeedback}
+        <MobileShellChrome
+          menu={mobileMenu}
+          title={translateCopy("localpreviewpageheader.configuration")}
+        />
+        <MobileShellDock>{mobileAction}</MobileShellDock>
+        <section
+          aria-labelledby="local-preview-page-title"
+          className={styles.workbench}
+        >
+          {verdictAnnouncement}
+          <LocalPreviewDesktopWorkbench
+            actions={(
+              <>
+                {headerAction}
+                <PanelActions
+                  bare
+                  busy={busy}
+                  onRepairFeedback={repairFeedback.report}
+                  preview={preview}
+                />
+                {previewAction}
+              </>
+            )}
+            busy={busy}
+            headerStats={headerStats}
+            onSelectedNodeIdChange={recordSelectedNodeId}
+            preview={preview}
+            selectedNodeId={selectedNodeId}
+            setup={setupBarContent}
+            surface={surface}
+          />
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.viewport}>
@@ -168,13 +227,7 @@ function LocalPreviewWorkspaceLayout({
         className={styles.workspace}
       >
         {/* Keep announcing verdict changes while the diagnostic card is in the drawer. */}
-        <p
-          aria-live={projection.overlay.ariaLive}
-          className="sr-only"
-          role="status"
-        >
-          {getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translatePreview).title}
-        </p>
+        {verdictAnnouncement}
         <div className={styles.projections}>
           <div className={styles.mainColumn}>
             <GraphSurface
@@ -224,6 +277,7 @@ export function LocalPreviewWorkspaceView({
     void preview.actions.start();
   }, [preview.actions]);
 
+  const surface = embedMode === 'embed' ? 'tavern' : 'file';
   const renderLayout = ({
     action,
     details,
@@ -245,6 +299,7 @@ export function LocalPreviewWorkspaceView({
       previewAction={previewAction}
       selection={selection}
       setup={details}
+      surface={surface}
     />
   );
 

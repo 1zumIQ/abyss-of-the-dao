@@ -11,7 +11,7 @@ import {
   within,
 } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '../../../../../../../tooling/testing/notification-provider';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   encodeRegistryCanonicalJson,
@@ -559,5 +559,61 @@ describe('LocalPreviewWorkspace', () => {
     const mobileButton = screen.getByRole('button', { name: "Reselect after refresh" });
     expect(mobileButton).toBeDisabled();
     await flushPendingUpdates();
+  });
+
+  describe('desktop workbench', () => {
+    let originalMatchMedia: typeof window.matchMedia;
+    beforeEach(() => {
+      originalMatchMedia = window.matchMedia;
+      const fallback = originalMatchMedia;
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: (query: string) => (query === '(min-width: 64rem)'
+          ? { ...fallback(query), matches: true, media: query }
+          : fallback(query)),
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
+    });
+
+    it('shows the command bar, browse rail and empty canvas before a card is read', () => {
+      const preview = createPreview();
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+      expect(screen.getByRole('region', { name: 'Configuration' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Select JSON file')).toBeEnabled();
+      expect(screen.getByText('No file selected')).toBeInTheDocument();
+      // Below 1440px the rail rests collapsed; expanded, it says what appears after a card is read.
+      fireEvent.click(within(screen.getByRole('complementary', { name: 'Browse' })).getByRole('button', { name: 'Expand browse' }));
+      expect(screen.getByRole('complementary', { name: 'Browse' }))
+        .toHaveTextContent('Categories, counts and search appear after a character card is read.');
+      expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+      // The stacked layout's drawer is not drawn on desktop.
+      expect(screen.queryByRole('button', { name: 'Open checks and adjustments' })).not.toBeInTheDocument();
+    });
+
+    it('draws the card in the overview map and opens Checks from the verdict', async () => {
+      const preview = createPreview(cardState);
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      const map = screen.getByRole('group', { name: 'Configuration map' });
+      fireEvent.click(within(map).getByRole('button', { name: /^冬日扩展, DLC, / }));
+      expect(document.getElementById('configuration-map-title')).toHaveTextContent('Overview冬日扩展');
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(screen.getByRole('button', { name: /^Open checks: / }));
+      expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+      expect(document.getElementById('configuration-map-title')).toHaveTextContent('Dependencies');
+
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /^Adjustments/ }));
+      expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo · 1 steps' }));
+      expect(preview.actions.undo).toHaveBeenCalledTimes(1);
+      await flushPendingUpdates();
+    });
   });
 });
