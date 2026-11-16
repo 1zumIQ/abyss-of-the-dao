@@ -70,11 +70,17 @@ test('many cards move with the sidebar before changing columns and settle withou
     const second = start.cards[1];
     // The first visible rows must contain substantially more than three cards.
     expect(start.cards.filter((card) => card.y < 1000 && card.y + card.height > 0).length).toBeGreaterThan(6);
-    const lead = frames.find((frame) => frame.time > 40 && frame.time < 130)!;
+    // The slide starts about 40–50ms after the click, so a fixed sample time can land on the last still frame.
+    // Take the first frame that has moved, and require it early enough to precede the column change.
+    const movedFrom = (frame: Frame) => {
+      const card = frame.cards.find(({ key }) => key === first.key);
+      return card !== undefined && Math.abs(card.x - first.x) > 1;
+    };
+    const lead = frames.find((frame) => frame.time > 0 && movedFrom(frame))!;
     expect(lead).toBeDefined();
+    expect(lead.time).toBeLessThan(130);
     const leadFirst = lead.cards.find((card) => card.key === first.key)!;
     const leadSecond = lead.cards.find((card) => card.key === second.key)!;
-    expect(Math.abs(leadFirst.x - first.x)).toBeGreaterThan(1);
     expect(Math.abs(leadFirst.width - first.width)).toBeLessThan(1);
     expect(Math.abs((leadSecond.x - leadFirst.x) - (second.x - first.x))).toBeLessThan(1);
     const final = frames.at(-1)!;
