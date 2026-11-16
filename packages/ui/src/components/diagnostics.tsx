@@ -40,10 +40,12 @@ const diagnosticsMessages = defineMessages({
  * Copies an app-formatted diagnostic report; renders nothing when the report is empty.
  * Without `failureHint`, which promises the report is already on screen, a failed copy reveals it.
  */
-export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }: Readonly<{
+export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint, idleIcon = true }: Readonly<{
   report: string;
   label?: string;
   failureHint?: string;
+  /** Draw the copy icon before the label; Copied and the failure keep their icons either way. */
+  idleIcon?: boolean;
 }>) {
   const t = useTranslations(diagnosticsMessages);
   const [copyResult, setCopyResult] = useState<Readonly<{
@@ -82,7 +84,7 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }:
         title={hint}
         onClick={() => { void copy(); }}
       >
-        {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : idleIcon ? <Copy aria-hidden="true" /> : null}
         {label}
       </Button>
       <span className={status === 'failed' ? 'c-diagnostics-copy__failure' : 'sr-only'} role="status">
@@ -106,21 +108,40 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }:
  * Collapsed diagnostic report with a copy action; renders nothing when the report is empty.
  * `children` adds report controls, such as an error screen's upload switch, above the copy action.
  */
-export function DiagnosticsDisclosure({ report, children }: Readonly<{ report: string; children?: ReactNode }>) {
+export function DiagnosticsDisclosure({
+  report,
+  children,
+  appearance = 'button',
+  summary,
+}: Readonly<{
+  report: string;
+  children?: ReactNode;
+  /** `line`: one quiet line of small text with a trailing ▸, for a state drawn inside a page's own panel. */
+  appearance?: 'button' | 'line';
+  /** The summary's words; "Diagnostics" by default. */
+  summary?: ReactNode;
+}>) {
   const t = useTranslations(diagnosticsMessages);
   if (!report) return null;
 
   return (
-    <details className="c-diagnostics">
+    <details className="c-diagnostics" data-appearance={appearance}>
       {/* Keep a drawer's swipe gesture from capturing this native disclosure. */}
       <summary
         // A native summary cannot be a Button, so it takes the ghost Button's styles.
-        className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'c-diagnostics__summary')}
+        className={appearance === 'line'
+          ? 'c-diagnostics__summary c-diagnostics__summary--line'
+          : cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'c-diagnostics__summary')}
         onPointerDown={(event) => { event.stopPropagation(); }}
         onTouchStart={(event) => { event.stopPropagation(); }}
       >
-        <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
-        {t('diagnostics')}
+        {appearance === 'line' ? <>
+          {summary ?? t('diagnostics')}
+          <span aria-hidden="true" className="c-diagnostics__marker">▸</span>
+        </> : <>
+          <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
+          {summary ?? t('diagnostics')}
+        </>}
       </summary>
       {/* Disclosure content is not a grid item of <details>, so the body lays it out. */}
       <div className="c-diagnostics__body">

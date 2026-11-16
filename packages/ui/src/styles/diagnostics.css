@@ -21,6 +21,38 @@
   display: none;
 }
 
+/* A quiet line: small faint text, a trailing marker that turns as the report opens. */
+.c-diagnostics__summary--line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-diagnostics__summary--line:hover {
+  color: var(--text-muted);
+}
+
+.c-diagnostics__summary--line:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 0.125rem solid var(--line-gold);
+  outline-offset: 0.125rem;
+}
+
+.c-diagnostics__marker {
+  font-size: 0.75em;
+  transition: rotate 160ms var(--ease-standard);
+}
+
+.c-diagnostics[open] .c-diagnostics__marker {
+  rotate: 90deg;
+}
+
+.c-diagnostics[data-appearance="line"] {
+  margin-block-start: 0;
+}
+
 .c-diagnostics__chevron {
   transition: rotate 160ms var(--ease-standard);
 }
