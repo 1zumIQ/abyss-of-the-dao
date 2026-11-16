@@ -93,10 +93,15 @@ export function useDirectoryScope<Item extends ScopeItem>(
  */
 export function directoryScopeEmptyState(
   scope: DirectoryScope,
-  installedScope: DirectoryInstalledScope, t: MessageTranslator = englishTranslation
+  installedScope: DirectoryInstalledScope, t: MessageTranslator = englishTranslation,
+  /** Whether a query, type or theme narrows the scope; favorites then say so instead of "none yet". */
+  filtersActive = false,
 ): Readonly<{ title: string; description: string }> | null {
   if (scope === 'favorited') {
-    return { title: t("no_favorited_content_under_the_current_filters"), description: t("select_the_star_on_a_work_to_keep_it_here") };
+    return {
+      title: t(filtersActive ? "no_favorited_content_under_the_current_filters" : "no_favorited_content_yet"),
+      description: t("select_the_star_on_a_work_to_keep_it_here"),
+    };
   }
   if (scope !== 'installed') return null;
   return installedScope === 'updatable'
@@ -125,13 +130,15 @@ const INSTALLED_SCOPE_OPTIONS = [
  * option holds the group's tab stop. Compact layouts replace the label with
  * the icon and keep the accessible name.
  */
-function ScopeOption({ label, icon: Icon, checked, tabbable, className, compact = false, onSelect, onKeyDown, optionRef }: Readonly<{
+function ScopeOption({ label, icon: Icon, checked, tabbable, className, compact = false, fillWhenChecked = false, onSelect, onKeyDown, optionRef }: Readonly<{
   label: string;
   icon: LucideIcon;
   checked: boolean;
   tabbable: boolean;
   className: string;
   compact?: boolean;
+  /** A glyph that fills while its option is chosen, as the favorites star does. */
+  fillWhenChecked?: boolean;
   onSelect?: () => void;
   onKeyDown?(event: ReactKeyboardEvent<HTMLButtonElement>): void;
   optionRef?(node: HTMLButtonElement | null): void;
@@ -148,7 +155,7 @@ function ScopeOption({ label, icon: Icon, checked, tabbable, className, compact 
       onClick={onSelect}
       onKeyDown={onKeyDown}
     >
-      <Icon aria-hidden="true" />
+      <Icon aria-hidden="true" fill={fillWhenChecked && checked ? 'currentColor' : 'none'} />
       {compact ? null : <span>{label}</span>}
     </button>
   );
@@ -284,6 +291,7 @@ export function DirectoryScopeFilters({
               tabbable={tabbable}
               className="c-directory-scope__option"
               compact={compact}
+              fillWhenChecked={option.value === 'favorited'}
               optionRef={(node) => {
                 if (node) scopeButtons.current.set(option.value, node);
                 else scopeButtons.current.delete(option.value);
