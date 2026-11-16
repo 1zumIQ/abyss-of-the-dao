@@ -5,9 +5,10 @@ import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-m
 
 import { Button } from '@daoyuan/ui/button';
 import { MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
-import { FolderOpen } from 'lucide-react';
+import { FileText, FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
+import type { ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
@@ -21,6 +22,8 @@ interface LocalFilePickerRenderProps {
   details: ReactNode;
   /** The file picker as the primary action of the mobile shell's dock. */
   mobileAction: ReactNode;
+  /** The empty canvas's own Select JSON file and its drop target, through the same input and import. */
+  emptyCanvas: ConfigurationEmptyCanvasFile;
 }
 
 export interface LocalFilePickerProps {
@@ -100,25 +103,48 @@ export function LocalFilePicker({
       onClick={() => {
         inputRef.current?.click();
       }}
-      variant="primary"
+      // Once a card is read, replacing it is no longer the page's main task.
+      variant={hasCard ? 'secondary' : 'primary'}
     >
-      {fileActionLabel}
+      {importing ? t("reading_locally_busy") : fileActionLabel}
     </MobileShellDockAction>
   );
 
+  // The file's name, then what replacing it does, or the format before a card is read.
   const details = (
     <p className={styles.fileStrip}>
+      <FileText aria-hidden="true" className={styles.fileIcon} />
       <span aria-live="polite" className={styles.fileName} id={statusId}>
-        {selectedFileName
-          ? t("loaded_value", { value1: selectedFileName })
-          : hasCard ? t("character_card_loaded_in_this_session") : t("no_file_selected")}
+        <strong>
+          {selectedFileName
+            ?? (hasCard ? t("character_card_loaded_in_this_session") : t("no_file_selected"))}
+        </strong>
       </span>
-      {hasCard ? (
-        <span className={styles.fileHint} data-tone="warning">
-          {t("replacing_the_file_resets_the_current_adjustments")}</span>
-      ) : null}
+      <span className={styles.fileHint}>
+        {hasCard ? t("loaded_replacing_the_file_resets_adjustments") : t("sillytavern_character_card_json_up_to_16_mib")}
+      </span>
     </p>
   );
 
-  return children({ action, details, mobileAction });
+  const emptyCanvas: ConfigurationEmptyCanvasFile = {
+    action: (
+      <Button
+        disabled={fileSelectionDisabled}
+        onClick={() => {
+          inputRef.current?.click();
+        }}
+        type="button"
+      >
+        <FolderOpen aria-hidden="true" data-icon="inline-start" />
+        {fileActionLabel}
+      </Button>
+    ),
+    disabled: fileSelectionDisabled,
+    onDropFile: (file) => {
+      if (fileSelectionDisabled) return;
+      void selection.importFile(file);
+    },
+  };
+
+  return children({ action, details, emptyCanvas, mobileAction });
 }

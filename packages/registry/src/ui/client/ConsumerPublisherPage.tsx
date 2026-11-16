@@ -80,7 +80,8 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageStatus, pinned.interactive]);
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t,
+    query.query !== null || query.type !== 'all' || query.tag !== null);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
   // The sidebar no longer carries a reset; chips and the empty state offer it, as on the public directory.
   const filterControls = { query, setQuery, setType, setTag };

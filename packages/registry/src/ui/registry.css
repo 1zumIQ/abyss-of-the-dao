@@ -35,24 +35,22 @@
   transition: var(--content-card-transition);
 }
 
+/* A flat card: one hairline border that brightens on hover, no shadow and no lift. */
 @media (hover: hover) and (pointer: fine) {
   .c-pub-card:is(:hover, :has(:focus-visible)) {
     border-color: var(--border-content-card-hover);
-    background-color: var(--content-card-hover-bg);
-    transform: var(--content-card-hover-transform);
   }
 }
 
 @media (width > 40rem) {
   .c-pub-card {
     border-color: var(--border-content-card);
-    box-shadow: var(--shadow-surface);
   }
 }
 
-@media (width > 40rem) and (hover: hover) and (pointer: fine) {
-  .c-pub-card:is(:hover, :has(:focus-visible)) {
-    box-shadow: var(--shadow-surface-hover);
+@media (width <= 40rem) {
+  .c-pub-card {
+    border-radius: 0.75rem;
   }
 }
 
@@ -564,7 +562,7 @@ a.c-pub-byline:hover strong {
   gap: var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-xl);
-  background: linear-gradient(135deg, var(--panel-raised), var(--panel) 55%);
+  background: var(--panel-raised);
 }
 
 .c-pub-profile__avatar {
@@ -1329,7 +1327,7 @@ a.c-pub-byline:hover strong {
   overflow: hidden;
   padding: var(--space-6) var(--space-2) var(--space-2);
   color: var(--text);
-  background: linear-gradient(transparent, rgb(0 0 0 / 0.72));
+  background: rgb(0 0 0 / 0.64);
   font-size: var(--text-xs);
   text-align: start;
   text-overflow: ellipsis;

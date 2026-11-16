@@ -70,6 +70,12 @@ export type MobileShellSearchRegistration = {
   /** Optional reset behavior; defaults to clearing only the search value. */
   onReset?: () => void;
   resetLabel?: string;
+  /**
+   * Opened by the page, such as from its own search row: while true the field and Cancel replace the title, and
+   * the bar draws no search button of its own. Cancel and Escape call onCancel.
+   */
+  expanded?: boolean;
+  onCancel?: () => void;
 };
 
 /**
@@ -128,6 +134,11 @@ export type MobileShellMenuRegistration = {
   /** Accessible name of the menu, e.g. "Character sorting, filters and settings". */
   label: string;
   badgeCount?: number;
+  /**
+   * Names the ⋯ trigger from the badge it shows, e.g. "More, 3 unread notifications"; returning undefined keeps
+   * the shell's own name.
+   */
+  triggerLabel?: (badgeCount: number | undefined) => string | undefined;
   items: readonly MobileShellMenuItem[];
 };
 
@@ -157,6 +168,8 @@ export type MobileShellStatusTone = 'neutral' | 'accent' | 'warning' | 'danger';
 /** One line of state under the top bar title, such as autosave or a host connection. */
 export type MobileShellStatusRegistration = {
   label: ReactNode;
+  /** A shorter label used while another status shares the line, so both fit the title column. */
+  shortLabel?: ReactNode;
   tone?: MobileShellStatusTone;
   /** Lead the label with a dot in the tone's color. */
   indicator?: boolean;
@@ -181,6 +194,14 @@ export type MobileShellSessionRegistration = {
   status?: MobileShellStatusRegistration;
 };
 
+/** The page's one control in the floating layer's end slot, on the menu's axis, in place of Back to top. */
+export type MobileShellFloatActionRegistration = {
+  /** Accessible name and tooltip. */
+  label: string;
+  icon: ReactNode;
+  onSelect: () => void;
+};
+
 export type MobileShellLinkComponentProps = {
   href: string;
   className?: string;
@@ -201,6 +222,7 @@ type MobileShellStateValue = {
   chrome: RegisteredMobileShellChrome | undefined;
   status: Registered<MobileShellStatusRegistration>;
   session: Registered<MobileShellSessionRegistration>;
+  floatAction: Registered<MobileShellFloatActionRegistration>;
   backCount: number;
   dockCount: number;
   searchOpen: boolean;
@@ -214,6 +236,8 @@ type MobileShellDispatchValue = {
   unregisterStatus: (id: number) => void;
   registerSession: (id: number, session: MobileShellSessionRegistration) => void;
   unregisterSession: (id: number) => void;
+  registerFloatAction: (id: number, action: MobileShellFloatActionRegistration) => void;
+  unregisterFloatAction: (id: number) => void;
   countBack: (delta: 1 | -1) => void;
   countDock: (delta: 1 | -1) => void;
   restoreMenuTriggerFocus: () => void;
@@ -278,6 +302,7 @@ export function MobileShell({
   const [chrome, setChrome] = useState<RegisteredMobileShellChrome | undefined>(undefined);
   const [status, setStatus] = useState<Registered<MobileShellStatusRegistration>>(undefined);
   const [session, setSession] = useState<Registered<MobileShellSessionRegistration>>(undefined);
+  const [floatAction, setFloatAction] = useState<Registered<MobileShellFloatActionRegistration>>(undefined);
   const [backCount, setBackCount] = useState(0);
   const [dockCount, setDockCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -305,6 +330,12 @@ export function MobileShell({
   const unregisterSession = useCallback((id: number) => {
     setSession((current) => (current?.id === id ? undefined : current));
   }, []);
+  const registerFloatAction = useCallback((id: number, value: MobileShellFloatActionRegistration) => {
+    setFloatAction({ id, value });
+  }, []);
+  const unregisterFloatAction = useCallback((id: number) => {
+    setFloatAction((current) => (current?.id === id ? undefined : current));
+  }, []);
   const countBack = useCallback((delta: 1 | -1) => setBackCount((count) => count + delta), []);
   const countDock = useCallback((delta: 1 | -1) => setDockCount((count) => count + delta), []);
   const restoreMenuTriggerFocus = useCallback(() => {
@@ -325,6 +356,11 @@ export function MobileShell({
   useEffect(() => {
     if (!chrome?.search) setSearchOpen(false);
   }, [chrome?.search]);
+  // A page that opens search itself owns whether the field shows.
+  const searchExpanded = chrome?.search?.expanded;
+  useEffect(() => {
+    if (searchExpanded !== undefined) setSearchOpen(searchExpanded);
+  }, [searchExpanded]);
   useEffect(() => {
     if (!hasMenu) setMenuOpen(false);
   }, [hasMenu]);
@@ -336,8 +372,8 @@ export function MobileShell({
   }, [hideChrome]);
 
   const stateValue = useMemo<MobileShellStateValue>(
-    () => ({ chrome, status, session, backCount, dockCount, searchOpen, menuOpen }),
-    [chrome, status, session, backCount, dockCount, searchOpen, menuOpen],
+    () => ({ chrome, status, session, floatAction, backCount, dockCount, searchOpen, menuOpen }),
+    [chrome, status, session, floatAction, backCount, dockCount, searchOpen, menuOpen],
   );
   const dispatchValue = useMemo<MobileShellDispatchValue>(
     () => ({
@@ -347,6 +383,8 @@ export function MobileShell({
       unregisterStatus,
       registerSession,
       unregisterSession,
+      registerFloatAction,
+      unregisterFloatAction,
       countBack,
       countDock,
       restoreMenuTriggerFocus,
@@ -357,6 +395,8 @@ export function MobileShell({
       countBack,
       countDock,
       registerChrome,
+      registerFloatAction,
+      unregisterFloatAction,
       registerSession,
       registerStatus,
       restoreMenuTriggerFocus,
@@ -469,6 +509,17 @@ export function MobileShellSession({ control, menuItem, status }: MobileShellSes
   const dispatch = useMobileShellDispatch();
   const session = useMemo(() => ({ control, menuItem, status }), [control, menuItem, status]);
   useSlotRegistration(dispatch?.registerSession, dispatch?.unregisterSession, session);
+  return null;
+}
+
+/**
+ * Registers the page's one floating control, such as a map's Fit view, in the floating layer's end slot. It hides
+ * while search or the menu is open; unmount it to hide it otherwise.
+ */
+export function MobileShellFloatAction({ label, icon, onSelect }: MobileShellFloatActionRegistration) {
+  const dispatch = useMobileShellDispatch();
+  const action = useMemo(() => ({ label, icon, onSelect }), [icon, label, onSelect]);
+  useSlotRegistration(dispatch?.registerFloatAction, dispatch?.unregisterFloatAction, action);
   return null;
 }
 
@@ -613,7 +664,12 @@ function MobileTopBar({
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const restoreSearchFocusRef = useRef(false);
 
+  const pageOwnsSearch = search?.expanded !== undefined;
   function closeSearch(): void {
+    if (pageOwnsSearch) {
+      search?.onCancel?.();
+      return;
+    }
     restoreSearchFocusRef.current = true;
     dispatch?.setSearchOpen(false);
   }
@@ -652,7 +708,7 @@ function MobileTopBar({
       )}
       <div className="c-mobile-topbar__actions">
         <div className="c-mobile-topbar__tool" ref={topBarToolRef} />
-        {search ? (
+        {search && (searchOpen || !pageOwnsSearch) ? (
           <div className="c-mobile-topbar__search-action-slot">
             {searchOpen ? (
               <button
@@ -683,7 +739,7 @@ function MobileTopBar({
             open={menuOpen}
             onOpenChange={(open) => dispatch?.setMenuOpen(open)}
             label={menu?.label ?? menuTitle}
-            triggerLabel={menuLabel}
+            triggerLabel={menu?.triggerLabel?.(menu.badgeCount ?? menuBadgeCount) ?? menuLabel}
             badgeCount={menu?.badgeCount ?? menuBadgeCount}
             items={menuItems}
             footerItems={menuFooterItems}
@@ -709,7 +765,9 @@ function MobileStatusLine({ items }: { items: readonly MobileShellStatusRegistra
         <span key={index} className="c-mobile-topbar__status-item" data-tone={item.tone ?? 'neutral'}>
           {index > 0 ? <span className="c-mobile-topbar__status-separator" aria-hidden="true">{STATUS_SEPARATOR}</span> : null}
           {item.indicator ? <span className="c-mobile-topbar__status-dot" aria-hidden="true" /> : null}
-          <span className="c-mobile-topbar__status-label">{item.label}</span>
+          <span className="c-mobile-topbar__status-label">
+            {items.length > 1 && item.shortLabel !== undefined ? item.shortLabel : item.label}
+          </span>
           {item.action ? (
             <button
               type="button"
@@ -1185,14 +1243,28 @@ function MobileFloatingLayer({
 }) {
   const state = useMobileShellState();
   const searchOpen = state?.searchOpen ?? false;
+  const menuOpen = state?.menuOpen ?? false;
   const hasDock = (state?.dockCount ?? 0) > 0;
-  const scrollTopVisible = useScrollTopVisibility(scrollToTop);
-  const showScrollTop = scrollToTop && !searchOpen && scrollTopVisible;
+  const floatAction = state?.floatAction?.value;
+  // A page's own float action takes the end slot from Back to top.
+  const scrollTopVisible = useScrollTopVisibility(scrollToTop && !floatAction);
+  const showScrollTop = scrollToTop && !floatAction && !searchOpen && scrollTopVisible;
 
   return (
     <div className="c-mobile-float">
       {hasDock ? (
         <div className="c-mobile-dock" role="toolbar" aria-label={dockLabel} ref={dockRef} />
+      ) : null}
+      {floatAction && !searchOpen && !menuOpen ? (
+        <button
+          type="button"
+          className="c-mobile-float__top c-mobile-float__action"
+          aria-label={floatAction.label}
+          title={floatAction.label}
+          onClick={floatAction.onSelect}
+        >
+          {floatAction.icon}
+        </button>
       ) : null}
       {showScrollTop ? <ScrollTopAction /> : null}
     </div>

@@ -200,7 +200,7 @@ describe('ReleaseModerationAction', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       /Files are kept/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/reason is saved/u);
+    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
     fireEvent.click(button);
     fireEvent.submit(button.closest('form') as HTMLFormElement);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);

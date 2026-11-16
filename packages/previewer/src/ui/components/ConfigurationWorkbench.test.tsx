@@ -9,9 +9,17 @@ import {
   configurationTestIds as ids,
   heavyConfigurationGraph,
 } from '@daoyuan/previewer/testing/configuration-overview-fixture';
-import { ConfigurationWorkbench, type ConfigurationWorkbenchProps } from './ConfigurationWorkbench';
+import {
+  ConfigurationWorkbench,
+  type ConfigurationRailToggle,
+  type ConfigurationWorkbenchProps,
+} from './ConfigurationWorkbench';
 
 const empty = createEmptyLocalPreviewProjectionV1();
+const adjustedDiff: ConfigurationWorkbenchProps['diff'] = {
+  groups: [],
+  summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 },
+};
 
 function renderWorkbench(overrides: Partial<ConfigurationWorkbenchProps> = {}) {
   const props: ConfigurationWorkbenchProps = {
@@ -70,7 +78,10 @@ describe('ConfigurationWorkbench overview', () => {
     fireEvent.click(within(map()).getByRole('button', { name: '182 MODs need only 道源核心, group' }));
     const list = screen.getByRole('dialog', { name: '182 MODs' });
     expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0);
-    expect(screen.getByRole('region', { name: 'In this group' })).toHaveTextContent('Partly enabled6');
+    // Three counts: enabled, updates and adjusted members.
+    const breakdown = screen.getByRole('region', { name: 'In this group' });
+    expect(within(breakdown).getAllByRole('term').map((term) => term.textContent)).toEqual(['Enabled', 'Updates', 'Adjusted']);
+    expect(breakdown).toHaveTextContent('Adjusted0');
     fireEvent.click(within(list).getByRole('button', { name: 'Close 182 MODs' }));
     expect(screen.queryByRole('dialog', { name: '182 MODs' })).not.toBeInTheDocument();
   });
@@ -138,10 +149,69 @@ describe('ConfigurationWorkbench rail', () => {
     expect(screen.getByRole('combobox', { name: 'Search items, groups and entries' })).toBeInTheDocument();
   });
 
+  it('hands the rail to the top bar toggle inside the Workshop shell, with no collapse control of its own', () => {
+    stubWideViewport(false);
+    const register = vi.fn<(control: ConfigurationRailToggle | null) => void>();
+    const useRailToggle = (control: ConfigurationRailToggle | null) => {
+      register(control);
+      return true;
+    };
+    renderWorkbench({ useRailToggle });
+    const rail = screen.getByRole('complementary', { name: 'Browse' });
+    expect(rail).toHaveAttribute('id', 'configuration-browse-sidebar');
+    expect(within(rail).queryByRole('button', { name: /Expand browse|Collapse browse/u })).not.toBeInTheDocument();
+    const control = register.mock.lastCall?.[0];
+    expect(control).toMatchObject({ expanded: false, controls: 'configuration-browse-sidebar', label: 'Toggle browse sidebar' });
+    act(() => control?.onToggle());
+    expect(register.mock.lastCall?.[0]).toMatchObject({ expanded: true });
+    expect(screen.getByRole('combobox', { name: 'Search items, groups and entries' })).toBeInTheDocument();
+  });
+
   it('shows the empty rail before a card is read', () => {
     renderWorkbench({ hasCard: false, graph: empty.graph });
-    expect(screen.getByText('Categories, counts and search appear after a character card is read.')).toBeInTheDocument();
+    expect(screen.getByText('Categories, counts and search appear after you select a character card.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeInTheDocument();
+    expect(screen.getByText('0 items')).toBeInTheDocument();
+  });
+});
+
+describe('ConfigurationWorkbench empty canvas', () => {
+  function dropOn(target: Element, file: File) {
+    fireEvent.dragEnter(target, { dataTransfer: { types: ['Files'], files: [file] } });
+    fireEvent.drop(target, { dataTransfer: { types: ['Files'], files: [file] } });
+  }
+
+  it('holds the picker’s Select JSON file and hands a dropped JSON file to the same import', () => {
+    const onDropFile = vi.fn();
+    renderWorkbench({
+      hasCard: false,
+      graph: empty.graph,
+      emptyCanvas: { action: <button type="button">Select JSON file</button>, disabled: false, onDropFile },
+    });
+    const zone = screen.getByRole('region', { name: 'Drop a character card JSON file' });
+    expect(within(zone).getByRole('button', { name: 'Select JSON file' })).toBeInTheDocument();
+    expect(zone).toHaveTextContent('or drop it here · SillyTavern card JSON, max 16 MiB');
+
+    const card = new File(['{}'], '林婉儿.json', { type: 'application/json' });
+    dropOn(zone, card);
+    expect(onDropFile).toHaveBeenCalledWith(card);
+    // What the input would not accept is not imported.
+    dropOn(zone, new File(['x'], 'notes.txt', { type: 'text/plain' }));
+    expect(onDropFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no drop while the picker is busy, and none in Tavern', () => {
+    const onDropFile = vi.fn();
+    const emptyCanvas = { action: <button type="button">Select JSON file</button>, disabled: true, onDropFile };
+    const { unmount } = renderWorkbench({ hasCard: false, graph: empty.graph, emptyCanvas });
+    dropOn(screen.getByRole('region', { name: 'Drop a character card JSON file' }), new File(['{}'], 'a.json', { type: 'application/json' }));
+    expect(onDropFile).not.toHaveBeenCalled();
+    unmount();
+
+    renderWorkbench({ hasCard: false, graph: empty.graph, emptyCanvas: { ...emptyCanvas, disabled: false }, surface: 'tavern' });
+    expect(screen.queryByRole('region', { name: 'Drop a character card JSON file' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select JSON file' })).not.toBeInTheDocument();
+    expect(screen.getByText('Categories, counts and search appear after the character is read.')).toBeInTheDocument();
   });
 });
 
@@ -205,12 +275,64 @@ describe('ConfigurationWorkbench checks', () => {
     const { props } = renderWorkbench();
     fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
-    const affected = screen.getByRole('region', { name: 'In the graph' });
+    const affected = screen.getByRole('region', { name: /^Resolve first · \d+$/u });
     expect(affected).toHaveTextContent('Impact: 37 items build on 青云宗扩展');
+    // Blocking findings carry the error border and their category.
+    const finding = within(affected).getByRole('heading', { name: '青云宗扩展' }).closest('article');
+    expect(finding).toHaveAttribute('data-sev', 'blocked');
+    expect(finding).toHaveTextContent('Dependencies');
     await act(async () => {
       fireEvent.click(within(affected).getByRole('button', { name: 'Cancel installation of 雷劫重制' }));
     });
     expect(props.setPackageIntent).toHaveBeenCalledWith(ids.leijie.slice('package:'.length), { operation: 'clear' });
+  });
+});
+
+describe('ConfigurationWorkbench inspector', () => {
+  it('heads an item with its identity block, a note on what it needs and ranged relations', () => {
+    renderWorkbench();
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    const inspector = screen.getByRole('region', { name: 'Inspector' });
+    const title = within(inspector).getByRole('heading', { level: 3, name: /^青云宗扩展/u });
+    expect(title).toHaveAccessibleName(/^青云宗扩展 MOD v\d/u);
+    expect(within(inspector).getAllByRole('heading', { name: /青云宗扩展/u })).toHaveLength(1);
+    expect(title.parentElement).toHaveTextContent(/Publisher pub_v1_\S+ · mod:pub_v1_/u);
+
+    const note = within(inspector).getAllByRole('status').find((element) => element.textContent?.includes('Impact'));
+    expect(note).toHaveAttribute('data-tone', 'danger');
+
+    const relations = within(inspector).getByRole('region', { name: 'Relations' });
+    // Requirements show their declared range; dependents the overview folds read as their group.
+    expect(within(relations).getByRole('button', { name: '宗门系统 ^1.0.0' })).toBeInTheDocument();
+    const group = within(relations).getByRole('button', { name: '36 MODs build on 青云宗扩展' });
+    expect(group).toHaveAttribute('data-tone', 'group');
+    fireEvent.click(group);
+    expect(screen.getByRole('dialog', { name: '36 MODs' })).toBeInTheDocument();
+  });
+
+  it('takes a note’s way to Checks', () => {
+    renderWorkbench();
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show in Checks' }));
+    expect(screen.getByRole('tab', { name: /^Checks/u })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('always draws Undo and Reset all under the adjustments, off with nothing to undo', () => {
+    const { unmount } = renderWorkbench({ diff: adjustedDiff });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Adjustments/u }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Adjustments/u }));
+    expect(screen.getByText('4 adjustments · 14 entries. Nothing is written until you save the file.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset all' })).toBeDisabled();
+    unmount();
+
+    const { props } = renderWorkbench({ diff: adjustedDiff, undoDepth: 2, surface: 'tavern' });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Adjustments/u }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Adjustments/u }));
+    expect(screen.getByText('4 adjustments · 14 entries. Nothing is written until you confirm.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo · 2 steps' }));
+    expect(props.onUndo).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Reset all' })).toBeEnabled();
   });
 });
 
@@ -230,14 +352,16 @@ describe('ConfigurationWorkbench on a phone', () => {
   }
 
   it('draws the map under one row of Search and Browse, without the desktop panels', () => {
-    renderPhone();
+    const { controls } = renderPhone();
     expect(screen.getByRole('button', { name: 'Search 312 items and entries' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Browse' })).toHaveAttribute('aria-expanded', 'false');
     expect(within(map()).getByRole('button', { name: '182 MODs need only 道源核心, group' })).toBeInTheDocument();
     // The status line and find row stand in for the map's head and stats; the legend opens from the ⋯ menu.
     expect(screen.queryByText('312 items in 15 nodes · 3 requiring action')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Legend' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'View controls' })).getByRole('button', { name: 'Fit view' })).toBeInTheDocument();
+    // No view controls on the canvas: Fit view is the shell's float action while no sheet is open.
+    expect(screen.queryByRole('group', { name: 'View controls' })).not.toBeInTheDocument();
+    expect(controls().fitView).toBeTypeOf('function');
     expect(screen.queryByRole('complementary', { name: 'Browse' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Inspector' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -283,17 +407,72 @@ describe('ConfigurationWorkbench on a phone', () => {
     const sheet = screen.getByRole('dialog', { name: 'Checks and adjustments' });
     expect(within(sheet).getByRole('button', { name: 'Auto-resolve' })).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: /^Checks · / })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(sheet).queryByRole('button', { name: /^Undo/u })).not.toBeInTheDocument();
+    // A sheet takes Fit view out of the float slot.
+    expect(controls().fitView).toBeNull();
     fireEvent.click(within(sheet).getByRole('button', { name: /^Adjustments · / }));
     expect(within(sheet).getByRole('button', { name: /^Adjustments · / })).toHaveAttribute('aria-pressed', 'true');
+    // Each tab has its own actions: Undo and Reset all over Adjustments, Auto-resolve over Checks.
+    expect(within(sheet).queryByRole('button', { name: 'Auto-resolve' })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Undo · 2 steps' })).toBeEnabled();
+    expect(within(sheet).getByRole('button', { name: 'Reset all' })).toBeEnabled();
   });
 
-  it('searches in its own sheet and focuses the picked item', async () => {
+  it('heads an item’s sheet with its identity and keeps the status line in the body', () => {
     renderPhone();
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    const sheet = screen.getByRole('dialog', { name: '青云宗扩展' });
+    expect(within(sheet).getByRole('heading', { name: '青云宗扩展' }).parentElement).toHaveTextContent('青云宗扩展MOD');
+    expect(sheet).toHaveTextContent(/v\d+\.\d+\.\d+ · Publisher pub_v1_/u);
+    expect(within(sheet).getAllByRole('heading', { name: /青云宗扩展/u })).toHaveLength(1);
+    expect(within(sheet).getByRole('button', { name: 'Close 青云宗扩展' })).toBeInTheDocument();
+  });
+
+  it('lists a category in two-line rows with every chip, and Checks cards focus on the map', () => {
+    const { controls } = renderPhone();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Browse' })).getByRole('button', { name: 'MOD, 247' }));
+    const list = screen.getByRole('region', { name: 'MOD' });
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(/MOD · Publisher .+ · /u);
+    expect(within(list).getByRole('searchbox', { name: 'Filter MOD' })).toHaveAttribute('placeholder', 'Filter 247 MOD');
+    const chips = within(list).getByRole('group', { name: 'Show' });
+    expect(within(chips).getAllByRole('button')).toHaveLength(4);
+    expect(list).toHaveTextContent(/of 247 · more load as you scroll/u);
+
+    act(() => controls().openChecks());
+    const sheet = screen.getByRole('dialog', { name: 'Checks and adjustments' });
+    fireEvent.click(within(sheet).getAllByRole('button', { name: 'Focus on map' })[0]!);
+    expect(screen.queryByRole('dialog', { name: 'Checks and adjustments' })).not.toBeInTheDocument();
+  });
+
+  it('hands search to the top bar, lists results under it and focuses the picked item', async () => {
+    const { controls } = renderPhone();
+    expect(controls().search).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Search 312 items and entries' }));
-    const sheet = screen.getByRole('dialog', { name: 'Search items, groups and entries' });
-    fireEvent.change(within(sheet).getByRole('combobox', { name: 'Search items, groups and entries' }), { target: { value: '青云' } });
-    fireEvent.click(within(sheet).getAllByRole('option', { name: /青云宗扩展/ })[0]!);
+    // The find row gives way; the shell's field drives the query.
+    expect(screen.queryByRole('button', { name: 'Search 312 items and entries' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(controls().search).toMatchObject({ label: 'Search items, groups and entries', value: '' });
+    act(() => controls().search!.onValueChange('青云'));
+    const results = screen.getByRole('listbox', { name: 'Search results' });
+    expect(within(results).getAllByRole('option')[0]!.firstElementChild).toHaveAttribute('data-tone', 'action');
+    fireEvent.click(within(results).getAllByRole('option', { name: /青云宗扩展/ })[0]!);
     expect(await screen.findByRole('dialog', { name: '青云宗扩展' })).toBeInTheDocument();
+    expect(controls().search).toBeNull();
+  });
+
+  it('closes search from the top bar’s Cancel', () => {
+    const { controls } = renderPhone();
+    fireEvent.click(screen.getByRole('button', { name: 'Search 312 items and entries' }));
+    act(() => controls().search!.onCancel());
+    expect(controls().search).toBeNull();
+    expect(screen.getByRole('button', { name: 'Search 312 items and entries' })).toBeInTheDocument();
+  });
+
+  it('says Connecting before the Tavern session is up', () => {
+    renderPhone({ hasCard: false, graph: empty.graph, surface: 'tavern', tavernConnecting: true });
+    expect(screen.getByRole('heading', { name: 'Connecting' })).toBeInTheDocument();
+    expect(screen.getByText('Workshop reads the character open in SillyTavern. Nothing is written to it until you confirm a save.')).toBeInTheDocument();
   });
 
   it('opens the legend from the page menu’s control', () => {

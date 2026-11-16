@@ -315,7 +315,7 @@ describe('consumer directory Registry takeover', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Alpha Story' })).not.toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Beta Character' })).toBeInTheDocument();
     fireEvent.click(filters.getByRole('radio', { name: "DLC" }));
-    await screen.findByText("No matches");
+    await screen.findByText("No matching works");
     fireEvent.click(filters.getByRole('radio', { name: "All types" }));
     await screen.findByRole('heading', { name: 'Beta Character' });
   });
@@ -430,7 +430,7 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByRole('heading', { level: 1, name: "Public directory" })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: "Active filters" }))
       .getByRole('button', { name: "Remove filter: “Nothing here”" })).toBeInTheDocument();
-    expect(screen.getByText("No matches")).toBeInTheDocument();
+    expect(screen.getByText("No matching works")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Clear filters" }));
 
