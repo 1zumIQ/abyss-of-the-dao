@@ -243,6 +243,26 @@ describe('Header', () => {
     vi.unstubAllGlobals();
   });
 
+  it('fills the empty leading slot with Home, except where the directory sidebar toggle stands', () => {
+    const navigation = currentNavigation();
+    const { rerender } = render(
+      <WorkshopBrowserAuthProvider>
+        <Header reportingAvailable={false} navigation={navigation} />
+      </WorkshopBrowserAuthProvider>,
+    );
+    const home = screen.getByRole('link', { name: 'Back to Workshop home' });
+    expect(home).toHaveAttribute('href', navigation.home);
+    expect(home).toHaveClass('c-back-button', 'c-workshop-header__home');
+
+    rerender(
+      <WorkshopBrowserAuthProvider>
+        <Header reportingAvailable={false} navigation={navigation} onToggleSidebar={() => undefined} />
+      </WorkshopBrowserAuthProvider>,
+    );
+    expect(screen.queryByRole('link', { name: 'Back to Workshop home' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Toggle directory sidebar' })).toBeInTheDocument();
+  });
+
   it('presents the configuration route as a local preview on desktop and mobile', async () => {
     await act(async () => {
       renderHeader();
@@ -668,7 +688,7 @@ describe('Header', () => {
 
   it('shows the Tavern connection accessory alongside its close action', async () => {
     const initial = renderHeader();
-    expect(screen.queryByText("Tavern connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
     initial.unmount();
 
     renderHeader((
@@ -676,15 +696,15 @@ describe('Header', () => {
         <HeaderActions>
           <button type="button" aria-label="Close Workshop">X</button>
         </HeaderActions>
-        <span>{"Tavern connected"}</span>
+        <span>{"Connected"}</span>
       </>
     ));
     const desktopNavigation = await openDesktopNavigation();
     expect(screen.getByRole('button', {
       name: "Close Workshop",
     })).toBeInTheDocument();
-    expect(within(desktopNavigation).queryByText("Tavern connected"))
+    expect(within(desktopNavigation).queryByText("Connected"))
       .not.toBeInTheDocument();
-    expect(screen.getByText("Tavern connected")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
   });
 });

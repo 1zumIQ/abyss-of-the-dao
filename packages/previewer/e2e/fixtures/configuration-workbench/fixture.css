@@ -1,0 +1,52 @@
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* The route supplies the no-scroll workbench height; the fixture stands in for it. */
+main {
+  display: flex;
+  block-size: 100dvh;
+  box-sizing: border-box;
+  inline-size: min(100%, 90rem);
+  flex-direction: column;
+  padding: 0.75rem;
+  margin-inline: auto;
+}
+
+/* The page fixture: Workshop's header row stands in for the shell's, the main below it. */
+.fixture-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-inline-size: 90rem;
+  block-size: 3.5rem;
+  margin-inline: auto;
+  padding: 0 1rem;
+}
+
+.fixture-header .c-workshop-header__tavern-controls {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+
+main.fixture-page {
+  block-size: auto;
+  min-block-size: 0;
+}
+
+main.fixture-page[data-layout="desktop"] {
+  block-size: calc(100dvh - 3.5rem);
+}
+
+body:not(:has(.fixture-header)) main.fixture-page[data-layout="desktop"] {
+  block-size: 100dvh;
+}
+
+@media (max-width: 40rem) {
+  .fixture-header {
+    display: none;
+  }
+}

@@ -11,7 +11,7 @@ import {
   within,
 } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '../../../../../../../tooling/testing/notification-provider';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   encodeRegistryCanonicalJson,
@@ -209,12 +209,9 @@ describe('LocalPreviewWorkspace', () => {
     await waitFor(() => {
       expect(screen.getByRole('tooltip')).toHaveTextContent(/16 MiB/);
     });
-    expect(await screen.findByRole('heading', { name: /active dependencies/i }))
-      .toBeInTheDocument();
-    // Diagnostics and adjustments live in the bottom drawer; opening it reveals the empty state.
-    fireEvent.click(screen.getByRole('button', { name: "Open checks and adjustments" }));
-    expect(await screen.findByRole('heading', { name: "No adjustments yet" }))
-      .toBeInTheDocument();
+    // Before a card the map says what to select, and the inspector opens on Checks.
+    expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('uses one accessible page heading without nesting another main landmark', () => {
@@ -328,20 +325,15 @@ describe('LocalPreviewWorkspace', () => {
     const preview = createPreview(cardState);
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    // ELK layout is asynchronous. Wait for the canvas before checking nodes and allow
-    // extra time under concurrent verification load.
-    await screen.findByRole('application', {
-      name: "Content and dependencies",
-    }, { timeout: 15_000 });
-    expect(screen.getByText("Loaded")).toBeInTheDocument();
-    expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
+    const map = await screen.findByRole('group', { name: 'Configuration map' });
+    expect(within(map).getByRole('button', { name: /^冬日扩展, DLC, / })).toBeInTheDocument();
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
     expect(screen.queryByText("Checks passed")).not.toBeInTheDocument();
 
-    // Diagnostics and diff are visible after opening the bottom drawer.
-    fireEvent.click(screen.getByRole('button', { name: /Open checks and adjustments/i }));
-    expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
+    // Diagnostics and the diff are the inspector's Checks and Adjustments tabs.
     expect(screen.getAllByText("Incomplete").length).toBeGreaterThan(0);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Adjustments/ }));
+    expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
     expect(screen.queryByText("No adjustments yet")).not.toBeInTheDocument();
     await flushPendingUpdates();
   });
@@ -350,7 +342,7 @@ describe('LocalPreviewWorkspace', () => {
     const preview = createPreview(cardState, 'last-known-good');
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: "Content and dependencies" });
+    await screen.findByRole('group', { name: 'Configuration map' });
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Undo/i }));
@@ -370,7 +362,7 @@ describe('LocalPreviewWorkspace', () => {
     }));
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: "Content and dependencies" });
+    await screen.findByRole('group', { name: 'Configuration map' });
 
     expect(screen.getByLabelText("Reselect after refresh")).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Undo/i })).toBeDisabled();
@@ -453,7 +445,7 @@ describe('LocalPreviewWorkspace', () => {
     });
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    await screen.findByRole('application', { name: "Content and dependencies" });
+    await screen.findByRole('group', { name: 'Configuration map' });
 
     // The setup bar normally displays the picker detail row.
     expect(screen.getByText("Replacing the file resets adjustments.")).toBeInTheDocument();
@@ -554,10 +546,131 @@ describe('LocalPreviewWorkspace', () => {
       </WorkshopBrowserAuthProvider>,
     );
 
-    await screen.findByRole('application', { name: "Content and dependencies" });
+    await screen.findByRole('group', { name: 'Configuration map' });
 
     const mobileButton = screen.getByRole('button', { name: "Reselect after refresh" });
     expect(mobileButton).toBeDisabled();
     await flushPendingUpdates();
+  });
+
+  describe('desktop workbench', () => {
+    it('shows the command bar, browse rail and empty canvas before a card is read', () => {
+      const preview = createPreview();
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+      expect(screen.getByRole('region', { name: 'Configuration' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Select JSON file')).toBeEnabled();
+      expect(screen.getByText('No file selected')).toBeInTheDocument();
+      // Below 1440px the rail rests collapsed; expanded, it says what appears after a card is read.
+      fireEvent.click(within(screen.getByRole('complementary', { name: 'Browse' })).getByRole('button', { name: 'Expand browse' }));
+      expect(screen.getByRole('complementary', { name: 'Browse' }))
+        .toHaveTextContent('Categories, counts and search appear after a character card is read.');
+      expect(screen.getByRole('heading', { name: 'Select a character card' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+      // The phone page's find row is not drawn on the desktop.
+      expect(screen.queryByRole('button', { name: /^Search \d+ items and entries$/ })).not.toBeInTheDocument();
+    });
+
+    it('puts Tavern’s task after the adjustment actions, in place of the file picker', () => {
+      const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+      Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage: vi.fn() } });
+      try {
+        const preview = createPreview(cardState);
+        renderWithNotices(<LocalPreviewWorkspaceView preview={{
+          ...preview.value,
+          tavern: {
+            bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
+            operation: { status: 'idle' },
+            snapshotAvailable: true,
+          },
+        }} />);
+        expect(screen.queryByLabelText('Select JSON file')).not.toBeInTheDocument();
+        expect(screen.getByText('Character read')).toBeInTheDocument();
+        expect(screen.getByText('Read from SillyTavern')).toBeInTheDocument();
+        const undo = screen.getByRole('button', { name: /^Undo/ });
+        const readAgain = screen.getByRole('button', { name: 'Read again' });
+        expect(undo.compareDocumentPosition(readAgain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      } finally {
+        if (originalParent) Object.defineProperty(window, 'parent', originalParent);
+        else Reflect.deleteProperty(window, 'parent');
+      }
+    });
+
+    it('draws the card in the overview map and opens Checks from the verdict', async () => {
+      const preview = createPreview(cardState);
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      const map = screen.getByRole('group', { name: 'Configuration map' });
+      fireEvent.click(within(map).getByRole('button', { name: /^冬日扩展, DLC, / }));
+      expect(document.getElementById('configuration-map-title')).toHaveTextContent('Overview冬日扩展');
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(screen.getByRole('button', { name: /^Open checks: / }));
+      expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+      expect(document.getElementById('configuration-map-title')).toHaveTextContent('Dependencies');
+
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /^Adjustments/ }));
+      expect(await screen.findByText('Installation prepared v2.0.0')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo · 1 steps' }));
+      expect(preview.actions.undo).toHaveBeenCalledTimes(1);
+      await flushPendingUpdates();
+    });
+  });
+  describe('phone page', () => {
+    const originalWidth = window.innerWidth;
+    beforeEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: originalWidth });
+    });
+
+    function renderPhone(preview: WorkshopPreviewContextValue) {
+      return renderWithNotices(
+        <WorkshopBrowserAuthProvider>
+          <WorkshopMobileShell navigation={configurationNavigation}>
+            <LocalPreviewWorkspaceView preview={preview} />
+          </WorkshopMobileShell>
+        </WorkshopBrowserAuthProvider>,
+      );
+    }
+
+    it('draws the map under Search and Browse, the verdict in the status line and the file task in the dock', () => {
+      const preview = createPreview(cardState);
+      renderPhone(preview.value);
+      expect(screen.getByRole('region', { name: 'Configuration' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Search \d+ items and entries$/ })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Configuration map' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Inspector' })).not.toBeInTheDocument();
+      expect(screen.getByRole('toolbar', { name: 'Page actions' })).toContainElement(
+        screen.getByRole('button', { name: 'Replace JSON file' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^Open checks: / }));
+      expect(screen.getByRole('dialog', { name: 'Checks and adjustments' })).toBeInTheDocument();
+    });
+
+    it('reads the character from the dock in Tavern', () => {
+      const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+      Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage: vi.fn() } });
+      try {
+        const preview = createPreview();
+        renderPhone({
+          ...preview.value,
+          tavern: {
+            bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
+            operation: { status: 'idle' },
+            snapshotAvailable: false,
+          },
+        });
+        expect(screen.getByRole('toolbar', { name: 'Page actions' })).toContainElement(
+          screen.getByRole('button', { name: 'Read character' }),
+        );
+        expect(screen.getByRole('heading', { name: 'Read the open character' })).toBeInTheDocument();
+      } finally {
+        if (originalParent) Object.defineProperty(window, 'parent', originalParent);
+        else Reflect.deleteProperty(window, 'parent');
+      }
+    });
   });
 });
