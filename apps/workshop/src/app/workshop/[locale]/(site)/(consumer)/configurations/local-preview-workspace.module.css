@@ -369,6 +369,159 @@
   }
 }
 
+/* Desktop workbench (>=64rem): a 56px command bar over the browse rail, overview map and inspector. */
+.workbench {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding-bottom: var(--space-4);
+}
+
+.commandBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 0;
+  block-size: 3.5rem;
+  padding: 0 0.625rem 0 1rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--panel);
+  box-shadow: var(--shadow-surface);
+}
+
+.commandBar__title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.commandBar__title h1 {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.commandBar__icon {
+  display: grid;
+  place-items: center;
+  color: var(--gold-bright);
+}
+
+.commandBar__icon svg {
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  stroke-width: 1.4;
+}
+
+.commandBar__separator {
+  flex: none;
+  inline-size: 0.0625rem;
+  block-size: 1.5rem;
+  background: var(--line);
+}
+
+/* File status or the Tavern session line: one line, truncated, beside the title. */
+.commandBar__setup {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.commandBar__setup > p {
+  display: flex;
+  min-width: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.commandBar__setup > p > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.commandBar__setup > p > span + span::before {
+  margin-inline-end: var(--space-2);
+  color: var(--text-faint);
+  content: "·";
+}
+
+.commandBar__verdict {
+  --verdict-tone: var(--info);
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-inline-size: 22rem;
+  align-items: center;
+  gap: 0.625rem;
+  block-size: 2.25rem;
+  padding: 0 0.75rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: var(--panel-soft);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.commandBar__verdict:hover {
+  border-color: var(--line-strong);
+}
+
+.commandBar__verdict:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.commandBar__verdict[data-tone="success"] {
+  --verdict-tone: var(--success);
+}
+
+.commandBar__verdict[data-tone="warning"] {
+  --verdict-tone: var(--warning);
+}
+
+.commandBar__verdict[data-tone="danger"] {
+  --verdict-tone: var(--error);
+}
+
+/* Flat dot: no halo around the verdict tone. */
+.commandBar__verdict .verdictBar__dot {
+  flex: none;
+  box-shadow: none;
+}
+
+.commandBar__verdict strong {
+  flex: none;
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.commandBar__verdict > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+.commandBar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .verdictBar,
   .verdictBar__chevron {
