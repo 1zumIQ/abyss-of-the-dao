@@ -11,7 +11,7 @@ import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerDirectoryPackageActionProps,
 } from '@daoyuan/registry/action-slots';
-import { Boxes } from 'lucide-react';
+import { Boxes, Star } from 'lucide-react';
 import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './ConsumerDirectoryLayout';
 import {
   DirectoryScopeFilters,
@@ -30,17 +30,36 @@ import { usePinnedDirectoryProjection } from '../use-pinned-consumer-projection'
 import { useDirectoryCollection } from './use-directory-collection';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
+import { DirectoryFilterChips, hasDirectoryFilters, useDirectoryEmptyAction } from './DirectoryFilterChips';
 
-function DirectoryBanner() {
+/**
+ * Mark, page heading and a one-line summary. It leads the list head row once the list controls render, and stands
+ * alone in the banner slot while the registry is still loading or unavailable; without a count only the lead shows.
+ */
+function DirectoryTitle({ lead, count }: Readonly<{ lead: string; count?: number }>) {
   const t = useTranslations(registryMessages);
-  return <div className="c-directory__banner c-app-entrance__lead"><Boxes aria-hidden="true" />
-    <div><h1>{t("public_directory")}</h1><p>{t("browse_official_dlc_and_community_mod_then_select_content_to_check_com")}</p></div>
+  return <div className="c-directory-title">
+    <span className="c-directory-title__mark" aria-hidden="true"><Boxes /></span>
+    <h1>{t("public_directory")}</h1>
+    <p className="c-directory-title__meta">
+      {lead}
+      {count === undefined ? null : <> · <b>{count}</b> {t(count === 1 ? "work_count_one" : "work_count_other")}</>}
+    </p>
   </div>;
+}
+
+function DirectoryHead({ lead }: Readonly<{ lead: string }>) {
+  return <div className="c-directory-head c-app-entrance__lead"><DirectoryTitle lead={lead} /></div>;
+}
+
+function DirectoryFallbackHead() {
+  const t = useTranslations(registryMessages);
+  return <DirectoryHead lead={t("official_dlc_and_community_mod")} />;
 }
 
 /** Prerendered directory shell shown until the URL-driven page renders on the client. */
 export function ConsumerDirectoryPageFallback() {
-  return <ConsumerDirectoryLayoutFallback banner={<DirectoryBanner />} />;
+  return <ConsumerDirectoryLayoutFallback banner={<DirectoryFallbackHead />} />;
 }
 
 export function ConsumerDirectoryPage({
@@ -82,7 +101,15 @@ export function ConsumerDirectoryPage({
     isPackageUpdatable,
   );
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t);
-  const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
+  const filtersActive = hasDirectoryFilters(query);
+  const hasActiveFilters = filtersActive || scope !== 'all';
+  const filterControls = { query, setQuery, setType, setTag };
+  const metaLead = scope === 'favorited' ? t("favorited")
+    : scope === 'installed' ? t(installedScope === 'updatable' ? "update_available" : "installed")
+      : filtersActive ? t("filtered_results") : t("official_dlc_and_community_mod");
+  const emptyAction = useDirectoryEmptyAction({
+    filters: filterControls, scope, installedScope, onScopeChange, onInstalledScopeChange,
+  });
   // Memoized cards require stable render slots; otherwise collection reads,
   // count arrival, and search-state changes rerender the entire grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
@@ -100,14 +127,14 @@ export function ConsumerDirectoryPage({
   ), [DirectoryPackageStatus, pinned.interactive]);
 
   return (
-    <ConsumerDirectoryLayout query={query} setQuery={setQuery} setTag={setTag} setType={setType}
+    <ConsumerDirectoryLayout query={query} setTag={setTag} setType={setType}
       source={pinned.source} mobileChrome={<DirectoryMobileChrome
         scope={scope}
         installedScope={installedScope}
         onScopeChange={onScopeChange}
         onInstalledScopeChange={onInstalledScopeChange}
       />}
-      banner={<DirectoryBanner />}>
+      banner={result === null ? <DirectoryHead lead={metaLead} /> : null}>
       {result !== null ? <RegistryStatus
         failureCategory={pinned.failureCategory}
         failureId={pinned.failureId}
@@ -130,6 +157,8 @@ export function ConsumerDirectoryPage({
         emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
         collectionFailed={collection.failed || collection.unavailable}
+        lead={<DirectoryTitle lead={metaLead} count={visibleItems.length} />}
+        filters={<DirectoryFilterChips {...filterControls} />}
         headingActions={<DirectoryScopeFilters
           scope={scope}
           installedScope={installedScope}
@@ -141,6 +170,8 @@ export function ConsumerDirectoryPage({
         hasActiveFilters={hasActiveFilters && scope === 'all'}
         emptyTitle={scopeEmpty?.title}
         emptyDescription={scopeEmpty?.description}
+        emptyIcon={scope === 'favorited' ? Star : undefined}
+        emptyAction={emptyAction}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_content")}</p>
           : collection.failed ? <div role="alert">{t("remaining_content_temporarily_unavailable")}<Button type="button" variant="outline" onClick={collection.retry}>{t("retry_loading")}</Button></div>
           : null}
