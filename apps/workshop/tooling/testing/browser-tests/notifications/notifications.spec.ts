@@ -42,6 +42,7 @@ test.afterEach(async ({ request }) => {
 async function removeCreatedNotification(request: APIRequestContext, id: string) {
   const headers = { Cookie: `${accounts.admin.cookie.name}=${accounts.admin.cookie.value}`, Origin: origin };
   const response = await request.get(`${apiPath}/${id}`, { headers });
+  if (response.status() === 404) return;
   expect(response.ok(), `read notification ${id}: ${response.status()} ${await response.text()}`).toBe(true);
   const current = adminNotificationCodec.decode(await response.json()).data;
   const deletion = await request.delete(`${apiPath}/${id}`, {
@@ -131,8 +132,8 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
 
   await page.getByRole('button', { name: `More for ${title} edited`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
-  const deletion = page.waitForResponse((response) => response.url().endsWith(`${apiPath}/${notificationId}`) && response.request().method() === 'DELETE');
   await expect(page.getByRole('dialog', { name: 'Delete notification?', exact: true })).toBeVisible();
+  const deletion = page.waitForResponse((response) => response.url().endsWith(`${apiPath}/${notificationId}`) && response.request().method() === 'DELETE');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   expect((await deletion).ok()).toBe(true);
   await expect(page.getByRole('dialog')).toBeHidden();
