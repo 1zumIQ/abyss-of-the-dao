@@ -48,6 +48,7 @@ const PHONE_QUERY = '(max-width: 40rem)';
 
 function LocalPreviewWorkspaceLayout({
   headerAction,
+  input,
   mobileAction,
   mobileMenuItems = NO_MOBILE_MENU_ITEMS,
   preview,
@@ -57,6 +58,7 @@ function LocalPreviewWorkspaceLayout({
   surface,
 }: Readonly<{
   headerAction?: ReactNode;
+  input?: ReactNode;
   mobileAction?: ReactNode;
   mobileMenuItems?: readonly MobileShellMenuItem[];
   preview: WorkshopPreviewContextValue;
@@ -112,6 +114,7 @@ function LocalPreviewWorkspaceLayout({
 
   return (
     <div className={styles.viewport} data-layout={phone ? 'phone' : 'workbench'}>
+      {input}
       {previewFeedback}
       {/* The phone page registers its own chrome: its status line and the ⋯ rows it adds. */}
       {phone ? null : (
@@ -179,18 +182,21 @@ export function LocalPreviewWorkspaceView({
   const renderLayout = ({
     action,
     details,
+    input,
     mobileAction,
     mobileMenuItems,
     previewAction,
   }: Readonly<{
     action: ReactNode;
     details: ReactNode;
+    input?: ReactNode;
     mobileAction: ReactNode;
     mobileMenuItems?: readonly MobileShellMenuItem[];
     previewAction?: ReactNode;
   }>) => (
     <LocalPreviewWorkspaceLayout
       headerAction={action}
+      input={input}
       mobileAction={mobileAction}
       mobileMenuItems={mobileMenuItems}
       preview={preview}

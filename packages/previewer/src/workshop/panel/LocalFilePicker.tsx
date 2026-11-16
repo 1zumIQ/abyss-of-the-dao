@@ -17,6 +17,8 @@ import styles from './workshop-preview-panel.module.css';
 interface LocalFilePickerRenderProps {
   /** Header file-picker action slot, including the hidden file input. */
   action: ReactNode;
+  /** Always-mounted native input shared by the desktop label and mobile button. */
+  input: ReactNode;
   /** Setup slot for file status and guidance. */
   details: ReactNode;
   /** The file picker as the primary action of the mobile shell's dock. */
@@ -62,34 +64,35 @@ export function LocalFilePicker({
       : hasCard ? t("replace_json_file") : t("select_json_file");
 
   const action = (
-    <>
-      <div className={styles.filePickerDesktopGroup}>
-        <Button
-          asChild
-          className={styles.filePickerButton}
-          data-disabled={fileSelectionDisabled || undefined}
-          variant={hasCard ? 'outline' : 'default'}
-        >
-          <label htmlFor={inputId}>
-            {fileActionLabel}
-          </label>
-        </Button>
-        <HelpHint label={t("json_file")}>
-          {t("sillytavern_character_card_json_up_to_16_mib")}</HelpHint>
-      </div>
-      <input
-        accept=".json,application/json"
-        aria-describedby={statusId}
-        className={styles.fileInput}
-        disabled={fileSelectionDisabled}
-        id={inputId}
-        onChange={(event) => {
-          void handleFileChange(event);
-        }}
-        ref={inputRef}
-        type="file"
-      />
-    </>
+    <div className={styles.filePickerDesktopGroup}>
+      <Button
+        asChild
+        className={styles.filePickerButton}
+        data-disabled={fileSelectionDisabled || undefined}
+        variant={hasCard ? 'outline' : 'default'}
+      >
+        <label htmlFor={inputId}>
+          {fileActionLabel}
+        </label>
+      </Button>
+      <HelpHint label={t("json_file")}>
+        {t("sillytavern_character_card_json_up_to_16_mib")}</HelpHint>
+    </div>
+  );
+
+  const input = (
+    <input
+      accept=".json,application/json"
+      aria-describedby={statusId}
+      className={styles.fileInput}
+      disabled={fileSelectionDisabled}
+      id={inputId}
+      onChange={(event) => {
+        void handleFileChange(event);
+      }}
+      ref={inputRef}
+      type="file"
+    />
   );
 
   const mobileAction = (
@@ -120,5 +123,5 @@ export function LocalFilePicker({
     </p>
   );
 
-  return children({ action, details, mobileAction });
+  return children({ action, input, details, mobileAction });
 }
