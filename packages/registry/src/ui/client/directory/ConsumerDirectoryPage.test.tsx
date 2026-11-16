@@ -418,6 +418,27 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByRole('radio', { name: "All themes" })).toBeChecked();
   });
 
+  it('summarizes active filters as removable chips and recovers an empty result from the empty state', async () => {
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    render(<NuqsTestingAdapter searchParams="?query=Nothing%20here" hasMemory>
+      <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+        directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
+      )} />
+    </NuqsTestingAdapter>, { wrapper: ToastProvider });
+    await flushPendingUpdates();
+
+    expect(screen.getByRole('heading', { level: 1, name: "Public directory" })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: "Active filters" }))
+      .getByRole('button', { name: "Remove filter: “Nothing here”" })).toBeInTheDocument();
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: "Clear filters" }));
+
+    await screen.findByRole('heading', { name: 'Alpha' });
+    expect(screen.queryByRole('group', { name: "Active filters" })).not.toBeInTheDocument();
+    expect(screen.getByText("MODs and DLC", { exact: false })).toHaveTextContent(/1\s+work$/u);
+  });
+
   it('holds the partial collection behind the reveal until the walk completes, then sorts the full collection', async () => {
     const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
     const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
