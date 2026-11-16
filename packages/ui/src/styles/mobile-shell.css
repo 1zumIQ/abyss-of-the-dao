@@ -64,23 +64,17 @@
 
 .c-mobile-topbar::before {
   position: absolute;
-  inset: 0;
+  /* The surface runs 1rem past the bar's foot and fades out there, so content passes under the bar softened
+     rather than cut at a line. It is the page's own background, so the bar and the page read as one colour. */
+  inset: 0 0 -1rem;
   z-index: -1;
   pointer-events: none;
   content: "";
-  /* Flat surface: a solid panel over a faint gold hairline, no blur or fade. */
-  background: var(--panel, #15180f);
-  border-block-end: 0.0625rem solid color-mix(in srgb, var(--gold-bright, #e4c878) 12%, transparent);
-}
-
-/* The segmented look (the Wiki's): no hairline; the panel at 88% under a 1.5rem backdrop blur runs 1rem past the
-   bar's foot, so content passes under the bar softened rather than cut at a line. */
-.c-mobile-topbar[data-appearance="segmented"]::before {
-  inset: 0 0 -1rem;
-  background: color-mix(in srgb, var(--panel, #15180f) 88%, transparent);
+  background: color-mix(in srgb, var(--bg, #0a0a0a) 88%, transparent);
   -webkit-backdrop-filter: blur(1.5rem);
   backdrop-filter: blur(1.5rem);
-  border-block-end: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgb(0 0 0 / 0.82) 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgb(0 0 0 / 0.82) 72%, transparent 100%);
 }
 
 /* Three slots with a fixed budget: one leading control (back, a host session's close, or the brand mark), the
@@ -937,16 +931,12 @@
 /*
  * Slot bar (appearance="bar"): the Workshop's bars as the MobileBar board draws them. A flat 62px tab bar 12px above
  * the screen's foot whose current tab turns gold, the dock and float slot 12px above it on one 40px line, 40px top bar
- * controls on a gold hairline, an 18px badge, and a 262px menu of 44px rows whose toggles say On or Off.
+ * controls, an 18px badge, and a 262px menu of 44px rows whose toggles say On or Off.
  */
 
 :root:has(.c-mobile-navigation[data-appearance="bar"]) {
   --mobile-shell-tabbar-size: 4.625rem;
   --mobile-shell-float-gap: 0.75rem;
-}
-
-.c-mobile-topbar[data-appearance="bar"]::before {
-  border-block-end-color: color-mix(in srgb, var(--gold, #c8a45a) 12%, transparent);
 }
 
 .c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__title {
