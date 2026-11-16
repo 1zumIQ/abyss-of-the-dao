@@ -76,12 +76,13 @@ export function PreviewPanelContent({
   const repairFeedback = useRepairFeedback();
   // The frame's verdict pill opens the workbench's Checks, as the page's command bar does.
   const [checksRequest, setChecksRequest] = useState(0);
-  // Keep the server-rendered desktop shell; CSS already hides it on mobile.
-  const [desktop, setDesktop] = useState(true);
+  // Keep the server-rendered desktop shell; CSS already hides it on mobile. Null until the viewport is measured.
+  const [mobileViewport, setMobileViewport] = useState<boolean | null>(null);
+  const desktop = mobileViewport !== true;
 
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 40rem)');
-    const updateViewport = () => setDesktop(!mobile.matches);
+    const updateViewport = () => setMobileViewport(mobile.matches);
     updateViewport();
     mobile.addEventListener('change', updateViewport);
     return () => mobile.removeEventListener('change', updateViewport);
@@ -187,14 +188,18 @@ export function PreviewPanelContent({
       <SectionHead
         actions={
           <>
-            <LazyDockCommands
-              applyAction={applyAction}
-              expanded={expanded}
-              onOpenChecks={() => setChecksRequest((count) => count + 1)}
-              onRepairFeedback={repairFeedback.report}
-              preview={preview}
-              surface={surface}
-            />
+            {/* Phones hide the dock, and its hidden Activity still renders: the command bar loads only once the
+                viewport is measured as desktop, never on a phone. */}
+            {mobileViewport === false ? (
+              <LazyDockCommands
+                applyAction={applyAction}
+                expanded={expanded}
+                onOpenChecks={() => setChecksRequest((count) => count + 1)}
+                onRepairFeedback={repairFeedback.report}
+                preview={preview}
+                surface={surface}
+              />
+            ) : null}
             <div className={styles.dockControls}>
               <FullPreviewLink />
               <Button
