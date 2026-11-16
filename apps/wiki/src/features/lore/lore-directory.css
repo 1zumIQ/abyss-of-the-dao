@@ -397,22 +397,6 @@
   font-size: 0.8125rem;
 }
 
-.c-skeleton--lore-keys-label {
-  inline-size: 3.5rem;
-  block-size: 1rem;
-  margin-inline-end: 0.5rem;
-}
-
-.c-skeleton--lore-key {
-  inline-size: 3.5rem;
-  block-size: var(--lore-key-height);
-  border-radius: 0.375rem;
-}
-
-.c-skeleton--lore-key-wide {
-  inline-size: 5.5rem;
-}
-
 @keyframes c-lore-key-in {
   from {
     opacity: 0;

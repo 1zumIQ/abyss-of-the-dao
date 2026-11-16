@@ -1,16 +1,15 @@
 .dock {
-  /* Expanded docks have a fixed size; the graph canvas fills whatever the toolbar leaves. */
-  --preview-graph-block-size: 100%;
   --preview-page-clearance: 3rem;
-  container: preview-dock / inline-size;
   position: sticky;
   z-index: 18;
   inset-block-end: var(--space-4);
   display: grid;
-  min-width: 0;
   flex-shrink: 0;
   grid-template-rows: auto minmax(0, 1fr);
-  width: min(34rem, calc(100% - 2 * var(--workshop-gutter)));
+  /* Collapsed, the frame is as wide as its title and actions need: 34rem at least, the gutters at most. */
+  width: fit-content;
+  min-width: min(34rem, calc(100% - 2 * var(--workshop-gutter)));
+  max-width: calc(100% - 2 * var(--workshop-gutter));
   max-height: calc(100dvh - var(--workshop-header-block-size) - 2 * var(--space-4));
   margin-block-start: auto;
   margin-inline: auto var(--workshop-gutter);
@@ -35,10 +34,14 @@
   }
 }
 
+/*
+ * Expanded, the dock holds the configuration workbench at about the canvas's laptop board, 75rem by 50rem; the
+ * workbench lays itself out from this width, not the viewport's.
+ */
 .dock[data-expanded="true"] {
-  width: min(60rem, calc(100% - 2 * var(--workshop-gutter)));
-  height: clamp(30rem, 74dvh, 46rem);
-  /* Keep a readable page band above the dock while graph and details share its height. */
+  width: min(75rem, calc(100% - 2 * var(--workshop-gutter)));
+  height: 50rem;
+  /* Keep a readable page band above the dock while the workbench fills its height. */
   max-height: calc(100dvh - var(--workshop-header-block-size) - var(--space-4) - var(--preview-page-clearance));
 }
 
@@ -48,15 +51,58 @@
   }
 }
 
-/*
- * Head and body share one inset so the title, ledger and canvas start on the same edge. The head's bottom inset is
- * smaller than its top: the divider should sit nearer the header content than the generous canvas breathing room.
- */
+/* The dock's frame: its title and status, the command bar's verdict and actions, the full page and the toggle. */
 .dockHead {
-  padding: var(--space-3) var(--space-4) 0.625rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
 }
 
-/* Session verdict badge: a tone dot leads the label so pass, warning and failure read at a glance. */
+/*
+ * The frame's own controls, the full page and the toggle, are the command bar's 34px icon pills on a strong line,
+ * after the bar's pieces.
+ */
+.dockControls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.dockControls [data-slot="button"] {
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
+  padding: 0;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.dockControls [data-slot="button"]:hover {
+  color: var(--text);
+  background: var(--accent);
+}
+
+.dockControls [data-slot="button"] svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+/* Expanded, auto-resolve feedback sits beside the title where the command bar's setup line does: one muted line. */
+.dockFeedback {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Collapsed, the status line gives way after 18rem rather than widening the frame. */
+.dock[data-expanded="false"] .dockHead :global(.c-section-head__description) {
+  max-inline-size: 18rem;
+}
+
+/* Session status badge: a flat tone dot leads the label so pass, warning and failure read at a glance. */
 .dockStatus {
   --dock-status-tone: var(--text-faint);
   gap: 0.375rem;
@@ -71,7 +117,6 @@
   block-size: 0.375rem;
   border-radius: var(--radius-full);
   background: var(--dock-status-tone);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--dock-status-tone) 20%, transparent);
   content: "";
 }
 
@@ -87,95 +132,28 @@
   --dock-status-tone: var(--error);
 }
 
-/* The body never scrolls: graph and details share its fixed height and float their own overlays. */
+/*
+ * The body is the page's well: the workbench's browse rail, map and inspector panels on the page background, with
+ * the workbench's own gaps around them. It never scrolls; the panels scroll inside.
+ */
 .dockBody {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0rem);
-  grid-template-rows: minmax(0, 1fr);
-  padding: var(--space-4);
-  overflow: hidden;
-  gap: 0;
-  border-top: 0.0625rem solid var(--line);
-  transition:
-    grid-template-columns 220ms var(--ease-standard),
-    grid-template-rows 220ms var(--ease-standard),
-    gap 220ms var(--ease-standard);
-}
-
-.dockBody:has(> .explorerInspector[data-open="true"]) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 21rem);
-  gap: var(--space-3);
-}
-
-/* Selected-node details: a fixed-height column whose entries paginate to fit instead of extending the dock. */
-.explorerInspector {
   display: flex;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
+  padding: 0.75rem;
   overflow: hidden;
-  border: 0.0625rem solid var(--line);
-  border-radius: 0.875rem;
-  background: var(--panel-soft);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 180ms ease, visibility 0s 220ms;
+  border-top: 0.0625rem solid var(--line);
+  background: var(--bg);
 }
 
-.explorerInspector[data-open="true"] {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0s;
-}
-
-/* The section pads itself, so the column height stays exactly the space its entry pagination measures. */
-.explorerInspector > section {
-  min-height: 0;
-  max-height: 100%;
-  flex: 0 1 auto;
-  overflow-y: auto;
-  padding: var(--space-4) var(--space-3) 0 var(--space-4);
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  animation: explorer-content-in 180ms ease-out;
-}
-
-/* Natural height keeps entry pagination measurable; only an entry-less item stretches to fill the column. */
-.explorerInspector > section[data-empty-entries] {
+.dockLoading {
+  display: grid;
   flex: 1 1 auto;
-}
-
-.explorerInspector :global(.c-section-head__heading) > h2 {
-  font-size: var(--text-md);
-}
-
-@keyframes explorer-content-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* Narrow docks stack the details beneath the graph, keeping the selection visible within the same height. */
-@container preview-dock (width < 54rem) {
-  .dockBody {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1.35fr) minmax(0, 0fr);
-  }
-
-  .dockBody:has(> .explorerInspector[data-open="true"]) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1.35fr) minmax(10rem, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .explorerInspector {
-    transition-delay: 0s;
-  }
+  place-content: center;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 /* File status row beneath the header: filename status and guidance, rendered through the setup slot. */
@@ -245,12 +223,6 @@
   line-height: 1.55;
 }
 
-/* The dock's expired-session step reads in the error tone. */
-.dockDestructive,
-.dockDestructive:disabled {
-  color: var(--error);
-}
-
 .fileIcon {
   flex: none;
   inline-size: 1rem;
@@ -313,18 +285,6 @@
   box-shadow: 0 0 0 0.125rem var(--panel-raised);
 }
 
-.graphLoading {
-  display: grid;
-  min-height: min(100%, clamp(12rem, 28dvh, 18rem));
-  place-content: center;
-  padding: var(--space-6);
-  border: 0.0625rem solid var(--line);
-  border-radius: 0.875rem;
-  color: var(--text-muted);
-  background: var(--panel-soft);
-  font-size: var(--text-sm);
-}
-
 @media (max-width: 40rem) {
   .dock {
     display: none;
@@ -338,12 +298,6 @@
     align-items: stretch;
     flex-direction: column;
   }
-
-  .dockBody {
-    padding: var(--space-3);
-    padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
-  }
-
 }
 
 /* The phone status line: page state first, as a button that opens Checks, then the file. */
@@ -358,7 +312,6 @@
   color: var(--verdict-tone);
   background: none;
   font: inherit;
-  font-weight: 600;
   cursor: pointer;
 }
 
@@ -400,5 +353,6 @@
 .phoneStatus__file::before {
   margin-inline: 0.3125rem;
   color: var(--text-faint);
+  opacity: 0.7;
   content: "·";
 }

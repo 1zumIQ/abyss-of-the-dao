@@ -30,6 +30,7 @@ export async function ShareLandingModal({ result }: { result: ShareLandingResult
           name={routeData.canonicalName}
           version={result.version}
           availableVersions={routeData.versionsWithCharacter}
+          aliases={routeData.aliases}
           surface="default"
         />
       ) : (

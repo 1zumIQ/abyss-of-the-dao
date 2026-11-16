@@ -73,6 +73,16 @@
   border-block-end: 0.0625rem solid color-mix(in srgb, var(--gold-bright, #e4c878) 12%, transparent);
 }
 
+/* The segmented look (the Wiki's): no hairline; the panel at 88% under a 1.5rem backdrop blur runs 1rem past the
+   bar's foot, so content passes under the bar softened rather than cut at a line. */
+.c-mobile-topbar[data-appearance="segmented"]::before {
+  inset: 0 0 -1rem;
+  background: color-mix(in srgb, var(--panel, #15180f) 88%, transparent);
+  -webkit-backdrop-filter: blur(1.5rem);
+  backdrop-filter: blur(1.5rem);
+  border-block-end: 0;
+}
+
 /* Three slots with a fixed budget: one leading control (back, a host session's close, or the brand mark), the
    centred title with its status line, and two trailing tools. Both sides keep the same width, so the title stays
    on the bar's centre. A side that ever holds more grows instead of clipping. */
@@ -922,6 +932,292 @@
 .c-mobile-menu__filter-reset svg {
   inline-size: 1.125rem;
   block-size: 1.125rem;
+}
+
+/*
+ * Slot bar (appearance="bar"): the Workshop's bars as the MobileBar board draws them. A flat 62px tab bar 12px above
+ * the screen's foot whose current tab turns gold, the dock and float slot 12px above it on one 40px line, 40px top bar
+ * controls on a gold hairline, an 18px badge, and a 262px menu of 44px rows whose toggles say On or Off.
+ */
+
+:root:has(.c-mobile-navigation[data-appearance="bar"]) {
+  --mobile-shell-tabbar-size: 4.625rem;
+  --mobile-shell-float-gap: 0.75rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"]::before {
+  border-block-end-color: color-mix(in srgb, var(--gold, #c8a45a) 12%, transparent);
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__title {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__heading:has(.c-mobile-topbar__status) .c-mobile-topbar__title {
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__status {
+  margin-block-start: 0.0625rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__status-separator {
+  opacity: 0.7;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action,
+.c-mobile-topbar[data-appearance="bar"] .c-back-button {
+  color: var(--text, #dedede);
+  background: var(--bg, #0a0a0a);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold, #c8a45a) 22%, transparent);
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action[data-state="open"] {
+  color: var(--gold-bright, #e4c878);
+  border-color: color-mix(in srgb, var(--gold, #c8a45a) 48%, transparent);
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action:disabled {
+  color: var(--text-faint, #939393);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action:disabled svg {
+  opacity: 0.55;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action-badge {
+  inset-block-start: -0.375rem;
+  inset-inline-end: -0.375rem;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  padding: 0 0.3125rem;
+  color: var(--primary-foreground, #15110a);
+  font-size: 0.65625rem;
+  font-weight: 700;
+  line-height: 0.9375rem;
+  text-align: center;
+  background: var(--gold-bright, #e4c878);
+  border: 0.09375rem solid var(--panel, #151515);
+  border-radius: var(--radius-full);
+  box-shadow: none;
+}
+
+/* An open search takes the whole bar: the field, then Cancel. The page tool and ⋯ stay mounted, out of sight. */
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__actions[data-search-open] > :not(.c-mobile-topbar__search-action-slot) {
+  display: none;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-field {
+  gap: 0.375rem;
+  padding: 0 0.25rem;
+  background: color-mix(in srgb, var(--panel, #151515) 50%, var(--bg, #0a0a0a));
+  border-color: color-mix(in srgb, var(--gold, #c8a45a) 48%, transparent);
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-icon {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-inline-start: 0.5rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-input {
+  min-block-size: 2.25rem;
+  block-size: 2.25rem;
+  align-self: center;
+  padding: 0 0.125rem;
+  font-size: 0.875rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-input:focus-visible {
+  outline: none;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-reset {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-action-slot {
+  inline-size: auto;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-cancel {
+  inline-size: auto;
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+/* The dock and the float slot share one flat surface, ring and shadow, 64px in from each side. */
+.c-mobile-float[data-appearance="bar"] {
+  column-gap: 0.75rem;
+}
+
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock,
+.c-mobile-float[data-appearance="bar"] .c-mobile-float__top {
+  background: var(--popover, var(--panel));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0.0625rem solid var(--line-strong);
+  box-shadow: 0 0.625rem 1.75rem rgb(0 0 0 / 0.32);
+}
+
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock__action:disabled,
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock__action[aria-disabled="true"],
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock__action[aria-busy="true"] {
+  opacity: 0.78;
+}
+
+.c-mobile-dock__action--destructive {
+  color: var(--error, #d06b61);
+}
+
+/* The page's own float control, such as Fit view, draws its 18px icon. */
+.c-mobile-float[data-appearance="bar"] .c-mobile-float__action svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.c-mobile-navigation[data-appearance="bar"] {
+  inset-block-end: calc(0.75rem + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)));
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar {
+  block-size: 3.875rem;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 0.375rem;
+  background: var(--popover, var(--panel));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0.0625rem solid var(--line-strong);
+  box-shadow: 0 0.625rem 1.75rem rgb(0 0 0 / 0.3);
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item {
+  flex: 0 0 auto;
+  gap: 0.1875rem;
+  min-inline-size: 3.5rem;
+  min-block-size: 0;
+  padding: 0;
+  color: var(--text-muted, #a3a3a3);
+  background: none;
+  border-radius: 0.375rem;
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item[aria-current="page"] {
+  color: var(--gold-bright, #e4c878);
+  background: none;
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item-icon {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item-label,
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item[aria-current="page"] .c-mobile-tabbar__item-label {
+  font-size: 0.65625rem;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+.c-mobile-menu[data-appearance="bar"] {
+  --menu-item-gap: 0.75rem;
+  --menu-item-padding-inline: 0.75rem;
+  --menu-item-padding-block: 0;
+  --menu-item-font-size: 0.875rem;
+  --menu-item-icon-size: 1.125rem;
+  --menu-item-min-height: 2.75rem;
+  inline-size: 16.375rem;
+  padding: 0.375rem;
+  color: var(--text, #dedede);
+  background: var(--popover, var(--panel));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 1.125rem;
+  box-shadow: 0 1.125rem 2.75rem rgb(0 0 0 / 0.45);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item {
+  min-block-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: 0.75rem;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-highlighted] {
+  background: var(--accent);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item-icon {
+  color: var(--text-muted, #a3a3a3);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-disabled] {
+  color: var(--text-faint, #939393);
+  opacity: 1;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-disabled] .c-mobile-menu__item-icon {
+  opacity: 0.55;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__trailing {
+  margin-inline-start: auto;
+  gap: 0.3125rem;
+  color: var(--text-muted, #a3a3a3);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"],
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"] .c-mobile-menu__item-icon {
+  color: var(--gold-bright, #e4c878);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"]:first-child {
+  background: var(--gold-soft);
+}
+
+/* A status at a row's end, such as the session's: a 6px dot in its tone, then its word. */
+.c-mobile-menu__trailing-dot {
+  flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  background: var(--gold-bright, #e4c878);
+  border-radius: 50%;
+}
+
+.c-mobile-menu__trailing-dot[data-tone="neutral"] {
+  background: var(--text-muted, #a3a3a3);
+}
+
+.c-mobile-menu__trailing-dot[data-tone="warning"] {
+  background: var(--warning, #d9a35f);
+}
+
+.c-mobile-menu__trailing-dot[data-tone="danger"] {
+  background: var(--error, #d06b61);
+}
+
+/* The filter row carries no count of its own: the ⋯ badge already counts the active filters. */
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__filter-trigger [data-slot="badge"] {
+  display: none;
+}
+
+/* A separate destination beside the tab bar, such as WIKI, keeps its round gold surface, centred on the bar. */
+.c-mobile-navigation[data-appearance="bar"] {
+  align-items: center;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__separator {
+  margin: 0.375rem 0.5rem;
+  background: var(--line-strong);
 }
 
 @media (forced-colors: active) {

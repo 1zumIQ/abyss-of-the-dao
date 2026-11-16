@@ -91,7 +91,8 @@ function facts(container: ParentNode): Array<[string, string]> {
   const grid = container.querySelector('dl.c-facts')!;
   return [...grid.querySelectorAll(':scope > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
-    fact.classList.contains('c-facts__aliases') ? '' : fact.querySelector('dd')!.textContent!.trim(),
+    // A filterable fact's value; its hidden "Filtered" confirmation is not part of it.
+    fact.classList.contains('c-facts__aliases') ? '' : (fact.querySelector('.c-facts__value') ?? fact.querySelector('dd'))!.textContent!.trim(),
   ]);
 }
 
@@ -101,8 +102,8 @@ function facts(container: ParentNode): Array<[string, string]> {
  */
 function expectProvenance(container: HTMLElement, newTab: boolean) {
   expect(container.querySelector('dl.c-workshop-provenance')).toBeNull();
-  fireEvent.click(within(container).getAllByRole('button', { name: 'Source information' })[0]);
-  const info = screen.getByRole('dialog', { name: 'Source information' });
+  fireEvent.click(within(container).getAllByRole('button', { name: 'Source' })[0]);
+  const info = screen.getByRole('dialog', { name: 'Source' });
   expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
     fact.querySelector('dt')!.textContent!,
     fact.querySelector('dd')!.textContent!.trim(),
@@ -156,7 +157,7 @@ describe('the character Modal of a Workshop character', () => {
     expect(facts(dialog)).toEqual([
       ['Aliases', ''],
       ['World', '未知'],
-      ['Sect / faction', 'Sky Sect'],
+      ['Faction', 'Sky Sect'],
       ['Realm', 'Golden Core'],
       ['Gender', '女'],
     ]);
@@ -297,7 +298,7 @@ describe('the character page of a Workshop character', () => {
     expect(page.querySelector('.c-facts .c-facts__alias-text')?.textContent).toBe('Little Lin');
     expect(within(page).getByText('Unknown world')).toBeInTheDocument();
     expect(facts(page).map(([label]) => label)).toEqual([
-      'Aliases', 'World', 'Sect / faction', 'Realm', 'Gender',
+      'Aliases', 'World', 'Faction', 'Realm', 'Gender',
     ]);
     expectProvenance(page, false);
     expect(within(page).getByText('guards')).toBeInTheDocument();

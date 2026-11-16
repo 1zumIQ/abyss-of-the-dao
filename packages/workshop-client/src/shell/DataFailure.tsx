@@ -13,8 +13,7 @@ import {
   WorkshopDataError,
   type WorkshopDataFailureKind,
 } from '@daoyuan/workshop-client/data';
-import { StatePanel } from '@daoyuan/ui/state-panel';
-
+import { Button } from '@daoyuan/ui/button';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { LoginAction } from './LoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
@@ -34,6 +33,11 @@ export type DataFailureProps = Readonly<{
   forbiddenDescription: string;
   forbiddenTitle: string;
   /**
+   * The state's heading: 2 under the page's own head (the default), 1 where the state stands in for
+   * the page head, as a missing record or a page that is nothing but its data does.
+   */
+  headingLevel?: 1 | 2;
+  /**
    * The record's own missing state, shown in place when the record itself is missing, so the page
    * around it stays. It takes precedence over `notFoundWhenMissing`.
    */
@@ -46,9 +50,50 @@ export type DataFailureProps = Readonly<{
   /** Render the route's not-found page when the record itself is missing. */
   notFoundWhenMissing?: boolean;
   onRetry: () => void | Promise<unknown>;
+  /** The page or list that failed, which a failure's title names: "Works couldn’t load". */
+  pageLabel?: string;
   returnTo: string;
+  /** The section the page belongs to, which the sign-in state names: "Administration needs a Discord sign-in." */
   scopeLabel: string;
 }>;
+
+/**
+ * A data state drawn inside the page's own frame, as the management boards draw it: a bordered panel
+ * with an icon in a disc, the title, one sentence, any details, the actions and a quiet diagnostics
+ * line. The frame around it (rail, page head, filters) stays.
+ */
+function WorkshopStateCard({
+  action,
+  details,
+  diagnostics,
+  description,
+  headingLevel = 2,
+  icon,
+  title,
+  tone = 'neutral',
+}: Readonly<{
+  action?: ReactNode;
+  /** Shown between the sentence and the actions, such as the ID a missing record was asked for. */
+  details?: ReactNode;
+  diagnostics?: ReactNode;
+  description: ReactNode;
+  headingLevel?: 1 | 2;
+  icon: ReactNode;
+  title: ReactNode;
+  tone?: 'neutral' | 'error';
+}>) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  return (
+    <section className="c-workshop-state" data-tone={tone}>
+      <span aria-hidden="true" className="c-workshop-state__icon">{icon}</span>
+      <Heading className="c-workshop-state__title">{title}</Heading>
+      <p className="c-workshop-state__description">{description}</p>
+      {details ? <div className="c-workshop-state__details">{details}</div> : null}
+      {action ? <div className="c-workshop-state__actions">{action}</div> : null}
+      {diagnostics ? <div className="c-workshop-state__diagnostics">{diagnostics}</div> : null}
+    </section>
+  );
+}
 
 type FailureCopy = Readonly<{
   title: string;
@@ -57,10 +102,11 @@ type FailureCopy = Readonly<{
 
 function AuthenticationFailure({
   error,
+  headingLevel,
   onRetry,
   returnTo,
   scopeLabel,
-}: Pick<DataFailureProps, 'error' | 'onRetry' | 'returnTo' | 'scopeLabel'>) {
+}: Pick<DataFailureProps, 'error' | 'headingLevel' | 'onRetry' | 'returnTo' | 'scopeLabel'>) {
   const translateCopy = useTranslations(messages);
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const retryRef = useRef(onRetry);
@@ -107,8 +153,8 @@ function AuthenticationFailure({
   let action: ReactNode;
 
   if (unauthenticated) {
-    title = translateCopy("workshopauthenticationfailure.signInToContinueTo", { value1: String(scopeLabel) });
-    description = translateCopy("workshopauthenticationfailure.usesTheSameDiscordSessionAsTheWiki", { value1: String(scopeLabel) });
+    title = translateCopy("failurestate.signInToManageTheWorkshop");
+    description = translateCopy("failurestate.needsADiscordSignIn", { scope: scopeLabel });
     action = (
       <LoginAction returnTo={returnTo} />
     );
@@ -151,48 +197,46 @@ function AuthenticationFailure({
   }
 
   return (
-    <StatePanel
-      icon={<ShieldCheck strokeWidth={1.5} />}
-      eyebrow={scopeLabel}
-      title={title}
-      description={description}
+    <WorkshopStateCard
       action={action}
-      details={error instanceof WorkshopDataError ? <FailureDetails failureId={error.failureId} code={error.code} /> : null}
+      description={description}
+      // Signing in is the whole answer; a sign-in that could not be confirmed keeps its diagnostics.
+      diagnostics={!unauthenticated && error instanceof WorkshopDataError
+        ? <FailureDetails code={error.code} failureId={error.failureId} line />
+        : null}
+      headingLevel={headingLevel}
+      icon={<ShieldCheck />}
+      title={title}
     />
   );
 }
 
+/**
+ * A read that failed for the server's sake: the list area says it couldn't load and keeps the search
+ * and filters. Too many requests asks the reader to wait, and a page older than the server asks for a
+ * reload.
+ */
 function copyFor(kind: Exclude<
   WorkshopDataFailureKind,
   'authentication' | 'forbidden' | 'not_found'
->, scopeLabel: string, locale: Locale = DEFAULT_LOCALE): FailureCopy {
-  switch (kind) {
-    case 'network':
-      return {
-        title: translate(messages, locale, "copyfor.couldNotConnectTo", { value1: String(scopeLabel) }),
-        description: translate(messages, locale, "copyfor.checkYourNetworkConnectionAndReloadServerDataHas"),
-      };
-    case 'rate_limited':
-      return {
-        title: translate(messages, locale, "copyfor.tooManyRequests"),
-        description: translate(messages, locale, "copyfor.waitAMomentBeforeReloading"),
-      };
-    case 'contract':
-      return {
-        title: translate(messages, locale, "copyfor.needsToRefresh", { value1: String(scopeLabel) }),
-        description: translate(messages, locale, "copyfor.thisPageCannotRecognizeTheServerResponseRefreshThe"),
-      };
-    case 'unavailable':
-      return {
-        title: translate(messages, locale, "copyfor.isTemporarilyUnavailable", { value1: String(scopeLabel) }),
-        description: translate(messages, locale, "copyfor.theServiceDidNotReturnUsableDataReloadLater"),
-      };
-    case 'unexpected':
-      return {
-        title: translate(messages, locale, "copyfor.isTemporarilyUnavailable", { value1: String(scopeLabel) }),
-        description: translate(messages, locale, "copyfor.thePageEncounteredAnUnexpectedProblemReloadToTry"),
-      };
+>, pageLabel: string, locale: Locale = DEFAULT_LOCALE): FailureCopy {
+  if (kind === 'rate_limited') {
+    return {
+      title: translate(messages, locale, "copyfor.tooManyRequests"),
+      description: translate(messages, locale, "copyfor.waitAMomentBeforeReloading"),
+    };
   }
+  if (kind === 'contract') {
+    // The page itself is older than the server, so it has to reload rather than ask again.
+    return {
+      title: translate(messages, locale, "copyfor.needsToRefresh", { value1: pageLabel }),
+      description: translate(messages, locale, "copyfor.thisPageCannotRecognizeTheServerResponseRefreshThe"),
+    };
+  }
+  return {
+    title: translate(messages, locale, "failurestate.couldNotLoad", { page: pageLabel }),
+    description: translate(messages, locale, "failurestate.theServerDidNotAnswer"),
+  };
 }
 
 export function DataFailure({
@@ -202,9 +246,11 @@ export function DataFailure({
   forbiddenActions,
   forbiddenDescription,
   forbiddenTitle,
+  headingLevel,
   missing,
   notFoundWhenMissing = false,
   onRetry,
+  pageLabel,
   returnTo,
   scopeLabel,
 }: DataFailureProps) {
@@ -214,13 +260,13 @@ export function DataFailure({
   if (missing && kind === 'not_found') {
     return (
       <div aria-live="polite" role="alert">
-        <StatePanel
-          icon={<FileQuestion strokeWidth={1.5} />}
-          eyebrow={scopeLabel}
-          title={missing.title}
-          description={missing.description}
+        <WorkshopStateCard
           action={missing.action}
+          description={missing.description}
           details={missing.details}
+          headingLevel={headingLevel}
+          icon={<FileQuestion />}
+          title={missing.title}
         />
       </div>
     );
@@ -235,6 +281,7 @@ export function DataFailure({
       <div aria-live="polite" role="alert">
         <AuthenticationFailure
           error={error}
+          headingLevel={headingLevel}
           onRetry={onRetry}
           returnTo={returnTo}
           scopeLabel={scopeLabel}
@@ -249,7 +296,7 @@ export function DataFailure({
     const copyKind = kind === 'not_found' ? 'unexpected' : kind;
     const copy = copyFor(
       copyKind,
-      scopeLabel, locale,
+      pageLabel ?? scopeLabel, locale,
     );
     const usesFallbackCopy = copyKind === 'unavailable' || copyKind === 'unexpected';
     title = usesFallbackCopy
@@ -259,25 +306,25 @@ export function DataFailure({
       ? contextDescription ?? copy.description
       : contextDescription ? <>{copy.description} {contextDescription}</> : copy.description;
     action = (
-      <RefreshActionButton
-        label={translateCopy("workshopauthenticationfailure.reload")}
-        onClick={onRetry}
-        presentation="label"
-        variant="default"
-      />
+      <Button onClick={() => { void onRetry(); }} type="button">
+        {translateCopy("failurestate.tryAgain")}
+      </Button>
     );
   }
 
   return (
     <div aria-live="polite" role="alert">
-      <StatePanel
-        icon={kind === 'forbidden' ? <ShieldCheck strokeWidth={1.5} /> : <CircleAlert strokeWidth={1.5} />}
-        tone={kind === 'forbidden' ? 'neutral' : 'error'}
-        eyebrow={scopeLabel}
-        title={title}
-        description={description}
+      <WorkshopStateCard
         action={action}
-        details={error instanceof WorkshopDataError ? <FailureDetails failureId={error.failureId} code={error.code} /> : null}
+        description={description}
+        // A refusal says who can help; a failure carries the line support needs.
+        diagnostics={kind !== 'forbidden' && error instanceof WorkshopDataError
+          ? <FailureDetails code={error.code} failureId={error.failureId} line />
+          : null}
+        headingLevel={headingLevel}
+        icon={kind === 'forbidden' ? <ShieldCheck /> : <CircleAlert />}
+        title={title}
+        tone={kind === 'forbidden' ? 'neutral' : 'error'}
       />
     </div>
   );

@@ -36,8 +36,10 @@ export type CharacterCardRouteTarget = {
 
 interface CharacterCardProps {
   transitionName?: string;
-  /** Initial reveal delay derived from the grid index; inactive outside the reveal window. */
+  /** Initial reveal delay derived from the grid row and column; inactive outside the reveal window. */
   revealDelay?: string;
+  /** The card's place in the site entrance wave, derived from the grid index. */
+  entranceDelay?: string;
   character: GalleryCharacter;
   source: GallerySource;
   favorite: boolean;
@@ -63,15 +65,16 @@ const GALLERY_PORTRAIT_SIZES = [
 
 const GALLERY_PORTRAIT_ASPECT_RATIO = 2 / 3;
 
-type CharacterCardStyle = CSSProperties & { '--reveal-delay'?: string };
+type CharacterCardStyle = CSSProperties & { '--reveal-delay'?: string; '--entrance-delay'?: string };
 
-/** Grid coordinates own named view-transition targets and staggered reveal delays. */
-function cardStyle(transitionName?: string, revealDelay?: string): CharacterCardStyle | undefined {
-  if (!transitionName && !revealDelay) return undefined;
+/** Grid coordinates own named view-transition targets and staggered reveal and entrance delays. */
+function cardStyle(transitionName?: string, revealDelay?: string, entranceDelay?: string): CharacterCardStyle | undefined {
+  if (!transitionName && !revealDelay && !entranceDelay) return undefined;
 
   return {
     ...(transitionName ? { viewTransitionName: transitionName } : {}),
     ...(revealDelay ? { '--reveal-delay': revealDelay } : {}),
+    ...(entranceDelay ? { '--entrance-delay': entranceDelay } : {}),
   };
 }
 
@@ -79,6 +82,7 @@ function CharacterCardComponent({
   character,
   transitionName,
   revealDelay,
+  entranceDelay,
   source,
   favorite,
   onToggleFavorite,
@@ -103,7 +107,7 @@ function CharacterCardComponent({
   const resolvedRouteTarget = { href, displayPath: displayHref };
 
   return (
-    <article style={cardStyle(transitionName, revealDelay)} className={transitionName ? 'c-character-card c-grid-reflow-item' : 'c-character-card'} data-testid={`character-card-${character.name}`}>
+    <article style={cardStyle(transitionName, revealDelay, entranceDelay)} className={transitionName ? 'c-character-card c-grid-reflow-item' : 'c-character-card'} data-testid={`character-card-${character.name}`}>
       <IntentLink
         href={displayHref}
         prefetch={false}

@@ -56,6 +56,22 @@ describe('MissingCharacterState', () => {
     expect(within(track).queryByRole('button', { name: /in 4\.9/u })).toBeNull();
   });
 
+  it('names the character by the aliases of the versions that have it, and titles the open version', () => {
+    render(
+      <MissingCharacterState
+        name="万璇玑"
+        version="v49"
+        availableVersions={['v50', 'v55'] as VersionKey[]}
+        aliases={['万宝楼大小姐', '内务堂主']}
+        onVersionChange={vi.fn()}
+      />,
+    );
+
+    expect(document.querySelector('.c-missing-state__alias')).toHaveTextContent('万宝楼大小姐, 内务堂主');
+    expect(document.querySelector('.c-version-track__node[aria-current="true"]'))
+      .toHaveAttribute('title', `${VERSION_LABELS.v49} · Not included`);
+  });
+
   it('offers no versions when none has the entry', () => {
     render(<MissingCharacterState name="万璇玑" version="v49" availableVersions={[]} onVersionChange={vi.fn()} />);
     expect(screen.queryByRole('list')).toBeNull();

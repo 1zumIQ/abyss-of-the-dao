@@ -151,7 +151,7 @@ describe('the Wiki generation run record', () => {
     await testDatabase.execute((database) => recordWikiGenerationRun(database, running));
 
     const list = (query: Partial<Parameters<typeof listWikiGenerationRuns>[1]> = {}) => testDatabase.execute(
-      (database) => listWikiGenerationRuns(database, { search: '', status: 'all', cursor: null, limit: 1, ...query }),
+      (database) => listWikiGenerationRuns(database, { search: '', status: 'all', startedBy: 'anyone', cursor: null, limit: 1, ...query }),
     );
     const first = await list();
     expect(first.total).toBe(2);
@@ -162,6 +162,9 @@ describe('the Wiki generation run record', () => {
     expect((await list({ status: 'failures', limit: 50 })).items.map(({ runId }) => runId)).toEqual([failing.runId]);
     expect((await list({ status: 'running', limit: 50 })).items.map(({ runId }) => runId)).toEqual([running.runId]);
     expect((await list({ search: 'no such work', limit: 50 })).total).toBe(0);
+    // Both runs were started by an operator; none followed a Registry event.
+    expect((await list({ startedBy: 'manual', limit: 50 })).total).toBe(2);
+    expect((await list({ startedBy: 'automatic', limit: 50 })).total).toBe(0);
     expect((await list({ search: 'dlc:daoyuan.pack', limit: 50 })).total).toBe(2);
 
     const now = new Date(Date.now() + 60_000);

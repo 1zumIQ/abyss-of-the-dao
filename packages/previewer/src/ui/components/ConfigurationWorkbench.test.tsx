@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import {
+  configurationDiffFixture,
+  configurationNodeDetailFixture,
   configurationTestIds as ids,
   heavyConfigurationGraph,
 } from '@daoyuan/previewer/testing/configuration-overview-fixture';
@@ -44,6 +46,11 @@ function renderWorkbench(overrides: Partial<ConfigurationWorkbenchProps> = {}) {
     ...overrides,
   };
   return { props, ...render(<ConfigurationWorkbench {...props} />) };
+}
+
+/** The focus chip's line, whose item name is set in bold apart from its count. */
+function focusChip(text: RegExp) {
+  return screen.queryByText((_, element) => element?.tagName === 'SPAN' && element.querySelector('b') !== null && text.test(element.textContent ?? ''));
 }
 
 function mapTitle() {
@@ -95,7 +102,7 @@ describe('ConfigurationWorkbench focus', () => {
 
     expect(onSelectedNodeIdChange).toHaveBeenLastCalledWith(ids.qingyun);
     expect(mapTitle()).toHaveTextContent('Overview青云宗扩展');
-    expect(screen.getByText('青云宗扩展 · 43 of 312 shown')).toBeInTheDocument();
+    expect(focusChip(/^青云宗扩展 · 43 of 312 shown$/u)).toBeInTheDocument();
     expect(within(map()).queryByRole('button', { name: /182 MODs/ })).not.toBeInTheDocument();
 
     const depth = screen.getByRole('group', { name: 'Depth' });
@@ -130,7 +137,7 @@ describe('ConfigurationWorkbench rail', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent(/青云宗扩展|雷劫重制|灵兽图鉴/u);
     expect(rows.length).toBeLessThan(247);
-    expect(within(list).getByText('1–40 of 247')).toBeInTheDocument();
+    expect(within(list).getByText('1–40 of 247 · more load as you scroll')).toBeInTheDocument();
 
     fireEvent.change(within(list).getByRole('searchbox', { name: 'Filter MOD' }), { target: { value: '青云' } });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
@@ -139,27 +146,23 @@ describe('ConfigurationWorkbench rail', () => {
     expect(mapTitle()).toHaveTextContent('Overview青云剑诀');
   });
 
-  it('collapses to category icons with counts below 1440px', () => {
+  it('collapses to category icons with counts below 1440px, with no collapse control of its own', () => {
     stubWideViewport(false);
     renderWorkbench();
     const rail = screen.getByRole('complementary', { name: 'Browse' });
+    expect(rail).toHaveAttribute('data-expanded', 'false');
     expect(within(rail).queryByRole('combobox')).not.toBeInTheDocument();
     expect(within(rail).getByRole('button', { name: 'Needs action, 3' })).toBeInTheDocument();
-    fireEvent.click(within(rail).getByRole('button', { name: 'Expand browse' }));
-    expect(screen.getByRole('combobox', { name: 'Search items, groups and entries' })).toBeInTheDocument();
+    expect(within(rail).queryByRole('button', { name: /browse/iu })).not.toBeInTheDocument();
   });
 
   it('hands the rail to the top bar toggle inside the Workshop shell, with no collapse control of its own', () => {
     stubWideViewport(false);
     const register = vi.fn<(control: ConfigurationRailToggle | null) => void>();
-    const useRailToggle = (control: ConfigurationRailToggle | null) => {
-      register(control);
-      return true;
-    };
-    renderWorkbench({ useRailToggle });
+    renderWorkbench({ useRailToggle: register });
     const rail = screen.getByRole('complementary', { name: 'Browse' });
     expect(rail).toHaveAttribute('id', 'configuration-browse-sidebar');
-    expect(within(rail).queryByRole('button', { name: /Expand browse|Collapse browse/u })).not.toBeInTheDocument();
+    expect(within(rail).queryByRole('button', { name: /browse/iu })).not.toBeInTheDocument();
     const control = register.mock.lastCall?.[0];
     expect(control).toMatchObject({ expanded: false, controls: 'configuration-browse-sidebar', label: 'Toggle browse sidebar' });
     act(() => control?.onToggle());
@@ -274,7 +277,8 @@ describe('ConfigurationWorkbench checks', () => {
   it('names the impact on grouped dependents and runs the existing conflict action', async () => {
     const { props } = renderWorkbench();
     fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
-    expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
+    // The count is what Resolve first lists: here the three items no finding names.
+    expect(screen.getByRole('tab', { name: 'Checks 3' })).toHaveAttribute('aria-selected', 'true');
     const affected = screen.getByRole('region', { name: /^Resolve first · \d+$/u });
     expect(affected).toHaveTextContent('Impact: 37 items build on 青云宗扩展');
     // Blocking findings carry the error border and their category.
@@ -288,6 +292,107 @@ describe('ConfigurationWorkbench checks', () => {
   });
 });
 
+describe('ConfigurationWorkbench inspector, as the design draws it', () => {
+  const conflictOverlay: ConfigurationWorkbenchProps['overlay'] = {
+    ...empty.overlay,
+    state: 'conflict',
+    items: [
+      { code: 'DEPENDENCY_CONFLICT', severity: 'blocked', nodeIds: [ids.qingyun, ids.leijie], edgeIds: [], unresolvedRelationIds: [], explanations: [] },
+      { code: 'TAVERN_CHARACTER_SCRIPTS_DISABLED', severity: 'warning', nodeIds: [], edgeIds: [], unresolvedRelationIds: [], explanations: [] },
+    ],
+  };
+
+  it('moves between text tabs with the arrow keys', () => {
+    renderWorkbench();
+    const tablist = screen.getByRole('tablist', { name: 'Inspector' });
+    const checks = within(tablist).getByRole('tab', { name: /^Checks/u });
+    expect(checks).toHaveAttribute('aria-selected', 'true');
+    expect(checks).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', checks.getAttribute('aria-controls'));
+    checks.focus();
+    fireEvent.keyDown(checks, { key: 'ArrowRight' });
+    const adjustments = within(tablist).getByRole('tab', { name: /^Adjustments/u });
+    expect(adjustments).toHaveAttribute('aria-selected', 'true');
+    expect(adjustments).toHaveFocus();
+    fireEvent.keyDown(adjustments, { key: 'Home' });
+    expect(within(tablist).getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('sums the checks in a note, then one card per finding with its category, fixes and focus', async () => {
+    const { props } = renderWorkbench({ overlay: conflictOverlay, checksActions: <button type="button">Auto-resolve</button> });
+    const panel = screen.getByRole('tabpanel');
+    const summary = within(panel).getAllByRole('status')[0]!;
+    expect(summary).toHaveAttribute('data-tone', 'danger');
+    expect(within(summary).getByRole('button', { name: 'Auto-resolve' })).toBeInTheDocument();
+    const resolve = within(panel).getByRole('region', { name: 'Resolve first · 2' });
+    const cards = within(resolve).getAllByRole('article');
+    expect(cards[0]).toHaveAttribute('data-sev', 'blocked');
+    expect(cards[0]).toHaveTextContent('Dependencies');
+    await act(async () => {
+      fireEvent.click(within(cards[0]!).getByRole('button', { name: 'Cancel installation of 雷劫重制' }));
+    });
+    expect(props.setPackageIntent).toHaveBeenCalledWith(ids.leijie.slice('package:'.length), { operation: 'clear' });
+    expect(within(panel).getByRole('region', { name: 'Notice · 1' })).toBeInTheDocument();
+    fireEvent.click(within(cards[0]!).getByRole('button', { name: 'Focus in graph' }));
+    expect(mapTitle()).toHaveTextContent('Overview青云宗扩展');
+  });
+
+  it('lays out an item’s switch, actions and entries, with the Adjusted filter and pages', async () => {
+    const graph = heavyConfigurationGraph();
+    const applySwitchAction = vi.fn(async () => true);
+    const loadNodeDetail = vi.fn(async (request: { nodeKind: 'component' | 'package'; ownerId: string }) => (
+      configurationNodeDetailFixture(graph, request)
+    ));
+    await act(async () => {
+      renderWorkbench({ graph, applySwitchAction, loadNodeDetail: loadNodeDetail as never, initialSelectedNodeId: ids.qingyun });
+    });
+    const panel = screen.getByRole('tabpanel');
+    const runtime = within(panel).getByRole('switch', { name: '青云宗扩展 toggle' });
+    expect(runtime).toHaveAttribute('aria-checked', 'mixed');
+    expect(runtime).toHaveTextContent('Partly enabled');
+    const entries = within(panel).getByRole('list', { name: 'Entries · 9' });
+    expect(within(entries).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(panel).getByText('1–6 of 9')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Next page' }));
+    expect(within(entries).getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Adjusted 3' }));
+    expect(within(entries).getAllByRole('listitem')).toHaveLength(3);
+    // Switched on from off, in the board's words.
+    expect(within(entries).getAllByRole('listitem')[0]).toHaveTextContent('Off → On');
+    await act(async () => {
+      fireEvent.click(within(entries).getByRole('switch', { name: '青云·门规 toggle' }));
+    });
+    expect(applySwitchAction).toHaveBeenCalledWith(expect.objectContaining({ kind: 'set-entry-enabled', enabled: false }));
+  });
+
+  it('lists the adjustments under their four headings as cards, worded the way the design does', () => {
+    renderWorkbench({ diff: configurationDiffFixture() });
+    fireEvent.click(screen.getByRole('tab', { name: /^Adjustments/u }));
+    const panel = screen.getByRole('tabpanel');
+    const region = (name: string) => within(panel).getByRole('region', { name });
+    expect(region('Will change version')).toHaveTextContent('v1.0.0 → v1.1.0 · version locked');
+    // Items added or removed whole read as one line for their entries; settings list each entry.
+    expect(region('To activate or install')).toHaveTextContent('Not installed → v2.4.1 · your selection3 entries addedAbsent → Enabled');
+    expect(region('To deactivate or uninstall')).toHaveTextContent('explicitly removed2 entriesEnabled → Remove');
+    expect(region('Settings adjusted')).toHaveTextContent('Runtime: All enabled → Partly enabled雪狐Enabled → Disabled');
+  });
+
+  it('draws a group’s members on the map and folds them back', () => {
+    renderWorkbench();
+    const groupName = '182 MODs need only 道源核心, group';
+    const drawn = within(map()).getAllByRole('button').length;
+    fireEvent.click(within(map()).getByRole('button', { name: groupName }));
+    const inspector = screen.getByRole('region', { name: 'Inspector' });
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Draw members' }));
+    expect(within(map()).queryByRole('button', { name: groupName })).not.toBeInTheDocument();
+    expect(within(map()).getAllByRole('button').length).toBeGreaterThan(drawn + 100);
+    const fold = within(inspector).getByRole('button', { name: 'Fold members' });
+    expect(fold).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(fold);
+    expect(within(map()).getByRole('button', { name: groupName })).toBeInTheDocument();
+  });
+});
+
 describe('ConfigurationWorkbench inspector', () => {
   it('heads an item with its identity block, a note on what it needs and ranged relations', () => {
     renderWorkbench();
@@ -296,9 +401,9 @@ describe('ConfigurationWorkbench inspector', () => {
     const title = within(inspector).getByRole('heading', { level: 3, name: /^青云宗扩展/u });
     expect(title).toHaveAccessibleName(/^青云宗扩展 MOD v\d/u);
     expect(within(inspector).getAllByRole('heading', { name: /青云宗扩展/u })).toHaveLength(1);
-    expect(title.parentElement).toHaveTextContent(/Publisher pub_v1_\S+ · mod:pub_v1_/u);
+    expect(title.parentElement).toHaveTextContent(/by pub_v1_\S+ · mod:pub_v1_/u);
 
-    const note = within(inspector).getAllByRole('status').find((element) => element.textContent?.includes('Impact'));
+    const note = within(inspector).getAllByRole('status').find((element) => element.textContent?.includes('Conflicts with'));
     expect(note).toHaveAttribute('data-tone', 'danger');
 
     const relations = within(inspector).getByRole('region', { name: 'Relations' });
@@ -308,6 +413,39 @@ describe('ConfigurationWorkbench inspector', () => {
     expect(group).toHaveAttribute('data-tone', 'group');
     fireEvent.click(group);
     expect(screen.getByRole('dialog', { name: '36 MODs' })).toBeInTheDocument();
+  });
+
+  it('words cards, notes and checks the way the board does', async () => {
+    const conflict = {
+      code: 'DEPENDENCY_CONFLICT' as const,
+      severity: 'blocked' as const,
+      nodeIds: [ids.qingyun, ids.leijie],
+      edgeIds: [],
+      unresolvedRelationIds: [],
+      explanations: [],
+    };
+    const { props } = renderWorkbench({ overlay: { ...empty.overlay, state: 'conflict', items: [conflict] } });
+    // Map cards: what each item faces, in a word or two.
+    expect(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, Conflict$/u })).toBeInTheDocument();
+    expect(within(map()).getByRole('button', { name: /^雷劫重制, MOD, Install · conflict$/u })).toBeInTheDocument();
+    expect(within(map()).getByRole('button', { name: /^灵兽图鉴, MOD, Requires mod:/u })).toBeInTheDocument();
+
+    // Checks: how many to resolve, then each conflict and missing requirement in a sentence.
+    const checks = screen.getByRole('tabpanel');
+    expect(checks).toHaveTextContent('Conflicts found. Resolve 2 items before saving. 309 of 312 items need nothing; the graph keeps them grouped.');
+    expect(within(checks).getByRole('heading', { name: "青云宗扩展 and 雷劫重制 can't be installed together" })).toBeInTheDocument();
+    expect(checks).toHaveTextContent('青云宗扩展 1.0.0 declares a conflict with 雷劫重制 (any version).');
+    expect(checks).toHaveTextContent('You chose to install 雷劫重制 2.4.1.');
+    expect(within(checks).getByRole('heading', { name: /^灵兽图鉴 requires mod:\S+ ≥0\.3\.0, which is not selected\.$/u })).toBeInTheDocument();
+
+    // The item's note names its partner and offers the gentler fix: cancelling the partner's pending install.
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    const note = screen.getAllByRole('status').find((element) => element.textContent?.startsWith('Conflicts with'))!;
+    expect(note).toHaveTextContent(/^Conflicts with 雷劫重制 2\.4\.1; the two cannot be installed together\. \d+ MODs build on it\./u);
+    await act(async () => {
+      fireEvent.click(within(note).getByRole('button', { name: 'Cancel installation of 雷劫重制' }));
+    });
+    expect(props.setPackageIntent).toHaveBeenCalledWith(expect.stringContaining('tribulation'), { operation: 'clear' });
   });
 
   it('takes a note’s way to Checks', () => {
@@ -372,14 +510,15 @@ describe('ConfigurationWorkbench on a phone', () => {
     fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
     const sheet = screen.getByRole('dialog', { name: '青云宗扩展' });
     expect(sheet).toHaveAttribute('data-size', 'half');
-    expect(within(sheet).getByRole('region', { name: 'Relations' })).toBeInTheDocument();
-    // Focus redraws the neighbourhood.
-    expect(screen.getByText(/^青云宗扩展 · \d+ of 312 shown$/)).toBeInTheDocument();
+    // Relations come first, each label counting its pills.
+    expect(within(sheet).getByText(/^Depends on · \d+$/u)).toBeInTheDocument();
+    // Focus redraws the neighbourhood; the phone chip says "43 of 312".
+    expect(focusChip(/^青云宗扩展 · \d+ of 312$/u)).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Raise the sheet to show entries' }));
     expect(sheet).toHaveAttribute('data-size', 'full');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close 青云宗扩展' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText(/of 312 shown$/)).not.toBeInTheDocument();
+    expect(focusChip(/of 312$/u)).not.toBeInTheDocument();
   });
 
   it('shows a group’s breakdown, whose Open list opens its windowed list', () => {
@@ -406,12 +545,12 @@ describe('ConfigurationWorkbench on a phone', () => {
     act(() => controls().openChecks());
     const sheet = screen.getByRole('dialog', { name: 'Checks and adjustments' });
     expect(within(sheet).getByRole('button', { name: 'Auto-resolve' })).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: /^Checks · / })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(sheet).getByRole('tab', { name: /^Checks · / })).toHaveAttribute('aria-selected', 'true');
     expect(within(sheet).queryByRole('button', { name: /^Undo/u })).not.toBeInTheDocument();
     // A sheet takes Fit view out of the float slot.
     expect(controls().fitView).toBeNull();
-    fireEvent.click(within(sheet).getByRole('button', { name: /^Adjustments · / }));
-    expect(within(sheet).getByRole('button', { name: /^Adjustments · / })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(sheet).getByRole('tab', { name: /^Adjustments · / }));
+    expect(within(sheet).getByRole('tab', { name: /^Adjustments · / })).toHaveAttribute('aria-selected', 'true');
     // Each tab has its own actions: Undo and Reset all over Adjustments, Auto-resolve over Checks.
     expect(within(sheet).queryByRole('button', { name: 'Auto-resolve' })).not.toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Undo · 2 steps' })).toBeEnabled();
@@ -423,7 +562,7 @@ describe('ConfigurationWorkbench on a phone', () => {
     fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
     const sheet = screen.getByRole('dialog', { name: '青云宗扩展' });
     expect(within(sheet).getByRole('heading', { name: '青云宗扩展' }).parentElement).toHaveTextContent('青云宗扩展MOD');
-    expect(sheet).toHaveTextContent(/v\d+\.\d+\.\d+ · Publisher pub_v1_/u);
+    expect(sheet).toHaveTextContent(/v\d+\.\d+\.\d+ · by pub_v1_/u);
     expect(within(sheet).getAllByRole('heading', { name: /青云宗扩展/u })).toHaveLength(1);
     expect(within(sheet).getByRole('button', { name: 'Close 青云宗扩展' })).toBeInTheDocument();
   });
@@ -433,8 +572,9 @@ describe('ConfigurationWorkbench on a phone', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Browse' })).getByRole('button', { name: 'MOD, 247' }));
     const list = screen.getByRole('region', { name: 'MOD' });
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(/MOD · Publisher .+ · /u);
-    expect(within(list).getByRole('searchbox', { name: 'Filter MOD' })).toHaveAttribute('placeholder', 'Filter 247 MOD');
+    // Two lines as the board draws them: the name, then who made it.
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(/^\S+pub_v1_/u);
+    expect(within(list).getByRole('searchbox', { name: 'Filter MOD' })).toHaveAttribute('placeholder', 'Filter 247 MODs');
     const chips = within(list).getByRole('group', { name: 'Show' });
     expect(within(chips).getAllByRole('button')).toHaveLength(4);
     expect(list).toHaveTextContent(/of 247 · more load as you scroll/u);
@@ -481,5 +621,69 @@ describe('ConfigurationWorkbench on a phone', () => {
     act(() => controls().setLegendOpen(true));
     expect(screen.getByRole('dialog', { name: 'Legend' })).toBeInTheDocument();
     expect(controls().legendOpen).toBe(true);
+  });
+});
+
+describe('ConfigurationWorkbench in a host frame', () => {
+  /** jsdom lays nothing out: each element measures the given width. */
+  function stubWidth(width: number) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, 600));
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('folds the rail from its own width, whatever the viewport', () => {
+    stubWidth(1174);
+    const { container } = renderWorkbench({ breakpoints: 'container', commandBar: undefined });
+    expect(container.firstElementChild).toHaveAttribute('data-breakpoints', 'container');
+    expect(screen.getByRole('complementary', { name: 'Browse' })).toHaveAttribute('data-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /browse/iu })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Verdict' })).not.toBeInTheDocument();
+  });
+
+  it('lists the rail with labels when its own width reaches 88rem', () => {
+    stubWidth(1408);
+    renderWorkbench({ breakpoints: 'container', commandBar: undefined });
+    expect(screen.getByRole('complementary', { name: 'Browse' })).toHaveAttribute('data-expanded', 'true');
+    expect(screen.getByRole('combobox', { name: 'Search items, groups and entries' })).toBeInTheDocument();
+  });
+
+  it('opens Checks over a selection when the host asks', () => {
+    const { props, rerender } = renderWorkbench({ commandBar: undefined, checksRequest: 0 });
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    expect(screen.getByRole('tab', { name: /^Details/ })).toHaveAttribute('aria-selected', 'true');
+    rerender(<ConfigurationWorkbench {...props} checksRequest={1} />);
+    expect(screen.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true');
+    expect(mapTitle()).toHaveTextContent('Dependencies');
+  });
+});
+
+describe('ConfigurationWorkbench item details', () => {
+  it('keeps the latest selection when an earlier load settles late, and says when a load fails', async () => {
+    const graph = heavyConfigurationGraph();
+    const loads: Array<Readonly<{ ownerId: string; resolve(): void; reject(): void }>> = [];
+    const loadNodeDetail: ConfigurationWorkbenchProps['loadNodeDetail'] = (request) => new Promise((resolve, reject) => {
+      loads.push({
+        ownerId: request.ownerId,
+        resolve: () => resolve(configurationNodeDetailFixture(graph, request)),
+        reject: () => reject(new Error('Fixture detail unavailable')),
+      });
+    });
+    renderWorkbench({ loadNodeDetail });
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    expect(screen.getByText('Loading details')).toBeInTheDocument();
+    fireEvent.click(within(map()).getByRole('button', { name: /^雷劫重制, MOD, / }));
+    expect(loads.map(({ ownerId }) => ownerId)).toEqual([ids.qingyun.slice('package:'.length), ids.leijie.slice('package:'.length)]);
+
+    await act(async () => loads[1]!.resolve());
+    expect(screen.getByRole('heading', { level: 3, name: /^雷劫重制/ })).toBeInTheDocument();
+    expect(screen.queryByText('Loading details')).not.toBeInTheDocument();
+    // The first item's late answer changes nothing.
+    await act(async () => loads[0]!.resolve());
+    expect(screen.getByRole('heading', { level: 3, name: /^雷劫重制/ })).toBeInTheDocument();
+
+    fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
+    await act(async () => loads[2]!.reject());
+    expect(screen.getByRole('alert')).toHaveTextContent('Details unavailable');
   });
 });

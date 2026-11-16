@@ -57,7 +57,8 @@ export function TavernApplyFeedback({ preview }: Readonly<{
       // Marked so the phone page can keep it out of the way while a sheet or the ⋯ menu is open.
       message: <span data-tavern-apply-toast="">{message}</span>,
       actions: operation.status === 'failed' && operation.diagnostic
-        ? <LocalPreviewCopyFailureButton failure={operation.diagnostic} />
+        // The boards word it "Copy failure details", a plain outline button.
+        ? <LocalPreviewCopyFailureButton failure={operation.diagnostic} idleIcon={false} label={t('copy_failure_details')} />
         : undefined,
       tone: failed ? 'warning' : 'info',
       persistent: true,

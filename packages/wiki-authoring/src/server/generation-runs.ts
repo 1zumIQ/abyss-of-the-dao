@@ -233,6 +233,8 @@ export type WikiGenerationRunListQuery = Readonly<{
   /** Matches the work's title or its package ID. */
   search: string;
   status: WikiGenerationRunStatusFilter;
+  /** Runs a Registry event started, or runs an operator started; `anyone` keeps both. */
+  startedBy: 'anyone' | 'automatic' | 'manual';
   cursor: WikiGenerationRunCursor | null;
   limit: number;
 }>;
@@ -278,8 +280,10 @@ const startedAtMilliseconds = sql<Date>`date_trunc('milliseconds', ${wikiGenerat
 
 const retryRuns = alias(wikiGenerationRuns, 'wiki_generation_retry_runs');
 
-function runFilters(query: Pick<WikiGenerationRunListQuery, 'search' | 'status'>): SQL[] {
+function runFilters(query: Pick<WikiGenerationRunListQuery, 'search' | 'status' | 'startedBy'>): SQL[] {
   const conditions: SQL[] = [];
+  if (query.startedBy === 'automatic') conditions.push(eq(wikiGenerationRuns.trigger, 'source_event'));
+  if (query.startedBy === 'manual') conditions.push(eq(wikiGenerationRuns.trigger, 'manual'));
   if (query.status === 'running') conditions.push(eq(wikiGenerationRuns.status, 'running'));
   if (query.status === 'failures') conditions.push(inArray(wikiGenerationRuns.status, ['partial', 'failed']));
   if (query.search !== '') {

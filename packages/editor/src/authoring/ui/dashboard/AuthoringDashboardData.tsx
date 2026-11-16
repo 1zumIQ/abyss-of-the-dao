@@ -86,6 +86,8 @@ export function AuthoringDashboardData({
         error={failureError}
         forbiddenDescription={translateCopy('authoringdashboarddata.thisAccountCannotUseTheCreationCenter')}
         forbiddenTitle={translateCopy('authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions')}
+        // The dashboard's failure is the whole page.
+        headingLevel={1}
         onRetry={mutate}
         returnTo="/workshop/dashboard"
         scopeLabel={translateCopy('authoringdashboard.creationCenter')}
@@ -128,6 +130,7 @@ export function AuthoringDashboardData({
       description={translateCopy('authoringdashboarddata.thisRefreshFailedYouCanViewWorksButCreation')}
       legend={translateCopy('authoringdashboarddata.outdatedCreationDataRelatedActionsArePaused')}
       onRetry={mutate}
+      subject={translateCopy('authoringdashboarddata.staleSubject')}
     >
       <AuthoringDashboard
         dashboard={visibleDashboard}

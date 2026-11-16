@@ -53,6 +53,8 @@
 @import "../features/lore/lore.css";
 @import "../shared/search/catalog-search-controls.css";
 @import "../features/lore/lore-directory.css";
+@import "@daoyuan/modal/lore.css";
+@import "../features/modal/lore/lore-modal.css";
 @import "./[locale]/[version]/fortunes/_components/fortune.css";
 @import "./[locale]/(route-modal)/changelog/_components/changelog.css";
 @import "@daoyuan/ui/dialog.css";

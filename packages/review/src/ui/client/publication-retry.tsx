@@ -38,6 +38,11 @@ type PublicationRetryProps = Readonly<{
   onProjectionRefresh?: () => void | Promise<unknown>;
   releasePublicationId: string;
   targetLabel: string;
+  /**
+   * `row` is a desk row's inline action: a small "Retry" named by its target, beside the row's
+   * other actions, with the outcome on its own line under them.
+   */
+  variant?: 'default' | 'row';
 }>;
 
 export function PublicationRetry({
@@ -45,6 +50,7 @@ export function PublicationRetry({
   onProjectionRefresh,
   releasePublicationId,
   targetLabel,
+  variant = 'default',
 }: PublicationRetryProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
@@ -104,35 +110,59 @@ export function PublicationRetry({
 
   const message = presentMessage();
   const failure = state.status === 'failed' ? workshopMutationFailureDetails(state.error, 'publication_retry') : null;
+  const row = variant === 'row';
+  const button = (
+    <Button
+      aria-label={row ? translateCopy('publicationretry.retryPublicationOf', { value1: targetLabel }) : undefined}
+      disabled={disabled || pending || committed}
+      onClick={() => setConfirmationOpen(true)}
+      ref={confirmationTrigger}
+      size={row ? 'sm' : 'default'}
+      type="button"
+      variant="outline"
+    >
+      {pending ? (
+        <LoadingIcon data-icon="inline-start" />
+      ) : row ? null : (
+        <RotateCcw aria-hidden="true" data-icon="inline-start" />
+      )}
+      {pending
+        ? translateCopy("publicationretry.registeringRetry")
+        : committed
+          ? translateCopy("publicationretry.publicationRetryRegistered")
+          : row ? translateCopy('publicationretry.retry') : translateCopy("publicationretry.retryPublication")}
+    </Button>
+  );
+  const feedback = (
+    <>
+      {message ? <p aria-live="polite" className="c-feedback-text">{message}</p> : null}
+      {failure ? <FailureDetails {...failure} /> : null}
+      {state.status === 'committed' && state.projection === 'stale' ? (
+        <RefreshActionButton
+          label={translateCopy("publicationretry.reloadPublicationStatus")}
+          onClick={command.reloadCommitted}
+          pending={state.refreshing}
+          pendingLabel={translateCopy("publicationretry.reloadingPublicationStatus")}
+        />
+      ) : null}
+    </>
+  );
 
   return (
     <>
-      <div className="c-review-actions">
-        <Button
-          disabled={disabled || pending || committed}
-          onClick={() => setConfirmationOpen(true)}
-          ref={confirmationTrigger}
-          type="button"
-          variant="outline"
-        >
-          {pending ? (
-            <LoadingIcon data-icon="inline-start" />
-          ) : (
-            <RotateCcw aria-hidden="true" data-icon="inline-start" />
-          )}
-          {pending ? translateCopy("publicationretry.registeringRetry") : committed ? translateCopy("publicationretry.publicationRetryRegistered") : translateCopy("publicationretry.retryPublication")}
-        </Button>
-        {message ? <p aria-live="polite" className="c-feedback-text">{message}</p> : null}
-        {failure ? <FailureDetails {...failure} /> : null}
-        {state.status === 'committed' && state.projection === 'stale' ? (
-          <RefreshActionButton
-            label={translateCopy("publicationretry.reloadPublicationStatus")}
-            onClick={command.reloadCommitted}
-            pending={state.refreshing}
-            pendingLabel={translateCopy("publicationretry.reloadingPublicationStatus")}
-          />
-        ) : null}
-      </div>
+      {row ? (
+        <>
+          {button}
+          {message || failure || state.status === 'committed'
+            ? <div className="c-review-desk__retry-feedback">{feedback}</div>
+            : null}
+        </>
+      ) : (
+        <div className="c-review-actions">
+          {button}
+          {feedback}
+        </div>
+      )}
       <HighRiskConfirmDialog
         busy={pending}
         onCloseAutoFocus={(event) => {

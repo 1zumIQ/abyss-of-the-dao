@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 
 import { startSharedMobileShellFixture } from './fixtures/mobile-shell/server';
@@ -275,5 +277,67 @@ test.describe('mobile top bar slots', () => {
     await expect(banner.getByRole('button', { name: 'Close Workshop' })).toHaveCount(0);
     await menuTrigger(page).click();
     await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveAccessibleName('Close Workshop');
+  });
+});
+
+test.describe('slot bar boards', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  const shots = process.env.MOBILE_SHELL_SHOTS;
+
+  // TopbarPhoneConfig, TopbarPhoneDraft and TopbarPhoneMenu (MobileBar.dc.html), scrolled so Back to top shows.
+  for (const [board, name] of [['config', 'TopbarPhoneConfig'], ['draft', 'TopbarPhoneDraft'], ['menu', 'TopbarPhoneMenu']] as const) {
+    test(`draws the ${name} board`, async ({ page }) => {
+      await page.route('**/daoyuan-logo.png', (route) => route.fulfill({
+        path: fileURLToPath(new URL('../../../apps/workshop/public/daoyuan-logo.png', import.meta.url)),
+        contentType: 'image/png',
+      }));
+      await page.goto(`${fixture.origin}/?board=${board}`);
+      await page.evaluate(() => document.fonts.ready);
+      // The Config and Draft boards show Back to top in the float slot; the Menu board shows none.
+      if (board !== 'menu') {
+        await page.evaluate(() => window.scrollTo(0, 400));
+        await expect(page.getByRole('button', { name: 'Back to top', exact: true })).toBeVisible();
+      }
+      const tabs = await page.getByRole('navigation', { name: 'Workshop tabs' }).boundingBox();
+      const dock = await page.getByRole('toolbar', { name: 'Page actions' }).boundingBox();
+      // The 62px tab bar floats 12px above the foot; the 40px dock sits 12px above it.
+      expect(tabs!.x).toBeCloseTo(12, 0);
+      expect(tabs!.y).toBeCloseTo(844 - 12 - 62, 0);
+      expect(tabs!.width).toBeCloseTo(390 - 24, 0);
+      expect(tabs!.height).toBeCloseTo(62, 0);
+      expect(dock && dock.y + dock.height).toBeCloseTo(844 - 86, 0);
+      expect(dock?.height).toBeCloseTo(40, 0);
+      const current = page.getByRole('navigation', { name: 'Workshop tabs' }).locator('[aria-current="page"]');
+      expect(await current.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+      if (board === 'menu') {
+        await page.getByRole('button', { name: 'Open filters and settings' }).click();
+        const menu = page.getByRole('menu');
+        await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Close Workshop');
+        // Light mode says Off at the row's end instead of drawing a switch.
+        await expect(menu.getByRole('menuitemcheckbox', { name: 'Light mode' })).toContainText('Off');
+        await expect.poll(() => menu.evaluate((node) => node.getAnimations().length)).toBe(0);
+        const box = (await menu.boundingBox())!;
+        expect(box.x).toBeCloseTo(390 - 10 - 262, 0);
+        expect(box.y).toBeCloseTo(70, 0);
+        expect(box.width).toBeCloseTo(262, 0);
+        expect(await menu.getByRole('menuitem', { name: 'Settings' }).evaluate((node) => node.getBoundingClientRect().height)).toBe(44);
+      }
+      if (shots) {
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${shots}/${name}.png` });
+      }
+    });
+  }
+
+  test('keeps a separate WIKI destination round and gold beside the slot bar', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?board=config&wiki`);
+    const wiki = page.getByRole('link', { name: 'WIKI' });
+    const box = (await wiki.boundingBox())!;
+    expect(box.width).toBeCloseTo(58, 0);
+    expect(box.height).toBeCloseTo(58, 0);
+    expect(await wiki.evaluate((node) => getComputedStyle(node).borderRadius)).toBe('50%');
+    const tabs = (await page.getByRole('navigation', { name: 'Workshop tabs' }).boundingBox())!;
+    expect(box.y + box.height / 2).toBeCloseTo(tabs.y + tabs.height / 2, 0);
+    if (shots) await page.screenshot({ path: `${shots}/slot-bar-wiki.png` });
   });
 });

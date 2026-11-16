@@ -94,7 +94,16 @@ describe('the Wiki queues', () => {
   it('sorts each entry of the highest release by SemVer into its queues', async () => {
     const page = await list();
     expect(page.counts).toEqual({ unreviewed: 2, missing: 1, outdated: 1, hidden: 1, all: 5 });
-    expect(page.works).toEqual([{ packageRecordId, packageId: 'dlc:daoyuan.pack', title: 'Pack 1.10.0', version: '1.10.0', entries: 5 }]);
+    expect(page.works).toEqual([{
+      packageRecordId,
+      packageId: 'dlc:daoyuan.pack',
+      title: 'Pack 1.10.0',
+      publisherDisplayName: null,
+      version: '1.10.0',
+      entries: 5,
+      missing: 1,
+      outdated: 1,
+    }]);
     expect(page.models).toEqual([MODEL]);
     expect(new Set((await list({ queue: 'unreviewed' })).items.map(({ entryId }) => entryId))).toEqual(new Set([agent, outdated]));
     expect((await list({ queue: 'missing' })).items).toMatchObject([{ entryId: missing, head: null, kind: 'lore' }]);

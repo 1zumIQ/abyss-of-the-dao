@@ -4,6 +4,7 @@ export const notificationMessages = defineMessages({
   en: {
     notifications: 'Notifications',
     unreadNotifications: 'Notifications, {count} unread',
+    unreadCount: '{count} unread',
     view: 'View',
     moreNewNotifications: 'More new notifications',
     loading: 'Loading…',
@@ -64,6 +65,7 @@ export const notificationMessages = defineMessages({
   zh: {
     notifications: '通知',
     unreadNotifications: '通知，{count} 条未读',
+    unreadCount: '{count} 条未读',
     view: '查看',
     moreNewNotifications: '还有更多新通知',
     loading: '加载中…',

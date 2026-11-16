@@ -33,7 +33,7 @@ export function WorkshopProvenance({
   const newTab = openInNewTab ? NEW_TAB_PROPS : {};
   return (
     <dl className="c-workshop-provenance">
-      <div className="c-workshop-provenance__package" data-mark={Array.from(packageTitle.trim())[0] ?? ''}>
+      <div className="c-workshop-provenance__package" data-mark={t('packageMark')}>
         <dt>{t('package')}</dt>
         <dd>
           {openInNewTab ? (
