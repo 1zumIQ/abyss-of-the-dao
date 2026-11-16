@@ -10,7 +10,6 @@ import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
-import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import type { EphemeralFileSelection } from './useEphemeralFileSelection';
 import styles from './workshop-preview-panel.module.css';
@@ -74,11 +73,10 @@ export function LocalFilePicker({
           variant={hasCard ? 'outline' : 'default'}
         >
           <label htmlFor={inputId}>
+            <FolderOpen aria-hidden="true" data-icon="inline-start" />
             {fileActionLabel}
           </label>
         </Button>
-        <HelpHint label={t("json_file")}>
-          {t("sillytavern_character_card_json_up_to_16_mib")}</HelpHint>
       </div>
       <input
         accept=".json,application/json"

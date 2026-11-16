@@ -59,38 +59,23 @@ vi.mock('@daoyuan/previewer/workshop/session/WorkshopPreviewSession', () => ({
   },
 }));
 
-vi.mock('./GraphSurface', () => ({
-  GraphSurface: ({
-    active,
-    onSelectedNodeIdChange,
-  }: Readonly<{
-    active: boolean;
-    compact: boolean;
-    headerStats: unknown;
-    onSelectedNodeIdChange(nodeId: string | null): void;
-    projection: unknown;
-  }>) => {
-    if (!active) return null;
-    return (
-      <section aria-label="Shared dependency graph">
-        <button
-          onClick={() => onSelectedNodeIdChange('node-1')}
-          type="button"
-        >
-          选择预览节点
-        </button>
-      </section>
-    );
-  },
-}));
-
-vi.mock('@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector', () => ({
-  LocalPreviewSelectedNodeInspector: ({
-    selectedNodeId,
-  }: Readonly<{ selectedNodeId: string | null }>) => (
-    selectedNodeId ? <button type="button">节点详情操作</button> : null
-  ),
-}));
+vi.mock('./PreviewDockWorkbench', async () => {
+  const { useState } = await import('react');
+  return {
+    PreviewDockWorkbench: ({
+      checksRequest,
+      surface,
+    }: Readonly<{ checksRequest: number; surface: 'file' | 'tavern' }>) => {
+      const [selected, setSelected] = useState(false);
+      return (
+        <section aria-label="Configuration workbench" data-checks-request={checksRequest} data-surface={surface}>
+          <button onClick={() => setSelected(true)} type="button">选择预览节点</button>
+          {selected ? <button type="button">节点详情操作</button> : null}
+        </section>
+      );
+    },
+  };
+});
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
@@ -207,22 +192,63 @@ describe('PreviewPanel', () => {
     );
     expect(controlledContent).toBeInTheDocument();
     expect(controlledContent).toHaveAttribute('hidden');
-    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: "Configuration workbench" })).not.toBeInTheDocument();
     expect(testState.preview?.actions.start).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 
     expect(testState.preview?.actions.start).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: "Collapse preview" }))
       .toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByRole('region', { name: "Shared dependency graph" }))
+    expect(await screen.findByRole('region', { name: "Configuration workbench" }))
       .toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: "Full preview" })).toHaveLength(1);
     expect(screen.queryByLabelText("Select JSON file")).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Select character card" })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Select an item to view details" }))
       .not.toBeInTheDocument();
-    expect(screen.getAllByText("Select a character card").length).toBeGreaterThan(0);
+    // Expanded, the command bar's verdict pill carries the status alone: no badge and no status line beside it.
+    expect(await screen.findByRole('button', { name: /^Open checks: /u })).toHaveTextContent("Select a character card");
+    const heading = screen.getByRole('heading', { name: "Preview" });
+    expect(heading.parentElement?.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(screen.getByRole('region', { name: "Preview" }).querySelector('.c-section-head__description')).toBeNull();
     expect(document.body).not.toHaveTextContent(/Checks passed|No conflicts/iu);
+  });
+
+  it('keeps the status badge and line while collapsed, and announces auto-resolve feedback either way', async () => {
+    testState.preview = createPreview('resolution-incomplete');
+    renderWithNotices(<PreviewPanel />);
+    const heading = await screen.findByRole('heading', { name: "Preview" });
+    expect(heading.parentElement?.querySelector('[data-slot="badge"]')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /^Open checks: /u })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
+    await screen.findByRole('button', { name: /^Open checks: /u });
+    expect(screen.getByRole('heading', { name: "Preview" }).parentElement?.querySelector('[data-slot="badge"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "Auto-resolve" }));
+    const feedback = await screen.findByText("Adjusted automatically.");
+    expect(feedback.closest('[aria-live="polite"]')).not.toBeNull();
+  });
+
+  it('opens the workbench\'s Checks from the frame\'s verdict once expanded', async () => {
+    testState.embedMode = 'independent';
+    renderWithNotices(<PreviewPanel />);
+    await screen.findByRole('region', { name: "Preview" });
+    // Collapsed, the status badge and its line carry the verdict.
+    expect(screen.queryByRole('button', { name: /^Open checks/u })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
+    const workbench = await screen.findByRole('region', { name: "Configuration workbench" });
+    expect(workbench).toHaveAttribute('data-surface', 'file');
+    expect(workbench).toHaveAttribute('data-checks-request', '0');
+    fireEvent.click(await screen.findByRole('button', { name: /^Open checks: /u }));
+    expect(workbench).toHaveAttribute('data-checks-request', '1');
+  });
+
+  it('draws the Tavern surface in embed mode', async () => {
+    renderWithNotices(<PreviewPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
+    expect(await screen.findByRole('region', { name: "Configuration workbench" }))
+      .toHaveAttribute('data-surface', 'tavern');
   });
 
   it('server-renders the collapsed desktop preview before viewport effects', () => {
@@ -238,7 +264,7 @@ describe('PreviewPanel', () => {
   it('keeps inside interactions open and dismisses after an outside click', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><PreviewPanel /></>);
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
-    const graph = await screen.findByRole('region', { name: "Shared dependency graph" });
+    const graph = await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     fireEvent.pointerDown(graph, { pointerType: 'mouse' });
@@ -250,7 +276,7 @@ describe('PreviewPanel', () => {
     fireEvent.click(outside, { detail: 1 });
     await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" }))
       .toHaveAttribute('aria-expanded', 'false'));
-    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: "Configuration workbench" })).not.toBeInTheDocument();
   });
 
   it('dismisses after a child press and parent-button release outside the preview', async () => {
@@ -259,7 +285,7 @@ describe('PreviewPanel', () => {
       <PreviewPanel />
     </>);
     fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     const pressed = screen.getByText('面板外图片操作');
@@ -276,7 +302,7 @@ describe('PreviewPanel', () => {
   it.each([1, 2])('dismisses immediately on a %i-button outside press', async (button) => {
     renderWithNotices(<><button type="button">面板外操作</button><PreviewPanel /></>);
     fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     // Middle/right presses emit auxclick/contextmenu, never click; Radix must dismiss at once.
@@ -290,7 +316,7 @@ describe('PreviewPanel', () => {
   it('does not dismiss when a click inside the preview follows an outside press', async () => {
     renderWithNotices(<PreviewPanel />);
     fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
-    const graph = await screen.findByRole('region', { name: "Shared dependency graph" });
+    const graph = await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     // Press the page background outside the dock, then click inside it: the dock click cannot be
@@ -304,7 +330,7 @@ describe('PreviewPanel', () => {
   it('dismisses when a primary press completes without a click', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><PreviewPanel /></>);
     fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     // A cancelled gesture and a macOS Ctrl+click context menu never click; both dismiss like Radix.
@@ -317,7 +343,7 @@ describe('PreviewPanel', () => {
   it('dismisses when a primary press opens a context menu instead of clicking', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><PreviewPanel /></>);
     fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     // macOS Ctrl+click reports button 0 and emits contextmenu without a click.
@@ -330,7 +356,7 @@ describe('PreviewPanel', () => {
   it('ignores a keyboard-generated click left over from a press that never clicked', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><PreviewPanel /></>);
     fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     // Keyboard activation dispatches a detail-0 click with no pointer interaction. Because a click on
@@ -344,13 +370,13 @@ describe('PreviewPanel', () => {
   it('aborts a pending dismissal when the next press starts', async () => {
     renderWithNotices(<><button type="button">面板外操作</button><PreviewPanel /></>);
     fireEvent.click(await screen.findByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     // The second press lands inside the dock, so Radix opens no new waiter. Only the first waiter's
     // supersede abort can keep its click from dismissing the preview.
     fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
-    fireEvent.pointerDown(screen.getByRole('region', { name: "Shared dependency graph" }), { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerDown(screen.getByRole('region', { name: "Configuration workbench" }), { button: 0, pointerType: 'mouse' });
     fireEvent.click(document.body, { detail: 1 });
     expect(screen.getByRole('button', { name: "Collapse preview" }))
       .toHaveAttribute('aria-expanded', 'true');
@@ -359,7 +385,7 @@ describe('PreviewPanel', () => {
   it('dismisses with Escape and returns focus to the preview toggle', async () => {
     renderWithNotices(<PreviewPanel />);
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.getByRole('button', { name: "Expand preview" })).toHaveFocus());
@@ -368,7 +394,7 @@ describe('PreviewPanel', () => {
   it('suspends hidden mobile dismissal and retains expansion when returning to desktop', async () => {
     testState.preview = createPreview('pending-card-context', 'install');
     renderWithNotices(<><button type="button">Outside action</button><PreviewPanel /></>);
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     fireEvent.click(screen.getByRole('button', { name: '选择预览节点' }));
     expect(screen.getByRole('button', { name: '节点详情操作' })).toBeInTheDocument();
 
@@ -427,8 +453,8 @@ describe('PreviewPanel', () => {
       />;
     }
     renderWithNotices(<PreviewWithMenu />);
-    await screen.findByRole('region', { name: "Shared dependency graph" });
-    fireEvent.click(screen.getByRole('button', { name: '面板内菜单' }));
+    await screen.findByRole('region', { name: "Configuration workbench" });
+    fireEvent.click(await screen.findByRole('button', { name: '面板内菜单' }));
     const menuAction = await screen.findByRole('button', { name: '菜单操作' });
     fireEvent.pointerDown(menuAction, { pointerType: 'mouse' });
     fireEvent.click(menuAction);
@@ -498,13 +524,13 @@ describe('PreviewPanel', () => {
     renderWithNotices(<PreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
 
-    fireEvent.click(screen.getByRole('button', { name: "Auto-resolve" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Auto-resolve" }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Adjusted automatically.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     expect(screen.getAllByRole('button', { name: "Auto-resolve" })).toHaveLength(1);
   });
 
@@ -519,6 +545,8 @@ describe('PreviewPanel', () => {
     };
     renderWithNotices(<PreviewPanel />);
     await screen.findByRole('region', { name: "Preview" });
+    // The frame's command pieces load with the dock; let them settle before looking for the action.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     expect(screen.queryByRole('button', { name: "Auto-resolve" }))
       .not.toBeInTheDocument();
@@ -570,7 +598,7 @@ describe('PreviewPanel', () => {
       view.rerender(<PreviewPanel />);
 
       expect(screen.queryByRole('region', { name: "Preview" })).not.toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: "Configuration workbench" })).not.toBeInTheDocument();
     },
   );
 
@@ -618,7 +646,7 @@ describe('PreviewPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
       fireEvent.click(screen.getByRole('button', { name: "Collapse preview" }));
 
-      expect(screen.getByRole('button', {
+      expect(await screen.findByRole('button', {
         name: status === 'prepared' ? "Confirm save" : "Verifying",
       })).toBeInTheDocument();
       expect(preview.actions.start).not.toHaveBeenCalled();
@@ -685,7 +713,7 @@ describe('PreviewPanel', () => {
     expect(screen.getByRole('alert'))
       .toHaveTextContent("Installation content unavailable");
     fireEvent.click(screen.getByRole('button', { name: "Expand preview" }));
-    await screen.findByRole('region', { name: "Shared dependency graph" });
+    await screen.findByRole('region', { name: "Configuration workbench" });
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -727,9 +755,9 @@ describe('PreviewPanel', () => {
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: "Open dependency preview" })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: "Shared dependency graph" })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: "Preview" }))
-      .getByRole('button', { name: "Save" })).toBeEnabled();
+    expect(screen.queryByRole('region', { name: "Configuration workbench" })).not.toBeInTheDocument();
+    expect(await within(screen.getByRole('region', { name: "Preview" }))
+      .findByRole('button', { name: "Save" })).toBeEnabled();
 
     testState.preview = {
       ...testState.preview,
