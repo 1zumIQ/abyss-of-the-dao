@@ -55,8 +55,8 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
   transform: translateX(-50%);
   transition:
-    background-color 160ms ease,
-    box-shadow 160ms ease,
+    background-color 260ms var(--ease-spring),
+    box-shadow 260ms var(--ease-spring),
     transform 260ms var(--ease-spring);
 }
 
@@ -73,7 +73,7 @@
   pointer-events: none;
   transform: translateX(-50%);
   transition:
-    background 160ms ease,
+    background 260ms var(--ease-spring),
     transform 260ms var(--ease-spring);
 }
 
@@ -84,8 +84,8 @@
   z-index: 2;
   transform: translateX(-50%);
   transition:
-    color 160ms ease,
-    fill 160ms ease,
+    color 260ms var(--ease-spring),
+    fill 260ms var(--ease-spring),
     transform 260ms var(--ease-spring);
 }
 
@@ -132,7 +132,7 @@
   color: #40371f;
   background: transparent;
   box-shadow: none;
-  filter: drop-shadow(0 0.1875rem 0.375rem var(--favorite-drop-2));
+  filter: drop-shadow(0 0.1875rem 0.375rem color-mix(in srgb, var(--shadow-color) 40%, transparent));
 }
 
 .c-favorite-button--bookmark.is-active::before,
@@ -140,16 +140,14 @@
 .c-favorite-button--bookmark.is-active:focus-visible::before {
   z-index: 1;
   /* One flat gold: no metallic bands or bevel. */
-  background: #dbc16d;
+  background: var(--gold-bright);
   box-shadow: none;
 }
 
 .c-favorite-button--bookmark.is-active:focus-visible {
   filter:
     drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
-    drop-shadow(0.0625rem 0.375rem 0.5rem var(--favorite-drop-2));
+    drop-shadow(0 0 0.125rem var(--ring));
 }
 
 .c-favorite-button--bookmark.is-active::after,
@@ -158,7 +156,7 @@
   left: calc(50% + 0.0625rem);
   bottom: 0.4375rem;
   z-index: 0;
-  background: #94742f;
+  background: color-mix(in srgb, var(--gold) 70%, #000);
   box-shadow: none;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
   transform: translateX(-50%);
@@ -238,6 +236,12 @@
   transition:
     color 140ms var(--ease-out, ease-out),
     transform 260ms var(--ease-spring);
+}
+
+/* The outline star reads a touch larger than the stroked glyphs beside it, so it draws at 90%. */
+.c-icon-button.c-character-modal__control-btn.c-favorite-button--star svg {
+  width: calc(var(--icon-button-icon-size) * 0.9);
+  height: calc(var(--icon-button-icon-size) * 0.9);
 }
 
 @media (hover: hover) and (pointer: fine) {

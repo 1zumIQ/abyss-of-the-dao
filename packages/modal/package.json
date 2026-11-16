@@ -20,6 +20,8 @@
     "./frame/backdrop-dismiss": "./src/frame/backdrop-dismiss.ts",
     "./frame/overlay": "./src/frame/overlay.ts",
     "./layout": "./src/layout/index.ts",
+    "./lore": "./src/lore/index.tsx",
+    "./lore.css": "./src/lore/styles.css",
     "./media": "./src/media/index.tsx",
     "./messages": "./src/i18n/index.ts",
     "./portrait-controls": "./src/portrait-controls/index.tsx",

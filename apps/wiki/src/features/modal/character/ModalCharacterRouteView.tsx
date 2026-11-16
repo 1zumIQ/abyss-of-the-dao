@@ -35,6 +35,7 @@ type ModalCharacterRouteViewData =
     kind: 'missing-in-version';
     canonicalName: string;
     versionsWithCharacter: VersionKey[];
+    aliases?: readonly string[];
   }
   | {
     kind: 'found';
@@ -223,6 +224,7 @@ export function ModalCharacterRouteView({
           name={data.canonicalName}
           version={version}
           availableVersions={data.versionsWithCharacter}
+          aliases={data.aliases}
           surface={surface}
         />
       </ModalSearchHighlightProvider>

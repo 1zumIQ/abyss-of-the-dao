@@ -100,6 +100,8 @@ type MissingCharacterModalShellProps = {
   name: string;
   version: VersionKey;
   availableVersions: readonly VersionKey[];
+  /** The aliases of the latest version that has the character. */
+  aliases?: readonly string[];
   surface: ModalSurfaceName;
   routeAdapter?: ModalSurfaceRouteAdapter;
 };
@@ -108,6 +110,7 @@ export function MissingCharacterModalShell({
   name,
   version,
   availableVersions,
+  aliases,
   surface,
   routeAdapter: routeAdapterOverride,
 }: MissingCharacterModalShellProps) {
@@ -163,6 +166,7 @@ export function MissingCharacterModalShell({
           name={name}
           version={version}
           availableVersions={availableVersions}
+          aliases={aliases}
           onVersionChange={changeVersion}
         />
       </div>
