@@ -33,6 +33,11 @@ export type NotificationAdministrationHost = Readonly<{
   /** The administration page frame with its navigation; `actions` sit at the end of the page head. */
   Frame: ComponentType<Readonly<{ title: string; lead: string; actions?: ReactNode; children: ReactNode }>>;
   /**
+   * The delivery's loading layer under the frame, in the shape of what is loading: a list, or one
+   * notification's editor. It names the page for assistive technology and announces `description`.
+   */
+  Loading: ComponentType<Readonly<{ title: string; description: string; shape: 'list' | 'record' }>>;
+  /**
    * The delivery's side drawer for one item of a long list, so the list keeps its place: an
    * eyebrow and title, the body, and the actions in its footer.
    */
