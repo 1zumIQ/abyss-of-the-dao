@@ -7,6 +7,7 @@ import { useSWRConfig } from 'swr';
 import { Plus, ShieldCheck } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
+import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
@@ -153,13 +154,19 @@ function NotificationManagement() {
   const url = { values, update: (change: Partial<Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], string | null>>) => { void setList(change); } };
   const showSender = (senderKey: string) => { setNotice(null); void setList({ ...clearedFilters, tab: 'personal', sender: senderKey }); };
   const listProps = { url, onShowSender: showSender, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
+  const openEditor = () => { setNotice(null); setEditor('new'); };
   return <Frame
     title={copy('title')}
     lead={copy('lead')}
-    actions={editor || tab === 'senders' ? undefined : <Button disabled={opening} onClick={() => { setNotice(null); setEditor('new'); }}>
+    actions={editor || tab === 'senders' ? undefined : <Button disabled={opening} onClick={openEditor}>
       <Plus aria-hidden="true" />{copy(tab === 'personal' ? 'newMessage' : 'newAnnouncement')}
     </Button>}
   >
+    {editor || tab === 'senders' ? null : <MobileShellDock>
+      <MobileShellDockAction disabled={opening} icon={<Plus aria-hidden="true" />} onClick={openEditor} variant="primary">
+        {copy(tab === 'personal' ? 'newMessage' : 'newAnnouncement')}
+      </MobileShellDockAction>
+    </MobileShellDock>}
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
       notification={editor === 'new' ? undefined : editor}
