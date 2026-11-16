@@ -45,7 +45,7 @@ function resolveWikiMobileSection(pathname: string): WikiMobileSection | undefin
   const [first, second] = segments;
 
   if (first === 'changelog') return 'changelog';
-  // Rankings share the character section chrome and active tab.
+  // Rankings share the character section chrome.
   if (first === 'applause') return 'character';
   // Workshop lists and entries are the character and Lore sections of no version.
   const workshopKind = workshopRouteKindOfPath(pathname);
@@ -76,6 +76,8 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       ? pathname.slice('/modal'.length)
       : pathname;
   const section = resolveWikiMobileSection(wikiPathname);
+  // Rankings keep the character section's chrome, but no tab claims them.
+  const onRankings = wikiPathname.split('/').filter(Boolean)[0] === 'applause';
   // Inside the Workshop source, the character and Lore tabs stay in it.
   const inWorkshop = workshopRouteKindOfPath(wikiPathname) !== null;
   const version: VersionKey = useMemo(() => {
@@ -89,7 +91,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       label: t('characters'),
       icon: Users,
       href: inWorkshop ? workshopListPath('character') : versionPath(version),
-      active: section === 'character',
+      active: section === 'character' && !onRankings,
     },
     {
       key: 'lore',
@@ -120,7 +122,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       href: ZONE_PATHS.workshop.basePath,
       external: true,
     },
-  ], [inWorkshop, section, version, t]);
+  ], [inWorkshop, onRankings, section, version, t]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
     notificationMenuItem,

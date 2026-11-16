@@ -2,7 +2,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
-import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
+import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/diagnostic-copy';
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 

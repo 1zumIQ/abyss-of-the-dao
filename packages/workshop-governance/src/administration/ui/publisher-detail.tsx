@@ -36,6 +36,7 @@ import {
   formatAdministrationDate,
   formatAdministrationDateTime,
   roleLabel,
+  rolesByRank,
   statusBadgeVariant,
   statusLabel,
 } from './format';
@@ -89,21 +90,23 @@ export function PublisherDetail({
           href: publisherAdministrationListRoute(),
           label: translateCopy("managementNavigationDestinations.publishers"),
         }]}
+        identifier={(
+          <AdministrationIdChip
+            copyLabel={translateCopy("moderationtarget.copyPublisherId")}
+            label={translateCopy("moderationtarget.publisherId")}
+            operation="copy-administration-publisher-id"
+            value={publisher.publisherId}
+          />
+        )}
         shape="round"
         tags={(
           <>
             <Badge variant={statusBadgeVariant(publisher.status)}>
               {statusLabel(publisher.status, locale)}
             </Badge>
-            {publisher.roles.map((publisherRole) => (
+            {rolesByRank(publisher.roles).map((publisherRole) => (
               <Badge key={publisherRole} variant="outline">{roleLabel(publisherRole, locale)}</Badge>
             ))}
-            <AdministrationIdChip
-              copyLabel={translateCopy("moderationtarget.copyPublisherId")}
-              label={translateCopy("moderationtarget.publisherId")}
-              operation="copy-administration-publisher-id"
-              value={publisher.publisherId}
-            />
           </>
         )}
         title={publisher.displayName}
@@ -123,7 +126,7 @@ export function PublisherDetail({
         ]}
       />
 
-      <section aria-labelledby="publisher-works-title" className="l-stack">
+      <section aria-labelledby="publisher-works-title" className="c-admin-section">
         <div className="c-admin-section-head">
           <h2 id="publisher-works-title">{translateCopy("packagegovernance.works")}</h2>
           <p>{translateCopy("publisherdetail.worksLead")}</p>

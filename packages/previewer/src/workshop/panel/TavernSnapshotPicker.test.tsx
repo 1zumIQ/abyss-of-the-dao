@@ -246,7 +246,7 @@ describe('TavernSnapshotPicker', () => {
         {({ action }) => action}
       </TavernSnapshotPicker>,
     );
-    expect(screen.getByRole('button', { name: "Reading" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: "Reading…" })).toBeDisabled();
   });
 
   it('keeps the dock’s place while connecting or after the session expired, with busy labels ending in …', () => {

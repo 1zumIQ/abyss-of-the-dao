@@ -52,14 +52,17 @@ const view: WikiQueueView = {
   total: 1_036,
   counts: { unreviewed: 1_036, missing: 412, outdated: 87, hidden: 23, all: 2_318 },
   failedRuns: 2,
-  works: [{ packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', version: '0.9.4', entries: 214 }],
+  works: [{
+    packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', publisherDisplayName: '清风',
+    version: '0.9.4', entries: 214, missing: 19, outdated: 8,
+  }],
   models: ['anthropic:direct/writer@default'],
   nextCursor: { sortAt: '2026-11-14T09:12:00.000Z', entryId: entries[1] },
 };
 
 function renderQueue(overrides: Partial<ComponentProps<typeof WikiQueue>> = {}) {
   const onReadModelChanged = vi.fn(async () => undefined);
-  render(
+  const queue = (props: Partial<ComponentProps<typeof WikiQueue>>) => (
     <WikiQueue
       generateOpen={false}
       onGenerateOpenChange={vi.fn()}
@@ -68,10 +71,11 @@ function renderQueue(overrides: Partial<ComponentProps<typeof WikiQueue>> = {}) 
       query={query}
       search={{ label: 'Search entries', placeholder: 'Search', value: '', onValueChange: vi.fn() }}
       view={view}
-      {...overrides}
-    />,
+      {...props}
+    />
   );
-  return { onReadModelChanged };
+  const { rerender } = render(queue(overrides));
+  return { onReadModelChanged, rerender: (props: Partial<ComponentProps<typeof WikiQueue>>) => rerender(queue(props)) };
 }
 
 beforeEach(() => {
@@ -127,6 +131,36 @@ describe('the Wiki queues', () => {
       target: { type: 'entries', entries: [{ entryId: entries[1], revisionId: heads[1] }] },
       action: { type: 'hide', reason: 'Spoils the ending' },
     })));
+  });
+
+  it('generates for the checked rows\' work, with the checked rows as one more scope', async () => {
+    client.requestWikiGeneration.mockResolvedValue({
+      status: 'ready',
+      packageId: 'dlc:daoyuan.pack',
+      model: 'anthropic:direct/writer@default',
+      sdkRevision: '0'.repeat(40),
+      runs: [{
+        release: { releaseId: heads[0], version: '0.9.4' }, fallback: false, entries: 23,
+        kept: { human: 2, hidden: 1, newer_source: 1 }, runId: null,
+        lanes: [{ lane: 0, groups: 1, entries: 12, workflowRunId: null }, { lane: 1, groups: 1, entries: 11, workflowRunId: null }],
+      }],
+    });
+    const { rerender } = renderQueue();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select this page' }));
+    rerender({ generateOpen: true });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('group', { name: 'Work' })).toHaveTextContent('by 清风 · v0.9.4 · 214 entries');
+    const scopes = within(dialog).getAllByRole('radio');
+    expect(scopes.map((radio) => radio.closest('label')?.textContent)).toEqual([
+      'Missing and outdated pages19 without a page, 8 written for an older release',
+      'The 2 selected entries云中子, 青云宗',
+      'Every entry the rules allowRewrites Agent pages too; up to 1,000 entries per request',
+    ]);
+    expect(scopes[0]).toBeChecked();
+    expect(await within(dialog).findByRole('button', { name: 'Generate 23 pages' })).toBeEnabled();
+    expect(within(dialog).getByText('Skipped: 2 written by a person · 1 hidden · 1 has a page from a newer release')).toBeInTheDocument();
+    expect(client.requestWikiGeneration).toHaveBeenCalledWith({ packageId: 'dlc:daoyuan.pack', apply: false });
   });
 
   it('plans a regeneration of the selection before it starts anything', async () => {

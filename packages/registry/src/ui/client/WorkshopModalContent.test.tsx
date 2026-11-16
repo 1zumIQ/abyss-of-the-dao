@@ -153,43 +153,44 @@ describe('WorkshopModalContent', () => {
     expect(screen.queryByRole('button', { name: "Next image" })).not.toBeInTheDocument();
   });
 
-  it('uses index-only controls for worldbook images without requiring a detail link', () => {
+  it('draws a worldbook entry in the shared Lore layout with index-only image controls', () => {
     render(<WorkshopModalContent asset={asset('worldbook', themedImages)} />);
 
-    expect(screen.getByText("Worldbook")).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: '云海访客' });
+    expect(dialog).toHaveClass('c-lore');
+    expect(screen.getByText("Worldbook")).toHaveClass('c-lore__badge');
     expect(screen.queryByRole('link', { name: /View in Workshop/ })).not.toBeInTheDocument();
     const indexSwitch = screen.getByRole('group', { name: 'Switch image' });
     expect(within(indexSwitch).getAllByRole('button')).toHaveLength(5);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Previous image" })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Next image" })).not.toBeInTheDocument();
-    const revealButton = screen.getByRole('button', { name: "Expand entry" });
 
     fireEvent.click(within(indexSwitch).getByRole('button', { name: "image 5" }));
     expect(screen.getByRole('img', { name: '特殊立绘' })).toHaveAttribute(
       'src',
       'https://assets.example/special.webp',
     );
-
-    fireEvent.click(revealButton);
-    expect(screen.queryByRole('button', { name: "Expand entry" })).not.toBeInTheDocument();
   });
 
-  it('uses one summary action to reveal the mobile body and preserve focus', async () => {
+  it('opens the body with the Lore read toggle and keeps it for closing', async () => {
     useMobileViewport();
     render(<WorkshopModalContent asset={asset('worldbook', themedImages)} />);
 
     const dialog = screen.getByRole('dialog', { name: '云海访客' });
-    const reveal = screen.getByRole('button', { name: "Expand entry" });
-    expect(screen.getAllByRole('button', { name: /^(Read content|Expand entry)$/ }))
-      .toEqual([reveal]);
+    const toggle = screen.getByRole('button', { name: 'Read entry' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /^(Read content|Expand entry)$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '来自 Workshop 的正文' }))
       .not.toBeInTheDocument();
 
-    reveal.focus();
-    fireEvent.click(reveal);
+    toggle.focus();
+    fireEvent.click(toggle);
 
-    expect(dialog).toHaveFocus();
+    expect(dialog).toHaveClass('is-collapsed');
+    expect(toggle).toHaveAccessibleName('Hide entry');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveFocus();
     expect(await screen.findByRole('heading', { name: '来自 Workshop 的正文' }))
       .toBeInTheDocument();
   });

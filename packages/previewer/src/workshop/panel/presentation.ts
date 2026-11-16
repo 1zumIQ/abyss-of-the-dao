@@ -9,7 +9,6 @@ import {
   type LocalPreviewOverlayToneV1,
 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
-import type { LocalPreviewGraphHeaderStatId } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
 
 type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewMessages, DEFAULT_LOCALE, key, params);
@@ -22,14 +21,11 @@ type WorkshopPreviewSessionStatus = Readonly<{
   tone: LocalPreviewOverlayToneV1;
 }>;
 
-/**
- * Stable identity of a session statistic. The renderer owns the vocabulary because it owns the id-to-glyph
- * table, and module boundaries only allow panel -> components; this alias keeps call sites readable. Translated
- * labels may change freely without changing the icon; `label` is for display and accessible naming only.
- */
-type WorkshopPreviewHeaderStatId = LocalPreviewGraphHeaderStatId;
+/** Stable identity of a session statistic; translated labels may change freely, `label` is for display only. */
+type WorkshopPreviewHeaderStatId = 'character-card' | 'core' | 'installed' | 'adjustments' | 'locked' | 'remove';
 
-type WorkshopPreviewHeaderStat = Readonly<{
+/** One cell of the configuration map's stat line. */
+export type WorkshopPreviewHeaderStat = Readonly<{
   id: WorkshopPreviewHeaderStatId;
   label: string;
   value: string;

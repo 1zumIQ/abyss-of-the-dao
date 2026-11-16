@@ -9,6 +9,9 @@
   min-height: 0;
   flex-direction: column;
   gap: 0.75rem;
+  /* The board's type: 13px at 1.45, which every row and line inherits. */
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
 .work {
@@ -25,7 +28,35 @@
   grid-template-columns: 3.5rem minmax(0, 1fr) 22.5rem;
 }
 
+/* The page's breakpoints follow the viewport; a framed workbench's follow its own width (below). */
 @media (max-width: 89.99rem) {
+  :where(.body:not([data-breakpoints="container"])) > .work,
+  :where(.body:not([data-breakpoints="container"])) > .work[data-rail="collapsed"] {
+    grid-template-columns: 3.5rem minmax(0, 1fr) 21.5rem;
+  }
+
+  :where(.body:not([data-breakpoints="container"])) > .work[data-rail="expanded"] {
+    grid-template-columns: 14.5rem minmax(0, 1fr) 21.5rem;
+  }
+}
+
+/* From 40rem to 64rem the desktop workbench stays with its rail folded; the map's head keeps its title only. */
+@media (max-width: 63.99rem) {
+  :where(.body:not([data-breakpoints="container"])) .map .head__meta {
+    display: none;
+  }
+}
+
+/*
+ * A workbench in a host's fixed frame, such as the directory's Preview dock, takes its breakpoints from its own
+ * width: the inspector narrows below the page's 90rem viewport less its 1rem gutters, and the map's head keeps its
+ * title only once the map has too little room for its counts.
+ */
+.body[data-breakpoints="container"] {
+  container: configuration-workbench / inline-size;
+}
+
+@container configuration-workbench (width < 88rem) {
   .work,
   .work[data-rail="collapsed"] {
     grid-template-columns: 3.5rem minmax(0, 1fr) 21.5rem;
@@ -36,8 +67,7 @@
   }
 }
 
-/* From 40rem to 64rem the desktop workbench stays with its rail folded; the map's head keeps its title only. */
-@media (max-width: 63.99rem) {
+@container configuration-workbench (width < 56rem) {
   .map .head__meta {
     display: none;
   }
@@ -189,7 +219,21 @@
 
 .searchField {
   block-size: 2.125rem;
+  border-color: var(--line-strong);
   background: var(--panel-soft);
+}
+
+/* The field draws the focus; the input inside has no ring or native clear of its own. */
+.searchField input {
+  font-size: 0.78125rem;
+}
+
+.searchField input:focus-visible {
+  outline: none;
+}
+
+.searchField input::-webkit-search-cancel-button {
+  appearance: none;
 }
 
 /* Open over its results: a gold border and a flat ring, no blur. */
@@ -420,11 +464,53 @@
   border: 0.0625rem solid var(--line-strong);
   border-radius: 0.875rem;
   background: var(--popover);
-  box-shadow: var(--shadow-surface);
+  box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 0.45);
 }
 
 .results__scope {
-  margin: 0.625rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+/* Scope and filter chips: 24px pills on a hairline, the pressed one gold. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  block-size: 1.5rem;
+  padding: 0 0.5625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: none;
+  font: inherit;
+  font-size: 0.71875rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.chip[aria-pressed="true"] b {
+  color: var(--gold-bright);
+}
+
+.chip:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
 }
 
 .results__scope b,
@@ -436,7 +522,6 @@
 .results__body {
   overflow: auto;
   padding: 0.25rem 0.375rem 0.5rem;
-  border-top: 0.0625rem solid var(--line);
   scrollbar-width: none;
 }
 
@@ -499,6 +584,14 @@
 
 .hit__sub [data-tone="action"] {
   color: var(--error);
+}
+
+.hit__sub [data-tone="changed"] {
+  color: var(--gold-bright);
+}
+
+.hit__sub [data-tone="warning"] {
+  color: var(--warning);
 }
 
 .results__foot {
@@ -596,7 +689,12 @@
   min-height: 0;
   /* Clip, not hidden: focusing a card must not scroll the canvas and shift the map and its overlays. */
   overflow: clip;
-  background: var(--panel);
+  /* A dot grid at 22px, as the board draws the canvas; the toast anchors to its lower left. */
+  border-radius: 0 0 0.875rem 0.875rem;
+  background-color: var(--panel);
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1.2px);
+  background-size: 1.375rem 1.375rem;
+  anchor-name: --configuration-canvas;
   cursor: grab;
   touch-action: none;
 }
@@ -763,6 +861,11 @@
   color: var(--text-muted);
 }
 
+/* A card's type tag keeps its width; the name truncates first. */
+.card__top .tag {
+  flex: none;
+}
+
 .card__name {
   flex: 1 1 auto;
   min-width: 0;
@@ -827,7 +930,13 @@
   border: 0.0625rem solid var(--line-gold);
   border-radius: var(--radius-full);
   background: var(--popover);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.28);
   font-size: var(--text-xs);
+}
+
+.focusChip b {
+  color: var(--gold-bright);
+  font-weight: 650;
 }
 
 .controls {
@@ -841,6 +950,47 @@
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-full);
   background: var(--popover);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.28);
+}
+
+/* The minimap opens above the view controls, where the legend does. */
+.minimap {
+  position: absolute;
+  z-index: 6;
+  inset-block-end: 3.5rem;
+  inset-inline-end: 0.75rem;
+  padding: 0.5rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: var(--popover);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+
+.minimap svg {
+  display: block;
+}
+
+.minimap rect {
+  fill: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.minimap rect[data-tone="action"] {
+  fill: var(--error);
+}
+
+.minimap rect[data-tone="changed"] {
+  fill: var(--gold-bright);
+}
+
+.minimap rect[data-tone="warning"] {
+  fill: var(--warning);
+}
+
+.minimap .minimap__view {
+  fill: var(--gold-softer);
+  stroke: var(--gold-bright);
+  stroke-width: 1;
 }
 
 /* Desktop view controls are 30px; the phone's column keeps its touch size. */
@@ -880,8 +1030,17 @@
   border: 0.0625rem solid var(--line-strong);
   border-radius: 0.75rem;
   background: var(--popover);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.35);
   font-size: var(--text-xs);
   cursor: default;
+}
+
+/* A short desktop map, such as the Preview dock's on a laptop, scrolls the legend instead of clipping its top. */
+.map:not([data-variant="phone"]) .legend {
+  max-block-size: calc(100% - 4.25rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .legend__head {
@@ -1108,6 +1267,7 @@
   flex-direction: column;
   border-inline-end: 0.0625rem solid var(--line-strong);
   background: var(--panel);
+  box-shadow: 1rem 0 2.25rem rgb(0 0 0 / 0.32);
   cursor: default;
 }
 
@@ -1137,7 +1297,29 @@
 }
 
 .sheet__chips {
-  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* Sort and publisher: 28px pills that read "Sort: attention first ▾". */
+.select select {
+  /* As wide as the chosen option, so Sort and Publisher share one row as the board draws them. */
+  field-sizing: content;
+  block-size: 1.75rem;
+  padding-inline: 0.625rem 1.5rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: none;
+  box-shadow: none;
+  font-size: 0.75rem;
+}
+
+.select [data-slot="native-select-icon"] {
+  right: 0.5rem;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
 }
 
 .sheet__row {
@@ -1233,48 +1415,77 @@
   font-size: 0.71875rem;
 }
 
-/* Inspector. */
+/* Inspector: text tabs over panes, laid out value for value from the design. */
 .inspector {
   min-width: 0;
-}
-
-.tabs {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  flex-direction: column;
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .tabs__bar {
   display: flex;
   flex: none;
-  align-items: center;
+  align-items: stretch;
+  gap: 0.125rem;
   block-size: 2.75rem;
   padding: 0 0.5rem;
   border-bottom: 0.0625rem solid var(--line);
 }
 
-/* The shipped segmented tabs, at the bar's height. */
-.tabs__bar > [role="tablist"] {
-  --segment-control-height: 1.875rem;
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-bottom: 0.125rem solid transparent;
+  color: var(--text-muted);
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-/* Tab counts are solid: Checks in the error (or warning) tone, Adjustments in gold. */
-.tabs__bar .tabCount {
-  border-color: transparent;
+.tab:hover {
+  color: var(--text);
 }
 
-.tabs__bar .tabCount[data-tone="danger"] {
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--gold-bright);
+  color: var(--text);
+}
+
+.tab:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.count {
+  display: inline-grid;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  place-items: center;
+  padding: 0 0.3125rem;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--muted);
+  font-size: 0.65625rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.count[data-tone="danger"] {
   color: var(--panel);
   background: var(--error);
 }
 
-.tabs__bar .tabCount[data-tone="warning"] {
+.count[data-tone="warning"] {
   color: var(--panel);
   background: var(--warning);
 }
 
-.tabs__bar .tabCount[data-tone="gold"] {
+.count[data-tone="gold"] {
   color: var(--primary-foreground);
   background: var(--gold-bright);
 }
@@ -1310,67 +1521,6 @@
 .pane[data-detail="item"] {
   overflow: hidden auto;
   scrollbar-width: none;
-}
-
-/* The identity block names the item, so the shipped inspector's own heading gives way; its actions stay. */
-.inspector .inspectorDetail :global(.c-section-head) {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "actions";
-}
-
-.inspector .inspectorDetail :global(.c-section-head[data-meta]) {
-  grid-template-areas:
-    "actions"
-    "meta";
-}
-
-.inspector .inspectorDetail :global(.c-section-head__title) {
-  display: none;
-}
-
-.inspector .inspectorDetail :global(.c-section-head__actions) {
-  justify-content: flex-start;
-}
-
-.inspectorDetail {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  flex-direction: column;
-  margin-inline: -1rem;
-}
-
-.inspectorDetail > section {
-  flex: 1 1 auto;
-  padding-inline: 1rem;
-}
-
-.identity {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.identity__line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.identity__meta {
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.identity__meta code {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
 }
 
 .ihead {
@@ -1413,6 +1563,11 @@
   gap: 0.5rem;
 }
 
+/* The tags keep their width; a long name gives way first. */
+.ihead[data-variant="item"] h3 .tag {
+  flex: none;
+}
+
 .ihead__name {
   min-width: 0;
   overflow: hidden;
@@ -1434,13 +1589,6 @@
   font-size: 0.6875rem;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-}
-
 .goldAction {
   border-color: var(--line-gold);
   color: var(--gold-bright);
@@ -1452,12 +1600,20 @@
 }
 
 .section__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0;
   color: var(--text-faint);
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.section__head h4 {
+  margin: 0;
+  font: inherit;
 }
 
 .relations {
@@ -1611,8 +1767,11 @@
 
 .finding {
   display: grid;
+  min-width: 0;
   gap: 0.375rem;
   padding: 0.75rem 0.875rem;
+  /* A long ID, such as a missing requirement's, wraps rather than widening the card past the pane. */
+  overflow-wrap: anywhere;
   border: 0.0625rem solid var(--line);
   border-radius: 0.75rem;
   background: var(--panel-soft);
@@ -1642,13 +1801,29 @@
   margin: 0;
   font-size: 0.84375rem;
   font-weight: 650;
+  line-height: 1.45;
 }
 
-.finding p {
+.finding p,
+.finding ul {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.78125rem;
   line-height: 1.55;
+}
+
+.finding ul {
+  padding-inline-start: 1rem;
+}
+
+.finding .iacts {
+  margin-block-start: 0.25rem;
+}
+
+/* A findings section: its head, then its cards, a pane's gap apart. */
+.findings {
+  display: grid;
+  gap: 0.75rem;
 }
 
 .adjustments__intro {
@@ -1666,190 +1841,328 @@
   border-top: 0.0625rem solid var(--line);
 }
 
+.why {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78125rem;
+  line-height: 1.55;
+}
+
+/* The item's action row: the runtime switch, then its actions. */
+.iacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.iacts__message {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.iacts__message:empty {
+  display: none;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  block-size: 1.75rem;
+  padding: 0 0.625rem 0 0.25rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch i,
+.miniSwitch {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: 1.875rem;
+  block-size: 1.125rem;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+}
+
+.switch i::after,
+.miniSwitch::after {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-start: 0.125rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+  content: "";
+}
+
+.switch[aria-checked="true"] i,
+.miniSwitch[aria-checked="true"] {
+  background: color-mix(in srgb, var(--success) 70%, transparent);
+}
+
+.switch[aria-checked="true"] i::after,
+.miniSwitch[aria-checked="true"]::after {
+  inset-inline-start: 0.875rem;
+  background: #fff;
+}
+
+.switch[aria-checked="mixed"] i {
+  background: color-mix(in srgb, var(--warning) 55%, transparent);
+}
+
+.switch[aria-checked="mixed"] i::after {
+  inset-inline-start: 0.5rem;
+  background: #fff;
+}
+
+.switch:disabled,
+.miniSwitch:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.switch:focus-visible,
+.miniSwitch:focus-visible,
+.seg button:focus-visible,
+.ibtn:focus-visible,
+.ent__acts button:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+/* Entries: All or Adjusted, then a compact list with a switch per entry. */
+.seg {
+  display: inline-flex;
+  flex: none;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  block-size: 1.625rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: none;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.seg button[aria-pressed="true"] {
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.ents {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+  list-style: none;
+}
+
+.ent {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 2.5rem;
+  padding: 0.3125rem 0.625rem;
+}
+
+.ent + .ent {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.ent__kind {
+  justify-self: start;
+  padding: 0 0.375rem;
+  border-radius: 0.3125rem;
+  color: var(--text-muted);
+  background: var(--muted);
+  font-size: 0.65625rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+}
+
+.ent__main {
+  min-width: 0;
+}
+
+.ent__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ent__sub {
+  display: block;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+
+.ent__sub[data-tone="gold"] {
+  color: var(--gold-bright);
+}
+
+.ent__sub[data-tone="warn"] {
+  color: var(--warning);
+}
+
+.ent__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.625rem;
+  margin-block-start: 0.125rem;
+}
+
+.ent__acts button {
+  padding: 0;
+  border: 0;
+  color: var(--gold-bright);
+  background: none;
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ent__acts button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.ent__diff {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.miniSwitch {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+
+.ibtn {
+  display: inline-grid;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  place-items: center;
+  padding: 0;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ibtn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--accent);
+}
+
+.ibtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.ibtn svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+/* Adjustments: one card per item under its kind of change, with its first entries along a rule. */
+.diff {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.diff__top {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.diff__top strong {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff code {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.71875rem;
+}
+
+.diff__ent {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.625rem;
+  padding-inline-start: 0.625rem;
+  border-inline-start: 0.125rem solid var(--line);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.diff__ent span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector .placeholder {
+  align-content: center;
+  gap: 0.625rem;
+  font-size: inherit;
+}
+
+
 @media (prefers-reduced-motion: reduce) {
   .card,
   .edge {
     transition: none;
   }
-}
-
-/* Command bar (56px): title, file or Tavern line, verdict, adjustment actions and the page task. */
-.commandBar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.875rem;
-  min-width: 0;
-  block-size: 3.5rem;
-  padding: 0 0.625rem 0 1rem;
-  border: 0.0625rem solid var(--line);
-  border-radius: 0.875rem;
-  background: var(--panel);
-  box-shadow: var(--shadow-surface);
-}
-
-.commandBar__title {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.commandBar__title h1 {
-  margin: 0;
-  font-family: var(--font-family-serif);
-  font-size: 1.1875rem;
-  font-weight: 700;
-}
-
-.commandBar__icon {
-  display: grid;
-  place-items: center;
-  color: var(--gold-bright);
-}
-
-.commandBar__icon svg {
-  inline-size: 1.625rem;
-  block-size: 1.625rem;
-  stroke-width: 1.4;
-}
-
-.commandBar__separator {
-  flex: none;
-  inline-size: 0.0625rem;
-  block-size: 1.5rem;
-  background: var(--line);
-}
-
-/* File status or the Tavern line: one line, truncated, beside the title. */
-.commandBar__setup {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-/* A file icon, the name, then what replacing it does; Tavern's line leaves out the icon. */
-.commandBar__setup > p {
-  display: flex;
-  min-width: 0;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-2);
-  margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.commandBar__setup > p > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.commandBar__setup > p > span + span {
-  color: var(--text-faint);
-}
-
-.commandBar__setup strong {
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.commandBar__verdict {
-  --verdict-tone: var(--info);
-  display: inline-flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-inline-size: 22rem;
-  align-items: center;
-  gap: 0.625rem;
-  block-size: 2.25rem;
-  padding: 0 0.75rem;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--text);
-  background: var(--panel-soft);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.commandBar__verdict:hover {
-  border-color: var(--line-strong);
-}
-
-.commandBar__verdict:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: 0.125rem;
-}
-
-.commandBar__verdict[data-tone="success"] {
-  --verdict-tone: var(--success);
-}
-
-.commandBar__verdict[data-tone="warning"] {
-  --verdict-tone: var(--warning);
-}
-
-.commandBar__verdict[data-tone="danger"] {
-  --verdict-tone: var(--error);
-}
-
-/* Flat dot: no halo around the verdict tone. */
-.commandBar__dot {
-  flex: none;
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: var(--radius-full);
-  background: var(--verdict-tone);
-}
-
-.commandBar__verdict strong {
-  flex: none;
-  font-size: var(--text-sm);
-  font-weight: 650;
-}
-
-.commandBar__verdict > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-}
-
-.commandBar__actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-/* Every bar button is 34px; the icon ones square, with Undo's count as a 17px gold badge. */
-.commandBar__actions [data-slot="button"] {
-  block-size: 2.125rem;
-}
-
-.commandBar__actions [data-slot="button"][data-size^="icon"] {
-  inline-size: 2.125rem;
-}
-
-.commandBar__actions [data-slot="button"][data-size="icon"] > span[aria-hidden="true"] {
-  min-inline-size: 1.0625rem;
-  block-size: 1.0625rem;
-  padding-inline: 0.25rem;
-  background: var(--gold-bright);
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1.0625rem;
-}
-
-.commandBar__actions [data-action="repair"] {
-  border-color: var(--line-gold);
-  color: var(--gold-bright);
 }
 
 /* The workbench's primary steps, Select JSON file, Read character and Save among them, fill gold. */
@@ -1861,65 +2174,6 @@
 
 .body [data-slot="button"][data-variant="default"]:hover {
   background: color-mix(in srgb, var(--gold-bright) 86%, var(--bg));
-}
-
-/* The page task sits after a rule; each step keeps its place and width while it is busy. */
-.commandBar__task {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.commandBar__actions > * + .commandBar__task {
-  margin-inline-start: 0.25rem;
-  padding-inline-start: 0.625rem;
-  border-inline-start: 0.0625rem solid var(--line);
-}
-
-.commandBar__task > * {
-  flex: none;
-}
-
-.commandBar__task > [data-slot="button"] {
-  justify-content: center;
-}
-
-/* Read character and Reading, then Read again and Reading, then Save, Verifying, Confirm and Saving share widths. */
-.commandBar__task > [data-slot="button"]:first-child {
-  min-inline-size: 7.5rem;
-}
-
-.commandBar__task > [data-slot="button"][data-variant="default"]:only-child {
-  min-inline-size: 9rem;
-}
-
-.commandBar__task > [data-slot="button"]:last-child:not(:first-child) {
-  min-inline-size: 6.5rem;
-}
-
-/* From 40rem to 64rem the bar keeps one line: the file line and the verdict's description give way first. */
-@media (max-width: 63.99rem) {
-  .commandBar {
-    gap: 0.625rem;
-  }
-
-  .commandBar__setup,
-  .commandBar__verdict > span:last-child {
-    display: none;
-  }
-
-  .commandBar__separator {
-    display: none;
-  }
-
-  .commandBar__verdict {
-    margin-inline-start: auto;
-  }
-
-  .commandBar__task > [data-slot="button"]:first-child {
-    min-inline-size: 0;
-  }
 }
 
 /*
@@ -1934,6 +2188,9 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  /* The board's page text: 14px on a 1.45 line, in the page and in its sheets. */
+  font-size: 0.875rem;
+  line-height: 1.45;
 }
 
 .phone__find {
@@ -1982,16 +2239,28 @@
   outline-offset: 0.125rem;
 }
 
-.phone__browse {
+.phone__browse,
+.phone__browse:hover {
   flex: none;
+  gap: 0.375rem;
   block-size: 2.5rem;
+  padding: 0 0.875rem;
+  border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-full);
+  color: var(--text);
+  background: var(--panel);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.phone__browse svg {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
 }
 
 .phone__browse[aria-expanded="true"] {
   border-color: var(--line-gold);
   color: var(--gold-bright);
-  background: var(--gold-softer);
 }
 
 .phone__empty {
@@ -2000,7 +2269,7 @@
   align-content: start;
   justify-items: center;
   gap: 0.75rem;
-  padding: 7rem 1.5rem 0;
+  padding: 7.25rem 1.5rem 0;
   text-align: center;
 }
 
@@ -2041,7 +2310,9 @@
 }
 
 .map[data-variant="phone"] .canvas {
-  background: var(--bg);
+  border-radius: 0;
+  background-color: var(--bg);
+  background-size: 1.25rem 1.25rem;
 }
 
 /* What a fit uses on a phone: the canvas less the dock and tab bar, or less a half-height sheet. */
@@ -2073,8 +2344,34 @@
 /* The phone map draws no view controls: Fit view sits in the shell's float slot, on the ⋯ axis. */
 .map[data-variant="phone"] .focusChip {
   inset-block-start: 0.625rem;
+  gap: 0.375rem;
   max-inline-size: calc(100% - 1.5rem);
   block-size: 2rem;
+  padding: 0 0.25rem 0 0.75rem;
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.32);
+  font-size: 0.78125rem;
+}
+
+.map[data-variant="phone"] .focusChip b {
+  font-weight: 700;
+}
+
+/* Overview: a 26px filled pill at the chip's end. */
+.map[data-variant="phone"] .focusChip [data-slot="button"],
+.map[data-variant="phone"] .focusChip [data-slot="button"]:hover {
+  flex: none;
+  block-size: 1.625rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.map[data-variant="phone"] .edge circle {
+  stroke: var(--bg);
 }
 
 /* Phone cards are 140×48: the status dot and name, then the version and a short status. */
@@ -2289,15 +2586,6 @@
   padding: 0 1rem 0.625rem;
 }
 
-.phoneSheet__tabs {
-  display: flex;
-}
-
-.phoneSheet__tabs > button {
-  flex: 1 1 0;
-  justify-content: center;
-}
-
 .phoneSheet__actions {
   display: flex;
   min-width: 0;
@@ -2345,7 +2633,10 @@
   inset-block: calc(var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, 0rem)) 0;
   display: flex;
   flex-direction: column;
-  padding-block-end: var(--phone-map-foot);
+  padding-block-end: calc(
+    var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem)
+    + var(--mobile-shell-float-gap, 0.625rem)
+  );
   background: var(--bg);
 }
 
@@ -2354,9 +2645,102 @@
   padding: 1.5rem 1rem;
 }
 
-/* Item and group rows lead with their status dot; entry rows lead with nothing. */
+/*
+ * Results as the board lists them: 32px scope chips over a hairline, then per kind a caption and a 14px-radius list
+ * of 52px rows. Item and group rows lead with their status dot; entry rows lead with nothing.
+ */
+.results[data-variant="phone"] .results__scope {
+  flex-wrap: nowrap;
+  gap: 0.375rem;
+  margin: 0;
+  overflow-x: auto;
+  padding: 0.625rem 0.75rem;
+  scrollbar-width: none;
+}
+
+.results[data-variant="phone"] .chip {
+  flex: none;
+  gap: 0.375rem;
+  block-size: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.results[data-variant="phone"] .results__body {
+  padding: 0 0.75rem 1rem;
+}
+
+.results[data-variant="phone"] .groupLabel {
+  margin: 0.875rem 0.25rem 0.375rem;
+  font-size: 0.71875rem;
+  line-height: 1.45;
+}
+
+.results[data-variant="phone"] .hit {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "dot name end"
+    "dot sub end";
+  gap: 0;
+  min-block-size: 3.25rem;
+  padding: 0.375rem 0.75rem;
+  border: 0.0625rem solid var(--line);
+  border-block-start: 0;
+  border-radius: 0;
+  background: var(--panel);
+}
+
+.results[data-variant="phone"] .hit:hover,
+.results[data-variant="phone"] .hit[data-active] {
+  background: var(--panel);
+}
+
+.results[data-variant="phone"] .groupLabel + .hit {
+  border-block-start: 0.0625rem solid var(--line);
+  border-start-start-radius: 0.875rem;
+  border-start-end-radius: 0.875rem;
+}
+
+.results[data-variant="phone"] .hit:last-child {
+  border-end-start-radius: 0.875rem;
+  border-end-end-radius: 0.875rem;
+}
+
 .results[data-variant="phone"] .hit > .dot {
-  justify-self: center;
+  grid-area: dot;
+  margin-inline-end: 0.625rem;
+}
+
+.results[data-variant="phone"] .hit > span:empty:not(.dot) {
+  display: none;
+}
+
+.results[data-variant="phone"] .hit__name {
+  grid-area: name;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.results[data-variant="phone"] .hit__name mark {
+  font-weight: inherit;
+}
+
+.results[data-variant="phone"] .hit__end {
+  grid-area: end;
+  margin-inline-start: 0.625rem;
+  font-size: 0.71875rem;
+}
+
+.results[data-variant="phone"] .hit__sub {
+  grid-area: sub;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+/* While searching the field takes the bar and the results the page: no dock or float slot under them. */
+:global(:root):has(.phone[data-searching]) :global(.c-mobile-float) {
+  display: none;
 }
 
 .phoneResults .results {
@@ -2395,6 +2779,7 @@
   inline-size: auto;
   border: 0;
   background: none;
+  box-shadow: none;
 }
 
 /* On a phone the list sits 16px in: a 17px title with its count, a 40px filter, then two-line 52px rows. */
@@ -2419,8 +2804,71 @@
   border-bottom: 0;
 }
 
+.sheet[data-variant="sheet"] .sheet__tools {
+  gap: 0.75rem;
+}
+
+/* The filter is a 40px pill on a strong hairline; its glass is 15px and faint. */
 .sheet[data-variant="sheet"] .sheet__tools [data-slot="input-group"] {
   block-size: 2.5rem;
+  padding: 0 0.75rem;
+  gap: 0.5rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  background: transparent;
+  box-shadow: none;
+}
+
+.sheet[data-variant="sheet"] .sheet__tools [data-slot="input-group"] svg {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+  color: var(--text-faint);
+}
+
+.sheet[data-variant="sheet"] .sheet__tools [data-slot="input-group-addon"] {
+  padding: 0;
+}
+
+.sheet[data-variant="sheet"] .sheet__tools input {
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+/* One row of 32px chips that scrolls sideways, every chip shown, the sort chip last. */
+.sheet[data-variant="sheet"] .sheet__chips {
+  flex-wrap: nowrap;
+  gap: 0.375rem;
+  margin: 0 -1rem;
+  overflow-x: auto;
+  padding: 0 1rem;
+  scrollbar-width: none;
+}
+
+.sheet[data-variant="sheet"] .chip {
+  position: relative;
+  flex: none;
+  gap: 0.375rem;
+  block-size: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.sheet[data-variant="sheet"] .chip[data-select] {
+  gap: 0.25rem;
+  cursor: pointer;
+}
+
+.sheet[data-variant="sheet"] .chip[data-select] select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.sheet[data-variant="sheet"] .chip[data-select]:focus-within {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
 }
 
 .sheet[data-variant="sheet"] .sheet__list {
@@ -2478,17 +2926,17 @@
 .tileGroups {
   display: grid;
   gap: 0.75rem;
-  padding: 0 1rem 1rem;
 }
 
 .tileGroups .groupLabel {
-  margin-inline: 0;
+  margin: 0;
   font-size: 0.71875rem;
+  line-height: 1.45;
 }
 
 .tileGroups section {
   display: grid;
-  gap: 0.375rem;
+  gap: 0.75rem;
 }
 
 .tiles {
@@ -2537,6 +2985,7 @@
   white-space: nowrap;
 }
 
+/* The count reads as the board renders it: 13px bold in the label's muted tone, on the 20px count's 22px line. */
 .tile__count {
   font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
@@ -2544,17 +2993,470 @@
   line-height: 1.1;
 }
 
-.tile__count[data-tone="danger"] {
-  color: var(--error);
-}
-
-.tile__count[data-tone="gold"] {
-  color: var(--gold-bright);
+.tile__count > span {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
 }
 
 .tile__bar {
   grid-column: 1 / -1;
   margin-block-start: 0.25rem;
+}
+
+/*
+ * Phone sheets, value for value from the ConfigPhone board: a 20px-radius sheet with a flat shadow, a 17px title over
+ * 12px faint meta and a 36px hairline close, 34px pill buttons, a 32px segmented control, 36px relation pills and
+ * 56px entry rows with 40×24 switches.
+ */
+.phoneSheet {
+  box-shadow: 0 -0.75rem 2rem rgb(0 0 0 / 0.35);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.phoneSheet__head {
+  gap: 0.625rem;
+  padding: 0 1rem 0.75rem;
+}
+
+.phoneSheet__title h2,
+.phoneSheet__heading {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.phoneSheet__title p,
+.phoneSheet__meta {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.phoneSheet__meta code {
+  font-family: inherit;
+}
+
+.phoneSheet__head .ihead__tile svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  stroke-width: 1.8;
+}
+
+.phoneSheet__close,
+.phoneSheet__close:hover,
+.sheet[data-variant="sheet"] .sheet__head [data-slot="button"][data-size="icon"],
+.sheet[data-variant="sheet"] .sheet__head [data-slot="button"][data-size="icon"]:hover {
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: none;
+}
+
+.phoneSheet__close svg,
+.sheet[data-variant="sheet"] .sheet__head [data-slot="button"][data-size="icon"] svg {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+.phoneSheet__back,
+.phoneSheet__back:hover {
+  gap: 0.125rem;
+  block-size: 2.25rem;
+  margin-inline-start: 0;
+  padding: 0 0.5rem 0 0.125rem;
+  color: var(--gold-bright);
+  background: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.phoneSheet__back svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.phoneSheet__body {
+  gap: 0.75rem;
+  padding: 0 1rem 0.875rem;
+}
+
+.phoneSheet__body > .pane,
+.phoneSheet__body[data-detail="item"] > .pane {
+  gap: 0.75rem;
+  padding: 0;
+}
+
+/* Checks and adjustments: the segmented control, then the open tab's 34px actions. */
+.phoneSheet__tools {
+  gap: 0.75rem;
+  padding: 0 1rem 0.75rem;
+}
+
+.phoneSeg,
+.sheetTabs {
+  display: flex;
+  flex: none;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+}
+
+.phoneSeg > button,
+.sheetTabs > button {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  block-size: 2rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.phoneSeg > button[aria-selected="true"],
+.sheetTabs > button[aria-selected="true"] {
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.phoneSeg > button:focus-visible,
+.sheetTabs > button:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.phoneSheet__actions {
+  gap: 0.5rem;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+}
+
+.phoneSheet [data-slot="button"]:where(:not(.phoneSheet__close, .phoneSheet__back, [data-size^="icon"])) {
+  flex: none;
+  gap: 0.375rem;
+  block-size: 2.125rem;
+  padding: 0 0.75rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.phoneSheet [data-slot="button"][data-action="repair"] {
+  border-color: var(--gold-bright);
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
+}
+
+.phoneSheet [data-slot="button"][data-variant="destructive"] {
+  border-color: color-mix(in srgb, var(--error) 45%, transparent);
+  color: var(--error);
+}
+
+.phoneSheet [data-slot="button"].goldAction {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+}
+
+.phoneSheet [data-slot="button"]:disabled {
+  opacity: 0.62;
+}
+
+/* Checks: "Resolve first · N", then a 14px-radius card per finding with its category chip and 34px fixes. */
+.phoneSheet__body .findings {
+  gap: 0.625rem;
+}
+
+.phoneSheet__body .section__head {
+  font-size: 0.71875rem;
+  line-height: 1.45;
+}
+
+.phoneSheet__body .finding {
+  gap: 0.375rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.875rem;
+}
+
+.phoneSheet__body .finding__category {
+  padding: 0 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.1875rem;
+}
+
+.phoneSheet__body .finding h5 {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.phoneSheet__body .finding p,
+.phoneSheet__body .finding ul {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.phoneSheet__body .finding .iacts,
+.phoneSheet__body .iacts {
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  margin: 0 -1rem;
+  overflow-x: auto;
+  padding: 0 1rem;
+  scrollbar-width: none;
+}
+
+.phoneSheet__body .finding .iacts {
+  margin: 0.125rem -0.875rem 0;
+  padding: 0 0.875rem;
+}
+
+/* An item: its note (no actions on a phone), the switch and actions in one scrolling row, then Relations or Entries. */
+.phoneSheet__body .note {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5625rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.phoneSheet__body .note[data-tone="muted"] {
+  border-color: var(--line);
+  background: var(--panel-soft);
+}
+
+.phoneSheet__body .note[data-tone="danger"] {
+  background: color-mix(in srgb, var(--error) 7%, transparent);
+}
+
+.phoneSheet__body .note__icon {
+  flex: none;
+}
+
+.phoneSheet__body .switch {
+  flex: none;
+  gap: 0.5rem;
+  block-size: 2.125rem;
+  padding: 0 0.75rem 0 0.3125rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.phoneSheet__body .switch i {
+  inline-size: 2rem;
+  block-size: 1.25rem;
+}
+
+.phoneSheet__body .switch i::after {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.phoneSheet__body .switch[aria-checked="true"] i::after {
+  inset-inline-start: 0.875rem;
+}
+
+.phoneSheet__body .switch[aria-checked="mixed"] i::after {
+  inset-inline-start: 0.5rem;
+}
+
+.sheetRelations {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.sheetRelations > div {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.sheetRelations dt {
+  color: var(--text-faint);
+  font-size: 0.71875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+
+.sheetRelations dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+.sheetRelations .pill {
+  gap: 0.375rem;
+  block-size: 2.25rem;
+  padding: 0 0.75rem 0 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.sheetRelations .pill code {
+  font-size: 0.6875rem;
+}
+
+.sheetRelations .pill[data-tone="group"] {
+  border-style: dashed;
+}
+
+.section[data-variant="sheet"] > .section__head {
+  display: none;
+}
+
+.section[data-variant="sheet"] .ents {
+  border-radius: 0.875rem;
+}
+
+.section[data-variant="sheet"] .ent {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "kind name switch"
+    "sub sub switch"
+    "acts acts acts"
+    "diff diff diff";
+  gap: 0;
+  min-block-size: 3.5rem;
+  padding: 0.375rem 0.75rem;
+}
+
+/* The kind tags the name on its line; the state follows underneath. */
+.section[data-variant="sheet"] .ent__main {
+  display: contents;
+}
+
+.section[data-variant="sheet"] .ent__kind {
+  grid-area: kind;
+  margin-inline-end: 0.375rem;
+  padding: 0 0.3125rem;
+  font-size: 0.65625rem;
+  line-height: 1.0625rem;
+}
+
+.section[data-variant="sheet"] .ent__name {
+  grid-area: name;
+  font-weight: 600;
+}
+
+.section[data-variant="sheet"] .miniSwitch {
+  grid-area: switch;
+  margin-inline-start: 0.625rem;
+}
+
+.section[data-variant="sheet"] .ent__acts {
+  grid-area: acts;
+}
+
+.section[data-variant="sheet"] .ent__diff {
+  grid-area: diff;
+}
+
+.section[data-variant="sheet"] .ent__sub {
+  grid-area: sub;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.section[data-variant="sheet"] .ent__sub[data-tone="muted"] {
+  color: var(--text-muted);
+}
+
+.section[data-variant="sheet"] .miniSwitch {
+  inline-size: 2.5rem;
+  block-size: 1.5rem;
+}
+
+.section[data-variant="sheet"] .miniSwitch::after {
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 0.1875rem;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.section[data-variant="sheet"] .miniSwitch[aria-checked="true"]::after {
+  inset-inline-start: 1.1875rem;
+}
+
+.section[data-variant="sheet"] .pager {
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78125rem;
+}
+
+.section[data-variant="sheet"] .pager > span {
+  margin-inline-end: auto;
+}
+
+.section[data-variant="sheet"] .ibtn {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-color: var(--line);
+}
+
+.section[data-variant="sheet"] .ibtn svg {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+/*
+ * The configuration page's search bar, as its board draws it: a 40px pill on the panel with a gold hairline, an 18px
+ * faint glass, 15px text and a 30px clear cross, then Cancel.
+ */
+:global(:root):has(.phone[data-searching]) :global(.c-mobile-topbar__search-field) {
+  gap: 0.5rem;
+  padding: 0 0.375rem 0 0.75rem;
+  border-color: var(--line-gold);
+  background: var(--panel);
+}
+
+:global(:root):has(.phone[data-searching]) :global(.c-mobile-topbar__search-icon) {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  color: var(--text-faint);
+}
+
+:global(:root):has(.phone[data-searching]) :global(.c-mobile-topbar__search-input) {
+  font-size: 0.9375rem;
+}
+
+:global(:root):has(.phone[data-searching]) :global(.c-mobile-topbar__search-reset) {
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+}
+
+:global(:root):has(.phone[data-searching]) :global(.c-mobile-topbar__search-reset svg) {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+/* The ⋯ menu dims the page under a flat scrim; its trailing words are faint. */
+:global(body):has(.phone):has(:global(.c-mobile-menu))::after {
+  position: fixed;
+  z-index: calc(var(--mobile-shell-z, 40) + 5);
+  inset: 0;
+  background: rgb(0 0 0 / 0.35);
+  content: "";
+  pointer-events: none;
+}
+
+:global(:root):has(.phone) :global(.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__trailing) {
+  color: var(--text-faint);
 }
 
 /* The apply toast spans the width above the dock instead of covering it, and gives way to a sheet or the ⋯ menu. */
@@ -2563,6 +3465,21 @@
   :global(:root):has(.phone[data-searching]) :global(.c-toaster__toast):has(:global([data-tavern-apply-toast])),
   :global(:root):has(.phone):has(:global(.c-mobile-menu)) :global(.c-toaster__toast):has(:global([data-tavern-apply-toast])) {
     display: none;
+  }
+
+  /* Its dismiss cross is the board's: 15px in a 28px target, tucked into the corner. */
+  :global(:root):has(.phone) :global(.c-toaster__toast):has(:global([data-tavern-apply-toast])) :global(.c-toaster__close) {
+    min-inline-size: 1.75rem;
+    min-block-size: 1.75rem;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    margin: -0.25rem -0.375rem 0 0;
+    color: var(--text-muted);
+  }
+
+  :global(:root):has(.phone) :global(.c-toaster__toast):has(:global([data-tavern-apply-toast])) :global(.c-toaster__close svg) {
+    inline-size: 0.9375rem;
+    block-size: 0.9375rem;
   }
 
   :global(:root):has(.phone) :global(.c-toaster__viewport) {
@@ -2580,3 +3497,92 @@
   }
 }
 
+/*
+ * The inspector's buttons are the design's: 34px pills on a strong line, 28px small ones, a bare variant, gold for
+ * a suggested step, red for a destructive one and a solid gold primary. Icons stay only on icon buttons.
+ */
+.inspector [data-slot="button"] {
+  gap: 0.375rem;
+  block-size: 2.125rem;
+  padding: 0 0.75rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.inspector [data-slot="button"]:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.inspector [data-slot="button"]:disabled {
+  opacity: 0.62;
+}
+
+.inspector [data-slot="button"]:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.inspector [data-slot="button"][data-size="sm"],
+.inspector [data-slot="button"][data-size="xs"] {
+  block-size: 1.75rem;
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+}
+
+.inspector [data-slot="button"][data-size^="icon"] {
+  inline-size: 2.125rem;
+  padding: 0;
+}
+
+.inspector [data-slot="button"][data-size="icon-sm"],
+.inspector [data-slot="button"][data-size="icon-xs"] {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.inspector [data-slot="button"][data-variant="ghost"] {
+  border-color: transparent;
+}
+
+.inspector [data-slot="button"][data-variant="destructive"] {
+  border-color: color-mix(in srgb, var(--error) 45%, transparent);
+  color: var(--error);
+}
+
+.inspector [data-slot="button"][data-variant="default"] {
+  border-color: var(--gold-bright);
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
+}
+
+.inspector [data-slot="button"].goldAction,
+.inspector [data-slot="button"][data-action="repair"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: transparent;
+}
+
+.inspector .iacts [data-slot="button"]:not([data-size^="icon"]) svg,
+.inspector .note [data-slot="button"] svg {
+  display: none;
+}
+
+/*
+ * On the desktop the page's toasts sit at the map's lower left, clear of the inspector and the view controls, as
+ * the board draws the Tavern save feedback. A framed workbench leaves the toasts to its host.
+ */
+@supports (anchor-name: --configuration-canvas) {
+  @media (min-width: 40.0625rem) {
+    :global(:root):has(.body:not([data-breakpoints="container"]) .canvas) :global(.c-toaster__viewport) {
+      position-anchor: --configuration-canvas;
+      right: auto;
+      bottom: calc(anchor(bottom) + 0.75rem);
+      left: calc(anchor(left) + 0.75rem);
+      width: min(24rem, calc(anchor-size(width) - 15.75rem));
+    }
+  }
+}

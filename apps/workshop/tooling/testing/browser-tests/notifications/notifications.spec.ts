@@ -98,13 +98,13 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   await page.goto(managementPath);
   await managementButton(page, 'New announcement').click();
   await page.getByLabel('Title', { exact: true }).fill(title);
-  await page.getByLabel('Body (Markdown)', { exact: true }).fill('## Preview heading\n\nA **bold** update with a [Workshop link](/workshop).');
+  await page.getByRole('textbox', { name: 'Body', exact: true }).fill('## Preview heading\n\nA **bold** update with a [Workshop link](/workshop).');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Preview heading', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Workshop link' })).toHaveAttribute('href', '/workshop');
   await page.screenshot({ path: testInfo.outputPath('editor.png'), fullPage: true });
   const creation = page.waitForResponse((response) => response.url().endsWith(`${apiPath}/sends`) && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await page.getByRole('button', { name: 'Publish announcement', exact: true }).click();
   const created = await creation;
   expect(created.ok()).toBe(true);
   const notificationId = notificationSendResultCodec.decode(await created.json()).data.first.id;
@@ -122,7 +122,7 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   await page.goto(managementPath);
   await expect(managementButton(page, 'New announcement')).toBeVisible();
   await page.getByRole('button', { name: `Edit: ${title}`, exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Body (Markdown)', exact: true })).toHaveText(/Preview heading/);
+  await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toHaveText(/Preview heading/);
   await page.getByLabel('Title', { exact: true }).fill(`${title} edited`);
   const edit = page.waitForResponse((response) => response.url().endsWith(`${apiPath}/${notificationId}`) && response.request().method() === 'PUT');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -151,7 +151,7 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
   await page.getByRole('navigation', { name: 'Notification lists', exact: true }).getByRole('button', { name: /^Personal/u }).click();
   await managementButton(page, 'New message').click();
   await page.getByLabel('Title', { exact: true }).fill(title);
-  await page.getByRole('textbox', { name: 'Body (Markdown)', exact: true }).fill('A private **poll** for the browser test recipient.');
+  await page.getByRole('textbox', { name: 'Body', exact: true }).fill('A private **poll** for the browser test recipient.');
   await page.getByRole('radio', { name: /Specific people/u }).check();
   await page.getByRole('combobox', { name: 'Add a recipient', exact: true }).fill(accounts.member.subject);
   await page.getByRole('combobox', { name: 'Add a recipient', exact: true }).press('Enter');

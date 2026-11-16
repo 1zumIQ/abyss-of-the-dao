@@ -70,6 +70,7 @@ export function PreviewPanel() {
         setPanelState((current) => ({ ...current, expanded }));
       }}
       preview={preview}
+      surface={embedMode === 'embed' ? 'tavern' : 'file'}
     />
   );
 

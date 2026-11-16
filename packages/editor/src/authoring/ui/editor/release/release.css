@@ -228,6 +228,8 @@
 /* Publication actions and shared action rows. */
 .c-release-card {
   container-type: inline-size;
+  /* Its head, rows and toolbars run to the panel's edges, so it leaves out the panel's inset. */
+  padding: 0;
 }
 
 /* Use the existing title/badge gap without increasing the header or action row. */

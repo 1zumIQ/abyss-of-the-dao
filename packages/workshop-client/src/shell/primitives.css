@@ -7,19 +7,11 @@
   border: 0;
 }
 
+/* The note above stale content. Without a failed refresh it keeps its live region mounted but leaves the flow, so stacked pages gain no blank row. */
 .c-workshop-stale-data__status {
-  display: inline-flex;
   min-width: 0;
-  inline-size: min(100%, 9rem);
-  height: 2rem;
-  vertical-align: middle;
-  justify-self: end;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0;
 }
 
-/* Without a failed refresh the status keeps its live region mounted but leaves the flow, so stacked pages gain no blank row. */
 .c-workshop-stale-data__status--idle {
   position: absolute;
   inline-size: 0.0625rem;
@@ -29,20 +21,155 @@
   white-space: nowrap;
 }
 
-.c-workshop-stale-data__status > :first-child {
-  flex: 1;
-  padding-inline-end: 0.375rem;
+/* A one-line note in the page: an icon, the sentence and at most one action. data-tone: neutral (default) or warning. */
+.c-workshop-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.6;
 }
 
-.c-workshop-stale-data__retry {
-  display: inline-flex;
-  inline-size: 2.75rem;
-  block-size: 2rem;
+.c-workshop-note[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+  background: color-mix(in srgb, var(--warning) 9%, transparent);
+}
+
+.c-workshop-note__icon {
+  inline-size: 1rem;
+  block-size: 1rem;
   flex: none;
+  margin-block-start: 0.2rem;
+}
+
+.c-workshop-note[data-tone="warning"] .c-workshop-note__icon {
+  color: var(--warning);
+}
+
+.c-workshop-note__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-workshop-note > [data-slot="button"] {
+  flex: none;
+  margin-block: -0.125rem;
+}
+
+/* A data state inside the page's frame: failed, missing, refused or signed out. data-tone: neutral (default) or error. */
+.c-workshop-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  padding: 2.5rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  text-align: center;
+}
+
+.c-workshop-state__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: 999px;
+  background: var(--panel-raised);
+  color: var(--text-muted);
+}
+
+.c-workshop-state[data-tone="error"] .c-workshop-state__icon {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+}
+
+.c-workshop-state__icon svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.c-workshop-state__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.c-workshop-state__description {
+  max-width: 30rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-workshop-state__details {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.c-workshop-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-block-start: 0.25rem;
+}
+
+/* Signing in from a state: the consent on one quiet line over a button of its own width. */
+.c-workshop-state .c-workshop-login-action {
+  justify-items: center;
+  inline-size: auto;
+  max-inline-size: 100%;
+}
+
+.c-workshop-state .c-legal-consent {
+  display: flex;
   align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-xs);
+  text-align: start;
+}
+
+.c-workshop-state .c-legal-consent > input {
+  margin: 0;
+}
+
+.c-workshop-state .c-legal-consent__copy small {
+  display: inline;
+  margin: 0 0 0 var(--space-2);
+}
+
+.c-workshop-state .c-workshop-login-action__buttons {
+  grid-auto-columns: auto;
   justify-content: center;
 }
 
+.c-workshop-state .c-workshop-login-action__buttons > :is(button, [data-slot="button"]) {
+  block-size: 2rem;
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+.c-workshop-state__diagnostics {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
 
 /* Inline action feedback beside forms and buttons. data-tone: neutral (default), success, warning, error. */
 .c-feedback-text {
@@ -234,10 +361,11 @@
   letter-spacing: 0.02em;
 }
 
-/* Panels. */
+/* Panels: the design system's panel, inset by its own padding. */
 .c-panel {
   min-width: 0;
   max-width: 100%;
+  padding: var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel);
@@ -272,6 +400,11 @@
   padding: var(--space-5);
   min-width: 0;
   max-width: 100%;
+}
+
+/* A body with nothing in it, such as a pager on its only page, takes no room. */
+.c-panel__body:empty {
+  display: none;
 }
 
 /* Fact lists with labels and values. */

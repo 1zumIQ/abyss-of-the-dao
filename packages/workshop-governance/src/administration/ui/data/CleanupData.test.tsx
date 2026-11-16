@@ -87,7 +87,7 @@ describe('CleanupData access failures', () => {
     }
     render(<CleanupData queries={queries} />);
 
-    expect(screen.getAllByRole('heading', { name: /sign in.*administration/iu }))
+    expect(screen.getAllByRole('heading', { name: 'Sign in to manage the Workshop' }))
       .toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(1);
     expect(screen.queryByRole('heading', { name: 'Expired upload cleanup' }))
@@ -120,7 +120,7 @@ describe('CleanupData access failures', () => {
     });
     render(<CleanupData queries={queries} />);
 
-    expect(screen.getByRole('heading', { name: /administration.*unavailable/iu }))
+    expect(screen.getByRole('heading', { name: 'Administration couldn’t load' }))
       .toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Private asset reclamation' }))
       .toBeInTheDocument();

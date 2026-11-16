@@ -35,6 +35,7 @@ import {
   AdministrationSearch,
   AdministrationTable,
   AdministrationToolbar,
+  AdministrationPersonCover,
   useAdministrationDateFormat,
   useAdministrationNumberFormat,
   useCursorPages,
@@ -46,6 +47,9 @@ import { messages } from './messages';
 
 type Message = AdminMessageList['items'][number];
 type Retraction = Readonly<{ target: RetractNotificationsCommand['target']; count: number }>;
+
+/** The list opens on the last seven days; older messages are one filter away. */
+const DEFAULT_SENT = '7d';
 
 /** A retraction repeats until nothing it selects remains, within a bound against a runaway loop. */
 const RETRACT_ROUNDS = 100;
@@ -81,12 +85,24 @@ function SenderName({ sender }: Readonly<{ sender: NotificationSender | null }>)
   </span>;
 }
 
+/** An account's name, linked to its page where the host has one. */
+function PersonName({ person, className }: Readonly<{ person: NonNullable<Message['recipient']>; className?: string }>) {
+  const { host: { PersonLink } } = useNotificationAdministration();
+  return PersonLink
+    ? <PersonLink className={className} publisherId={person.publisherId}>{person.displayName}</PersonLink>
+    : <span className={className}>{person.displayName}</span>;
+}
+
+/** The recipient in a row: avatar, name and @username. */
 function Recipient({ message }: Readonly<{ message: Message }>) {
   const copy = useTranslations(messages);
-  if (!message.recipient) return <span className="c-notification-admin-ident__sub">{copy('unknownRecipient')}</span>;
-  return <div className="c-notification-admin-ident">
-    <span className="c-notification-admin-ident__title">{message.recipient.displayName}</span>
-    <span className="c-notification-admin-ident__sub">@{message.recipient.username}</span>
+  if (!message.recipient) return <span className="c-admin-ident__sub">{copy('unknownRecipient')}</span>;
+  return <div className="c-admin-ident">
+    <AdministrationPersonCover name={message.recipient.displayName} toneKey={message.recipient.publisherId} />
+    <div className="c-admin-ident__text">
+      <PersonName className="c-admin-ident__title" person={message.recipient} />
+      <span className="c-admin-ident__sub">@{message.recipient.username}</span>
+    </div>
   </div>;
 }
 
@@ -100,12 +116,12 @@ function ReadState({ read }: Readonly<{ read: Message['read'] }>) {
 function IdChip({ label, value }: Readonly<{ label: string; value: string }>) {
   const copy = useTranslations(messages);
   const [copied, setCopied] = useState<boolean | null>(null);
-  return <span className="c-notification-admin-id">
-    <span className="c-notification-admin-id__label">{label}</span>
-    <span className="c-notification-admin-id__value">{value}</span>
+  return <span className="c-admin-id c-notification-admin-id" title={value}>
+    <span className="c-admin-id__label">{label}</span>
+    <span className="c-admin-id__value">{value}</span>
     <button
       aria-label={copy('copyLabel', { label })}
-      className="c-admin-icon-button"
+      className="c-admin-id__copy"
       type="button"
       onClick={() => { void writeClipboardText(value, { operation: 'copy_notification_id' }).then((result) => setCopied(result.ok)); }}
     ><Copy aria-hidden="true" /></button>
@@ -123,9 +139,10 @@ function MessageDrawer({ message, onClose, onSender, onRetract }: Readonly<{
   const copy = useTranslations(messages);
   const date = useAdministrationDateFormat();
   const { client, host: { Drawer } } = useNotificationAdministration();
+  // The key carries the ID to the fetcher; reading it from `message` there would run while closed.
   const detail = useSWR(
-    message ? ['notification-administration', 'detail', message.id] : null,
-    ([, , id]: readonly [string, string, string]) => client.loadNotification(id),
+    message ? ['notification-administration', 'detail', message.id] as const : null,
+    ([, , id]) => client.loadNotification(id),
     { refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false },
   );
   return <Drawer
@@ -141,8 +158,15 @@ function MessageDrawer({ message, onClose, onSender, onRetract }: Readonly<{
   >
     {message ? <div className="c-notification-admin-message">
       <dl className="c-notification-admin-facts">
-        <dt>{copy('recipientColumn')}</dt><dd><Recipient message={message} /></dd>
-        <dt>{copy('senderColumn')}</dt><dd><SenderName sender={message.sender} /></dd>
+        <dt>{copy('recipientColumn')}</dt>
+        <dd>{message.recipient ? <>
+          <PersonName className="c-notification-admin-facts__name" person={message.recipient} />
+          {' '}<span className="c-notification-admin-facts__faint">@{message.recipient.username}</span>
+        </> : <span className="c-notification-admin-facts__faint">{copy('unknownRecipient')}</span>}</dd>
+        <dt>{copy('senderColumn')}</dt>
+        <dd>{message.sender ? <>
+          {message.sender.name}{' '}<span className="c-notification-admin-facts__faint">· {copy(`senderKind.${message.sender.kind}`)}</span>
+        </> : <span className="c-notification-admin-facts__faint">{copy('unknownSender')}</span>}</dd>
         <dt>{copy('sentColumn')}</dt><dd>{date(message.publishedAt)}</dd>
         <dt>{copy('readColumn')}</dt><dd><ReadState read={message.read} /></dd>
       </dl>
@@ -152,7 +176,6 @@ function MessageDrawer({ message, onClose, onSender, onRetract }: Readonly<{
           ? <p className="c-feedback-text" data-tone="error" role="alert">{copy(detail.error instanceof NotificationAdministrationClientError && detail.error.code === 'NOT_FOUND' ? 'notFound' : 'unavailable')}</p>
           : <p className="c-feedback-text" role="status">{copy('opening')}</p>}
       <IdChip label={copy('notificationId')} value={message.id} />
-      {message.batchId ? <IdChip label={copy('batchId')} value={message.batchId} /> : null}
     </div> : null}
   </Drawer>;
 }
@@ -170,7 +193,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   const filter: AdminMessageFilter = {
     search: url.values.q ?? '',
     sender: notificationSenderKeySchema.nullable().catch(null).parse(url.values.sender),
-    sent: adminMessageSentFilterSchema.catch('all').parse(url.values.sent ?? 'all'),
+    sent: adminMessageSentFilterSchema.catch(DEFAULT_SENT).parse(url.values.sent ?? DEFAULT_SENT),
     read: adminMessageReadFilterSchema.catch('any').parse(url.values.read ?? 'any'),
   };
   const queryKey = JSON.stringify(filter);
@@ -189,7 +212,8 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   const [retractError, setRetractError] = useState<unknown>(null);
   const [retracted, setRetracted] = useState<number | null>(null);
   const data = state.data;
-  const filtered = filter.search !== '' || filter.sender !== null || filter.sent !== 'all' || filter.read !== 'any';
+  const narrowed = filter.search !== '' || filter.sender !== null || filter.read !== 'any';
+  const filtered = narrowed || filter.sent !== 'all';
   const pageIds = data?.items.map((item) => item.id) ?? [];
   const pageChecked = pageIds.length > 0 && pageIds.every((id) => selected.ids.has(id));
   const selectionCount = selected.all ? data?.total ?? 0 : selected.ids.size;
@@ -235,21 +259,6 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
     {data ? <>
       {renderTabs(data.tabs)}
       {retracted !== null ? <p className="c-workshop-notice" data-tone="success" role="status">{copy('retracted', { count: number(retracted) })}</p> : null}
-      {selectionCount > 0 ? <div aria-label={copy('selection')} className="c-admin-bulkbar" role="region">
-        <span className="c-admin-bulkbar__count">
-          {selected.all ? copy('allSelected', { count: number(data.total) }) : copy('selected', { count: number(selectionCount) })}
-        </span>
-        {!selected.all && pageChecked && data.total > pageIds.length
-          ? <button className="c-admin-bulkbar__link" type="button" onClick={() => select(selected.ids, true)}>{copy('selectAll', { count: number(data.total) })}</button>
-          : null}
-        <div className="c-admin-bulkbar__actions">
-          <Button size="sm" variant="destructive" disabled={busy} onClick={() => askRetract(
-            selected.all ? { type: 'filter', filter } : { type: 'ids', ids: [...selected.ids] },
-            selectionCount,
-          )}>{copy('retractAction')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => select(new Set())}>{copy('clear')}</Button>
-        </div>
-      </div> : null}
       <AdministrationToolbar>
         <AdministrationSearch label={copy('searchPersonal')} placeholder={copy('searchPersonalPlaceholder')} value={filter.search} onCommit={(value) => url.update({ q: value === '' ? null : value })} />
         <ChipFilter
@@ -267,7 +276,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
             { value: '30d', label: copy('sent30d') },
             { value: 'all', label: copy('pollsAll') },
           ]}
-          onChange={(value) => url.update({ sent: value === 'all' ? null : value })}
+          onChange={(value) => url.update({ sent: value === DEFAULT_SENT ? null : value })}
         />
         <ChipFilter
           label={copy('readColumn')}
@@ -280,13 +289,31 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
           ]}
           onChange={(value) => url.update({ read: value === 'any' ? null : value })}
         />
-        <AdministrationCount>{copy(filtered ? 'shown' : 'personalTotal', { count: number(data.total) })}</AdministrationCount>
+        <AdministrationCount>{copy(
+          narrowed ? 'shown' : filter.sent === 'all' ? 'personalTotal' : `sentWindow.${filter.sent}`,
+          { count: number(data.total) },
+        )}</AdministrationCount>
       </AdministrationToolbar>
+      {selectionCount > 0 ? <div aria-label={copy('selection')} className="c-admin-bulkbar" role="region">
+        <span className="c-admin-bulkbar__count">
+          {selected.all ? copy('allSelected', { count: number(data.total) }) : copy('selected', { count: number(selectionCount) })}
+        </span>
+        {!selected.all && pageChecked && data.total > pageIds.length
+          ? <button className="c-admin-bulkbar__link" type="button" onClick={() => select(selected.ids, true)}>{copy('selectAll', { count: number(data.total) })}</button>
+          : null}
+        <div className="c-admin-bulkbar__actions">
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => askRetract(
+            selected.all ? { type: 'filter', filter } : { type: 'ids', ids: [...selected.ids] },
+            selectionCount,
+          )}>{copy('retractAction')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => select(new Set())}>{copy('clear')}</Button>
+        </div>
+      </div> : null}
       {data.items.length === 0 ? <div className="c-empty">
         <Inbox aria-hidden="true" className="c-empty__icon" />
         <h3 className="c-empty__title">{copy(filtered ? 'emptyFiltered' : 'emptyPersonalTitle')}</h3>
         {filtered ? null : <p className="c-empty__description">{copy('emptyPersonalHint')}</p>}
-      </div> : <AdministrationTable label={copy('tabPersonal')}>
+      </div> : <AdministrationTable compact label={copy('tabPersonal')}>
         <thead>
           <tr>
             <th scope="col" data-cell="select">
@@ -301,9 +328,9 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
             <th scope="col">{copy('recipientColumn')}</th>
             <th scope="col">{copy('notificationColumn')}</th>
             <th scope="col">{copy('senderColumn')}</th>
-            <th scope="col" aria-sort="descending">{copy('sentColumn')}</th>
+            <th scope="col" aria-sort="descending">{copy('sentColumn')}<span aria-hidden="true"> ↓</span></th>
             <th scope="col">{copy('readColumn')}</th>
-            <th scope="col"><span className="sr-only">{copy('actionsColumn')}</span></th>
+            <th scope="col" data-cell="actions"><span className="sr-only">{copy('actionsColumn')}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -324,9 +351,9 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
                   }}
                 />
               </td>
-              <td><Recipient message={message} /></td>
+              <td data-cell="ident"><Recipient message={message} /></td>
               <td data-cell="primary">
-                <button className="c-notification-admin-ident__open" type="button" onClick={() => setDrawer(message)}>{message.title}</button>
+                <button className="c-notification-admin-open" type="button" onClick={() => setDrawer(message)}>{message.title}</button>
               </td>
               <td><SenderName sender={message.sender} /></td>
               <td>{date(message.publishedAt)}</td>

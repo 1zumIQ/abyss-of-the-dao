@@ -12,10 +12,11 @@ import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 
-import type {
-  WikiQueue,
-  WikiQueueFilter,
-  WikiQueueView,
+import {
+  WIKI_ADMINISTRATION_PAGE_SIZE,
+  type WikiQueue,
+  type WikiQueueFilter,
+  type WikiQueueView,
 } from '@daoyuan/workshop-governance/administration/domain';
 import {
   wikiAdministrationRoute,
@@ -29,6 +30,31 @@ import { messages } from './messages';
 export function useWikiNumber(): (value: number) => string {
   const { locale } = useLocale();
   return useCallback((value: number) => new Intl.NumberFormat(locale).format(value), [locale]);
+}
+
+/**
+ * A Wiki list's pager caption: which rows of how many this page shows, newest first. A page a
+ * shared link opened on doesn't know the pages before it, so it names the page size instead.
+ */
+export function wikiPageCaption({
+  fallback,
+  index,
+  number,
+  range,
+  shown,
+  total,
+}: Readonly<{
+  fallback: string;
+  /** The page's place from the first page, or null when unknown. */
+  index: number | null;
+  number: (value: number) => string;
+  range: (values: Readonly<{ first: string; last: string; total: string }>) => string;
+  shown: number;
+  total: number;
+}>): string {
+  if (index === null || shown === 0) return fallback;
+  const first = index * WIKI_ADMINISTRATION_PAGE_SIZE + 1;
+  return range({ first: number(first), last: number(first + shown - 1), total: number(total) });
 }
 
 const QUEUES: readonly WikiQueue[] = ['unreviewed', 'missing', 'outdated', 'hidden', 'all'];

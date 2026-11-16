@@ -122,7 +122,7 @@ describe('notification management', () => {
     expect(requests).toEqual([ADMINISTRATION_TEST_API_PATH]);
 
     fireEvent.click(screen.getByRole('button', { name: 'New announcement' }));
-    expect(await screen.findByRole('button', { name: 'Publish' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Publish announcement' })).toBeVisible();
     expect(screen.getByLabelText('Title')).toHaveValue('');
   });
 
@@ -164,7 +164,8 @@ describe('notification management', () => {
     fireEvent.click(screen.getByRole('button', { name: /Personal/u }));
     const table = await screen.findByRole('table', { name: 'Personal' });
     expect(within(table).getByText(message.title)).toBeVisible();
-    expect(requests.at(-1)).toBe(`${ADMINISTRATION_TEST_API_PATH}/messages`);
+    // The Personal list opens on the last seven days, as its board draws it.
+    expect(requests.at(-1)).toBe(`${ADMINISTRATION_TEST_API_PATH}/messages?sent=7d`);
     expect(screen.getByRole('button', { name: 'New message' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Announcements/u }));
     await waitFor(() => expect(requests.at(-1)).toBe(ADMINISTRATION_TEST_API_PATH));
@@ -173,14 +174,16 @@ describe('notification management', () => {
   it('offers both creation actions in the mobile dock, then yields to the editor', async () => {
     vi.stubGlobal('fetch', async (path: string) => path.endsWith('/senders')
       ? Response.json(adminSenderListCodec.encode({ items: [], now: NOW, tabs }))
-      : path.endsWith('/messages') ? personal() : announcements());
+      : path.includes('/messages') ? personal() : announcements());
     const view = render(<MobileShell tabs={[]} title="Workshop" linkComponent={() => null}><Management /></MobileShell>);
     expect(await screen.findByRole('toolbar', { name: 'Page actions' })).toBeVisible();
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Page actions' })).getByRole('button', { name: 'New announcement' }));
-    expect(await screen.findByRole('button', { name: 'Publish' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Publish announcement' })).toBeVisible();
     expect(screen.queryByRole('toolbar', { name: 'Page actions' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: /Personal/u }));
+    await screen.findByRole('table', { name: 'Announcements' });
+    fireEvent.click(await screen.findByRole('button', { name: /Personal/u }));
+    await screen.findByRole('searchbox', { name: 'Search personal notifications' });
     expect(await within(screen.getByRole('toolbar', { name: 'Page actions' })).findByRole('button', { name: 'New message' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Senders/u }));
     expect(await screen.findByRole('heading', { name: 'No senders yet' })).toBeVisible();
@@ -257,9 +260,9 @@ describe('notification management', () => {
     const view = mount();
     fireEvent.click(await screen.findByRole('button', { name: 'New announcement' }));
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'My update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again');
-    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish announcement' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
     administrationTestSession.key = 'admin-second-session';

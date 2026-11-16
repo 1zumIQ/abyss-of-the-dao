@@ -66,6 +66,11 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
 ): Readonly<{
   cursors: Lanes;
   canPrevious: (lane: keyof Lanes & string) => boolean;
+  /**
+   * The shown page's place in the lane, 0 for the first page; null when the lane opened on a
+   * cursor (a shared link to a later page), so the pages before it are unknown.
+   */
+  pageIndex: (lane: keyof Lanes & string) => number | null;
   previous: (lane: keyof Lanes & string) => void;
   advance: (lane: keyof Lanes & string, nextCursor: unknown) => void;
   /** Lane pager uses the latest nextCursor and loading state; a caption names the lane's order and page size. */
@@ -94,6 +99,11 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
 
   function canPrevious(lane: keyof Lanes & string): boolean {
     return (stacks[lane]?.length ?? 1) > 1;
+  }
+
+  function pageIndex(lane: keyof Lanes & string): number | null {
+    const stack = stacks[lane] ?? [];
+    return stack.length === 0 || (stack[0] ?? null) !== null ? null : stack.length - 1;
   }
 
   function previous(lane: keyof Lanes & string): void {
@@ -132,5 +142,5 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
     );
   }
 
-  return { advance, canPrevious, cursors: stackTips(stacks), pager, previous };
+  return { advance, canPrevious, cursors: stackTips(stacks), pageIndex, pager, previous };
 }

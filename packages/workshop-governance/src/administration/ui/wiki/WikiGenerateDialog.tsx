@@ -2,7 +2,13 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
-import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@daoyuan/ui/dropdown-menu';
 import { presentWorkshopMutationFailure } from '@daoyuan/workshop-client/shell/client-http';
 import {
   WorkshopModalContent,
@@ -12,6 +18,7 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -30,11 +37,16 @@ import './wiki.css';
 
 type Work = WikiQueueView['works'][number];
 
-/** The rows a Regenerate… action opened the dialog with. */
+/** The queue's checked rows, which the dialog offers to regenerate. */
 export type WikiGenerateSelection = Readonly<{
   target: WikiBulkTarget;
   count: number;
+  /** The checked rows' names, when the rows of one page are checked rather than a whole queue. */
+  names: readonly string[] | null;
 }>;
+
+/** The names a selection's option shows: three, then how many more. */
+const NAMES_SHOWN = 3;
 
 type Scope = 'missing' | 'selected' | 'all';
 
@@ -99,46 +111,56 @@ type PlanState =
 
 /**
  * Generates Wiki pages in two steps: the dialog plans first, without writing, and shows what will
- * be written, what is skipped and why, and how many lanes run; confirming starts the runs. A work's
- * scope is its missing and outdated pages, or every entry the rules allow, which rewrites its Agent
- * pages too; a selection's scope is the rows Regenerate… was given.
+ * be written, what is skipped and why, and how many lanes run; confirming starts the runs. The work
+ * is the one the page is about (its filter, or the work of the checked rows); without one, its card
+ * opens the list of works. A work's scope is its missing and outdated pages, or every entry the
+ * rules allow, which rewrites its Agent pages too; with rows checked, the checked rows are a scope.
  */
 export function WikiGenerateDialog({
-  initialPackageId,
+  contextPackageId,
+  initialScope,
   onOpenChange,
   onStarted,
   open,
   selection,
   works,
 }: Readonly<{
-  initialPackageId: string | null;
+  /** The work the page is about, which the dialog writes for; null offers every work. */
+  contextPackageId: string | null;
+  /** Regenerate… opens on the checked rows, Generate pages… on the work's missing pages. */
+  initialScope: 'selected' | 'missing';
   onOpenChange: (open: boolean) => void;
   /** Called with how many pages the started runs write. */
   onStarted: (pages: number) => void;
   open: boolean;
   selection: WikiGenerateSelection | null;
-  works: readonly Work[];
+  /** The works pages can be written for; null while they load. */
+  works: readonly Work[] | null;
 }>) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
   const number = useWikiNumber();
-  const workFieldId = useId();
-  const [packageId, setPackageId] = useState<string | null>(initialPackageId ?? works[0]?.packageId ?? null);
-  const [scope, setScope] = useState<Scope>(selection ? 'selected' : 'missing');
+  const workLabelId = useId();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [scope, setScope] = useState<Scope>(initialScope === 'selected' && selection ? 'selected' : 'missing');
   const [planState, setPlanState] = useState<PlanState>({ status: 'planning' });
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<unknown>(null);
-  const work = works.find((candidate) => candidate.packageId === packageId) ?? null;
+  const packageId = chosen ?? contextPackageId ?? works?.[0]?.packageId ?? null;
+  const work = works?.find((candidate) => candidate.packageId === packageId) ?? null;
+  const workFixed = contextPackageId !== null || (works !== null && works.length <= 1);
 
   const [opened, setOpened] = useState(open);
   if (open !== opened) {
     setOpened(open);
     if (open) {
-      setPackageId(initialPackageId ?? works[0]?.packageId ?? null);
-      setScope(selection ? 'selected' : 'missing');
+      setChosen(null);
+      setScope(initialScope === 'selected' && selection ? 'selected' : 'missing');
       setStartError(null);
     }
   }
+  // A selection cleared behind the dialog leaves the work's own scopes.
+  if (scope === 'selected' && !selection && !starting) setScope('missing');
 
   async function run(apply: boolean): Promise<Plan> {
     if (scope === 'selected' && selection) {
@@ -183,62 +205,103 @@ export function WikiGenerateDialog({
   }
 
   const plan = planState.status === 'ready' ? planState.plan : null;
+  const selectionHint = (names: readonly string[] | null) => {
+    if (names === null || names.length === 0) return t('generate.scopeSelectedHint');
+    const shown = names.slice(0, NAMES_SHOWN).join(locale === 'zh' ? '、' : ', ');
+    return names.length <= NAMES_SHOWN
+      ? shown
+      : t('generate.scopeSelectedMore', { names: shown, count: number(names.length - NAMES_SHOWN) });
+  };
   const scopes: readonly Readonly<{ value: Scope; label: string; hint: string }>[] = [
+    {
+      value: 'missing',
+      label: t('generate.scopeMissing'),
+      hint: work === null
+        ? ''
+        : t('generate.scopeMissingHint', { missing: number(work.missing), outdated: number(work.outdated) }),
+    },
     ...(selection ? [{
       value: 'selected' as const,
       label: t('generate.scopeSelected', { count: number(selection.count) }),
-      hint: t('generate.scopeSelectedHint'),
+      hint: selectionHint(selection.names),
     }] : []),
-    { value: 'missing', label: t('generate.scopeMissing'), hint: t('generate.scopeMissingHint') },
     { value: 'all', label: t('generate.scopeAll'), hint: t('generate.scopeAllHint') },
   ];
   const skippedParts = plan === null ? [] : [
     plan.kept.human > 0 ? t('generate.skippedHuman', { count: number(plan.kept.human) }) : null,
     plan.kept.hidden > 0 ? t('generate.skippedHidden', { count: number(plan.kept.hidden) }) : null,
-    plan.kept.newer_source > 0 ? t('generate.skippedNewer', { count: number(plan.kept.newer_source) }) : null,
+    plan.kept.newer_source > 0
+      ? t(plan.kept.newer_source === 1 ? 'generate.skippedNewer' : 'generate.skippedNewerMany', {
+        count: number(plan.kept.newer_source),
+      })
+      : null,
   ].filter((part): part is string => part !== null);
   const skipped = plan === null ? 0 : plan.kept.human + plan.kept.hidden + plan.kept.newer_source;
 
+  const workIdentity = work === null ? null : (
+    <div className="c-admin-ident">
+      <AdministrationCoverMark cover={{ toneKey: work.packageRecordId }} title={work.title} />
+      <div className="c-admin-ident__text">
+        <span className="c-admin-ident__title">{work.title}</span>
+        <span className="c-admin-ident__sub">
+          {work.publisherDisplayName === null
+            ? t('generate.workContext', { version: work.version, count: number(work.entries) })
+            : t('generate.workContextBy', {
+              publisher: work.publisherDisplayName,
+              version: work.version,
+              count: number(work.entries),
+            })}
+        </span>
+      </div>
+    </div>
+  );
+
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!starting) onOpenChange(next); }}>
-      <WorkshopModalContent>
+      <WorkshopModalContent
+        className="c-wiki-generate-dialog"
+        overlayClassName="c-wiki-generate-backdrop"
+        showCloseButton={false}
+      >
         <WorkshopOverlayHeader>
           <WorkshopModalTitle>{t('generate.title')}</WorkshopModalTitle>
           <WorkshopModalDescription>{t('generate.lead')}</WorkshopModalDescription>
         </WorkshopOverlayHeader>
         <form aria-busy={starting || planState.status === 'planning' || undefined} className="c-admin-dialog__form" onSubmit={(event) => { void confirm(event); }}>
           <WorkshopOverlayBody className="c-wiki-generate">
-            {scope === 'selected' ? null : (
+            {scope === 'selected' && !workFixed ? null : (
               <div className="c-wiki-generate__field">
-                <label htmlFor={workFieldId}>{t('generate.work')}</label>
-                {works.length === 0 ? (
+                <span id={workLabelId}>{t('generate.work')}</span>
+                {works === null ? (
+                  <p className="c-wiki-generate__note" role="status">{t('generate.planning')}</p>
+                ) : works.length === 0 ? (
                   <p className="c-wiki-generate__note">{t('generate.noWorks')}</p>
+                ) : workFixed ? (
+                  <div aria-labelledby={workLabelId} className="c-wiki-generate__work" role="group">{workIdentity}</div>
                 ) : (
-                  <>
-                    <NativeSelect
-                      disabled={starting}
-                      id={workFieldId}
-                      onChange={(event) => setPackageId(event.currentTarget.value)}
-                      value={packageId ?? ''}
-                    >
-                      {works.map((candidate) => (
-                        <NativeSelectOption key={candidate.packageId} value={candidate.packageId}>
-                          {candidate.title}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    {work ? (
-                      <div className="c-admin-ident">
-                        <AdministrationCoverMark cover={{ toneKey: work.packageRecordId }} title={work.title} />
-                        <div className="c-admin-ident__text">
-                          <span className="c-admin-ident__title">{work.title}</span>
-                          <span className="c-admin-ident__sub">
-                            {t('generate.workContext', { version: work.version, count: number(work.entries) })}
-                          </span>
-                        </div>
-                      </div>
-                    ) : null}
-                  </>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        aria-describedby={workLabelId}
+                        aria-label={t('generate.chooseWork')}
+                        className="c-wiki-generate__work"
+                        disabled={starting}
+                        type="button"
+                      >
+                        {workIdentity}
+                        <ChevronDown aria-hidden="true" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="c-admin-menu" collisionPadding={12} data-scroll="true">
+                      <DropdownMenuRadioGroup onValueChange={setChosen} value={packageId ?? ''}>
+                        {works.map((candidate) => (
+                          <DropdownMenuRadioItem key={candidate.packageId} value={candidate.packageId}>
+                            {candidate.title}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </div>
             )}

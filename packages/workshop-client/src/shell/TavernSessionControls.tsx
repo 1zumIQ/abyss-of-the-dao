@@ -82,6 +82,7 @@ export function TavernSessionControls({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const summary = connectionSummary(status, locale);
+  const summaryLabel = summary?.label;
   const closeLabel = dismissible === true
     ? translateCopy("workshoptavernsessioncontrols.closeWorkshop")
     : status === 'ready' || status === 'invalidated'
@@ -101,15 +102,27 @@ export function TavernSessionControls({
     tone: applying ? 'warning' : mobileStatusTone[status],
     indicator: true,
   } : undefined), [applying, shortLabel, status, statusLabel, summary?.label]);
+  // While a back link holds the lead, Close Workshop leads the menu in gold with the session's state at its end.
   const mobileMenuItem = useMemo<MobileShellMenuItem>(() => ({
     kind: 'action',
     key: 'tavern-close-workshop',
     label: translateCopy("workshoptavernsessioncontrols.closeWorkshop"),
     ariaLabel: mobileCloseLabel,
     icon: X,
+    tone: 'accent',
+    trailing: summaryLabel !== undefined ? (
+      <>
+        <span
+          className="c-mobile-menu__trailing-dot"
+          data-tone={applying ? 'warning' : mobileStatusTone[status]}
+          aria-hidden="true"
+        />
+        {shortLabel ?? statusLabel}
+      </>
+    ) : undefined,
     disabled: dismissible !== true,
     onSelect: onDismiss,
-  }), [dismissible, mobileCloseLabel, onDismiss, translateCopy]);
+  }), [applying, dismissible, mobileCloseLabel, onDismiss, shortLabel, status, statusLabel, summaryLabel, translateCopy]);
   const mobileControl = useMemo(() => (
     <Button
       type="button"

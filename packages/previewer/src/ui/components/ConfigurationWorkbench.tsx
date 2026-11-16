@@ -10,6 +10,7 @@ import { IdCard } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,10 +18,12 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 
 import {
   configurationCategories,
+  configurationChecksSummary,
   configurationEntryTitlesFromDiff,
   configurationItemStatuses,
   configurationItemType,
@@ -38,7 +41,9 @@ import {
   type ConfigurationOverviewV1,
   type ConfigurationSearchHitV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
+  type ConfigurationItemStatusV1,
   type LocalPreviewGraphEdgeViewModelV1,
+  type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewUnifiedDiffViewModelV1,
@@ -70,19 +75,21 @@ import {
 } from './configuration/ConfigurationInspector';
 import { ConfigurationMap, type ConfigurationMapStat } from './configuration/ConfigurationMap';
 
-export { ConfigurationCommandBar } from './configuration/ConfigurationCommandBar';
 import {
   ConfigurationPhone,
   ConfigurationPhoneBack,
   type ConfigurationPhoneChecksTab,
   type ConfigurationPhoneSheet,
 } from './configuration/ConfigurationPhone';
-import { LocalPreviewUnifiedDiff } from './LocalPreviewUnifiedDiff';
+import { ConfigurationDiffList } from './configuration/ConfigurationDiffList';
 import {
+  configurationGroupFacts,
   configurationGroupName,
   configurationGroupTitle,
   configurationItemStatusText,
   configurationItemVersion,
+  configurationMissingTarget,
+  configurationPublisherName,
   configurationPublisherText,
   configurationTypeText,
 } from './configuration/configuration-text';
@@ -90,6 +97,30 @@ import styles from './configuration/configuration.module.css';
 
 /** The rail lists categories with labels from 90rem (1440px); below it collapses to icons with counts. */
 const WIDE_RAIL_QUERY = '(min-width: 90rem)';
+/**
+ * The same breakpoint for a workbench that takes its breakpoints from its own width: the page's 90rem viewport
+ * less its 1rem gutters. The stylesheet's container rules use the same widths.
+ */
+const WIDE_RAIL_WIDTH_REM = 88;
+
+/** Whether an element is at least `rem` wide, followed as it resizes; false until measured or when not enabled. */
+function useWidthAtLeast(ref: RefObject<HTMLElement | null>, rem: number, enabled: boolean): boolean {
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!enabled || !element) return;
+    const measure = () => {
+      const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setWide(element.getBoundingClientRect().width >= rem * rootSize);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [enabled, ref, rem]);
+  return wide;
+}
 
 function subscribeMedia(query: string) {
   return (onChange: () => void) => {
@@ -135,7 +166,8 @@ function isJsonFile(file: File): boolean {
 function EmptyCanvas({
   surface,
   file,
-}: Readonly<{ surface: 'file' | 'tavern'; file?: ConfigurationEmptyCanvasFile }>) {
+  task,
+}: Readonly<{ surface: 'file' | 'tavern'; file?: ConfigurationEmptyCanvasFile; task?: ReactNode }>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
@@ -179,7 +211,8 @@ function EmptyCanvas({
           <span aria-hidden="true" className={styles.drop__icon}><IdCard /></span>
           <h3>{t(tavern ? 'map.emptyTavern.title' : 'map.empty.title')}</h3>
           <p>{t(tavern ? 'map.emptyTavern.text' : 'map.empty.text')}</p>
-          {picker ? picker.action : null}
+          {/* Tavern's card offers the page task, Read character or its busy step, as the board does. */}
+          {tavern ? task ?? null : picker ? picker.action : null}
           <p className={styles.drop__hint}>
             {t(tavern ? 'map.emptyTavern.hint' : droppable ? 'map.empty.dropHint' : 'map.empty.hint')}
           </p>
@@ -187,6 +220,20 @@ function EmptyCanvas({
       </div>
     </div>
   );
+}
+
+/**
+ * A list row's end: its version after a mark for what happens to it, as the board writes them: "!" needs action,
+ * "+" installs, "↑" changes version, "−" uninstalls; an available update follows the version.
+ */
+function listRowEnd(node: LocalPreviewGraphNodeViewModelV1, status: ConfigurationItemStatusV1): string {
+  const version = configurationItemVersion(node) ?? '';
+  const mark = node.change === 'added' ? '+'
+    : node.change === 'removed' ? '−'
+      : node.change === 'version-changed' ? '↑'
+        : status === 'action' ? '!' : null;
+  if (mark) return version ? `${mark} ${version}` : mark;
+  return node.availableUpdateVersion !== null && version ? `${version} ↑` : version;
 }
 
 function edgeRange(edge: LocalPreviewGraphEdgeViewModelV1): string | null {
@@ -245,7 +292,7 @@ export interface ConfigurationRailToggle {
   onToggle(): void;
 }
 
-const keepRailToggle = (): boolean => false;
+const noRailToggle = (): void => undefined;
 
 export interface ConfigurationWorkbenchProps extends DetailProps {
   graph: LocalPreviewGraphViewModelV1;
@@ -262,8 +309,18 @@ export interface ConfigurationWorkbenchProps extends DetailProps {
   mutationDisabled: boolean;
   onUndo(): void;
   onResetAll(): void;
-  /** The 56px command bar above the workbench: title, file or Tavern task, verdict and actions. */
-  commandBar(controls: ConfigurationWorkbenchCommandBarControls): ReactNode;
+  /**
+   * The 56px command bar above the workbench: title, file or Tavern task, verdict and actions. A host that frames
+   * the workbench draws its own bar instead and opens Checks through `checksRequest`.
+   */
+  commandBar?(controls: ConfigurationWorkbenchCommandBarControls): ReactNode;
+  /** Each new value opens Checks, as the command bar's verdict does: for a host that draws the verdict itself. */
+  checksRequest?: number;
+  /**
+   * What the desktop layout takes its breakpoints from: the viewport on the page, or the workbench's own width
+   * inside a host's fixed frame, such as the directory's Preview dock.
+   */
+  breakpoints?: 'viewport' | 'container';
   /** Where the card comes from, which words the empty canvas. */
   surface?: 'file' | 'tavern';
   /** The desktop workbench from 40rem; on phones the map fills the page and sheets rise over it. */
@@ -271,16 +328,19 @@ export interface ConfigurationWorkbenchProps extends DetailProps {
   /** The phone page's shell registrations: its status line and ⋯ menu. */
   phoneChrome?(controls: ConfigurationWorkbenchPhoneControls): ReactNode;
   /**
-   * A hook that hands the Browse rail to the host's top bar toggle and reports whether it took it; the rail then
-   * draws no collapse control of its own. Must stay the same function for the component's lifetime.
+   * A hook that hands the Browse rail to the host's top bar toggle, its only open and collapse control. Without one,
+   * as in the directory's Preview dock, the rail follows its width alone. Must stay the same function for the
+   * component's lifetime.
    */
-  useRailToggle?: (control: ConfigurationRailToggle | null) => boolean;
-  /** Auto-resolve, over the phone Checks tab; the Adjustments tab draws its own Undo and Reset all. */
+  useRailToggle?: (control: ConfigurationRailToggle | null) => unknown;
+  /** Auto-resolve: in the inspector's Checks note, and over the phone Checks tab, whose Adjustments tab draws Undo and Reset all. */
   checksActions?: ReactNode;
   /** Tavern while its session connects: the phone's empty page says so. */
   tavernConnecting?: boolean;
   /** The file picker's Select JSON file and drop target on the desktop's empty canvas. */
   emptyCanvas?: ConfigurationEmptyCanvasFile;
+  /** In Tavern, the page task the empty canvas offers before a character is read. */
+  emptyCanvasTask?: ReactNode;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -302,21 +362,27 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     initialSelectedNodeId = null,
     onSelectedNodeIdChange,
     commandBar,
+    checksRequest = 0,
+    breakpoints = 'viewport',
     surface = 'file',
     layout = 'desktop',
     phoneChrome,
-    useRailToggle = keepRailToggle,
+    useRailToggle = noRailToggle,
   } = props;
   const phone = layout === 'phone';
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
   const explorerT = useTranslations(localPreviewExplorerMessages);
-  const wideRail = useConfigurationMediaQuery(WIDE_RAIL_QUERY, true);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const containerBreakpoints = breakpoints === 'container' && !phone;
+  const wideViewport = useConfigurationMediaQuery(WIDE_RAIL_QUERY, true);
+  const wideBody = useWidthAtLeast(bodyRef, WIDE_RAIL_WIDTH_REM, containerBreakpoints);
+  const wideRail = containerBreakpoints ? wideBody : wideViewport;
   const [railPreference, setRailPreference] = useState<boolean | null>(null);
   const railExpanded = railPreference ?? wideRail;
   const toggleRail = () => setRailPreference(!railExpanded);
   // One collapse control: the top bar's leading toggle opens and collapses the Browse rail.
-  const headerOwnsRailToggle = useRailToggle(phone ? null : {
+  useRailToggle(phone ? null : {
     expanded: railExpanded,
     controls: CONFIGURATION_BROWSE_SIDEBAR_ID,
     label: t('rail.toggle'),
@@ -326,8 +392,16 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     initialSelectedNodeId ? { kind: 'item', id: initialSelectedNodeId } : null
   ));
   const [depth, setDepth] = useState<ConfigurationFocusDepthV1>(2);
-  const [tab, setTab] = useState<ConfigurationInspectorTab>(initialSelectedNodeId ? 'details' : 'checks');
+  // Before a card the inspector rests on Details; a card read opens Checks, unless an item is already selected.
+  const [tab, setTab] = useState<ConfigurationInspectorTab>(initialSelectedNodeId || !hasCard ? 'details' : 'checks');
+  const [tabCard, setTabCard] = useState(hasCard);
+  if (tabCard !== hasCard) {
+    setTabCard(hasCard);
+    if (!initialSelectedNodeId) setTab(hasCard ? 'checks' : 'details');
+  }
   const [panel, setPanel] = useState<Panel | null>(null);
+  /** The group whose members the map draws one by one, from Draw members. */
+  const [drawnGroup, setDrawnGroup] = useState<ConfigurationOverviewGroupNodeV1 | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [scope, setScope] = useState<ConfigurationSearchScopeFilter>('all');
@@ -394,7 +468,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const focus = useMemo<ConfigurationOverviewV1 | null>(() => (
     selectedItem ? focusConfigurationGraph(graph, selectedItem.nodeId, depth) : null
   ), [depth, graph, selectedItem]);
-  const displayed = focus ?? overview;
+  // Drawing a group's members pins them, so the overview draws each in place of the group's stack.
+  const drawnOverview = useMemo(() => (
+    drawnGroup ? foldConfigurationGraph(graph, { pinnedNodeIds: drawnGroup.memberNodeIds }) : null
+  ), [drawnGroup, graph]);
+  const displayed = focus ?? drawnOverview ?? overview;
+  const toggleGroupMembers = useCallback((group: ConfigurationOverviewGroupNodeV1) => {
+    setDrawnGroup((current) => (current?.id === group.id ? null : group));
+  }, []);
   const selectedGroup = selection?.kind === 'group' ? groupsById.get(selection.id) ?? selection.group : null;
   const selectedMissing = selection?.kind === 'missing' ? selection.missing : null;
   const selectedNodeId = selectedItem?.nodeId ?? null;
@@ -467,6 +548,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const toOverview = useCallback(() => {
     setSelection(null);
     setPanel(null);
+    setDrawnGroup(null);
   }, []);
 
   const closeSearch = useCallback(() => {
@@ -536,7 +618,11 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const describeHit = useCallback((hit: ConfigurationSearchHitV1) => {
     if (hit.scope === 'group') {
       const group = groupsById.get(hit.targetId);
-      return { end: t('group.tag'), sub: t('search.groupHit'), status: group && group.counts.mixed > 0 ? 'warning' as const : 'ok' as const };
+      return {
+        end: t('search.groupEnd'),
+        sub: group ? `${configurationGroupFacts(group, t)} · ${t('search.openToList')}` : t('search.groupHit'),
+        status: group && group.counts.mixed > 0 ? 'warning' as const : 'ok' as const,
+      };
     }
     const node = nodesById.get(hit.targetId);
     if (hit.scope === 'entry') {
@@ -547,18 +633,28 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     const representative = overview.representativeByNodeId.get(node.nodeId);
     const group = representative && representative !== node.nodeId ? groupsById.get(representative) : undefined;
     const publisher = configurationPublisherKey(node);
-    const parts = [
+    const dependents = dependentsOf(node.nodeId).length;
+    // "MOD · publisher · Conflict · used by 37", or "… · in “36 MODs build on …”" for a grouped item; only the
+    // status takes its tone.
+    const parts: ReactNode[] = [
       configurationTypeText(configurationItemType(node), t),
       ...(publisher ? [configurationPublisherText(publisher, t)] : []),
-      configurationItemStatusText(node, status, graphT, t),
-      ...(group ? [t('search.inGroup', { group: groupTitle(group) })] : []),
+      ...(status === 'ok' ? [] : [(
+        <span data-tone={status} key="status">
+          {configurationItemStatusText(node, status, graphT, t, configurationMissingTarget(graph, node.nodeId))}
+        </span>
+      )]),
+      // A phone row names a group by its size: "in a group of 36".
+      ...(group
+        ? [phone ? t('phone.search.inGroup', { count: group.memberNodeIds.length }) : t('search.inGroup', { group: groupTitle(group) })]
+        : dependents > 0 ? [t('node.usedBy', { count: dependents })] : []),
     ];
     return {
       end: configurationItemVersion(node) ?? '',
-      sub: <span data-tone={status}>{parts.join(' · ')}</span>,
+      sub: <>{parts.flatMap((part, index) => (index === 0 ? [part] : [' · ', part]))}</>,
       status,
     };
-  }, [explorerT, graphT, groupTitle, groupsById, labelOf, nodesById, overview.representativeByNodeId, statuses, t]);
+  }, [dependentsOf, explorerT, graph, graphT, groupTitle, groupsById, labelOf, nodesById, overview.representativeByNodeId, phone, statuses, t]);
 
   const itemRow = useCallback((nodeId: string): ConfigurationListRow | null => {
     const node = nodesById.get(nodeId);
@@ -566,25 +662,17 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     const type = configurationItemType(node);
     const publisher = configurationPublisherKey(node);
     const status = statuses.get(nodeId) ?? 'ok';
-    const dependents = dependentsOf(nodeId).length;
     return {
       id: nodeId,
       name: labelOf(nodeId),
-      by: publisher ? configurationPublisherText(publisher, t) : configurationTypeText(type, t),
-      // A phone row's second line: "MOD · publisher · status · used by N".
-      sub: [
-        configurationTypeText(type, t),
-        ...(publisher ? [configurationPublisherText(publisher, t)] : []),
-        configurationItemStatusText(node, status, graphT, t),
-        ...(dependents > 0 ? [t('node.usedBy', { count: dependents })] : []),
-      ].join(' · '),
+      by: publisher ? configurationPublisherName(publisher, t) : configurationTypeText(type, t),
       status,
       type,
-      end: configurationItemVersion(node) ?? '',
+      end: listRowEnd(node, status),
       hasUpdate: node.availableUpdateVersion !== null,
       publisherKey: publisher,
     };
-  }, [dependentsOf, graphT, labelOf, nodesById, statuses, t]);
+  }, [labelOf, nodesById, statuses, t]);
   const listView = useMemo(() => {
     if (panel === null) return null;
     if (panel.kind === 'group') {
@@ -621,7 +709,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const publisherOptions = useMemo(() => {
     if (!listView || listView.groups) return [];
     const keys = new Set(listView.rows.map(({ publisherKey }) => publisherKey).filter((key): key is string => key !== null));
-    return [...keys].map((key) => ({ key, label: configurationPublisherText(key, t) }))
+    return [...keys].map((key) => ({ key, label: configurationPublisherName(key, t) }))
       .sort((left, right) => left.label.localeCompare(right.label));
   }, [listView, t]);
 
@@ -671,6 +759,12 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     setChecksTab('checks');
     setPhoneSheet('checks');
   }, []);
+  // A host's own verdict asks for Checks by changing the request.
+  const [seenChecksRequest, setSeenChecksRequest] = useState(checksRequest);
+  if (seenChecksRequest !== checksRequest) {
+    setSeenChecksRequest(checksRequest);
+    openChecks();
+  }
   // The phone's Fit view lives in the shell's float slot; each request fits the map again.
   const [fitRequest, setFitRequest] = useState(0);
   const fitView = useCallback(() => setFitRequest((count) => count + 1), []);
@@ -718,7 +812,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   );
 
   if (phone) {
-    const blocked = overlay.items.filter(({ severity }) => severity === 'blocked').length;
     const activeSheet: ConfigurationPhoneSheet | null = phoneSheet ?? (listView ? 'category' : inspectorSelection ? 'item' : null);
     const closePhoneSheet = () => {
       if (phoneSheet !== null) {
@@ -764,11 +857,15 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
               rows={listView.rows}
               selectedId={mapSelectedId}
               title={listView.title}
+              // The phone filter names what it holds in the plural: "Filter 247 MODs".
+              filterPlaceholder={panel?.kind === 'category'
+                ? t(`phone.filter.${panel.id}`, { count: listView.rows.length })
+                : t('phone.filter.group', { title: listView.title })}
               variant="sheet"
             />
           ) : null}
           checks={{
-            count: blocked > 0 ? blocked : overlay.items.length,
+            count: configurationChecksSummary(graph, overlay).toResolve || overlay.items.length,
             adjustments: diff.summary.changedNodes,
             actions: props.checksActions,
             adjustmentActions: (
@@ -793,7 +890,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 variant="sheet"
               />
             ),
-            diff: <div className={styles.pane}><LocalPreviewUnifiedDiff diff={diff} /></div>,
+            diff: <div className={styles.pane}><ConfigurationDiffList diff={diff} variant="compact" /></div>,
           }}
           checksTab={checksTab}
           connecting={props.tavernConnecting}
@@ -814,11 +911,17 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 labelOf={labelOf}
                 loadEntryContentDetail={props.loadEntryContentDetail}
                 loadNodeDetail={recordingLoadNodeDetail}
+                drawnGroupId={drawnGroup?.id ?? null}
                 onOpenGroupList={(groupId) => {
                   const group = groupsById.get(groupId) ?? selectedGroup;
                   if (group) setPanel({ kind: 'group', id: group.id, group });
                 }}
                 onSelectItem={selectItem}
+                onToggleGroupMembers={toggleGroupMembers}
+                groupOf={groupOf}
+                onSelectGroup={selectGroup}
+                overlay={overlay}
+                rangeOf={rangeOf}
                 requirementsOf={requirementsOf}
                 revision={props.revision}
                 selection={inspectorSelection}
@@ -838,7 +941,8 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 onBack: toOverview,
                 onDepthChange: setDepth,
               } : null}
-              highlightIds={highlightIds}
+              // The phone overview draws every card at full strength; only a selection dims what it does not touch.
+              highlightIds={null}
               isCore={isCore}
               labelOf={labelOf}
               legendOpen={legendOpen}
@@ -878,8 +982,8 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   }
 
   return (
-    <div className={styles.body}>
-      {commandBar({ openChecks })}
+    <div className={styles.body} data-breakpoints={containerBreakpoints ? 'container' : undefined} ref={bodyRef}>
+      {commandBar?.({ openChecks })}
       <div className={styles.work} data-rail={railExpanded ? 'expanded' : 'collapsed'}>
         <ConfigurationBrowseRail
           categories={hasCard ? categories : null}
@@ -890,7 +994,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
             setSelection(null);
           }}
           onSearch={focusSearch}
-          onToggle={headerOwnsRailToggle ? undefined : toggleRail}
           openCategoryId={panel?.kind === 'category' ? panel.id : null}
           searchField={searchField}
           surface={surface}
@@ -943,7 +1046,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 ))}
               </dl>
             ) : null}
-            <EmptyCanvas file={props.emptyCanvas} surface={surface} />
+            <EmptyCanvas file={props.emptyCanvas} surface={surface} task={props.emptyCanvasTask} />
           </section>
         )}
         <ConfigurationInspector
@@ -960,6 +1063,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           labelOf={labelOf}
           loadEntryContentDetail={props.loadEntryContentDetail}
           loadNodeDetail={recordingLoadNodeDetail}
+          drawnGroupId={drawnGroup?.id ?? null}
           mutationDisabled={props.mutationDisabled}
           onOpenGroupList={(groupId) => {
             const group = groupsById.get(groupId) ?? selectedGroup;
@@ -968,6 +1072,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           onResetAll={props.onResetAll}
           onSelectGroup={selectGroup}
           onSelectItem={selectItem}
+          onToggleGroupMembers={toggleGroupMembers}
           onTabChange={setTab}
           onUndo={props.onUndo}
           overlay={overlay}
@@ -980,6 +1085,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           statuses={statuses}
           surface={surface}
           tab={tab}
+          checksAction={props.checksActions}
           undoDepth={props.undoDepth}
         />
         {resultsShown ? (

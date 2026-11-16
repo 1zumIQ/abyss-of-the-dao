@@ -6,7 +6,7 @@ export default {
     // The Workshop preview session, panel and Tavern client are client code;
     // its Worker entry seam runs in the browser Worker.
     runtimeKind: (key) => (
-      key === './ui/components' || key.startsWith('./ui/components/')
+      key.startsWith('./ui/components/')
         || (key.startsWith('./workshop/') && !key.startsWith('./workshop/worker/'))
         ? 'client'
         : 'browser-safe'
@@ -93,11 +93,8 @@ export default {
       'ui.button',
       'ui.cn',
       'ui.drawer',
-      'ui.help-hint',
       'ui.input-group',
       'ui.native-select',
-      'ui.section-head',
-      'ui.tabs',
       'previewer.view-model',
       'previewer.ui',
     ],
@@ -158,7 +155,6 @@ export default {
       'ui.badge',
       'ui.button',
       'ui.grid-reflow',
-      'ui.help-hint',
       'ui.loading-icon',
       'ui.mobile-shell',
       'ui.section-head',

@@ -1,11 +1,11 @@
+/* The New message page: a content panel and a 22rem Send to panel beside it. The panels keep a
+   1rem inset around their head and body, as the design draws them. */
 .c-notification-form {
   display: grid;
   gap: var(--space-5);
   min-width: 0;
 }
 
-.c-notification-form__heading,
-.c-notification-form__section-heading,
 .c-notification-form__editor-toolbar,
 .c-notification-form__poll-heading,
 .c-notification-form__option-row,
@@ -16,52 +16,41 @@
   gap: var(--space-3);
 }
 
-.c-notification-form__heading {
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-
-.c-notification-form__heading h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-xl);
-}
-
 .c-notification-form__layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+  grid-template-columns: minmax(0, 1fr) 22rem;
   align-items: start;
   gap: var(--space-5);
 }
 
-.c-notification-form__main,
-.c-notification-form__fields,
-.c-notification-form__options,
-.c-notification-form__actions {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
 .c-notification-form__panel {
+  padding: var(--space-4);
+}
+
+.c-notification-form__body,
+.c-notification-form__options {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
-  padding: clamp(1rem, 2vw, 1.5rem);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
 }
 
-.c-notification-form__panel h3 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 650;
+.c-notification-form__aside {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
 }
 
 .c-notification-form__fields {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.c-notification-form__body > .c-notification-form__fields {
+  gap: var(--space-4);
 }
 
 .c-notification-form__field {
@@ -71,9 +60,11 @@
   font-size: var(--text-sm);
 }
 
+.c-notification-form__field > label,
 .c-notification-form__field > span:first-child,
 .c-notification-form__label {
-  font-weight: 550;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .c-notification-form__field p {
@@ -84,6 +75,29 @@
   width: 100%;
 }
 
+/* A plain field box: the title and the poll deadline. */
+.c-notification-form__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.625rem 0.75rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-md);
+  outline: none;
+  color: var(--text);
+  background: var(--panel);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.c-notification-form__input:focus-visible {
+  border-color: var(--line-gold);
+}
+
+.c-notification-form__input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .c-notification-form__hint {
   margin: 0;
   color: var(--text-muted);
@@ -92,8 +106,15 @@
   font-weight: normal;
 }
 
-.c-notification-form__section-heading .c-notification-form__hint {
-  margin-top: var(--space-2);
+/* A field's note and count on one line under it. */
+.c-notification-form__hint-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: normal;
 }
 
 .c-notification-form__editor-toolbar {
@@ -111,21 +132,61 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.c-notification-form__source {
-  min-width: 0;
-  --text-code-editor-min-height: 22rem;
-  --text-code-editor-max-height: 36rem;
+.c-notification-form__editor-toolbar .c-notification-form__label {
+  font-weight: 500;
 }
 
-.c-notification-form__editor-meta {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+/* The body's Markdown source drawn as the design's text box: no gutter, no line tint, monospace. */
+.c-notification-form .c-notification-form__source {
+  --text-code-editor-min-height: calc(16rem - 0.125rem);
+  --text-code-editor-max-height: 36rem;
+
+  min-width: 0;
+  border-color: var(--line-strong);
+  background: var(--panel);
+}
+
+.c-notification-form .c-notification-form__source:focus-within {
+  border-color: var(--line-gold);
+  box-shadow: none;
+}
+
+.c-notification-form .c-notification-form__source .cm-gutters {
+  display: none;
+}
+
+.c-notification-form .c-notification-form__source .cm-scroller {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-notification-form .c-notification-form__source .cm-content {
+  padding-block: 0.625rem;
+}
+
+.c-notification-form .c-notification-form__source .cm-line {
+  padding-inline: 0.75rem;
+}
+
+.c-notification-form .c-notification-form__source .cm-activeLine {
+  background: none;
+}
+
+.c-notification-form__add-poll {
+  justify-self: start;
+}
+
+/* Who the message is from, set inside a sentence. */
+.c-notification-form__sends-as {
+  margin: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: 1.6;
+}
+
+.c-notification-form__sends-as strong {
+  color: var(--text);
 }
 
 .c-notification-form__preview {
@@ -253,16 +314,10 @@
   min-width: 0;
 }
 
-.c-notification-form__publish-hint {
-  margin: 0;
-  padding-top: var(--space-4);
-  border-top: 0.0625rem solid var(--line);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
 .c-notification-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-2);
 }
 
@@ -279,11 +334,6 @@
 @media (max-width: 40rem) {
   .c-notification-form__workspace--split {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .c-notification-form__section-heading {
-    align-items: flex-start;
-    flex-wrap: wrap;
   }
 
   .c-notification-form__option-row {
@@ -303,17 +353,14 @@
 /* Audience choices as cards; the picked one takes the gold edge. */
 .c-notification-form__audiences {
   display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
+  gap: 0.875rem;
 }
 
 .c-notification-form__audience {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -325,7 +372,7 @@
 }
 
 .c-notification-form__audience input {
-  margin-top: 0.2rem;
+  margin: 0.1875rem 0 0;
   accent-color: var(--gold);
 }
 
@@ -346,15 +393,15 @@
   flex-wrap: wrap;
   min-height: 2.75rem;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
+  gap: 0.375rem;
+  padding: 0.375rem var(--space-2);
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--panel);
 }
 
 .c-notification-recipients:focus-within {
-  border-color: var(--ring);
+  border-color: var(--line-gold);
 }
 
 .c-notification-recipients__person {
@@ -363,16 +410,11 @@
   max-width: 100%;
   height: 1.75rem;
   align-items: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-3) var(--space-1);
+  gap: 0.375rem;
+  padding-inline: var(--space-1);
   border-radius: var(--radius-full);
   background: var(--panel-raised);
   font-size: var(--text-sm);
-}
-
-.c-notification-recipients__username {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
 }
 
 .c-notification-recipients__person button {
@@ -416,15 +458,16 @@
 .c-notification-recipients__option {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  gap: 0.625rem;
+  padding: var(--space-2) 0.625rem;
   border-radius: var(--radius-md);
+  color: var(--text);
   font-size: var(--text-sm);
   cursor: pointer;
 }
 
 .c-notification-recipients__option:hover,
-.c-notification-recipients__option[aria-selected="true"] {
+.c-notification-recipients__option[data-active="true"] {
   background: var(--accent);
 }
 
@@ -432,10 +475,4 @@
   margin-inline-start: auto;
   color: var(--text-faint);
   font-size: var(--text-xs);
-}
-
-.c-notification-recipients__hint {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
 }

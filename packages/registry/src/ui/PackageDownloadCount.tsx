@@ -12,18 +12,24 @@ import {
 
 export function PackageDownloadCount({
   count,
-}: Readonly<{ count: number | null }>) {
+  format = 'compact',
+}: Readonly<{
+  count: number | null;
+  /** Cards set every digit with group separators; headers keep the compact form. */
+  format?: 'compact' | 'full';
+}>) {
   const t = useTranslations(registryMessages);
   const { locale } = useLocale();
-  const label = count === null
+  const fullCount = count === null ? null : formatFullCount(count, locale);
+  const label = fullCount === null
     ? t("download_count_unavailable")
-    : t("downloads_value", { value1: formatFullCount(count, locale) });
+    : t("downloads_value", { value1: fullCount });
 
   return (
     <span className="c-package-download-count" aria-label={label} title={label}>
       <Download aria-hidden="true" />
       <span aria-hidden="true">
-        {count === null ? '—' : formatCompactCount(count, locale)}
+        {count === null ? '—' : format === 'full' ? fullCount : formatCompactCount(count, locale)}
       </span>
     </span>
   );

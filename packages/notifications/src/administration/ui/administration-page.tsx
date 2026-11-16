@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useSWRConfig } from 'swr';
@@ -35,9 +35,14 @@ function NotificationEditorLoading() {
 const NOTIFICATION_TABS = ['announcements', 'personal', 'senders'] as const;
 type NotificationTab = (typeof NOTIFICATION_TABS)[number];
 
-/** The URL keeps the open list and its search and filters; every other list's filters drop on switching. */
+/**
+ * The URL keeps the open list and its search and filters; every other list's filters drop on
+ * switching. It also names the open editor (`new` or the edited notification's ID), so the crumb
+ * back to the list closes it.
+ */
 const listParsers = {
   tab: parseAsStringLiteral(NOTIFICATION_TABS).withDefault('announcements'),
+  editor: parseAsString,
   ...Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name) => [name, parseAsString])) as Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], typeof parseAsString>,
 };
 const clearedFilters = Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name) => [name, null]));
@@ -71,8 +76,10 @@ function NotificationManagement() {
   const { client, host: { Frame, FailureDetails } } = useNotificationAdministration();
   const { deleteNotification, loadNotification, failureDetails: notificationFailureDetails } = client;
   const { mutate } = useSWRConfig();
-  const [{ tab, ...values }, setList] = useQueryStates(listParsers, { history: 'replace', shallow: true });
-  const [editor, setEditor] = useState<AdminNotification | 'new' | null>(null);
+  const [{ tab, editor: editorParam, ...values }, setList] = useQueryStates(listParsers, { history: 'replace', shallow: true });
+  const [editorState, setEditorState] = useState<AdminNotification | 'new' | null>(null);
+  const editorKey = editorState === null ? null : editorState === 'new' ? 'new' : editorState.id;
+  const editor = editorKey !== null && editorKey === editorParam ? editorState : null;
   const [notice, setNotice] = useState<'saved' | 'deleted' | null>(null);
   const [opening, setOpening] = useState(false);
   const [openingError, setOpeningError] = useState<unknown>(null);
@@ -82,6 +89,16 @@ function NotificationManagement() {
   const [listAccessFailure, setListAccessFailure] = useState<AccessFailure | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const denied = listAccessFailure ?? accessFailureOf(openingError) ?? accessFailureOf(deleteError);
+
+  // An editor the URL names but this page did not open (a reload, signing in again) closes.
+  useEffect(() => {
+    if (editorParam !== null && editorKey !== editorParam) void setList({ editor: null });
+  }, [editorKey, editorParam, setList]);
+
+  function openEditor(next: AdminNotification | 'new') {
+    setEditorState(next);
+    void setList({ editor: next === 'new' ? 'new' : next.id });
+  }
 
   /** Every loaded list page refetches, so the counts in the tabs stay in step. */
   const refreshLists = useCallback(
@@ -94,7 +111,8 @@ function NotificationManagement() {
   }
 
   function closeEditor() {
-    setEditor(null);
+    setEditorState(null);
+    void setList({ editor: null });
     returnToList();
   }
 
@@ -105,7 +123,7 @@ function NotificationManagement() {
     setNotice(null);
     try {
       const notification = await loadNotification(id);
-      if (action === 'edit') setEditor(notification);
+      if (action === 'edit') openEditor(notification);
       else { setDeleting(notification); setDeleteError(null); }
     } catch (error) { setOpeningError(error); }
     finally { setOpening(false); }
@@ -154,27 +172,30 @@ function NotificationManagement() {
   const url = { values, update: (change: Partial<Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], string | null>>) => { void setList(change); } };
   const showSender = (senderKey: string) => { setNotice(null); void setList({ ...clearedFilters, tab: 'personal', sender: senderKey }); };
   const listProps = { url, onShowSender: showSender, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
-  const openEditor = () => { setNotice(null); setEditor('new'); };
+  const newAudience = tab === 'personal' ? 'people' : 'global';
+  const editorPersonal = editor === 'new' ? newAudience === 'people' : editor?.audience === 'personal';
+  const openNewEditor = () => { setNotice(null); openEditor('new'); };
   return <Frame
-    title={copy('title')}
-    lead={copy('lead')}
-    actions={editor || tab === 'senders' ? undefined : <Button disabled={opening} onClick={openEditor}>
-      <Plus aria-hidden="true" />{copy(tab === 'personal' ? 'newMessage' : 'newAnnouncement')}
-    </Button>}
+    title={editor === null ? copy('title') : editor === 'new' ? copy(newAudience === 'people' ? 'newMessage' : 'newAnnouncement') : copy('editHeading')}
+    lead={editor === null ? copy('lead') : copy(editorPersonal ? 'personalSummary' : 'globalSummary')}
+    parent={editor === null ? undefined : { label: copy('title'), search: tab === 'announcements' ? '' : `?tab=${tab}` }}
+    actions={editor || tab === 'senders' ? undefined : tab === 'personal'
+      ? <Button variant="outline" disabled={opening} onClick={openNewEditor}>{copy('newMessage')}</Button>
+      : <Button disabled={opening} onClick={openNewEditor}><Plus aria-hidden="true" />{copy('newAnnouncement')}</Button>}
   >
     {editor || tab === 'senders' ? null : <MobileShellDock>
-      <MobileShellDockAction disabled={opening} icon={<Plus aria-hidden="true" />} onClick={openEditor} variant="primary">
+      <MobileShellDockAction disabled={opening} icon={<Plus aria-hidden="true" />} onClick={openNewEditor} variant="primary">
         {copy(tab === 'personal' ? 'newMessage' : 'newAnnouncement')}
       </MobileShellDockAction>
     </MobileShellDock>}
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
       notification={editor === 'new' ? undefined : editor}
-      initialAudience={tab === 'personal' ? 'people' : 'global'}
+      initialAudience={newAudience}
       onAccessFailure={setListAccessFailure}
       onCancel={closeEditor}
       onSaved={() => { closeEditor(); setNotice('saved'); void refreshLists(); }}
-    /> : <div className="l-stack">
+    /> : <div className="c-notification-admin-page">
       {notice ? <p className="c-workshop-notice" data-tone="success" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
       {openingError ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : copy('unavailable')}</p> : null}
       {openingError && openingDetails ? <FailureDetails {...openingDetails} /> : null}
