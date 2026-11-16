@@ -1,8 +1,8 @@
 import 'server-only';
 
 import {
+  decodeRegistryConsumerCacheRefreshHeader,
   REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
-  registryConsumerCacheRefreshCodec,
   type RegistryConsumerCacheRefreshTarget,
 } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
@@ -46,9 +46,9 @@ export function createWorkshopConsumerCacheRefreshHandler(
     if (encoded === null) {
       await dependencies.refreshConsumerPages();
     } else {
-      const target = registryConsumerCacheRefreshCodec.safeDecodeJson(encoded);
-      if (!target.success) return emptyResponse(400);
-      await dependencies.refreshConsumerPages(target.data.data);
+      const target = decodeRegistryConsumerCacheRefreshHeader(encoded);
+      if (target === null) return emptyResponse(400);
+      await dependencies.refreshConsumerPages(target);
     }
     return emptyResponse(204);
   };

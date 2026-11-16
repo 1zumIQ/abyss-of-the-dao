@@ -1,7 +1,6 @@
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
@@ -242,25 +241,23 @@ export const reviewQueueTransportResponseSchemaV1 = createEnvelopeSchema(
   reviewQueueTransportSchemaV1,
 );
 
-const reviewerTransportSchemaV1 = z.discriminatedUnion('role', [
-  z.object({
-    role: z.literal(workshopRoleSchema.enum.moderator),
-    label: z.literal('审核员'),
-  }),
-  z.object({
-    role: z.literal(workshopRoleSchema.enum.admin),
-    label: z.literal('管理员'),
-  }),
-]);
+/**
+ * Decision responses are current-only v2: every server writes v2 and no
+ * response is persisted, so a stale response fails closed and the page
+ * refreshes. Display labels belong to i18n.
+ */
+const reviewerTransportSchemaV2 = z.object({
+  role: z.enum([workshopRoleSchema.enum.moderator, workshopRoleSchema.enum.admin]),
+});
 
-const reviewDecisionTransportIdentityShapeV1 = {
-  reviewer: reviewerTransportSchemaV1,
+const reviewDecisionTransportIdentityShapeV2 = {
+  reviewer: reviewerTransportSchemaV2,
   decidedAt: z.iso.datetime({ offset: true }),
 } as const;
 
-const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
+export const reviewDecisionTransportSchemaV2 = z.discriminatedUnion('outcome', [
   z.object({
-    ...reviewDecisionTransportIdentityShapeV1,
+    ...reviewDecisionTransportIdentityShapeV2,
     outcome: z.literal('approved'),
     note: normalizedTextSchema.max(MAX_REVIEW_NOTE_CHARS).nullable(),
     releasePublication: z.object({
@@ -269,41 +266,18 @@ const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
     }),
   }),
   z.object({
-    ...reviewDecisionTransportIdentityShapeV1,
+    ...reviewDecisionTransportIdentityShapeV2,
     outcome: z.literal('rejected'),
     reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
     feedbackCount: z.number().int().nonnegative().max(MAX_REVIEW_FEEDBACK_ITEMS),
   }),
 ]);
-
-const reviewDecisionTransportResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  reviewDecisionTransportSchemaV1,
-);
-
-/** Display labels belong to i18n; shipped v1 labels remain readable. */
-const reviewerTransportSchemaV2 = z.object({
-  role: z.enum([workshopRoleSchema.enum.moderator, workshopRoleSchema.enum.admin]),
-});
-export const reviewDecisionTransportSchemaV2 = z.discriminatedUnion('outcome', [
-  reviewDecisionTransportSchemaV1.options[0].extend({ reviewer: reviewerTransportSchemaV2 }),
-  reviewDecisionTransportSchemaV1.options[1].extend({ reviewer: reviewerTransportSchemaV2 }),
-]);
 export const reviewDecisionTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewDecisionTransportSchemaV2);
-export const reviewDecisionTransportCodec = createVersionedEnvelopeCodec({
+export const reviewDecisionTransportCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 2,
   dataSchema: reviewDecisionTransportSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [reviewDecisionTransportResponseSchemaV1, reviewDecisionTransportResponseSchemaV2]),
-  migrate: (response) => normalizeReviewDecision(response.data),
 });
 export type ReviewDecisionTransportV2 = z.infer<typeof reviewDecisionTransportSchemaV2>;
-
-function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTransportSchemaV1>): ReviewDecisionTransportV2 {
-  return {
-    ...decision,
-    reviewer: { role: decision.reviewer.role },
-  };
-}
 
 /**
  * A reviewer can open every frozen image through the authorized preview route,

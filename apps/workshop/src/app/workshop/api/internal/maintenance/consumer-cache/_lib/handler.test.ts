@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import { encodeRegistryConsumerCacheRefreshHeader, REGISTRY_CONSUMER_CACHE_REFRESH_HEADER } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
 const routeMocks = vi.hoisted(() => ({
   getWorkshopPublicationRegistryRuntime: vi.fn(),
@@ -117,7 +117,7 @@ describe('Workshop consumer cache refresh handler', () => {
   it('passes the decoded durable target to the refresh owner', async () => {
     const target = { kind: 'requests' as const, requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] };
     const incoming = request();
-    incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec.encodeJson(target));
+    incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, encodeRegistryConsumerCacheRefreshHeader(target));
     const refreshConsumerPages = vi.fn();
     const handler = createWorkshopConsumerCacheRefreshHandler({ environment: previewEnvironment(), refreshConsumerPages });
     expect((await handler(incoming)).status).toBe(204);
@@ -143,7 +143,7 @@ describe('Workshop consumer cache refresh handler', () => {
     const incoming = request();
     incoming.headers.set(
       REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
-      registryConsumerCacheRefreshCodec.encodeJson(target),
+      encodeRegistryConsumerCacheRefreshHeader(target),
     );
 
     await expect(consumerCacheRoute.GET(incoming)).rejects.toBe(failure);
@@ -168,9 +168,12 @@ describe('Workshop consumer cache refresh handler', () => {
 
   it.each([
     '{broken',
-    JSON.stringify({ schemaVersion: 2, data: { kind: 'requests', requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] } }),
-    JSON.stringify({ schemaVersion: 1, data: { kind: 'requests', requestIds: [] } }),
-    JSON.stringify({ schemaVersion: 1, data: { kind: 'requests', requestIds: ['not-an-id'] } }),
+    // The Envelope an earlier build sent is not a target this receiver reads.
+    JSON.stringify({ schemaVersion: 1, data: { kind: 'requests', requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] } }),
+    JSON.stringify({ kind: 'requests', requestIds: ['01a17966-175a-723b-a7a4-45951df351da'], extra: true }),
+    JSON.stringify({ kind: 'requests', requestIds: [] }),
+    JSON.stringify({ kind: 'requests', requestIds: ['not-an-id'] }),
+    JSON.stringify({ kind: 'requests', requestIds: Array.from({ length: 6 }, () => '01a17966-175a-723b-a7a4-45951df351da') }),
   ])('rejects malformed explicit scope before touching caches', async (header) => {
     const incoming = request();
     incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, header);

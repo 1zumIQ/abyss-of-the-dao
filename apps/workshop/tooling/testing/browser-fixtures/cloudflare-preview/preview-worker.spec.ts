@@ -149,22 +149,22 @@ test('fresh Cloudflare dist Preview Worker replies keep their exception chain an
       worker.addEventListener('error', onError);
     });
     try {
-      // The current Preview request Envelope, carrying Registry bytes the
-      // Worker cannot accept, so its reply carries the acceptance exception.
-      worker.postMessage({ schemaVersion: 4, data: {
+      // A Preview request carrying Registry bytes the Worker cannot accept,
+      // so its reply carries the acceptance exception.
+      worker.postMessage({
         kind: 'bootstrap-registry',
         sessionRevision: 1,
         actionId: 'browser_exception_chain',
         descriptorBytes: new TextEncoder().encode('{'),
         indexBytes: new TextEncoder().encode('{'),
-      } });
+      });
       let replyEvent = await nextEvent();
       while (replyEvent.type === 'message'
-        && (replyEvent.data as { data?: { kind?: string } }).data?.kind === 'progress') {
+        && (replyEvent.data as { kind?: string }).kind === 'progress') {
         replyEvent = await nextEvent();
       }
       // A message that matches none of the Worker's protocols.
-      worker.postMessage({ schemaVersion: 3, data: { kind: 'bootstrap-registry' } });
+      worker.postMessage({ kind: 'bootstrap-registry' });
       return { reply: replyEvent, violation: await nextEvent() };
     } finally {
       worker.terminate();
@@ -173,16 +173,16 @@ test('fresh Cloudflare dist Preview Worker replies keep their exception chain an
 
   expect(reply).toMatchObject({
     type: 'message',
-    data: { schemaVersion: 4, data: { kind: 'error', failure: {
+    data: { kind: 'error', failure: {
       category: 'registry',
       code: 'REGISTRY_INVALID',
       exception: { name: 'RegistryAcceptanceError', omittedCauseCount: 0 },
-    } } },
+    } },
   });
   // Native Error cloning drops the cause chain in WebKit; the reply keeps it.
-  const exception = (reply as { data: { data: { failure: { exception: {
+  const exception = (reply as { data: { failure: { exception: {
     causes: readonly { name: string; message: string }[];
-  } } } } }).data.data.failure.exception;
+  } } } }).data.failure.exception;
   expect(exception.causes.length).toBeGreaterThan(0);
   expect(exception.causes.every(({ name, message }) => name.length > 0 && message.length > 0)).toBe(true);
   // The Worker settles the page's pending request instead of dropping it.
