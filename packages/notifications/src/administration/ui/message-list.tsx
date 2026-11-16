@@ -125,7 +125,7 @@ function MessageDrawer({ message, onClose, onSender, onRetract }: Readonly<{
   const { client, host: { Drawer } } = useNotificationAdministration();
   const detail = useSWR(
     message ? ['notification-administration', 'detail', message.id] : null,
-    () => client.loadNotification(message!.id),
+    ([, , id]: readonly [string, string, string]) => client.loadNotification(id),
     { refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false },
   );
   return <Drawer
