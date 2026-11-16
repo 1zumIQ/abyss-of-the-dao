@@ -6,7 +6,7 @@ import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configurat
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@daoyuan/ui/drawer';
-import { ChevronLeft, LayoutGrid, Search, Waypoints, X } from 'lucide-react';
+import { ChevronLeft, IdCard, LayoutGrid, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import styles from './configuration.module.css';
@@ -30,37 +30,59 @@ interface ConfigurationPhoneProps {
   onOpenBrowse(): void;
   /** The folded overview map, or a focused neighbourhood. */
   map: ReactNode;
-  item: Readonly<{ title: string; details: ReactNode }> | null;
+  item: Readonly<{ title: string; details: ReactNode; identity?: ConfigurationPhoneItemIdentity }> | null;
   category: ReactNode;
   browse: ReactNode;
-  search: Readonly<{ field: ReactNode; results: ReactNode }>;
+  /** Results under the shell's search field, which replaces the top bar while searching. */
+  search: Readonly<{ results: ReactNode }>;
   checks: Readonly<{
     count: number;
     adjustments: number;
     checks: ReactNode;
     diff: ReactNode;
-    /** Auto-resolve, Undo and Reset all, in the sheet's header. */
+    /** Each tab's own actions above it: Auto-resolve for Checks, Undo and Reset all for Adjustments. */
     actions?: ReactNode;
+    adjustmentActions?: ReactNode;
   }>;
+  /** Tavern before its session connects: the empty page says so. */
+  connecting?: boolean;
   checksTab: ConfigurationPhoneChecksTab;
   onChecksTabChange(tab: ConfigurationPhoneChecksTab): void;
 }
+
+/** An item's identity in its sheet's head: the type's tile, its type tag, then its version and who made it. */
+export type ConfigurationPhoneItemIdentity = Readonly<{ icon: ReactNode; tag: string | null; meta: ReactNode }>;
 
 function SheetHead({
   title,
   description,
   leading,
+  identity,
   closeLabel,
   onClose,
-}: Readonly<{ title: ReactNode; description?: ReactNode; leading?: ReactNode; closeLabel: string; onClose(): void }>) {
+}: Readonly<{
+  title: ReactNode;
+  description?: ReactNode;
+  leading?: ReactNode;
+  identity?: ConfigurationPhoneItemIdentity;
+  closeLabel: string;
+  onClose(): void;
+}>) {
   return (
     <div className={styles.phoneSheet__head}>
       {leading}
+      {identity ? <span aria-hidden="true" className={styles.ihead__tile}>{identity.icon}</span> : null}
       <div className={styles.phoneSheet__title}>
-        <DrawerTitle>{title}</DrawerTitle>
+        {identity?.tag ? (
+          <div className={styles.phoneSheet__heading}>
+            <DrawerTitle>{title}</DrawerTitle>
+            <span className={styles.tag}>{identity.tag}</span>
+          </div>
+        ) : <DrawerTitle>{title}</DrawerTitle>}
+        {identity ? <p className={styles.phoneSheet__meta}>{identity.meta}</p> : null}
         {description ? <DrawerDescription>{description}</DrawerDescription> : null}
       </div>
-      <Button aria-label={closeLabel} onClick={onClose} size="icon-sm" type="button" variant="outline">
+      <Button aria-label={closeLabel} className={styles.phoneSheet__close} onClick={onClose} size="icon" type="button" variant="outline">
         <X aria-hidden="true" />
       </Button>
     </div>
@@ -88,6 +110,7 @@ export function ConfigurationPhone({
   checks,
   checksTab,
   onChecksTabChange,
+  connecting = false,
 }: ConfigurationPhoneProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   // An item's sheet rests at half height; pulling it up shows the entries.
@@ -129,7 +152,12 @@ export function ConfigurationPhone({
   if (sheet === 'item' && item) {
     content = (
       <>
-        <SheetHead closeLabel={t('phone.closeSheet', { title: item.title })} onClose={onCloseSheet} title={item.title} />
+        <SheetHead
+          closeLabel={t('phone.closeSheet', { title: item.title })}
+          identity={item.identity}
+          onClose={onCloseSheet}
+          title={item.title}
+        />
         <div className={styles.phoneSheet__body} data-detail="item">{item.details}</div>
       </>
     );
@@ -152,7 +180,7 @@ export function ConfigurationPhone({
       <>
         <SheetHead
           closeLabel={t('phone.closeSheet', { title: t('phone.sheet.checks') })}
-          description={t(surface === 'tavern' ? 'map.emptyTavern.hint' : 'phone.commitFile')}
+          description={t(surface === 'tavern' ? 'phone.commitTavern' : 'phone.commitFile')}
           onClose={onCloseSheet}
           title={t('phone.sheet.checks')}
         />
@@ -172,23 +200,18 @@ export function ConfigurationPhone({
               </button>
             ))}
           </div>
-          {checks.actions ? <div className={styles.phoneSheet__actions}>{checks.actions}</div> : null}
+          {(checksTab === 'checks' ? checks.actions : checks.adjustmentActions) ? (
+            <div className={styles.phoneSheet__actions}>
+              {checksTab === 'checks' ? checks.actions : checks.adjustmentActions}
+            </div>
+          ) : null}
         </div>
         <div className={styles.phoneSheet__body}>{checksTab === 'checks' ? checks.checks : checks.diff}</div>
       </>
     );
-  } else if (sheet === 'search') {
-    content = (
-      <>
-        <div className={styles.phoneSheet__search}>
-          <DrawerTitle className="sr-only">{t('search.label')}</DrawerTitle>
-          {search.field}
-          <Button onClick={onCloseSheet} type="button" variant="ghost">{t('phone.cancel')}</Button>
-        </div>
-        <div className={styles.phoneSheet__body} data-fill="true">{search.results}</div>
-      </>
-    );
   }
+  // Search is no sheet: the shell's field takes the top bar and the results fill the page under it.
+  const searching = sheet === 'search';
   const open = content !== null;
 
   // The drawer's dialog stops pointer input outside it as it opens, and vaul's non-modal mode only lifts that for
@@ -203,8 +226,8 @@ export function ConfigurationPhone({
   }, [open]);
 
   return (
-    <div className={styles.phone} data-sheet={open ? sheet : undefined}>
-      {hasCard ? (
+    <div className={styles.phone} data-searching={searching || undefined} data-sheet={open ? sheet : undefined}>
+      {hasCard && !searching ? (
         <div className={styles.phone__find}>
           <button className={styles.phone__search} onClick={onOpenSearch} type="button">
             <Search aria-hidden="true" />
@@ -224,11 +247,18 @@ export function ConfigurationPhone({
       ) : null}
       {hasCard ? map : (
         <div className={styles.phone__empty}>
-          <span aria-hidden="true" className={styles.phone__emptyIcon}><Waypoints /></span>
-          <h2>{t(surface === 'tavern' ? 'map.emptyTavern.title' : 'map.empty.title')}</h2>
-          <p>{t(surface === 'tavern' ? 'map.emptyTavern.text' : 'map.empty.text')}</p>
+          <span aria-hidden="true" className={styles.phone__emptyIcon}><IdCard /></span>
+          <h2>
+            {surface === 'tavern'
+              ? t(connecting ? 'tavern.line.connecting' : 'map.emptyTavern.title')
+              : t('map.empty.title')}
+          </h2>
+          <p>{t(surface === 'tavern' ? 'phone.emptyTavern.text' : 'phone.empty.text')}</p>
         </div>
       )}
+      {hasCard && searching ? (
+        <div className={styles.phoneResults}>{search.results}</div>
+      ) : null}
       <Drawer
         dismissible
         handleOnly
@@ -245,9 +275,7 @@ export function ConfigurationPhone({
           data-size={half ? 'half' : 'full'}
           // The map, dock and tab bar stay usable under a sheet: a press outside it does not close it.
           onInteractOutside={(event) => event.preventDefault()}
-          onOpenAutoFocus={(event) => {
-            if (sheet !== 'search') event.preventDefault();
-          }}
+          onOpenAutoFocus={(event) => event.preventDefault()}
           showCloseButton={false}
         >
           <button

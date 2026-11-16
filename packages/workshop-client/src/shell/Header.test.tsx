@@ -256,11 +256,14 @@ describe('Header', () => {
 
     rerender(
       <WorkshopBrowserAuthProvider>
-        <Header reportingAvailable={false} navigation={navigation} onToggleSidebar={() => undefined} />
+        <Header reportingAvailable={false} navigation={navigation}
+          sidebar={{ expanded: false, controls: 'configuration-browse-sidebar', label: 'Toggle browse sidebar', onToggle: () => undefined }} />
       </WorkshopBrowserAuthProvider>,
     );
     expect(screen.queryByRole('link', { name: 'Back to Workshop home' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Toggle directory sidebar' })).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Toggle browse sidebar' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', 'configuration-browse-sidebar');
   });
 
   it('presents the configuration route as a local preview on desktop and mobile', async () => {

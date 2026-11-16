@@ -17,7 +17,6 @@ import {
   Plus,
   Puzzle,
   Shapes,
-  Unlink,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -51,12 +50,14 @@ import {
 } from './configuration-text';
 import {
   configurationMapNodeSize,
+  configurationMapPhoneGeometry,
   layoutConfigurationMap,
   type ConfigurationMapEdgeRoute,
 } from './configuration-map-layout';
 import styles from './configuration.module.css';
 
-const TYPE_ICONS: Readonly<Record<ConfigurationItemTypeV1, LucideIcon>> = {
+/** Each item type's icon, on its map card and the inspector's tile. */
+export const configurationTypeIcons: Readonly<Record<ConfigurationItemTypeV1, LucideIcon>> = {
   core: Layers,
   component: Puzzle,
   dlc: Gift,
@@ -66,8 +67,8 @@ const TYPE_ICONS: Readonly<Record<ConfigurationItemTypeV1, LucideIcon>> = {
 const MIN_SCALE = 0.3;
 const MAX_SCALE = 1.6;
 const FIT_PADDING = 12;
-/** On a phone the fit never shrinks cards below this; the map pans instead. */
-const PHONE_MIN_FIT_SCALE = 0.7;
+/** On a phone the fit never shrinks cards: the map pans instead. */
+const PHONE_MIN_FIT_SCALE = 1;
 /** Room above a phone map that is taller than the screen, for the focus chip. */
 const PHONE_TOP_CLEARANCE = 52;
 
@@ -80,7 +81,19 @@ type ConfigurationMapFocus = Readonly<{
   onBack(): void;
 }>;
 
-export type ConfigurationMapStat = Readonly<{ id: string; label: string; value: string }>;
+export type ConfigurationMapStat = Readonly<{
+  id: string;
+  label: string;
+  value: string;
+  /** Dimmed: nothing known yet, or a count at zero. Counts at zero read as empty when omitted. */
+  empty?: boolean;
+}>;
+
+/** A missing requirement's type, from its owner ID: packages are `mod:` or `dlc:`, the rest are components. */
+function missingTargetType(ownerId: string, kind: 'component' | 'package'): ConfigurationItemTypeV1 {
+  if (kind === 'component') return 'component';
+  return ownerId.startsWith('dlc:') ? 'dlc' : 'mod';
+}
 
 interface ConfigurationMapProps {
   overview: ConfigurationOverviewV1;
@@ -95,10 +108,15 @@ interface ConfigurationMapProps {
   /** Overlays drawn over the canvas edge, such as a category's list. */
   children?: ReactNode;
   /**
-   * The phone map has no head or stats: the page's status line and find row stand in for them. Its view controls
-   * sit at the top edge, clear of the dock, tab bar and sheets, and the legend opens from the page menu.
+   * The phone map has no head or stats: the page's status line and find row stand in for them. It draws smaller
+   * cards and never fits below full size; it pans instead, and the legend opens from the page menu.
    */
   variant?: 'desktop' | 'phone';
+  /**
+   * A phone draws no view controls on the canvas: its Fit view sits in the shell's float slot. Each new value asks
+   * the map to fit again.
+   */
+  fitRequest?: number;
   /** Controlled legend; uncontrolled when omitted. */
   legendOpen?: boolean;
   onLegendOpenChange?(open: boolean): void;
@@ -138,6 +156,13 @@ function Legend({ onClose }: Readonly<{ onClose(): void }>) {
     ['conflict', t('legend.conflict')],
     ['related', t('legend.related')],
   ] as const;
+  // Each swatch is drawn the way the map draws it: a card's status dot; a line's arrowhead and its red marker.
+  const nodeDot: Readonly<Partial<Record<(typeof nodes)[number][0], string>>> = {
+    action: 'action',
+    changed: 'changed',
+    ok: 'ok',
+    removed: 'inactive',
+  };
   return (
     <div aria-label={t('map.legend')} className={styles.legend} id="configuration-map-legend" role="dialog">
       <div className={styles.legend__head}>
@@ -149,13 +174,25 @@ function Legend({ onClose }: Readonly<{ onClose(): void }>) {
       <p className={styles.legend__section}>{t('legend.items')}</p>
       <ul>
         {nodes.map(([kind, text]) => (
-          <li key={kind}><span aria-hidden="true" className={styles.legend__node} data-kind={kind} />{text}</li>
+          <li key={kind}>
+            <span aria-hidden="true" className={styles.legend__node} data-kind={kind}>
+              {nodeDot[kind] ? <span className={styles.dot} data-tone={nodeDot[kind]} /> : null}
+            </span>
+            {text}
+          </li>
         ))}
       </ul>
       <p className={styles.legend__section}>{t('legend.lines')}</p>
       <ul>
         {lines.map(([kind, text]) => (
-          <li key={kind}><span aria-hidden="true" className={styles.legend__line} data-kind={kind} />{text}</li>
+          <li key={kind}>
+            <span aria-hidden="true" className={styles.legend__line} data-kind={kind}>
+              <i />
+              {kind === 'missing' || kind === 'conflict' ? <s /> : null}
+              {kind === 'conflict' ? null : <b />}
+            </span>
+            {text}
+          </li>
         ))}
       </ul>
     </div>
@@ -178,12 +215,18 @@ export function ConfigurationMap({
   onSelect,
   children,
   variant = 'desktop',
+  fitRequest,
   legendOpen: legendOpenProp,
   onLegendOpenChange,
 }: ConfigurationMapProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
-  const layout = useMemo(() => layoutConfigurationMap(overview.nodes, overview.edges), [overview]);
+  const layout = useMemo(() => (
+    variant === 'phone'
+      ? layoutConfigurationMap(overview.nodes, overview.edges, configurationMapPhoneGeometry)
+      : layoutConfigurationMap(overview.nodes, overview.edges)
+  ), [overview, variant]);
+  const nodeSize = variant === 'phone' ? configurationMapPhoneGeometry : configurationMapNodeSize;
   const canvasRef = useRef<HTMLDivElement | null>(null);
   // The part of the canvas a fit uses: on a phone, what the dock, tab bar or a half-height sheet leaves clear.
   const fitAreaRef = useRef<HTMLDivElement | null>(null);
@@ -234,6 +277,14 @@ export function ConfigurationMap({
     userMoved.current = false;
     latestFit.current();
   }, [structureKey]);
+  // The phone's Fit view, from the shell's float slot.
+  const fitRequested = useRef(fitRequest);
+  useEffect(() => {
+    if (fitRequest === fitRequested.current) return;
+    fitRequested.current = fitRequest;
+    userMoved.current = false;
+    latestFit.current();
+  }, [fitRequest]);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof ResizeObserver === 'undefined') return;
@@ -315,7 +366,7 @@ export function ConfigurationMap({
   const renderNode = (node: ConfigurationOverviewNodeV1) => {
     const position = layout.nodes.get(node.id);
     if (!position) return null;
-    const style = { left: position.x, top: position.y, width: configurationMapNodeSize.width, height: configurationMapNodeSize.height };
+    const style = { left: position.x, top: position.y, width: nodeSize.width, height: nodeSize.height };
     const selected = selectedId === node.id;
     const common = {
       'aria-pressed': selected,
@@ -343,6 +394,8 @@ export function ConfigurationMap({
       );
     }
     if (node.kind === 'missing') {
+      const type = missingTargetType(node.targetOwnerId, node.targetKind);
+      const TypeIcon = configurationTypeIcons[type];
       return (
         <button
           {...common}
@@ -351,8 +404,10 @@ export function ConfigurationMap({
           key={node.id}
         >
           <span className={styles.card__top}>
-            <Unlink aria-hidden="true" className={styles.card__icon} />
+            <span aria-hidden="true" className={styles.dot} data-tone="inactive" />
+            <TypeIcon aria-hidden="true" className={styles.card__icon} />
             <span className={styles.card__name}>{node.targetOwnerId}</span>
+            {type === 'component' ? null : <span className={styles.tag}>{configurationTypeText(type, t)}</span>}
           </span>
           <span className={styles.card__status}>
             <code>{node.ranges.join(', ')}</code>
@@ -364,7 +419,7 @@ export function ConfigurationMap({
         </button>
       );
     }
-    const TypeIcon = TYPE_ICONS[node.type] ?? Shapes;
+    const TypeIcon = configurationTypeIcons[node.type] ?? Shapes;
     const name = labelOf(node.id);
     const status = configurationItemStatusText(node.node, node.status, graphT, t);
     const version = configurationItemVersion(node.node);
@@ -434,7 +489,7 @@ export function ConfigurationMap({
       {stats.length > 0 && !phone ? (
         <dl className={styles.stats}>
           {stats.map((stat) => (
-            <div data-empty={stat.value === '0' || undefined} key={stat.id}>
+            <div data-empty={(stat.empty ?? stat.value === '0') || undefined} key={stat.id}>
               <dt>{stat.label}</dt>
               <dd>{stat.value}</dd>
             </div>
@@ -489,7 +544,8 @@ export function ConfigurationMap({
           </div>
         )}
         {phone ? <div aria-hidden="true" className={styles.fitArea} ref={fitAreaRef} /> : null}
-        {focus ? (
+        {/* A phone's legend opens where the chip sits, so the chip gives way while it is open. */}
+        {focus && !(phone && legendOpen) ? (
           <div className={styles.focusChip} role="status">
             <span>{t('map.focusStatus', { name: focus.name, shown: focus.shown, total: focus.total })}</span>
             <Button onClick={focus.onBack} size="sm" type="button" variant="ghost">
@@ -498,6 +554,7 @@ export function ConfigurationMap({
           </div>
         ) : null}
         {legendOpen ? <Legend onClose={() => setLegendOpen(false)} /> : null}
+        {phone ? null : (
         <div aria-label={t('map.controls')} className={styles.controls} role="group">
           <Button aria-label={t('map.zoomOut')} disabled={viewport.scale <= MIN_SCALE} onClick={() => zoomBy(1 / 1.2)} size="icon-sm" title={t('map.zoomOut')} type="button" variant="ghost">
             <Minus aria-hidden="true" />
@@ -509,24 +566,21 @@ export function ConfigurationMap({
           <Button aria-label={t('map.fit')} onClick={() => { userMoved.current = false; fit(); }} size="icon-sm" title={t('map.fit')} type="button" variant="ghost">
             <Maximize aria-hidden="true" />
           </Button>
-          {phone ? null : (
-            <>
-              <span aria-hidden="true" className={styles.controls__sep} />
-              <Button
-                aria-controls="configuration-map-legend"
-                aria-expanded={legendOpen}
-                aria-label={t('map.legend')}
-                onClick={() => setLegendOpen(!legendOpen)}
-                size="icon-sm"
-                title={t('map.legend')}
-                type="button"
-                variant="ghost"
-              >
-                <Shapes aria-hidden="true" />
-              </Button>
-            </>
-          )}
+          <span aria-hidden="true" className={styles.controls__sep} />
+          <Button
+            aria-controls="configuration-map-legend"
+            aria-expanded={legendOpen}
+            aria-label={t('map.legend')}
+            onClick={() => setLegendOpen(!legendOpen)}
+            size="icon-sm"
+            title={t('map.legend')}
+            type="button"
+            variant="ghost"
+          >
+            <Shapes aria-hidden="true" />
+          </Button>
         </div>
+        )}
         {children}
       </div>
     </section>

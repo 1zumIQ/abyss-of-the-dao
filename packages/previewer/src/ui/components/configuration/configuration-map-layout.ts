@@ -6,8 +6,19 @@ import type {
 /** Card geometry in map coordinates. */
 export const configurationMapNodeSize = Object.freeze({ width: 176, height: 76 });
 
-const COLUMN_GAP = 40;
-const ROW_GAP = 14;
+/** A phone's cards: name and status only, on a 172px column pitch. */
+const configurationMapPhoneNodeSize = Object.freeze({ width: 140, height: 48 });
+
+export type ConfigurationMapGeometry = Readonly<{ width: number; height: number; columnGap: number; rowGap: number }>;
+
+const DESKTOP_GEOMETRY: ConfigurationMapGeometry = { ...configurationMapNodeSize, columnGap: 40, rowGap: 14 };
+
+export const configurationMapPhoneGeometry: ConfigurationMapGeometry = Object.freeze({
+  ...configurationMapPhoneNodeSize,
+  columnGap: 32,
+  rowGap: 14,
+});
+
 const PADDING = 16;
 /** Lines turn this far before the card they enter. */
 const ELBOW = 22;
@@ -57,7 +68,9 @@ function rankOf(node: ConfigurationOverviewNodeV1): number {
 export function layoutConfigurationMap(
   nodes: readonly ConfigurationOverviewNodeV1[],
   edges: readonly ConfigurationOverviewEdgeV1[],
+  geometry: ConfigurationMapGeometry = DESKTOP_GEOMETRY,
 ): ConfigurationMapLayout {
+  const { columnGap: COLUMN_GAP, rowGap: ROW_GAP } = geometry;
   const byId = new Map(nodes.map((node) => [node.id, node] as const));
   const isCore = (id: string) => {
     const node = byId.get(id);
@@ -146,7 +159,7 @@ export function layoutConfigurationMap(
     ids.forEach((id, row) => rowOf.set(id, row));
   }
 
-  const { width: nodeWidth, height: nodeHeight } = configurationMapNodeSize;
+  const { width: nodeWidth, height: nodeHeight } = geometry;
   const tallest = Math.max(1, ...columns.map((ids) => ids?.length ?? 0));
   const contentHeight = tallest * nodeHeight + (tallest - 1) * ROW_GAP;
   const positions = new Map<string, ConfigurationMapNodePosition>();

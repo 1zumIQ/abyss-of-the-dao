@@ -100,8 +100,8 @@ export function ConsumerDirectoryPage({
     installedPackageIds,
     isPackageUpdatable,
   );
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t);
   const filtersActive = hasDirectoryFilters(query);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive);
   const hasActiveFilters = filtersActive || scope !== 'all';
   const filterControls = { query, setQuery, setType, setTag };
   const metaLead = scope === 'favorited' ? t("favorited")

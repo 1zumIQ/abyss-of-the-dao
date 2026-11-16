@@ -155,10 +155,9 @@ test.describe('phone', () => {
     await expect(page.getByRole('button', { name: /^Open checks: 1 to resolve/ })).toBeVisible();
     await expect(page.locator('.c-mobile-topbar__status')).toContainText('林婉儿.json');
     await expect(page.getByRole('toolbar', { name: 'Page actions' }).getByRole('button', { name: 'Replace JSON file' })).toBeVisible();
-    const controls = page.getByRole('group', { name: 'View controls' });
-    for (const name of ['Zoom in', 'Zoom out', 'Fit view']) {
-      expect(await covered(controls.getByRole('button', { name }))).toBeNull();
-    }
+    // The canvas draws no view controls: Fit view sits in the shell's float slot, on the ⋯ axis.
+    await expect(page.getByRole('group', { name: 'View controls' })).toHaveCount(0);
+    expect(await covered(page.getByRole('button', { name: 'Fit view' }))).toBeNull();
     await expectFlatAndStill(page);
     for (const theme of ['dark', 'light']) {
       await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
@@ -184,10 +183,8 @@ test.describe('phone', () => {
     expect(await page.locator('[class*="canvas"]').first().evaluate((element) => element.scrollLeft)).toBe(0);
     const half = await sheet.evaluate((element) => element.getBoundingClientRect().height);
     expect(half).toBeLessThan(560);
-    // The open sheet is a dialog, so the rest of the page leaves the accessibility tree; pointers still reach it.
-    for (const name of ['Zoom in', 'Zoom out', 'Fit view']) {
-      expect(await covered(page.locator(`[aria-label="View controls"] button[aria-label="${name}"]`))).toBeNull();
-    }
+    // Fit view leaves the float slot while a sheet is open.
+    await expect(page.locator('button[aria-label="Fit view"]')).toHaveCount(0);
     // Dock and tab bar float over the sheet's clear foot.
     expect(await covered(page.locator('[aria-label="Page actions"] button'))).toBeNull();
     expect(await covered(page.locator('.c-mobile-tabbar a').first())).toBeNull();
@@ -210,14 +207,17 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: /^Open checks: / }).click();
     const sheet = page.getByRole('dialog', { name: 'Checks and adjustments' });
     await expect(sheet).toBeVisible();
+    // Each tab carries its own actions: Auto-resolve over Checks, Undo and Reset all over Adjustments.
     await expect(sheet.getByRole('button', { name: 'Auto-resolve' })).toBeVisible();
-    await expect(sheet.getByRole('button', { name: /^Undo/ })).toBeVisible();
-    await expect(sheet.getByRole('button', { name: /^Reset all/ })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
     await expect(sheet.getByText('Character scripts are turned off')).toBeVisible();
     await page.waitForTimeout(600);
     await expectFlatAndStill(page);
     if (shots) await page.screenshot({ path: `${shots}/phone-checks.png` });
     await sheet.getByRole('button', { name: /^Adjustments/ }).click();
+    await expect(sheet.getByRole('button', { name: /^Undo/ })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /^Reset all/ })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Auto-resolve' })).toHaveCount(0);
     if (shots) await page.screenshot({ path: `${shots}/phone-adjustments.png` });
   });
 
@@ -238,11 +238,13 @@ test.describe('phone', () => {
     await browse.getByRole('button', { name: 'Close Browse' }).click();
     await expect(browse).toBeHidden();
 
+    // Search takes the top bar: the shell's field and Cancel, with the results filling the page under it.
     await page.getByRole('button', { name: /^Search 312 items/ }).click();
-    const search = page.getByRole('dialog', { name: 'Search items, groups and entries' });
-    await expect(search.getByRole('combobox', { name: 'Search items, groups and entries' })).toBeFocused();
+    await expect(page.getByRole('banner').getByRole('searchbox', { name: 'Search items, groups and entries' })).toBeFocused();
     await page.keyboard.type('青云');
+    const search = page.getByRole('listbox', { name: 'Search results' });
     await expect(search.getByRole('option').first()).toBeVisible();
+    await expectFlatAndStill(page);
     await page.waitForTimeout(400);
     if (shots) await page.screenshot({ path: `${shots}/phone-search.png` });
     await search.getByRole('option', { name: /青云宗扩展/ }).first().click();

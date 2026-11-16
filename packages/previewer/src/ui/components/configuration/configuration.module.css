@@ -68,7 +68,7 @@
 .head__title,
 .crumbs {
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: 0.875rem;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -159,6 +159,10 @@
   white-space: nowrap;
 }
 
+.tag__mono {
+  font-family: var(--font-mono);
+}
+
 .groupLabel {
   display: flex;
   justify-content: space-between;
@@ -186,6 +190,17 @@
 .searchField {
   block-size: 2.125rem;
   background: var(--panel-soft);
+}
+
+/* Open over its results: a gold border and a flat ring, no blur. */
+.searchField[data-open="true"] {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
+}
+
+.rail__empty {
+  padding: 1.5rem;
+  font-size: 0.78125rem;
 }
 
 .categories {
@@ -230,7 +245,6 @@
 .category[aria-expanded="true"] {
   color: var(--gold-bright);
   background: var(--gold-softer);
-  box-shadow: inset 0 0 0 0.0625rem var(--line-gold);
 }
 
 .category__icon {
@@ -322,8 +336,15 @@
   flex-direction: column;
   align-items: center;
   gap: 0.375rem;
-  padding-block-start: 0.375rem;
-  border-top: 0.0625rem solid var(--line);
+}
+
+/* A short centred rule before each group, not a full-width border. */
+.mini__group::before {
+  inline-size: 1.5rem;
+  block-size: 0.0625rem;
+  margin-block: 0.25rem;
+  background: var(--line);
+  content: "";
 }
 
 .mini__category {
@@ -386,7 +407,7 @@
 .resultsLayer {
   position: absolute;
   z-index: 20;
-  inset-block-start: 5.75rem;
+  inset-block-start: 6rem;
   inset-inline-start: 0.625rem;
   inline-size: min(28.75rem, calc(100% - 1.25rem));
 }
@@ -440,10 +461,6 @@
 .hit:hover,
 .hit[data-active] {
   background: var(--accent);
-}
-
-.hit[data-active] {
-  box-shadow: inset 0 0 0 0.0625rem var(--line-strong);
 }
 
 .hit__icon {
@@ -670,7 +687,7 @@
 }
 
 .edge[data-dimmed] {
-  opacity: 0.28;
+  opacity: 0.13;
 }
 
 .card {
@@ -699,12 +716,12 @@
 
 .card[data-change="removed"] {
   border-style: dashed;
-  background: var(--panel);
+  background: transparent;
 }
 
 .card[data-kind="missing"] {
   border: 0.09375rem dashed color-mix(in srgb, var(--error) 70%, transparent);
-  background: var(--panel);
+  background: transparent;
 }
 
 /* A group stands for many items that need nothing from the user; it reads as a stack. */
@@ -719,16 +736,17 @@
 
 .card[data-highlighted] {
   border-color: var(--gold-bright);
+  outline: 0.1875rem solid color-mix(in srgb, var(--gold-bright) 22%, transparent);
 }
 
 .card[data-selected] {
   border-color: var(--gold-bright);
-  outline: 0.0625rem solid var(--gold-bright);
+  outline: 0.125rem solid var(--gold-bright);
   outline-offset: 0.125rem;
 }
 
 .dimmed {
-  opacity: 0.4;
+  opacity: 0.22;
 }
 
 .card__top {
@@ -825,6 +843,12 @@
   background: var(--popover);
 }
 
+/* Desktop view controls are 30px; the phone's column keeps its touch size. */
+.map:not([data-variant="phone"]) .controls [data-slot="button"] {
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+}
+
 .controls [aria-expanded="true"] {
   color: var(--gold-bright);
   background: var(--gold-softer);
@@ -898,20 +922,23 @@
 }
 
 .legend__node {
+  display: inline-grid;
   flex: none;
   inline-size: 1.875rem;
   block-size: 1.125rem;
+  place-items: center;
   border: 0.0625rem solid var(--line-strong);
   border-radius: 0.3125rem;
   background: var(--panel-raised);
 }
 
-.legend__node[data-kind="action"] {
-  box-shadow: inset 0.1875rem 0 0 var(--error);
+.legend__node .dot {
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
 }
 
-.legend__node[data-kind="changed"] {
-  border-color: var(--gold-bright);
+.legend__node[data-kind="action"] {
+  box-shadow: inset 0.1875rem 0 0 var(--error);
 }
 
 .legend__node[data-kind="removed"] {
@@ -935,15 +962,45 @@
     0.25rem 0.25rem 0 0 var(--line);
 }
 
+/* A line swatch: the stroke, its arrowhead and, for conflicts and missing requirements, the red marker. */
 .legend__line {
   --edge: color-mix(in srgb, var(--text) 30%, transparent);
+  position: relative;
   flex: none;
   inline-size: 1.875rem;
-  block-size: 0;
-  border-top: 0.09375rem solid var(--edge);
+  block-size: 1.125rem;
 }
 
-.legend__line[data-kind="bundle"] {
+.legend__line i {
+  position: absolute;
+  inset-inline: 0 0.375rem;
+  inset-block-start: 50%;
+  border-top: 0.09375rem solid var(--edge);
+  transform: translateY(-50%);
+}
+
+.legend__line b {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 50%;
+  margin-block-start: -0.25rem;
+  border-block: 0.25rem solid transparent;
+  border-inline-start: 0.4375rem solid var(--edge);
+}
+
+.legend__line s {
+  position: absolute;
+  inset-inline-start: 0.6875rem;
+  inset-block-start: 50%;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  margin-block-start: -0.21875rem;
+  border-radius: var(--radius-full);
+  background: var(--error);
+  box-shadow: 0 0 0 0.125rem var(--popover);
+}
+
+.legend__line[data-kind="bundle"] i {
   border-top-width: 0.25rem;
 }
 
@@ -951,10 +1008,14 @@
   --edge: color-mix(in srgb, var(--gold-bright) 70%, transparent);
 }
 
-.legend__line[data-kind="removed"],
-.legend__line[data-kind="missing"],
-.legend__line[data-kind="conflict"] {
+.legend__line[data-kind="removed"] i,
+.legend__line[data-kind="missing"] i,
+.legend__line[data-kind="conflict"] i {
   border-top-style: dashed;
+}
+
+.legend__line[data-kind="conflict"] i {
+  inset-inline-end: 0;
 }
 
 .legend__line[data-kind="missing"],
@@ -964,6 +1025,9 @@
 
 .legend__line[data-kind="related"] {
   --edge: var(--gold-bright);
+}
+
+.legend__line[data-kind="related"] i {
   border-top-width: 0.15625rem;
 }
 
@@ -988,6 +1052,49 @@
   margin: 0;
   color: var(--text-muted);
   line-height: 1.6;
+}
+
+/* Before a card: a 420px dashed drop box; a JSON file dragged over it tints it gold. */
+.canvas[data-empty],
+.canvas[data-empty]:active {
+  cursor: default;
+}
+
+.drop {
+  display: grid;
+  inline-size: min(26.25rem, 100%);
+  justify-items: center;
+  gap: 0.625rem;
+  padding: 2.25rem 1.75rem;
+  border: 0.09375rem dashed var(--line-strong);
+  border-radius: 1.125rem;
+  text-align: center;
+}
+
+.drop[data-dragging] {
+  border-color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.drop__icon {
+  display: grid;
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.drop__icon svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  stroke-width: 1.8;
+}
+
+.empty .drop__hint {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
 }
 
 /* Category list: a secondary panel over the graph's left edge. */
@@ -1016,7 +1123,7 @@
 .sheet__head h3 {
   margin: 0;
   overflow: hidden;
-  font-size: var(--text-sm);
+  font-size: 0.875rem;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1087,7 +1194,6 @@
 
 .row[aria-current="true"] {
   background: var(--gold-softer);
-  box-shadow: inset 0 0 0 0.0625rem var(--line-gold);
 }
 
 .row__name {
@@ -1140,9 +1246,37 @@
 }
 
 .tabs__bar {
+  display: flex;
   flex: none;
-  padding: 0.5rem 0.625rem;
+  align-items: center;
+  block-size: 2.75rem;
+  padding: 0 0.5rem;
   border-bottom: 0.0625rem solid var(--line);
+}
+
+/* The shipped segmented tabs, at the bar's height. */
+.tabs__bar > [role="tablist"] {
+  --segment-control-height: 1.875rem;
+}
+
+/* Tab counts are solid: Checks in the error (or warning) tone, Adjustments in gold. */
+.tabs__bar .tabCount {
+  border-color: transparent;
+}
+
+.tabs__bar .tabCount[data-tone="danger"] {
+  color: var(--panel);
+  background: var(--error);
+}
+
+.tabs__bar .tabCount[data-tone="warning"] {
+  color: var(--panel);
+  background: var(--warning);
+}
+
+.tabs__bar .tabCount[data-tone="gold"] {
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
 }
 
 .tabs__content {
@@ -1172,9 +1306,30 @@
   flex-shrink: 0;
 }
 
-/* The item pane leaves the shipped inspector the rest of the column; it paginates its entries to fit. */
+/* The item pane scrolls as one when its identity, note and relations leave the entries too little room. */
 .pane[data-detail="item"] {
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+/* The identity block names the item, so the shipped inspector's own heading gives way; its actions stay. */
+.inspector .inspectorDetail :global(.c-section-head) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "actions";
+}
+
+.inspector .inspectorDetail :global(.c-section-head[data-meta]) {
+  grid-template-areas:
+    "actions"
+    "meta";
+}
+
+.inspector .inspectorDetail :global(.c-section-head__title) {
+  display: none;
+}
+
+.inspector .inspectorDetail :global(.c-section-head__actions) {
+  justify-content: flex-start;
 }
 
 .inspectorDetail {
@@ -1245,15 +1400,38 @@
 .ihead h3 {
   margin: 0;
   overflow: hidden;
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.4;
 }
 
+/* An item's name, then its type and version tags, on one line. */
+.ihead[data-variant="item"] h3 {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ihead__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ihead p {
   margin: 0;
+  overflow: hidden;
   color: var(--text-faint);
   font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ihead p code {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
 }
 
 .actions {
@@ -1261,6 +1439,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
+}
+
+.goldAction {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
 }
 
 .section {
@@ -1304,8 +1487,9 @@
   max-inline-size: 100%;
   block-size: 1.625rem;
   align-items: center;
+  gap: 0.375rem;
   overflow: hidden;
-  padding: 0 0.625rem;
+  padding: 0 0.625rem 0 0.5rem;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-full);
   color: var(--text);
@@ -1326,9 +1510,31 @@
   color: var(--error);
 }
 
+/* A group of dependents reads as a stack's edge: dashed. */
+.pill[data-tone="group"] {
+  border-style: dashed;
+}
+
+.pill__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill code {
+  flex: none;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.65625rem;
+}
+
+.pill[data-tone="danger"] code {
+  color: inherit;
+}
+
 .breakdown {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
 }
@@ -1363,18 +1569,67 @@
   background: color-mix(in srgb, var(--error) 7%, var(--panel));
 }
 
+.note[data-tone="gold"] {
+  border-color: var(--line-gold);
+  background: var(--gold-softer);
+}
+
 .note p {
   margin: 0;
   line-height: 1.5;
+}
+
+/* An item's note leads with its tone's icon; its actions sit under the text. */
+.note:has(> .note__icon) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.625rem;
+}
+
+.note__icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-block-start: 0.125rem;
+  color: var(--text-muted);
+}
+
+.note[data-tone="danger"] .note__icon {
+  color: var(--error);
+}
+
+.note[data-tone="gold"] .note__icon {
+  color: var(--gold-bright);
+}
+
+.note__actions {
+  display: flex;
+  grid-column: 2;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-block-start: 0.25rem;
 }
 
 .finding {
   display: grid;
   gap: 0.375rem;
   padding: 0.75rem 0.875rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--error) 40%, transparent);
+  border: 0.0625rem solid var(--line);
   border-radius: 0.75rem;
   background: var(--panel-soft);
+}
+
+.finding[data-sev="blocked"] {
+  border-color: color-mix(in srgb, var(--error) 40%, transparent);
+}
+
+.finding__category {
+  padding: 0 0.4375rem;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--muted);
+  font-size: 0.65625rem;
+  font-weight: 600;
+  line-height: 1.125rem;
 }
 
 .finding__top {
@@ -1394,6 +1649,12 @@
   color: var(--text-muted);
   font-size: 0.78125rem;
   line-height: 1.55;
+}
+
+.adjustments__intro {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 .foot {
@@ -1436,6 +1697,7 @@
 
 .commandBar__title h1 {
   margin: 0;
+  font-family: var(--font-family-serif);
   font-size: 1.1875rem;
   font-weight: 700;
 }
@@ -1468,10 +1730,12 @@
   font-size: var(--text-xs);
 }
 
+/* A file icon, the name, then what replacing it does; Tavern's line leaves out the icon. */
 .commandBar__setup > p {
   display: flex;
   min-width: 0;
   flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-start;
   gap: var(--space-2);
   margin: 0;
@@ -1484,15 +1748,14 @@
   text-overflow: ellipsis;
 }
 
-.commandBar__setup > p > span + span::before {
-  margin-inline-end: var(--space-2);
+.commandBar__setup > p > span + span {
   color: var(--text-faint);
-  content: "·";
 }
 
 .commandBar__setup strong {
   color: var(--text);
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .commandBar__verdict {
@@ -1563,6 +1826,41 @@
   flex: none;
   align-items: center;
   gap: 0.375rem;
+}
+
+/* Every bar button is 34px; the icon ones square, with Undo's count as a 17px gold badge. */
+.commandBar__actions [data-slot="button"] {
+  block-size: 2.125rem;
+}
+
+.commandBar__actions [data-slot="button"][data-size^="icon"] {
+  inline-size: 2.125rem;
+}
+
+.commandBar__actions [data-slot="button"][data-size="icon"] > span[aria-hidden="true"] {
+  min-inline-size: 1.0625rem;
+  block-size: 1.0625rem;
+  padding-inline: 0.25rem;
+  background: var(--gold-bright);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.0625rem;
+}
+
+.commandBar__actions [data-action="repair"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+}
+
+/* The workbench's primary steps, Select JSON file, Read character and Save among them, fill gold. */
+.body [data-slot="button"][data-variant="default"] {
+  border-color: var(--gold-bright);
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
+}
+
+.body [data-slot="button"][data-variant="default"]:hover {
+  background: color-mix(in srgb, var(--gold-bright) 86%, var(--bg));
 }
 
 /* The page task sits after a rule; each step keeps its place and width while it is busy. */
@@ -1772,21 +2070,55 @@
   );
 }
 
-.map[data-variant="phone"] .controls {
-  inset-block: 0.625rem auto;
-  inset-inline-end: 0.75rem;
-  flex-direction: column;
-  padding: 0.1875rem;
+/* The phone map draws no view controls: Fit view sits in the shell's float slot, on the ⋯ axis. */
+.map[data-variant="phone"] .focusChip {
+  inset-block-start: 0.625rem;
+  max-inline-size: calc(100% - 1.5rem);
+  block-size: 2rem;
 }
 
-.map[data-variant="phone"] .controls__zoom {
+/* Phone cards are 140×48: the status dot and name, then the version and a short status. */
+.map[data-variant="phone"] .card {
+  gap: 0.0625rem;
+  padding: 0.3125rem 0.5625rem 0.3125rem 0.6875rem;
+  border-radius: 0.6875rem;
+}
+
+.map[data-variant="phone"] .card__icon,
+.map[data-variant="phone"] .card .tag,
+.map[data-variant="phone"] .card__facts {
   display: none;
 }
 
-.map[data-variant="phone"] .focusChip {
-  inset-block-start: 0.625rem;
-  max-inline-size: calc(100% - 4.5rem);
-  block-size: 2rem;
+.map[data-variant="phone"] .card__status {
+  gap: 0.3125rem;
+  font-size: 0.6875rem;
+}
+
+.map[data-variant="phone"] .card__status code {
+  font-size: 0.65625rem;
+}
+
+/* A smaller stack under a phone group, and the phone's own dimming strengths. */
+.map[data-variant="phone"] .card[data-kind="group"] {
+  box-shadow:
+    0.1875rem 0.1875rem 0 -0.0625rem var(--bg),
+    0.1875rem 0.1875rem 0 0 var(--line-strong),
+    0.375rem 0.375rem 0 -0.0625rem var(--bg),
+    0.375rem 0.375rem 0 0 var(--line);
+}
+
+.map[data-variant="phone"] .dimmed {
+  opacity: 0.24;
+}
+
+.map[data-variant="phone"] .edge[data-dimmed] {
+  opacity: 0.14;
+}
+
+.map[data-variant="phone"] .legend__head [data-slot="button"] {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
 }
 
 .map[data-variant="phone"] .focusChip > span {
@@ -1826,11 +2158,6 @@
   block-size: min(calc(var(--phone-sheet-foot) + 22.5rem), calc(100dvh - 8rem));
 }
 
-/* Zoom in heads the column of view controls. */
-.map[data-variant="phone"] .controls > :nth-child(3) {
-  order: -1;
-}
-
 /* The sheet's own grip replaces the drawer's handle, so it can raise as well as lower. */
 .phoneSheet > :global(.c-drawer__handle) {
   display: none;
@@ -1840,7 +2167,7 @@
   display: block;
   flex: none;
   inline-size: 100%;
-  block-size: 1.25rem;
+  block-size: 1.125rem;
   padding: 0;
   border: 0;
   background: none;
@@ -1852,7 +2179,7 @@
   display: block;
   inline-size: 2.25rem;
   block-size: 0.25rem;
-  margin: 0.5rem auto 0;
+  margin: 0.4375rem auto 0;
   border-radius: var(--radius-full);
   background: var(--line-strong);
   content: "";
@@ -1890,6 +2217,63 @@
   margin: 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
+}
+
+/* An item's head: its tile, the name with its type tag, then its version and who made it; a 36px close. */
+.phoneSheet__heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.phoneSheet__heading .tag {
+  flex: none;
+}
+
+.phoneSheet__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phoneSheet__meta code {
+  font-family: var(--font-mono);
+}
+
+.phoneSheet__head .ihead__tile {
+  flex: none;
+}
+
+.phoneSheet__close,
+.sheet[data-variant="sheet"] .sheet__head [data-slot="button"][data-size="icon"] {
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+}
+
+/* Relations stack their labels over the pills, which are 36px tall. */
+.phoneSheet__body .relations {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+}
+
+.phoneSheet__body .relations dt {
+  color: var(--text-faint);
+  font-size: 0.71875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.phoneSheet__body .relations dd + dt {
+  margin-block-start: 0.25rem;
+}
+
+.phoneSheet__body .pill {
+  min-block-size: 2.25rem;
+  font-size: var(--text-sm);
 }
 
 .phoneSheet__back {
@@ -1950,29 +2334,32 @@
   padding: 1.5rem 1rem;
 }
 
-.phoneSheet__search {
+/*
+ * Search takes the shell's top bar: the results fill the page under it, above the dock and tab bar, with no map,
+ * find row or sheet behind them.
+ */
+.phoneResults {
+  position: fixed;
+  z-index: 2;
+  inset-inline: 0;
+  inset-block: calc(var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, 0rem)) 0;
   display: flex;
+  flex-direction: column;
+  padding-block-end: var(--phone-map-foot);
+  background: var(--bg);
+}
+
+.phoneResults > .placeholder {
   flex: none;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.5rem 0.625rem 1rem;
+  padding: 1.5rem 1rem;
 }
 
-.phoneSheet__search > :first-of-type:not(h2) {
-  flex: 1 1 auto;
-  min-width: 0;
+/* Item and group rows lead with their status dot; entry rows lead with nothing. */
+.results[data-variant="phone"] .hit > .dot {
+  justify-self: center;
 }
 
-.phoneSheet__search .kbd {
-  display: none;
-}
-
-/* The field's own ring shows focus. */
-.phoneSheet__search input:focus-visible {
-  outline: none;
-}
-
-.phoneSheet .results {
+.phoneResults .results {
   position: static;
   display: flex;
   flex: 1 1 auto;
@@ -1986,17 +2373,17 @@
   background: none;
 }
 
-.phoneSheet .results__scope {
+.phoneResults .results__scope {
   margin-inline: 1rem;
 }
 
-.phoneSheet .results__body {
+.phoneResults .results__body {
   flex: 1 1 auto;
   min-height: 0;
   max-block-size: none;
 }
 
-.phoneSheet .results__foot {
+.phoneResults .results__foot {
   display: none;
 }
 
@@ -2010,11 +2397,93 @@
   background: none;
 }
 
+/* On a phone the list sits 16px in: a 17px title with its count, a 40px filter, then two-line 52px rows. */
+.sheet[data-variant="sheet"] .sheet__head {
+  block-size: auto;
+  min-block-size: 3rem;
+  padding: 0 1rem 0.5rem;
+  border-bottom: 0;
+}
+
+.sheet[data-variant="sheet"] .sheet__head h3 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.sheet[data-variant="sheet"] .sheet__head .tag {
+  flex: none;
+}
+
+.sheet[data-variant="sheet"] .sheet__tools {
+  padding: 0 1rem 0.625rem;
+  border-bottom: 0;
+}
+
+.sheet[data-variant="sheet"] .sheet__tools [data-slot="input-group"] {
+  block-size: 2.5rem;
+}
+
+.sheet[data-variant="sheet"] .sheet__list {
+  padding: 0 1rem;
+}
+
+.sheet[data-variant="sheet"] .sheet__list ul {
+  box-sizing: content-box;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--panel);
+}
+
+.sheet[data-variant="sheet"] .sheet__list li {
+  block-size: 3.25rem;
+}
+
+.sheet[data-variant="sheet"] .row {
+  block-size: 3.25rem;
+  padding: 0 0.75rem;
+  border-radius: 0;
+}
+
+.sheet[data-variant="sheet"] .sheet__list li:not([aria-posinset="1"]) .row {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.row__main {
+  display: grid;
+  min-width: 0;
+}
+
+.row__main .row__name {
+  font-weight: 600;
+}
+
+.row__sub {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet[data-variant="sheet"] .sheet__foot {
+  justify-content: center;
+  margin: 0;
+  border-top: 0;
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
 /* Browse tiles: categories with their counts, two to a row. */
 .tileGroups {
   display: grid;
   gap: 0.75rem;
   padding: 0 1rem 1rem;
+}
+
+.tileGroups .groupLabel {
+  margin-inline: 0;
+  font-size: 0.71875rem;
 }
 
 .tileGroups section {
@@ -2088,8 +2557,14 @@
   margin-block-start: 0.25rem;
 }
 
-/* The apply toast spans the width above the dock instead of covering it. */
+/* The apply toast spans the width above the dock instead of covering it, and gives way to a sheet or the ⋯ menu. */
 @media (max-width: 40rem) {
+  :global(:root):has(.phone[data-sheet]) :global(.c-toaster__toast):has(:global([data-tavern-apply-toast])),
+  :global(:root):has(.phone[data-searching]) :global(.c-toaster__toast):has(:global([data-tavern-apply-toast])),
+  :global(:root):has(.phone):has(:global(.c-mobile-menu)) :global(.c-toaster__toast):has(:global([data-tavern-apply-toast])) {
+    display: none;
+  }
+
   :global(:root):has(.phone) :global(.c-toaster__viewport) {
     --toast-inset-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, 0rem)

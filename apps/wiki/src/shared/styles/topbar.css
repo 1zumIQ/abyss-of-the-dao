@@ -284,3 +284,18 @@
     transition: none;
   }
 }
+
+/* The trophy: rankings are a view of the gallery. Off, it is the bar's plain icon button. On, gold ink and a
+   filled cup on a flat gold tint with a one-pixel gold ring; flat colour only, and the state never fades. */
+.c-topbar .c-rankings-toggle[aria-current='page'],
+.c-topbar .c-rankings-toggle[aria-current='page']:hover {
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold-bright) 16%, var(--panel));
+  box-shadow: inset 0 0 0 0.0625rem var(--gold-bright);
+  transition: transform 260ms var(--ease-spring);
+}
+
+.c-topbar .c-rankings-toggle[aria-current='page'] svg path:last-of-type {
+  fill: currentColor;
+  fill-opacity: 0.32;
+}
