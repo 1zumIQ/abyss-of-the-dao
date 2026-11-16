@@ -4,8 +4,6 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
 
-
-import { Waypoints } from 'lucide-react';
 import { useEffect, useMemo, type ReactNode } from 'react';
 
 import {
@@ -13,13 +11,11 @@ import {
   MobileShellDock,
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
-import {
-  LocalPreviewSelectedNodeInspector,
-} from '@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector';
 import { PanelActions } from '@daoyuan/previewer/workshop/panel/PanelActions';
 import { LocalFilePicker } from '@daoyuan/previewer/workshop/panel/LocalFilePicker';
-import { GraphSurface } from '@daoyuan/previewer/workshop/panel/GraphSurface';
 import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
+import { TavernTaskLine } from '@daoyuan/previewer/workshop/panel/TavernTaskLine';
+import { ConfigurationPageWorkbench } from '@daoyuan/previewer/workshop/panel/ConfigurationPageWorkbench';
 import { useRepairFeedback } from '@daoyuan/previewer/workshop/panel/useRepairFeedback';
 import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
 import {
@@ -40,52 +36,15 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { useConfigurationMediaQuery } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 
-import { LocalPreviewDesktopWorkbench } from './LocalPreviewDesktopWorkbench';
-import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
 
-function LocalPreviewPageHeader({
-  action,
-}: Readonly<{
-  action?: ReactNode;
-}>) {
-  const translateCopy = useTranslations(messages);
-  return (
-    <header
-      className={`c-page-head c-page-head--compact c-page-head--mobile-hidden ${styles.pageHead}`}
-    >
-      <span aria-hidden="true" className={styles.pageIcon}>
-        <Waypoints />
-      </span>
-      <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
-        <div className={styles.pageHeading}>
-          <h1
-            className={`c-page-head__title ${styles.pageTitle}`}
-            id="local-preview-page-title"
-          >
-            {translateCopy("localpreviewpageheader.configuration")}</h1>
-          <HelpHint label={translateCopy("localpreviewpageheader.configuration")}>
-            {translateCopy("localpreviewpageheader.selectACharacterCardToViewInstalledContentAnd")}</HelpHint>
-        </div>
-      </div>
-      {action ? (
-        <div className={`c-page-head__actions ${styles.pageActions}`}>
-          {action}
-        </div>
-      ) : null}
-    </header>
-  );
-}
-
-/**
- * Both deployment surfaces share the capture/file action and setup status
- * slots. Tavern can additionally supply a trailing primary preview action,
- * keeping its apply flow beside the other page-level preview controls.
- */
 const NO_MOBILE_MENU_ITEMS: readonly MobileShellMenuItem[] = [];
 
-/** The desktop workbench starts at 64rem, where the page stops scrolling; the server renders it. */
-const DESKTOP_WORKBENCH_QUERY = '(min-width: 64rem)';
+/**
+ * Phones (≤40rem) get the phone page: the shell's slot bar, dock and tab bar around a map that fills the screen.
+ * From 40rem the desktop workbench draws, its rail folded to icons below 90rem; the server renders the desktop.
+ */
+const PHONE_QUERY = '(max-width: 40rem)';
 
 function LocalPreviewWorkspaceLayout({
   headerAction,
@@ -107,7 +66,7 @@ function LocalPreviewWorkspaceLayout({
   surface: 'file' | 'tavern';
 }>) {
   const translateCopy = useTranslations(messages);
-  const desktop = useConfigurationMediaQuery(DESKTOP_WORKBENCH_QUERY, true);
+  const phone = useConfigurationMediaQuery(PHONE_QUERY, false);
   const mobileMenu = useMemo(() => (mobileMenuItems.length > 0 ? {
     label: translateCopy("localpreviewpageheader.mobileMenu"),
     items: mobileMenuItems,
@@ -133,12 +92,13 @@ function LocalPreviewWorkspaceLayout({
       registry={preview.registry}
     />
   ) : null;
-  const hasSetupContent = setup !== null && setup !== undefined;
-  const setupBarContent = repairFeedback.message === null ? setup : (
-    <p className={styles.setupBarMessage} role="status">
-      {repairFeedback.message}
-    </p>
-  );
+  const setupBarContent = repairFeedback.message === null
+    ? surface === 'tavern' ? <TavernTaskLine preview={preview} /> : setup
+    : (
+      <p className={styles.setupBarMessage} role="status">
+        {repairFeedback.message}
+      </p>
+    );
 
   const verdictAnnouncement = (
     <p
@@ -150,116 +110,54 @@ function LocalPreviewWorkspaceLayout({
     </p>
   );
 
-  if (desktop) {
-    return (
-      <div className={styles.viewport} data-layout="workbench">
-        {previewFeedback}
+  return (
+    <div className={styles.viewport} data-layout={phone ? 'phone' : 'workbench'}>
+      {previewFeedback}
+      {/* The phone page registers its own chrome: its status line and the ⋯ rows it adds. */}
+      {phone ? null : (
         <MobileShellChrome
           menu={mobileMenu}
           title={translateCopy("localpreviewpageheader.configuration")}
         />
-        <MobileShellDock>{mobileAction}</MobileShellDock>
-        <section
-          aria-labelledby="local-preview-page-title"
-          className={styles.workbench}
-        >
-          {verdictAnnouncement}
-          <LocalPreviewDesktopWorkbench
-            actions={(
-              <>
-                {headerAction}
-                <PanelActions
-                  bare
-                  busy={busy}
-                  onRepairFeedback={repairFeedback.report}
-                  preview={preview}
-                />
-                {previewAction}
-              </>
-            )}
-            busy={busy}
-            headerStats={headerStats}
-            onSelectedNodeIdChange={recordSelectedNodeId}
-            preview={preview}
-            selectedNodeId={selectedNodeId}
-            setup={setupBarContent}
-            surface={surface}
-          />
-        </section>
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.viewport}>
-      {previewFeedback}
-      <MobileShellChrome
-        menu={mobileMenu}
-        title={translateCopy("localpreviewpageheader.configuration")}
-      />
+      )}
       <MobileShellDock>{mobileAction}</MobileShellDock>
-      {/* The masthead joins the page header and the file status into one panel on wider screens. */}
-      <div className={styles.masthead}>
-        <LocalPreviewPageHeader
-          action={(
+      <section
+        aria-label={phone ? translateCopy("localpreviewpageheader.configuration") : undefined}
+        aria-labelledby={phone ? undefined : 'local-preview-page-title'}
+        className={styles.workbench}
+      >
+        {verdictAnnouncement}
+        <ConfigurationPageWorkbench
+          actions={(
+            <PanelActions
+              bare
+              busy={busy}
+              onRepairFeedback={repairFeedback.report}
+              preview={preview}
+            />
+          )}
+          busy={busy}
+          feedback={repairFeedback.message}
+          fileName={selection.selectedFileName}
+          headerStats={headerStats}
+          heading={(
             <>
-              {headerAction}
-              <PanelActions
-                bare
-                busy={busy}
-                onRepairFeedback={repairFeedback.report}
-                preview={preview}
-              />
-              {previewAction}
+              <h1 id="local-preview-page-title">{translateCopy("localpreviewpageheader.configuration")}</h1>
+              <HelpHint label={translateCopy("localpreviewpageheader.configuration")}>
+                {translateCopy("localpreviewpageheader.selectACharacterCardToViewInstalledContentAnd")}</HelpHint>
             </>
           )}
+          layout={phone ? 'phone' : 'desktop'}
+          menuItems={mobileMenuItems}
+          menuLabel={translateCopy("localpreviewpageheader.mobileMenu")}
+          onSelectedNodeIdChange={recordSelectedNodeId}
+          preview={preview}
+          selectedNodeId={selectedNodeId}
+          setup={setupBarContent}
+          surface={surface}
+          task={headerAction || previewAction ? <>{headerAction}{previewAction}</> : null}
+          title={translateCopy("localpreviewpageheader.configuration")}
         />
-        {hasSetupContent || repairFeedback.message !== null ? (
-          <div className={styles.setupBar}>
-            {/* Auto-resolve feedback temporarily replaces the picker detail/file strip.
-                Restore the original content afterward without adding layout height. */}
-            {setupBarContent}
-          </div>
-        ) : null}
-      </div>
-      <section
-        aria-labelledby="local-preview-page-title"
-        className={styles.workspace}
-      >
-        {/* Keep announcing verdict changes while the diagnostic card is in the drawer. */}
-        {verdictAnnouncement}
-        <div className={styles.projections}>
-          <div className={styles.mainColumn}>
-            <GraphSurface
-              active
-              conflictActions={preview.actions}
-              headerStats={headerStats}
-              selectComponent={preview.actions.selectComponent}
-              initialSelectedNodeId={selectedNodeId}
-              onSelectedNodeIdChange={recordSelectedNodeId}
-              projection={projection}
-              renderOverlay={false}
-            />
-            <LocalPreviewInspectionDrawer
-              diff={projection.diff}
-              graph={projection.graph}
-              overlay={projection.overlay}
-            />
-          </div>
-          <div className={styles.inspectorColumn}>
-            <LocalPreviewSelectedNodeInspector
-              applyPackageContentAction={preview.actions.applyPackageContent}
-              applySwitchAction={preview.actions.applyDirectSwitch}
-              checking={busy || preview.state.analysis.status === 'checking'}
-              graph={projection.graph}
-              loadEntryContentDetail={preview.localDetails.loadEntryContent}
-              loadNodeDetail={preview.localDetails.loadNode}
-              revision={preview.revision}
-              selectedNodeId={selectedNodeId}
-              setPackageIntent={preview.actions.setPackageIntent}
-            />
-          </div>
-        </div>
       </section>
     </div>
   );

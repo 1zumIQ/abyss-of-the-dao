@@ -219,7 +219,8 @@ function MissingDetails({
   );
 }
 
-function ChecksPane({
+/** Findings over the whole card, then the items in the graph they touch with their impact and the fix. */
+export function ConfigurationChecksPane({
   graph,
   overlay,
   statuses,
@@ -283,15 +284,33 @@ function ChecksPane({
   );
 }
 
-/** Details, Checks and Adjustments, as tabs over the selection and the whole card. */
-export function ConfigurationInspector(props: ConfigurationInspectorProps) {
+type ConfigurationDetailsProps = Pick<
+  ConfigurationInspectorProps,
+  | 'applyPackageContentAction'
+  | 'applySwitchAction'
+  | 'checking'
+  | 'conflictsOf'
+  | 'dependentsOf'
+  | 'graph'
+  | 'hasCard'
+  | 'isCore'
+  | 'labelOf'
+  | 'loadEntryContentDetail'
+  | 'loadNodeDetail'
+  | 'onOpenGroupList'
+  | 'onSelectItem'
+  | 'requirementsOf'
+  | 'revision'
+  | 'selection'
+  | 'setPackageIntent'
+  | 'statuses'
+>;
+
+/** The selection's details: an item with its relations and entries, a group's breakdown or a missing requirement. */
+export function ConfigurationDetails(props: ConfigurationDetailsProps) {
   const {
-    tab,
-    onTabChange,
     hasCard,
     graph,
-    overlay,
-    diff,
     selection,
     statuses,
     labelOf,
@@ -301,14 +320,8 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
     conflictsOf,
     onSelectItem,
     onOpenGroupList,
-    undoDepth,
-    mutationDisabled,
-    onUndo,
-    onResetAll,
   } = props;
   const t = useTranslations(configurationWorkbenchMessages);
-  const blocked = overlay.items.filter(({ severity }) => severity === 'blocked').length;
-  const checksCount = blocked > 0 ? blocked : overlay.items.length;
   let details: ReactNode;
   if (!hasCard) details = <p className={styles.placeholder}>{t('inspector.noCard')}</p>;
   else if (selection === null) details = <p className={styles.placeholder}>{t('inspector.select')}</p>;
@@ -360,6 +373,31 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
       </div>
     );
   }
+  return details;
+}
+
+/** Details, Checks and Adjustments, as tabs over the selection and the whole card. */
+export function ConfigurationInspector(props: ConfigurationInspectorProps) {
+  const {
+    tab,
+    onTabChange,
+    hasCard,
+    graph,
+    overlay,
+    diff,
+    statuses,
+    labelOf,
+    dependentsOf,
+    onSelectItem,
+    undoDepth,
+    mutationDisabled,
+    onUndo,
+    onResetAll,
+  } = props;
+  const t = useTranslations(configurationWorkbenchMessages);
+  const blocked = overlay.items.filter(({ severity }) => severity === 'blocked').length;
+  const checksCount = blocked > 0 ? blocked : overlay.items.length;
+  const details = <ConfigurationDetails {...props} />;
   return (
     <section aria-label={t('inspector.label')} className={`${styles.panel} ${styles.inspector}`}>
       <Tabs
@@ -383,7 +421,7 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
         <TabsContent className={styles.tabs__content} value="details">{details}</TabsContent>
         <TabsContent className={styles.tabs__content} value="checks">
           {hasCard ? (
-            <ChecksPane
+            <ConfigurationChecksPane
               dependentsOf={dependentsOf}
               graph={graph}
               labelOf={labelOf}
