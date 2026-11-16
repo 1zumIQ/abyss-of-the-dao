@@ -6,11 +6,12 @@ import { X } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, NOTIFICATION_SEND_RECIPIENT_LIMIT } from '@daoyuan/notifications/contracts';
 
+import { AdministrationPersonCover, useAdministrationNumberFormat } from './administration-list';
 import { useNotificationAdministration } from './host';
 import { messages } from './messages';
 
 /** A picked recipient: a profile found by name, or a Discord ID pasted as is. */
-export type PickedRecipient = Readonly<{ discordId: string; displayName: string | null; username: string | null }>;
+export type PickedRecipient = Readonly<{ discordId: string; publisherId: string | null; displayName: string | null; username: string | null }>;
 
 const DISCORD_ID_LIST = /^\s*\d{17,20}(?:[\s,]+\d{17,20})*\s*$/u;
 /** How long typing pauses before the picker searches. */
@@ -26,11 +27,14 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
   onChange(value: readonly PickedRecipient[]): void;
 }>) {
   const copy = useTranslations(messages);
+  const number = useAdministrationNumberFormat();
   const { client } = useNotificationAdministration();
   const listId = useId();
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const [active, setActive] = useState(0);
+  // The highlight follows the arrow keys; a pointer has its own hover.
+  const [navigated, setNavigated] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(text.trim()), SEARCH_DELAY_MILLISECONDS);
     return () => window.clearTimeout(timer);
@@ -53,11 +57,12 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
     onChange(next);
     setText('');
     setActive(0);
+    setNavigated(false);
   }
 
   function addPasted(raw: string): boolean {
     if (!DISCORD_ID_LIST.test(raw)) return false;
-    add(raw.trim().split(/[\s,]+/u).map((discordId) => ({ discordId, displayName: null, username: null })));
+    add(raw.trim().split(/[\s,]+/u).map((discordId) => ({ discordId, publisherId: null, displayName: null, username: null })));
     return true;
   }
 
@@ -67,9 +72,9 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
     <div className="c-notification-recipients" aria-disabled={disabled}>
       {value.map((recipient) => {
         const name = recipient.displayName ?? recipient.discordId;
-        return <span key={recipient.discordId} className="c-notification-recipients__person">
+        return <span key={recipient.discordId} className="c-notification-recipients__person" title={recipient.username ? `@${recipient.username}` : undefined}>
+          <AdministrationPersonCover name={name} size="xs" toneKey={recipient.publisherId ?? recipient.discordId} />
           {name}
-          {recipient.username ? <span className="c-notification-recipients__username">@{recipient.username}</span> : null}
           <button aria-label={copy('removeRecipient', { name })} disabled={disabled} type="button" onClick={() => onChange(value.filter((item) => item.discordId !== recipient.discordId))}>
             <X aria-hidden="true" />
           </button>
@@ -87,11 +92,11 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
         placeholder={copy('recipientPlaceholder')}
         role="combobox"
         value={text}
-        onChange={(event) => { setText(event.currentTarget.value); setActive(0); }}
+        onChange={(event) => { setText(event.currentTarget.value); setActive(0); setNavigated(false); }}
         onPaste={(event) => { if (addPasted(event.clipboardData.getData('text'))) event.preventDefault(); }}
         onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') { event.preventDefault(); setActive((index) => Math.min(index + 1, suggestions.length - 1)); }
-          if (event.key === 'ArrowUp') { event.preventDefault(); setActive((index) => Math.max(index - 1, 0)); }
+          if (event.key === 'ArrowDown') { event.preventDefault(); setNavigated(true); if (navigated) setActive((index) => Math.min(index + 1, suggestions.length - 1)); }
+          if (event.key === 'ArrowUp') { event.preventDefault(); setNavigated(true); setActive((index) => Math.max(index - 1, 0)); }
           if (event.key === 'Enter') {
             event.preventDefault();
             if (!addPasted(text) && option) add([option]);
@@ -105,16 +110,18 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
         key={person.discordId}
         aria-selected={person === option}
         className="c-notification-recipients__option"
+        data-active={navigated && person === option}
         id={`${listId}-${person.discordId}`}
         role="option"
         onMouseDown={(event) => { event.preventDefault(); add([person]); }}
       >
+        <AdministrationPersonCover name={person.displayName} size="sm" toneKey={person.publisherId} />
         {person.displayName}<small>@{person.username}</small>
       </div>)}
     </div> : null}
-    <span className="c-notification-form__hint c-notification-recipients__hint">
+    <span className="c-notification-form__hint-row">
       <span>{copy('recipientHint')}</span>
-      <span>{copy('recipientCount', { count: value.length })}</span>
+      <span>{copy('recipientCount', { count: number(value.length) })}</span>
     </span>
   </div>;
 }

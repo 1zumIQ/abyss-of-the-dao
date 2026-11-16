@@ -13,6 +13,12 @@ describe('PackageDownloadCount', () => {
     expect(metric).toHaveTextContent("12.3K");
   });
 
+  it('sets every digit with group separators on cards', () => {
+    render(<PackageDownloadCount count={12_345} format="full" />);
+
+    expect(screen.getByLabelText("Downloads: 12,345")).toHaveTextContent("12,345");
+  });
+
   it('keeps the metric footprint when the count is unavailable', () => {
     render(<PackageDownloadCount count={null} />);
 

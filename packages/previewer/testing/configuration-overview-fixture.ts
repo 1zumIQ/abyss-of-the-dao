@@ -2,6 +2,9 @@ import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
+  LocalPreviewInteractionNodeV1,
+  LocalPreviewUnifiedDiffViewModelV1,
+  LocalPreviewUnifiedNodeDiffItemV1,
 } from '@daoyuan/previewer/view-model';
 
 const PUBLISHERS = Array.from({ length: 9 }, (_, index) => `pub_v1_${String(index).padStart(32, '0')}`);
@@ -135,7 +138,15 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
     configurationEdgeFixture(id.lingshou, id.qingyun),
     configurationEdgeFixture(id.youfang, id.fanchen, 'dependency', { change: 'removed' }),
     configurationEdgeFixture(id.fanchen, id.hanshan),
-    configurationEdgeFixture(id.leijie, id.qingyun, 'conflict', { attention: 'conflict', statusLabels: ['conflict'] }),
+    // 青云宗扩展 declares a conflict with any version of 雷劫重制, which the user chose to install.
+    configurationEdgeFixture(id.qingyun, id.leijie, 'conflict', {
+      attention: 'conflict',
+      statusLabels: ['conflict'],
+      declarations: {
+        actual: [{ declaredByNodeId: id.qingyun, targetNodeId: id.leijie, range: '*' }],
+        proposed: [{ declaredByNodeId: id.qingyun, targetNodeId: id.leijie, range: '*' }],
+      },
+    }),
   ];
   for (let index = 0; index < 21; index += 1) {
     const nodeId = `component:daoyuan.part_${index}`;
@@ -197,5 +208,157 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
       componentsToDeactivate: 0,
       packagesToUninstall: 1,
     },
+  };
+}
+
+type DetailEntrySeed = Readonly<{
+  kind: 'worldbook' | 'character' | 'script' | 'regex';
+  title: string;
+  enabled?: boolean;
+  installed?: boolean | null;
+  notRunning?: boolean;
+}>;
+
+/** Entries the design draws for 青云宗扩展, repeated under numbered titles to fill a larger item. */
+const DETAIL_ENTRY_SEEDS: readonly DetailEntrySeed[] = [
+  { kind: 'worldbook', title: '山门' },
+  { kind: 'character', title: '林清远' },
+  { kind: 'worldbook', title: '门规', installed: false },
+  { kind: 'script', title: '宗门签到', notRunning: true },
+  { kind: 'regex', title: '状态栏美化' },
+  { kind: 'worldbook', title: '藏经阁', enabled: false },
+];
+
+/**
+ * An item's detail as the Worker would load it for the inspector: its runtime switch, package actions and a page
+ * and a half of entries, two of them adjusted.
+ */
+export function configurationNodeDetailFixture(
+  graph: LocalPreviewGraphViewModelV1,
+  request: Readonly<{ nodeKind: 'component' | 'package'; ownerId: string }>,
+): LocalPreviewInteractionNodeV1 {
+  const nodeId = `${request.nodeKind}:${request.ownerId}`;
+  const node = graph.nodes.find((candidate) => candidate.nodeId === nodeId);
+  const name = node?.label.kind === 'named' ? node.label.name : request.ownerId;
+  const count = request.nodeKind === 'package' ? 9 : 6;
+  return {
+    nodeId,
+    kind: request.nodeKind,
+    ownerId: request.ownerId,
+    label: node?.label ?? { kind: 'named', name },
+    packageType: node?.packageType ?? null,
+    versions: { installed: node?.versions.actual ?? null, next: node?.versions.proposed ?? null },
+    membership: { installed: node?.membership.actual ?? true, next: node?.membership.proposed ?? true },
+    hardPinned: node?.hardPinned ?? false,
+    hardExcluded: node?.hardExcluded ?? false,
+    canPinVersion: request.nodeKind === 'package',
+    canChangeMembership: node?.canChangeMembership ?? false,
+    required: node?.required ?? false,
+    runtimeStatus: { installed: 'enabled', next: request.nodeKind === 'package' ? 'mixed' : 'enabled' },
+    editable: true,
+    canResetSwitchDefaults: false,
+    canRestoreAllOriginal: false,
+    contentStatus: 'exact',
+    notice: null,
+    entries: Array.from({ length: count }, (_, index) => {
+      const seed = DETAIL_ENTRY_SEEDS[index % DETAIL_ENTRY_SEEDS.length]!;
+      const round = Math.floor(index / DETAIL_ENTRY_SEEDS.length);
+      const title = `${name.slice(0, 2)}·${seed.title}${round > 0 ? ` ${round + 1}` : ''}`;
+      const next = seed.enabled ?? true;
+      return {
+        entryId: `${request.ownerId}.${seed.kind}.${seed.kind}_${index}`,
+        title,
+        kind: seed.kind,
+        enabled: { installed: seed.installed === undefined ? next : seed.installed, next, default: next },
+        notRunning: seed.notRunning ?? false,
+        replacesLocalContent: false,
+        editable: true,
+        canResetSwitchDefault: false,
+        content: {
+          installedStatus: 'exact',
+          nextStatus: 'exact',
+          changedFromInstalled: false,
+          detailAvailable: false,
+          canRestoreOriginal: false,
+        },
+      };
+    }),
+  };
+}
+
+/** The four kinds of adjustment the design draws, one item each, with the entries each touches. */
+export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
+  const id = configurationTestIds;
+  const item = (
+    nodeId: string,
+    name: string,
+    groupId: LocalPreviewUnifiedNodeDiffItemV1['groupId'],
+    fields: Partial<LocalPreviewUnifiedNodeDiffItemV1>,
+  ): LocalPreviewUnifiedNodeDiffItemV1 => ({
+    nodeId,
+    kind: nodeId.startsWith('component:') ? 'component' : 'package',
+    ownerId: nodeId.slice(nodeId.indexOf(':') + 1),
+    label: { kind: 'named', name },
+    groupId,
+    beforeVersion: '1.0.0',
+    afterVersion: '1.0.0',
+    beforeRuntimeStatus: 'enabled',
+    afterRuntimeStatus: 'enabled',
+    beforeInstallationOwnership: 'manual',
+    afterInstallationOwnership: 'manual',
+    hardPinned: false,
+    hardExcluded: false,
+    componentReplacement: false,
+    provenance: 'user',
+    entryGroups: [],
+    status: { kind: 'entries-adjusted' },
+    ...fields,
+  });
+  const entry = (owner: string, kind: string, name: string, change: 'added' | 'removed' | 'enabled-changed', before: boolean | null, after: boolean | null) => ({
+    entryId: `${owner.slice(owner.indexOf(':') + 1)}.${kind}.${name}`,
+    kind,
+    change,
+    beforeEnabled: before,
+    afterEnabled: after,
+    beforeDefaultEnabled: before,
+    afterDefaultEnabled: after,
+  });
+  return {
+    groups: [
+      { groupId: 'added', items: [item(id.leijie, '雷劫重制', 'added', {
+        beforeVersion: null,
+        afterVersion: '2.4.1',
+        beforeRuntimeStatus: null,
+        status: { kind: 'added' },
+        entryGroups: [{ groupId: 'added', items: [
+          entry(id.leijie, 'worldbook', '九重天雷', 'added', null, true),
+          entry(id.leijie, 'script', '渡劫判定', 'added', null, true),
+          entry(id.leijie, 'regex', '雷劫特效', 'added', null, true),
+        ] }],
+      })] },
+      { groupId: 'version-changed', items: [item(id.fanchen, '凡尘市集', 'version-changed', {
+        afterVersion: '1.1.0',
+        hardPinned: true,
+        status: { kind: 'version-changed' },
+      })] },
+      { groupId: 'removed', items: [item(id.youfang, '游方丹师', 'removed', {
+        afterVersion: null,
+        afterRuntimeStatus: null,
+        hardExcluded: true,
+        status: { kind: 'removed' },
+        entryGroups: [{ groupId: 'removed', items: [
+          entry(id.youfang, 'character', '药童', 'removed', true, null),
+          entry(id.youfang, 'worldbook', '丹方总录', 'removed', true, null),
+        ] }],
+      })] },
+      { groupId: 'settings-changed', items: [item(id.hanshan, '寒山雪境', 'settings-changed', {
+        afterRuntimeStatus: 'mixed',
+        status: { kind: 'runtime-changed' },
+        entryGroups: [{ groupId: 'enabled-changed', items: [
+          entry(id.hanshan, 'worldbook', '雪狐', 'enabled-changed', true, false),
+        ] }],
+      })] },
+    ],
+    summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 },
   };
 }

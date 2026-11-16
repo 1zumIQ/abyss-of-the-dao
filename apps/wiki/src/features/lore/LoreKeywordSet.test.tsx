@@ -11,7 +11,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
     configurable: true,
     get(this: HTMLElement) {
-      const set = this.closest('.c-lore-keys');
+      const set = this.closest('.c-lore-keys, .c-lore__keys');
       if (!set) return 0;
       const slots = [...set.querySelectorAll('[data-lore-key]:not([hidden]), [data-lore-keys-more]')];
       return Math.floor(slots.indexOf(this) / PER_ROW) * 30;
@@ -49,6 +49,12 @@ describe('LoreKeywordSet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(visibleKeys()).toEqual(keys(9));
+  });
+
+  it('names the Modal token by what it does next, as its visible text does', () => {
+    render(<LoreKeywordSet keys={keys(12)} title="key1" variant="modal" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 12 keywords' }));
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('shows every keyword without a token when they fit', () => {

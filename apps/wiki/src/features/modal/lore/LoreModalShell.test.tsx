@@ -42,7 +42,7 @@ const originalMatchMedia = window.matchMedia;
 
 function useMobileViewport() {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: query === '(max-width: 45rem)',
+    matches: query === '(max-width: 47.99rem)',
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -133,11 +133,27 @@ describe('LoreModalShell managed media', () => {
       .not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: "Switch image" })).not.toBeInTheDocument();
     expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]')).toBeNull();
-    expect(screen.queryByRole('button', { name: "Read content" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read entry' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: entry.title })).toHaveClass('c-lore--text');
+  });
+
+  it('opens an entry with artwork on its cover, under one control bar', async () => {
+    renderLoreShell('', { ...entry, images: [managedImage(0)] });
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: entry.title });
+    expect(dialog).toHaveClass('c-lore');
+    expect(dialog).not.toHaveClass('c-lore--text');
+    const bar = dialog.querySelector('.c-lore__bar')!;
+    expect(bar.lastElementChild).toHaveAccessibleName('Close details');
+    expect(bar.lastElementChild).toHaveAttribute('title', 'Close details');
+    expect(dialog.querySelector('.c-lore__media')).not.toBeNull();
+    expect([...dialog.querySelectorAll('.c-lore__badge')].map((badge) => badge.textContent)).toEqual(['5.1', '地点']);
+    expect(screen.getByText(entry.rawText).closest('.c-lore__body')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it.each(['desktop', 'mobile'] as const)(
-    'keeps the embed destination and content reveal operable on %s',
+    'keeps the embed destination and the read toggle operable on %s',
     async (viewport) => {
       if (viewport === 'mobile') useMobileViewport();
       renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
@@ -149,11 +165,19 @@ describe('LoreModalShell managed media', () => {
       );
       expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
         .not.toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Expand entry content' }));
+      const read = screen.getByRole('button', { name: 'Read entry' });
+      expect(read).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(read);
       expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
         .toBeNull();
-      expect(screen.queryByRole('button', { name: 'Expand entry content' }))
-        .not.toBeInTheDocument();
+      // Reading collapses the artwork to a strip; the same toggle returns to the cover.
+      expect(screen.getByRole('dialog', { name: entry.title })).toHaveClass('is-collapsed');
+      const hide = screen.getByRole('button', { name: 'Hide entry' });
+      expect(hide).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(hide);
+      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
+        .not.toBeNull();
+      expect(screen.getByRole('dialog', { name: entry.title })).not.toHaveClass('is-collapsed');
     },
   );
 

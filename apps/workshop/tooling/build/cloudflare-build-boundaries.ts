@@ -36,8 +36,8 @@ export function workshopCloudflareClientBoundaries(): Plugin {
       ));
       if (!browserEntry) throw new Error('Workshop Vinext browser entry is missing');
       for (const [route, packages] of [
-        ['page.tsx', ['react-markdown', '@xyflow/react', '@xyflow/system', '@codemirror', 'elkjs', '@sentry']],
-        ['configurations/page.tsx', ['@xyflow/react', '@xyflow/system', 'elkjs', '@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry']],
+        ['page.tsx', ['react-markdown', '@codemirror', '@sentry']],
+        ['configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry']],
       ] as const) {
         const routeSource = source(`${consumer}/${route}`);
         const layouts = layoutSources.filter(file => (
@@ -50,6 +50,8 @@ export function workshopCloudflareClientBoundaries(): Plugin {
         }, id => (
           packages.some(name => isBundledPackage(id, name))
           || (route === 'configurations/page.tsx' && id.includes('/workshop-dymod/transport-verifier'))
+          // The directory's Preview dock loads its configuration workbench only when it opens.
+          || (route === 'page.tsx' && id.includes('/previewer/src/workshop/panel/PreviewDockWorkbench'))
         ));
         if (forbidden) throw new Error(`Workshop ${route} initial JS contains deferred code: ${forbidden}`);
       }

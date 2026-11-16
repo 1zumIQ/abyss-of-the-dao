@@ -48,7 +48,7 @@ export function PackageCard({
   const metadata = (
     <div className="c-pub-card__meta">
       {showPublisher ? <PublisherIdentity publisher={item.publisher} variant="compact" /> : null}
-      <PackageDownloadCount count={downloadCount} />
+      <PackageDownloadCount count={downloadCount} format="full" />
       <time dateTime={item.latestRelease.publishedAt}>
         {formatPublishedDateCompact(item.latestRelease.publishedAt, locale)}
       </time>
@@ -64,15 +64,15 @@ export function PackageCard({
         title={item.latestRelease.displayName}
         version={version}
       >
-        {/* Type on the first row, installation status under it. The placeholder art sets the version itself, so the
-            pill beside the type shows only over a visible thumbnail. */}
+        {/* The upper-left column: type on the first row, the version on the second, installation status under them.
+            The placeholder art sets the version itself, so the version pill shows only over a visible thumbnail. */}
         <div className="c-pub-card__badges">
           <span className="c-pub-card__type">
             <PackageTypeBadge type={item.type} />
-            {item.thumbnail === null ? null : (
-              <span className="c-pub-card__media-version" title={`v${version}`}>v{version}</span>
-            )}
           </span>
+          {item.thumbnail === null ? null : (
+            <span className="c-pub-card__media-version" title={`v${version}`}>v{version}</span>
+          )}
           {status}
         </div>
         <div className="c-pub-card__media-meta">{metadata}</div>

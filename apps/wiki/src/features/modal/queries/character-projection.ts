@@ -15,6 +15,7 @@ type MissingModalCharacterRouteData = {
   canonicalName: string;
   matchedBy: 'name' | 'alias';
   versionsWithCharacter: VersionKey[];
+  aliases: readonly string[];
 };
 
 export type ModalCharacterRouteData =
@@ -44,5 +45,6 @@ export async function getModalCharacterRouteData(
     canonicalName: availability.canonicalName,
     matchedBy: availability.matchedBy,
     versionsWithCharacter: availability.versions,
+    aliases: availability.aliases,
   };
 }

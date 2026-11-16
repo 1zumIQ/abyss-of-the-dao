@@ -9,7 +9,7 @@ import {
 
 import { AdministrationPage } from '../admin-page';
 import { useAdministrationSearch } from '../administration-list';
-import { AdministrationDataState } from '../data/AdministrationDataState';
+import { AdministrationDataState, isAdministrationRecordMissing } from '../data/AdministrationDataState';
 import { messages as dataMessages } from '../data/messages';
 import { PackageWikiEntries } from './PackageWikiEntries';
 import { useWikiPackageEntries, wikiAdministrationDataKeys } from './client';
@@ -38,7 +38,7 @@ export function PackageWikiEntriesData({
 
   return (
     <AdministrationPage
-      entityHead={work !== undefined}
+      entityHead={work !== undefined || isAdministrationRecordMissing(state.error)}
       lead={t('packages.lead')}
       search={search}
       section="packages"
@@ -50,7 +50,11 @@ export function PackageWikiEntriesData({
         missing={{
           title: dataCopy('administrationmissing.workTitle'),
           requested: packageRecordId,
-          back: { href: packageGovernanceRoute(), label: dataCopy('administrationmissing.backToWorks') },
+          back: {
+            href: packageGovernanceRoute(),
+            label: dataCopy('administrationmissing.backToWorks'),
+            list: dataCopy('administrationmissing.works'),
+          },
         }}
         returnTo={wikiPackageAdministrationRoute(packageRecordId, query)}
         state={state}

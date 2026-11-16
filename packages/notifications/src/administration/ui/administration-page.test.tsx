@@ -120,7 +120,7 @@ describe('notification management', () => {
     expect(requests).toEqual([ADMINISTRATION_TEST_API_PATH]);
 
     fireEvent.click(screen.getByRole('button', { name: 'New announcement' }));
-    expect(await screen.findByRole('button', { name: 'Publish' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Publish announcement' })).toBeVisible();
     expect(screen.getByLabelText('Title')).toHaveValue('');
   });
 
@@ -162,7 +162,8 @@ describe('notification management', () => {
     fireEvent.click(screen.getByRole('button', { name: /Personal/u }));
     const table = await screen.findByRole('table', { name: 'Personal' });
     expect(within(table).getByText(message.title)).toBeVisible();
-    expect(requests.at(-1)).toBe(`${ADMINISTRATION_TEST_API_PATH}/messages`);
+    // The Personal list opens on the last seven days, as its board draws it.
+    expect(requests.at(-1)).toBe(`${ADMINISTRATION_TEST_API_PATH}/messages?sent=7d`);
     expect(screen.getByRole('button', { name: 'New message' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Announcements/u }));
     await waitFor(() => expect(requests.at(-1)).toBe(ADMINISTRATION_TEST_API_PATH));
@@ -237,9 +238,9 @@ describe('notification management', () => {
     const view = mount();
     fireEvent.click(await screen.findByRole('button', { name: 'New announcement' }));
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'My update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again');
-    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish announcement' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
     administrationTestSession.key = 'admin-second-session';

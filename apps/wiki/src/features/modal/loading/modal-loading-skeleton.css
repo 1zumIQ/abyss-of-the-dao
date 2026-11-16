@@ -28,10 +28,12 @@
   height: calc(var(--modal-header-title-size, 1.55rem) * 1.15);
 }
 
-.c-skeleton--gender {
+/* The gender symbol's ring with the skeleton's own tone inside, not the symbol's lighter fill. */
+.c-skeleton.c-skeleton--gender {
   width: var(--modal-header-chip-height, 1.5rem);
   height: var(--modal-header-chip-height, 1.5rem);
   border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 .c-skeleton--version-tag {

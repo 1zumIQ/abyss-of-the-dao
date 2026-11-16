@@ -39,8 +39,6 @@ const forbiddenRuntimeBarrels = new Set([
 
 const forbiddenRuntimePackages = new Set([
   '@daoyuan/previewer/resolver-wasm',
-  '@xyflow/react',
-  'elkjs',
 ]);
 
 const forbiddenRuntimeFiles = [

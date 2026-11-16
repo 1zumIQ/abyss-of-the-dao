@@ -92,17 +92,17 @@ describe('DiffData', () => {
 
     expect(screen.queryByText('/displayName')).not.toBeInTheDocument();
     expect(mocks.getReviewSubmissionDiff).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'View full diff' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
 
     expect(await screen.findByRole('heading', { name: /unavailable/u }))
       .toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/report it with this page's link/u);
-    fireEvent.click(screen.getByText('Diagnostics'));
+    fireEvent.click(screen.getByText('Diagnostics · copy for support'));
     expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
     expect(screen.getByText(/Error code/u)).toHaveTextContent('SERVICE_UNAVAILABLE');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Entry/ui })).toBeInTheDocument();
@@ -121,13 +121,13 @@ describe('DiffData', () => {
       </SWRConfig>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'View full diff' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
 
     expect(await screen.findByRole('heading', { name: /needs to refresh/u }))
       .toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Diagnostics'));
+    fireEvent.click(screen.getByText('Diagnostics · copy for support'));
     expect(screen.getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
   });
 });

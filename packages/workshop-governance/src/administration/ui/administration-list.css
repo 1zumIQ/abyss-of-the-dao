@@ -157,7 +157,8 @@
 
 .c-admin-table__badges {
   display: flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: 0.375rem;
 }
 
 .c-admin-table__none {
@@ -175,11 +176,14 @@
   white-space: normal;
 }
 
+/* One labelled action and the ⋯ menu in a line at the row end; an action that brings its own notice
+   keeps it under its own button. */
 .c-admin-table__actions {
-  display: grid;
+  display: flex;
   width: max-content;
   max-width: 16rem;
-  justify-items: end;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--space-1);
   margin-inline-start: auto;
   text-align: end;
@@ -298,15 +302,6 @@ a.c-admin-ident__title:hover {
   white-space: nowrap;
 }
 
-/* Sorted column: the arrow repeats the header's aria-sort for sighted readers. */
-.c-admin-table th[aria-sort] svg {
-  display: inline-block;
-  width: 0.75rem;
-  height: 0.75rem;
-  margin-inline-start: 0.25rem;
-  vertical-align: -0.0625rem;
-}
-
 /* Icon-only row button: the row's ⋯ menu. */
 .c-admin-icon-button {
   display: inline-grid;
@@ -344,8 +339,32 @@ a.c-admin-ident__title:hover {
 }
 
 /* Row menu: icons in the faint tone; a danger item reads in the error tone, focused or not. */
+/* A row's menu is the Workshop menu panel the boards draw: a bordered card of 36px items with an
+   inset separator. */
 .c-admin-menu {
+  --menu-item-gap: var(--space-2);
+  --menu-item-padding-block: var(--space-2);
+  --menu-item-padding-inline: var(--space-3);
+  --menu-item-font-size: var(--text-sm);
+  --menu-item-line-height: 1.5;
+  --menu-item-min-height: 2.25rem;
+  --menu-item-icon-size: 1rem;
+
   min-width: 14rem;
+  padding: var(--space-1);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+}
+
+/* A publisher's Manage account menu is a little wider for its longer items. */
+.c-admin-menu--account {
+  min-width: 15rem;
+}
+
+.c-admin-menu [data-slot="dropdown-menu-separator"] {
+  margin: var(--space-1) var(--space-2);
 }
 
 .c-admin-menu [data-slot="dropdown-menu-item"] svg {
@@ -359,6 +378,43 @@ a.c-admin-ident__title:hover {
 
 .c-admin-menu [data-tone="danger"] svg {
   color: currentColor;
+}
+
+/* A list with no matches: the panel the States board draws, a search mark over what matched nothing
+   and a way to clear the filters. */
+.c-admin-empty {
+  gap: 0.625rem;
+  padding: 2.5rem var(--space-6);
+  border: 0.0625rem solid var(--line);
+  background: var(--panel);
+}
+
+.c-admin-empty__icon {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+}
+
+.c-admin-empty__icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.c-admin-empty .c-empty__description {
+  line-height: 1.6;
+}
+
+.c-admin-empty .c-empty__action {
+  margin-top: var(--space-1);
+}
+
+/* An option may name itself differently on phones, where its filter has no label. */
+.c-admin-filter__option-phone {
+  display: none;
 }
 
 /* Phones: a list that opts in shows stacked rows instead of its table. */
@@ -429,8 +485,25 @@ a.c-admin-ident__title:hover {
     display: none;
   }
 
-  .c-admin-toolbar__count {
-    margin-inline-start: 0;
+  /* Phones keep the filters in one row that scrolls sideways to the screen edges; the segments name
+     themselves, so the labels and the count go. */
+  .c-admin-toolbar {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    margin-inline: calc(-1 * var(--space-4));
+    padding-inline: var(--space-4);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .c-admin-filter__label,
+  .c-admin-toolbar__count,
+  .c-admin-filter__option-wide {
+    display: none;
+  }
+
+  .c-admin-filter__option-phone {
+    display: inline;
   }
 
   .c-admin-list > .c-admin-table {

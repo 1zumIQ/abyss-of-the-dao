@@ -128,7 +128,7 @@ describe('MobileShell slots', () => {
 });
 
 describe('MobileShell page registrations', () => {
-  it('puts a page float action in the end slot, hidden while the menu is open', async () => {
+  it('puts a page float action in the end slot, where it stays under an open menu', async () => {
     const onSelect = vi.fn();
     renderShell(
       <>
@@ -142,7 +142,8 @@ describe('MobileShell page registrations', () => {
     expect(screen.queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument();
 
     await openMenu();
-    expect(screen.queryByRole('button', { name: 'Fit view' })).not.toBeInTheDocument();
+    // The menu's modal layer hides it from assistive technology; it stays drawn under the menu.
+    expect(screen.getByRole('button', { name: 'Fit view', hidden: true })).toBeInTheDocument();
   });
 
   it('lets a page open search itself: no bar button, its field while expanded, Cancel back to the page', async () => {
@@ -195,5 +196,58 @@ describe('MobileShell page registrations', () => {
     const line = within(screen.getByRole('banner')).getByRole('status');
     expect(line).toHaveTextContent(/2 to resolve.*Expired/);
     expect(line).not.toHaveTextContent('Connection expired');
+  });
+});
+
+describe('MobileShell slot bar', () => {
+  function renderBar(children: ReactNode, footer: readonly MobileShellMenuItem[] = []) {
+    return render(
+      <MobileShell appearance="bar" tabs={[]} title="Configuration" linkComponent={TestLink} menuFooterItems={footer}>
+        {children}
+      </MobileShell>,
+    );
+  }
+
+  it('marks its bars and menu, and says On or Off at a toggle row’s end instead of drawing a switch', async () => {
+    const onCheckedChange = vi.fn();
+    renderBar(null, [{ kind: 'toggle', key: 'theme', label: 'Light mode', checked: false, onCheckedChange }]);
+    await flushPendingUpdates();
+    expect(screen.getByRole('banner')).toHaveAttribute('data-appearance', 'bar');
+    const menu = await openMenu();
+    expect(menu).toHaveAttribute('data-appearance', 'bar');
+    const toggle = within(menu).getByRole('menuitemcheckbox', { name: 'Light mode' });
+    expect(toggle).toHaveTextContent(/Light mode\s*Off/u);
+    expect(toggle.querySelector('.c-mobile-menu__switch')).toBeNull();
+    fireEvent.click(toggle);
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
+  });
+
+  it('draws a session’s way out as the gold first row with its state, and a destructive dock action', async () => {
+    const accent: MobileShellMenuItem = { ...closeItem, kind: 'action', tone: 'accent', trailing: 'Connected' };
+    renderBar(
+      <>
+        <MobileShellTopBarBack><a className="c-back-button" href="#back" aria-label="Back">Back</a></MobileShellTopBarBack>
+        <MobileShellSession control={closeControl} menuItem={accent} />
+        <MobileShellDock>
+          <MobileShellDockAction disabled variant="destructive">Session expired</MobileShellDockAction>
+        </MobileShellDock>
+      </>,
+    );
+    await flushPendingUpdates();
+    expect(screen.getByRole('button', { name: 'Session expired' })).toHaveClass('c-mobile-dock__action--destructive');
+    const menu = await openMenu();
+    const first = within(menu).getAllByRole('menuitem')[0]!;
+    expect(first).toHaveAttribute('data-tone', 'accent');
+    expect(first).toHaveTextContent(/Close Workshop\s*Connected/u);
+  });
+
+  it('keeps the menu mounted while search takes the bar, and clears with a cross when asked', async () => {
+    const search = { label: 'Search items', value: 'qing', onValueChange: vi.fn(), expanded: true, resetIcon: 'clear' as const };
+    renderBar(<MobileShellChrome search={search} menu={{ label: 'Page menu', items: [closeItem] }} />);
+    await flushPendingUpdates();
+    const actions = screen.getByRole('banner').querySelector('.c-mobile-topbar__actions')!;
+    expect(actions).toHaveAttribute('data-search-open', 'true');
+    expect(within(actions as HTMLElement).getByRole('button', { name: 'Open filters and settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear search' })).toHaveAttribute('data-icon', 'clear');
   });
 });

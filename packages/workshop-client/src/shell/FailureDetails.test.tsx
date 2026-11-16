@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FailureDetails } from './FailureDetails';
@@ -50,20 +50,31 @@ describe('Workshop failure details', () => {
     view.rerender(<StaleData error={new Error('refresh unavailable')} onRetry={retry}>{form}</StaleData>);
     expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: "Reload latest data" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalledOnce();
     view.rerender(<StaleData error={undefined} onRetry={retry}>{form}</StaleData>);
     expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
 
-  it('keeps failure details usable while stale-data mutations are paused', async () => {
+  it('says how old the paused content is and what the failed refresh pauses', () => {
     const error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
-    render(<StaleData error={error} onRetry={() => undefined}><button>Submit changes</button></StaleData>);
-    expect(screen.getByRole('button', { name: 'Submit changes' })).toBeDisabled();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Outdated data warning' })); });
-    fireEvent.click(screen.getByText("Diagnostics"));
-    expect(screen.getByRole('button', { name: "Copy diagnostics" })).toBeEnabled();
-    expect(screen.getByText(new RegExp(failureId))).toBeInTheDocument();
+    const content = <button>Unlist</button>;
+    const description = 'Refreshing failed, so unlisting is paused until it works.';
+    const view = render(<StaleData error={undefined} onRetry={() => undefined} subject="list">{content}</StaleData>);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    view.rerender(
+      <StaleData description={description} error={error} onRetry={() => undefined} subject="list">{content}</StaleData>,
+    );
+    expect(screen.getByRole('button', { name: 'Unlist' })).toBeDisabled();
+    expect(screen.getByRole('status'))
+      .toHaveTextContent(/^Showing the list from \d{1,2}:\d{2}\s?[AP]M\. Refreshing failed, so unlisting is paused until it works\.Retry$/u);
+    expect(screen.getByRole('status')).not.toHaveTextContent(failureId);
+  });
+
+  it('leaves out an age it does not know', () => {
+    render(<StaleData error={new Error('refresh unavailable')} onRetry={() => undefined}><button>Unlist</button></StaleData>);
+    expect(screen.getByRole('status'))
+      .toHaveTextContent(/^Refreshing failed, so its actions are paused until it works\.Retry$/u);
   });
 });

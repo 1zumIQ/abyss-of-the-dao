@@ -6,7 +6,9 @@ import { modalMessages } from '@daoyuan/modal/messages';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
   type Ref,
@@ -50,6 +52,8 @@ export type ModalFrameProps = {
   outsideDialog?: ReactNode;
   dialogAriaOwns?: string;
   closeLabel?: string;
+  /** The close button's tooltip; none when unset. */
+  closeTitle?: string;
   closeIcon?: ReactNode;
   backdropClassName?: string;
   wrapperClassName?: string;
@@ -75,6 +79,7 @@ export function ModalFrame({
   outsideDialog,
   dialogAriaOwns,
   closeLabel,
+  closeTitle,
   closeIcon,
   backdropClassName,
   wrapperClassName,
@@ -157,6 +162,7 @@ export function ModalFrame({
                   closeButtonClassName,
                 )}
                 aria-label={closeLabel ?? t('closeDetails')}
+                title={closeTitle}
                 onClick={onRequestClose}
               >
                 {closeIcon ?? <CloseIcon />}
@@ -196,6 +202,7 @@ export function ModalFrameEnvelope({
   wrapperRef,
 }: ModalFrameEnvelopeProps) {
   const backdropHandlers = useBackdropDismiss(onDismiss);
+  const entranceOffset = useModalEntrance();
   return (
     <div
       className={joinClassNames(
@@ -203,6 +210,8 @@ export function ModalFrameEnvelope({
         backdropClassName,
       )}
       role="presentation"
+      data-entering={entranceOffset === null ? undefined : ''}
+      style={entranceOffset ? { '--modal-entrance-offset': `-${entranceOffset}ms` } as CSSProperties : undefined}
       {...backdropHandlers}
     >
       <div className="c-modal-frame__backdrop-surface l-modal-backdrop__surface" aria-hidden="true" />
@@ -211,6 +220,42 @@ export function ModalFrameEnvelope({
       </div>
     </div>
   );
+}
+
+/*
+ * A modal session lasts from the first envelope that mounts until the last one unmounts and a frame passes
+ * without another. Within it, envelopes replace each other (a skeleton by its entry, prev/next, a linked
+ * entry) in the same commit or the next frame. An app's entrance animation reads `data-entering` and runs
+ * from the session's start: an envelope that replaces another while the entrance is still under way
+ * continues it (a negative `--modal-entrance-offset`), and later ones mark nothing, so the entrance plays
+ * once per opening.
+ */
+const MODAL_ENTRANCE_WINDOW_MS = 1000;
+let mountedEnvelopes = 0;
+let modalSessionStartedAt: number | null = null;
+let sessionEndFrame = 0;
+
+function useModalEntrance(): number | null {
+  const [offset] = useState(() => {
+    if (modalSessionStartedAt === null) return 0;
+    const elapsed = performance.now() - modalSessionStartedAt;
+    return elapsed < MODAL_ENTRANCE_WINDOW_MS ? Math.round(elapsed) : null;
+  });
+  useLayoutEffect(() => {
+    mountedEnvelopes += 1;
+    modalSessionStartedAt ??= performance.now();
+    if (sessionEndFrame) cancelAnimationFrame(sessionEndFrame);
+    sessionEndFrame = 0;
+    return () => {
+      mountedEnvelopes -= 1;
+      if (mountedEnvelopes > 0) return;
+      sessionEndFrame = requestAnimationFrame(() => {
+        sessionEndFrame = 0;
+        if (mountedEnvelopes === 0) modalSessionStartedAt = null;
+      });
+    };
+  }, []);
+  return offset;
 }
 
 function joinClassNames(...values: Array<string | undefined>): string {

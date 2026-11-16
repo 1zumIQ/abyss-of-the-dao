@@ -1,7 +1,15 @@
 /* What the notification lists add to the shared administration list classes (tabs, toolbar,
-   search, filters, table, row menu, dots, selection bar, chips and senders), which the host's
-   frame styles: a row's inline actions, identities without a cover, a message's facts and body,
-   senders by kind and read shares. */
+   search, filters, table, row menu, identities, dots, selection bar, chips, senders and ID chips),
+   which the host's frame styles: the page's rhythm, a row's inline actions, avatars, a message's
+   facts and body, senders by kind and read shares. */
+
+/* Tabs, toolbar, selection bar, table and pager share the page's 1.25rem rhythm. */
+.c-notification-admin-page {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-5);
+}
 
 .c-notification-admin-table__actions {
   display: flex;
@@ -10,38 +18,37 @@
   gap: var(--space-1);
 }
 
-.c-notification-admin-ident {
-  display: grid;
-  min-width: 0;
-  gap: 0.125rem;
+/* Rows of people and messages sit closer than rows of works. */
+.c-notification-admin-table.c-admin-table--compact td {
+  height: 3.25rem;
 }
 
-.c-notification-admin-ident__title {
-  overflow: hidden;
-  color: var(--text);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The recipient keeps a fixed width beside the message, which takes the free width. */
+.c-notification-admin-table td[data-cell="ident"] .c-admin-ident {
+  width: 11rem;
 }
 
-.c-notification-admin-ident__open {
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  color: var(--text);
-  background: none;
-  font: inherit;
-  font-weight: 500;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
+/* A selected row's tint reaches the pinned actions cell, which otherwise paints the panel over it. */
+.c-notification-admin-table tbody tr[aria-selected="true"] > td[data-cell="actions"] {
+  box-shadow: inset 0 0 0 100vmax var(--gold-softer);
 }
 
-.c-notification-admin-ident__open:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+/* A person's avatar: 2rem in a row, smaller in the recipient picker. */
+.c-notification-admin-cover {
+  width: 2rem;
+  height: 2rem;
+}
+
+.c-notification-admin-cover[data-size="sm"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: var(--text-xs);
+}
+
+.c-notification-admin-cover[data-size="xs"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.6875rem;
 }
 
 .c-notification-admin-ident__sub {
@@ -52,11 +59,33 @@
   white-space: nowrap;
 }
 
+/* A message's title opens it in the drawer. */
+.c-notification-admin-open {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 /* One message's facts and body inside the host's side drawer. */
+.c-notification-admin-message {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+}
+
 .c-notification-admin-facts {
   display: grid;
   grid-template-columns: 7rem minmax(0, 1fr);
-  gap: var(--space-3) var(--space-4);
+  gap: 0.625rem var(--space-4);
   margin: 0;
   font-size: var(--text-sm);
 }
@@ -70,9 +99,22 @@
   margin: 0;
 }
 
+.c-notification-admin-facts__name {
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.c-notification-admin-facts__name:hover {
+  text-decoration: underline;
+}
+
+.c-notification-admin-facts__faint {
+  color: var(--text-faint);
+}
+
 .c-notification-admin-body {
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: 0.875rem var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   color: var(--text-muted);
@@ -84,52 +126,18 @@
 }
 
 .c-notification-admin-id {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
   justify-self: start;
-  gap: var(--space-2);
-  padding-inline-start: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-full);
-  font-size: var(--text-xs);
 }
 
-.c-notification-admin-id__label {
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-
-.c-notification-admin-id__value {
-  overflow: hidden;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.c-notification-admin-message {
-  display: grid;
-  align-content: start;
-  gap: var(--space-5);
-}
-
-/* A note under the tabs about what the list holds. */
+/* A note under the tabs about what the list holds, close under the tab rule. */
 .c-notification-admin-note {
-  margin: 0;
+  margin: -0.5rem 0 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
 }
 
 /* A sender with the mark of its kind: an administrator, an Agent or a workflow. */
-.c-notification-admin-sender-ident {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.c-notification-admin-sender-ident__kind {
+.c-notification-admin-sender-kind {
   display: inline-grid;
   width: 2rem;
   height: 2rem;
@@ -140,9 +148,24 @@
   background: var(--panel-raised);
 }
 
-.c-notification-admin-sender-ident__kind svg {
+.c-notification-admin-sender-kind svg {
   width: 1rem;
   height: 1rem;
+}
+
+/* The sender's name opens its messages in Personal. */
+.c-notification-admin-sender-open {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.c-notification-admin-sender-open:hover {
+  text-decoration: underline;
 }
 
 /* A read share as a short bar and its percentage. */
