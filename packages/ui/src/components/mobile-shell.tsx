@@ -12,6 +12,7 @@ import {
   Search,
   SlidersHorizontal,
   Sun,
+  X,
 } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive, Slot } from 'radix-ui';
 import { createPortal } from 'react-dom';
@@ -76,6 +77,8 @@ export type MobileShellSearchRegistration = {
    */
   expanded?: boolean;
   onCancel?: () => void;
+  /** The field's end control: a reset arrow (the default) or a plain clear cross. */
+  resetIcon?: 'reset' | 'clear';
 };
 
 /**
@@ -107,6 +110,8 @@ export type MobileShellMenuItem =
       ariaLabel?: string;
       icon?: LucideIcon;
       trailing?: ReactNode;
+      /** Accent: a host session's way out, drawn gold on a soft gold row when it leads the menu. */
+      tone?: 'accent';
       disabled?: boolean;
       onSelect?: () => void;
     }
@@ -202,6 +207,13 @@ export type MobileShellFloatActionRegistration = {
   onSelect: () => void;
 };
 
+/**
+ * How the shell draws its bars. `segmented`: the shipped iOS-style tab bar with a selected surface. `bar`: the
+ * slot bar, a 62px floating tab bar whose current tab turns gold, a dock and float slot 12px above it, and a menu
+ * of 44px rows whose toggles say On or Off.
+ */
+export type MobileShellAppearance = 'segmented' | 'bar';
+
 export type MobileShellLinkComponentProps = {
   href: string;
   className?: string;
@@ -281,6 +293,7 @@ export type MobileShellProps = {
   navigationLabel?: string;
   /** Receives the persistent menu trigger for focus restoration after nested overlays close. */
   menuTriggerRef?: Ref<HTMLButtonElement>;
+  appearance?: MobileShellAppearance;
   children?: ReactNode;
 };
 
@@ -296,6 +309,7 @@ export function MobileShell({
   hideChrome = false,
   navigationLabel,
   menuTriggerRef,
+  appearance = 'segmented',
   children,
 }: MobileShellProps) {
   const t = useTranslations(uiMessages);
@@ -414,6 +428,7 @@ export function MobileShell({
         <MobileShellDockContext.Provider value={dockTarget}>
           {hideChrome ? null : (
             <MobileTopBar
+              appearance={appearance}
               brand={brand}
               brandMarkSrc={brandMarkSrc}
               title={title}
@@ -430,6 +445,7 @@ export function MobileShell({
           {children}
           {hideChrome ? null : (
             <MobileFloatingLayer
+              appearance={appearance}
               scrollToTop={scrollToTop}
               dockLabel={t('pageActions')}
               dockRef={setDockTarget}
@@ -437,6 +453,7 @@ export function MobileShell({
           )}
           {hideChrome ? null : (
             <MobileTabBar
+              appearance={appearance}
               tabs={tabs}
               linkComponent={linkComponent}
               navigationLabel={navigationLabel ?? t('tabNavigation')}
@@ -514,7 +531,7 @@ export function MobileShellSession({ control, menuItem, status }: MobileShellSes
 
 /**
  * Registers the page's one floating control, such as a map's Fit view, in the floating layer's end slot. It hides
- * while search or the menu is open; unmount it to hide it otherwise.
+ * while search is open, and stays under an open menu; unmount it to hide it otherwise.
  */
 export function MobileShellFloatAction({ label, icon, onSelect }: MobileShellFloatActionRegistration) {
   const dispatch = useMobileShellDispatch();
@@ -557,8 +574,8 @@ export function MobileShellDock({ children }: { children?: ReactNode }) {
 
 export type MobileShellDockActionProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   ref?: Ref<HTMLButtonElement>;
-  /** The page's main task; a dock shows at most one. */
-  variant?: 'primary' | 'secondary';
+  /** The page's main task; a dock shows at most one. Destructive says the task cannot go on, such as an expired session. */
+  variant?: 'primary' | 'secondary' | 'destructive';
   /** Leading icon, replaced by a spinner while loading. */
   icon?: ReactNode;
   /** Busy: shows a spinner, disables the action and keeps its place and width. */
@@ -579,7 +596,12 @@ export function MobileShellDockAction({
   ...props
 }: MobileShellDockActionProps) {
   const visual = loading ? <LoadingIcon /> : icon;
-  const classes = cn('c-mobile-dock__action', variant === 'primary' && 'c-mobile-dock__action--primary', className);
+  const classes = cn(
+    'c-mobile-dock__action',
+    variant === 'primary' && 'c-mobile-dock__action--primary',
+    variant === 'destructive' && 'c-mobile-dock__action--destructive',
+    className,
+  );
 
   if (asChild) {
     return (
@@ -606,6 +628,7 @@ export function MobileShellDockAction({
 /* Topbar */
 
 type MobileTopBarProps = {
+  appearance: MobileShellAppearance;
   brand?: ReactNode;
   brandMarkSrc?: string;
   title: ReactNode;
@@ -625,6 +648,7 @@ type MobileTopBarProps = {
  * on the bar's centre on every page. Tasks go to the floating dock instead.
  */
 function MobileTopBar({
+  appearance,
   brand,
   brandMarkSrc,
   title,
@@ -681,7 +705,7 @@ function MobileTopBar({
   }, [searchOpen]);
 
   return (
-    <header className="c-mobile-topbar c-app-entrance__topbar c-app-entrance__cascade">
+    <header className="c-mobile-topbar c-app-entrance__topbar c-app-entrance__cascade" data-appearance={appearance}>
       <div className="c-mobile-topbar__start">
         {brandMarkSrc && !hasBack && !session ? (
           <span className="c-mobile-topbar__mark" aria-hidden="true">
@@ -706,7 +730,7 @@ function MobileTopBar({
           <MobileStatusLine items={statusLine} />
         </div>
       )}
-      <div className="c-mobile-topbar__actions">
+      <div className="c-mobile-topbar__actions" data-search-open={searchOpen && search ? true : undefined}>
         <div className="c-mobile-topbar__tool" ref={topBarToolRef} />
         {search && (searchOpen || !pageOwnsSearch) ? (
           <div className="c-mobile-topbar__search-action-slot">
@@ -736,6 +760,7 @@ function MobileTopBar({
         ) : null}
         {showMenuButton ? (
           <MobileMenu
+            appearance={appearance}
             open={menuOpen}
             onOpenChange={(open) => dispatch?.setMenuOpen(open)}
             label={menu?.label ?? menuTitle}
@@ -764,7 +789,9 @@ function MobileStatusLine({ items }: { items: readonly MobileShellStatusRegistra
       {items.map((item, index) => (
         <span key={index} className="c-mobile-topbar__status-item" data-tone={item.tone ?? 'neutral'}>
           {index > 0 ? <span className="c-mobile-topbar__status-separator" aria-hidden="true">{STATUS_SEPARATOR}</span> : null}
-          {item.indicator ? <span className="c-mobile-topbar__status-dot" aria-hidden="true" /> : null}
+          {item.indicator && (index === 0 || item.shortLabel === undefined) ? (
+            <span className="c-mobile-topbar__status-dot" aria-hidden="true" />
+          ) : null}
           <span className="c-mobile-topbar__status-label">
             {items.length > 1 && item.shortLabel !== undefined ? item.shortLabel : item.label}
           </span>
@@ -878,11 +905,12 @@ function MobileSearchField({
           <button
             type="button"
             className="c-mobile-topbar__search-reset"
+            data-icon={search.resetIcon ?? 'reset'}
             aria-label={search.resetLabel ?? t('clearSearch')}
             title={search.resetLabel ?? t('clearSearch')}
             onClick={resetSearch}
           >
-            <RotateCcw aria-hidden="true" />
+            {search.resetIcon === 'clear' ? <X aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
           </button>
         ) : null}
       </div>
@@ -893,6 +921,7 @@ function MobileSearchField({
 /* Collapsible menu: iOS-style local popover anchored to the topbar menu button */
 
 type MobileMenuProps = {
+  appearance: MobileShellAppearance;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Accessible name of the menu. */
@@ -906,6 +935,7 @@ type MobileMenuProps = {
 };
 
 function MobileMenu({
+  appearance,
   open,
   onOpenChange,
   label,
@@ -915,6 +945,13 @@ function MobileMenu({
   footerItems,
   triggerRef,
 }: MobileMenuProps) {
+  const t = useTranslations(uiMessages);
+  const bar = appearance === 'bar';
+  // The slot bar's toggles say On or Off at the row's end instead of drawing a switch.
+  const render = (item: MobileShellMenuItem) => renderMobileMenuItem(
+    item,
+    bar ? { on: t('toggleOn'), off: t('toggleOff') } : undefined,
+  );
   return (
     <DropdownMenuPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenuPrimitive.Trigger asChild>
@@ -937,16 +974,19 @@ function MobileMenu({
           loop
           align="end"
           side="bottom"
-          sideOffset={6}
-          collisionPadding={12}
+          // The slot bar's menu hangs 6px under the bar and 10px from the screen's edge.
+          sideOffset={bar ? 18 : 6}
+          alignOffset={bar ? -2 : 0}
+          collisionPadding={bar ? 10 : 12}
           className="c-mobile-menu"
+          data-appearance={appearance}
           aria-label={label}
         >
-          {items.map(renderMobileMenuItem)}
+          {items.map(render)}
           {items.length > 0 && footerItems.length > 0 ? (
             <DropdownMenuPrimitive.Separator className="c-mobile-menu__separator" />
           ) : null}
-          {footerItems.map(renderMobileMenuItem)}
+          {footerItems.map(render)}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
@@ -1029,7 +1069,10 @@ export function MobileShellFilterMenuActions({
   );
 }
 
-function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
+function renderMobileMenuItem(
+  item: MobileShellMenuItem,
+  toggleState?: Readonly<{ on: string; off: string }>,
+): ReactNode {
   const Icon = 'icon' in item ? item.icon : undefined;
 
   switch (item.kind) {
@@ -1061,7 +1104,13 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
         >
           {Icon ? <Icon aria-hidden="true" className="c-mobile-menu__item-icon" /> : null}
           <span className="c-mobile-menu__item-label">{item.label}</span>
-          <span className="c-mobile-menu__switch" aria-hidden="true" />
+          {toggleState ? (
+            <span className="c-mobile-menu__trailing" aria-hidden="true">
+              {item.checked ? toggleState.on : toggleState.off}
+            </span>
+          ) : (
+            <span className="c-mobile-menu__switch" aria-hidden="true" />
+          )}
         </DropdownMenuCheckboxItem>
       );
     case 'submenu':
@@ -1115,6 +1164,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
         <DropdownMenuItem
           key={item.key}
           className="c-mobile-menu__item"
+          data-tone={item.tone}
           aria-label={item.ariaLabel}
           disabled={item.disabled}
           onSelect={() => item.onSelect?.()}
@@ -1132,12 +1182,13 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
 /* Bottom segmented navigation (iOS Segmented Control) */
 
 type MobileTabBarProps = {
+  appearance: MobileShellAppearance;
   tabs: readonly MobileShellTab[];
   linkComponent: MobileShellLinkComponent;
   navigationLabel: string;
 };
 
-function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabBarProps) {
+function MobileTabBar({ appearance, tabs, linkComponent: Link, navigationLabel }: MobileTabBarProps) {
   const visibleTabs = tabs.filter((tab) => !tab.hidden);
 
   const renderTab = (tab: MobileShellTab) => {
@@ -1182,7 +1233,7 @@ function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabB
   };
 
   return (
-    <div className="c-mobile-navigation c-app-entrance__navigation">
+    <div className="c-mobile-navigation c-app-entrance__navigation" data-appearance={appearance}>
       <nav className="c-mobile-tabbar c-app-entrance__cascade" aria-label={navigationLabel}>
         {visibleTabs.filter((tab) => !tab.standalone).map(renderTab)}
       </nav>
@@ -1233,17 +1284,18 @@ function useScrollTopVisibility(enabled: boolean): boolean {
  * height and surface so they read as one layer.
  */
 function MobileFloatingLayer({
+  appearance,
   scrollToTop,
   dockLabel,
   dockRef,
 }: {
+  appearance: MobileShellAppearance;
   scrollToTop: boolean;
   dockLabel: string;
   dockRef: (node: HTMLDivElement | null) => void;
 }) {
   const state = useMobileShellState();
   const searchOpen = state?.searchOpen ?? false;
-  const menuOpen = state?.menuOpen ?? false;
   const hasDock = (state?.dockCount ?? 0) > 0;
   const floatAction = state?.floatAction?.value;
   // A page's own float action takes the end slot from Back to top.
@@ -1251,11 +1303,11 @@ function MobileFloatingLayer({
   const showScrollTop = scrollToTop && !floatAction && !searchOpen && scrollTopVisible;
 
   return (
-    <div className="c-mobile-float">
+    <div className="c-mobile-float" data-appearance={appearance}>
       {hasDock ? (
         <div className="c-mobile-dock" role="toolbar" aria-label={dockLabel} ref={dockRef} />
       ) : null}
-      {floatAction && !searchOpen && !menuOpen ? (
+      {floatAction && !searchOpen ? (
         <button
           type="button"
           className="c-mobile-float__top c-mobile-float__action"
