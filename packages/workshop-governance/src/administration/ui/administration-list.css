@@ -26,8 +26,7 @@
 
 /* The field draws the shared input focus ring around its icon and shortcut hint. */
 .c-admin-search:focus-within {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
+  border-color: var(--line-gold);
 }
 
 @media (forced-colors: active) {
@@ -153,6 +152,7 @@
   min-width: 14rem;
   max-width: 0;
   color: var(--text);
+  white-space: normal;
 }
 
 .c-admin-table__badges {
@@ -170,6 +170,7 @@
   position: sticky;
   inset-inline-end: 0;
   width: 1%;
+  padding-inline-start: 0;
   background: var(--panel);
   white-space: normal;
 }

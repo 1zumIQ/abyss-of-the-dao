@@ -285,7 +285,7 @@ describe('PackageModerationAction', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       /Versions and files are kept/u,
     );
-    expect(textarea).toHaveAccessibleDescription(/reason is saved/u);
+    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
     expect(textarea).not.toHaveAttribute('aria-invalid');
 
     fireEvent.click(submitButton);

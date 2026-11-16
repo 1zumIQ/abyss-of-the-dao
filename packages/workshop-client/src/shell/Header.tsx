@@ -13,7 +13,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 
-import { HeaderActionsContext } from './HeaderActions';
+import { HeaderActionsContext, type HeaderSidebarControl } from './HeaderActions';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { NavigationLink } from './NavigationLink';
 import { NavIcon } from './NavIcon';
@@ -35,8 +35,7 @@ export function Header({
   notificationAction,
   brandAccessory,
   leadingRef,
-  sidebarOpen,
-  onToggleSidebar,
+  sidebar,
   accountSettingsSections,
 }: Readonly<{
   navigation: WorkshopShellNavigation;
@@ -47,8 +46,8 @@ export function Header({
   notificationAction?: ReactNode;
   brandAccessory?: ReactNode;
   leadingRef?: (element: HTMLDivElement | null) => void;
-  sidebarOpen?: boolean;
-  onToggleSidebar?: () => void;
+  /** The page sidebar the leading toggle opens and collapses: the directory's, or one a page registered. */
+  sidebar?: HeaderSidebarControl | null;
   accountSettingsSections?: readonly AccountSettingsSection[];
 }>) {
   const translateCopy = useTranslations(messages);
@@ -84,15 +83,15 @@ export function Header({
         <Topbar className="c-app-entrance__cascade">
           <div ref={leadingRef} className="c-workshop-header__leading" />
           {/* The leading slot is never empty: a page with no back link and no sidebar to collapse gets Home. */}
-          {onToggleSidebar ? null : (
+          {sidebar ? null : (
             <NavigationLink className="c-back-button c-workshop-header__home" href={navigation.home}
               aria-label={translateCopy("workshopheader.backToHome")} title={translateCopy("workshopheader.backToHome")}>
               <House aria-hidden="true" />
             </NavigationLink>
           )}
-          {onToggleSidebar ? (
-            <button type="button" className="c-topbar__icon" aria-label={translateCopy("workshopheader.toggleDirectorySidebar")}
-              aria-expanded={sidebarOpen} aria-controls="workshop-directory-sidebar" onClick={onToggleSidebar}>
+          {sidebar ? (
+            <button type="button" className="c-topbar__icon c-workshop-header__sidebar-toggle" aria-label={sidebar.label}
+              aria-expanded={sidebar.expanded} aria-controls={sidebar.controls} onClick={sidebar.onToggle}>
               <Menu aria-hidden="true" />
             </button>
           ) : null}

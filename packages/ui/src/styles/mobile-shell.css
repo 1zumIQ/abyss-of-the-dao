@@ -17,12 +17,6 @@
   --mobile-shell-topbar-size: 4rem;
   /* Distance from the floating navigation's top edge to the viewport bottom, excluding the safe area. */
   --mobile-shell-tabbar-size: 4.125rem;
-  --mobile-shell-topbar-surface: color-mix(
-    in srgb,
-    var(--panel, #15180f) 88%,
-    transparent
-  );
-  --mobile-shell-topbar-blur: blur(1.5rem);
   --mobile-shell-glass: color-mix(in oklab, var(--bg, #0d100c) 76%, transparent);
   --mobile-shell-field: color-mix(in oklab, var(--panel, #15180f) 68%, transparent);
   --mobile-shell-line: color-mix(in oklab, var(--gold, #c8a45a) 20%, transparent);
@@ -70,27 +64,13 @@
 
 .c-mobile-topbar::before {
   position: absolute;
-  inset: 0 0 -1rem;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   content: "";
-  background: var(--mobile-shell-topbar-surface);
-  -webkit-backdrop-filter: var(--mobile-shell-topbar-blur);
-  backdrop-filter: var(--mobile-shell-topbar-blur);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    #000 58%,
-    rgba(0, 0, 0, 0.82) 72%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    #000 58%,
-    rgba(0, 0, 0, 0.82) 72%,
-    transparent 100%
-  );
+  /* Flat surface: a solid panel over a faint gold hairline, no blur or fade. */
+  background: var(--panel, #15180f);
+  border-block-end: 0.0625rem solid color-mix(in srgb, var(--gold-bright, #e4c878) 12%, transparent);
 }
 
 /* Three slots with a fixed budget: one leading control (back, a host session's close, or the brand mark), the
