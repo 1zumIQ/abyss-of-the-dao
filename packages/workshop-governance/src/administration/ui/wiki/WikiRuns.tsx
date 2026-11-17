@@ -4,16 +4,14 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
-import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 import { ChevronRight, FileText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import {
-  WIKI_REVISION_CONFLICT_CODE,
-  type WikiRunDetailView,
-  type WikiRunView,
-  type WikiRunsQuery,
-  type WikiRunsView,
+import type {
+  WikiRunDetailView,
+  WikiRunView,
+  WikiRunsQuery,
+  WikiRunsView,
 } from '@daoyuan/workshop-governance/administration/domain';
 import {
   wikiEntryAdministrationRoute,
@@ -113,9 +111,7 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
           : result.value.publication === 'started' ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
       });
     } else if (result.status !== 'ignored') {
-      const conflict = result.error instanceof WorkshopMutationError && result.error.code === WIKI_REVISION_CONFLICT_CODE;
-      setNotice({ tone: 'error', text: selectMessage(messages, conflict ? 'runs.proposalConflict' : 'runs.proposalAcceptFailed') });
-      if (conflict) await state.mutate().catch(() => undefined);
+      setNotice({ tone: 'error', text: selectMessage(messages, 'runs.proposalAcceptFailed'), error: result.error });
     }
   }
   if (state.error && state.data === undefined) {
@@ -195,7 +191,7 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
                     </dl>
                     {proposal.applied ? <p>{t('runs.proposalAccepted')}</p> : (
                       <Button
-                        disabled={actionsDisabled || accept.pending || state.isValidating}
+                        disabled={actionsDisabled || accept.pending}
                         onClick={() => { void acceptSummary(entry.entryId, proposal.base); }}
                         size="sm"
                         type="button"

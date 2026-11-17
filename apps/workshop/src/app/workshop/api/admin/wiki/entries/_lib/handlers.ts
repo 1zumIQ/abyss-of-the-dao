@@ -266,7 +266,9 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
     const operation = { operationId: command.operationId, entryId, base: command.base, actorProfileId };
     const { action } = command;
     if (action.type === 'accept_generated_summary') {
-      return database((connection) => acceptGeneratedWikiSummary(connection, { ...operation, runId: action.runId }));
+      return database((connection) => acceptGeneratedWikiSummary(connection, {
+        entryId, base: command.base, actorProfileId, runId: action.runId,
+      }));
     }
     if (action.type === 'restore') {
       return database((connection) => restoreWikiEntryRevision(connection, {

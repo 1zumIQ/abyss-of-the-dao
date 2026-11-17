@@ -179,16 +179,17 @@ beforeEach(() => {
 });
 
 describe('Wiki entry revision selection', () => {
-  it('requests publication only after an approved proposal is selected', async () => {
+  it('approves the named run against the reviewed head, then requests publication', async () => {
     const subject = handlers();
-    const command = { operationId, base: headId, action: { type: 'accept_generated_summary', runId: releaseId } } as const;
-    revisions.acceptGeneratedWikiSummary.mockResolvedValueOnce({ status: 'conflict', headRevisionId: releaseId });
-    expect((await subject.http.selectRevision(post(command), entryParams)).status).toBe(409);
-    expect(subject.requestPublication).not.toHaveBeenCalled();
+    const runId = '018f0000-0000-7000-8000-0000000000f1';
     revisions.acceptGeneratedWikiSummary.mockResolvedValueOnce({
       status: 'selected', revision: { ...revision, revisionId: operationId },
     });
+    const command = { operationId, base: headId, action: { type: 'accept_generated_summary', runId } };
     expect((await subject.http.selectRevision(post(command), entryParams)).status).toBe(200);
+    expect(revisions.acceptGeneratedWikiSummary).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      entryId, runId, base: headId, actorProfileId: actor,
+    });
     expect(subject.requestPublication).toHaveBeenCalledOnce();
   });
 

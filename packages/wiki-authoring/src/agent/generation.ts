@@ -26,7 +26,12 @@ import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import { wikiGenerationOperationId } from '../generation-operation-id';
-import type { WikiGeneratedRevisionInput, WikiGeneratedRevisionOutcome, WikiRevisionRejection } from '../server/entry-revisions';
+import type {
+  WikiGeneratedProposalInput,
+  WikiGeneratedRevisionInput,
+  WikiGeneratedRevisionOutcome,
+  WikiRevisionRejection,
+} from '../server/entry-revisions';
 import type {
   WikiGenerationEntrySettlement,
   WikiGenerationRunOrigin,
@@ -351,7 +356,7 @@ export type WikiGenerationLaneRuntime = Readonly<{
   readCommitted(operationIds: readonly string[]): Promise<readonly string[]>;
   select(input: WikiGeneratedRevisionInput): Promise<WikiGeneratedRevisionOutcome>;
   readProposed(runId: string, entryIds: readonly string[]): Promise<readonly string[]>;
-  propose(input: WikiGeneratedRevisionInput & { runId: string; version: string }): Promise<boolean>;
+  propose(input: WikiGeneratedProposalInput): Promise<boolean>;
   /** Starts one publication run. A failed start loses nothing, so it never throws. */
   startPublication(): Promise<void>;
   readUsage(): Promise<WikiGenerationUsage>;
@@ -453,16 +458,19 @@ export async function runWikiGenerationLane(
   const release = { packageId: input.packageId, version: input.version };
   const laneEntryIds = input.groups.flat();
 
-  async function completedEntries(group: readonly string[]): Promise<readonly string[]> {
-    if (input.review) return runtime.readProposed(input.runId, group);
-    const committed = new Set(await runtime.readCommitted(group.map((entryId) => wikiGenerationOperationId(input.runId, entryId))));
-    return group.filter((entryId) => committed.has(wikiGenerationOperationId(input.runId, entryId)));
-  }
-
-  function completedEntry(entryId: string): WikiGenerationEntryOutcome {
-    return input.review
-      ? { entryId, status: 'proposed' }
-      : { entryId, status: 'selected', revisionId: wikiGenerationOperationId(input.runId, entryId) };
+  async function completedOutcomes(group: readonly string[], checkpoint?: string): Promise<WikiGenerationEntryOutcome[]> {
+    // Existing automatic lanes checkpoint revision IDs at the settle step, so keep those bytes.
+    const read = (query: () => Promise<readonly string[]>) => checkpoint === undefined
+      ? query()
+      : step.do(checkpoint, POLICIES.persistence, async () => [...await query()]);
+    if (input.review) {
+      const proposed = await read(() => runtime.readProposed(input.runId, group));
+      return proposed.map((entryId) => ({ entryId, status: 'proposed' }));
+    }
+    const entries = group.map((entryId) => ({ entryId, revisionId: wikiGenerationOperationId(input.runId, entryId) }));
+    const committed = new Set(await read(() => runtime.readCommitted(entries.map(({ revisionId }) => revisionId))));
+    return entries.filter(({ revisionId }) => committed.has(revisionId))
+      .map((entry) => ({ ...entry, status: 'selected' }));
   }
 
   /** Which of a group's operations committed, for a group whose conversation ended in an error. */
@@ -471,14 +479,9 @@ export async function runWikiGenerationLane(
     group: readonly string[],
     reason: 'timeout' | 'unusable_answer' | 'provider',
   ): Promise<WikiGenerationEntryOutcome[]> {
-    const committed = new Set(await step.do(`${label}: settle`, POLICIES.persistence, async () => (
-      [...await completedEntries(group)]
-    )));
-    return group.map((entryId) => {
-      return committed.has(entryId)
-        ? completedEntry(entryId)
-        : { entryId, status: 'failed', reason };
-    });
+    const completed = await completedOutcomes(group, `${label}: settle`);
+    const byEntry = new Map(completed.map((outcome) => [outcome.entryId, outcome]));
+    return group.map((entryId) => byEntry.get(entryId) ?? { entryId, status: 'failed', reason });
   }
 
   async function gateGroup(
@@ -489,16 +492,16 @@ export async function runWikiGenerationLane(
   ): Promise<AgentAnswerVerdict<WikiGenerationEntryOutcome[]>> {
     const index = await runtime.readReferenceIndex(prepared.sdkRevision);
     if (index === null) throw new Error(`The Wiki SDK commit ${prepared.sdkRevision} is no longer available`);
-    const committed = new Set(await completedEntries(group));
+    const completed = new Map((await completedOutcomes(group)).map((outcome) => [outcome.entryId, outcome]));
     const check = checkWikiGroupAnswer(answer, group, prepared.context, index);
     let releaseDocument: ReturnType<WikiGenerationLaneRuntime['loadRelease']> | undefined;
     const outcomes: WikiGenerationEntryOutcome[] = [];
     const returned = new Map<string, readonly string[]>();
     for (const entryId of group) {
-      const operationId = wikiGenerationOperationId(input.runId, entryId);
+      const previous = completed.get(entryId);
       const accepted = check.accepted.get(entryId);
-      if (committed.has(entryId)) {
-        outcomes.push(completedEntry(entryId));
+      if (previous !== undefined) {
+        outcomes.push(previous);
       } else if (accepted === undefined) {
         const problems = (check.refused.get(entryId) ?? []).slice(0, RETURNED_PROBLEMS_PER_ENTRY);
         returned.set(entryId, problems);
@@ -510,24 +513,26 @@ export async function runWikiGenerationLane(
           outcomes.push({ entryId, status: 'failed', reason: 'not_found' });
           continue;
         }
-        const result = {
-          operationId,
+        const documentInput = {
           entryId,
           releaseId: input.releaseId,
           content: { ...accepted.content, body: source.content.worldbook.content },
           images: images[entryId] ?? [],
           related: accepted.related,
+        };
+        if (input.review) {
+          const proposed = await runtime.propose({ ...documentInput, runId: input.runId, version: input.version });
+          outcomes.push(proposed ? { entryId, status: 'proposed' } : { entryId, status: 'failed', reason: 'document_invalid' });
+          continue;
+        }
+        const outcome = await runtime.select({
+          ...documentInput,
+          operationId: wikiGenerationOperationId(input.runId, entryId),
           model: prepared.model,
           writingRuleRevision: prepared.sdkRevision,
           actorProfileId: input.actorProfileId,
           rewrite: input.rewrite,
-        };
-        if (input.review) {
-          const proposed = await runtime.propose({ ...result, runId: input.runId, version: input.version });
-          outcomes.push(proposed ? completedEntry(entryId) : { entryId, status: 'failed', reason: 'document_invalid' });
-          continue;
-        }
-        const outcome = await runtime.select(result);
+        });
         outcomes.push(outcome.status === 'selected'
           ? { entryId, status: 'selected', revisionId: outcome.revision.revisionId }
           : outcome.status === 'superseded'

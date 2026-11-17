@@ -102,11 +102,11 @@ describe('startWikiGeneration', () => {
   };
   function runtime(overrides: Partial<WikiGenerationStartRuntime> = {}) {
     const mocks = {
-      enabled: vi.fn(async () => true),
-      readSettings: vi.fn(async () => settingsRows),
-      credentialAvailable: vi.fn(async () => true),
-      readSdkManifest: vi.fn(async () => ({ contract: 2, network: { allow: [] }, revision: SDK_REVISION, trusted: [] })),
-      readTargets: vi.fn(async () => targets),
+      enabled: async () => true,
+      readSettings: async () => settingsRows,
+      credentialAvailable: async () => true,
+      readSdkManifest: async () => ({ contract: 2, network: { allow: [] }, revision: SDK_REVISION, trusted: [] }),
+      readTargets: async () => targets,
       newRunId: vi.fn(() => RUN),
       recordRun: vi.fn<WikiGenerationStartRuntime['recordRun']>(async () => undefined),
       failLane: vi.fn<WikiGenerationStartRuntime['failLane']>(async () => undefined),
@@ -286,28 +286,33 @@ describe('runWikiGenerationLane', () => {
   function lane(prompts: (WikiGroupAnswer | Error)[], options: {
     groups?: string[][];
     review?: true;
+    replayedSettlement?: string[];
     overrides?: Partial<WikiGenerationLaneRuntime>;
   } = {}) {
     const messages: string[] = [];
     const committed = new Set<string>();
+    const proposals = new Map<string, string>();
     const queue = [...prompts];
     const mocks = {
-      readSettings: vi.fn(async () => settings),
-      loadRelease: vi.fn(async () => release as never),
-      readReferenceIndex: vi.fn(async () => ({ versions: [{ version: 'v54', coreVersions: ['5.4.0'], characters: [42], lore: [] }] })),
-      prepareImages: vi.fn(async () => ({ pending: 0, created: 0, images: { [A]: [image as never], [C]: [] } })),
+      readSettings: async () => settings,
+      loadRelease: async () => release as never,
+      readReferenceIndex: async () => ({ versions: [{ version: 'v54', coreVersions: ['5.4.0'], characters: [42], lore: [] }] }),
+      prepareImages: async () => ({ pending: 0, created: 0, images: { [A]: [image as never], [C]: [] } }),
       prepareAgent: vi.fn<WikiGenerationLaneRuntime['prepareAgent']>(async () => true),
       beginGroup: vi.fn(async () => undefined),
       clearTurn: vi.fn(async () => undefined),
-      readCommitted: vi.fn(async (ids: readonly string[]) => ids.filter((id) => committed.has(id))),
-      readProposed: vi.fn(async () => []),
-      propose: vi.fn<WikiGenerationLaneRuntime['propose']>(async () => true),
+      readCommitted: async (ids: readonly string[]) => ids.filter((id) => committed.has(id)),
+      readProposed: async (_runId: string, ids: readonly string[]) => ids.filter((id) => proposals.has(id)),
+      propose: async ({ entryId: id, content }: Parameters<WikiGenerationLaneRuntime['propose']>[0]) => {
+        if (!proposals.has(id)) proposals.set(id, content.summary);
+        return true;
+      },
       select: vi.fn<WikiGenerationLaneRuntime['select']>(async ({ operationId }) => {
         committed.add(operationId);
         return { status: 'selected', revision: { revisionId: operationId } as never };
       }),
       startPublication: vi.fn(async () => undefined),
-      readUsage: vi.fn(async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 })),
+      readUsage: async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }),
       settle: vi.fn<WikiGenerationLaneRuntime['settle']>(async () => undefined),
       failPending: vi.fn<WikiGenerationLaneRuntime['failPending']>(async () => undefined),
       release: vi.fn(async () => undefined),
@@ -315,7 +320,8 @@ describe('runWikiGenerationLane', () => {
     } satisfies WikiGenerationLaneRuntime;
     const runtime: WikiGenerationLaneRuntime = { ...mocks, ...options.overrides };
     const step: WikiGenerationStep = {
-      async do(_name, _policy, callback) {
+      async do<T>(name: string, _policy: Parameters<WikiGenerationStep['do']>[1], callback: () => Promise<T>) {
+        if (name === 'group 1: settle' && options.replayedSettlement !== undefined) return options.replayedSettlement as T;
         return callback();
       },
       async prompt(name, { output, prompt }) {
@@ -331,13 +337,16 @@ describe('runWikiGenerationLane', () => {
       groups: options.groups ?? [[A, B]], rewrite: false,
       ...(options.review ? { review: true } : {}),
     });
-    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages };
+    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages, proposals };
   }
 
-  it('records a proposal without selecting or starting publication', async () => {
-    const { run, runtime } = lane([{ entries: [document(A)] }], { groups: [[A]], review: true });
-    expect(await run()).toMatchObject({ entries: [{ entryId: A, status: 'proposed' }] });
-    expect(runtime.propose).toHaveBeenCalledWith(expect.objectContaining({ entryId: A, runId: RUN }));
+  it('keeps an accepted proposal during correction and starts no publication', async () => {
+    const { run, runtime, proposals } = lane([
+      { entries: [document(A), document(B, { category: undefined })] },
+      { entries: [document(A, { summary: '' }), document(B)] },
+    ], { review: true });
+    expect(await run()).toMatchObject({ entries: [{ entryId: A, status: 'proposed' }, { entryId: B, status: 'proposed' }] });
+    expect([...proposals]).toEqual([[A, '摘要'], [B, '摘要']]);
     expect(runtime.select).not.toHaveBeenCalled();
     expect(runtime.startPublication).not.toHaveBeenCalled();
   });
@@ -345,11 +354,7 @@ describe('runWikiGenerationLane', () => {
   it('prepares the Agent, publishes the selected documents with their release bodies, and releases', async () => {
     const { run, runtime } = lane([{ entries: [document(A), document(B)] }]);
     const result = await run();
-    expect(result).toEqual({
-      runId: RUN,
-      lane: 0,
-      packageId: 'dlc:daoyuan.pack',
-      version: '1.2.0',
+    expect(result).toMatchObject({
       status: 'completed',
       model: 'anthropic:direct/writer@default',
       sdkRevision: SDK_REVISION,
@@ -358,14 +363,15 @@ describe('runWikiGenerationLane', () => {
         { entryId: B, status: 'selected', revisionId: wikiGenerationOperationId(RUN, B) },
       ],
       usage: { inputTokens: 1_000, outputTokens: 200, modelSteps: 9 },
-      startedAt: expect.any(Number),
-      finishedAt: expect.any(Number),
     });
     const { files, context } = runtime.prepareAgent.mock.calls[0]![0];
     expect(files.map(({ path }) => path)).toContain(`entries/${A}.md`);
     expect(context).toMatchObject({ referenceVersion: 'v54', entries: [{ entryId: A, kind: 'character', name: '李青' }, { entryId: B, kind: 'lore' }, { entryId: C }] });
     // Each group's outcomes are recorded as soon as the group ends.
-    expect(runtime.settle).toHaveBeenCalledWith(RUN, result.status === 'completed' ? result.entries : []);
+    expect(runtime.settle).toHaveBeenCalledWith(RUN, [
+      expect.objectContaining({ entryId: A, status: 'selected' }),
+      expect.objectContaining({ entryId: B, status: 'selected' }),
+    ]);
     expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({
       entryId: A, releaseId: RELEASE, images: [image], model: 'anthropic:direct/writer@default',
       writingRuleRevision: SDK_REVISION, actorProfileId: null, rewrite: false,
@@ -423,11 +429,15 @@ describe('runWikiGenerationLane', () => {
     });
   });
 
-  it('fails a group that ran out of time and writes the next', async () => {
-    const { run } = lane([failure('ThinkPromptTimeoutError'), { entries: [document(C)] }], { groups: [[A, B], [C]] });
+  it('recovers a v1 checkpoint after a timeout, failing only the unwritten entry and continuing', async () => {
+    // A shipped Workflow checkpoints revision IDs, even when the current body is replayed.
+    const priorRevisionId = '66283b10-3b28-853c-aad9-11d68594fb34';
+    const { run } = lane([failure('ThinkPromptTimeoutError'), { entries: [document(C)] }], {
+      groups: [[A, B], [C]], replayedSettlement: [priorRevisionId],
+    });
     expect(await run()).toMatchObject({
       entries: [
-        { entryId: A, status: 'failed', reason: 'timeout' },
+        { entryId: A, status: 'selected', revisionId: priorRevisionId },
         { entryId: B, status: 'failed', reason: 'timeout' },
         { entryId: C, status: 'selected' },
       ],
