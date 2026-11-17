@@ -146,6 +146,7 @@
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: 0.65625rem;
+  font-weight: 400;
 }
 
 .dot {
@@ -910,6 +911,11 @@
   color: var(--warning);
 }
 
+/* An item on its way out reads faint, as its dot does. */
+.card__status [data-tone="removed"] {
+  color: var(--text-faint);
+}
+
 .card__facts {
   overflow: hidden;
   color: var(--text-faint);
@@ -997,6 +1003,13 @@
 .map:not([data-variant="phone"]) .controls [data-slot="button"] {
   inline-size: 1.875rem;
   block-size: 1.875rem;
+  border: 0;
+  color: var(--text-muted);
+}
+
+.map:not([data-variant="phone"]) .controls [data-slot="button"]:hover:not(:disabled, [aria-expanded="true"]) {
+  color: var(--text);
+  background: var(--accent);
 }
 
 .controls [aria-expanded="true"] {
@@ -1047,6 +1060,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* The legend closes from a bare 24px X, as the page's toasts do. */
+.legend__head [data-slot="button"] {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin: -0.125rem -0.25rem 0 0;
+  border: 0;
+  border-radius: 0.375rem;
+  color: var(--text-muted);
 }
 
 .legend h3 {
@@ -1230,6 +1253,13 @@
   text-align: center;
 }
 
+/* Its file action is the bar's 34px button: 12px in, weight 600. */
+.drop [data-slot="button"] {
+  block-size: 2.125rem;
+  padding-inline: 0.75rem;
+  font-weight: 600;
+}
+
 .drop[data-dragging] {
   border-color: var(--gold-bright);
   background: var(--gold-softer);
@@ -1273,11 +1303,27 @@
 
 .sheet__head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
   block-size: 3rem;
   padding: 0 0.5rem 0 0.75rem;
   border-bottom: 0.0625rem solid var(--line);
+}
+
+/* The desktop list closes from a bare 28px X with a 14px glyph. */
+.sheet:not([data-variant="sheet"]) .sheet__head [data-slot="button"] {
+  color: var(--text-muted);
+}
+
+.sheet:not([data-variant="sheet"]) .sheet__head [data-slot="button"]:hover {
+  color: var(--text);
+  background: var(--accent);
+}
+
+.sheet:not([data-variant="sheet"]) .sheet__head [data-slot="button"] svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 
 .sheet__head h3 {
@@ -1552,7 +1598,7 @@
   overflow: hidden;
   font-size: 1.125rem;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 /* An item's name, then its type and version tags, on one line. */
@@ -2217,7 +2263,7 @@
   color: var(--text-faint);
   background: var(--panel);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: 0.875rem;
   text-align: start;
   cursor: text;
 }
@@ -2891,6 +2937,11 @@
   block-size: 3.25rem;
   padding: 0 0.75rem;
   border-radius: 0;
+  font-size: 0.875rem;
+}
+
+.sheet[data-variant="sheet"] .row__end {
+  font-size: 0.71875rem;
 }
 
 .sheet[data-variant="sheet"] .sheet__list li:not([aria-posinset="1"]) .row {
@@ -3034,10 +3085,6 @@
   line-height: 1.45;
 }
 
-.phoneSheet__meta code {
-  font-family: inherit;
-}
-
 .phoneSheet__head .ihead__tile svg {
   inline-size: 1.125rem;
   block-size: 1.125rem;
@@ -3081,6 +3128,11 @@
 .phoneSheet__body {
   gap: 0.75rem;
   padding: 0 1rem 0.875rem;
+}
+
+/* A category's list sets its own 16px inset, so the body adds none of its own around it. */
+.phoneSheet__body:has(> .sheet[data-variant="sheet"]) {
+  padding-inline: 0;
 }
 
 .phoneSheet__body > .pane,
@@ -3373,7 +3425,7 @@
 }
 
 .section[data-variant="sheet"] .ent__sub[data-tone="muted"] {
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
 
 .section[data-variant="sheet"] .miniSwitch {

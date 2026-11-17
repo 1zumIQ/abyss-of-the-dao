@@ -49,14 +49,16 @@ const listOptions = Object.freeze({
   refreshInterval: reviewPublicationOperationsRefreshInterval,
 });
 
+/** `enabled: false` makes no request, so a reader the desk refused isn't asked for a second refusal. */
 export function useReviewPublicationOperations(
   query: WorkshopPublicationOperationsQuery,
+  { enabled = true }: Readonly<{ enabled?: boolean }> = {},
 ) {
   return useSWR<
     Awaited<ReturnType<typeof getReviewPublicationOperations>>,
     WorkshopDataError
   >(
-    reviewDataKeys.publicationOperations(query),
+    enabled ? reviewDataKeys.publicationOperations(query) : null,
     () => getReviewPublicationOperations(query),
     listOptions,
   );

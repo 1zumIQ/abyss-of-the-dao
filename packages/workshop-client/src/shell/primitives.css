@@ -126,7 +126,7 @@
   margin-block-start: 0.25rem;
 }
 
-/* Signing in from a state: the consent on one quiet line over a button of its own width. */
+/* Signing in from a state: the quiet consent, its version on a line of its own, over a button of its own width. */
 .c-workshop-state .c-workshop-login-action {
   justify-items: center;
   inline-size: auto;
@@ -135,22 +135,24 @@
 
 .c-workshop-state .c-legal-consent {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   padding: 0;
   border: 0;
   background: none;
   font-size: var(--text-xs);
+  line-height: 1.5;
   text-align: start;
 }
 
+/* The checkbox sits on the first line of the copy. */
 .c-workshop-state .c-legal-consent > input {
-  margin: 0;
+  margin: 0.1875rem 0 0;
 }
 
 .c-workshop-state .c-legal-consent__copy small {
-  display: inline;
-  margin: 0 0 0 var(--space-2);
+  display: block;
+  margin: 0.2rem 0 0;
 }
 
 .c-workshop-state .c-workshop-login-action__buttons {

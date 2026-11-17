@@ -82,6 +82,12 @@
   outline: none;
 }
 
+/* The drawer takes focus itself when it opens from a deep link; the panel never draws the apps' focus ring,
+   which would otherwise outweigh the rule above. Its controls keep theirs. */
+.c-side-drawer__viewport > .c-side-drawer__content:focus-visible {
+  outline: none;
+}
+
 .c-side-drawer__title {
   margin: 0;
 }

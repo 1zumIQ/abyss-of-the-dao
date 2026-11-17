@@ -64,6 +64,29 @@ export function QueueData({ desk }: Readonly<{ desk: ReviewDeskQuery }>) {
   return <PublishingData key={desk.packageType} packageType={desk.packageType} />;
 }
 
+/** The publishing tab reads its tasks 20 at a time, newest first. */
+const PUBLISHING_PAGE_LIMIT = 20;
+
+type PublicationOperationsPage = NonNullable<ReturnType<typeof useReviewPublicationOperations>['data']>;
+
+function failedPublications(page: PublicationOperationsPage | undefined): number | undefined {
+  return page?.items.filter(({ operation }) => operation.status === 'failed').length;
+}
+
+/**
+ * The Publishing tab's failed count, shown from every tab: the other tabs read the tab's first page,
+ * the one it opens on, through the same request, once their own read has succeeded. A failed read
+ * leaves the count out.
+ */
+function usePublishingFailures(packageType: 'all' | WorkshopPackageType, enabled: boolean): number | undefined {
+  const operations = useReviewPublicationOperations({
+    packageType,
+    cursor: null,
+    limit: PUBLISHING_PAGE_LIMIT,
+  }, { enabled });
+  return operations.error ? undefined : failedPublications(operations.data);
+}
+
 function DeskPage({
   view,
   packageType,
@@ -129,6 +152,7 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
     data: { ...query.data, cursor: queuePages.cursors.queue },
   };
   const { data, error, isLoading, mutate } = useReviewQueue(queueQuery);
+  const publishingFailures = usePublishingFailures(query.data.packageType, data !== undefined);
   const returnTo = reviewQueuePagePath(queueQuery);
 
   if (error && shouldWithdrawWorkshopData(error)) {
@@ -138,6 +162,7 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
     <DeskPage
       busy={isLoading}
       packageType={query.data.packageType}
+      publishingFailures={publishingFailures}
       view="waiting"
       waitingCount={data?.lanes.waiting}
     >
@@ -182,7 +207,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
   const operations = useReviewPublicationOperations({
     packageType,
     cursor: operationsPages.cursors.operations,
-    limit: 20,
+    limit: PUBLISHING_PAGE_LIMIT,
   });
   const operationsNextCursor = operations.data?.nextCursor ?? null;
   const returnTo = reviewDeskViewPath('publishing', packageType);
@@ -194,8 +219,8 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
     <DeskPage
       busy={operations.isLoading}
       packageType={packageType}
-      // The page's failed tasks, which the tab counts while it is open.
-      publishingFailures={operations.data?.items.filter(({ operation }) => operation.status === 'failed').length}
+      // The shown page's failed tasks; the other tabs count the first page's.
+      publishingFailures={failedPublications(operations.data)}
       view="publishing"
     >
       {operations.data ? (
@@ -253,13 +278,19 @@ function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>)
     data: { ...query.data, cursor: decisionPages.cursors.decisions },
   };
   const { data, error, isLoading, mutate } = useReviewDecisions(decisionsQuery);
+  const publishingFailures = usePublishingFailures(query.data.packageType, data !== undefined);
   const returnTo = reviewDecisionsPagePath(decisionsQuery);
 
   if (error && shouldWithdrawWorkshopData(error)) {
     return <DeskAccessFailure error={error} onRetry={mutate} returnTo={returnTo} />;
   }
   return (
-    <DeskPage busy={isLoading} packageType={query.data.packageType} view="decided">
+    <DeskPage
+      busy={isLoading}
+      packageType={query.data.packageType}
+      publishingFailures={publishingFailures}
+      view="decided"
+    >
       {data ? (
         <ReviewStaleData error={error} onRetry={mutate}>
           <ReviewDecisions
