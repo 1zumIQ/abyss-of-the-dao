@@ -762,6 +762,25 @@
   }
 }
 
+/* Closing a group fades it back up before FilterPanel hides it; the exit is shorter than the reveal. */
+.c-filter-group__accordion-panel.is-collapsing {
+  animation: c-filter-group-collapse var(--duration-fast) var(--ease-in-out) forwards;
+}
+
+@keyframes c-filter-group-collapse {
+  to {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+/* After the rules above so it outranks them. Without an exit animation the panel hides at once. */
+@media (prefers-reduced-motion: reduce) {
+  .c-filter-group__accordion-panel:is(.is-revealing, .is-collapsing) {
+    animation: none;
+  }
+}
+
 .c-filter-group__accordion-panel[hidden] {
   display: none;
 }
@@ -925,6 +944,12 @@
   0% { transform: scale(0.78); }
   60% { transform: scale(1.12); }
   100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-filter-option [data-slot="checkbox"][data-popping] {
+    animation: none;
+  }
 }
 
 .c-filter-option:has([data-state="checked"]) {

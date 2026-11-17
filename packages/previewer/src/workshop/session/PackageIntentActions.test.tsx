@@ -247,6 +247,17 @@ describe('directory card actions', () => {
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'pin', version: '2.0.0' }));
   });
 
+  // `data-reveal-on-hover` is the stylesheet's contract: a plain Install waits for the card's hover or focus.
+  it('keeps a plain Install for the card hover', async () => {
+    await renderInSession(<DirectoryCard />);
+    expect(screen.getByRole('button', { name: t('install') })).toHaveAttribute('data-reveal-on-hover', 'true');
+  });
+
+  it('shows a planned install’s Cancel installation without waiting for hover', async () => {
+    await renderInSession(<DirectoryCard />, { proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } });
+    expect(screen.getByRole('button', { name: t('cancel_installation') })).not.toHaveAttribute('data-reveal-on-hover');
+  });
+
   it.each([
     [{ proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } }, 'cancel_installation', t('will_install_value', { value1: 'v3.0.0' })],
     [{ proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, 'cancel', t('will_install_value', { value1: 'v2.0.0' })],
