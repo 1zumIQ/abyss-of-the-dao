@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bell, Library, PenSquare, Settings, ShieldCheck } from 'lucide-react';
 
-import { ConfigurationWorkbench, type ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
+import { ConfigurationWorkbench, type ConfigurationEmptyCanvasFile, type ConfigurationRailToggle } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import {
   configurationDiffFixture,
   configurationNodeDetailFixture,
@@ -312,6 +312,11 @@ function Page() {
   );
 }
 
+/** The host's top-bar toggle, exposed so a browser check can fold and open the Browse rail. */
+function useFixtureRailToggle(control: ConfigurationRailToggle | null): void {
+  (window as Window & { configurationRailToggle?: ConfigurationRailToggle | null }).configurationRailToggle = control;
+}
+
 function Workbench() {
   return (
     <main>
@@ -334,6 +339,7 @@ function Workbench() {
         commandBar={({ openChecks }) => (
           <button onClick={openChecks} type="button">Verdict</button>
         )}
+        useRailToggle={useFixtureRailToggle}
       />
     </main>
   );
