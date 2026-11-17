@@ -260,7 +260,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
       const outcome = await dependencies.startGeneration({
         packageId,
         entryIds: work.entryIds,
-        rewrite: true,
+        review: true,
         origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
         apply,
       });
@@ -444,6 +444,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
               outcome: entry.outcome,
               reason: entry.reason,
               problems: entry.problems,
+              ...(entry.proposal === undefined ? {} : { proposal: entry.proposal }),
             })),
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
@@ -466,6 +467,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         const outcome = await dependencies.startGeneration({
           packageId: failures.packageId,
           entryIds: failures.entryIds,
+          review: failures.rewrite,
           origin: { trigger: 'manual', actorProfileId, retryOfRunId: parameters.runId },
           apply: true,
         });

@@ -178,6 +178,7 @@ export const wikiEntryRevisionCommandSchema = z.strictObject({
     action: z.discriminatedUnion('type', [
       z.strictObject({ type: z.literal('save'), content: wikiEntryContentSchema }),
       z.strictObject({ type: z.literal('restore'), revisionId: uuidSchema }),
+      z.strictObject({ type: z.literal('accept_generated_summary'), runId: uuidSchema }),
       z.strictObject({ type: z.literal('set_visibility'), visibility: visibilitySchema }),
     ]),
   }),

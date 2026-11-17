@@ -246,6 +246,13 @@
       "when": 1794758086613,
       "tag": "20261115155446_expand_review_presence",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794955654556,
+      "tag": "20261117224734_expand_wiki_generation_proposals",
+      "breakpoints": true
     }
   ]
 }

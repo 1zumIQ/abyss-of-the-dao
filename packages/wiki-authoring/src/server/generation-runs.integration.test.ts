@@ -122,7 +122,7 @@ describe('the Wiki generation run record', () => {
           || left.entryId!.localeCompare(right.entryId!);
       }));
     expect(await testDatabase.execute((database) => readWikiGenerationRunFailures(database, started.runId)))
-      .toEqual({ packageId: 'dlc:daoyuan.pack', status: 'partial', entryIds: [entries[1], entries[2]].sort() });
+      .toEqual({ packageId: 'dlc:daoyuan.pack', status: 'partial', rewrite: false, entryIds: [entries[1], entries[2]].sort() });
   });
 
   it('finishes succeeded when nothing failed and failed when nothing was written', async () => {

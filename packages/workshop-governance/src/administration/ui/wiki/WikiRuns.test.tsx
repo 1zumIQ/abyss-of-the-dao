@@ -145,6 +145,31 @@ describe('the generation runs', () => {
     expect(screen.queryByText('A citation does not resolve')).not.toBeInTheDocument();
   });
 
+  it('shows both summaries before sending the explicit approval', async () => {
+    const proposal = { summary: 'A pool that gathers lightning.', currentSummary: 'An old summary.', base: WORK, applied: false };
+    let approval: unknown;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input), window.location.origin);
+      if (init?.method === 'POST') {
+        expect(pathname).toBe(`/workshop/api/admin/wiki/entries/${ENTRY}/revisions`);
+        approval = JSON.parse(String(init.body)).data;
+        return Response.json({ schemaVersion: 1, data: { revisionId: RUN, publication: 'started' } });
+      }
+      return Response.json({ schemaVersion: 1, data: {
+        ...detail,
+        entries: [{ ...detail.entries[0], outcome: 'proposed', problems: null, proposal: { ...proposal, applied: approval !== undefined } }],
+      } });
+    }));
+    renderRuns();
+    await expandRun();
+    expect(screen.getByText(proposal.currentSummary)).toBeInTheDocument();
+    expect(screen.getByText(proposal.summary)).toBeInTheDocument();
+    expect(approval).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: t('runs.confirmSummary') }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('runs.confirmSummary') })).not.toBeInTheDocument());
+    expect(approval).toMatchObject({ base: WORK, action: { type: 'accept_generated_summary', runId: RUN } });
+  });
+
   it('retries the failed entries of a finished run', async () => {
     const requests = stubServer();
     const { onReadModelChanged } = renderRuns();

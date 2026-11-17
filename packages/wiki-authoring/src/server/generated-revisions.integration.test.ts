@@ -9,12 +9,16 @@ import {
 
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
 import {
+  acceptGeneratedWikiSummary,
+  recordGeneratedWikiProposal,
   saveWikiEntryRevision,
   selectGeneratedWikiEntryRevision,
   setWikiEntryVisibility,
   type WikiEntryContent,
   type WikiGeneratedRevisionOutcome,
+  type WikiRevisionOutcome,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
+import { readWikiGenerationRun, recordWikiGenerationRun } from '@daoyuan/wiki-authoring/server/generation-runs';
 import {
   readCommittedWikiRevisionIds,
   readWikiGenerationTargets,
@@ -62,7 +66,7 @@ function generate(
   }));
 }
 
-function selected(outcome: WikiGeneratedRevisionOutcome) {
+function selected(outcome: WikiGeneratedRevisionOutcome | WikiRevisionOutcome) {
   if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${JSON.stringify(outcome)}`);
   return outcome.revision;
 }
@@ -87,6 +91,28 @@ function targets() {
   return testDatabase.execute((database) => readWikiGenerationTargets(database, PACKAGE_ID));
 }
 
+async function proposalForHumanPage() {
+  const current = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+    operationId: randomUUID(), entryId, base: null, actorProfileId: editor,
+    content: lore('Edited body'), initial: { releaseId: r3, images: [] },
+  })));
+  const runId = randomUUID();
+  await testDatabase.execute((database) => recordWikiGenerationRun(database, {
+    runId, releaseId: r3, origin: { trigger: 'manual', actorProfileId: editor, retryOfRunId: null },
+    scope: 'entries', rewrite: true, fallback: false, model: MODEL, sdkRevision: SDK_REVISION,
+    lanes: [[entryId]], skipped: [],
+  }));
+  await testDatabase.execute((database) => recordGeneratedWikiProposal(database, {
+    operationId: randomUUID(), runId, entryId, releaseId: r3, version: '3.0.0',
+    content: { ...lore('Generated body'), summary: 'An independent proposed summary.' },
+    images: [], related: [], model: MODEL, writingRuleRevision: SDK_REVISION, actorProfileId: editor,
+  }));
+  const accept = () => testDatabase.execute((database) => acceptGeneratedWikiSummary(database, {
+    operationId: randomUUID(), runId, entryId, base: current.revisionId, actorProfileId: editor,
+  }));
+  return { runId, current, accept };
+}
+
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   fixtures = wikiSourceFixtures(testDatabase);
@@ -101,6 +127,36 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await testDatabase.close();
+});
+
+describe('generated summary proposals', () => {
+  it('shows the proposal and leaves the selected document alone until approval', async () => {
+    const { runId, current, accept } = await proposalForHumanPage();
+    const detail = () => testDatabase.execute((database) => readWikiGenerationRun(database, runId));
+    expect(await detail()).toMatchObject({ run: { status: 'succeeded' }, entries: [{
+      outcome: 'proposed', proposal: {
+        summary: 'An independent proposed summary.', currentSummary: 'A sect.', base: current.revisionId, applied: false,
+      },
+    }] });
+    expect((await testDatabase.execute(readWikiPublicationSelections)).entries[0]?.revisionId).toBe(current.revisionId);
+    const revision = selected(await accept());
+    const stored = await testDatabase.execute((database) => readWikiEntryRevision(database, entryId, revision.revisionId));
+    expect(wikiEntryDocumentCodec.decode(stored?.document).data).toMatchObject({
+      body: 'Edited body', summary: 'An independent proposed summary.',
+    });
+    expect(await detail()).toMatchObject({ entries: [{ proposal: { applied: true } }] });
+    expect(await accept()).toMatchObject({ revision: { revisionId: revision.revisionId } });
+  });
+
+  it('keeps an edit made after the summary was reviewed', async () => {
+    const { current, accept } = await proposalForHumanPage();
+    const edited = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(), entryId, base: current.revisionId, actorProfileId: editor,
+      content: lore('New human edit'),
+    })));
+    expect(await accept()).toEqual({ status: 'conflict', headRevisionId: edited.revisionId });
+    expect(await headBody()).toBe('New human edit');
+  });
 });
 
 describe('selectGeneratedWikiEntryRevision', () => {
