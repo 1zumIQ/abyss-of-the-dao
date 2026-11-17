@@ -67,7 +67,7 @@ function SideDrawerContent({
   }, []);
   return (
     <Drawer.Portal>
-      <Drawer.Backdrop className={cn('c-drawer__overlay', overlayClassName)} />
+      <Drawer.Backdrop className={cn('c-drawer__overlay c-side-drawer__overlay', overlayClassName)} />
       <Drawer.Viewport className={cn('c-side-drawer__viewport', viewportClassName)} ref={viewportRef}>
         <Drawer.Popup className={cn('c-side-drawer__content', className)} {...props}>
           {children}
