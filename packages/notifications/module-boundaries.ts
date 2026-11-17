@@ -39,6 +39,7 @@ export default {
       'ui.input',
       'ui.markdown',
       'ui.markdown-view-tabs',
+      'ui.mobile-shell',
       'ui.native-select',
       'ui.notice',
       'ui.text-code-editor-markdown',

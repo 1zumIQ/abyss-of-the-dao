@@ -7,6 +7,7 @@ import { useSWRConfig } from 'swr';
 import { Plus } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
+import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import { AdministrationTabs, useAdministrationNumberFormat } from './administration-list';
@@ -168,14 +169,20 @@ function NotificationManagement() {
   const listProps = { url, onShowSender: showSender, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
   const newAudience = tab === 'personal' ? 'people' : 'global';
   const editorPersonal = editor === 'new' ? newAudience === 'people' : editor?.audience === 'personal';
+  const openNewEditor = () => { setNotice(null); openEditor('new'); };
   return <Frame
     title={editor === null ? copy('title') : editor === 'new' ? copy(newAudience === 'people' ? 'newMessage' : 'newAnnouncement') : copy('editHeading')}
     lead={editor === null ? copy('lead') : copy(editorPersonal ? 'personalSummary' : 'globalSummary')}
     parent={editor === null ? undefined : { label: copy('title'), search: tab === 'announcements' ? '' : `?tab=${tab}` }}
     actions={editor || tab === 'senders' ? undefined : tab === 'personal'
-      ? <Button variant="outline" disabled={opening} onClick={() => { setNotice(null); openEditor('new'); }}>{copy('newMessage')}</Button>
-      : <Button disabled={opening} onClick={() => { setNotice(null); openEditor('new'); }}><Plus aria-hidden="true" />{copy('newAnnouncement')}</Button>}
+      ? <Button variant="outline" disabled={opening} onClick={openNewEditor}>{copy('newMessage')}</Button>
+      : <Button disabled={opening} onClick={openNewEditor}><Plus aria-hidden="true" />{copy('newAnnouncement')}</Button>}
   >
+    {editor || tab === 'senders' ? null : <MobileShellDock>
+      <MobileShellDockAction disabled={opening} icon={<Plus aria-hidden="true" />} onClick={openNewEditor} variant="primary">
+        {copy(tab === 'personal' ? 'newMessage' : 'newAnnouncement')}
+      </MobileShellDockAction>
+    </MobileShellDock>}
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
       notification={editor === 'new' ? undefined : editor}
