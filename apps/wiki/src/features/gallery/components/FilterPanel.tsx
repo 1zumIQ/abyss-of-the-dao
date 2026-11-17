@@ -436,45 +436,26 @@ function FilterAccordionSection({
 }) {
   const t = useTranslations(messages);
   const panelId = useId();
-  const [open, setOpen] = useState(defaultOpen);
-  // Set only by the reader opening the group, and cleared when its reveal ends, so the reveal never replays when
-  // the browser renders or shows the panel again (see .is-revealing in gallery.css).
-  const [revealing, setRevealing] = useState(false);
-  // Closing plays a short exit first and hides the panel when it ends. Without a running exit (reduced motion, or no
-  // Web Animations support) the panel hides at once.
-  const [collapsing, setCollapsing] = useState(false);
+  const [state, setState] = useState<'open' | 'opening' | 'closing' | 'closed'>(defaultOpen ? 'open' : 'closed');
   const panelRef = useRef<HTMLDivElement>(null);
-  const expanded = open && !collapsing;
-  const toggle = () => {
-    if (expanded) {
-      setRevealing(false);
-      setCollapsing(true);
-      return;
-    }
-    setCollapsing(false);
-    setRevealing(true);
-    setOpen(true);
-  };
+  const expanded = state === 'open' || state === 'opening';
+  const toggle = () => setState(expanded ? 'closing' : 'opening');
 
   useLayoutEffect(() => {
-    if (!collapsing) return;
+    if (state !== 'closing') return;
     const animations = panelRef.current?.getAnimations?.() ?? [];
-    const finish = () => {
-      setCollapsing(false);
-      setOpen(false);
-    };
     if (animations.length === 0) {
-      finish();
+      setState('closed');
       return;
     }
     let current = true;
     void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-      if (current) finish();
+      if (current) setState('closed');
     });
     return () => {
       current = false;
     };
-  }, [collapsing]);
+  }, [state]);
 
   return (
     <FieldSet className={className ? `c-filter-group ${className}` : 'c-filter-group'} aria-label={title}>
@@ -503,10 +484,11 @@ function FilterAccordionSection({
       <div
         ref={panelRef}
         id={panelId}
-        className={cn('c-filter-group__accordion-panel', revealing && 'is-revealing', collapsing && 'is-collapsing')}
-        hidden={!open}
+        className={cn('c-filter-group__accordion-panel', state === 'opening' && 'is-revealing', state === 'closing' && 'is-collapsing')}
+        hidden={state === 'closed'}
+        inert={state === 'closing'}
         onAnimationEnd={(event) => {
-          if (event.target === event.currentTarget) setRevealing(false);
+          if (state === 'opening' && event.target === event.currentTarget) setState('open');
         }}
       >
         {children}

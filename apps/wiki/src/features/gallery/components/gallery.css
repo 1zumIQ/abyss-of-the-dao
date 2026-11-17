@@ -622,7 +622,6 @@
     transition: none;
   }
 
-  .c-filter-group__accordion-panel.is-revealing,
   .c-filter-option [data-slot="checkbox"][data-popping],
   .c-character-virtual-grid__featured-label svg {
     animation: none;

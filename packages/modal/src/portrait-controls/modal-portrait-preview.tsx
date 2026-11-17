@@ -3,6 +3,7 @@
 import {
   type CSSProperties,
   type ReactNode,
+  type Ref,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -22,7 +23,8 @@ export type ModalPortraitPreviewRenderRequest<Image extends ModalMediaImage> = {
 
 type ModalPortraitPreviewProps<Image extends ModalMediaImage> = {
   images: readonly Image[];
-  previewIndex: number | null;
+  previewIndex: number;
+  previewRef?: Ref<HTMLDivElement>;
   visible: boolean;
   selectedIndex: number | null;
   renderImage(request: ModalPortraitPreviewRenderRequest<Image>): ReactNode;
@@ -60,6 +62,7 @@ function syncPreviewRail(
 export function ModalPortraitPreview<Image extends ModalMediaImage>({
   images,
   previewIndex,
+  previewRef,
   visible,
   selectedIndex,
   renderImage,
@@ -99,8 +102,7 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
 
   const minimumImageCount = presentation === 'stack' ? 1 : 2;
   if (
-    previewIndex === null
-    || images.length < minimumImageCount
+    images.length < minimumImageCount
     || previewIndex < 0
     || previewIndex >= images.length
   ) {
@@ -111,6 +113,7 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
 
   return (
     <div
+      ref={previewRef}
       data-testid="modal-portrait-preview"
       className={[
         'c-modal-portrait-preview',

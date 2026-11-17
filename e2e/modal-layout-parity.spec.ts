@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { translate } from '@daoyuan/i18n/core';
 import { startModalLayoutServer } from './fixtures/modal-layout-server';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
@@ -46,7 +48,8 @@ async function openWiki(page: Page, name: string) {
 }
 
 async function openWorkshop(page: Page, name: string, kind = 'character', options: {
-  metadata?: boolean; elongated?: boolean; many?: boolean; shell?: boolean; stylesheet?: 'wiki' | 'workshop';
+  metadata?: boolean; elongated?: boolean; many?: boolean; shell?: boolean; variants?: boolean;
+  stylesheet?: 'wiki' | 'workshop';
 } = {}) {
   await page.route('https://modal-layout.example/**', async (route) => {
     const match = /\/(\d+)x(\d+)-/.exec(route.request().url());
@@ -61,6 +64,7 @@ async function openWorkshop(page: Page, name: string, kind = 'character', option
   if (options.elongated) query.set('elongated', 'true');
   if (options.many) query.set('many', 'true');
   if (options.shell) query.set('shell', 'true');
+  if (options.variants) query.set('variants', 'true');
   if (options.stylesheet) query.set('stylesheet', options.stylesheet);
   await page.goto(`${fixture.origin}/?${query}`);
   const dialog = page.getByRole('dialog', { name, exact: true });
@@ -81,6 +85,70 @@ async function expectPortraitPreviewPaint(dialog: Locator, visible: boolean) {
     elements.some((element) => element.checkVisibility({ opacityProperty: true }))
   ))).toBe(visible);
 }
+
+test('the Lore frame resizes continuously when reading opens or closes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dialog = await openWorkshop(page, 'Lore frame motion', 'lore');
+  await settleAnimations(page);
+  for (const key of ['readEntry', 'hideEntry'] as const) {
+    const toggle = dialog.getByRole('button', { name: translate(modalMessages, 'en', key), exact: true });
+    const { before, during, after } = await toggle.evaluate(async (button: HTMLButtonElement) => {
+      const frame = button.closest('[role="dialog"]')!;
+      const height = () => frame.getBoundingClientRect().height;
+      const before = height();
+      button.click();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const animations = frame.getAnimations();
+      for (const animation of animations) {
+        await animation.ready;
+        animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2;
+      }
+      const during = height();
+      await Promise.allSettled(animations.map((animation) => animation.finished));
+      return { before, during, after: height() };
+    });
+    expect(during, `${key} renders a height between its resting states`).toBeGreaterThan(Math.min(before, after) + 1);
+    expect(during).toBeLessThan(Math.max(before, after) - 1);
+  }
+});
+
+test('portrait variants crossfade when the pointer moves between switches', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const dialog = await openWorkshop(page, 'Variant previews', 'character', { variants: true });
+  const previews = dialog.getByTestId('modal-portrait-preview'); // Decorative and excluded from the accessibility tree.
+  const switchFor = (key: 'useFemale' | 'useSpecial') => dialog.getByRole('switch', {
+    name: translate(modalMessages, 'en', key),
+  });
+  const female = previews.locator('img[src$="-3.webp"]');
+  const special = previews.locator('img[src$="-4.webp"]');
+  await switchFor('useFemale').hover();
+  await expect(female).toBeVisible();
+  await settleAnimations(page);
+
+  await dialog.evaluate((frame) => {
+    frame.addEventListener('transitionrun', function pauseCrossfade() {
+      const layers = [...frame.querySelectorAll('[data-testid="modal-portrait-preview"]')];
+      if (layers.length !== 2) return;
+      frame.removeEventListener('transitionrun', pauseCrossfade);
+      for (const animation of layers.flatMap((layer) => layer.getAnimations())) {
+        animation.pause();
+        animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2;
+      }
+    });
+  });
+  await switchFor('useSpecial').hover();
+  await expect(female).toBeVisible();
+  await expect(special).toBeVisible();
+  await expect.poll(() => previews.evaluateAll((layers) => layers.filter((layer) => {
+    const opacity = Number(getComputedStyle(layer).opacity);
+    return opacity > 0 && opacity < 1;
+  }).length)).toBe(2);
+  await previews.evaluateAll((layers) => {
+    for (const animation of layers.flatMap((layer) => layer.getAnimations())) animation.play();
+  });
+  await expect(female).toHaveCount(0);
+  await expectPortraitPreviewPaint(dialog, true);
+});
 
 async function geometry(dialog: Locator, name: string) {
   const image = dialog.getByRole('img', { name, exact: true });

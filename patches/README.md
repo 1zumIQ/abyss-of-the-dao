@@ -159,6 +159,19 @@ together when the repository adopts a patched zod release with an audited UTF-16
 migration and the development `vercel` CLI no longer resolves the unpatched zod 3.22.4, which the
 same advisory-wide exception also hides.
 
+## Picomatch repeated extglobs
+
+Both locked versions, `picomatch@2.3.2` and `picomatch@4.0.7`, reuse the
+parser's safe fallback when a repeated extglob contains an unbounded wildcard
+token ([CVE-2026-112366](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)).
+The parser keeps existing safe character-class reductions and otherwise treats
+the group as literal text. Ordinary globs, escaped stars, and repeated groups
+without unbounded wildcard tokens keep their existing behavior.
+
+The advisory remains associated with the published version numbers, so the
+audit exception covers the two locally patched versions. Remove the patches
+and the exception once both dependency paths use fixed releases.
+
 ## Orama token threshold counting
 
 `@orama/orama@3.1.18` counts each query token at most once per document and property for

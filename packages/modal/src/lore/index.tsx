@@ -3,6 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import {
   useCallback,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -11,12 +12,14 @@ import {
 
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { modalMessages } from '@daoyuan/modal/messages';
+import { animateCoverMotion, captureCoverLayout, type CoverLayout } from '../vertical-cover/cover-motion';
 
 /** A control in the Lore bar (back, source, Wiki link), drawn like its close button. */
 export const MODAL_LORE_CONTROL_CLASS_NAME = 'c-lore__control';
 
 /** The Lore Modal's phone layout, as `lore/styles.css` draws it. */
 const PHONE_QUERY = '(max-width: 47.99rem)';
+const READING_MOTION_MS = 520;
 
 function subscribePhoneViewport(onChange: () => void): () => void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
@@ -74,11 +77,27 @@ export function ModalLoreLayout({
   const hasArtwork = media !== undefined;
   const [readingKey, setReadingKey] = useState<string | null>(null);
   const reading = hasArtwork && readingKey === resetKey;
+  const dialogRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const previousCover = useRef<CoverLayout | null>(null);
   const isMobileViewport = useSyncExternalStore(subscribePhoneViewport, isPhoneViewport, () => false);
   const toggleReading = useCallback(() => {
+    const dialog = dialogRef.current;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (dialog && typeof dialog.animate === 'function' && !reduceMotion) {
+      previousCover.current = captureCoverLayout(dialog);
+    }
     setReadingKey(reading ? null : resetKey);
-    contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [reading, resetKey]);
+  useLayoutEffect(() => {
+    const before = previousCover.current;
+    const dialog = dialogRef.current;
+    previousCover.current = null;
+    if (!before || !dialog) return;
+    const motion = animateCoverMotion(dialog, before, READING_MOTION_MS);
+    void motion.finished.catch(() => undefined);
+    return motion.cancel;
   }, [reading, resetKey]);
   const bodyHidden = hasArtwork && !reading;
   const toggleLabel = reading ? t('hideEntry') : t('readEntry');
@@ -88,6 +107,7 @@ export function ModalLoreLayout({
   return (
     <ModalFrame
       ariaLabel={ariaLabel}
+      dialogRef={dialogRef}
       onRequestClose={onRequestClose}
       dialogClassName={className}
       controlsClassName="c-lore__bar"
