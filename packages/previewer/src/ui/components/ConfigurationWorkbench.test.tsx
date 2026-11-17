@@ -48,6 +48,7 @@ const adjustedDiff: ConfigurationWorkbenchProps['diff'] = {
 
 /** The heavy fixture's names and counts. */
 const QINGYUN = '青云宗扩展';
+const QINGYUN_PUBLISHER = '清风';
 const LEIJIE = '雷劫重制';
 const CORE = '道源核心';
 const coreGroup = t('group.label', { name: t('group.name.mod', { count: 182 }), status: t('group.needOnly', { anchor: CORE }) });
@@ -585,8 +586,8 @@ describe('ConfigurationWorkbench inspector', () => {
     const title = within(inspector).getByRole('heading', { level: 3, name: startsWith(QINGYUN) });
     expect(title).toHaveAccessibleName(new RegExp(`^${QINGYUN} ${t('type.mod')} v\\d`, 'u'));
     expect(within(inspector).getAllByRole('heading', { name: new RegExp(QINGYUN, 'u') })).toHaveLength(1);
-    expect(within(inspector).getByText(startsWith(t('publisher.id', { id: 'pub_v1_' })))).toBeInTheDocument();
-    expect(within(inspector).getByText(/^mod:pub_v1_/u)).toBeInTheDocument();
+    expect(within(inspector).getByText(startsWith(t('publisher.id', { id: QINGYUN_PUBLISHER })))).toBeVisible();
+    expect(within(inspector).getByTitle(ids.qingyun.slice('package:'.length))).toHaveTextContent(/^azure_cloud_sect$/u);
   });
 
   it('notes what an item conflicts with', () => {
@@ -800,19 +801,20 @@ describe('ConfigurationWorkbench on a phone', () => {
     const sheet = openItemSheet();
     expect(within(sheet).getAllByRole('heading', { name: new RegExp(QINGYUN, 'u') })).toHaveLength(1);
     expect(within(sheet).getByText(t('type.mod'))).toBeInTheDocument();
-    expect(sheet).toHaveTextContent(new RegExp(`v\\d+\\.\\d+\\.\\d+ · ${literal(t('publisher.id', { id: 'pub_v1_' }))}`, 'u'));
+    expect(sheet).toHaveTextContent(`v1.0.0 · ${t('publisher.id', { id: QINGYUN_PUBLISHER })}`);
     expect(within(sheet).getByRole('button', { name: t('phone.closeSheet', { title: QINGYUN }) })).toBeInTheDocument();
   });
 
   it('lists a category in two-line rows with its filter and every chip', () => {
     renderPhone();
     const list = openModList();
-    // Two lines as the board draws them: the name, then who made it.
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(/^\S+pub_v1_/u);
-    expect(within(list).getByRole('searchbox', { name: t('list.filter', { title: t('category.mod') }) }))
-      .toHaveAttribute('placeholder', t('phone.filter.mod', { count: 247 }));
+    const filter = within(list).getByRole('searchbox', { name: t('list.filter', { title: t('category.mod') }) });
+    expect(filter).toHaveAttribute('placeholder', t('phone.filter.mod', { count: 247 }));
     expect(within(within(list).getByRole('group', { name: t('list.chips') })).getAllByRole('button')).toHaveLength(4);
     expect(list).toHaveTextContent(t('list.rangeMore', { start: 1, end: 40, total: 247 }).replace(/^1–\d+ /u, ''));
+    fireEvent.change(filter, { target: { value: QINGYUN } });
+    const row = within(list).getByRole('button', { name: startsWith(QINGYUN) });
+    expect(within(row).getByText(QINGYUN_PUBLISHER)).toBeVisible();
   });
 
   it('closes the Checks sheet when a card focuses its item on the map', () => {

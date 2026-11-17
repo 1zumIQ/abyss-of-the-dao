@@ -30,7 +30,7 @@ describe('Hero', () => {
     expect(screen.getByRole('heading', { level: 1, name: '雪原物语' })).toBeVisible();
     expect(screen.getByText(translate(registryMessages, 'en', 'community_mod_long'))).toBeVisible();
     expect(screen.getByText('v1.2.0')).toBeVisible();
-    expect(screen.getByText(submission.packageId)).toBeVisible();
+    expect(screen.getByTitle(submission.packageId)).toHaveTextContent(/^snow$/u);
     expect(screen.getAllByText(submission.submissionId).length).toBeGreaterThan(0);
   });
 

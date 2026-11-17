@@ -315,7 +315,9 @@ test('review hero keeps its badges level and its identifiers in aligned columns'
   const packageLabel = await box(page.getByText(display('reviewhero.packageIdentifier'), { exact: true }));
   const submissionLabel = await box(page.getByText(display('reviewhero.submissionId'), { exact: true }));
   expectAligned(packageLabel, submissionLabel, 'left');
-  const packageValue = await box(heroIdentifier(page, display('reviewhero.packageIdentifier')));
+  const packageIdentifier = heroIdentifier(page, display('reviewhero.packageIdentifier'));
+  await expect(packageIdentifier).toHaveText('z');
+  const packageValue = await box(packageIdentifier);
   const submissionValue = await box(heroIdentifier(page, display('reviewhero.submissionId')));
   expectAligned(packageValue, submissionValue, 'left');
   expectAbove(packageValue, submissionValue);

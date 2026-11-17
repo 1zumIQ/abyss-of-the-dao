@@ -82,7 +82,8 @@ describe('PublicationStatus', () => {
   it('names the target package with its version', () => {
     render(<PublicationStatus publication={publication()} />);
 
-    expect(fact(t('publicationstatus.targetPackage'))).toHaveTextContent(`${packageId}@1.0.0`);
+    const target = fact(t('publicationstatus.targetPackage'))!;
+    expect(within(target).getByTitle(packageId)).toHaveTextContent(/^example@1\.0\.0$/u);
   });
 
   it('lists the published version once a release exists', () => {

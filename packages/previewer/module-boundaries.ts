@@ -87,6 +87,7 @@ export default {
     ],
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
+      'content.workshop-identity',
       'i18n.core',
       'i18n.react',
       'ui.badge',

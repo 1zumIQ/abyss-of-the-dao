@@ -295,7 +295,7 @@ describe('ReleaseView availability', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: packageId })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'consumer_content' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       t('you_can_view_version_history_but_these_versions_cannot_be_installed_or'),
     );
