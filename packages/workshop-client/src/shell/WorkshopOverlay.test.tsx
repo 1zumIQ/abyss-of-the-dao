@@ -13,7 +13,9 @@ import {
   WorkshopSideDrawerDescription,
   WorkshopSideDrawerTitle,
 } from './WorkshopOverlay';
+import { translate } from '@daoyuan/i18n/core';
 import { Dialog } from '@daoyuan/ui/dialog';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { SideDrawer } from '@daoyuan/ui/side-drawer';
 
 describe('WorkshopOverlay', () => {
@@ -25,7 +27,7 @@ describe('WorkshopOverlay', () => {
             <WorkshopModalTitle>Confirm action</WorkshopModalTitle>
             <WorkshopModalDescription>Check the action before continuing.</WorkshopModalDescription>
           </WorkshopOverlayHeader>
-          <WorkshopOverlayBody>{"Content"}</WorkshopOverlayBody>
+          <WorkshopOverlayBody>Content</WorkshopOverlayBody>
         </WorkshopModalContent>
       </Dialog>,
     );
@@ -33,7 +35,7 @@ describe('WorkshopOverlay', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAccessibleName('Confirm action');
     expect(dialog).toHaveAccessibleDescription('Check the action before continuing.');
-    expect(screen.getByRole('button', { name: "Close" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: translate(uiMessages, 'en', 'close') })).toBeInTheDocument();
   });
 
   it('renders every right-side panel on the Base UI side drawer with the shared chrome', () => {
@@ -41,8 +43,8 @@ describe('WorkshopOverlay', () => {
       <SideDrawer open swipeDirection="right">
         <WorkshopSideDrawerContent closeLabel="Close review workspace" size="wide">
           <WorkshopOverlayHeader>
-            <WorkshopSideDrawerTitle>{"Review workspace"}</WorkshopSideDrawerTitle>
-            <WorkshopSideDrawerDescription>{"Decision and dependency checks"}</WorkshopSideDrawerDescription>
+            <WorkshopSideDrawerTitle>Review workspace</WorkshopSideDrawerTitle>
+            <WorkshopSideDrawerDescription>Decision and dependency checks</WorkshopSideDrawerDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>Checks</WorkshopOverlayBody>
         </WorkshopSideDrawerContent>
@@ -50,9 +52,9 @@ describe('WorkshopOverlay', () => {
     );
 
     const drawer = screen.getByRole('dialog');
-    expect(drawer).toHaveAccessibleName("Review workspace");
-    expect(drawer).toHaveAccessibleDescription("Decision and dependency checks");
-    expect(screen.getByRole('button', { name: "Close review workspace" }))
+    expect(drawer).toHaveAccessibleName('Review workspace');
+    expect(drawer).toHaveAccessibleDescription('Decision and dependency checks');
+    expect(screen.getByRole('button', { name: 'Close review workspace' }))
       .toBeInTheDocument();
   });
 });

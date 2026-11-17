@@ -2,6 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
@@ -171,6 +172,25 @@ function collectKeys(input: unknown, keys = new Set<string>()): Set<string> {
     collectKeys(value, keys);
   });
   return keys;
+}
+
+/** The issues of a rejected parse, with union branches flattened. */
+function zodIssues(run: () => unknown): z.core.$ZodIssue[] {
+  try {
+    run();
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    const flatten = (issues: readonly z.core.$ZodIssue[]): z.core.$ZodIssue[] => issues.flatMap((issue) => (
+      issue.code === 'invalid_union'
+        ? issue.errors.flatMap((branch) => flatten(branch).map((nested) => ({
+          ...nested,
+          path: [...issue.path, ...nested.path],
+        })))
+        : [issue]
+    ));
+    return flatten(error.issues);
+  }
+  throw new Error('Expected a ZodError');
 }
 
 describe('consumer Registry Index projections', () => {
@@ -413,7 +433,7 @@ describe('consumer Registry Index projections', () => {
     for (const [codec, data, encoded, schemaVersion] of fixtures) {
       expect(encoded.schemaVersion).toBe(schemaVersion);
       expect(codec.decode(encoded).data).toEqual(data);
-      expect(() => codec.decode({ schemaVersion: schemaVersion + 1, data })).toThrow();
+      expect(zodIssues(() => codec.decode({ schemaVersion: schemaVersion + 1, data }))).toEqual([expect.objectContaining({ code: 'invalid_value', path: ['schemaVersion'], values: [schemaVersion] })]);
       const keys = collectKeys(encoded);
       for (const sensitiveKey of [
         'releaseDocument',
@@ -466,14 +486,22 @@ describe('consumer Registry Index projections', () => {
       release: { ...exactPage.release, contentCounts: scriptCounts },
     })).data.release.contentCounts).toEqual(scriptCounts);
 
-    expect(() => consumerDirectoryPageCodec.decode({
+    expect(zodIssues(() => consumerDirectoryPageCodec.decode({
       schemaVersion: 2,
       data: {
         ...directory,
         items: [...directory.items, directory.items[0]],
       },
-    })).toThrow();
-    expect(() => consumerDirectoryPageCodec.decode({
+    }))).toContainEqual(expect.objectContaining({ code: 'too_big', path: ['data', 'items'] }));
+    expect(zodIssues(() => consumerDirectoryPageCodec.decode({
+      schemaVersion: 2,
+      data: {
+        ...directory,
+        items: [directory.items[0], directory.items[0]],
+        nextCursor: null,
+      },
+    }))).toContainEqual(expect.objectContaining({ code: 'custom', path: ['data', 'items', 1, 'packageId'] }));
+    expect(zodIssues(() => consumerDirectoryPageCodec.decode({
       schemaVersion: 2,
       data: {
         ...directory,
@@ -483,8 +511,8 @@ describe('consumer Registry Index projections', () => {
         }],
         nextCursor: null,
       },
-    })).toThrow();
-    expect(() => consumerExactReleasePageCodec.decode({
+    }))).toContainEqual(expect.objectContaining({ code: 'too_big', path: ['data', 'items', 0, 'recentAvailableVersions'] }));
+    expect(zodIssues(() => consumerExactReleasePageCodec.decode({
       schemaVersion: 1,
       data: {
         ...exactPage,
@@ -496,7 +524,7 @@ describe('consumer Registry Index projections', () => {
           },
         },
       },
-    })).toThrow();
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'release', 'relations', 'truncated'] })]);
   });
 
   it('fills target pages past unavailable paths without losing cursor order', async () => {

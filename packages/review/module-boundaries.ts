@@ -11,6 +11,8 @@ export default {
       : target.includes('/src/ui/') ? 'client'
         : 'server',
     toId: 'capability-directory',
+    // The message catalogs are test support, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
     areaRoots: [
       `${root}/src/content-diff`,
@@ -22,6 +24,13 @@ export default {
       `${root}/src/ui/routes`,
     ],
   },
+  testSupportEntries: [
+    {
+      id: 'review.test.messages',
+      entryFile: `${root}/testing/messages.ts`,
+      importPath: '@daoyuan/review/testing/messages',
+    },
+  ],
   privateAreas: [
     // Per-kind entry labels, detail views and modals.
     { id: 'review.ui.kinds', sourceRoot: `${root}/src/ui/kinds`, runtimeKind: 'client' },

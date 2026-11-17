@@ -260,7 +260,7 @@ describe('loadTermWidget', () => {
       runtimeUrl,
       dependencies: parentInjection(windowTarget()),
     });
-    const rejection = expect(loading).rejects.toThrow('DaoYuan Term Widget runtime was not ready within 20000ms.');
+    const rejection = expect(loading).rejects.toMatchObject({ cause: expect.objectContaining({ reason: 'host-operation-timeout' }) });
 
     await vi.advanceTimersByTimeAsync(20_000);
 

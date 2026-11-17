@@ -50,11 +50,12 @@
     "./ui/review-queue": "./src/ui/review-queue.tsx",
     "./ui/review.css": "./src/ui/review.css",
     "./ui/routes": "./src/ui/routes/index.ts",
+    "./testing/messages": "./testing/messages.ts",
     "./ui/text-diff-scope-hint": "./src/ui/text-diff-scope-hint.tsx"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts vitest.setup.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts vitest.setup.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {

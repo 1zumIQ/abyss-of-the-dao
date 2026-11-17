@@ -18,6 +18,7 @@ function ids(ordered: readonly { packageId: string }[]): string[] {
 describe('directory sort contract', () => {
   it('defaults to random and only ranks downloads across the complete directory', () => {
     expect(publicDirectorySorts).toContain(DEFAULT_PUBLIC_DIRECTORY_SORT);
+    // A directory URL without `sort` selects this default, so shared links depend on it.
     expect(DEFAULT_PUBLIC_DIRECTORY_SORT).toBe('random');
     expect(publicDirectorySorts.filter((sort) => needsCompleteDirectory(sort))).toEqual(['downloads']);
   });

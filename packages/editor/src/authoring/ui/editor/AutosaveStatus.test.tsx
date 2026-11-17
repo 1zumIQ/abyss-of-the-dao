@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
+import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
@@ -14,7 +15,16 @@ import {
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { DraftRevisionConflictError } from '../failures';
 import { WorkshopAuthoringApiError } from '../api/request';
+import { messages as authoringMessages } from '../messages';
 import { AutosaveStatus } from './AutosaveStatus';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const authoring = (key: keyof typeof authoringMessages.en, locale: Locale = 'en') => (
+  translate(authoringMessages, locale, key)
+);
 
 function EditableSections({ saveBasic, saveReadme }: Readonly<{
   saveBasic: (value: string, revision: number) => Promise<{
@@ -64,73 +74,130 @@ function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'cas' }>)
   }}>{"Update structure"}</button>;
 }
 
-describe('AutosaveStatus', () => {
-  it('opens quota recovery guidance without retrying and localizes it in place', async () => {
+const quotaFailure = () => new WorkshopAuthoringApiError(
+  413,
+  'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+  'private usage',
+  '01890d57-02d8-7cc1-98a1-123456789aff',
+);
+
+describe('AutosaveStatus quota failures', () => {
+  afterEach(() => { act(() => setClientLocale('en')); });
+
+  async function failOnQuota(locale: Locale = 'en') {
     let attempts = 0;
+    act(() => setClientLocale(locale));
     render(<LocaleProvider>
       <DraftEditorProvider draftId="draft-1" revision={1}>
         <EditableSections saveBasic={async () => {
           attempts += 1;
-          throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage', '01890d57-02d8-7cc1-98a1-123456789aff');
+          throw quotaFailure();
         }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
         <AutosaveStatus />
       </DraftEditorProvider>
     </LocaleProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
-    fireEvent.click(await screen.findByRole('button', { name: /quota/i }));
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent(/Unpublished quota full\. Shorten/i);
-    expect(dialog).toHaveTextContent(/Shorten|delete/i);
-    expect(dialog).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
-    expect(dialog).not.toHaveTextContent('private usage');
+    fireEvent.click(screen.getByRole('button', { name: translate(messages, locale, 'autosavestatus.saveChangesNow') }));
+    fireEvent.click(await screen.findByRole('button', {
+      name: translate(messages, locale, 'autosavestatus.savingIsLimitedByYourQuotaViewSolutions'),
+    }));
+    return { attempts: () => attempts };
+  }
+
+  it('opens quota recovery guidance instead of retrying', async () => {
+    const { attempts } = await failOnQuota();
+
+    const guidance = screen.getByRole('dialog', { name: t('autosavestatus.insufficientUnpublishedContentQuota') });
+    expect(guidance).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
+    expect(guidance).not.toHaveTextContent('private usage');
+    expect(attempts()).toBe(1);
+  });
+
+  it.each(['en', 'zh'] as const)('presents quota recovery guidance in %s', async (locale) => {
+    await failOnQuota(locale);
+
+    const guidance = screen.getByRole('dialog', { name: translate(messages, locale, 'autosavestatus.insufficientUnpublishedContentQuota') });
+    expect(guidance).toHaveTextContent(authoring('presentworkshopauthoringfailure.thisAccountHasInsufficientUnpublishedContentQuotaShortenContent', locale));
+    expect(guidance).toHaveTextContent(translate(messages, locale, 'autosavestatus.yourUnsavedChangesRemainOnThisPageDoNot'));
+    expect(screen.getByRole('button', { name: translate(messages, locale, 'autosavestatus.quotaFreedSaveAgain') })).toBeEnabled();
+  });
+
+  it('keeps the open guidance and attempt count when the locale changes in place', async () => {
+    const { attempts } = await failOnQuota();
+
     act(() => setClientLocale('zh'));
-    try {
-      const guidance = screen.getByRole('dialog', { name: '未发布额度不足' });
-      expect(guidance).toHaveTextContent(/缩减草稿/);
-      expect(guidance).toHaveTextContent(/未保存的更改/);
-      expect(screen.getByRole('button', { name: '重试保存' })).toBeEnabled();
-      expect(attempts).toBe(1);
-    } finally {
-      act(() => setClientLocale('en'));
-    }
-    expect(screen.getByRole('dialog', { name: 'Unpublished quota full' })).toHaveTextContent(/Unpublished quota full\. Shorten/i);
-    expect(attempts).toBe(1);
+
+    expect(screen.getByRole('dialog', { name: translate(messages, 'zh', 'autosavestatus.insufficientUnpublishedContentQuota') })).toBeInTheDocument();
+    expect(attempts()).toBe(1);
+  });
+});
+
+describe('AutosaveStatus reload-required failures', () => {
+  const cases = [
+    { compact: false, failure: 'reload', label: () => t('compactStateCopy.reloadRequired') },
+    { compact: true, failure: 'cas', label: () => t('autosavestatus.versionConflict') },
+  ] as const;
+
+  async function failStructurally(failure: 'reload' | 'cas', compact: boolean, label: string) {
+    render(<DraftEditorProvider draftId="draft-1" revision={1}>
+      <StructuralSection failure={failure} />
+      <AutosaveStatus compact={compact} />
+    </DraftEditorProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Update structure' }));
+    return screen.findByRole('button', { name: label });
+  }
+
+  it('labels a failed post-commit reload as reload required, not as a version conflict', async () => {
+    await failStructurally('reload', false, t('compactStateCopy.reloadRequired'));
+
+    expect(screen.queryByRole('button', { name: t('autosavestatus.versionConflict') })).not.toBeInTheDocument();
   });
 
-  it.each([
-    { compact: false, failure: 'reload' },
-    { compact: true, failure: 'cas' },
-  ] as const)('keeps reload confirmation for $failure in compact=$compact', async ({ compact, failure }) => {
-      render(<DraftEditorProvider draftId="draft-1" revision={1}>
-        <StructuralSection failure={failure} />
-        <AutosaveStatus compact={compact} />
-      </DraftEditorProvider>);
-      fireEvent.click(screen.getByRole('button', { name: "Update structure" }));
-      const label = failure === 'cas' ? "Version conflict" : "Reload required";
-      const reload = await screen.findByRole('button', { name: label });
-      if (failure !== 'cas') {
-        expect(screen.queryByRole('button', { name: "Version conflict" })).not.toBeInTheDocument();
-      }
-      fireEvent.click(screen.getByRole('button', { name: "View details" }));
-      const details = await screen.findByRole('dialog', { name: "Reload required" });
-      if (failure !== 'cas') expect(details).toHaveTextContent(/Changes applied.*Reload/ui);
-      expect(details).not.toHaveTextContent(/save did not complete|action did not complete|outcome is unconfirmed/ui);
-      expect(screen.queryByRole('button', { name: "Save again" })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: "Continue editing" })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: "Return to draft" }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  it('explains in the details that the change was applied before the reload failed', async () => {
+    await failStructurally('reload', false, t('compactStateCopy.reloadRequired'));
+    fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.viewSaveFailureDetails') }));
 
-      fireEvent.click(reload);
-      const confirmation = await screen.findByRole('dialog', { name: "Reload required" });
-      expect(confirmation).toHaveTextContent(/unsaved changes/ui);
-      if (failure !== 'cas') expect(confirmation).not.toHaveTextContent(/elsewhere/ui);
-      expect(screen.getByRole('button', { name: "Reload" })).toBeEnabled();
-      fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      expect(screen.getByRole('button', { name: label })).toBeEnabled();
+    const details = await screen.findByRole('dialog', { name: t('autosavestatus.reloadTheDraft') });
+    expect(details).toHaveTextContent(authoring('failure.reloadAfterCommit'));
+    expect(details).not.toHaveTextContent(authoring('presentworkshopauthoringfailure.theDraftActionDidNotComplete'));
+    expect(details).not.toHaveTextContent(authoring('presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState'));
   });
 
+  it.each(cases)('offers only a return to the draft in the $failure details (compact=$compact)', async ({ compact, failure, label }) => {
+    await failStructurally(failure, compact, label());
+    fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.viewSaveFailureDetails') }));
+    await screen.findByRole('dialog', { name: t('autosavestatus.reloadTheDraft') });
+
+    expect(screen.queryByRole('button', { name: t('autosavestatus.saveAgain') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('autosavestatus.continueEditing') })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.returnToDraft') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it.each(cases)('confirms a $failure reload before discarding unsaved changes (compact=$compact)', async ({ compact, failure, label }) => {
+    const reload = await failStructurally(failure, compact, label());
+    fireEvent.click(reload);
+
+    const confirmation = await screen.findByRole('dialog', { name: t('autosavestatus.reloadTheDraft') });
+    expect(confirmation).toHaveTextContent(t('autosavestatus.reloadingRetrievesTheLatestContentAndDiscardsUnsavedChanges'));
+    expect(confirmation).not.toHaveTextContent(authoring('drafteditorprovider.thisDraftWasChangedElsewhereReloadingRetrievesTheLatest'));
+    expect(within(confirmation).getByRole('button', { name: t('autosavestatus.reload') })).toBeEnabled();
+  });
+
+  it.each(cases)('keeps the $failure reload available after the confirmation is cancelled', async ({ compact, failure, label }) => {
+    const reload = await failStructurally(failure, compact, label());
+    fireEvent.click(reload);
+    const confirmation = await screen.findByRole('dialog', { name: t('autosavestatus.reloadTheDraft') });
+
+    // ConfirmDialog's Cancel label lives in a catalog workshop-client does not export; Escape cancels the same way.
+    fireEvent.keyDown(confirmation, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: label() })).toBeEnabled();
+  });
+});
+
+describe('AutosaveStatus pending changes', () => {
   it('uses the dirty status itself to save every pending section immediately', async () => {
     let savedBasic = 'basic-initial';
     let savedReadme = 'readme-initial';
@@ -150,12 +217,12 @@ describe('AutosaveStatus', () => {
       </DraftEditorProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
-    fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
-    fireEvent.click(screen.getByRole('button', { name: "Save now" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modify README' }));
+    fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') }));
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent("Saved");
+      expect(screen.getByRole('status')).toHaveTextContent(t('compactStateCopy.saved'));
     });
     expect(savedBasic).toBe('basic-changed');
     expect(savedReadme).toBe('readme-changed');
@@ -186,23 +253,21 @@ describe('AutosaveStatus', () => {
       </DraftEditorProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: "Modify basic information" }));
-    fireEvent.click(screen.getByRole('button', { name: "Modify README" }));
-    fireEvent.click(screen.getByRole('button', { name: "Save now" }));
-
+    fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modify README' }));
+    fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') }));
     await waitFor(() => {
       expect(basicAttempts).toBe(1);
       expect(readmeAttempts).toBe(1);
     });
     await flushPendingUpdates();
-    const retry = screen.getByRole('button', { name: "Save failed. Click to retry." });
     expect(savedBasic).toBe('basic-initial');
     expect(savedReadme).toBe('readme-initial');
 
-    fireEvent.click(retry);
+    fireEvent.click(screen.getByRole('button', { name: t('stateCopy.saveFailedClickToRetry') }));
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent("Saved");
+      expect(screen.getByRole('status')).toHaveTextContent(t('compactStateCopy.saved'));
     });
     expect(savedBasic).toBe('basic-changed');
     expect(savedReadme).toBe('readme-changed');

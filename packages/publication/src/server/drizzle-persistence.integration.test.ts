@@ -934,9 +934,10 @@ describe('Drizzle Publication persistence', () => {
           update workshop_release_publication_objects
           set pathname = $2
           where object_id = $1
-        `, [ids.assetObject, pathname])).rejects.toThrow(
-          'workshop_release_publication_objects_pathname',
-        );
+        `, [ids.assetObject, pathname])).rejects.toMatchObject({
+          code: '23514',
+          constraint: 'workshop_release_publication_objects_pathname',
+        });
       }
     });
   });
@@ -1943,7 +1944,10 @@ describe('package-shared publication images', () => {
       await insertObject(publicationFixtureUuid(seed), publicationFixtureUuid(seed + 1), kind);
       await expect(insertObject(
         publicationFixtureUuid(seed + 2), publicationFixtureUuid(seed + 3), kind,
-      )).rejects.toThrow('workshop_release_publication_objects_release_destination_unique');
+      )).rejects.toMatchObject({
+        code: '23505',
+        constraint: 'workshop_release_publication_objects_release_destination_unique',
+      });
     }
   });
 

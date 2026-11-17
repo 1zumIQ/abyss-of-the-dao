@@ -14,6 +14,11 @@ import {
 } from '@daoyuan/notifications/contracts';
 import { ADMINISTRATION_TEST_FAILURE_ID_HEADER, AdministrationTestHost } from '../../../testing/administration-host';
 import { NotificationForm as HostlessNotificationForm } from './notification-form';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
 
 function NotificationForm(props: Parameters<typeof HostlessNotificationForm>[0]) {
   return <AdministrationTestHost><HostlessNotificationForm {...props} /></AdministrationTestHost>;
@@ -55,7 +60,7 @@ function sent(command: unknown): Response {
 /** Picks one person through the recipient search. */
 async function pickRecipient() {
   fireEvent.click(screen.getByRole('radio', { name: /Specific people/u }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Add a recipient' }), { target: { value: '清' } });
+  fireEvent.change(screen.getByRole('combobox', { name: t('addRecipient') }), { target: { value: '清' } });
   fireEvent.mouseDown(await screen.findByRole('option', { name: /清风/u }));
 }
 
@@ -79,13 +84,13 @@ describe('notification authoring', () => {
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
     expect(screen.getByRole('textbox', { name: /^Title$/ })).toHaveFocus();
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rejected update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Rejected update' } });
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     await screen.findByRole('alert');
-    expect(screen.getByLabelText('Title')).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+    expect(screen.getByLabelText(t('notificationTitle'))).toBeEnabled();
+    expect(screen.queryByRole('button', { name: t('retry') })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Corrected update' } });
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
     const original = sendNotificationCommandCodec.decode(requests[0]).data;
@@ -106,14 +111,14 @@ describe('notification authoring', () => {
     vi.stubGlobal('fetch', fetch);
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });
-    await user.click(screen.getByRole('textbox', { name: 'Body' }));
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Hello' } });
+    await user.click(screen.getByRole('textbox', { name: t('body') }));
     await user.paste('Keep this message for the recipient.');
     await pickRecipient();
-    fireEvent.click(screen.getByRole('button', { name: 'Send to 1 people' }));
-    await screen.findByRole('button', { name: 'Retry' });
-    expect(screen.getByLabelText('Title')).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '1' }) }));
+    await screen.findByRole('button', { name: t('retry') });
+    expect(screen.getByLabelText(t('notificationTitle'))).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: t('retry') }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
     expect(sendNotificationCommandCodec.decode(requests[0]).data).toMatchObject({
@@ -134,12 +139,12 @@ describe('notification authoring', () => {
     }));
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Personal update' } });
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Personal update' } });
     await pickRecipient();
-    fireEvent.click(screen.getByRole('button', { name: 'Send to 1 people' }));
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '1' }) }));
     await screen.findByRole('alert');
-    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.queryByRole('button', { name: t('loadCurrent') })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('retry') }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
@@ -156,14 +161,14 @@ describe('notification authoring', () => {
     }));
     const onSaved = vi.fn();
     render(<NotificationForm initialAudience="people" onSaved={onSaved} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rota' } });
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Rota' } });
     expect(await screen.findByText((_, element) => element?.tagName === 'P'
       && /^Sends as 白泽 \(Administrator\)\./u.test(element.textContent ?? ''))).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Send to 0 people' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Add at least one recipient.');
-    fireEvent.paste(screen.getByRole('combobox', { name: 'Add a recipient' }), { clipboardData: { getData: () => '100000000000000001\n100000000000000002' } });
-    expect(screen.getByRole('button', { name: 'Remove 100000000000000001' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Send to 2 people' }));
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '0' }) }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('noRecipients'));
+    fireEvent.paste(screen.getByRole('combobox', { name: t('addRecipient') }), { clipboardData: { getData: () => '100000000000000001\n100000000000000002' } });
+    expect(screen.getByRole('button', { name: t('removeRecipient', { name: '100000000000000001' }) })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '2' }) }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(sendNotificationCommandCodec.decode(requests[0]).data.audience)
       .toEqual({ type: 'people', recipientDiscordIds: ['100000000000000001', '100000000000000002'] });
@@ -173,8 +178,8 @@ describe('notification authoring', () => {
     const forms = screen.getAllByRole('radio', { name: /Everyone with a role/u });
     fireEvent.click(forms.at(-1)!);
     fireEvent.click(await screen.findByRole('button', { name: 'Administrators · 1' }));
-    fireEvent.change(screen.getAllByLabelText('Title').at(-1)!, { target: { value: 'For admins' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send to 1 administrator' }));
+    fireEvent.change(screen.getAllByLabelText(t('notificationTitle')).at(-1)!, { target: { value: 'For admins' } });
+    fireEvent.click(screen.getByRole('button', { name: t('sendToRoleOne.admin') }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(sendNotificationCommandCodec.decode(requests[1]).data.audience).toEqual({ type: 'role', role: 'admin' });
   });
@@ -188,16 +193,16 @@ describe('notification authoring', () => {
       return Response.json(adminNotificationCodec.encode({ ...notice, ...value, contentRevision: 3 }));
     }));
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected title' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Corrected title' } });
+    fireEvent.click(screen.getByRole('button', { name: t('save') }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn’t confirm saving/i);
-    expect(screen.getByLabelText('Title')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.getByLabelText('Title')).toBeEnabled());
+    expect(screen.getByLabelText(t('notificationTitle'))).toBeDisabled();
+    expect(screen.queryByRole('button', { name: t('loadCurrent') })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('retry') }));
+    await waitFor(() => expect(screen.getByLabelText(t('notificationTitle'))).toBeEnabled());
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
-    expect(screen.getByLabelText('Title')).toHaveValue('Corrected title');
+    expect(screen.getByLabelText(t('notificationTitle'))).toHaveValue('Corrected title');
   });
   it('states an unconfirmed publication and keeps its server failure ID copyable', async () => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
@@ -206,8 +211,8 @@ describe('notification authoring', () => {
       { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
     )));
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/couldn’t confirm publishing/i);
     fireEvent.click(within(alert).getByText('Diagnostics'));
@@ -215,7 +220,7 @@ describe('notification authoring', () => {
     expect(report).toHaveTextContent('Operation：publish_notification');
     expect(report).toHaveTextContent('Outcome：unconfirmed');
     expect(report).toHaveTextContent('HTTP status: 503');
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: t('retry') })).toBeEnabled();
   });
   it('preserves published IDs, structure and an unchanged past cutoff when correcting wording', async () => {
     let submitted: unknown;
@@ -224,11 +229,11 @@ describe('notification authoring', () => {
       return Response.json(adminNotificationCodec.encode(notice));
     }));
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
-    expect(screen.queryByRole('button', { name: 'Add poll' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add option' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('addPoll') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('addOption') })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Deadline/)).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Nighttime' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(screen.getByLabelText(t('option', { number: '1' })), { target: { value: 'Nighttime' } });
+    fireEvent.click(screen.getByRole('button', { name: t('save') }));
     await waitFor(() => expect(submitted).toBeDefined());
     const value = editNotificationCommandCodec.decode(submitted).data;
     expect(value.closesAt).toBe(notice.closesAt);
@@ -248,17 +253,17 @@ describe('notification authoring', () => {
     });
     vi.stubGlobal('fetch', fetch);
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My correction' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'My correction' } });
+    fireEvent.click(screen.getByRole('button', { name: t('save') }));
     await screen.findByRole('alert');
-    expect(screen.getByLabelText('Title')).toHaveValue('My correction');
+    expect(screen.getByLabelText(t('notificationTitle'))).toHaveValue('My correction');
     expect(fetch).toHaveBeenCalledOnce();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue(latest.title));
+    fireEvent.click(screen.getByRole('button', { name: t('loadCurrent') }));
+    await waitFor(() => expect(screen.getByLabelText(t('notificationTitle'))).toHaveValue(latest.title));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rebased correction' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Rebased correction' } });
+    fireEvent.click(screen.getByRole('button', { name: t('save') }));
     await waitFor(() => expect(commands).toHaveLength(2));
     expect(editNotificationCommandCodec.decode(commands[1]).data).toMatchObject({
       title: 'Rebased correction',
@@ -274,20 +279,20 @@ describe('notification authoring', () => {
     }));
     const onSaved = vi.fn();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Illustration themes' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add poll' }));
-    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Which theme?' } });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Voting type' }), 'multiple');
-    fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Theme 1' } });
-    fireEvent.change(screen.getByLabelText('Option 2'), { target: { value: 'Theme 2' } });
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Illustration themes' } });
+    fireEvent.click(screen.getByRole('button', { name: t('addPoll') }));
+    fireEvent.change(screen.getByLabelText(t('question')), { target: { value: 'Which theme?' } });
+    await user.selectOptions(screen.getByRole('combobox', { name: t('votingType') }), 'multiple');
+    fireEvent.change(screen.getByLabelText(t('option', { number: '1' })), { target: { value: 'Theme 1' } });
+    fireEvent.change(screen.getByLabelText(t('option', { number: '2' })), { target: { value: 'Theme 2' } });
     const images = screen.getByLabelText(/Option 1 images/);
     expect(images).not.toBeVisible();
-    await user.click(within(screen.getByRole('group', { name: 'Poll 1' })).getAllByText('Images', { exact: true })[0]!);
+    await user.click(within(screen.getByRole('group', { name: t('poll', { number: '1' }) })).getAllByText(t('images'), { exact: true })[0]!);
     expect(images).toBeVisible();
     await user.click(images);
     await user.paste('https://media.example.com/theme-1/a.png\n\nhttps://media.example.com/theme-1/b.png ');
     fireEvent.change(screen.getByLabelText(/^Deadline/), { target: { value: '2030-01-01T00:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const value = sendNotificationCommandCodec.decode(submitted).data;
     expect(value.polls[0]?.type).toBe('multiple');
@@ -316,8 +321,8 @@ describe('notification authoring', () => {
     render(<NotificationForm notification={illustrated} onSaved={() => undefined} onCancel={() => undefined} />);
     expect(screen.getByLabelText(/Option 1 images/)).toHaveValue('https://media.example.com/night.png');
     expect(screen.getByRole('textbox', { name: /Option 1 images/ })).toBeVisible();
-    fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Nighttime' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(screen.getByLabelText(t('option', { number: '1' })), { target: { value: 'Nighttime' } });
+    fireEvent.click(screen.getByRole('button', { name: t('save') }));
     await waitFor(() => expect(submitted).toBeDefined());
     const value = editNotificationCommandCodec.decode(submitted).data;
     expect(value.polls[0]?.options).toEqual([
@@ -328,7 +333,7 @@ describe('notification authoring', () => {
   it('renders Markdown previews without raw HTML or executable URLs', async () => {
     const user = userEvent.setup();
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
-    await user.click(screen.getByRole('textbox', { name: 'Body' }));
+    await user.click(screen.getByRole('textbox', { name: t('body') }));
     await user.paste('**Useful** <button>Unsafe button</button> [click](javascript:alert(1))');
     await user.click(screen.getByRole('button', { name: /^Preview$/ }));
     expect(screen.getByText('Useful')).toBeVisible();
@@ -340,22 +345,22 @@ describe('notification authoring', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
-    await user.click(screen.getByRole('textbox', { name: 'Body' }));
+    await user.click(screen.getByRole('textbox', { name: t('body') }));
     await user.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
     await user.paste('**Updated message**');
     await user.click(screen.getByRole('button', { name: /^Preview$/ }));
-    const preview = within(screen.getByRole('region', { name: 'Preview' }));
+    const preview = within(screen.getByRole('region', { name: t('preview') }));
     expect(preview.getByRole('heading', { name: 'Favorite theme' })).toBeVisible();
     expect(preview.getByText('Updated message')).toBeVisible();
     expect(preview.getByRole('radio', { name: 'Night' })).toBeDisabled();
     expect(preview.getByRole('radio', { name: 'Day' })).toBeDisabled();
     expect(fetch).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Split' }));
-    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('**Updated message**');
+    expect(screen.getByRole('textbox', { name: t('body') })).toHaveTextContent('**Updated message**');
     expect(preview.getByText('Updated message')).toBeVisible();
     await user.click(screen.getByRole('button', { name: /^Source$/ }));
-    expect(screen.queryByRole('region', { name: 'Preview' })).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('**Updated message**');
+    expect(screen.queryByRole('region', { name: t('preview') })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: t('body') })).toHaveTextContent('**Updated message**');
   });
 
   it.each([
@@ -364,10 +369,10 @@ describe('notification authoring', () => {
   ] as const)('withdraws publishing controls when the server reports %s', async (code, status, message) => {
     vi.stubGlobal('fetch', withDirectory(async () => Response.json(notificationErrorCodec.encode({ code }), { status })));
     render(<PermissionAwareForm />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Community update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+    fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Community update' } });
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
-    expect(screen.queryByRole('button', { name: 'Publish announcement' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('publishAnnouncement') })).not.toBeInTheDocument();
   });
 
   it('withdraws editing controls if refreshing a conflict loses access', async () => {
@@ -375,10 +380,10 @@ describe('notification authoring', () => {
       ? Response.json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 })
       : Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 }));
     render(<PermissionAwareForm editing />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: t('save') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('loadCurrent') }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Access denied'));
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('save') })).not.toBeInTheDocument();
   });
 
 });
