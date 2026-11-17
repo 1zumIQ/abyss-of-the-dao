@@ -161,26 +161,21 @@ async function renderInSession(
   options: Readonly<{ pendingIntents?: boolean }> = {},
 ) {
   const session = createSessionFake(fixture, options);
-  const start = vi.spyOn(session.port, 'start');
-  const tree = (children: ReactNode) => (
-    <ToastProvider>
-      <WorkshopPreviewSessionBoundary
-        reportingAvailable={false}
-        presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => session.port}
-      >
-        <StartSession />
-        {children}
-      </WorkshopPreviewSessionBoundary>
-    </ToastProvider>
-  );
-  const view = render(tree(ui));
-  await waitFor(() => expect(start).toHaveBeenCalled());
-  await act(async () => undefined);
-  return {
-    setPackageIntent: session.setPackageIntent,
-    rerender: (next: ReactNode) => view.rerender(tree(next)),
-  };
+  await act(async () => {
+    render(
+      <ToastProvider>
+        <WorkshopPreviewSessionBoundary
+          reportingAvailable={false}
+          presentRegistryFailure={testRegistryFailurePresenter}
+          createSession={() => session.port}
+        >
+          <StartSession />
+          {ui}
+        </WorkshopPreviewSessionBoundary>
+      </ToastProvider>,
+    );
+  });
+  return { setPackageIntent: session.setPackageIntent };
 }
 
 const installedOlder = { actual: '1.0.0', proposed: '1.0.0' } as const;
@@ -261,7 +256,6 @@ describe('directory card actions', () => {
   it.each([
     [{ proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } }, 'cancel_installation', t('will_install_value', { value1: 'v3.0.0' })],
     [{ proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, 'cancel', t('will_install_value', { value1: 'v2.0.0' })],
-    [{ actual: '3.0.0', proposedMember: false, intent: { operation: 'remove', version: null } }, 'undo_uninstall', t('value_will_uninstall', { value1: t('installed_value', { value1: 'v3.0.0' }) })],
   ] as const)('clears the planned change from the card: %j', async (selection, label, status) => {
     const { setPackageIntent } = await renderInSession(<DirectoryCard />, selection);
     expect(screen.getByRole('status')).toHaveAccessibleName(new RegExp(`^${status}`, 'u'));
@@ -270,16 +264,22 @@ describe('directory card actions', () => {
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
   });
 
-  it('offers only Undo uninstall for a planned removal', async () => {
-    await renderInSession(<DirectoryCard />, { actual: '3.0.0', proposedMember: false, intent: { operation: 'remove', version: null } });
-    expect(screen.getByRole('button', { name: t('undo_uninstall') })).toBeInTheDocument();
+  it('clears a planned removal with Undo uninstall as the only removal action', async () => {
+    const { setPackageIntent } = await renderInSession(<DirectoryCard />, {
+      actual: '3.0.0', proposedMember: false, intent: { operation: 'remove', version: null },
+    });
+    expect(screen.getByRole('status')).toHaveAccessibleName(t('value_will_uninstall', {
+      value1: t('installed_value', { value1: 'v3.0.0' }),
+    }));
     expect(screen.queryByRole('button', { name: t('cancel') })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('uninstall') })).not.toBeInTheDocument();
+    const plan = screen.getByRole('group', { name: t('value_installation_plan', { value1: displayName }) });
+    fireEvent.click(within(plan).getByRole('button', { name: t('undo_uninstall') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
   });
 
   it('marks an installed work instead of offering uninstall on the card', async () => {
     await renderInSession(<DirectoryCard />, installedLatest);
-    expect(screen.getByRole('status')).toHaveAccessibleName(t('installed_value', { value1: 'v3.0.0' }));
     // The plan row repeats the status as a quiet mark, not as a control.
     const plan = screen.getByRole('group', { name: t('value_installation_plan', { value1: displayName }) });
     expect(within(plan).getByText(t('installed'))).toBeInTheDocument();

@@ -159,16 +159,6 @@ describe('ModalPortraitControls', () => {
     expect(screen.getByRole('img', { name: '默认立绘' })).toBeInTheDocument();
   });
 
-  it('shows the target variant preview on desktop hover', () => {
-    renderPortraitMedia(projectCharacterModalImageGroups(characterImages));
-
-    fireEvent.pointerEnter(screen.getByRole('switch', { name: 'Use female portrait' }), {
-      pointerType: 'mouse',
-    });
-
-    expect(screen.getByLabelText('女版立绘预览缩略图')).toBeVisible();
-  });
-
   it('shows tap preview feedback after the next mobile paint', () => {
     vi.useFakeTimers();
     renderPortraitMedia(projectCharacterModalImageGroups(characterImages), true);

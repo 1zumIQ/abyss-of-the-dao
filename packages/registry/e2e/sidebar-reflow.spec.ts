@@ -33,6 +33,15 @@ async function openDirectory(page: Page) {
   return page.getByRole('button', { name: "Toggle directory sidebar" });
 }
 
+test('a directory card lifts on desktop hover', async ({ page }) => {
+  await openDirectory(page);
+  const card = page.getByRole('article').first();
+  const top = () => card.evaluate((element) => element.getBoundingClientRect().top);
+  const restingTop = await top();
+  await card.hover();
+  await expect.poll(top).toBeLessThan(restingTop);
+});
+
 async function sampleNextClick(page: Page) {
   await page.getByRole('button', { name: "Toggle directory sidebar" }).evaluate((button) => {
     button.addEventListener('click', () => {

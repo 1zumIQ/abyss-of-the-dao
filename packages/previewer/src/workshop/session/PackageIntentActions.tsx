@@ -208,30 +208,26 @@ function PinVersionSelect({
   const t = useTranslations(packageInstallMessages);
   const [selectedVersion, setSelectedVersion] = useState('');
   return (
-    <>
-      <label className="sr-only" htmlFor={`package-version-${item.packageId}`}>
-        {t("pin")} {item.latestRelease.displayName} {t("version_246")}</label>
-      <span className="c-pub-pin-select" data-pinned={pinned}
-        title={pinned ? t("version_pinned_choose_another_version") : t("pin_version")}>
-        <Pin aria-hidden="true" className="c-pub-pin-select__glyph" />
-        <select
-          className="c-pub-pin-select__control"
-          id={`package-version-${item.packageId}`}
-          value={selectedVersion}
-          disabled={candidateDisabled}
-          onChange={(event) => {
-            const version = event.currentTarget.value;
-            setSelectedVersion(version);
-            if (version) void onPin(version);
-          }}
-        >
-          <option value="">{t("pin_version_249")}</option>
-          {item.recentAvailableVersions.map((version) => (
-            <option key={version} value={version}>v{version}</option>
-          ))}
-        </select>
-      </span>
-    </>
+    <span className="c-pub-pin-select" data-pinned={pinned}
+      title={pinned ? t("version_pinned_choose_another_version") : t("pin_version")}>
+      <Pin aria-hidden="true" className="c-pub-pin-select__glyph" />
+      <select
+        className="c-pub-pin-select__control"
+        aria-label={`${t("pin")} ${item.latestRelease.displayName} ${t("version_246")}`}
+        value={selectedVersion}
+        disabled={candidateDisabled}
+        onChange={(event) => {
+          const version = event.currentTarget.value;
+          setSelectedVersion(version);
+          if (version) void onPin(version);
+        }}
+      >
+        <option value="">{t("pin_version_249")}</option>
+        {item.recentAvailableVersions.map((version) => (
+          <option key={version} value={version}>v{version}</option>
+        ))}
+      </select>
+    </span>
   );
 }
 
@@ -288,13 +284,13 @@ export function DirectoryPackageIntentAction({
   const actionBarRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
   const fullUtilitiesRef = useRef<HTMLSpanElement>(null);
-  const favoriteRef = useRef<HTMLSpanElement>(null);
   const pinRef = useRef<HTMLSpanElement>(null);
   const utilityToggleRef = useRef<HTMLButtonElement>(null);
   const utilityMenuRef = useRef<HTMLDivElement>(null);
   // Narrow cards and phones keep the star on the card and put feedback, share and the pin behind ⋯.
   const [utilitiesCollapsed, setUtilitiesCollapsed] = useState(false);
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
+  const hasFavorite = Boolean(favorite);
   const actionLayoutKey = [primary?.label, cancelInstall?.label, ...otherActions.map((action) => action.label)].join('|');
   const focusStableControl = useCallback(() => {
     const target = pinRef.current?.querySelector<HTMLElement>('select:not(:disabled)')
@@ -307,7 +303,8 @@ export function DirectoryPackageIntentAction({
     const bar = actionBarRef.current;
     const leading = leadingRef.current;
     const full = fullUtilitiesRef.current;
-    if (!bar || !leading || !full || typeof ResizeObserver === 'undefined') return;
+    const trigger = utilityToggleRef.current;
+    if (!bar || !leading || !full || !trigger || typeof ResizeObserver === 'undefined') return;
     const desktop = window.matchMedia('(width > 40rem)');
     // Shared border-box sizing gives layout widths for buttons and the pending
     // SVG alike, without including the card's entrance or reflow transform.
@@ -323,12 +320,10 @@ export function DirectoryPackageIntentAction({
         + Math.max(0, actions.length - 1) * leadingGap;
       const fullWidth = layoutWidth(full);
       // Every utility control shares one size: the full row adds the pin, the star is on the card either way.
-      const control = favoriteRef.current ?? utilityToggleRef.current ?? pinRef.current;
-      const controlWidth = control ? layoutWidth(control) : 0;
-      const utilityWidth = fullWidth + controlWidth * (favoriteRef.current ? 2 : 1);
+      const utilityWidth = fullWidth + layoutWidth(trigger) * (hasFavorite ? 2 : 1);
       full.parentElement!.style.setProperty('--card-utility-items-width', `${fullWidth}px`);
       const collapsed = !desktop.matches || leadingWidth + utilityWidth + barGap > availableWidth;
-      if (!collapsed && (document.activeElement === utilityToggleRef.current
+      if (!collapsed && (document.activeElement === trigger
         || utilityMenuRef.current?.contains(document.activeElement))) {
         focusStableControl();
       }
@@ -343,7 +338,7 @@ export function DirectoryPackageIntentAction({
       observer.disconnect();
       desktop.removeEventListener('change', measure);
     };
-  }, [actionLayoutKey, focusStableControl]);
+  }, [actionLayoutKey, focusStableControl, hasFavorite]);
 
   const pinSelect = (
     <PinVersionSelect
@@ -426,24 +421,31 @@ export function DirectoryPackageIntentAction({
             inert={utilitiesCollapsed || undefined}>
             <span className="c-pub-card-placeholder-items" ref={fullUtilitiesRef}><CardUtilityButtons /></span>
           </span>
-          {favorite ? <span className="c-pub-card-favorite-slot" ref={favoriteRef}>{favorite}</span> : null}
-          {utilitiesCollapsed ? (
-            <Popover open={utilitiesOpen} onOpenChange={setUtilitiesOpen}>
+          {hasFavorite ? <span className="c-pub-card-favorite-slot">{favorite}</span> : null}
+          <span className="c-pub-card-utility-slot">
+            {!utilitiesCollapsed ? <span className="c-pub-card-pin" ref={pinRef}>{pinSelect}</span> : null}
+            <Popover open={utilitiesCollapsed && utilitiesOpen} onOpenChange={setUtilitiesOpen}>
               <PopoverTrigger asChild>
                 <Button className="c-pub-card-utility-toggle" size="icon-sm" variant="ghost" type="button"
                   ref={utilityToggleRef}
+                  disabled={!utilitiesCollapsed}
+                  aria-hidden={!utilitiesCollapsed || undefined}
                   aria-label={utilitiesOpen ? t("collapse_additional_card_actions") : t("expand_additional_card_actions")}>
                   <MoreHorizontal aria-hidden="true" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent side="left" align="center" sideOffset={4}
                 ref={utilityMenuRef}
+                inert={!utilitiesCollapsed || undefined}
+                onCloseAutoFocus={(event) => {
+                  if (!utilitiesCollapsed) event.preventDefault();
+                }}
                 className="c-pub-card-utility-menu" aria-label={t("additional_card_actions")}>
                 <CardUtilityButtons />
                 <span className="c-pub-card-pin">{pinSelect}</span>
               </PopoverContent>
             </Popover>
-          ) : <span className="c-pub-card-pin" ref={pinRef}>{pinSelect}</span>}
+          </span>
         </span>
       </div>
     </div>

@@ -253,6 +253,8 @@ patchedDependencies:
   '@base-ui/react@1.9.0': patches/@base-ui__react@1.9.0.patch
   eslint-plugin-react-hooks@7.1.1: patches/eslint-plugin-react-hooks@7.1.1.patch
   zod@4.4.3: patches/zod@4.4.3.patch
+  picomatch@2.3.2: patches/picomatch@2.3.2.patch
+  picomatch@4.0.7: patches/picomatch@4.0.7.patch
 
 auditConfig:
   # braces has no patched release. Its only callers are Vite/ESLint build
@@ -271,6 +273,9 @@ auditConfig:
   # code-point migration and the Vercel CLI no longer resolves zod 3, or
   # earlier if zod 3 reaches a production dependency; see
   # docs/architecture/project-structure.md.
+  # Both locked picomatch versions carry the local repeated-extglob fix.
+  # Remove this exception with the patches after adopting fixed releases.
   ignoreGhsas:
     - GHSA-vfj7-8cjw-p6xm
     - GHSA-mrhx-c7xc-m3w5
+    - GHSA-fc5q-39xc-vjpf
