@@ -82,6 +82,7 @@ function graph(
       packageType: 'dlc',
       componentRole: null,
       label: { kind: 'named', name: '交互测试包' },
+      publisherName: null,
       required: false,
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
@@ -264,6 +265,7 @@ function componentGraph(
         ? 'ordinary'
         : 'role-pool',
       label: { kind: 'named', name: "Workshop Character Pool Injection" },
+      publisherName: null,
       canChangeMembership: ownerId === 'daoyuan.ordinary_component',
       membership: {
         actual: runtimeStatus.actual !== null,

@@ -177,6 +177,7 @@ const graphNodeSchema = z.object({
   packageType: packageTypeSchemaV1.nullable(),
   componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
   label: localPreviewViewModelNodeLabelSchemaV1,
+  publisherName: z.string().min(1).max(256).nullable().default(null),
   required: z.boolean(),
   canChangeMembership: z.boolean(),
   membership: z.object({ actual: z.boolean(), proposed: z.boolean() }),

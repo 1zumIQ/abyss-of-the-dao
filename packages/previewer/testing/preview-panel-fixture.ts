@@ -36,6 +36,7 @@ const graphNodes: LocalPreviewGraphNodeViewModelV1[] = ([
   packageType: kind === 'package' ? 'dlc' : null,
   componentRole: kind === 'component' ? 'ordinary' : null,
   label: { kind: 'named', name },
+  publisherName: null,
   required: kind === 'component',
   canChangeMembership: false,
   membership: { actual: true, proposed: true },

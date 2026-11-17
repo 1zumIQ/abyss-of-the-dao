@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -57,7 +58,7 @@ export function PublicationData({
       crumbs={crumbs}
       lead={translateCopy("reviewpublicationdata.approvalCreatesASeparatePublicationTaskViewItsProgress")}
       title={data
-        ? translateCopy("reviewpublicationdata.publicationRecord", { value1: String(data.packageId), value2: String(data.version) })
+        ? translateCopy("reviewpublicationdata.publicationRecord", { value1: workshopPackageLocalNameOf(data.packageId), value2: String(data.version) })
         : translateCopy("publicationRecord2")}
     >
       {data ? (
@@ -68,7 +69,7 @@ export function PublicationData({
                 disabled={Boolean(error)}
                 key={data.attempts.at(-1)?.attemptId ?? 'unattempted'}
                 releasePublicationId={data.releasePublicationId}
-                targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(data.packageId), value2: String(data.version), value3: String(data.releasePublicationId) })}
+                targetLabel={translateCopy("reviewpublicationdata.publication", { value1: workshopPackageLocalNameOf(data.packageId), value2: String(data.version), value3: String(data.releasePublicationId) })}
               />
             ) : null}
           </PublicationStatus>

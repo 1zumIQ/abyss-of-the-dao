@@ -1,4 +1,5 @@
 'use client';
+import { WORKSHOP_PACKAGE_ID_PATTERN, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { Copy } from 'lucide-react';
@@ -98,10 +99,12 @@ export function AdministrationAccountName({
 }
 
 /**
- * Shortens the long hexadecimal run of a raw ID to its ends, so the chip shows which ID it is
- * without wrapping: `mod:pub_v1_6394…0745.azure_cloud_sect`.
+ * A raw ID as its chip shows it: a package ID by the local name its author chose,
+ * `azure_cloud_sect`, and any other ID with its long hexadecimal run shortened to its ends,
+ * `pub_v1_6394…0745`. The chip's title and copy button keep the whole ID.
  */
 function abbreviateAdministrationId(value: string): string {
+  if (WORKSHOP_PACKAGE_ID_PATTERN.test(value)) return workshopPackageLocalNameOf(value);
   return value.replace(/[0-9a-f]{16,}/gu, (run) => `${run.slice(0, 4)}…${run.slice(-4)}`);
 }
 

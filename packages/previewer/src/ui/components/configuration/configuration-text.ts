@@ -1,3 +1,4 @@
+import { workshopPackageLocalNameOf, workshopPublisherIdAbbreviation } from '@daoyuan/content/workshop-identity';
 import type { MessageParameters } from '@daoyuan/i18n/core';
 
 import type { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
@@ -193,23 +194,26 @@ export function configurationGroupFacts(group: ConfigurationOverviewGroupNodeV1,
 }
 
 /** A publisher as a byline: "by 清风", or Official. */
-export function configurationPublisherText(key: string, t: ConfigurationTranslator): string {
+export function configurationPublisherText(key: string, name: string | null, t: ConfigurationTranslator): string {
   if (key === 'official') return t('publisher.official');
-  return t('publisher.id', { id: configurationPublisherName(key, t) });
+  return t('publisher.id', { id: configurationPublisherName(key, name, t) });
 }
 
 /**
- * A publisher's name alone, as a list row's second column and the publisher filter show it. Display names are not in
- * the projection yet, so MODs show a shortened publisher ID.
+ * A publisher's name alone, as a list row's second column and the publisher filter show it: Official for DLC, the
+ * name the Registry publishes from the publisher's Discord account, or a shortened publisher ID for a MOD the
+ * Registry no longer lists.
  */
-export function configurationPublisherName(key: string, t: ConfigurationTranslator): string {
+export function configurationPublisherName(key: string, name: string | null, t: ConfigurationTranslator): string {
   if (key === 'official') return t('publisher.official');
-  return key.length > 12 ? `${key.slice(0, 11)}…` : key;
+  if (name !== null) return name;
+  return workshopPublisherIdAbbreviation(key);
 }
 
-/** A long ID kept readable at both ends, as the board writes it: "mod:pub_v1_6394…azure_cloud_sect". */
-export function configurationIdText(id: string): string {
-  const HEAD = 15;
-  const TAIL = 16;
-  return id.length > HEAD + TAIL + 1 ? `${id.slice(0, HEAD)}…${id.slice(-TAIL)}` : id;
+/**
+ * An item's ID as its identity line shows it: a package by the local name its author chose ("azure_cloud_sect"),
+ * a component by its whole ID. Names may repeat across publishers, so the whole ID stays in the title.
+ */
+export function configurationIdText(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'ownerId'>): string {
+  return node.kind === 'package' ? workshopPackageLocalNameOf(node.ownerId) : node.ownerId;
 }
