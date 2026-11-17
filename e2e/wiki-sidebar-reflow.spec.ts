@@ -75,6 +75,27 @@ async function openGallery(page: Page) {
   return toggle;
 }
 
+test('Tab skips a filter group while it fades out', async ({ page }) => {
+  await openGallery(page);
+  const toggle = page.getByRole('button', { name: galleryState('collapseFilterGroup'), exact: true }).first();
+  const panel = page.locator(`id=${await toggle.getAttribute('aria-controls')}`);
+  await toggle.press('Tab');
+  expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await panel.evaluate((element) => {
+    element.addEventListener('animationstart', function pauseExit(event) {
+      if (event.target !== element) return;
+      element.removeEventListener('animationstart', pauseExit);
+      for (const animation of element.getAnimations()) animation.pause();
+    });
+  });
+  await toggle.press('Enter');
+  await expect.poll(() => panel.evaluate((element) => (
+    element.getAnimations().some((animation) => animation.playState === 'paused')
+  ))).toBe(true);
+  await page.keyboard.press('Tab');
+  expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+});
+
 async function captureNextClick(page: Page) {
   const listName = gallery('characterList');
   await page.getByRole('button', { name: filterToggleName }).evaluate((button, listName) => {

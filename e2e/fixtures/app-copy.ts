@@ -24,6 +24,7 @@ export const wikiGallery = catalog({
 /** apps/wiki/src/features/gallery/components/messages.ts */
 export const wikiGalleryState = catalog({
   noMatchingCharacters: 'No matching characters',
+  collapseFilterGroup: 'Collapse filter group',
 });
 
 /** apps/wiki/src/app/composition/chrome-messages.ts */

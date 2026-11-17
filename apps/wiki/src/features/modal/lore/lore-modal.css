@@ -17,7 +17,10 @@
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--text) 2.5%, transparent);
-  animation: c-lore-rise 520ms var(--ease-out) 160ms both;
+}
+
+.c-modal-frame__backdrop[data-entering] .c-lore__keys {
+  animation: c-lore-rise 520ms var(--ease-out) calc(160ms + var(--modal-entrance-offset, 0ms)) backwards;
 }
 
 .c-lore__keys:not([data-measured]):has(> .c-lore__keys-list) {
@@ -179,7 +182,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-lore__keys,
+  .c-modal-frame__backdrop[data-entering] .c-lore__keys,
   .c-lore__keys[data-revealing] .c-lore__key[data-folded] {
     animation: none;
   }
