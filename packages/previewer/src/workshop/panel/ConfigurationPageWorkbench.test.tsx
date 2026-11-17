@@ -153,26 +153,29 @@ describe('ConfigurationPageWorkbench empty canvas', () => {
     const selection = useEphemeralFileSelection(preview.actions);
     return (
       <LocalFilePicker preview={preview} selection={selection}>
-        {({ action, details, emptyCanvas }) => (
-          <ConfigurationPageWorkbench
-            actions={null}
-            busy={false}
-            emptyCanvas={emptyCanvas}
-            feedback={null}
-            fileName={selection.selectedFileName}
-            headerStats={[]}
-            heading={<h1>Configuration</h1>}
-            layout="desktop"
-            menuItems={[]}
-            menuLabel="Configuration menu"
-            onSelectedNodeIdChange={() => undefined}
-            preview={preview}
-            selectedNodeId={null}
-            setup={details}
-            surface="file"
-            task={action}
-            title="Configuration"
-          />
+        {({ action, input, details, emptyCanvas }) => (
+          <>
+            {input}
+            <ConfigurationPageWorkbench
+              actions={null}
+              busy={false}
+              emptyCanvas={emptyCanvas}
+              feedback={null}
+              fileName={selection.selectedFileName}
+              headerStats={[]}
+              heading={<h1>Configuration</h1>}
+              layout="desktop"
+              menuItems={[]}
+              menuLabel="Configuration menu"
+              onSelectedNodeIdChange={() => undefined}
+              preview={preview}
+              selectedNodeId={null}
+              setup={details}
+              surface="file"
+              task={action}
+              title="Configuration"
+            />
+          </>
         )}
       </LocalFilePicker>
     );
