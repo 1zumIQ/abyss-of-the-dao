@@ -1,201 +1,194 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SWRConfig } from 'swr';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  WorkshopMutationError,
-} from '@daoyuan/workshop-client/shell/client-http';
-
+import { messages } from './messages';
 import { PublicationRetry } from './publication-retry';
 
-const ids = [
-  '019b1022-8a8e-7a86-96e8-3d458ac39603',
-  '019b1022-8a8e-7a86-96e8-3d458ac39604',
-] as const;
-
-const mocks = vi.hoisted(() => {
-  return {
-    mutate: vi.fn(),
-    sendMutation: vi.fn(),
-    uuidV7: vi.fn(),
-  };
-});
-
-vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
-vi.mock('swr', () => ({
-  useSWRConfig: () => ({ mutate: mocks.mutate }),
-}));
-vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
-  sendWorkshopMutation: mocks.sendMutation,
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) => (
+  translate(workshopShellMessages, 'en', key, parameters)
+);
 
 const releasePublicationId = '01890d57-02d8-7cc1-98a1-123456789a03';
-const targetLabel =
-  `mod:pub.snow@1.2.3（发布 ${releasePublicationId}）`;
+const attemptsPath = `/workshop/api/review/publications/${releasePublicationId}/attempts`;
+const targetLabel = `mod:pub.snow@1.2.3（发布 ${releasePublicationId}）`;
+
+type Reply = Readonly<{ status: number; body: unknown }> | 'network-failure';
+
+const accepted: Reply = {
+  status: 200,
+  body: {
+    schemaVersion: 1,
+    data: { releasePublicationId, attemptId: '01890d57-02d8-7cc1-98a1-123456789a04', changed: true },
+  },
+};
+
+/** The retry endpoint as the browser reaches it, answering each POST from a queue. */
+function createRetryApi() {
+  const replies: Reply[] = [];
+  const posts: { clientRequestId: string; body: Record<string, unknown> }[] = [];
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const path = new URL(href, window.location.origin).pathname;
+    if (init?.method !== 'POST' || path !== attemptsPath) {
+      return new Response(JSON.stringify({ schemaVersion: 1, data: { items: [], nextCursor: null } }), { status: 200 });
+    }
+    const body = JSON.parse(String(init.body)) as { data: { clientRequestId: string } };
+    posts.push({ clientRequestId: body.data.clientRequestId, body });
+    const reply = replies.shift() ?? accepted;
+    if (reply === 'network-failure') throw new TypeError('Failed to fetch');
+    return new Response(JSON.stringify(reply.body), {
+      status: reply.status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+  return { fetch: fetchStub, posts, reply: (...next: Reply[]) => replies.push(...next) };
+}
+
+let api: ReturnType<typeof createRetryApi>;
 
 beforeEach(() => {
-  mocks.mutate.mockReset();
-  mocks.sendMutation.mockReset();
-  mocks.uuidV7.mockReset();
-  ids.forEach((id) => mocks.uuidV7.mockReturnValueOnce(id));
+  api = createRetryApi();
+  vi.stubGlobal('fetch', api.fetch);
 });
 
-describe('PublicationRetry command outcome', () => {
-  function renderRetry(onProjectionRefresh?: () => Promise<void>) {
-    return render(
-      <PublicationRetry
-        releasePublicationId={releasePublicationId}
-        onProjectionRefresh={onProjectionRefresh}
-        targetLabel={targetLabel}
-      />,
-    );
-  }
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
-  it('refreshes the exact containing operations page after registration', async () => {
+function renderRetry(props: Partial<Parameters<typeof PublicationRetry>[0]> = {}) {
+  const element = (next: Partial<Parameters<typeof PublicationRetry>[0]>) => (
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <PublicationRetry releasePublicationId={releasePublicationId} targetLabel={targetLabel} {...next} />
+    </SWRConfig>
+  );
+  const view = render(element(props));
+  return { ...view, rerenderWith: (next: Partial<Parameters<typeof PublicationRetry>[0]>) => view.rerender(element(next)) };
+}
+
+const retryButton = () => screen.getByRole('button', { name: t('publicationretry.retryPublication') });
+const confirmDialogName = t('publicationretryconfirmationpolicy.registerANewPublicationRetry');
+
+function confirmRetry() {
+  fireEvent.click(retryButton());
+  fireEvent.click(screen.getByRole('button', { name: t('publicationretryconfirmationpolicy.confirmPublicationRetry') }));
+}
+
+async function scheduled(): Promise<HTMLElement> {
+  return screen.findByRole('button', { name: t('publicationretry.publicationRetryRegistered') });
+}
+
+describe('PublicationRetry command outcome', () => {
+  it('registers the retry by request ID only and refreshes the containing page', async () => {
     const onProjectionRefresh = vi.fn(async () => undefined);
-    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
-    mocks.mutate.mockResolvedValue(undefined);
-    renderRetry(onProjectionRefresh);
+    renderRetry({ onProjectionRefresh });
 
     confirmRetry();
 
     await waitFor(() => expect(onProjectionRefresh).toHaveBeenCalledOnce());
-    expect(mocks.sendMutation.mock.calls[0]?.[0].body).not.toHaveProperty(
-      'data.releasePublicationId',
-    );
+    expect(api.posts).toHaveLength(1);
+    expect(api.posts[0]!.body).toEqual({ schemaVersion: 1, data: { clientRequestId: api.posts[0]!.clientRequestId } });
+    expect(api.posts[0]!.clientRequestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
   });
 
-  function confirmRetry() {
-    fireEvent.click(screen.getByRole('button', { name: "Retry publication" }));
-    fireEvent.click(screen.getByRole('button', { name: "Confirm retry" }));
-  }
-
-  it('never presents or resubmits a committed retry when refresh fails', async () => {
-    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
-    mocks.mutate
+  it('never presents or resubmits a committed retry when the refresh fails', async () => {
+    const onProjectionRefresh = vi.fn()
       .mockRejectedValueOnce(new Error('GET unavailable'))
-      .mockResolvedValueOnce(undefined);
-    renderRetry();
+      .mockResolvedValue(undefined);
+    renderRetry({ onProjectionRefresh });
 
     confirmRetry();
 
-    expect(await screen.findByText(
-      /Publication resumes.*Refresh to see the result/u,
-    )).toBeInTheDocument();
-    const committedButton = screen.getByRole('button', {
-      name: "Retry scheduled",
-    });
-    expect(committedButton).toBeDisabled();
-    fireEvent.click(committedButton);
-    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    const committedMessage = t('publicationretry.retryRegisteredPublicationContinuesFromCurrentProgress');
+    expect(await screen.findByText(t('publicationretry.theLatestStateCouldNotBeLoadedReloadOnly', { value1: committedMessage })))
+      .toBeVisible();
+    const committed = await scheduled();
+    expect(committed).toBeDisabled();
+    fireEvent.click(committed);
+    expect(api.posts).toHaveLength(1);
+  });
 
-    fireEvent.click(screen.getByRole('button', {
-      name: "Reload status",
-    }));
+  it('reloads the status of a committed retry without resubmitting it', async () => {
+    const onProjectionRefresh = vi.fn()
+      .mockRejectedValueOnce(new Error('GET unavailable'))
+      .mockResolvedValue(undefined);
+    renderRetry({ onProjectionRefresh });
+    confirmRetry();
+
+    fireEvent.click(await screen.findByRole('button', { name: t('publicationretry.reloadPublicationStatus') }));
+
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Reload status' }))
-        .not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: t('publicationretry.reloadPublicationStatus') })).not.toBeInTheDocument();
     });
-
-    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(t('publicationretry.publicationRetryRegisteredLatestStateReloaded'))).toBeVisible();
+    expect(api.posts).toHaveLength(1);
   });
 
   it('reuses the request ID only while the command outcome is unknown', async () => {
-    mocks.sendMutation
-      .mockRejectedValueOnce(new WorkshopMutationError(
-        'The outcome is not yet confirmed',
-        null,
-        null,
-        true,
-      ))
-      .mockResolvedValueOnce({ schemaVersion: 1, data: {} });
-    mocks.mutate.mockResolvedValueOnce(undefined);
+    api.reply('network-failure');
     renderRetry();
 
     confirmRetry();
-    await screen.findByText('Network failed; the result is unconfirmed. Retry with the same content.');
+    expect(await screen.findByText(shell('mutationfailure.networkUnconfirmed'))).toBeVisible();
     confirmRetry();
-    expect(await screen.findByRole('button', { name: 'Retry scheduled' }))
-      .toBeDisabled();
+    expect(await scheduled()).toBeDisabled();
 
-    expect(mocks.sendMutation).toHaveBeenCalledTimes(2);
-    expect(mocks.sendMutation.mock.calls[0]![0].body).toEqual({
-      schemaVersion: 1,
-      data: { clientRequestId: ids[0] },
-    });
-    expect(mocks.sendMutation.mock.calls[1]?.[0].body)
-      .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
+    expect(api.posts).toHaveLength(2);
+    expect(api.posts[1]!.clientRequestId).toBe(api.posts[0]!.clientRequestId);
   });
 
   it('rotates the request ID after a definitive failed command', async () => {
-    mocks.sendMutation
-      .mockRejectedValueOnce(new WorkshopMutationError(
-        "Retry not allowed in this status",
-        409,
-        'PUBLICATION_NOT_RETRYABLE',
-      ))
-      .mockResolvedValueOnce({ schemaVersion: 1, data: {} });
-    mocks.mutate.mockResolvedValueOnce(undefined);
+    api.reply({
+      status: 409,
+      body: { schemaVersion: 1, data: { code: 'PUBLICATION_NOT_RETRYABLE', message: 'Private detail' } },
+    });
     renderRetry();
 
     confirmRetry();
-    await screen.findByText("Retry not allowed in this status");
+    expect(await screen.findByText(t('publicationretry.theCurrentStatusDoesNotAllowRetries'))).toBeVisible();
     confirmRetry();
-    expect(await screen.findByRole('button', { name: 'Retry scheduled' }))
-      .toBeDisabled();
+    expect(await scheduled()).toBeDisabled();
 
-    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.clientRequestId)
-      .toBe(ids[0]);
-    expect(mocks.sendMutation.mock.calls[1]?.[0].body.data.clientRequestId)
-      .toBe(ids[1]);
+    expect(api.posts).toHaveLength(2);
+    expect(api.posts[1]!.clientRequestId).not.toBe(api.posts[0]!.clientRequestId);
   });
 
-  it('aborts without registering an attempt and restores focus to the retry trigger', async () => {
+  it('names the target in the confirmation, and cancelling registers nothing and restores focus', async () => {
     renderRetry();
-    const trigger = screen.getByRole('button', { name: "Retry publication" });
+    const trigger = retryButton();
     trigger.focus();
     fireEvent.click(trigger);
 
-    const dialog = screen.getByRole('dialog', { name: "Retry publication?" });
+    const dialog = screen.getByRole('dialog', { name: confirmDialogName });
     expect(dialog).toHaveAccessibleDescription(
-      new RegExp(`Target: ${targetLabel}`, 'u'),
+      expect.stringContaining(shell('highriskconfirmationdescription.target', { value1: targetLabel })),
     );
-    expect(mocks.sendMutation).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
+    fireEvent.click(screen.getByRole('button', { name: shell('confirmdialog.cancel') }));
 
     await waitFor(() => expect(trigger).toHaveFocus());
-    expect(mocks.sendMutation).not.toHaveBeenCalled();
+    expect(api.posts).toHaveLength(0);
   });
 
-  it('closes a prepared retry when its projection becomes stale', async () => {
+  it('closes a prepared retry when its projection becomes stale, and does not reopen it', async () => {
     const view = renderRetry();
-    fireEvent.click(screen.getByRole('button', { name: "Retry publication" }));
-    expect(screen.getByRole('dialog', { name: "Retry publication?" }))
-      .toBeInTheDocument();
+    fireEvent.click(retryButton());
+    expect(screen.getByRole('dialog', { name: confirmDialogName })).toBeVisible();
 
-    view.rerender(
-      <PublicationRetry
-        disabled
-        releasePublicationId={releasePublicationId}
-        targetLabel={targetLabel}
-      />,
-    );
+    view.rerenderWith({ disabled: true });
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: "Retry publication?" }))
-        .not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: confirmDialogName })).not.toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: "Retry publication" })).toBeDisabled();
-    view.rerender(
-      <PublicationRetry
-        releasePublicationId={releasePublicationId}
-        targetLabel={targetLabel}
-      />,
-    );
-    expect(screen.queryByRole('dialog', { name: "Retry publication?" }))
-      .not.toBeInTheDocument();
-    expect(mocks.sendMutation).not.toHaveBeenCalled();
+    expect(retryButton()).toBeDisabled();
+    view.rerenderWith({});
+    expect(screen.queryByRole('dialog', { name: confirmDialogName })).not.toBeInTheDocument();
+    expect(api.posts).toHaveLength(0);
   });
 });

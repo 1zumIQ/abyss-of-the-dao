@@ -47,6 +47,7 @@ describe('Workshop migration connection configuration', () => {
     candidateUrl.replace('database.example.com', 'other.example.com'),
     candidateUrl.replace('/postgres', '/wrong_database'),
   ])('rejects a mismatched or overridden production candidate %#', connectionString => {
+    // Configuration errors carry their stable code as the message; there is no separate field.
     expect(() => resolveWorkshopPostgresConfiguration('production', {
       ...candidate, STORAGE_PROD_DATABASE_URL_UNPOOLED: connectionString,
     })).toThrow('WORKSHOP_DATABASE_CANDIDATE_CONFIGURATION_INVALID');
@@ -131,8 +132,8 @@ describe('Workshop migration connection configuration', () => {
     }
 
     expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toBe(
-      `Workshop migration configuration is invalid: ${variableName}`,
-    );
+    // The message names the variable for the operator and never echoes its value.
+    expect((failure as Error).message).toContain(variableName);
+    expect((failure as Error).message).not.toContain(value);
   });
 });

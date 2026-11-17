@@ -33,6 +33,10 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
+/** A thrown ZodError, identified by one issue's path and code. */
+const zodIssue = (path: readonly PropertyKey[], code: string) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
+
 describe('validation snapshot submission normalization', () => {
   it('freezes blur metadata into the canonical Submission identity', () => {
     const draft = createValidValidationDraft();
@@ -266,7 +270,7 @@ describe('validation snapshot submission normalization', () => {
     expect(() => submissionReviewQueueSummaryCodec.decode({
       schemaVersion: 2,
       data: encoded.envelope.data,
-    })).toThrow();
+    })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     expect(() => submissionReviewQueueSummaryCodec.decode({
       schemaVersion: 1,
       data: {
@@ -274,7 +278,7 @@ describe('validation snapshot submission normalization', () => {
         packageId: `dlc:daoyuan.${'a'.repeat(117)}`,
         packageType: 'dlc',
       },
-    })).toThrow();
+    })).toThrow(zodIssue(['data', 'packageId'], 'custom'));
   });
 
   it('deterministically encodes a passing run while preserving script resource references', async () => {

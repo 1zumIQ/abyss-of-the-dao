@@ -791,16 +791,16 @@ describe('PackageRelease closure', () => {
   it('rejects current image metadata and private artifact drift', () => {
     const release = releaseFixture();
     const asset = release.assets[0];
-    expect(asset).toBeDefined();
+    if (!asset) throw new Error('Expected a release asset fixture');
 
     expect(packageReleasePrivateDataSchema.safeParse({
       ...release,
       assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
-    }).success).toBe(false);
+    }).error?.issues).toEqual([expect.objectContaining({ code: 'custom', path: ['assets', 0] })]);
     expect(packageReleasePrivateDataSchema.safeParse({
       ...release,
       artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
-    }).success).toBe(false);
+    }).error?.issues).toEqual([expect.objectContaining({ code: 'custom', path: ['artifact'] })]);
   });
 });
 

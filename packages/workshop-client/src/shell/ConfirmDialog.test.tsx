@@ -4,7 +4,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+
 import { ConfirmDialog } from './ConfirmDialog';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 
 function ConfirmHarness({ onConfirm }: { onConfirm: () => void }) {
   const [open, setOpen] = useState(true);
@@ -22,16 +27,21 @@ function ConfirmHarness({ onConfirm }: { onConfirm: () => void }) {
 }
 
 describe('ConfirmDialog', () => {
-  it('renders title, description, and fires onConfirm from the confirm button', () => {
+  it('names and describes the dialog from its title and description', () => {
+    render(<ConfirmHarness onConfirm={vi.fn()} />);
+
+    expect(screen.getByRole('dialog', { name: 'Version conflict' })).toHaveAccessibleDescription(
+      '这份草稿已在其他地方被修改。',
+    );
+  });
+
+  it('confirms from the labelled confirm button', () => {
     const onConfirm = vi.fn();
     render(<ConfirmHarness onConfirm={onConfirm} />);
 
-    expect(screen.getByRole('dialog', { name: "Version conflict" })).toHaveAccessibleDescription(
-      '这份草稿已在其他地方被修改。',
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
-    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledOnce();
   });
 
   it('reports cancellation through onOpenChange without confirming', () => {
@@ -47,7 +57,7 @@ describe('ConfirmDialog', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
+    fireEvent.click(screen.getByRole('button', { name: t('confirmdialog.cancel') }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -64,7 +74,7 @@ describe('ConfirmDialog', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: "Cancel" })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Confirm" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('confirmdialog.cancel') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('confirmdialog.confirm') })).toBeDisabled();
   });
 });

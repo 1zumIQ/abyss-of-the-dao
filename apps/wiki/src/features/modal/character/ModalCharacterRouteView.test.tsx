@@ -251,13 +251,13 @@ describe('modal character static asset route view', () => {
         mutate: linksMutate,
       });
 
-    const { container } = render(
+    render(
       <ModalInteractionProvider initialState={{ backgroundSearch: '?q=%E6%9E%97' }}>
         <ModalCharacterRouteView version="v53" data={foundData} />
       </ModalInteractionProvider>,
     );
 
-    expect(container.querySelector('mark')).toHaveTextContent('林');
+    expect(screen.getByRole('mark')).toHaveTextContent('林');
     expect(window.location.search).toBe('');
   });
 });

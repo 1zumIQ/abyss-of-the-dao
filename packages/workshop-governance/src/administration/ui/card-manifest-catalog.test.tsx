@@ -1,11 +1,16 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CardManifestAdministrationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
 
 import { CardManifestCatalog, CardManifestVersionPicker } from './card-manifest-catalog';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
 
@@ -80,17 +85,33 @@ const view: CardManifestAdministrationViewV1 = {
 
 beforeEach(() => router.replace.mockClear());
 
+const picker = () => screen.getByRole('combobox', { name: t('cardmanifestcatalog.coreVersion') });
+
 describe('CardManifestVersionPicker', () => {
-  it('offers every core version and replaces the history entry when one is picked', () => {
+  it('offers every core version with its component and entry counts', () => {
     render(<CardManifestVersionPicker view={view} />);
 
-    const picker = screen.getByRole('combobox', { name: 'Core version' });
-    expect(picker).toHaveValue('5.5.0');
-    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      '5.5.0 · 2 components · 2 entries',
-      '5.4.0 · 1 component · 1 entry',
+    expect(picker()).toHaveValue('5.5.0');
+    // The singular and plural counts are the behaviour here.
+    expect(within(picker()).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      t('cardmanifestcatalog.versionOption', {
+        version: '5.5.0',
+        components: t('cardmanifestcatalog.componentsMany', { count: 2 }),
+        entries: t('cardmanifestcatalog.entriesMany', { count: 2 }),
+      }),
+      t('cardmanifestcatalog.versionOption', {
+        version: '5.4.0',
+        components: t('cardmanifestcatalog.componentsOne'),
+        entries: t('cardmanifestcatalog.entriesOne'),
+      }),
     ]);
-    fireEvent.change(picker, { target: { value: '5.4.0' } });
+  });
+
+  it('replaces the history entry when a version is picked', () => {
+    render(<CardManifestVersionPicker view={view} />);
+
+    fireEvent.change(picker(), { target: { value: '5.4.0' } });
+
     expect(router.replace).toHaveBeenCalledWith(
       '/workshop/admin/card-manifests?coreVersion=5.4.0',
       { scroll: false },
@@ -99,35 +120,63 @@ describe('CardManifestVersionPicker', () => {
 });
 
 describe('CardManifestCatalog', () => {
+  const entriesOf = (name: string) => t('cardmanifestcatalog.entriesOf', { name });
+  const componentRows = () => {
+    // Each component row is followed by its hidden-or-open detail row.
+    const [, core, , sects] = within(screen.getByRole('table')).getAllByRole('row', { hidden: true });
+    return { core: core!, sects: sects! };
+  };
+
   it('shows the selected manifest with its facts and copyable checksums', () => {
     render(<CardManifestCatalog view={view} />);
 
-    expect(screen.getByRole('heading', { name: '道渊 · core 5.5.0' })).toBeVisible();
+    expect(screen.getByRole('heading', {
+      name: t('cardmanifestcatalog.selectedTitle', { name: '道渊', version: '5.5.0' }),
+    })).toBeVisible();
     expect(screen.getByTitle(manifestHash)).toBeVisible();
     expect(screen.getByTitle(sourceHash)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Copy manifest checksum' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Copy source content checksum' })).toBeVisible();
+    expect(screen.getByRole('button', { name: t('cardmanifestcatalog.copyManifestChecksum') })).toBeVisible();
+    expect(screen.getByRole('button', { name: t('cardmanifestcatalog.copySourceContentChecksum') })).toBeVisible();
   });
 
-  it('lists components in one table whose rows open to their entries', () => {
+  it('names whether a component is required and what it depends on', () => {
     render(<CardManifestCatalog view={view} />);
 
-    const table = screen.getByRole('table');
-    const [, core, , sects] = within(table).getAllByRole('row');
-    expect(sects).toHaveTextContent('Optional');
-    expect(sects).toHaveTextContent('daoyuan.core.characters ^5.5');
-    const coreToggle = within(core!).getByRole('button', { name: 'Collapse Core characters' });
-    expect(coreToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('list', { name: 'Entries of Core characters' })).toHaveTextContent('瑶汐');
+    const [, , requirement, , dependsOn] = within(componentRows().sects).getAllByRole('cell');
+    expect(requirement).toHaveTextContent(t('cardmanifestcatalog.optional'));
+    expect(dependsOn).toHaveTextContent('daoyuan.core.characters ^5.5');
+  });
 
-    const sectsToggle = within(sects!).getByRole('button', { name: 'Expand Sect system' });
-    expect(screen.queryByRole('list', { name: 'Entries of Sect system' })).toBeNull();
-    fireEvent.click(sectsToggle);
-    expect(sectsToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('list', { name: 'Entries of Sect system' }))
-      .toHaveTextContent('Disabled by default');
+  it('opens the first component to its entries and keeps the others closed', () => {
+    render(<CardManifestCatalog view={view} />);
 
-    fireEvent.click(coreToggle);
-    expect(screen.queryByRole('list', { name: 'Entries of Core characters' })).toBeNull();
+    const { core, sects } = componentRows();
+    expect(within(core).getByRole('button', { name: t('cardmanifestcatalog.collapseComponent', { name: 'Core characters' }) }))
+      .toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('list', { name: entriesOf('Core characters') })).toHaveTextContent('瑶汐');
+    expect(within(sects).getByRole('button', { name: t('cardmanifestcatalog.expandComponent', { name: 'Sect system' }) }))
+      .toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: entriesOf('Sect system') })).toBeNull();
+  });
+
+  it('opens a closed component to its entries', () => {
+    render(<CardManifestCatalog view={view} />);
+
+    const toggle = within(componentRows().sects)
+      .getByRole('button', { name: t('cardmanifestcatalog.expandComponent', { name: 'Sect system' }) });
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(screen.getByRole('list', { name: entriesOf('Sect system') }))
+      .getByText(t('cardmanifestcatalog.disabledByDefault'))).toBeInTheDocument();
+  });
+
+  it('closes an open component', () => {
+    render(<CardManifestCatalog view={view} />);
+
+    fireEvent.click(within(componentRows().core)
+      .getByRole('button', { name: t('cardmanifestcatalog.collapseComponent', { name: 'Core characters' }) }));
+
+    expect(screen.queryByRole('list', { name: entriesOf('Core characters') })).toBeNull();
   });
 });

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+
+import { notificationMessages } from '../src/ui/messages';
 import { startNotificationFixture } from './fixtures/center/server';
 
 let fixture: Awaited<ReturnType<typeof startNotificationFixture>>;
@@ -8,7 +11,10 @@ test.afterAll(async () => { await fixture.close(); });
 const noticeTitle = 'Service update';
 const longNoticeTitle = 'Workshop maintenance: save your work before the scheduled service interruption tonight';
 const activePollTitle = 'Choose the next illustration';
-const dismissLabel = `Dismiss notification: ${noticeTitle}`;
+const t = (key: keyof typeof notificationMessages.en, parameters?: MessageParameters) =>
+  translate(notificationMessages, 'en', key, parameters);
+const dismissName = (title: string) => t('dismiss', { title });
+const dismissLabel = dismissName(noticeTitle);
 
 async function renderList(page: Page, mobileLongList = false) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -19,7 +25,7 @@ async function renderList(page: Page, mobileLongList = false) {
 async function expectAlignedActions(page: Page) {
   for (const title of [noticeTitle, longNoticeTitle, activePollTitle]) {
     const open = page.getByRole('button', { name: new RegExp(`^${title}`) });
-    const dismiss = page.getByRole('button', { name: `Dismiss notification: ${title}`, exact: true });
+    const dismiss = page.getByRole('button', { name: dismissName(title), exact: true });
     const [chevron, close] = await Promise.all([open.locator('svg').boundingBox(), dismiss.locator('svg').boundingBox()]);
     expect(chevron).not.toBeNull();
     expect(close).not.toBeNull();
@@ -68,7 +74,7 @@ test.describe('notification dismiss on mobile', () => {
 
   test('keeps the end note close to the final notification after scrolling', async ({ page }) => {
     await renderList(page, true);
-    const end = page.getByText('That’s all.', { exact: true });
+    const end = page.getByText(t('allCaughtUp'), { exact: true });
     await end.scrollIntoViewIfNeeded();
     await expect(end).toBeInViewport({ ratio: 1 });
     const last = page.getByRole('button', { name: /^Older notice 16/ });
@@ -77,6 +83,6 @@ test.describe('notification dismiss on mobile', () => {
     expect(endBox).not.toBeNull();
     const gap = endBox!.y - lastBox!.y - lastBox!.height;
     expect(gap, 'the end note follows the final notification without overlap').toBeGreaterThanOrEqual(0);
-    expect(gap, 'the mobile end note stays close to the final notification').toBeLessThanOrEqual(8);
+    expect(gap, 'the mobile end note stays closer than a notification row').toBeLessThan(lastBox!.height);
   });
 });

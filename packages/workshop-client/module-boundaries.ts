@@ -9,8 +9,17 @@ export default {
       : key.startsWith('./server/') ? 'server'
         : 'browser-safe',
     toId: 'capability-directory',
+    // The shell's message catalog is test support, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
   },
+  testSupportEntries: [
+    {
+      id: 'workshop-client.test.messages',
+      entryFile: 'packages/workshop-client/testing/messages.ts',
+      importPath: '@daoyuan/workshop-client/testing/messages',
+    },
+  ],
   entryFamilyTargets: {
     // Feature views link to public Workshop pages through the typed route builder.
     'workshop-public-navigation': ['workshop-client.navigation'],

@@ -1,12 +1,17 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
+import { WORKSHOP_PACKAGE_TAG_IDS, type WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
+import { translate } from '@daoyuan/i18n/core';
+import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
 
+import { messages } from './messages';
 import { PackageTagSelector } from './PackageTagSelector';
+
+const tag = (id: WorkshopPackageTagId) => screen.getByRole('checkbox', { name: workshopPackageTagLabel(id, 'en') });
 
 function Harness({
   initial = [] as readonly WorkshopPackageTagId[],
@@ -31,27 +36,32 @@ function Harness({
 }
 
 describe('PackageTagSelector', () => {
-  it('offers only the controlled catalog and emits catalog order', () => {
+  it('offers only the controlled catalog, without free-form entry', () => {
+    render(<Harness />);
+
+    const group = screen.getByRole('group', { name: translate(messages, 'en', 'basicinformationform.topicTags') });
+    expect(new Set(within(group).getAllByRole('checkbox'))).toEqual(new Set(WORKSHOP_PACKAGE_TAG_IDS.map(tag)));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('emits selected tags in catalog order', () => {
     const onValue = vi.fn();
     render(<Harness onValue={onValue} />);
 
-    expect(screen.getByRole('group', { name: "Tags" })).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
-    fireEvent.click(screen.getByRole('checkbox', { name: "Other" }));
-    fireEvent.click(screen.getByRole('checkbox', { name: "Story" }));
+    fireEvent.click(tag('other'));
+    fireEvent.click(tag('story'));
 
     expect(onValue).toHaveBeenLastCalledWith(['story', 'other']);
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('disables only unselected tags at the five-tag limit', () => {
     render(<Harness initial={['story', 'character', 'gameplay', 'utility', 'visual']} />);
 
-    expect(screen.getByRole('checkbox', { name: "Other" })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: "Story" })).toBeEnabled();
+    expect(tag('other')).toBeDisabled();
+    expect(tag('story')).toBeEnabled();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: "Story" }));
-    expect(screen.getByRole('checkbox', { name: "Other" })).toBeEnabled();
+    fireEvent.click(tag('story'));
+    expect(tag('other')).toBeEnabled();
   });
 
   it('disables every option in read-only mode', () => {

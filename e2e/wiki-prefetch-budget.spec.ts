@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { createRscRequestUrl } from 'vinext/internal/server/app-rsc-cache-busting';
+import { waitForSettledPage } from './fixtures/settle';
 
 type RscRequest = {
   pathname: string;
@@ -11,8 +12,6 @@ type RscRequest = {
   segmentPrefetch: string | null;
   renderMode: string | null;
 };
-
-const productionBudgetEnabled = process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true';
 
 function captureRscRequests(page: Page): RscRequest[] {
   const requests: RscRequest[] = [];
@@ -42,8 +41,7 @@ function captureDocumentRequests(page: Page): string[] {
   return requests;
 }
 
-test.describe('production Wiki prefetch budget', () => {
-  test.skip(!productionBudgetEnabled, 'requires a production Wiki artifact');
+test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }, () => {
 
   test('mobile intent reuses full content and a shared loading shell', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -55,8 +53,8 @@ test.describe('production Wiki prefetch budget', () => {
     await expect(page.getByRole('button', {
       name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
     })).toBeEnabled();
-    // Observe the hydrated shell before exercising intent prefetch.
-    await page.waitForTimeout(1_500);
+    // Observe the hydrated, idle shell before exercising intent prefetch.
+    await waitForSettledPage(page);
 
     expect(requests).toEqual([]);
 
@@ -64,7 +62,7 @@ test.describe('production Wiki prefetch budget', () => {
     await tabBar.getByRole('link', { name: 'Changelog' }).tap();
     await expect(page).toHaveURL('/changelog');
     await expect(page.getByRole('main', { name: "Changelog" })).toBeVisible();
-    await page.waitForTimeout(500);
+    await waitForSettledPage(page);
     requests.splice(0);
 
     const target = tabBar.getByRole('link', { name: 'Fortunes' });
@@ -212,7 +210,7 @@ test.describe('production Wiki prefetch budget', () => {
     // Rankings registers this mobile back link from an effect, including on desktop.
     await expect(page.getByRole('banner', { includeHidden: true })
       .getByRole('link', { includeHidden: true }).and(page.locator('a[href^="/v"]'))).toBeAttached();
-    await page.waitForTimeout(1_500);
+    await waitForSettledPage(page);
 
     expect(requests).toEqual([]);
 
@@ -234,7 +232,7 @@ test.describe('production Wiki prefetch budget', () => {
     await page.goto('/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/102-%E5%8C%96%E7%A5%9E%E6%9C%9F?q=%E6%9C%9F');
     await expect(page.getByRole('heading', { name: '化神期' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u })).toBeEnabled();
-    await page.waitForTimeout(1_500);
+    await waitForSettledPage(page);
 
     expect(rscRequests).toEqual([]);
     documentRequests.splice(0);
@@ -300,7 +298,7 @@ test.describe('production Wiki prefetch budget', () => {
       for (let index = 0; index < linkCount; index += 1) {
         await links.nth(index).evaluate((link) => link.scrollIntoView({ block: 'center', behavior: 'instant' }));
       }
-      await page.waitForTimeout(1_500);
+      await waitForSettledPage(page);
       expect(rscRequests).toEqual([]);
 
       const internal = links.and(page.locator(`[href^="/v54/"]`));
@@ -348,7 +346,7 @@ test.describe('production Wiki prefetch budget', () => {
         .getByRole('link', { name: target.linkName, exact: true });
       await expect(link).toBeVisible();
       await expect(page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u })).toBeEnabled();
-      await page.waitForTimeout(1_500);
+      await waitForSettledPage(page);
       expect(rscRequests).toEqual([]);
       documentRequests.splice(0);
 
@@ -419,7 +417,7 @@ test.describe('production Wiki prefetch budget', () => {
 
 });
 
-test.describe('built Wiki response cache', () => {
+test.describe('built Wiki response cache', { tag: '@built-cache' }, () => {
   for (const [kind, path] of [
     ['character', `/modal/v53/characters/${encodeURIComponent('林若悠')}`],
     ['Lore', `/modal/v53/lore/${encodeURIComponent('境界体系')}/${encodeURIComponent('10-境界')}`],
@@ -479,8 +477,7 @@ test.describe('built Wiki response cache', () => {
 
 });
 
-test.describe('production Wiki prefetch budget', () => {
-  test.skip(!productionBudgetEnabled, 'requires a production Wiki artifact');
+test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }, () => {
 
   test('canonical and mounted RSC retain separate cache policy', async ({ request }) => {
     const readCanonical = () => request.get('/v53/lore?_rsc=budget-canonical', { headers: { RSC: '1' } });

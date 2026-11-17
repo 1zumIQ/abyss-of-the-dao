@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,13 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 
 import { AdministrationPage } from './admin-page';
+import { messages } from './messages';
 import { WorkFrame, type WorkHeadPackage } from './work-head';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const OPEN_PUBLIC = t('packagegovernance.openInPublicDirectory');
+const COPY_ID = t('packagegovernance.copyPackageId');
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
 
@@ -56,7 +63,7 @@ function renderWork(pkg: WorkHeadPackage = work) {
 
 async function openPhoneMenu() {
   fireEvent.pointerDown(
-    within(screen.getByRole('banner')).getByRole('button', { name: 'More for 青云宗扩展' }),
+    within(screen.getByRole('banner')).getByRole('button', { name: t('packagegovernance.moreFor', { title: '青云宗扩展' }) }),
     { button: 0, ctrlKey: false },
   );
   await flushPendingUpdates();
@@ -77,7 +84,7 @@ describe('A work on a phone', () => {
   it('leads the top bar back to Works', () => {
     renderWork();
 
-    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Back to works' }))
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: t('workhead.backToWorks') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
   });
 
@@ -85,23 +92,37 @@ describe('A work on a phone', () => {
     renderWork();
 
     const menu = await openPhoneMenu();
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Open in public directory', 'Copy package ID', 'Unlist…']);
 
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Unlist… 青云宗扩展' }));
-    await flushPendingUpdates();
-    expect(screen.getByRole('textbox', { name: 'Unlisting reason' })).toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
+      .toEqual([OPEN_PUBLIC, COPY_ID, t('packagegovernance.unlist')]);
   });
 
-  it('opens the public page and copies the package ID from the menu', async () => {
+  it('opens the unlisting reason from the menu', async () => {
+    renderWork();
+    const menu = await openPhoneMenu();
+
+    // The item names its target: "Unlist… 青云宗扩展".
+    fireEvent.click(within(menu).getByRole('menuitem', { name: `${t('packagegovernance.unlist')} 青云宗扩展` }));
+    await flushPendingUpdates();
+
+    expect(screen.getByRole('textbox', { name: t('packagemoderationaction.unlistingReason') })).toBeInTheDocument();
+  });
+
+  it('opens the public page from the menu', async () => {
     renderWork();
 
-    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: 'Open in public directory' }));
-    expect(router.push).toHaveBeenCalledWith(`/workshop/packages/${encodeURIComponent(packageId)}`);
+    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: OPEN_PUBLIC }));
 
-    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: 'Copy package ID' }));
+    expect(router.push).toHaveBeenCalledWith(`/workshop/packages/${encodeURIComponent(packageId)}`);
+  });
+
+  it('copies the package ID from the menu and says so in the top bar', async () => {
+    renderWork();
+
+    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: COPY_ID }));
+
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(packageId));
-    expect(await within(screen.getByRole('banner')).findByText('Copied')).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(t('administrationlist.copied'))).toBeInTheDocument();
   });
 
   it('offers restoring an unlisted work, which has no public page', async () => {
@@ -109,6 +130,6 @@ describe('A work on a phone', () => {
     renderWork({ ...work, availability: 'withdrawn', availabilityRevision: 3, unlistedBy: operator });
 
     expect(within(await openPhoneMenu()).getAllByRole('menuitem').map((item) => item.textContent))
-      .toEqual(['Copy package ID', 'Restore…']);
+      .toEqual([COPY_ID, t('packagegovernance.restore')]);
   });
 });

@@ -44,6 +44,8 @@ function cloudflareDependencies(
   };
 }
 
+// This operator CLI reports through plain errors and log lines (no codes), so the tests
+// pin the phrase that names each outcome or refusal.
 describe('Workshop artifact emergency Cloudflare WAF operation', () => {
   it('resolves the rule by its stable ref and defaults to a dry run', async () => {
     const deps = cloudflareDependencies([

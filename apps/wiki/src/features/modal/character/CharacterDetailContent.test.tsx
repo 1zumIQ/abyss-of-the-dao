@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
@@ -508,7 +508,7 @@ describe('CharacterDetailContent', () => {
   });
 
   it('keeps the outgoing portrait visible while the incoming one loads', () => {
-    const { container, rerender } = render(
+    const { rerender } = render(
       <CharacterDetailContent
         entry={{ kind: 'builtin', version: 'v52', character: su }}
         characterLinks={characterLinks(su)}
@@ -528,11 +528,11 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const leaving = container.querySelector<HTMLImageElement>(
-      `img[src="${suDefaultPortrait.url}"]`,
-    );
-    expect(leaving).toHaveAttribute('src', suDefaultPortrait.url);
-    expect(leaving?.closest('[aria-hidden="true"]')).not.toBeNull();
+    // The outgoing portrait stays drawn for the crossfade, out of the accessibility tree.
+    const leaving = [...screen.queryAllByRole('img', { hidden: true }), ...screen.queryAllByRole('presentation', { hidden: true })]
+      .find((portrait) => portrait.getAttribute('src') === suDefaultPortrait.url);
+    expect(leaving).toBeDefined();
+    expect(isInaccessible(leaving!)).toBe(true);
     const incoming = screen.getByRole('img', { name: '苏千媚' });
     expect(incoming).toHaveAttribute('src', suSecondDefaultPortrait.url);
   });
@@ -598,7 +598,7 @@ describe('CharacterDetailContent', () => {
   });
 
   it('highlights the active search query across modal summary and markdown content', () => {
-    const { container } = render(
+    render(
       <SearchHighlightProvider query="林若悠 玉灵宫 空明幻体">
         <CharacterDetailContent
           entry={{ kind: 'builtin', version: 'v51', character: lin }}
@@ -611,7 +611,7 @@ describe('CharacterDetailContent', () => {
 
     expect(within(screen.getByRole('heading', { name: '林若悠' })).getByText('林若悠'))
       .toBeInTheDocument();
-    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
+    expect(screen.getAllByRole('mark').map((node) => node.textContent))
       .toEqual(expect.arrayContaining(['林若悠', '玉灵宫', '空明幻体']));
   });
 

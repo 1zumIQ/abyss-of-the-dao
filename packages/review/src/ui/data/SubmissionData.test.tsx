@@ -1,42 +1,37 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SWRConfig } from 'swr';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import type {
+  ReviewDecisionTransportV2,
+  ReviewSubmissionDetailTransport,
+  ReviewSubmissionSectionTransport,
+} from '@daoyuan/review/domain';
+import type { WorkshopPublicationStatusDataV1 } from '@daoyuan/publication/domain/browser-transport';
 
-import { SubmissionData } from './SubmissionData';
+import {
+  reviewClientMessages as clientMessages,
+  reviewDisplayMessages as displayMessages,
+} from '@daoyuan/review/testing/messages';
 
-const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
-const nextSubmissionId = '01890d57-02d8-7cc1-98a1-123456789a02';
-const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a09';
-const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789a10';
-const stylePath = 'styles/theme.css';
-const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
+import { messages } from './messages';
+import { SubmissionData, type ReviewAnalysisSlot } from './SubmissionData';
 
-const mocks = vi.hoisted(() => ({
-  detailState: {
-    data: undefined as unknown,
-    error: undefined as unknown,
-    isLoading: false,
-    mutate: vi.fn(),
-  },
-  notFound: vi.fn(),
-  publicationState: {
-    data: undefined as unknown,
-    error: undefined as unknown,
-    isLoading: false,
-    mutate: vi.fn(),
-  },
-  sectionState: {
-    data: undefined as unknown,
-    error: undefined as unknown,
-    isLoading: false,
-    mutate: vi.fn(),
-  },
-  sendMutation: vi.fn(),
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const tc = (key: keyof typeof clientMessages.en, parameters?: MessageParameters) => (
+  translate(clientMessages, 'en', key, parameters)
+);
+const td = (key: keyof typeof displayMessages.en, parameters?: MessageParameters) => (
+  translate(displayMessages, 'en', key, parameters)
+);
+
+const mocks = vi.hoisted(() => ({ notFound: vi.fn() }));
 
 vi.mock('next/link', () => ({
   default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & {
@@ -49,90 +44,87 @@ vi.mock('next/navigation', () => ({
   notFound: mocks.notFound,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
-vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
-  sendWorkshopMutation: mocks.sendMutation,
-}));
-vi.mock('@daoyuan/review/ui/display/PublicationStatus', () => ({
-  PublicationStatus: ({ children }: { children?: ReactNode }) => <section>publication{children}</section>,
-}));
-vi.mock('@daoyuan/review/ui/display/RelationsPanel', () => ({
-  RelationsPanel: () => <div id="review-relation-dependency-dlc:daoyuan.core">relations</div>,
-}));
-vi.mock('@daoyuan/review/ui/display/ResolutionEvidence', () => ({
-  ResolutionEvidence: () => <div>resolution</div>,
-}));
-vi.mock('@daoyuan/review/ui/display/DiffSummary', () => ({
-  DiffSummary: () => <div>diff</div>,
-}));
-vi.mock('@daoyuan/review/ui/display/Hero', () => ({
-  Hero: () => <header>hero</header>,
-}));
-vi.mock('@daoyuan/review/ui/display/IndexNav', () => ({
-  IndexNav: () => <nav>index nav</nav>,
-}));
-vi.mock('./AssetsSectionData', () => ({
-  AssetsSectionData: () => <section><button id={`review-asset-${assetId}`}>assets</button></section>,
-}));
-vi.mock('./DiffData', () => ({
-  DiffData: () => <section>diff</section>,
-}));
-vi.mock('./EntriesSectionData', () => ({
-  EntriesSectionData: () => (
-    <section><ol><li id={`review-entry-${entryId}`}>entries<button>Inspect entry</button></li></ol></section>
-  ),
-}));
-vi.mock('./OpeningPresetsSectionData', () => ({
-  OpeningPresetsSectionData: () => <section>presets</section>,
-}));
-vi.mock('./ReadmeSectionData', () => ({
-  ReadmeSectionData: () => <section><div id="review-file-README.md">readme</div></section>,
-}));
-vi.mock('./StylesSectionData', () => ({
-  StylesSectionData: () => (
-    <section><ol><li id={`review-file-${stylePath}`}>styles<button>Inspect style</button></li></ol></section>
-  ),
-}));
-vi.mock('./ValidationData', () => ({
-  ValidationData: () => <section>validation</section>,
-}));
-vi.mock(import('./SubmissionModalData'), async (importOriginal) => ({
-  ...await importOriginal(),
-  SubmissionModalData: (
-    { target }: { target: unknown },
-  ) => <div>modal:{JSON.stringify(target) ?? 'null'}</div>,
-}));
-vi.mock('./hooks', () => ({
-  useReviewPublication: () => mocks.publicationState,
-  useReviewSubmission: () => mocks.detailState,
-  useReviewSubmissionSection: () => mocks.sectionState,
-}));
 
-function detail(id = submissionId) {
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const nextSubmissionId = '01890d57-02d8-7cc1-98a1-123456789a02';
+const releasePublicationId = '01890d57-02d8-7cc1-98a1-123456789a03';
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a09';
+const presetEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0c';
+const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789a10';
+const stylePath = 'assets/theme.css';
+const relationTarget = 'dlc:daoyuan.core';
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.snow`;
+const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
+const entryLabel = 'Snowfield lore';
+const assetLabel = 'Snow portrait';
+const readme = 'Release notes for Snow.';
+const decidedAt = '2026-09-15T12:05:00.000Z';
+const apiRoot = (id: string) => `/workshop/api/review/submissions/${id}`;
+
+const approvedDecision = {
+  outcome: 'approved',
+  reviewer: { role: 'moderator' },
+  decidedAt,
+  note: null,
+  releasePublication: { releasePublicationId, status: 'succeeded' },
+} satisfies ReviewDecisionTransportV2;
+const rejectedDecision = {
+  outcome: 'rejected',
+  reviewer: { role: 'moderator' },
+  decidedAt,
+  reason: 'Revise the submitted content.',
+  feedbackCount: 1,
+} satisfies ReviewDecisionTransportV2;
+
+function detail(
+  id = submissionId,
+  decision: ReviewDecisionTransportV2 | null = null,
+): ReviewSubmissionDetailTransport {
   return {
     submission: {
       submissionId: id,
-      packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
+      packageId,
       displayName: 'Snow',
       version: '1.0.0',
-      owner: { kind: 'official' as const },
+      owner: { kind: 'community', publisherId },
       submittedAt: '2026-09-15T12:00:00.000Z',
-      packageType: 'mod' as const,
+      packageType: 'mod',
     },
-    decision: null,
+    publisher: { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
+    decision,
     mutationToken,
     locatorOptions: {
-      entries: [],
-      assets: [],
-      styles: [],
-      relations: { dependency: [], conflict: [] },
+      entries: [{ id: entryId, label: entryLabel }],
+      assets: [{ id: assetId, label: assetLabel }],
+      styles: [stylePath],
+      relations: { dependency: [{ id: relationTarget, label: 'Core' }], conflict: [] },
+      truncated: false,
     },
-    validation: { findingCount: 0 },
-    resolution: {},
+    validation: {
+      rulesetVersion: '2026-09-07.v1',
+      summary: { gate: 'passed', errorCount: 0, warningCount: 0, infoCount: 0 },
+      findingCount: 0,
+      evidence: { isStale: false, staleReasons: [] },
+    },
+    resolution: {
+      resolverVersion: 1,
+      resolvable: true,
+      compatibleCoreVersions: ['5.4.2'],
+      attemptCount: 1,
+      failedAttemptCount: 0,
+    },
     diff: {
       isInitialRelease: true,
-      currentPackage: {},
       baselinePackage: null,
+      currentPackage: {
+        type: 'mod',
+        id: packageId,
+        name: `${publisherId}.snow`,
+        version: '1.0.0',
+        displayName: 'Snow',
+        publisherId,
+      },
       summary: {
         packageFieldChanges: 0,
         relationChanges: 0,
@@ -142,7 +134,7 @@ function detail(id = submissionId) {
       },
     },
     contentSummary: {
-      dependencyCount: 0,
+      dependencyCount: 1,
       conflictCount: 0,
       entryCount: 1,
       styleCount: 1,
@@ -150,28 +142,210 @@ function detail(id = submissionId) {
       hasReadme: true,
       openingPresetCount: 1,
     },
+    summary: 'A snowy world.',
+    tags: [],
+    relations: {
+      dependencies: [{ relation: 'dependency', targetId: relationTarget, range: '^5.4.2' }],
+      conflicts: [],
+    },
   };
+}
+
+const sections = {
+  entries: {
+    kind: 'entries',
+    contentVersion: 2,
+    items: [{
+      entryId, type: 'worldbook', label: entryLabel, position: 0, enabled: true,
+      excludeRecursion: null, preventRecursion: null, recursionWarning: false,
+    }],
+    total: 1,
+    nextOffset: null,
+  },
+  assets: {
+    kind: 'assets',
+    items: [{
+      assetId,
+      asset: {
+        label: assetLabel,
+        path: 'assets/snow.webp',
+        preview: { origin: 'draft_private', mimeType: 'image/webp', width: 480, height: 720, byteLength: 1024 },
+      },
+    }],
+    total: 1,
+    nextOffset: null,
+  },
+  readme: { kind: 'readme', preview: readme, sourceByteLength: readme.length, truncated: false },
+  styles: { kind: 'styles', items: [{ path: stylePath, position: 0 }], total: 1, nextOffset: null },
+  'opening-presets': {
+    kind: 'opening-presets',
+    items: [{ entryId: presetEntryId, displayName: 'Snow opening', scope: 'complete', position: 0 }],
+    total: 1,
+    nextOffset: null,
+  },
+  feedback: {
+    kind: 'feedback',
+    items: [{
+      source: 'review',
+      feedbackId: '01890d57-02d8-7cc1-98a1-123456789a11',
+      code: 'content_revision',
+      message: 'Inspect the entry and related content.',
+      locator: { area: 'entries', target: { kind: 'entry', entryId } },
+      relatedLocators: [
+        { area: 'assets', target: { kind: 'asset', assetId } },
+        { area: 'readme', target: { kind: 'file', path: 'README.md' } },
+        { area: 'styles', target: { kind: 'file', path: stylePath } },
+        { area: 'relations', target: { kind: 'relation', relation: 'dependency', targetId: relationTarget } },
+      ],
+    }],
+    total: 1,
+    nextOffset: null,
+  },
+} satisfies Record<string, ReviewSubmissionSectionTransport>;
+
+function publication(version = '1.0.0'): WorkshopPublicationStatusDataV1 {
+  return {
+    releasePublicationId,
+    packageId,
+    version,
+    status: 'succeeded',
+    canRetry: false,
+    releaseId: '01890d57-02d8-7cc1-98a1-123456789c01',
+    attemptCount: 1,
+    attempts: [{
+      attemptId: '01890d57-02d8-7cc1-98a1-123456789b01',
+      reason: 'initial',
+      status: 'succeeded',
+      createdAt: decidedAt,
+      startedAt: '2026-09-15T12:06:00.000Z',
+      finishedAt: '2026-09-15T12:07:00.000Z',
+      failure: null,
+    }],
+    createdAt: decidedAt,
+    updatedAt: '2026-09-15T12:07:00.000Z',
+  };
+}
+
+type Reply = Readonly<{ status: number; body?: unknown }> | 'pending';
+type RecordedRequest = Readonly<{ method: string; path: string; body: unknown }>;
+
+/** The Workshop review API as the browser reaches it: replies by method and path, and the requests it received. */
+function createReviewApi() {
+  const replies = new Map<string, () => Reply>();
+  const requests: RecordedRequest[] = [];
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const url = new URL(href, window.location.origin);
+    const method = init?.method ?? 'GET';
+    const path = `${url.pathname}${url.search}`;
+    requests.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+    const reply = (replies.get(`${method} ${path}`) ?? replies.get(`${method} ${url.pathname}`))?.()
+      ?? { status: 500, body: { schemaVersion: 1, data: { code: 'UNEXPECTED_REQUEST', message: path } } };
+    if (reply === 'pending') return new Promise<Response>(() => undefined);
+    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
+      status: reply.status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+  const api = {
+    fetch: fetchStub,
+    reply(method: string, path: string, reply: Reply | (() => Reply)) {
+      replies.set(`${method} ${path}`, typeof reply === 'function' ? reply : () => reply);
+      return api;
+    },
+    ok(method: string, path: string, schemaVersion: number, data: unknown) {
+      return api.reply(method, path, { status: 200, body: { schemaVersion, data } });
+    },
+    fail(method: string, path: string, status: number, code: string) {
+      return api.reply(method, path, { status, body: { schemaVersion: 1, data: { code, message: 'Private detail' } } });
+    },
+    count(method: string, pathname: string) {
+      return requests.filter((request) => request.method === method && request.path.split('?')[0] === pathname).length;
+    },
+    requests,
+  };
+  return api;
+}
+
+let api: ReturnType<typeof createReviewApi>;
+
+/** Serves a submission with every content section and presence. */
+function serveSubmission(submission: ReviewSubmissionDetailTransport) {
+  const root = apiRoot(submission.submission.submissionId);
+  api.ok('GET', root, 4, submission)
+    .reply('PUT', `${root}/presence`, { status: 200, body: { schemaVersion: 1, data: { others: [] } } })
+    .reply('DELETE', `${root}/presence`, { status: 204 });
+  for (const [kind, section] of Object.entries(sections)) {
+    api.ok('GET', `${root}/section?section=${kind}`, 3, section);
+  }
 }
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
-  mocks.detailState.mutate.mockReset();
-  mocks.detailState.data = detail();
-  mocks.detailState.error = undefined;
-  mocks.detailState.isLoading = false;
-  mocks.sectionState.mutate.mockReset();
-  mocks.sectionState.data = undefined;
-  mocks.sectionState.error = undefined;
-  mocks.sectionState.isLoading = false;
-  mocks.publicationState.mutate.mockReset();
-  mocks.publicationState.data = undefined;
-  mocks.publicationState.error = undefined;
-  mocks.publicationState.isLoading = false;
-  mocks.sendMutation.mockReset();
-  mocks.notFound.mockReset();
+  api = createReviewApi();
+  vi.stubGlobal('fetch', api.fetch);
 });
 
-function analysisSlot() {
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function Isolated({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <SWRConfig value={{
+      provider: () => new Map(),
+      dedupingInterval: 0,
+      focusThrottleInterval: 0,
+      shouldRetryOnError: false,
+    }}>
+      {children}
+    </SWRConfig>
+  );
+}
+
+function renderSubmission(props: Partial<ComponentProps<typeof SubmissionData>> = {}) {
+  const element = (next: Partial<ComponentProps<typeof SubmissionData>>) => (
+    <Isolated>
+      <SubmissionData initialSectionQuery={null} submissionId={submissionId} {...props} {...next} />
+    </Isolated>
+  );
+  const view = render(element({}));
+  return { ...view, rerenderWith: (next: Partial<ComponentProps<typeof SubmissionData>>) => view.rerender(element(next)) };
+}
+
+/** Waits until the submission and its content sections are on the page. */
+async function contentLoaded() {
+  // An entry row's button reads its label, then its badges and ID.
+  await screen.findByRole('button', { name: (name) => name.startsWith(entryLabel) });
+  await screen.findByRole('button', { name: stylePath });
+}
+
+const workspaceName = tc('reviewworkspace.reviewWorkspace');
+const rejectionReason = tc('reviewdecisionform.overallRejectionReason');
+const issueDescription = tc('feedbacklocatoreditor.issueDescription');
+
+function openWorkspace(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: workspaceName }));
+  return screen.getByRole('dialog', { name: workspaceName });
+}
+
+function closeWorkspace(): void {
+  fireEvent.click(screen.getByRole('button', { name: tc('reviewworkspace.closeReviewWorkspace') }));
+}
+
+function chooseReject(): void {
+  fireEvent.click(screen.getByRole('tab', { name: tc('reviewdecisionform.rejectAndRequestRevisions') }));
+}
+
+function approveFromWorkspace(): void {
+  openWorkspace();
+  fireEvent.click(screen.getByRole('button', { name: tc('reviewdecisionform.approveAndPublish') }));
+  fireEvent.click(screen.getByRole('button', {
+    name: tc('reviewdecisionconfirmationpolicy.confirmApprovalAndPublication'),
+  }));
+}
+
+function analysisSlot(): ReviewAnalysisSlot & { refresh: ReturnType<typeof vi.fn> } {
   return {
     section: <section aria-label="Advisory analysis">analysis panel</section>,
     viewToken: 'analysis_view_shown',
@@ -179,401 +353,386 @@ function analysisSlot() {
   };
 }
 
-function approveFromWorkspace() {
-  fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Approve and publish' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' }));
+function decisionPosts() {
+  return api.requests.filter(({ method, path }) => (
+    method === 'POST' && path === `${apiRoot(submissionId)}/decisions`
+  ));
 }
 
-describe('SubmissionData', () => {
-  it('leads back to the review desk from the submission page', () => {
-    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+function level2Headings(container: HTMLElement): string[] {
+  return within(container).getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent ?? '');
+}
 
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(within(crumbs).getByRole('link', { name: 'Review desk' }))
+describe('SubmissionData frame', () => {
+  it('leads back to the review desk from the submission page', async () => {
+    serveSubmission(detail());
+    renderSubmission();
+
+    // The breadcrumb landmark is named by the administration frame's catalog, which its package keeps private.
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: t('reviewframe.reviewDesk') }))
       .toHaveAttribute('href', '/workshop/review');
-    expect(within(crumbs).getByText('Snow v1.0.0')).toBeVisible();
+    expect(await within(crumbs).findByText('Snow v1.0.0')).toBeVisible();
   });
 
-  it('keeps a missing submission inside the review frame with a way back to the desk', () => {
-    mocks.detailState.data = undefined;
-    mocks.detailState.error = new WorkshopDataError('http', 'Submission not found', 404, 'SUBMISSION_NOT_FOUND');
+  it('keeps a missing submission inside the review frame with a way back to the desk', async () => {
+    api.fail('GET', apiRoot(submissionId), 404, 'SUBMISSION_NOT_FOUND');
+    renderSubmission();
 
-    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
-
-    expect(mocks.notFound).not.toHaveBeenCalled();
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('heading', { name: t('reviewsubmissiondata.thisSubmissionCouldNotBeFound') }))
+      .toBeVisible();
+    expect(within(alert).getByRole('link', { name: t('reviewframe.backToTheReviewDesk') }))
+      .toHaveAttribute('href', '/workshop/review');
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
     expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' }))
-      .getByRole('link', { name: 'Review desk' })).toHaveAttribute('href', '/workshop/review');
-    const alert = screen.getByRole('alert');
-    expect(within(alert).getByRole('heading', { name: 'This submission could not be found' })).toBeVisible();
-    expect(within(alert).getByRole('link', { name: 'Back to the review desk' }))
-      .toHaveAttribute('href', '/workshop/review');
+      .getByRole('link', { name: t('reviewframe.reviewDesk') })).toHaveAttribute('href', '/workshop/review');
+    expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
   it('loads the submission in one status inside the review frame', () => {
-    mocks.detailState.data = undefined;
-    mocks.detailState.isLoading = true;
-
-    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+    api.reply('GET', apiRoot(submissionId), 'pending');
+    renderSubmission();
 
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
-    expect(screen.getByRole('heading', { level: 1, name: 'Review submission' })).toBeInTheDocument();
-    expect(screen.getByRole('status', { name: 'Loading submitted content…' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: t('reviewsubmissiondata.reviewSubmission') }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('status', { name: t('reviewsubmissiondata.loadingSubmittedContent') }))
+      .toBeInTheDocument();
     expect(screen.getAllByRole('heading')).toHaveLength(1);
   });
 
-  it('keeps other read failures inside the review frame with a reload', () => {
-    mocks.detailState.data = undefined;
-    mocks.detailState.error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE');
+  it('reads the submission again from a failure inside the review frame', async () => {
+    api.fail('GET', apiRoot(submissionId), 503, 'SERVICE_UNAVAILABLE');
+    renderSubmission();
 
-    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
-
+    const alert = await screen.findByRole('alert');
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
-    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' }));
-    expect(mocks.detailState.mutate).toHaveBeenCalledOnce();
+    serveSubmission(detail());
+    // "Try again" is the shared failure state's copy, owned by workshop-client.
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Snow v1.0.0' })).toBeInTheDocument();
+    expect(api.count('GET', apiRoot(submissionId))).toBe(2);
   });
 
-  it('withdraws mismatched publication data and retries only publication status', () => {
-    const submissionDetail = detail();
-    mocks.detailState.data = {
-      ...submissionDetail,
-      decision: {
-        outcome: 'approved',
-        reviewer: { role: 'moderator' },
-        decidedAt: '2026-09-15T12:05:00.000Z',
-        note: null,
-        releasePublication: { releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a03' },
-      },
-    };
-    mocks.publicationState.data = {
-      packageId: submissionDetail.submission.packageId,
-      version: '2.0.0',
-    };
+  it('withdraws publication data for another version and retries only the publication read', async () => {
+    serveSubmission(detail(submissionId, approvedDecision));
+    api.ok('GET', `/workshop/api/review/publications/${releasePublicationId}`, 1, publication('2.0.0'));
+    renderSubmission({ initialSectionQuery: { kind: 'readme' } });
 
-    render(
-      <SubmissionData
-        initialSectionQuery={{ kind: 'readme' }}
-        submissionId={submissionId}
-      />,
-    );
+    const alert = await screen.findByRole('alert');
+    expect(screen.queryByRole('region', { name: td('reviewdecision.reviewDecision') })).not.toBeInTheDocument();
+    // The diagnostics disclosure is the shared failure details' copy, owned by workshop-client.
+    fireEvent.click(within(alert).getByText('Diagnostics · copy for support'));
+    expect(within(alert).getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
+    expect(within(alert).queryByText(/Diagnostic ID:/u)).not.toBeInTheDocument();
 
-    expect(screen.queryByRole('region', { name: 'Review decision' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Diagnostics · copy for support'));
-    expect(screen.getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
-    expect(screen.queryByText(/Diagnostic ID:/u)).not.toBeInTheDocument();
+    const before = api.requests.length;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(mocks.publicationState.mutate).toHaveBeenCalledOnce();
-    expect(mocks.detailState.mutate).not.toHaveBeenCalled();
-    expect(mocks.sectionState.mutate).not.toHaveBeenCalled();
-  });
-
-  it('keeps content flat and preserves the decision draft across drawer close and busy re-renders', () => {
-    const view = render(
-      <SubmissionData
-        initialSectionQuery={null}
-        submissionId={submissionId}
-      />,
-    );
-
-    expect(screen.getByText('validation')).toBeInTheDocument();
-    expect(screen.getByText('diff')).toBeInTheDocument();
-    expect(screen.getByText('entries')).toBeInTheDocument();
-    expect(screen.getByText('readme')).toBeInTheDocument();
-    expect(screen.getByText('styles')).toBeInTheDocument();
-    expect(screen.getByText('presets')).toBeInTheDocument();
-    expect(screen.getByText('modal:null')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
-      .not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
-    expect(screen.getByRole('dialog', { name: "Review workspace" })).toBeInTheDocument();
-    expect(screen.getByText('relations')).toBeInTheDocument();
-    expect(screen.getByText('resolution')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
-      target: { value: '保留这份未提交原因' },
+    await waitFor(() => expect(api.requests.length).toBe(before + 1));
+    expect(api.requests.at(-1)).toMatchObject({
+      method: 'GET',
+      path: `/workshop/api/review/publications/${releasePublicationId}`,
     });
+  });
+});
 
-    fireEvent.click(screen.getByRole('button', { name: "Close review workspace" }));
-    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
-      .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
-    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
-      .toHaveValue('保留这份未提交原因');
+describe('SubmissionData layout', () => {
+  it('places submitted content in the main column and checks, changes and publication in the aside', async () => {
+    serveSubmission(detail(submissionId, approvedDecision));
+    api.ok('GET', `/workshop/api/review/publications/${releasePublicationId}`, 1, publication());
+    renderSubmission();
+    await contentLoaded();
 
-    mocks.detailState.isLoading = true;
-    view.rerender(
-      <SubmissionData
-        initialSectionQuery={null}
-        submissionId={submissionId}
-      />,
-    );
-    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
-      .toHaveValue('保留这份未提交原因');
+    const aside = await screen.findByRole('complementary');
+    await within(aside).findByRole('region', { name: td('publicationstatus.publicationStatus') });
+    expect(level2Headings(aside)).toEqual([
+      t('reviewvalidationdata.validationReport'),
+      td('reviewdiffsummary.changeSummary'),
+      td('publicationstatus.publicationStatus'),
+    ]);
+    expect(within(aside).getByRole('link', { name: t('reviewsubmissiondata.openSeparatePublicationRecord') }))
+      .toHaveAttribute('href', `/workshop/review/publications/${releasePublicationId}`);
+    const mainColumn = screen.getAllByRole('heading', { level: 2 })
+      .filter((heading) => !aside.contains(heading))
+      .map(({ textContent }) => textContent);
+    expect(mainColumn).toEqual([
+      t('reviewassetssectiondata.imageAsset'),
+      t('reviewreadmesectiondata.releaseDescriptionReadme'),
+      t('reviewentriessectiondata.entry'),
+      t('reviewstylessectiondata.style'),
+      t('reviewopeningpresetssectiondata.openingPresets'),
+    ]);
   });
 
-  it('opens the detail modal from deep-linked section queries and keeps list queries flat', () => {
-    const view = render(
-      <SubmissionData
-        initialSectionQuery={{ kind: 'entry', entryId }}
-        submissionId={submissionId}
-      />,
-    );
+  it('keeps dependency checks in the workspace and publication out of it', async () => {
+    serveSubmission(detail(submissionId, approvedDecision));
+    api.ok('GET', `/workshop/api/review/publications/${releasePublicationId}`, 1, publication());
+    renderSubmission();
+    await screen.findByRole('region', { name: td('publicationstatus.publicationStatus') });
 
-    expect(screen.getByText(
-      `modal:${JSON.stringify({ kind: 'entry', entryId })}`,
-    )).toBeInTheDocument();
+    const workspace = openWorkspace();
 
-    view.rerender(
-      <SubmissionData
-        initialSectionQuery={{ kind: 'readme' }}
-        submissionId={submissionId}
-      />,
-    );
-    expect(screen.getByText('modal:null')).toBeInTheDocument();
-    expect(screen.getByText('readme')).toBeInTheDocument();
+    expect(within(workspace).getByRole('region', { name: td('relationspanel.dependenciesAndConflicts') }))
+      .toBeInTheDocument();
+    expect(within(workspace).getByRole('region', { name: td('resolutionevidence.resolutionEvidence') }))
+      .toBeInTheDocument();
+    expect(within(workspace).getByRole('region', { name: td('reviewdecision.reviewDecision') }))
+      .toBeInTheDocument();
+    expect(within(workspace).queryByRole('region', { name: td('publicationstatus.publicationStatus') }))
+      .not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
-      target: { value: '下一份提交不应保留' },
+  it('opens the entry modal from a deep-linked entry query', async () => {
+    serveSubmission(detail());
+    api.ok('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 2, {
+      entryId, contentVersion: 2, type: 'worldbook', content: { unexpected: 'shape' },
     });
-    mocks.detailState.data = detail(nextSubmissionId);
-    view.rerender(
-      <SubmissionData
-        initialSectionQuery={null}
-        submissionId={nextSubmissionId}
-      />,
-    );
-    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
-      .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
-    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
-      .toHaveValue('');
+    renderSubmission({ initialSectionQuery: { kind: 'entry', entryId } });
+
+    expect(await screen.findByRole('dialog', { name: entryLabel })).toBeInTheDocument();
   });
 
-  it('edits and removes precise feedback independently after reopening the workspace', () => {
-    render(
-      <SubmissionData
-        initialSectionQuery={null}
-        submissionId={submissionId}
-      />,
-    );
+  it('closes the modal when the page moves to a list query', async () => {
+    serveSubmission(detail());
+    api.reply('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 'pending');
+    const view = renderSubmission({ initialSectionQuery: { kind: 'entry', entryId } });
+    await screen.findByRole('dialog');
 
-    const openWorkspace = screen.getByRole('button', { name: 'Review workspace' });
-    fireEvent.click(openWorkspace);
-    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add location issue' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Issue description' }), {
-      target: { value: 'First issue' },
-    });
+    view.rerenderWith({ initialSectionQuery: { kind: 'readme' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close review workspace' }));
-    expect(screen.queryByRole('textbox', { name: 'Issue description' }))
-      .not.toBeInTheDocument();
-    fireEvent.click(openWorkspace);
-    fireEvent.click(screen.getByRole('button', { name: 'Add location issue' }));
-
-    const descriptions = screen.getAllByRole('textbox', { name: 'Issue description' });
-    expect(descriptions).toHaveLength(2);
-    fireEvent.change(descriptions[1]!, { target: { value: 'Second issue' } });
-    expect(descriptions[0]).toHaveValue('First issue');
-    fireEvent.change(descriptions[0]!, { target: { value: 'Updated first issue' } });
-    expect(descriptions[1]).toHaveValue('Second issue');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove issue 1' }));
-    expect(screen.getByRole('textbox', { name: 'Issue description' }))
-      .toHaveValue('Second issue');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove issue 1' }));
-    expect(screen.queryByRole('textbox', { name: 'Issue description' }))
-      .not.toBeInTheDocument();
-  });
-
-  it('places validation, changes and approved publication in the aside without duplicating publication in the drawer', () => {
-    const submissionDetail = detail();
-    mocks.detailState.data = {
-      ...submissionDetail,
-      decision: {
-        outcome: 'approved',
-        reviewer: { role: 'moderator' },
-        decidedAt: '2026-09-15T12:05:00.000Z',
-        note: null,
-        releasePublication: { releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a03' },
-      },
-    };
-    mocks.publicationState.data = {
-      releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a03',
-      packageId: submissionDetail.submission.packageId,
-      version: submissionDetail.submission.version,
-      canRetry: false,
-      attempts: [],
-    };
-
-    render(
-      <SubmissionData
-        initialSectionQuery={null}
-        submissionId={submissionId}
-      />,
-    );
-
-    const aside = screen.getByRole('complementary');
-    expect(aside).toHaveTextContent(/validation.*diff.*publication/u);
-    expect(within(aside).getByRole('link', { name: 'View publication record' }))
-      .toBeInTheDocument();
-    for (const content of ['assets', 'readme', 'entries', 'styles', 'presets']) {
-      expect(screen.getByText(content)).toBeInTheDocument();
-      expect(within(aside).queryByText(content)).not.toBeInTheDocument();
-    }
-
-    fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
-    const drawer = screen.getByRole('dialog', { name: 'Review workspace' });
-    expect(within(drawer).getByText('relations')).toBeInTheDocument();
-    expect(within(drawer).getByText('resolution')).toBeInTheDocument();
-    expect(within(drawer).queryByText('publication')).not.toBeInTheDocument();
-  });
-
-  it('opens the workspace for relations and feedback deep links', async () => {
-    const relationsView = render(
-      <SubmissionData
-        initialSectionQuery={{ kind: 'relations', offset: 0 }}
-        submissionId={submissionId}
-      />,
-    );
-    expect(await screen.findByRole('dialog', { name: "Review workspace" }))
-      .toBeInTheDocument();
-    expect(screen.getByText('relations')).toBeInTheDocument();
-    relationsView.unmount();
-
-    render(
-      <SubmissionData
-        initialSectionQuery={{ kind: 'feedback', offset: 0 }}
-        submissionId={submissionId}
-      />,
-    );
-    expect(await screen.findByRole('dialog', { name: "Review workspace" }))
-      .toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Reject and request revisions' }))
-      .toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('region', { name: t('reviewreadmesectiondata.releaseDescriptionReadme') }))
       .toBeInTheDocument();
   });
 
   it.each([
+    ['relations', { kind: 'relations', offset: 0 }, td('relationspanel.dependenciesAndConflicts')],
+    ['feedback', { kind: 'feedback', offset: 0 }, td('reviewdecision.reviewDecision')],
+  ] as const)('opens the workspace for a %s deep link', async (_kind, initialSectionQuery, regionName) => {
+    serveSubmission(detail());
+    renderSubmission({ initialSectionQuery });
+
+    const workspace = await screen.findByRole('dialog', { name: workspaceName });
+
+    expect(within(workspace).getByRole('region', { name: regionName })).toBeInTheDocument();
+  });
+
+  it('chooses rejection for a feedback deep link', async () => {
+    serveSubmission(detail());
+    renderSubmission({ initialSectionQuery: { kind: 'feedback', offset: 0 } });
+
+    await screen.findByRole('dialog', { name: workspaceName });
+
+    expect(screen.getByRole('tab', { name: tc('reviewdecisionform.rejectAndRequestRevisions') }))
+      .toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('textbox', { name: rejectionReason })).toBeInTheDocument();
+  });
+});
+
+describe('SubmissionData decision draft', () => {
+  it('keeps the rejection reason across closing and reopening the workspace', async () => {
+    serveSubmission(detail());
+    renderSubmission();
+    await contentLoaded();
+    openWorkspace();
+    chooseReject();
+    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), {
+      target: { value: '保留这份未提交原因' },
+    });
+
+    closeWorkspace();
+    expect(screen.queryByRole('textbox', { name: rejectionReason })).not.toBeInTheDocument();
+    openWorkspace();
+
+    expect(screen.getByRole('textbox', { name: rejectionReason })).toHaveValue('保留这份未提交原因');
+  });
+
+  it('keeps the rejection reason while the submission refreshes in the background', async () => {
+    serveSubmission(detail());
+    renderSubmission();
+    await contentLoaded();
+    openWorkspace();
+    chooseReject();
+    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), {
+      target: { value: '保留这份未提交原因' },
+    });
+
+    act(() => { window.dispatchEvent(new Event('focus')); });
+
+    await waitFor(() => expect(api.count('GET', apiRoot(submissionId))).toBe(2));
+    expect(screen.getByRole('textbox', { name: rejectionReason })).toHaveValue('保留这份未提交原因');
+  });
+
+  it('starts the next submission with an empty draft and a closed workspace', async () => {
+    serveSubmission(detail());
+    serveSubmission(detail(nextSubmissionId));
+    const view = renderSubmission();
+    await contentLoaded();
+    openWorkspace();
+    chooseReject();
+    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), {
+      target: { value: '下一份提交不应保留' },
+    });
+
+    view.rerenderWith({ submissionId: nextSubmissionId });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: workspaceName })).not.toBeInTheDocument());
+    await screen.findByRole('button', { name: workspaceName });
+    openWorkspace();
+    chooseReject();
+
+    expect(screen.getByRole('textbox', { name: rejectionReason })).toHaveValue('');
+  });
+
+  it('keeps precise feedback across closing and reopening the workspace', async () => {
+    serveSubmission(detail());
+    renderSubmission();
+    await contentLoaded();
+    openWorkspace();
+    chooseReject();
+    fireEvent.click(screen.getByRole('button', { name: tc('reviewdecisionform.addLocationIssue') }));
+    fireEvent.change(screen.getByRole('textbox', { name: issueDescription }), { target: { value: 'First issue' } });
+
+    closeWorkspace();
+    expect(screen.queryByRole('textbox', { name: issueDescription })).not.toBeInTheDocument();
+    openWorkspace();
+
+    expect(screen.getByRole('textbox', { name: issueDescription })).toHaveValue('First issue');
+  });
+
+  it('edits and removes precise feedback items independently', async () => {
+    serveSubmission(detail());
+    renderSubmission();
+    await contentLoaded();
+    openWorkspace();
+    chooseReject();
+    const addIssue = screen.getByRole('button', { name: tc('reviewdecisionform.addLocationIssue') });
+    fireEvent.click(addIssue);
+    fireEvent.click(addIssue);
+    const [first, second] = screen.getAllByRole('textbox', { name: issueDescription });
+    fireEvent.change(first!, { target: { value: 'First issue' } });
+    fireEvent.change(second!, { target: { value: 'Second issue' } });
+    fireEvent.change(first!, { target: { value: 'Updated first issue' } });
+    expect(second).toHaveValue('Second issue');
+
+    fireEvent.click(screen.getByRole('button', { name: tc('reviewdecisionform.removeLocationIssue', { value1: '1' }) }));
+
+    expect(screen.getByRole('textbox', { name: issueDescription })).toHaveValue('Second issue');
+  });
+});
+
+describe('SubmissionData analysis slot', () => {
+  it.each([
     ['before a decision', null],
-    ['after a decision', {
-      outcome: 'rejected',
-      reviewer: { role: 'moderator' },
-      decidedAt: '2026-09-15T12:05:00.000Z',
-      reason: 'Revise the submitted content.',
-      feedbackCount: 0,
-    }],
-  ])('renders the analysis section in the review workspace %s', (_name, decision) => {
-    mocks.detailState.data = { ...detail(), decision };
-    render(<SubmissionData analysis={analysisSlot()} initialSectionQuery={null} submissionId={submissionId} />);
+    ['after a decision', { ...rejectedDecision, feedbackCount: 0 }],
+  ] as const)('renders the analysis section in the review workspace %s', async (_name, decision) => {
+    serveSubmission(detail(submissionId, decision));
+    renderSubmission({ analysis: analysisSlot() });
+    await contentLoaded();
 
-    expect(document.body).toHaveTextContent(/readme.*entries.*styles.*presets/u);
-    expect(screen.queryByText('analysis panel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Advisory analysis' })).not.toBeInTheDocument();
+    const workspace = openWorkspace();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
-    const workspace = screen.getByRole('dialog', { name: 'Review workspace' });
     expect(within(workspace).getByRole('region', { name: 'Advisory analysis' })).toBeVisible();
   });
 
-  it('keeps the page and decision command unchanged without an analysis slot', async () => {
-    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 2, data: {} });
-    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+  it('decides without an analysis view token when no analysis is shown', async () => {
+    serveSubmission(detail());
+    api.ok('POST', `${apiRoot(submissionId)}/decisions`, 2, { ...approvedDecision, releasePublication: { releasePublicationId, status: 'pending' } });
+    renderSubmission();
+    await contentLoaded();
 
-    expect(document.body).toHaveTextContent(/readme.*entries.*styles.*presets/u);
-    expect(screen.queryByText('analysis panel')).not.toBeInTheDocument();
     approveFromWorkspace();
-    await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledOnce());
-    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data).not.toHaveProperty('analysisViewToken');
+
+    await waitFor(() => expect(decisionPosts()).toHaveLength(1));
+    expect(decisionPosts()[0]!.body).toMatchObject({ data: { action: 'approve', mutationToken } });
+    expect(decisionPosts()[0]!.body).not.toHaveProperty('data.analysisViewToken');
   });
 
   it('decides with the analysis view token and refreshes the analysis after the commit', async () => {
-    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 2, data: {} });
+    serveSubmission(detail());
+    api.ok('POST', `${apiRoot(submissionId)}/decisions`, 2, { ...approvedDecision, releasePublication: { releasePublicationId, status: 'pending' } });
     const analysis = analysisSlot();
-    render(<SubmissionData analysis={analysis} initialSectionQuery={null} submissionId={submissionId} />);
+    renderSubmission({ analysis });
+    await contentLoaded();
 
     approveFromWorkspace();
+
     await waitFor(() => expect(analysis.refresh).toHaveBeenCalledOnce());
-    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data).toMatchObject({
-      action: 'approve',
-      analysisViewToken: 'analysis_view_shown',
+    expect(decisionPosts()[0]!.body).toMatchObject({
+      data: { action: 'approve', analysisViewToken: 'analysis_view_shown' },
     });
   });
+});
 
-  describe('rejected feedback navigation', () => {
-    beforeEach(() => {
-      mocks.detailState.data = {
-        ...detail(),
-        decision: {
-          outcome: 'rejected',
-          reviewer: { role: 'moderator' },
-          decidedAt: '2026-09-15T12:05:00.000Z',
-          reason: 'Revise the submitted content.',
-          feedbackCount: 1,
-        },
-      };
-      mocks.sectionState.data = {
-        kind: 'feedback',
-        items: [{
-          feedbackId: '01890d57-02d8-7cc1-98a1-123456789a11',
-          code: 'REVIEW_MANUAL',
-          message: 'Inspect the entry and related content.',
-          locator: { area: 'entries', target: { kind: 'entry', entryId } },
-          relatedLocators: [
-            { area: 'assets', target: { kind: 'asset', assetId } },
-            { area: 'readme', target: { kind: 'file', path: 'README.md' } },
-            { area: 'styles', target: { kind: 'file', path: stylePath } },
-            {
-              area: 'relations',
-              target: { kind: 'relation', relation: 'dependency', targetId: 'dlc:daoyuan.core' },
-            },
-          ],
-        }],
-        nextOffset: null,
-        total: 1,
-      };
+describe('SubmissionData rejected feedback navigation', () => {
+  /** A locator link: the area prefix, then the locator's label. */
+  const locatorLink = (prefix: string, label: string) => (name: string) => (
+    name.startsWith(prefix) && name.endsWith(label)
+  );
+  const location = td('reviewdecision.location');
+  const related = td('reviewdecision.related');
+
+  beforeEach(() => {
+    serveSubmission(detail(submissionId, rejectedDecision));
+  });
+
+  it.each([
+    {
+      content: 'entries',
+      region: t('reviewentriessectiondata.entry'),
+      link: locatorLink(location, td('reviewlocatorlabel.entry', { value1: entryId, value2: '' })),
+      targetId: `review-entry-${entryId}`,
+    },
+    {
+      content: 'assets',
+      region: t('reviewassetssectiondata.imageAsset'),
+      link: locatorLink(related, td('reviewlocatorlabel.asset', { value1: assetId, value2: '' })),
+      targetId: `review-asset-${assetId}`,
+    },
+    {
+      content: 'readme',
+      region: t('reviewreadmesectiondata.releaseDescriptionReadme'),
+      // The README locator label is the file name, not catalog copy.
+      link: locatorLink(related, 'README'),
+      targetId: 'review-file-README.md',
+    },
+    {
+      content: 'styles',
+      region: t('reviewstylessectiondata.style'),
+      link: locatorLink(related, td('reviewlocatorlabel.styleFile', { value1: stylePath, value2: '' })),
+      targetId: `review-file-${stylePath}`,
+    },
+  ])('closes the workspace and focuses $content from precise feedback', async ({ region, link, targetId }) => {
+    renderSubmission();
+    await contentLoaded();
+    const content = screen.getByRole('region', { name: region });
+    const workspace = openWorkspace();
+
+    fireEvent.click(await within(workspace).findByRole('link', { name: link }));
+
+    await waitFor(() => {
+      expect(workspace).not.toBeInTheDocument();
+      expect(window.location.hash).toBe(`#${targetId}`);
+    });
+    expect(content).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('keeps relation feedback inside the open workspace', async () => {
+    renderSubmission();
+    await contentLoaded();
+    const workspace = openWorkspace();
+    const relation = await within(workspace).findByRole('link', {
+      name: locatorLink(related, `${td('relationspanel.dependency')} · ${relationTarget}`),
     });
 
-    it.each([
-      { content: 'entries', focusButton: 'Inspect entry', linkName: /^Location.*Entry/u, targetId: `review-entry-${entryId}` },
-      { content: 'assets', focusButton: null, linkName: /^Related.*Asset/u, targetId: `review-asset-${assetId}` },
-      { content: 'readme', focusButton: null, linkName: /^Related.*README/u, targetId: 'review-file-README.md' },
-      { content: 'styles', focusButton: 'Inspect style', linkName: /^Related.*Style file/u, targetId: `review-file-${stylePath}` },
-    ])('closes the workspace and focuses $content from precise feedback', async ({ content, focusButton, linkName, targetId }) => {
-      render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
-      const target = screen.getByText(content);
-      const focusTarget = focusButton === null
-        ? target
-        : screen.getByRole('button', { name: focusButton });
-      fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
-      const workspace = screen.getByRole('dialog', { name: 'Review workspace' });
+    expect(relation).toHaveAttribute('href', `#review-relation-dependency-${relationTarget}`);
+    fireEvent.click(relation);
 
-      fireEvent.click(within(workspace).getByRole('link', { name: linkName }));
-
-      await waitFor(() => {
-        expect(workspace).not.toBeInTheDocument();
-        expect(focusTarget).toHaveFocus();
-        expect(window.location.hash).toBe(`#${targetId}`);
-      });
-    });
-
-    it('keeps relation feedback inside the open workspace', () => {
-      render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
-      const workspace = screen.getByRole('dialog', { name: 'Review workspace' });
-      const relation = within(workspace).getByRole('link', { name: /^Related.*dlc:daoyuan.core/u });
-
-      expect(relation).toHaveAttribute('href', '#review-relation-dependency-dlc:daoyuan.core');
-      fireEvent.click(relation);
-
-      expect(workspace).toBeInTheDocument();
-      expect(within(workspace).getByText('relations')).toBeInTheDocument();
-    });
+    expect(workspace).toBeInTheDocument();
+    expect(within(workspace).getByRole('region', { name: td('relationspanel.dependenciesAndConflicts') }))
+      .toBeInTheDocument();
   });
 });

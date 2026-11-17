@@ -14,6 +14,8 @@ import type {
 } from '@daoyuan/webmcp/registration';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useMemo, useState, type ReactNode } from 'react';
+import { translate } from '@daoyuan/i18n/core';
+import { getProtagonistFields } from '@daoyuan/registry/domain/opening-preset-fields';
 
 import type {
   WorkshopAuthoringBasicValueV1,
@@ -37,7 +39,7 @@ import {
 import {
   workshopDraftWebMcpValueSchemas,
 } from './draft-tool-contracts';
-import type { WorkshopDraftToolApi } from './draft-tool-runtime';
+import { messages as openingPresetMessages } from '../editor/opening-presets/messages';
 import { OpeningPresetsWorkspace } from '../editor/opening-presets/OpeningPresetsWorkspace';
 
 
@@ -120,11 +122,9 @@ function ReleaseAnchor() {
 }
 
 function LifecycleWebMcpProvider({
-  api,
   children,
   coordinator,
 }: Readonly<{
-  api: Partial<WorkshopDraftToolApi>;
   children: ReactNode;
   coordinator: DraftMutationCoordinator;
 }>) {
@@ -133,7 +133,6 @@ function LifecycleWebMcpProvider({
     <DraftWebMcpProvider
       coordinator={coordinator}
       editor={currentEditor}
-      api={api}
       applyReleaseCommand={(result) => {
         if (result.command !== 'submit_draft' || result.outcome.outcome !== 'submitted') return;
         setCurrentEditor((current) => ({
@@ -286,45 +285,103 @@ describe('DraftWebMcpProvider', () => {
     vi.unstubAllGlobals();
   });
 
-  it('creates an opening preset from its actual mounted page and displays the saved result', async () => {
-    const activeTools = new Map<string, WebMcpTool>();
-    const waitForTools = installModelContext(activeTools);
-    const currentEditor = editor();
-    let persisted: WorkshopAuthoringOpeningPresetsReadModelV1 = {
-      draftId: currentEditor.draft.draftId, revision: 3, openingPresets: {}, openingPresetOrder: [],
+  describe('on the mounted opening presets page', () => {
+    const preset = {
+      displayName: '失忆的小琳狐',
+      scope: 'complete',
+      values: { mode: 'simple', protagonist: { name: '小琳狐' }, opening: { kind: 'fixed', text: '溪边传来金铃声。' } },
     };
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (!url.endsWith('/opening-presets')) throw new Error(`Unexpected request: ${url}`);
-      if (init?.method === 'PUT') {
-        const command = JSON.parse(String(init.body));
-        expect(command.schemaVersion).toBe(2);
-        expect(command.data.expectedRevision).toBe(persisted.revision);
-        persisted = { draftId: persisted.draftId, revision: persisted.revision + 1, openingPresets: command.data.openingPresets, openingPresetOrder: command.data.openingPresetOrder };
-        return Response.json({ schemaVersion: 1, data: { draftId: persisted.draftId, revision: persisted.revision, changed: true, payloadBytes: 1024 } });
-      }
-      return Response.json({ schemaVersion: 1, data: persisted });
-    }));
-    render(
-      <DraftEditorProvider draftId={persisted.draftId} revision={3} editor={currentEditor}>
-        <OpeningPresetsWorkspace initial={persisted} editable source={{ packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '开局合集' }} />
-      </DraftEditorProvider>,
-    );
-    await waitForTools('daoyuan.workshop.manage_opening_presets');
-    expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(false);
-    const preset = { displayName: '失忆的小琳狐', scope: 'complete', values: { mode: 'simple', protagonist: { name: '小琳狐' }, opening: { kind: 'fixed', text: '溪边传来金铃声。' } } };
-    await act(async () => {
-      await expect(activeTools.get('daoyuan.workshop.manage_opening_presets')!.execute({ action: 'create', expectedRevision: 3, value: preset }))
-        .resolves.toMatchObject({ ok: true, data: { revision: 4 } });
+
+    /** Mounts the real page over an in-memory opening presets endpoint. */
+    async function mountOpeningPresets() {
+      const activeTools = new Map<string, WebMcpTool>();
+      const waitForTools = installModelContext(activeTools);
+      const currentEditor = editor();
+      const server = {
+        persisted: {
+          draftId: currentEditor.draft.draftId, revision: 3, openingPresets: {}, openingPresetOrder: [],
+        } as WorkshopAuthoringOpeningPresetsReadModelV1,
+        commands: [] as unknown[],
+      };
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (!url.endsWith('/opening-presets')) throw new Error(`Unexpected request: ${url}`);
+        if (init?.method === 'PUT') {
+          const command = JSON.parse(String(init.body));
+          server.commands.push(command);
+          server.persisted = {
+            draftId: server.persisted.draftId,
+            revision: server.persisted.revision + 1,
+            openingPresets: command.data.openingPresets,
+            openingPresetOrder: command.data.openingPresetOrder,
+          };
+          return Response.json({ schemaVersion: 1, data: { draftId: server.persisted.draftId, revision: server.persisted.revision, changed: true, payloadBytes: 1024 } });
+        }
+        return Response.json({ schemaVersion: 1, data: server.persisted });
+      }));
+      render(
+        <DraftEditorProvider draftId={server.persisted.draftId} revision={3} editor={currentEditor}>
+          <OpeningPresetsWorkspace initial={server.persisted} editable source={{ packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '开局合集' }} />
+        </DraftEditorProvider>,
+      );
+      await waitForTools('daoyuan.workshop.manage_opening_presets');
+      return { activeTools, server };
+    }
+
+    async function createPreset(activeTools: Map<string, WebMcpTool>) {
+      let result: unknown;
+      await act(async () => {
+        result = await activeTools.get('daoyuan.workshop.manage_opening_presets')!
+          .execute({ action: 'create', expectedRevision: 3, value: preset });
+      });
+      return result;
+    }
+
+    it('advertises the opening presets tool instead of current-section tools', async () => {
+      const { activeTools } = await mountOpeningPresets();
+
+      expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(false);
     });
-    expect(screen.getByRole('textbox', { name: "Preset name" })).toHaveValue('失忆的小琳狐');
-    expect(screen.getByRole('textbox', { name: "Name" })).toHaveValue('小琳狐');
-    expect(Object.values(persisted.openingPresets)).toEqual([preset]);
-    await expect(activeTools.get('daoyuan.workshop.inspect_draft')!.execute({ view: 'opening_preset', entryId: persisted.openingPresetOrder[0] }))
-      .resolves.toMatchObject({ ok: true, data: { source: 'mounted', value: preset } });
+
+    it('creates a preset and shows it in the mounted form', async () => {
+      const { activeTools } = await mountOpeningPresets();
+
+      await expect(createPreset(activeTools)).resolves.toMatchObject({ ok: true, data: { revision: 4 } });
+
+      expect(screen.getByRole('textbox', { name: translate(openingPresetMessages, 'en', 'presetName') }))
+        .toHaveValue('失忆的小琳狐');
+      expect(screen.getByRole('textbox', { name: getProtagonistFields('en').find(({ key }) => key === 'name')!.label }))
+        .toHaveValue('小琳狐');
+    });
+
+    it('saves the created preset at the expected revision', async () => {
+      const { activeTools, server } = await mountOpeningPresets();
+
+      await createPreset(activeTools);
+
+      expect(server.commands).toMatchObject([{ schemaVersion: 2, data: { expectedRevision: 3 } }]);
+      expect(Object.values(server.persisted.openingPresets)).toEqual([preset]);
+    });
+
+    it('inspects the created preset from the mounted page', async () => {
+      const { activeTools, server } = await mountOpeningPresets();
+      await createPreset(activeTools);
+
+      await expect(activeTools.get('daoyuan.workshop.inspect_draft')!
+        .execute({ view: 'opening_preset', entryId: server.persisted.openingPresetOrder[0] }))
+        .resolves.toMatchObject({ ok: true, data: { source: 'mounted', value: preset } });
+    });
   });
 
-  it.each(['native', 'interaction-only shim', 'cross-window'] as const)(
-    'reads local input and saves immediately through the real provider with a %s host', async (host) => {
+  describe.each(['native', 'interaction-only shim', 'cross-window'] as const)('with a %s host', (host) => {
+    const agentValue: BasicValue = {
+      version: '1.0.0',
+      displayName: 'Agent 标题',
+      summary: 'Agent 简介',
+      tags: ['story', 'utility'],
+    };
+
+    /** Mounts an autosaved basic section and types a change that is not yet saved. */
+    async function mountWithLocalInput() {
       const activeTools = new Map<string, WebMcpTool>();
       const waitForTools = installModelContext(activeTools);
       const currentEditor = editor();
@@ -332,7 +389,6 @@ describe('DraftWebMcpProvider', () => {
         revision: revision + 1,
         changed: true,
       }));
-
       render(
         <DraftEditorProvider
           draftId={currentEditor.draft.draftId}
@@ -342,7 +398,6 @@ describe('DraftWebMcpProvider', () => {
           <BasicSectionProbe save={save} />
         </DraftEditorProvider>,
       );
-
       await waitForTools(
         'daoyuan.workshop.read_current_section',
         'daoyuan.workshop.update_current_section',
@@ -352,7 +407,29 @@ describe('DraftWebMcpProvider', () => {
         : { signal: host === 'cross-window' ? crossWindowSignal() : new AbortController().signal };
       fireEvent.click(screen.getByRole('button', { name: '初始标题' }));
       const readTool = activeTools.get('daoyuan.workshop.read_current_section')!;
-      const read = await readTool.execute({}, invocation);
+      const read = await readTool.execute({}, invocation) as { data: {
+        bindingToken: string;
+        generation: number;
+        revision: number;
+      } };
+      const update = async () => {
+        let result: unknown;
+        await act(async () => {
+          result = await activeTools.get('daoyuan.workshop.update_current_section')!.execute({
+            bindingToken: read.data.bindingToken,
+            expectedGeneration: read.data.generation,
+            expectedRevision: read.data.revision,
+            value: agentValue,
+          }, invocation);
+        });
+        return result;
+      };
+      return { read, readAgain: () => readTool.execute({}, invocation), save, update };
+    }
+
+    it('reads the local unsaved input', async () => {
+      const { read } = await mountWithLocalInput();
+
       expect(read).toMatchObject({
         schemaVersion: 1,
         ok: true,
@@ -363,45 +440,32 @@ describe('DraftWebMcpProvider', () => {
           value: { displayName: '尚未自动保存', tags: ['story'] },
         },
       });
-      const readData = (read as { data: {
-        bindingToken: string;
-        generation: number;
-        revision: number;
-      } }).data;
+    });
 
-      await act(async () => {
-        const updateTool = activeTools.get('daoyuan.workshop.update_current_section')!;
-        await expect(updateTool.execute({
-          bindingToken: readData.bindingToken,
-          expectedGeneration: readData.generation,
-          expectedRevision: readData.revision,
-          value: {
-            version: '1.0.0',
-            displayName: 'Agent 标题',
-            summary: 'Agent 简介',
-            tags: ['story', 'utility'],
-          },
-        }, invocation)).resolves.toMatchObject({
-          ok: true,
-          data: { revision: 4, generation: 2, savedGeneration: 2, saveState: 'clean' },
-        });
+    it('saves an update immediately through the section', async () => {
+      const { save, update } = await mountWithLocalInput();
+
+      await expect(update()).resolves.toMatchObject({
+        ok: true,
+        data: { revision: 4, generation: 2, savedGeneration: 2, saveState: 'clean' },
       });
 
       expect(save).toHaveBeenCalledTimes(1);
-      expect(save).toHaveBeenCalledWith({
-        version: '1.0.0',
-        displayName: 'Agent 标题',
-        summary: 'Agent 简介',
-        tags: ['story', 'utility'],
-      }, 3);
+      expect(save).toHaveBeenCalledWith(agentValue, 3);
+    });
+
+    it('shows the saved update in the section and in the next read', async () => {
+      const { readAgain, update } = await mountWithLocalInput();
+
+      await update();
+
       expect(screen.getByRole('button', { name: 'Agent 标题' })).toBeVisible();
-      await expect(readTool.execute({}, invocation))
-        .resolves.toMatchObject({
-          ok: true,
-          data: { revision: 4, value: { displayName: 'Agent 标题' } },
-        });
-    },
-  );
+      await expect(readAgain()).resolves.toMatchObject({
+        ok: true,
+        data: { revision: 4, value: { displayName: 'Agent 标题' } },
+      });
+    });
+  });
 
   it('is a no-op without document.modelContext and leaves the ordinary editor working', () => {
     const currentEditor = editor();
@@ -502,86 +566,100 @@ describe('DraftWebMcpProvider', () => {
     });
   });
 
-  it('uses a mounted pseudo-section anchor and revokes every mutation tool after submit', async () => {
-    const activeTools = new Map<string, WebMcpTool>();
-    const waitForTools = installModelContext(activeTools);
-    const currentEditor = editor();
-    const coordinator = new DraftMutationCoordinator({
-      draftId: currentEditor.draft.draftId,
-      revision: 3,
-    });
-    const releaseLoad = vi.fn(async () => ({
-      revision: coordinator.getSnapshot().revision,
-      value: { stage: 'awaiting_review' },
-    }));
-    coordinator.register('release', {
-      revision: 3,
-      value: { stage: 'draft' },
-    }, {
-      load: releaseLoad,
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
-    const submitDraftMock = vi.fn<WorkshopDraftToolApi['submitDraft']>(async () => ({
-      outcome: 'submitted',
-      submission: {
-        submissionId: '01890f00-0000-7000-8000-000000000003',
-        version: '1.0.0',
-        workItemStatus: 'awaiting_review',
-        submittedAt: '2026-08-29T00:01:00+08:00',
-        changed: true,
-      },
-      validation: {
-        purpose: 'submission_evidence',
-        validationRunId: 'validation_run_test',
-        revision: 4,
-        rulesetVersion: 'rules-v1',
-        matchesDraftRevision: true,
-        staleReasons: [],
-        isStale: false,
-        status: 'completed',
-        summary: {
-          errorCount: 0,
-          warningCount: 0,
-          infoCount: 0,
-          gate: 'passed',
-        },
-        canSubmit: false,
-      },
-    }));
-
-    render(
-      <LifecycleWebMcpProvider
-        coordinator={coordinator}
-        api={{ submitDraft: submitDraftMock }}
-      >
-        <ReleaseAnchor />
-      </LifecycleWebMcpProvider>,
-    );
-
-    await waitForTools(
-      'daoyuan.workshop.submit_draft',
-      'daoyuan.workshop.manage_entries',
-    );
-    expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(false);
-
-    await act(async () => {
-      await activeTools.get('daoyuan.workshop.submit_draft')!.execute(
-        { expectedRevision: 3 },
-        { signal: new AbortController().signal },
+  describe('submitting through a mounted pseudo-section anchor', () => {
+    async function mountReleaseAnchor() {
+      const activeTools = new Map<string, WebMcpTool>();
+      const waitForTools = installModelContext(activeTools);
+      const currentEditor = editor();
+      const coordinator = new DraftMutationCoordinator({
+        draftId: currentEditor.draft.draftId,
+        revision: 3,
+      });
+      coordinator.register('release', {
+        revision: 3,
+        value: { stage: 'draft' },
+      }, {
+        load: async () => ({
+          revision: coordinator.getSnapshot().revision,
+          value: { stage: 'awaiting_review' },
+        }),
+        save: async (_value, revision) => ({ revision, changed: false }),
+      });
+      const submissions: unknown[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (!url.endsWith('/submissions') || init?.method !== 'POST') throw new Error(`Unexpected request: ${url}`);
+        submissions.push(JSON.parse(String(init.body)).data);
+        return Response.json({ schemaVersion: 1, data: {
+          outcome: 'submitted',
+          submission: {
+            submissionId: '01890f00-0000-7000-8000-000000000003',
+            version: '1.0.0',
+            workItemStatus: 'awaiting_review',
+            submittedAt: '2026-08-29T00:01:00+08:00',
+            changed: true,
+          },
+          validation: {
+            purpose: 'submission_evidence',
+            validationRunId: '01890f00-0000-7000-8000-000000000004',
+            revision: 4,
+            rulesetVersion: 'rules-v1',
+            matchesDraftRevision: true,
+            staleReasons: [],
+            isStale: false,
+            status: 'completed',
+            summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' },
+            canSubmit: false,
+          },
+        } });
+      }));
+      render(
+        <LifecycleWebMcpProvider coordinator={coordinator}>
+          <ReleaseAnchor />
+        </LifecycleWebMcpProvider>,
       );
+      await waitForTools(
+        'daoyuan.workshop.submit_draft',
+        'daoyuan.workshop.manage_entries',
+      );
+      const submit = () => act(async () => {
+        await activeTools.get('daoyuan.workshop.submit_draft')!.execute(
+          { expectedRevision: 3 },
+          { signal: new AbortController().signal },
+        );
+      });
+      return { activeTools, coordinator, currentEditor, submissions, submit };
+    }
+
+    it('advertises structural tools without current-section tools', async () => {
+      const { activeTools } = await mountReleaseAnchor();
+
+      expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(false);
     });
 
-    expect(submitDraftMock).toHaveBeenCalledWith(currentEditor.draft.draftId, 3);
-    expect(releaseLoad).toHaveBeenCalledOnce();
-    await waitFor(() => expect([...activeTools.keys()]).toEqual([
-      'daoyuan.workshop.read_authoring_guide',
-      'daoyuan.workshop.inspect_draft',
-      'daoyuan.workshop.read_entry_source',
-      'daoyuan.workshop.search_registry_targets',
-      'daoyuan.workshop.manage_dependencies',
-      'daoyuan.wiki.search',
-      'daoyuan.wiki.read',
-    ]));
+    it('submits the draft at the expected revision and reloads the release section', async () => {
+      const { coordinator, currentEditor, submissions, submit } = await mountReleaseAnchor();
+
+      await submit();
+
+      expect(submissions).toEqual([{ draftId: currentEditor.draft.draftId, expectedRevision: 3 }]);
+      await waitFor(() => expect(coordinator.getSectionSnapshot('release')?.value).toEqual({ stage: 'awaiting_review' }));
+    });
+
+    it('revokes every mutation tool after the submission', async () => {
+      const { activeTools, submit } = await mountReleaseAnchor();
+
+      await submit();
+
+      await waitFor(() => expect([...activeTools.keys()]).toEqual([
+        'daoyuan.workshop.read_authoring_guide',
+        'daoyuan.workshop.inspect_draft',
+        'daoyuan.workshop.read_entry_source',
+        'daoyuan.workshop.search_registry_targets',
+        'daoyuan.workshop.manage_dependencies',
+        'daoyuan.wiki.search',
+        'daoyuan.wiki.read',
+      ]));
+    });
   });
 
   it('keeps current-section reads but advertises no mutation tools for a frozen Draft', async () => {

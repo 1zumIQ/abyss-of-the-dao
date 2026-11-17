@@ -7,6 +7,9 @@ import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
 
 afterEach(cleanup);
 
+/** Text of every code element, inline or fenced. */
+const codeTexts = () => screen.queryAllByRole('code').map((code) => code.textContent?.trim());
+
 const previews = {
   authoring: (source: string) => <AuthoringMarkdownPreview assets={[]} value={source} label="Preview" className="preview" emptyClassName="empty" emptyMessage="空" />,
   published: (source: string) => <SafeMarkdown source={source} allowedImageUrls={[]} />,
@@ -33,8 +36,7 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
   it('preserves fenced and inline code examples exactly', () => {
     const example = '<% const example = `value`; %>';
     render(preview(`\`\`\`ejs\n${example}\n\`\`\`\n\n\`@@private\` and \`${example.replaceAll('`', '')}\``));
-    expect(screen.getByText(example, { selector: 'code' })).toBeInTheDocument();
-    expect(screen.getByText('@@private', { selector: 'code' })).toBeInTheDocument();
+    expect(codeTexts()).toEqual(expect.arrayContaining([example, '@@private']));
   });
 
   it('never executes template JavaScript or treats its HTML strings as markup', () => {
@@ -50,9 +52,9 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
   it('preserves quoted controls, nested list content and multiline template text', () => {
     const block = '<%\nconst text = `**不是加粗** | 模板`;\n\nconst other = 1;\n%>';
     render(preview(`> ${block.replaceAll('\n', '\n> ')}\n> **引用正文**\n\n- 道侣 <%= name %>\n  - 子项`));
-    expect(screen.getByText('引用正文', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getAllByRole('strong').map((strong) => strong.textContent)).toContain('引用正文');
     expect(screen.getAllByRole('list')).toHaveLength(2);
-    expect(screen.getByText('<%= name %>', { selector: 'code' })).toBeInTheDocument();
+    expect(codeTexts()).toContain('<%= name %>');
   });
 
   it('does not swallow following Markdown while a tag is being typed', () => {

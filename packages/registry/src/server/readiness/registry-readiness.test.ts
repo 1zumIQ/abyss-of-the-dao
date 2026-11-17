@@ -262,6 +262,8 @@ function probe(
   );
 }
 
+// Readiness failures carry no code: the stage named in the message is what the
+// readyz probe reports to monitoring, so each test pins that one stage phrase.
 describe('Workshop Registry production readiness', () => {
   it('pins the observed pointer when publication advances the head during the probe', async () => {
     const previous = await signedChain();
@@ -560,12 +562,14 @@ describe('Workshop Registry production readiness', () => {
       descriptor: {
         trustDomain: 'production' as const,
       },
+      stage: 'readiness trust boundary is invalid',
     },
     {
       name: 'public origin',
       descriptor: {
         contentBaseUrl: 'https://other-content.example/',
       },
+      stage: 'readiness trust boundary is invalid',
     },
     {
       name: 'freshness',
@@ -573,12 +577,13 @@ describe('Workshop Registry production readiness', () => {
         createdAt: '2026-07-01T00:00:00.000Z',
         expiresAt: '2026-07-08T00:00:00.000Z',
       },
+      stage: 'readiness verification failed',
     },
-  ])('rejects a signed pointer with mismatched $name', async ({ descriptor }) => {
+  ])('rejects a signed pointer with mismatched $name', async ({ descriptor, stage }) => {
     const chain = await signedChain(descriptor);
     const blob = readinessBlob(chain);
 
-    await expect(probe(chain, blob)).rejects.toThrow();
+    await expect(probe(chain, blob)).rejects.toThrow(stage);
 
     expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
   });

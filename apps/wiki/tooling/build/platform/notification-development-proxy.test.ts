@@ -135,7 +135,7 @@ describe('routeNotificationUpgrades', () => {
     const destroyed: string[] = [];
     const origin = await developmentServer(await worker(seen), destroyed);
 
-    await expect(upgrade(origin, '/api/notifications-other')).rejects.toThrow();
+    await expect(upgrade(origin, '/api/notifications-other')).rejects.toMatchObject({ code: 'ECONNRESET' });
 
     expect(destroyed).toEqual(['/api/notifications-other']);
     expect(seen).toEqual([]);

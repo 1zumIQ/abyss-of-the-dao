@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +8,11 @@ import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 
+import { messages } from './messages';
 import { ReleaseGovernance } from './release-governance';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
 
@@ -92,27 +97,60 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('ReleaseGovernance', () => {
-  it('restores an individual release inside a withdrawn package with its own token', async () => {
+/** The value a fact bar shows for `label`. */
+function fact(label: string) {
+  const term = screen.getAllByRole('term').find((candidate) => candidate.textContent === label);
+  return term?.nextElementSibling;
+}
+
+describe('ReleaseGovernance for an unlisted official work', () => {
+  it('names the work as official and unlisted, leading back to Works', () => {
     render(<ReleaseGovernance releases={releases} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Snow' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Works' }))
+    expect(screen.getByRole('link', { name: t('packagegovernance.works') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
-    expect(screen.getByText('Official platform content')).toBeInTheDocument();
-    expect(screen.getByText('Unlisted')).toBeInTheDocument();
-    expect(screen.getByText(/^Moderator unlisted this work on /u)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Restore Snow' })).toBeEnabled();
-    expect(screen.queryByRole('link', { name: 'Open in public directory' })).toBeNull();
-    const table = within(screen.getByRole('table'));
+    expect(screen.getByText(t('packagegovernance.officialPlatformContent'))).toBeInTheDocument();
+    expect(screen.getByText(t('unlisted'))).toBeInTheDocument();
+  });
+
+  it('says who unlisted the work and when', () => {
+    render(<ReleaseGovernance releases={releases} />);
+
+    // The interpolated moderator and time are the behaviour here.
+    const [lead] = t('releasegovernance.unlistedBy', { name: 'Moderator', date: '{date}' }).split('{date}');
+    expect(screen.getByText((_, element) => (
+      element?.tagName === 'P'
+      && element.textContent?.startsWith(lead!) === true
+      && element.textContent.includes('Jul 20, 2026')
+    ))).toBeInTheDocument();
+  });
+
+  it('offers restoring the work and no public page', () => {
+    render(<ReleaseGovernance releases={releases} />);
+
+    expect(screen.getByRole('button', { name: `${t('packagemoderationaction.restore')} Snow` })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: t('packagegovernance.openInPublicDirectory') })).toBeNull();
+  });
+
+  it('keeps who withdrew a version off the board', () => {
+    render(<ReleaseGovernance releases={releases} />);
+
     // The board shows only the status time; who withdrew the version stays in the audit history.
-    expect(table.queryByText('by Moderator')).toBeNull();
+    expect(within(screen.getByRole('table')).queryByText(/Moderator/u)).toBeNull();
+  });
+
+  it('restores an individual release inside a withdrawn package with its own token', async () => {
+    render(<ReleaseGovernance releases={releases} />);
+
     const target = 'Snow v1.2.3';
-    fireEvent.click(table.getByRole('button', { name: `Restore ${target}` }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Restoration reason" }), {
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', {
+      name: `${t('packagemoderationaction.restore')} ${target}`,
+    }));
+    fireEvent.change(screen.getByRole('textbox', { name: t('packagemoderationaction.restorationReason') }), {
       target: { value: 'Appeal accepted' },
     });
-    fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${target}` }));
+    fireEvent.click(screen.getByRole('button', { name: `${t('packagemoderationaction.confirmRestoration')} ${target}` }));
 
     await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));
     const [url, request] = fetchMutation.mock.calls[0]!;
@@ -131,46 +169,79 @@ describe('ReleaseGovernance', () => {
       },
     });
   });
+});
 
-  it('names a work by its title and publisher, with its facts, tabs and versions', () => {
+describe('ReleaseGovernance for an available community work', () => {
+  const unlistLabel = `${t('packagemoderationaction.unlist')} 青云宗扩展`;
+  const withdrawLabel = `${t('releasemoderationaction.withdraw')} 青云宗扩展 v0.9.4`;
+  const versionMenuLabel = t('releasegovernance.moreForVersion', { version: '0.9.4' });
+
+  it('names the work by its title and its publisher, linked to the publisher', () => {
     render(<ReleaseGovernance releases={modReleases} />);
 
     expect(screen.getByRole('heading', { level: 1, name: '青云宗扩展' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '清风' }))
       .toHaveAttribute('href', `/workshop/admin/publishers/${publisherId}`);
     expect(screen.getByText('@qingfeng')).toBeInTheDocument();
-    expect(screen.getByTitle(modPackageId)).toHaveTextContent(
-      'Package IDmod:pub_v1_aaaa…aaaa.azure_cloud_sect',
-    );
-    expect(screen.getByRole('button', { name: 'Copy package ID' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Open in public directory/u })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Unlist 青云宗扩展' })).toBeEnabled();
+  });
 
-    const facts = screen.getByText('Published versions').closest('dl')!;
-    expect(within(facts).getByText('v0.9.4')).toBeInTheDocument();
-    expect(within(facts).getByText('2')).toBeInTheDocument();
+  it('shows the package ID shortened, with a button to copy it whole', () => {
+    render(<ReleaseGovernance releases={modReleases} />);
+
+    const chip = screen.getByTitle(modPackageId);
+    expect(within(chip).getByText(t('releasegovernance.packageId'))).toBeInTheDocument();
+    expect(within(chip).getByText('mod:pub_v1_aaaa…aaaa.azure_cloud_sect')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('packagegovernance.copyPackageId') })).toBeInTheDocument();
+  });
+
+  it('offers the public page and unlisting', () => {
+    render(<ReleaseGovernance releases={modReleases} />);
+
+    expect(screen.getByRole('link', { name: t('packagegovernance.openInPublicDirectory') })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: unlistLabel })).toBeEnabled();
+  });
+
+  it('shows the latest version and the published version count', () => {
+    render(<ReleaseGovernance releases={modReleases} />);
+
+    expect(fact(t('releasegovernance.latestVersion'))).toHaveTextContent('v0.9.4');
+    expect(fact(t('releasegovernance.publishedVersions'))).toHaveTextContent('2');
+  });
+
+  it('marks the Versions tab current and links the Wiki entries tab, each with its count', () => {
+    render(<ReleaseGovernance releases={modReleases} />);
 
     const tabs = within(screen.getByRole('navigation', { name: '青云宗扩展' }));
-    expect(tabs.getByRole('link', { name: 'Versions 2' })).toHaveAttribute('aria-current', 'page');
-    expect(tabs.getByRole('link', { name: 'Wiki entries 23' }))
+    expect(tabs.getByRole('link', { name: `${t('packagegovernance.versions')} 2` }))
+      .toHaveAttribute('aria-current', 'page');
+    expect(tabs.getByRole('link', { name: `${t('packagegovernance.wikiEntries')} 23` }))
       .toHaveAttribute('href', `/workshop/admin/packages/${packageRecordId}/wiki`);
+  });
 
-    const rows = within(screen.getByRole('table')).getAllByRole('row');
-    expect(rows).toHaveLength(3);
-    expect(within(rows[1]!).getByText('Latest')).toBeInTheDocument();
-    expect(within(rows[2]!).queryByText('Latest')).toBeNull();
-    expect(within(rows[1]!).getByRole('button', { name: 'Withdraw 青云宗扩展 v0.9.4' })).toBeEnabled();
-    expect(within(rows[1]!).getByRole('button', { name: 'More for v0.9.4' })).toBeEnabled();
-    expect(within(screen.getByRole('list', { name: 'Versions' })).getAllByRole('listitem'))
+  it('lists each version with the latest one marked', () => {
+    render(<ReleaseGovernance releases={modReleases} />);
+
+    const [, latest, older] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(within(latest!).getByText(t('releasegovernance.latest'))).toBeInTheDocument();
+    expect(within(older!).queryByText(t('releasegovernance.latest'))).toBeNull();
+    expect(within(screen.getByRole('list', { name: t('packagegovernance.versions') })).getAllByRole('listitem'))
       .toHaveLength(2);
+  });
+
+  it('offers withdrawing each version and its menu', () => {
+    render(<ReleaseGovernance releases={modReleases} />);
+
+    const [, latest] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(within(latest!).getByRole('button', { name: withdrawLabel })).toBeEnabled();
+    expect(within(latest!).getByRole('button', { name: versionMenuLabel })).toBeEnabled();
   });
 
   it('pauses every action while the page data is stale', () => {
     render(<ReleaseGovernance actionsDisabled releases={modReleases} />);
 
-    expect(screen.getByRole('button', { name: 'Unlist 青云宗扩展' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: unlistLabel })).toBeDisabled();
     const table = within(screen.getByRole('table'));
-    expect(table.getByRole('button', { name: 'Withdraw 青云宗扩展 v0.9.4' })).toBeDisabled();
-    expect(table.getByRole('button', { name: 'More for v0.9.4' })).toBeDisabled();
+    expect(table.getByRole('button', { name: withdrawLabel })).toBeDisabled();
+    expect(table.getByRole('button', { name: versionMenuLabel })).toBeDisabled();
   });
 });

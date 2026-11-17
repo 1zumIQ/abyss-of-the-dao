@@ -1,6 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { wikiModal } from './fixtures/app-copy';
+import { copy } from './fixtures/copy';
+
+const modal = copy(modalMessages);
 
 const TARGET_NAME = '林若悠';
 const TARGET_NAME_SEGMENT = encodeURIComponent(TARGET_NAME);
@@ -148,11 +153,11 @@ test('Gallery modal keeps background state across target routes and history', as
     '炼气期',
     V49_CULTIVATION_LORE_PATH,
   );
-  await cultivationDialog.getByRole('button', { name: "Return to the previous item" }).click();
+  await cultivationDialog.getByRole('button', { name: wikiModal('returnToPreviousItem'), exact: true }).click();
   const restoredLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
 
   await restoredLoreDialog
-    .getByRole('button', { name: "Close details" })
+    .getByRole('button', { name: modal('closeDetails') })
     .click();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -172,6 +177,8 @@ test('Gallery modal keeps background state across target routes and history', as
   await expectLocation(page, '/v49');
   await expect(search).toHaveValue('');
   await search.fill(TARGET_NAME);
+  // Click the filtered result, not a card the search is about to replace.
+  await expectLocation(page, '/v49', `?q=${TARGET_NAME_SEGMENT}`);
   await page.getByRole('link').and(page.locator(`[href="${V49_CHARACTER_PATH}"]`)).click();
   await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
 
@@ -204,7 +211,7 @@ test('rapid double close returns to the Gallery background route once', async ({
 
   // A second close while the first close transition still keeps the modal
   // mounted must not navigate a second time past the Gallery background.
-  await characterDialog.getByRole('button', { name: "Close details" }).dblclick();
+  await characterDialog.getByRole('button', { name: modal('closeDetails') }).dblclick();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
@@ -234,7 +241,7 @@ test('linked modal history restores modal layers in both directions', async ({ p
   await page.goForward();
   const forwardLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
   await expect(page.getByRole('searchbox', { name: 'Search characters' })).toHaveValue(TARGET_NAME);
-  await forwardLoreDialog.getByRole('button', { name: 'Close details' }).click();
+  await forwardLoreDialog.getByRole('button', { name: modal('closeDetails') }).click();
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goForward();
@@ -246,7 +253,7 @@ test('linked modal history restores modal layers in both directions', async ({ p
     .getByRole('link', { name: '境界' })
     .click();
   const reopenedLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
-  await reopenedLoreDialog.getByRole('button', { name: "Return to the previous item" }).click();
+  await reopenedLoreDialog.getByRole('button', { name: wikiModal('returnToPreviousItem'), exact: true }).click();
 
   await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
@@ -339,7 +346,7 @@ test('embed linked history returns to the previous modal document', async ({ pag
     '炼气期',
     `/embed${V49_CULTIVATION_LORE_PATH}`,
   );
-  await cultivationDialog.getByRole('button', { name: "Return to the previous item" }).click();
+  await cultivationDialog.getByRole('button', { name: wikiModal('returnToPreviousItem'), exact: true }).click();
   const restoredLoreDialog = await expectModalRouteReady(
     page,
     '境界',
@@ -363,7 +370,7 @@ test('embed linked history returns to the previous modal document', async ({ pag
     }
     window.addEventListener('message', handleMessage);
   }));
-  await restoredLoreDialog.getByRole('button', { name: "Close details" }).click();
+  await restoredLoreDialog.getByRole('button', { name: modal('closeDetails') }).click();
   await expect(closeMessage).resolves.toMatchObject({
     schemaVersion: 2,
     data: { source: 'daoyuan-embed', type: 'close' },
@@ -411,7 +418,8 @@ test('changelog linked history returns to the previous modal layer', async ({ pa
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 });
 
-test('rankings character links open in the shared route modal', async ({ page }) => {
+// A board lists characters only when the Wiki reads a seeded applause store.
+test('rankings character links open in the shared route modal', { tag: '@applause-board' }, async ({ page }) => {
   const latestWeekId = getPreviousBeijingWeekId(new Date());
   await page.goto(`/applause/rankings/weekly/${latestWeekId}`, { waitUntil: 'domcontentloaded' });
 
