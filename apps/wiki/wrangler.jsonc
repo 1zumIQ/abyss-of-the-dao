@@ -51,6 +51,9 @@
   "r2_buckets": [
     { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-response-cache" }
   ],
+  "kv_namespaces": [
+    { "binding": "WIKI_DATASETS", "id": "efed92786d104ea5baa0d51f0b55c09f" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
@@ -104,8 +107,7 @@
       ],
       // daoyuan-wiki-preview-datasets: written by the Preview Workshop. Local
       // development runs this environment, so it simulates the namespace
-      // locally. The top level is Production, which has no namespace yet: a
-      // top-level binding without an ID would be provisioned on deploy.
+      // locally. Production binds its own namespace at the top level.
       "kv_namespaces": [
         { "binding": "WIKI_DATASETS", "id": "1f5dcd03a3304b768c5f38e451d0297b" }
       ],
