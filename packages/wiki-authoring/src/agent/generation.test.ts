@@ -6,7 +6,6 @@ import {
   runWikiGenerationLane,
   startWikiGeneration,
   WikiGenerationInputError,
-  wikiGenerationOperationId,
   wikiGenerationWorkflowInputCodec,
   type WikiGenerationLaneRuntime,
   type WikiGenerationStartRuntime,
@@ -15,6 +14,8 @@ import {
 } from '@daoyuan/wiki-authoring/agent/generation';
 import type { WikiGroupAnswer } from '@daoyuan/wiki-authoring/agent/summary';
 import type { WikiGenerationTargets } from '@daoyuan/wiki-authoring/server/generation-source';
+
+import { wikiGenerationOperationId } from '../generation-operation-id';
 
 const RUN = '019b1022-8a8e-7a86-96e8-3d458ac37f00';
 const RELEASE = '019b1022-8a8e-7a86-96e8-3d458ac37f0a';
@@ -72,7 +73,7 @@ describe('the generation Workflow input', () => {
     });
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace('"lane":1', '"lane":4')).success).toBe(false);
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace(`[["${A}","${B}"]]`, '[[]]')).success).toBe(false);
-    expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace('"schemaVersion":1', '"schemaVersion":2')).success).toBe(false);
+    expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace('"schemaVersion":1', '"schemaVersion":3')).success).toBe(false);
   });
 
   it('derives one revision ID per run and entry', () => {
@@ -162,11 +163,12 @@ describe('startWikiGeneration', () => {
     expect(deps.recordRun.mock.invocationCallOrder[0]).toBeLessThan(deps.startLane.mock.invocationCallOrder[0]!);
   });
 
-  it('rewrites an Agent page of the same release only when asked, as the operator who asked', async () => {
+  it('plans proposals for human pages and same-release Agent pages on manual regeneration', async () => {
     const own: WikiGenerationTargets = {
       ...targets,
       releases: [{ ...targets.releases[0]!, entries: [
         { entryId: A, kind: 'character', refusal: 'newer_source', headFromRelease: true },
+        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: true },
         { entryId: C, kind: 'lore', refusal: 'newer_source', headFromRelease: false },
       ] }],
     };
@@ -175,11 +177,11 @@ describe('startWikiGeneration', () => {
     const plain = await startWikiGeneration({ ...request, origin: manual, apply: false }, deps);
     expect(plain).toMatchObject({ runs: [{ entries: 0, kept: { newer_source: 2 } }] });
 
-    await startWikiGeneration({ ...request, origin: manual, rewrite: true }, deps);
+    await startWikiGeneration({ ...request, origin: manual, review: true }, deps);
     expect(deps.recordRun).toHaveBeenCalledWith(expect.objectContaining({
-      origin: manual, rewrite: true, lanes: [[A]], skipped: [{ entryId: C, reason: 'newer_source' }],
+      origin: manual, rewrite: true, lanes: [[A, B]], skipped: [{ entryId: C, reason: 'newer_source' }],
     }));
-    expect(deps.startLane).toHaveBeenCalledWith(expect.objectContaining({ actorProfileId: ACTOR, rewrite: true }), settings);
+    expect(deps.startLane).toHaveBeenCalledWith(expect.objectContaining({ actorProfileId: ACTOR, review: true }), settings);
   });
 
   it('fails the recorded lane of a Workflow that did not start', async () => {
@@ -283,6 +285,7 @@ describe('runWikiGenerationLane', () => {
 
   function lane(prompts: (WikiGroupAnswer | Error)[], options: {
     groups?: string[][];
+    review?: true;
     overrides?: Partial<WikiGenerationLaneRuntime>;
   } = {}) {
     const messages: string[] = [];
@@ -297,6 +300,8 @@ describe('runWikiGenerationLane', () => {
       beginGroup: vi.fn(async () => undefined),
       clearTurn: vi.fn(async () => undefined),
       readCommitted: vi.fn(async (ids: readonly string[]) => ids.filter((id) => committed.has(id))),
+      readProposed: vi.fn(async () => []),
+      propose: vi.fn<WikiGenerationLaneRuntime['propose']>(async () => true),
       select: vi.fn<WikiGenerationLaneRuntime['select']>(async ({ operationId }) => {
         committed.add(operationId);
         return { status: 'selected', revision: { revisionId: operationId } as never };
@@ -324,9 +329,18 @@ describe('runWikiGenerationLane', () => {
     const payload = wikiGenerationWorkflowInputCodec.encode({
       runId: RUN, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: RELEASE, version: '1.2.0', actorProfileId: null,
       groups: options.groups ?? [[A, B]], rewrite: false,
+      ...(options.review ? { review: true } : {}),
     });
     return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages };
   }
+
+  it('records a proposal without selecting or starting publication', async () => {
+    const { run, runtime } = lane([{ entries: [document(A)] }], { groups: [[A]], review: true });
+    expect(await run()).toMatchObject({ entries: [{ entryId: A, status: 'proposed' }] });
+    expect(runtime.propose).toHaveBeenCalledWith(expect.objectContaining({ entryId: A, runId: RUN }));
+    expect(runtime.select).not.toHaveBeenCalled();
+    expect(runtime.startPublication).not.toHaveBeenCalled();
+  });
 
   it('prepares the Agent, publishes the selected documents with their release bodies, and releases', async () => {
     const { run, runtime } = lane([{ entries: [document(A), document(B)] }]);

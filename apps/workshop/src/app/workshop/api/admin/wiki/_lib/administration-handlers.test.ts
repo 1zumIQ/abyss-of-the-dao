@@ -185,7 +185,7 @@ describe('the Wiki bulk actions', () => {
       }],
     });
     expect(subject.dependencies.startGeneration).toHaveBeenCalledWith({
-      packageId: 'dlc:daoyuan.pack', entryIds: [A], rewrite: true, apply: false,
+      packageId: 'dlc:daoyuan.pack', entryIds: [A], review: true, apply: false,
       origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null },
     });
   });
@@ -205,18 +205,18 @@ describe('the generation runs', () => {
   });
 
   it('retries a finished run\'s failures as the actor, and refuses a running one', async () => {
-    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'partial', entryIds: [A, B] });
+    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'partial', entryIds: [A, B], rewrite: true });
     const subject = handlers({
       startGeneration: vi.fn(async () => ({ status: 'unavailable', reason: 'disabled', problems: [] }) as const),
     });
     const retried = await subject.http.retryRun(post(`/workshop/api/admin/wiki/runs/${RUN}/retry`, {}), Promise.resolve({ runId: RUN }));
     expect(retried.status).toBe(200);
     expect(subject.dependencies.startGeneration).toHaveBeenCalledWith({
-      packageId: 'dlc:daoyuan.pack', entryIds: [A, B], apply: true,
+      packageId: 'dlc:daoyuan.pack', entryIds: [A, B], apply: true, review: true,
       origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: RUN },
     });
 
-    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'running', entryIds: [A] });
+    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'running', entryIds: [A], rewrite: false });
     const running = await subject.http.retryRun(post(`/workshop/api/admin/wiki/runs/${RUN}/retry`, {}), Promise.resolve({ runId: RUN }));
     expect(running.status).toBe(409);
     expect(await running.json()).toMatchObject({ data: { code: WIKI_RUN_NOT_RETRYABLE_CODE } });

@@ -156,7 +156,7 @@ export const wikiGenerationRunStatus = pgEnum(
 
 export const wikiGenerationEntryOutcome = pgEnum(
   'workshop_wiki_generation_entry_outcome',
-  ['pending', 'skipped', 'selected', 'superseded', 'refused', 'failed'],
+  ['pending', 'skipped', 'selected', 'superseded', 'refused', 'failed', 'proposed'],
 );
 
 /**
@@ -264,6 +264,8 @@ export const wikiGenerationRunEntries = pgTable(
     problems: text('problems'),
     /** The revision a selected entry committed. */
     revisionId: uuid('revision_id'),
+    /** The generated Wiki document awaiting an administrator's approval. */
+    proposal: jsonb('proposal').$type<unknown>(),
     settledAt: timestamp('settled_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
@@ -284,6 +286,10 @@ export const wikiGenerationRunEntries = pgTable(
         and (${table.problems} is null or ${table.outcome} = 'refused')
         and (${table.reason} is null or char_length(${table.reason}) between 1 and 64)
         and (${table.problems} is null or char_length(${table.problems}) between 1 and 8000)`,
+    ),
+    check(
+      'workshop_wiki_generation_run_entries_proposal_shape',
+      sql`(${table.proposal} is not null) = (${table.outcome}::text = 'proposed')`,
     ),
   ],
 );

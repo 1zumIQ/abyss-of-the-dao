@@ -17,6 +17,7 @@ import {
   type WikiEntryHistoryItem,
 } from '@daoyuan/wiki-authoring/server/entry-editor';
 import {
+  acceptGeneratedWikiSummary,
   restoreWikiEntryRevision,
   saveWikiEntryRevision,
   setWikiEntryVisibility,
@@ -264,6 +265,9 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   ): Promise<WikiRevisionOutcome | 'source_unavailable'> {
     const operation = { operationId: command.operationId, entryId, base: command.base, actorProfileId };
     const { action } = command;
+    if (action.type === 'accept_generated_summary') {
+      return database((connection) => acceptGeneratedWikiSummary(connection, { ...operation, runId: action.runId }));
+    }
     if (action.type === 'restore') {
       return database((connection) => restoreWikiEntryRevision(connection, {
         ...operation, revisionId: action.revisionId,
