@@ -12,37 +12,37 @@ import {
 } from './tavern-diagnostics';
 
 describe('Tavern action failure presentation', () => {
-  it('explains pending writes and retry restrictions after a timeout', () => {
-    const failure = new WorkshopTavernBridgeActionError('partial-apply', true, {
-      stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout',
-    });
-    const message = presentWorkshopTavernActionError('apply', failure);
-    expect(message).toMatch(/may still finish/);
-    expect(message).toMatch(/another save is blocked until it ends/i);
-    expect(message).toMatch(/read the current character again/i);
-    expect(presentWorkshopTavernActionError('apply', failure, 'zh')).toMatch(/阻止.*再次保存/);
+  // The presenter's catalog is private to it, so wording is checked only where it is the behaviour: an
+  // interpolated limit, or a sentence a locale must carry. Which outcome a failure leaves is its code.
+  const confirmationTimeout = new WorkshopTavernBridgeActionError('partial-apply', true, {
+    stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout',
   });
 
-  it('requires verification after an apply acknowledgement times out', () => {
-    const message = presentWorkshopTavernActionError('apply',
-      new WorkshopTavernBridgeActionError('apply-outcome-unknown', true));
-
-    expect(message).toMatch(/may.*partially.*applied/i);
-    expect(message).toMatch(/reopen.*Workshop/i);
-    expect(message).toMatch(/verify.*before continuing/i);
+  it('leaves a timed-out save confirmation as a possibly partial write', () => {
+    expect(workshopTavernStateOutcome(confirmationTimeout)).toBe('possibly-partial');
   });
 
-  it('reports an observed-text limit in UTF-16 code units without exposing content', () => {
+  it.each([
+    { locale: 'en' as const, blocked: /another save is blocked until it ends/u },
+    { locale: 'zh' as const, blocked: /阻止.*再次保存/u },
+  ])('says in $locale that another save waits for a timed-out one', ({ locale, blocked }) => {
+    expect(presentWorkshopTavernActionError('apply', confirmationTimeout, locale)).toMatch(blocked);
+  });
+
+  it.each([
+    { locale: 'en' as const, limit: '4194304 UTF-16 code units', present: ['Character Regex replacement'], absent: /MiB/u },
+    { locale: 'zh' as const, limit: '4194304 个 UTF-16 代码单元', present: ['读取角色失败'], absent: /failed|Diagnostic|MiB/u },
+  ])('reports an observed-text limit in UTF-16 code units without exposing content in $locale', ({ locale, limit, present, absent }) => {
     const message = presentWorkshopTavernActionError('capture',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'content-projection',
         field: 'character-regex.replace-string',
         reason: 'size-limit-exceeded',
-      }));
+      }), locale);
 
-    expect(message).toContain("4194304 UTF-16 code units");
-    expect(message).toContain("Character Regex replacement");
-    expect(message).not.toContain('MiB');
+    expect(message).toContain(limit);
+    for (const text of present) expect(message).toContain(text);
+    expect(message).not.toMatch(absent);
   });
 
   it.each([
@@ -235,18 +235,6 @@ describe('Tavern action failure presentation', () => {
       }));
     expect(message).toContain("Writing failed partway through");
     expect(message).not.toContain("Content was written");
-  });
-
-  it('presents the action, guidance and diagnostic in Chinese', () => {
-    const message = presentWorkshopTavernActionError('capture',
-      new WorkshopTavernBridgeActionError('host-incompatible', false, {
-        stage: 'content-projection',
-        field: 'character-regex.replace-string',
-        reason: 'size-limit-exceeded',
-      }), 'zh');
-    expect(message).toContain('读取角色失败');
-    expect(message).toContain('4194304 个 UTF-16 代码单元');
-    expect(message).not.toMatch(/failed|Diagnostic/u);
   });
 
   it.each([

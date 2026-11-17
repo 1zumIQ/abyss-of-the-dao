@@ -1,13 +1,13 @@
+import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+
+import { messages } from '../messages';
 
 import { MissingCharacterState, missingCharacterVersionTrack } from './MissingCharacterState';
 
-// The version switch has its own tests; here it only has to render.
-vi.mock('./ModalVersionSelect', () => ({
-  ModalVersionSelect: ({ version }: { version: VersionKey }) => <span>{VERSION_LABELS[version]}</span>,
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 
 const AVAILABLE: VersionKey[] = ['v50', 'v51', 'v52', 'v53', 'v54', 'v55'];
 
@@ -46,14 +46,14 @@ describe('MissingCharacterState', () => {
       <MissingCharacterState name="万璇玑" version="v49" availableVersions={AVAILABLE} onVersionChange={onVersionChange} />,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent('No lore for 万璇玑 in version 4.9');
-    fireEvent.click(screen.getByRole('button', { name: /View 5\.5 entry/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start from 5.0' }));
-    const track = screen.getByRole('list', { name: 'Versions with this entry' });
-    fireEvent.click(within(track).getByRole('button', { name: 'Open 万璇玑 in 5.2' }));
+    expect(screen.getByRole('status')).toHaveTextContent(t('missingCharacterLore', { name: '万璇玑', version: '4.9' }));
+    fireEvent.click(screen.getByRole('button', { name: t('viewVersionLore', { version: '5.5' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('startFromVersion', { version: '5.0' }) }));
+    const track = screen.getByRole('list', { name: t('versionsWithEntry') });
+    fireEvent.click(within(track).getByRole('button', { name: t('openVersionEntry', { name: '万璇玑', version: '5.2' }) }));
     expect(onVersionChange.mock.calls).toEqual([['v55'], ['v50'], ['v52']]);
     // The open version is marked, not offered.
-    expect(within(track).queryByRole('button', { name: /in 4\.9/u })).toBeNull();
+    expect(within(track).queryByRole('button', { name: t('openVersionEntry', { name: '万璇玑', version: '4.9' }) })).toBeNull();
   });
 
   it('names the character by the aliases of the versions that have it, and titles the open version', () => {
@@ -67,14 +67,17 @@ describe('MissingCharacterState', () => {
       />,
     );
 
-    expect(document.querySelector('.c-missing-state__alias')).toHaveTextContent('万宝楼大小姐, 内务堂主');
-    expect(document.querySelector('.c-version-track__node[aria-current="true"]'))
-      .toHaveAttribute('title', `${VERSION_LABELS.v49} · Not included`);
+    expect(screen.getByText(['万宝楼大小姐', '内务堂主'].join(t('aliasSeparator')))).toBeInTheDocument();
+    const track = screen.getByRole('list', { name: t('versionsWithEntry') });
+    expect(within(track).getByTitle(`${VERSION_LABELS.v49} · ${t('notIncluded')}`)).toHaveAttribute('aria-current', 'true');
   });
 
   it('offers no versions when none has the entry', () => {
     render(<MissingCharacterState name="万璇玑" version="v49" availableVersions={[]} onVersionChange={vi.fn()} />);
     expect(screen.queryByRole('list')).toBeNull();
-    expect(screen.queryByRole('button', { name: /entry/u })).toBeNull();
+    for (const version of Object.values(VERSION_LABELS)) {
+      expect(screen.queryByRole('button', { name: t('viewVersionLore', { version }) })).toBeNull();
+      expect(screen.queryByRole('button', { name: t('startFromVersion', { version }) })).toBeNull();
+    }
   });
 });

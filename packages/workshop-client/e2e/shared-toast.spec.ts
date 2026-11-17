@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { startSharedToastFixture } from './shared-toast/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
@@ -118,7 +119,8 @@ for (const { label, viewport, theme } of [
     expect(copyBox!.height, `${label} toast actions share one control height`).toBe(retryBox!.height);
     if (label === 'mobile') {
       for (const box of [retryBox!, copyBox!]) {
-        expect(Math.min(box.width, box.height), 'mobile toast actions use the mobile control height').toBeGreaterThanOrEqual(36);
+        expect(Math.min(box.width, box.height), 'mobile toast actions use the mobile control height')
+          .toBeGreaterThanOrEqual(await tokenLength(page, '--control-block-size-mobile') - 0.5);
       }
     }
     await copy.click();
@@ -164,9 +166,11 @@ for (const { label, viewport } of [
       close.boundingBox(),
     ]);
     if (label === 'mobile') {
-      expect(Math.min(closeBox!.width, closeBox!.height), 'mobile toast close uses the mobile control height').toBe(36);
+      expect(Math.abs(Math.min(closeBox!.width, closeBox!.height) - await tokenLength(page, '--control-block-size-mobile')),
+        'mobile toast close uses the mobile control height').toBeLessThanOrEqual(0.5);
     } else {
-      expect(Math.max(closeBox!.width, closeBox!.height), 'desktop toast close keeps the compact button scale').toBeLessThan(44);
+      expect(Math.max(closeBox!.width, closeBox!.height), 'desktop toast close stays smaller than a phone control')
+        .toBeLessThan(await tokenLength(page, '--navigation-control-size-mobile'));
     }
     expect(closeBox!.x, 'close stays clear of the title').toBeGreaterThanOrEqual(titleBox!.x + titleBox!.width);
     expect(closeBox!.y, 'close starts level with the title').toBeLessThan(titleBox!.y + titleBox!.height);

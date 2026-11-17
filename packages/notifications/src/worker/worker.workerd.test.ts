@@ -211,9 +211,11 @@ describe('voting', () => {
   });
 
   it('rejects a ballot once the server clock passes the deadline', async () => {
-    const { id, revision } = await publish(votingContent('Closing', Date.now() + 300));
+    const closesAt = Date.now() + 300;
+    const { id, revision } = await publish(votingContent('Closing', closesAt));
     const { socket } = await connectFeed(ALICE);
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    // The worker runs on its own real clock, so wait until the deadline has passed.
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(closesAt), { interval: 20 });
     await expect(socket.request('vote', {
       notificationId: id, vote: { pollId: FIRST_POLL, selectedOptionIds: [OPTION_A], contentRevision: revision },
     })).resolves.toMatchObject({ ok: false, code: 'POLL_CLOSED' });
@@ -268,15 +270,13 @@ describe('protocol failures', () => {
     const { socket } = await connectFeed(ALICE);
     await expect(socket.request('nonsense')).resolves.toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
     socket.socket.send('not json');
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(socket.closeCode).toBe(1007);
+    await vi.waitFor(() => expect(socket.closeCode).toBe(1007));
   });
 
   it('refuses an oversized frame without reading it', async () => {
     const { socket } = await connectFeed(ALICE);
     socket.socket.send(JSON.stringify({ id: 1, op: 'snapshot', padding: 'x'.repeat(5_000) }));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(socket.closeCode).toBe(1009);
+    await vi.waitFor(() => expect(socket.closeCode).toBe(1009));
   });
 
   it('keeps one account from holding unbounded sockets by closing one', async () => {
@@ -285,10 +285,9 @@ describe('protocol failures', () => {
     for (let index = 0; index < 17; index += 1) sockets.push((await connectFeed(account)).socket);
 
     await publish(plainContent('Reaches the capped set'));
-    await new Promise((resolve) => setTimeout(resolve, 200));
 
-    const reached = sockets.filter((socket) => socket.queued().some((frame) => frame.type === 'upsert'));
-    expect(reached).toHaveLength(16);
+    const reached = () => sockets.filter((socket) => socket.queued().some((frame) => frame.type === 'upsert'));
+    await vi.waitFor(() => expect(reached()).toHaveLength(16));
     for (const socket of sockets) socket.socket.close(1000);
   });
 
@@ -296,17 +295,20 @@ describe('protocol failures', () => {
     const response = await harness.upgrade(NOTIFICATION_PATHS.user, { Cookie: await harness.sessionCookie(BOB, 2) });
     const socket = new TestSocket(response.webSocket!);
     await socket.next();
-    await new Promise((resolve) => setTimeout(resolve, 2_100));
-    socket.socket.send(JSON.stringify({ id: 1, op: 'snapshot' }));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(socket.closeCode).toBe(4401);
+    // The worker checks the session on its own real clock: keep messaging until it expires.
+    let requestId = 0;
+    await vi.waitFor(() => {
+      if (socket.closeCode === null) socket.socket.send(JSON.stringify({ id: requestId += 1, op: 'snapshot' }));
+      expect(socket.closeCode).toBe(4401);
+    }, { timeout: 5_000, interval: 250 });
   });
 });
 
 describe('administration', () => {
   it('exposes no Durable Object stub through the service binding', async () => {
-    await expect(harness.admin('feed')).rejects.toThrow();
-    await expect(harness.admin('env')).rejects.toThrow();
+    // The service binding carries only workerd's RPC error text, which names the missing method.
+    await expect(harness.admin('feed')).rejects.toThrow('does not implement the method "feed"');
+    await expect(harness.admin('env')).rejects.toThrow('does not implement the method "env"');
   });
 
   it('retries a create by ID without a duplicate and rejects stale edits and deletes', async () => {
@@ -372,7 +374,9 @@ describe('administration lists', () => {
   it('orders announcements by publication time, so an open poll does not rise above newer notices', async () => {
     const tag = `Order ${uuid()}`;
     const poll = await publish(votingContent(`${tag} poll`, Date.now() + 86_400_000));
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Publish the second notice at a later millisecond.
+    const pollPublished = Date.now();
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(pollPublished), { interval: 1 });
     const plain = await publish(plainContent(`${tag} plain`));
     const page = await adminList('announcements', { search: tag, polls: 'all', cursor: null });
     expect(page.items.map((item) => item.id)).toEqual([plain.id, poll.id]);
@@ -404,7 +408,11 @@ describe('administration lists', () => {
 
   it('logs and throws on a malformed list query from an incompatible caller', async () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await expect(harness.admin('announcements', envelope({ search: '', polls: 'soon', cursor: null }))).rejects.toThrow();
+    const failure = await harness.admin('announcements', envelope({ search: '', polls: 'soon', cursor: null }))
+      .then(() => null, (error: unknown) => error);
+    // The service binding carries only the stringified ZodError; its issues are read back from it.
+    const issues: unknown = JSON.parse(String((failure as Error | null)?.message).replace(/^Error: ZodError: /u, ''));
+    expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: ['data', 'polls'] })]);
     await vi.waitFor(() => expect(output).toHaveBeenCalledWith(expect.stringContaining('admin_announcements')));
     output.mockRestore();
   });

@@ -5,6 +5,6 @@
     "jsx": "react-jsx",
     "tsBuildInfoFile": "../../node_modules/.tmp/review-tsconfig.tsbuildinfo"
   },
-  "include": ["src"],
+  "include": ["src", "testing"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*.bench.ts"]
 }

@@ -1,108 +1,165 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { SWRConfig, useSWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RelationsPreview } from './RelationsPreview';
 import type { WorkshopDraftResolutionPreviewV1 } from '@daoyuan/editor/authoring/domain';
 import { setClientLocale } from '@daoyuan/i18n/browser';
+import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
-const projection = vi.hoisted(() => ({
-  isLoading: false,
-  isValidating: false,
-  error: undefined as Error | undefined,
-  mutate: vi.fn(async () => undefined),
-  data: {
-    revision: 1,
-    resolvable: true,
-    compatibleCoreVersions: ['5.2.0'],
-    attempts: [{
-      coreVersion: '5.2.0',
-      status: 'resolved',
-      dependencyPath: [],
-      dependencyDeclarations: [],
-      loadOrder: [{ id: 'mod:example.fixture', kind: 'package' }],
-    }],
-  } as Pick<WorkshopDraftResolutionPreviewV1, 'revision' | 'resolvable' | 'compatibleCoreVersions' | 'attempts'>,
-}));
+import { authoringDataKeys } from '../../data-keys';
+import { messages } from './messages';
+import { RelationsPreview } from './RelationsPreview';
 
-vi.mock('../data/relations-data', () => ({
-  useDraftResolutionPreviewProjection: () => projection,
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
 
-const resolvedPreview = projection.data;
+const api = vi.hoisted(() => ({
+  getDraftResolutionPreview: vi.fn(),
+  searchRegistryTargets: vi.fn(),
+}));
+vi.mock('../../api/relations', () => api);
+
+const draftId = 'fixture';
+type Preview = Pick<WorkshopDraftResolutionPreviewV1, 'revision' | 'resolvable' | 'compatibleCoreVersions' | 'attempts'>;
+
+const resolvedPreview: Preview = {
+  revision: 1,
+  resolvable: true,
+  compatibleCoreVersions: ['5.2.0'],
+  attempts: [{
+    coreVersion: '5.2.0',
+    status: 'resolved',
+    dependencyPath: [],
+    dependencyDeclarations: [],
+    loadOrder: [{ id: 'mod:example.fixture', kind: 'package' }],
+  }],
+};
+
+/** Each preview request takes the next queued response; later requests stay pending. */
+const server = {
+  responses: [] as Array<Preview | Error>,
+};
+
+let revalidate: () => Promise<void>;
+
+function RevalidationHandle() {
+  const { mutate } = useSWRConfig();
+  revalidate = async () => {
+    await mutate(authoringDataKeys.draftResolutionPreview(draftId, 1)).catch(() => undefined);
+  };
+  return null;
+}
+
+function view(revision: number | null): ReactNode {
+  return (
+    <>
+      <RelationsPreview draftId={draftId} revision={revision} />
+      <RevalidationHandle />
+    </>
+  );
+}
+
+function renderPreview(revision: number | null) {
+  const wrapper = ({ children }: Readonly<{ children: ReactNode }>) => (
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
+      <LocaleProvider>{children}</LocaleProvider>
+    </SWRConfig>
+  );
+  return render(view(revision), { wrapper });
+}
+
+const coreResult = () => t('relationspreview.coreVersion', { value1: '5.2.0' });
 
 beforeEach(() => {
-  projection.isLoading = false;
-  projection.isValidating = false;
-  projection.error = undefined;
-  projection.data = resolvedPreview;
-  projection.mutate.mockReset().mockResolvedValue(undefined);
+  server.responses = [resolvedPreview];
+  api.getDraftResolutionPreview.mockReset().mockImplementation(async () => {
+    const next = server.responses.shift();
+    if (next === undefined) return new Promise(() => {});
+    if (next instanceof Error) throw next;
+    return { draftId, ...next };
+  });
 });
 
 afterEach(() => { act(() => { setClientLocale('en'); }); });
 
-function preview(revision: number | null) {
-  return <RelationsPreview draftId="fixture" revision={revision} />;
-}
-
-describe('RelationsPreview refresh', () => {
-  it('localizes resolver diagnostics without losing structured targets and ranges', () => {
-    projection.data = {
+describe('RelationsPreview', () => {
+  it.each(['en', 'zh'] as const)('localizes resolver diagnostics in %s from structured targets and ranges', async (locale: Locale) => {
+    const declaration = { declaredById: 'mod:pub.parent', targetId: 'mod:pub.child', range: '^2.0.0' };
+    server.responses = [{
       revision: 1, resolvable: false, compatibleCoreVersions: [], attempts: [{
         coreVersion: '5.2.0', status: 'failed', issues: [{
           code: 'DEPENDENCY_RANGE_UNSATISFIED', message: 'Private internal English resolver diagnostic',
-          decisionTrail: [], dependencyPath: [], availableVersions: ['1.0.0'],
-          declaration: { declaredById: 'mod:pub.parent', targetId: 'mod:pub.child', range: '^2.0.0' },
+          decisionTrail: [], dependencyPath: [], availableVersions: ['1.0.0'], declaration,
         }],
       }],
-    };
-    render(<LocaleProvider initialLocale="en">{preview(1)}</LocaleProvider>);
-    expect(screen.getByText(/No mod:pub.child version satisfies \^2.0.0/u)).toBeInTheDocument();
-    act(() => { setClientLocale('zh'); });
-    expect(screen.getByText(/mod:pub.child.*mod:pub.parent.*\^2.0.0.*请调整/u)).toBeInTheDocument();
+    }];
+    act(() => { setClientLocale(locale); });
+    renderPreview(1);
+
+    expect(await screen.findByText(translate(messages, locale, 'DEPENDENCY_RANGE_UNSATISFIED', declaration))).toBeInTheDocument();
     expect(screen.queryByText('Private internal English resolver diagnostic')).not.toBeInTheDocument();
   });
 
-  it('keeps the current results and expanded details during revalidation', () => {
-    const view = render(preview(1));
-    fireEvent.click(screen.getByText(/^Details$/i));
-    expect(screen.getByText('mod:example.fixture')).toBeVisible();
+  it('shows the checking state on the badge while results revalidate', async () => {
+    renderPreview(1);
+    await screen.findByText(t('relationspreview.checksPassed'));
+    fireEvent.click(screen.getByText(t('resolvedattemptdetails.dependencyCheckDetails')));
 
-    projection.isValidating = true;
-    view.rerender(preview(1));
-    expect(screen.getByText("Checking…")).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByText('mod:example.fixture')).toBeVisible();
+    act(() => { void revalidate(); });
 
-    projection.isValidating = false;
-    view.rerender(preview(1));
-    expect(screen.getByText("Passed")).toBeInTheDocument();
+    expect(screen.getByText(t('relationspreview.checking'))).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('mod:example.fixture')).toBeVisible();
   });
 
-  it.each([2, null])('withdraws results when the current revision is %s', (revision) => {
-    const view = render(preview(1));
-    projection.isValidating = true;
-    view.rerender(preview(revision));
-    expect(screen.queryByText("DaoYuan Core 5.2.0")).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Details$/i)).not.toBeInTheDocument();
+  it('keeps the expanded details once revalidation completes', async () => {
+    server.responses = [resolvedPreview, resolvedPreview];
+    renderPreview(1);
+    await screen.findByText(t('relationspreview.checksPassed'));
+    fireEvent.click(screen.getByText(t('resolvedattemptdetails.dependencyCheckDetails')));
+
+    await act(async () => { await revalidate(); });
+
+    expect(screen.getByText(t('relationspreview.checksPassed'))).toBeInTheDocument();
+    expect(screen.getByText('mod:example.fixture')).toBeVisible();
   });
 
-  it('withdraws failed results and restores them after retry', async () => {
-    const view = render(preview(1));
-    projection.error = new Error('Unavailable');
-    view.rerender(preview(1));
-    expect(screen.queryByText("DaoYuan Core 5.2.0")).not.toBeInTheDocument();
-    const retry = screen.getByRole('button', { name: "Retry" });
-    expect(retry).toBeEnabled();
-    await act(async () => { fireEvent.click(retry); });
-    expect(projection.mutate).toHaveBeenCalledOnce();
+  it.each([2, null])('withdraws results when the current revision is %s', async (revision) => {
+    const rendered = renderPreview(1);
+    await screen.findByText(coreResult());
 
-    projection.error = undefined;
-    view.rerender(preview(1));
-    expect(screen.getByText("Passed")).toBeInTheDocument();
-    expect(screen.getByText("DaoYuan Core 5.2.0")).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Retry" })).not.toBeInTheDocument();
+    rendered.rerender(view(revision));
+
+    expect(screen.queryByText(coreResult())).not.toBeInTheDocument();
+    expect(screen.queryByText(t('resolvedattemptdetails.dependencyCheckDetails'))).not.toBeInTheDocument();
+  });
+
+  it('withdraws results when a recheck fails and offers a retry', async () => {
+    server.responses = [resolvedPreview, new Error('Unavailable')];
+    renderPreview(1);
+    await screen.findByText(coreResult());
+
+    await act(async () => { await revalidate(); });
+
+    expect(screen.getByText(t('relationspreview.checksUnavailable'))).toBeInTheDocument();
+    expect(screen.queryByText(coreResult())).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('relationspreview.retryChecks') })).toBeEnabled();
+  });
+
+  it('restores results when the retry succeeds', async () => {
+    server.responses = [resolvedPreview, new Error('Unavailable'), resolvedPreview];
+    renderPreview(1);
+    await screen.findByText(coreResult());
+    await act(async () => { await revalidate(); });
+
+    fireEvent.click(screen.getByRole('button', { name: t('relationspreview.retryChecks') }));
+
+    await waitFor(() => expect(screen.getByText(t('relationspreview.checksPassed'))).toBeInTheDocument());
+    expect(screen.getByText(coreResult())).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('relationspreview.retryChecks') })).not.toBeInTheDocument();
   });
 });

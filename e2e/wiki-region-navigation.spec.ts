@@ -3,7 +3,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // Built-artifact guards for Wiki in-app navigation: client transitions keep the
 // document, in-region pending states keep their panel box, and a prefetched
 // navigation commits without showing a pending placeholder.
-const productionBudgetEnabled = process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true';
 
 const version = 'v54';
 const category = encodeURIComponent('境界体系');
@@ -166,8 +165,7 @@ async function holdFullRsc(page: Page, pathname: string): Promise<{
   return { release, held: () => held };
 }
 
-test.describe('production Wiki region navigation', () => {
-  test.skip(!productionBudgetEnabled, 'requires a production Wiki artifact');
+test.describe('production Wiki region navigation', { tag: '@production-artifact' }, () => {
 
   test.describe('mobile section navigation', () => {
     test('home, Lore and Fortunes switch without a document navigation', async ({ page }) => {

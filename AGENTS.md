@@ -8,3 +8,5 @@ verification and releases. Follow the [game version maintenance guide](./docs/op
 when adding or updating game versions.
 
 The README's [checks by change](./README.md#checks-by-change) table says which checks a change needs.
+
+Write and change tests by the [test-writing rules](./docs/development/writing-tests.md).

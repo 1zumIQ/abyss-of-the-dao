@@ -97,6 +97,11 @@ test('the Changelog keeps its page and its mobile chrome while a character modal
   const title = await mobileShellTitle(page);
   const activeTab = page.getByRole('navigation', { name: 'Mobile navigation' }).locator('[aria-current="page"]');
   await expect(activeTab).toHaveText('Changelog');
+  // The session control enables once the shell hydrates; a link clicked before
+  // then is a plain document link, not the route modal under test.
+  await expect(page.getByRole('button', {
+    name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
+  })).toBeEnabled();
   await watchBackground(page, probe);
 
   await link.click();
@@ -112,14 +117,14 @@ test('the Changelog keeps its page and its mobile chrome while a character modal
   await expect(activeTab).toHaveText('Changelog');
 });
 
-test('a rankings board keeps its page while a character modal opens over it', async ({ page }) => {
+// A board lists characters only when the Wiki reads a seeded applause store.
+test('a rankings board keeps its page while a character modal opens over it', { tag: '@applause-board' }, async ({ page }) => {
   const probe: BackgroundProbe = {
     nodes: { main: 'main' },
     counted: 'main',
   };
   await page.goto(`/applause/rankings/weekly/${getPreviousBeijingWeekId(new Date())}`, { waitUntil: 'domcontentloaded' });
   const link = page.locator('main a[href*="/characters/"]').first();
-  test.skip(await link.count() === 0, 'The board lists no character in this environment');
   await expect(link).toBeVisible();
   const title = await mobileShellTitle(page);
   await watchBackground(page, probe);

@@ -6,6 +6,7 @@ import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { decodeReleaseDocumentWire } from '@daoyuan/domain/registry/release-document';
 import {
@@ -20,6 +21,7 @@ import {
   projectConsumerReleaseReadmePage,
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
+  ReleaseDocumentPresentationError,
 } from './release-document-presentation';
 import { assertReleaseDocumentMatchesIndexReleaseV1, registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from '@daoyuan/domain/registry/snapshot';
 
@@ -28,6 +30,27 @@ const packageRecordId = '018f0000-0000-7000-8000-000000000001';
 const version = '1.0.0';
 const contentBaseUrl = 'https://workshop-content.example/';
 const artifactSha256 = 'a'.repeat(64);
+
+/** The issues of a rejected parse, with union branches flattened. */
+function zodIssues(run: () => unknown): z.core.$ZodIssue[] {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const flatten = (issues: readonly z.core.$ZodIssue[]): z.core.$ZodIssue[] => issues.flatMap((issue) => (
+        issue.code === 'invalid_union'
+          ? issue.errors.flatMap((branch) => flatten(branch).map((nested) => ({
+            ...nested,
+            path: [...issue.path, ...nested.path],
+          })))
+          : [issue]
+      ));
+      return flatten(error.issues);
+    }
+    throw error;
+  }
+  throw new Error('Expected a ZodError');
+}
 
 const entryId = (ordinal: number) => (
   `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
@@ -386,7 +409,7 @@ describe('consumer ReleaseDocument presentation', () => {
   it('rejects an over-capacity entry label at the ReleaseDocument boundary', () => {
     const { document } = fixture();
     const regexEntryId = entryId(10);
-    expect(() => decodeReleaseDocumentWire({
+    expect(zodIssues(() => decodeReleaseDocumentWire({
       ...document,
       entries: {
         ...document.entries,
@@ -398,7 +421,10 @@ describe('consumer ReleaseDocument presentation', () => {
           },
         },
       },
-    })).toThrow();
+    }))).toContainEqual(expect.objectContaining({
+      code: 'too_big',
+      path: ['entries', regexEntryId, 'content', 'scriptName'],
+    }));
   });
 
   it('keeps yanked content readable without creating any install field', () => {
@@ -515,10 +541,10 @@ describe('consumer ReleaseDocument presentation', () => {
       nextOffset: null,
       items: [{ path: selectedPath, ordinal: 80 }],
     });
-    expect(() => consumerReleaseStylePageSchemaV1.parse({
+    expect(zodIssues(() => consumerReleaseStylePageSchemaV1.parse({
       ...secondPage,
       items: secondPage.items.map((item) => ({ ...item, ordinal: 79 })),
-    })).toThrow();
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['items', 0, 'ordinal'] })]);
 
     let offset = 0;
     let reconstructed = '';
@@ -794,7 +820,7 @@ describe('consumer ReleaseDocument presentation', () => {
       version,
       document,
       65_536,
-    )).toThrow();
+    )).toThrow(ReleaseDocumentPresentationError);
   });
 
   it('rejects Index fact drift and malformed presentation views', () => {
@@ -810,14 +836,15 @@ describe('consumer ReleaseDocument presentation', () => {
       }],
     });
 
-    expect(() => assertReleaseDocumentMatchesIndexReleaseV1(drifted, version, current.document)).toThrow();
+    expect(() => assertReleaseDocumentMatchesIndexReleaseV1(drifted, version, current.document))
+      .toThrow(expect.objectContaining({ code: 'REGISTRY_SNAPSHOT_LINKAGE_INVALID', reason: 'relations-mismatch' }));
 
     const projection = projectConsumerReleaseContent(
       contentBaseUrl,
       current.workshopPackage.releases[0],
       current.document,
     );
-    expect(() => consumerReleaseContentSchemaV1.parse({
+    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
       ...projection,
       styles: {
         items: [{
@@ -828,10 +855,10 @@ describe('consumer ReleaseDocument presentation', () => {
         totalCount: 1,
         truncated: false,
       },
-    })).toThrow();
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['styles', 'items', 0, 'ordinal'] })]);
 
     const excessiveAstPreview = 'block\n\n'.repeat(3_000);
-    expect(() => consumerReleaseContentSchemaV1.parse({
+    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
       ...projection,
       readme: {
         ...projection.readme,
@@ -839,7 +866,7 @@ describe('consumer ReleaseDocument presentation', () => {
         totalByteLength: new TextEncoder().encode(excessiveAstPreview).byteLength,
         truncated: false,
       },
-    })).toThrow();
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['readme', 'preview'] })]);
   });
 });
 
@@ -866,8 +893,8 @@ describe('opening preset consumer projection', () => {
     const detail = projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0, 'opening-presets');
     expect(detail).toMatchObject({ presentation: 'opening-preset', preset: document.openingPresets[sharedId] });
     expect(projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0)).toMatchObject({ presentation: 'source', kind: 'regex' });
-    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, entryId(998), 0, 'opening-presets')).toThrow();
-    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 1, 'opening-presets')).toThrow();
+    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, entryId(998), 0, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
+    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 1, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
   });
 
   it('keeps historical v1 release documents readable without an opening section', () => {
@@ -892,8 +919,8 @@ describe('legal release inventories and opening search', () => {
       expect(overview.entries).toEqual({ items: [], totalCount: 0, truncated: false });
       const page = projectConsumerReleaseEntryPage(packageId, version, document, 0);
       expect(page).toMatchObject({ items: [], totalCount: 0, nextOffset: null });
-      expect(() => projectConsumerReleaseEntryPage(packageId, version, document, 1)).toThrow();
-      expect(() => decodeReleaseDocumentWire({ ...document, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } })).toThrow();
+      expect(() => projectConsumerReleaseEntryPage(packageId, version, document, 1)).toThrow(ReleaseDocumentPresentationError);
+      expect(zodIssues(() => decodeReleaseDocumentWire({ ...document, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } }))).toContainEqual(expect.objectContaining({ code: 'custom', path: ['entries'] }));
       expect(releaseDocumentMatchesEntryQuery(document, preset.scope === 'complete' ? '潜行侦查' : '青衣')).toBe(true);
     }
   });
@@ -930,6 +957,6 @@ describe('legal release inventories and opening search', () => {
     expect(projectConsumerReleaseContent(contentBaseUrl, release, document).styles).toMatchObject({ totalCount: 4097, truncated: true });
     const page = projectConsumerReleaseStylePage(packageId, version, document, 4096);
     expect(page).toMatchObject({ totalCount: 4097, nextOffset: null, items: [{ path: 'assets/s4096.css', ordinal: 4096, byteLength: 0 }] });
-    expect(() => projectConsumerReleaseStylePage(packageId, version, document, 4098)).toThrow();
+    expect(() => projectConsumerReleaseStylePage(packageId, version, document, 4098)).toThrow(ReleaseDocumentPresentationError);
   });
 });

@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type Project } from '@playwright/test';
 import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
 
 const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
@@ -9,6 +9,49 @@ const webServerCommand = wikiProvider === 'cloudflare'
   : wikiProvider === 'vercel'
     ? 'pnpm --filter @daoyuan/wiki dev:vercel:preview'
     : 'pnpm dev';
+
+/**
+ * Suites whose evidence the development servers cannot give. Each runs only in
+ * its own project, which exists only when its environment is declared; the
+ * default project never selects them, so none of them can skip silently.
+ */
+const environmentSuites = [
+  {
+    project: 'production-artifact',
+    tag: '@production-artifact',
+    enabled: process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true',
+    requires: 'DAOYUAN_PREFETCH_BUDGET_E2E=true and PLAYWRIGHT_BASE_URL at a fresh production artifact',
+  },
+  {
+    project: 'built-cache',
+    tag: '@built-cache',
+    enabled: externalBaseUrl !== undefined,
+    requires: "PLAYWRIGHT_BASE_URL at the built, seeded Worker (Wiki's run-built-cache-acceptance)",
+  },
+  {
+    project: 'applause-board',
+    tag: '@applause-board',
+    enabled: process.env.DAOYUAN_E2E_APPLAUSE_BOARD === 'true',
+    requires: 'DAOYUAN_E2E_APPLAUSE_BOARD=true and a Wiki whose latest weekly board lists characters',
+  },
+] as const;
+
+if (process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true' && !externalBaseUrl) {
+  throw new Error('DAOYUAN_PREFETCH_BUDGET_E2E needs PLAYWRIGHT_BASE_URL: a development server is not production evidence.');
+}
+if (!process.env.TEST_WORKER_INDEX) {
+  for (const suite of environmentSuites.filter(({ enabled }) => !enabled)) {
+    console.log(`[playwright] ${suite.tag} tests are not selected; they need ${suite.requires}.`);
+  }
+}
+
+const mobile = {
+  ...devices['Pixel 5'],
+  viewport: { width: 390, height: 844 },
+};
+const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join('|'), 'u');
+/** Absolute frame and long-task budgets, measured on an otherwise idle browser. */
+const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
   testDir: './e2e',
@@ -21,29 +64,51 @@ export default defineConfig({
     timeout: 10_000,
   },
   fullyParallel: false,
-  // These cases assert a real cold fill and run against the built, seeded Worker.
-  grepInvert: externalBaseUrl ? undefined : /built Wiki response cache/u,
   use: {
     baseURL,
     trace: 'retain-on-failure',
   },
   webServer: externalBaseUrl || onlySelectsStandaloneFixtures(process.argv.slice(2), `${import.meta.dirname}/e2e`)
     ? undefined
-    : {
-        command: webServerCommand,
-        url: 'http://127.0.0.1:3000/v51',
-        reuseExistingServer: !process.env.CI,
-        timeout: 120_000,
-        // Let the dev launcher forward shutdown to Turbo's zone processes.
-        gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
-      },
+    : [
+        {
+          command: webServerCommand,
+          url: 'http://127.0.0.1:3000/v51',
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+          // Let the dev launcher forward shutdown to Turbo's zone processes.
+          gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
+        },
+        // `pnpm dev` starts every zone, but the Wiki answers first; specs
+        // that open Workshop or Scripts pages would race their startup. These
+        // entries only wait for each zone behind the Wiki's proxy.
+        ...(wikiProvider ? [] : ['http://127.0.0.1:3000/workshop', 'http://127.0.0.1:3000/scripts/fixture.html']).map((url) => ({
+          command: 'node -e "setInterval(() => {}, 1 << 30)"',
+          url,
+          reuseExistingServer: true,
+          timeout: 180_000,
+        })),
+      ],
   projects: [
     {
       name: 'chromium-mobile',
-      use: {
-        ...devices['Pixel 5'],
-        viewport: { width: 390, height: 844 },
-      },
+      grepInvert: [environmentTags, performanceBudget],
+      use: mobile,
     },
+    {
+      // Runs after the main project, one test at a time, so no other page
+      // competes for the CPU these budgets measure.
+      name: 'chromium-mobile-performance',
+      grep: performanceBudget,
+      grepInvert: environmentTags,
+      dependencies: ['chromium-mobile'],
+      workers: 1,
+      use: mobile,
+    },
+    ...environmentSuites.filter(({ enabled }) => enabled).map((suite): Project => ({
+      name: suite.project,
+      grep: new RegExp(suite.tag, 'u'),
+      use: mobile,
+    })),
   ],
 });

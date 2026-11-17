@@ -50,17 +50,22 @@ describe('active Workshop validation rules', () => {
     const draft = draftWithAssets(['assets/snow.webp'], '.hero { background: url("./snow.webp"); }');
     draft.readme = '![Missing](./assets/missing.webp)';
     const snapshot = createValidValidationSnapshot({ draft, assetSources: assetSourcesForDraft(draft) });
-    const expected = analyzeSnapshotResourceReferences(snapshot);
     deepFreeze(snapshot);
+    const expected = {
+      findings: [expect.objectContaining({ code: 'resource_reference_dangling' })],
+      referencedAssetIds: new Set(Object.keys(draft.assets)),
+      // A dangling reference leaves the asset closure incomplete.
+      complete: false,
+    };
 
     expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
-    expect(expected.findings).toEqual([expect.objectContaining({ code: 'resource_reference_dangling' })]);
-    expect([...expected.referencedAssetIds]).toEqual(Object.keys(draft.assets));
+    // A second rule reading the same frozen snapshot sees the same analysis.
+    expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
 
     const separatelyReadSnapshot = structuredClone(snapshot);
     separatelyReadSnapshot.draft.data.readme = '![Snow](./assets/snow.webp)';
     expect(analyzeSnapshotResourceReferences(deepFreeze(separatelyReadSnapshot))).toEqual({
-      findings: [], referencedAssetIds: expected.referencedAssetIds, complete: true,
+      findings: [], referencedAssetIds: new Set(Object.keys(draft.assets)), complete: true,
     });
   });
 

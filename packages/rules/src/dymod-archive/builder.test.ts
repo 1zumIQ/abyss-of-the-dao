@@ -560,13 +560,14 @@ describe('deterministic Dymod archive builder', () => {
     const fixture = createDymodTestBuild();
     const controller = new AbortController();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
-    controller.abort(new Error('stop'));
+    const reason = new Error('stop');
+    controller.abort(reason);
 
     await expect(buildDymodArchive(fixture.input, {
       ...fixture.options,
       manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
       signal: controller.signal,
-    })).rejects.toThrow('stop');
+    })).rejects.toBe(reason);
     expect(sign).not.toHaveBeenCalled();
   });
 

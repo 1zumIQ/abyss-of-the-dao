@@ -1,6 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { modalMessages as sharedModalMessages } from '@daoyuan/modal/messages';
 import { act, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { messages as loreMessages } from '@/features/lore/messages';
+import { messages as navigationMessages } from '@/features/lore/navigation-messages';
+import { messages as modalMessages } from '@/features/modal/messages';
+import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import type { LoreEntrySource } from '@/features/lore/lore-source';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -14,6 +21,15 @@ import {
 } from '@/shared/testing/workshop-datasets';
 
 import { LoreModalShell } from './LoreModalShell';
+
+type Catalog = Parameters<typeof translate>[0];
+const catalog = <M extends Catalog>(messages: M) => (
+  (key: keyof M['en'] & string, parameters?: MessageParameters) => translate(messages, 'en', key, parameters)
+);
+const tl = catalog(loreMessages);
+const tw = catalog(workshopMessages);
+const readEntry = translate(sharedModalMessages, 'en', 'readEntry');
+const loreEntryNavigation = translate(navigationMessages, 'en', 'loreEntryNavigation');
 
 const router = vi.hoisted(() => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
 
@@ -82,18 +98,26 @@ async function render(element: ReactElement) {
   });
 }
 
+/** The labels the container's facts show, in order. */
+function factLabels(container: HTMLElement) {
+  return within(container).queryAllByRole('term').map((term) => term.textContent);
+}
+
+/** The value a fact's label names. */
+function factValue(container: HTMLElement, label: string) {
+  const index = factLabels(container).indexOf(label);
+  return within(container).getAllByRole('definition')[index]!;
+}
+
 /**
- * The entry's facts: its keyword set, read as its tokens, then the summary
- * fact; a collapsible value is read without its measurement copy.
+ * The entry's facts: aliases first, then the keywords that say more than the
+ * title and aliases, then the summary, which is the only fact.
  */
-function facts(container: ParentNode): Array<[string, string]> {
-  // The page draws its facts as one block; the Modal sets its keyword set and summary under its header.
-  const keywords = [...container.querySelectorAll('.c-lore-keys__key, .c-lore__key')].map((key) => key.textContent!.trim());
-  const summary = [...container.querySelectorAll('.c-lore-facts dl > div, dl.c-lore__summary > div')].map((fact): [string, string] => [
-    fact.querySelector('dt')!.textContent!,
-    (fact.querySelector('.c-collapsible-text__value') ?? fact.querySelector('dd')!).textContent!.trim(),
-  ]);
-  return [['Keywords', keywords.join('、')], ...summary];
+function expectFacts(container: HTMLElement) {
+  const keywords = within(container).getByRole('list', { name: tl('entryKeywordCount', { count: 2 }) });
+  expect(within(keywords).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['The Sect', 'cloud']);
+  expect(factLabels(container)).toEqual([tw('summary')]);
+  expect(factValue(container, tw('summary'))).toHaveTextContent('A sect above the clouds.');
 }
 
 /**
@@ -101,15 +125,14 @@ function facts(container: ParentNode): Array<[string, string]> {
  * in a popover outside the container.
  */
 function expectProvenance(container: HTMLElement, newTab: boolean) {
-  expect(container.querySelector('dl.c-workshop-provenance')).toBeNull();
-  fireEvent.click(within(container).getAllByRole('button', { name: 'Source' })[0]);
-  const info = screen.getByRole('dialog', { name: 'Source' });
-  expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
-    fact.querySelector('dt')!.textContent!,
-    fact.querySelector('dd')!.textContent!.trim(),
-  ])).toEqual([['Package', 'Template Characters'], ['Release', '1.2.0']]);
+  expect(factLabels(container)).not.toContain(tw('package'));
+  fireEvent.click(within(container).getAllByRole('button', { name: tw('entryInfo') })[0]);
+  const info = screen.getByRole('dialog', { name: tw('entryInfo') });
+  expect(factLabels(info)).toEqual([tw('package'), tw('sourceRelease')]);
+  expect(factValue(info, tw('package'))).toHaveTextContent('Template Characters');
+  expect(factValue(info, tw('sourceRelease'))).toHaveTextContent('1.2.0');
   const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
-  const workshopLink = within(info).getByRole('link', { name: 'View in Workshop' });
+  const workshopLink = within(info).getByRole('link', { name: tw('openInWorkshop') });
   expect(packageLink).toHaveAttribute('href', packageListHref);
   expect(workshopLink).toHaveAttribute('href', workshopPageHref);
   for (const link of [packageLink, workshopLink]) {
@@ -117,12 +140,6 @@ function expectProvenance(container: HTMLElement, newTab: boolean) {
     else expect(link).not.toHaveAttribute('target');
   }
 }
-
-/** Aliases first, then the keywords that say more than the title and aliases, then the summary. */
-const EXPECTED_FACTS = [
-  ['Keywords', 'The Sect、cloud'],
-  ['Summary', 'A sect above the clouds.'],
-];
 
 beforeEach(() => {
   for (const mock of Object.values(router)) mock.mockReset();
@@ -139,11 +156,10 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     await render(<LoreModalShell source={source} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
-    expect(dialog).toHaveClass('c-lore');
-    const badges = [...dialog.querySelector('.c-lore__title-row')!.children].filter((badge) => badge.tagName !== 'H2');
-    expect(badges.map((badge) => badge.textContent)).toEqual(['Workshop 1.2.0', 'Factions']);
-    expect(facts(dialog)).toEqual(EXPECTED_FACTS);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Read entry' }));
+    expect(within(dialog).getByText(tw('workshopRelease', { p0: '1.2.0' }))).toBeInTheDocument();
+    expect(within(dialog).getByText('Factions')).toBeInTheDocument();
+    expectFacts(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
     expect(within(dialog).getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expectProvenance(dialog, false);
     expect(within(dialog).getByText('floats')).toBeInTheDocument();
@@ -160,7 +176,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     await render(<LoreModalShell source={source} surface="embed" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
-    expect(within(dialog).getAllByRole('link', { name: 'Open in Daoyuan WIKI' })[0])
+    expect(within(dialog).getAllByRole('link', { name: translate(modalMessages, 'en', 'openInWiki') })[0])
       .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(2)}`);
     expectProvenance(dialog, true);
   });
@@ -169,7 +185,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
     await render(<LoreModalShell source={linkingSource} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Read entry' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
     expect(within(dialog).getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
     const cloudCity = within(dialog).getByRole('link', { name: 'Cloud City' });
     expect(cloudCity).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
@@ -185,20 +201,21 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
     expect(screen.getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
     // The summary is a fact of the grid alone; the hero names no line.
-    expect(document.querySelector('.c-character-detail__hero p')).toBeNull();
-    expect(screen.getAllByText('Workshop 1.2.0')).toHaveLength(1);
+    const summary = factValue(document.body, tw('summary'));
+    expect(screen.getAllByText('A sect above the clouds.').every((line) => summary.contains(line))).toBe(true);
+    expect(screen.getAllByText(tw('workshopRelease', { p0: '1.2.0' }))).toHaveLength(1);
     expect(screen.getAllByText('Factions')).toHaveLength(1);
-    expect(facts(document)).toEqual(EXPECTED_FACTS);
+    expectFacts(document.body);
     expectProvenance(document.body, false);
     expect(screen.getByText('floats')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Lore entry navigation' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: loreEntryNavigation })).not.toBeInTheDocument();
   });
 
   it('steps to its neighbours in its category of the Workshop Lore list', async () => {
     const cloudCity = { id: cloudCityId, packageId: TEMPLATE_PACKAGE_ID, category: 'Factions', title: 'Cloud City', keys: [] };
     await render(<LoreEntryPage source={source} previousEntry={null} nextEntry={cloudCity} />);
 
-    const navigation = screen.getByRole('navigation', { name: 'Lore entry navigation' });
+    const navigation = screen.getByRole('navigation', { name: loreEntryNavigation });
     expect(within(navigation).getByRole('link', { name: /Cloud City/u }))
       .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
     expect(within(navigation).queryAllByRole('link')).toHaveLength(1);

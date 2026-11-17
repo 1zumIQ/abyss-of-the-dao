@@ -94,12 +94,15 @@ describe('validation ruleset runner', () => {
         },
       },
     };
-    const report = await runValidationRuleset({ ...input, snapshot: oversized });
+    const onFailure = vi.fn();
+    const report = await runValidationRuleset({ ...input, snapshot: oversized }, { onFailure });
 
-    expect(report).toMatchObject({ status: 'failed', failure: {
-      code: 'runner_input_invalid', retryable: false,
-      message: expect.stringContaining('size limit'),
-    } });
+    expect(report).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
+    // The overflow is the content compiler's limit, not a tampered or unreadable resource.
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }),
+      expect.objectContaining({ code: 'runner_input_invalid' }),
+    );
   });
 
   it('validates renamed resources whose original names put stored lengths above the payload budget', async () => {
