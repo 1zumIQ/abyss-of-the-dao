@@ -139,6 +139,11 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   packageType: WorkshopPackageType | null;
   componentRole: 'ordinary' | 'role-pool' | null;
   label: LocalPreviewViewModelNodeLabelV1;
+  /**
+   * A MOD publisher's name as the Registry publishes it, from their Discord account; null for DLC, components and
+   * a MOD the Registry does not list.
+   */
+  publisherName: string | null;
   required: boolean;
   canChangeMembership: boolean;
   membership: Readonly<{
@@ -1142,6 +1147,7 @@ export function createLocalPreviewGraphViewModelV1(
       packageType: representative.packageType,
       componentRole: representative.componentRole,
       label: nodeLabel(representative, input.registryIndex),
+      publisherName: registryPackage?.availability === 'available' ? registryPackage.publisher?.currentDisplayName ?? null : null,
       required: representative.required,
       canChangeMembership: canChangeNodeMembership(input, representative, proposed),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },

@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -303,7 +304,7 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
               {translateCopy("dashboardpackageactions.hasNeverBeenPublishedDeletionCannotBeUndoneIts", { value1: item.displayName || item.slug })}</WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
-            <p className="c-dashboard-dialog__id c-mono c-faint">{translateCopy("dashboardpackageactions.packageIdentifier")}{item.packageId}</p>
+            <p className="c-dashboard-dialog__id c-mono c-faint">{translateCopy("dashboardpackageactions.packageIdentifier")}{workshopPackageLocalNameOf(item.packageId)}</p>
             {deleteError ? (
               <p className="c-feedback-text c-dashboard-message" data-tone="error" role="alert">
                 {renderedDeleteError}

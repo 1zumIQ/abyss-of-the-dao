@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -84,7 +85,7 @@ function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base:
       <dl className="c-admin-fact-grid">
         <div className="c-admin-fact-grid__item">
           <dt>{t('editor.package')}</dt>
-          <dd className="c-mono">{view.packageId}</dd>
+          <dd className="c-mono" title={view.packageId}>{workshopPackageLocalNameOf(view.packageId)}</dd>
         </div>
         <div className="c-admin-fact-grid__item">
           <dt>{t('editor.selected')}</dt>

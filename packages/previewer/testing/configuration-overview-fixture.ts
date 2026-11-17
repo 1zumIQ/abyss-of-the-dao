@@ -8,6 +8,8 @@ import type {
 } from '@daoyuan/previewer/view-model';
 
 const PUBLISHERS = Array.from({ length: 9 }, (_, index) => `pub_v1_${String(index).padStart(32, '0')}`);
+/** The Discord names the Registry publishes for the publishers above. */
+const PUBLISHER_NAMES = ['墨白', '清风', '云游子', '灵犀', '丹心', '寒江', '听雨', '青衫', '归鸿'];
 
 function modOwner(publisher: number, localName: string): string {
   return `mod:${PUBLISHERS[publisher % PUBLISHERS.length]}.${localName}`;
@@ -46,6 +48,7 @@ function configurationNodeFixture(
     packageType: kind === 'package' ? (ownerId.startsWith('mod:') ? 'mod' : 'dlc') : null,
     componentRole: kind === 'component' ? 'ordinary' : null,
     label: { kind: 'named', name },
+    publisherName: ownerId.startsWith('mod:') ? PUBLISHER_NAMES[PUBLISHERS.indexOf(ownerId.slice(4, ownerId.indexOf('.')))] ?? null : null,
     required: false,
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },

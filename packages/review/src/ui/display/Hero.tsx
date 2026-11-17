@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf, workshopPublisherIdAbbreviation } from '@daoyuan/content/workshop-identity';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -63,7 +64,7 @@ export function Hero({
         <div className="c-review-hero__identifiers">
           <p className="c-pub-hero__package-id" id="review-package">
             <span className="c-review-hero__identifier-label">{translateCopy("reviewhero.packageIdentifier")}</span>
-            <code>{submission.packageId}</code>
+            <code title={submission.packageId}>{workshopPackageLocalNameOf(submission.packageId)}</code>
           </p>
           <p className="c-pub-hero__package-id">
             <span className="c-review-hero__identifier-label">{translateCopy("reviewhero.submissionId")}</span>
@@ -78,7 +79,7 @@ export function Hero({
             ? translateCopy("reviewhero.officialDaoyuan")
             : publisher
               ? <>{publisher.displayName}{' '}<span className="c-review-hero__username">@{publisher.username}</span></>
-              : submission.owner.publisherId}
+              : workshopPublisherIdAbbreviation(submission.owner.publisherId)}
         </span>
         {submission.submittedAt ? (
           <time dateTime={submission.submittedAt}>
