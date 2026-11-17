@@ -181,10 +181,8 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     name: /HTTP semantics fixture/u,
   });
   const hero = page.locator('header').filter({ has: title });
-  const packageId = page.getByText(
-    `Package ID:${FIXTURE_PACKAGE_ID}`,
-    { exact: true },
-  );
+  // The hero shows the package's own name and keeps the whole ID as its title.
+  const packageId = hero.getByTitle(FIXTURE_PACKAGE_ID, { exact: true });
   const size = page.getByText(/^Size/u);
   const downloadCount = page.getByLabel(/Download count/u);
   const actions = page.getByRole('group', { name: "Installation plan for this version" });
@@ -206,6 +204,7 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
   await expect(hero).toBeVisible();
   await expect(title).toBeVisible();
   await expect(packageId).toBeVisible();
+  await expect(packageId).toHaveText('http_semantics');
   await expect(size).toBeVisible();
   await expect(downloadCount).toBeVisible();
   await expect(actions).toBeVisible();

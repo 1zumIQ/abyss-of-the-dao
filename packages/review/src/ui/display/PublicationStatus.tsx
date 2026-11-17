@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -39,7 +40,7 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
         <dl className="c-facts">
           <div className="c-facts__row">
             <dt>{translateCopy("publicationstatus.targetPackage")}</dt>
-            <dd><code className="c-mono">{publication.packageId}@{publication.version}</code></dd>
+            <dd><code className="c-mono" title={publication.packageId}>{workshopPackageLocalNameOf(publication.packageId)}@{publication.version}</code></dd>
           </div>
           <div className="c-facts__row">
             <dt>{translateCopy("publicationstatus.publicationRecord")}</dt>

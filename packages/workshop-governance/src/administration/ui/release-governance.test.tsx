@@ -185,12 +185,12 @@ describe('ReleaseGovernance for an available community work', () => {
     expect(screen.getByText('@qingfeng')).toBeInTheDocument();
   });
 
-  it('shows the package ID shortened, with a button to copy it whole', () => {
+  it('shows the package local name with the full ID available to copy', () => {
     render(<ReleaseGovernance releases={modReleases} />);
 
     const chip = screen.getByTitle(modPackageId);
     expect(within(chip).getByText(t('releasegovernance.packageId'))).toBeInTheDocument();
-    expect(within(chip).getByText('mod:pub_v1_aaaa…aaaa.azure_cloud_sect')).toBeInTheDocument();
+    expect(within(chip).getByText('azure_cloud_sect')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: t('packagegovernance.copyPackageId') })).toBeInTheDocument();
   });
 

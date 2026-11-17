@@ -3,6 +3,7 @@ import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import { notFound } from 'next/navigation';
 import {
   decodeCanonicalWorkshopRouteSegment,
+  workshopPackageLocalNameOf,
   workshopPackagePagePath,
 } from '@daoyuan/content/workshop-identity';
 
@@ -53,7 +54,7 @@ export async function generateMetadata({ params }: PackagePageProps): Promise<Me
     },
     workshopPackagePagePath(detail.packageId),
     {
-      title: latestRelease?.displayName ?? detail.packageId,
+      title: latestRelease?.displayName ?? workshopPackageLocalNameOf(detail.packageId),
       description: latestRelease?.summary
         ?? translate(messages, locale, 'metadata.noSelectableVersion'),
     },
