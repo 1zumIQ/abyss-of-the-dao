@@ -93,6 +93,7 @@ export default {
       'ui.button',
       'ui.cn',
       'ui.drawer',
+      'ui.grid-reflow',
       'ui.input-group',
       'ui.native-select',
       'previewer.view-model',
