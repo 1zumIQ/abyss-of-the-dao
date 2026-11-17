@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 
+import { translate } from '@daoyuan/i18n/core';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { messages } from './messages';
 import { ReviewPresenceNotice, useReviewSubmissionPresence } from './review-presence';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -41,7 +43,7 @@ describe('review submission presence', () => {
     const view = render(<Presence active />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByRole('status')).toHaveTextContent(
-      '墨轩 @moxuan also has this submission open. Only the first decision is recorded.',
+      translate(messages, 'en', 'reviewpresence.oneOtherReviewer', { names: '墨轩 @moxuan' }),
     );
     expect(fetchMock).toHaveBeenCalledWith(presencePath, expect.objectContaining({ method: 'PUT' }));
 

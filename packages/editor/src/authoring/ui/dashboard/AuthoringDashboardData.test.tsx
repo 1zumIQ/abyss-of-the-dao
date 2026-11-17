@@ -1,49 +1,54 @@
 /** @vitest-environment jsdom */
+import type { BrowserAuthFacade, BrowserAuthSnapshot } from '@daoyuan/auth/browser';
+import { translate } from '@daoyuan/i18n/core';
+import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/testing';
-import { SWRConfig } from 'swr';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
   createUnprovisionedAuthoringDashboardPage,
+  workshopAuthoringDashboardQuerySchemaV1,
   type WorkshopAuthoringDashboardPageV1,
   type WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import type { AuthoringDashboardInitialState } from '@daoyuan/editor/authoring/domain/dashboard-initial-state';
-import type { AuthoringDashboardProps } from './AuthoringDashboard';
-
-const api = vi.hoisted(() => ({
-  read: vi.fn<(query: WorkshopAuthoringDashboardQueryV1) => Promise<WorkshopAuthoringDashboardPageV1>>(),
-}));
-vi.mock('../api/dashboard', () => ({ getAuthoringDashboardPage: api.read }));
-vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
-  useWorkshopBrowserAuth: () => ({ snapshot: { status: 'authenticated', session: { sessionKey: 'session' } } }),
-}));
-vi.mock('@daoyuan/workshop-client/shell/DataFailure', () => ({
-  DataFailure: ({ error }: { error: unknown }) => <div role="alert">{error instanceof Error ? error.message : 'Request failed'}</div>,
-}));
-vi.mock('./AuthoringDashboard', () => ({
-  authoringDashboardRefreshInterval: () => 0,
-  AuthoringDashboard: ({ dashboard, query, onQueryChange, isLoading, actionsDisabled }: AuthoringDashboardProps) => (
-    <section>
-      <h2>{isLoading ? 'Loading works' : 'Works'}</h2>
-      <button onClick={() => onQueryChange({ ...query, ownership: 'others', offset: 0 })}>Other authors</button>
-      <button onClick={() => onQueryChange({ ...query, ownership: 'mine', offset: 0 })}>My creations</button>
-      <button disabled={actionsDisabled}>Edit work</button>
-      {dashboard.packages.map((item) => <p key={item.packageRecordId}>{item.displayName}</p>)}
-    </section>
-  ),
-}));
 
 import { AuthoringDashboardData } from './AuthoringDashboardData';
+import { messages } from './messages';
 
-function page(ownership: 'mine' | 'others', name: string): WorkshopAuthoringDashboardPageV1 {
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean | null }) => <a {...props} />,
+  useLinkStatus: () => ({ pending: false }),
+}));
+// The window virtualizer wraps TanStack's layout measurement; jsdom has no layout,
+// so the real one renders no rows. Inactive, the list renders every row statically.
+vi.mock('@daoyuan/ui/window-virtualizer', () => ({
+  useAppRouterWindowVirtualizer: () => ({
+    isActive: false,
+    virtualItems: [],
+    totalSize: 0,
+    virtualizer: { measureElement: vi.fn() },
+  }),
+}));
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const sessionKey = 'session';
+
+function page(
+  query: WorkshopAuthoringDashboardQueryV1,
+  name: string,
+): WorkshopAuthoringDashboardPageV1 {
   const result = createUnprovisionedAuthoringDashboardPage();
   return {
     ...result,
     permissions: { canCreateMod: true, canCreateDlc: true },
-    query: { ...result.query, ownership },
+    query,
     packages: [{
       packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
       packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow',
@@ -56,56 +61,157 @@ function page(ownership: 'mine' | 'others', name: string): WorkshopAuthoringDash
   };
 }
 
+const mineQuery = workshopAuthoringDashboardQuerySchemaV1.parse({});
+const ssrMine: AuthoringDashboardInitialState = { kind: 'ready', sessionKey, dashboard: page(mineQuery, 'My SSR MOD') };
+
+/** In-memory dashboard API: each ownership scope has one work; reads can be held or refused. */
+function createDashboardServer() {
+  const names = { mine: 'My refreshed MOD', others: 'Other author MOD' };
+  /** The query parameters of every read, as the browser sent them. */
+  const reads: Record<string, string>[] = [];
+  const holds = new Map<'mine' | 'others', Promise<void>>();
+  let refusal: number | null = null;
+
+  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'http://localhost');
+    if (url.pathname !== '/workshop/api/authoring/dashboard/packages') {
+      throw new Error(`Unhandled request ${url.pathname}`);
+    }
+    const parameters = Object.fromEntries(url.searchParams);
+    reads.push(parameters);
+    const query = workshopAuthoringDashboardQuerySchemaV1.parse(parameters);
+    const response = refusal === null
+      ? Response.json({ schemaVersion: 1, data: page(query, names[query.ownership]) })
+      : Response.json({ schemaVersion: 1, data: { code: 'FORBIDDEN', message: 'Access revoked' } }, { status: refusal });
+    const hold = holds.get(query.ownership);
+    if (hold) {
+      holds.delete(query.ownership);
+      await hold;
+    }
+    return response;
+  });
+
+  return {
+    fetch: fetchStub,
+    reads,
+    refuse(status: number) { refusal = status; },
+    /** Delays the next read of `ownership` until the returned release is called. */
+    hold(ownership: 'mine' | 'others') {
+      let release!: () => void;
+      holds.set(ownership, new Promise<void>((resolve) => { release = resolve; }));
+      return () => act(async () => { release(); });
+    },
+  };
+}
+
+/** An auth facade reporting one signed-in session. */
+function signedInFacade(): BrowserAuthFacade {
+  const snapshot: BrowserAuthSnapshot = {
+    status: 'authenticated',
+    sessionRevision: 1,
+    consumerAuthorizations: [],
+    flow: { generation: 0, phase: 'idle' },
+    session: { sessionKey } as NonNullable<BrowserAuthSnapshot['session']>,
+  };
+  return {
+    start: () => undefined,
+    stop: () => undefined,
+    setSurface: () => undefined,
+    loadSession: async () => ({ kind: 'authenticated' }),
+    subscribe: () => () => undefined,
+    subscribeLoginResults: () => () => undefined,
+    subscribeSessionChanges: () => () => undefined,
+    getSnapshot: () => snapshot,
+  } as unknown as BrowserAuthFacade;
+}
+
+let server: ReturnType<typeof createDashboardServer>;
+
 function mount(
   initial: AuthoringDashboardInitialState,
   url: Readonly<{ searchParams?: string; onUrlUpdate?: OnUrlUpdateFunction }> = {},
 ) {
   return render(<NuqsTestingAdapter hasMemory searchParams={url.searchParams} onUrlUpdate={url.onUrlUpdate}>
-    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
-      <AuthoringDashboardData initial={initial} />
-    </SWRConfig>
+    <WorkshopBrowserAuthProvider createFacade={signedInFacade}>
+      <WorkshopDataProvider>
+        <AuthoringDashboardData initial={initial} />
+      </WorkshopDataProvider>
+    </WorkshopBrowserAuthProvider>
   </NuqsTestingAdapter>);
 }
 
+const newWork = () => screen.getByRole('button', { name: t('dashboardcreateaction.newWork') });
+const switchTo = (key: 'authoringdashboard.otherAuthors' | 'authoringdashboard.myWorks') => {
+  fireEvent.click(screen.getByRole('button', { name: t(key) }));
+};
+
+beforeEach(() => {
+  server = createDashboardServer();
+  vi.stubGlobal('fetch', server.fetch);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('Dashboard query changes with the real SWR cache', () => {
-  beforeEach(() => { api.read.mockReset(); });
+  it('shows the server-rendered page without reading it again', async () => {
+    mount(ssrMine);
 
-  it('hides the previous ownership rows and can return from other authors to the SSR mine page', async () => {
-    let resolveOthers!: (value: WorkshopAuthoringDashboardPageV1) => void;
-    const others = new Promise<WorkshopAuthoringDashboardPageV1>((resolve) => { resolveOthers = resolve; });
-    api.read.mockImplementation((query) => query.ownership === 'others'
-      ? others
-      : Promise.resolve(page('mine', 'My refreshed MOD')));
-    mount({ kind: 'ready', sessionKey: 'session', dashboard: page('mine', 'My SSR MOD') });
-    expect(screen.getByText('My SSR MOD')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My SSR MOD' })).toBeInTheDocument();
+    expect(server.reads).toEqual([]);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
-    expect(screen.queryByText('My SSR MOD')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit work' })).toBeDisabled();
-    await act(async () => resolveOthers(page('others', 'Other author MOD')));
-    expect(await screen.findByText('Other author MOD')).toBeInTheDocument();
+  it('hides the previous ownership rows and pauses creation while another scope loads', async () => {
+    server.hold('others');
+    mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'My creations' }));
-    expect(screen.queryByText('Other author MOD')).not.toBeInTheDocument();
-    expect(await screen.findByText('My refreshed MOD')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit work' })).toBeEnabled());
+    switchTo('authoringdashboard.otherAuthors');
+
+    expect(screen.queryByRole('heading', { name: 'My SSR MOD' })).not.toBeInTheDocument();
+    expect(newWork()).toBeDisabled();
+  });
+
+  it('shows the other authors’ page once it loads', async () => {
+    mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
+
+    switchTo('authoringdashboard.otherAuthors');
+
+    expect(await screen.findByRole('heading', { name: 'Other author MOD' })).toBeInTheDocument();
+    await waitFor(() => expect(newWork()).toBeEnabled());
+  });
+
+  it('returns from other authors to a fresh page of the author’s own works', async () => {
+    mount(ssrMine);
+    switchTo('authoringdashboard.otherAuthors');
+    await screen.findByRole('heading', { name: 'Other author MOD' });
+
+    switchTo('authoringdashboard.myWorks');
+
+    expect(await screen.findByRole('heading', { name: 'My refreshed MOD' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Other author MOD' })).not.toBeInTheDocument();
+    await waitFor(() => expect(newWork()).toBeEnabled());
   });
 
   it('withdraws cached rows when authority is rejected', async () => {
-    mount({ kind: 'ready', sessionKey: 'session', dashboard: page('mine', 'Current own MOD') });
-    expect(screen.getByText('Current own MOD')).toBeInTheDocument();
-    api.read.mockRejectedValue(new WorkshopDataError('http', 'Access revoked', 403));
-    fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Access revoked');
-    expect(screen.queryByText('Current own MOD')).not.toBeInTheDocument();
+    mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
+    server.refuse(403);
+
+    switchTo('authoringdashboard.otherAuthors');
+
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent(t('authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions'));
+    expect(screen.queryByRole('heading', { name: 'My SSR MOD' })).not.toBeInTheDocument();
   });
 
   it('keeps the list query in the URL so returning to the dashboard restores it', async () => {
     const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
-    api.read.mockResolvedValue(page('mine', 'My refreshed MOD'));
-    mount({ kind: 'ready', sessionKey: 'session', dashboard: page('mine', 'My SSR MOD') }, { onUrlUpdate });
+    mount(ssrMine, { onUrlUpdate });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Other authors' }));
+    switchTo('authoringdashboard.otherAuthors');
 
     await waitFor(() => expect(onUrlUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
       queryString: '?ownership=others',
@@ -114,19 +220,15 @@ describe('Dashboard query changes with the real SWR cache', () => {
   });
 
   it('reads the list query back from the URL, ignoring malformed values', async () => {
-    api.read.mockImplementation((query) => Promise.resolve({ ...page(query.ownership, 'Other author MOD'), query }));
-    mount(
-      { kind: 'ready', sessionKey: 'session', dashboard: page('mine', 'My SSR MOD') },
-      { searchParams: '?ownership=others&query=snow%20&stat=drafts&offset=40&sort=bogus' },
-    );
+    mount(ssrMine, { searchParams: '?ownership=others&query=snow%20&stat=drafts&offset=40&sort=bogus' });
 
-    expect(await screen.findByText('Other author MOD')).toBeInTheDocument();
-    expect(api.read).toHaveBeenCalledWith(expect.objectContaining({
+    expect(await screen.findByRole('heading', { name: 'Other author MOD' })).toBeInTheDocument();
+    expect(server.reads.at(-1)).toMatchObject({
       ownership: 'others',
       query: 'snow',
       stat: 'drafts',
-      offset: 40,
+      offset: '40',
       sort: 'updated',
-    }));
+    });
   });
 });

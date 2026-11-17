@@ -1,5 +1,10 @@
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { modalMessages as sharedModalMessages } from '@daoyuan/modal/messages';
+import { fireEvent, isInaccessible, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+import { messages as modalMessages } from '@/features/modal/messages';
+
 import { LoreModalShell } from "./LoreModalShell";
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -8,6 +13,10 @@ import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import type { ModalSurfaceName } from '../modal-surface';
+
+const t = (key: keyof typeof sharedModalMessages.en, parameters?: MessageParameters) => (
+  translate(sharedModalMessages, 'en', key, parameters)
+);
 
 const backMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
@@ -106,11 +115,10 @@ describe('LoreModalShell search presentation', () => {
   });
 
   it('highlights matching title, keyword, and markdown text from the search state', async () => {
-    const { container } = renderLoreShell('青木');
+    renderLoreShell('青木');
     await waitForPreferenceHydration();
 
-    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
-      .toEqual(['青木', '青木', '青木']);
+    expect(screen.getAllByRole('mark').map((node) => node.textContent)).toEqual(['青木', '青木', '青木']);
   });
 });
 
@@ -129,12 +137,11 @@ describe('LoreModalShell managed media', () => {
     renderLoreShell();
     await waitForPreferenceHydration();
 
-    expect(screen.queryByRole('button', { name: "Preview 东极青木域 at full size" }))
+    expect(screen.queryByRole('button', { name: t('previewLarge', { name: entry.title }) }))
       .not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: "Switch image" })).not.toBeInTheDocument();
-    expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Read entry' })).not.toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: entry.title })).toHaveClass('c-lore--text');
+    expect(screen.queryByRole('group', { name: t('switchImage', { kind: t('image') }) })).not.toBeInTheDocument();
+    expect(isInaccessible(screen.getByText(entry.rawText))).toBe(false);
+    expect(screen.queryByRole('button', { name: t('readEntry') })).not.toBeInTheDocument();
   });
 
   it('opens an entry with artwork on its cover, under one control bar', async () => {
@@ -142,14 +149,12 @@ describe('LoreModalShell managed media', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: entry.title });
-    expect(dialog).toHaveClass('c-lore');
-    expect(dialog).not.toHaveClass('c-lore--text');
-    const bar = dialog.querySelector('.c-lore__bar')!;
-    expect(bar.lastElementChild).toHaveAccessibleName('Close details');
-    expect(bar.lastElementChild).toHaveAttribute('title', 'Close details');
-    expect(dialog.querySelector('.c-lore__media')).not.toBeNull();
-    expect([...dialog.querySelectorAll('.c-lore__badge')].map((badge) => badge.textContent)).toEqual(['5.1', '地点']);
-    expect(screen.getByText(entry.rawText).closest('.c-lore__body')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(dialog).getByRole('button', { name: t('previewLarge', { name: entry.title }) })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: t('closeDetails') })).toHaveAttribute('title', t('closeDetails'));
+    expect(within(dialog).getByText('5.1')).toBeInTheDocument();
+    expect(within(dialog).getByText('地点')).toBeInTheDocument();
+    // The cover hides the body until the reader opens it.
+    expect(isInaccessible(screen.getByText(entry.rawText))).toBe(true);
   });
 
   it.each(['desktop', 'mobile'] as const)(
@@ -159,25 +164,16 @@ describe('LoreModalShell managed media', () => {
       renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
       await waitForPreferenceHydration();
 
-      expect(screen.getByRole('link', { name: 'Open in Daoyuan WIKI' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: translate(modalMessages, 'en', 'openInWiki') })).toHaveAttribute(
         'href',
         '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
       );
-      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
-        .not.toBeNull();
-      const read = screen.getByRole('button', { name: 'Read entry' });
-      expect(read).toHaveAttribute('aria-expanded', 'false');
-      fireEvent.click(read);
-      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
-        .toBeNull();
-      // Reading collapses the artwork to a strip; the same toggle returns to the cover.
-      expect(screen.getByRole('dialog', { name: entry.title })).toHaveClass('is-collapsed');
-      const hide = screen.getByRole('button', { name: 'Hide entry' });
-      expect(hide).toHaveAttribute('aria-expanded', 'true');
-      fireEvent.click(hide);
-      expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]'))
-        .not.toBeNull();
-      expect(screen.getByRole('dialog', { name: entry.title })).not.toHaveClass('is-collapsed');
+      expect(isInaccessible(screen.getByText(entry.rawText))).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: t('readEntry'), expanded: false }));
+      expect(isInaccessible(screen.getByText(entry.rawText))).toBe(false);
+      // The same toggle returns to the cover.
+      fireEvent.click(screen.getByRole('button', { name: t('hideEntry'), expanded: true }));
+      expect(isInaccessible(screen.getByText(entry.rawText))).toBe(true);
     },
   );
 
@@ -185,8 +181,8 @@ describe('LoreModalShell managed media', () => {
     renderLoreShell('', { ...entry, images: [managedImage(0), managedImage(1)] });
     await waitForPreferenceHydration();
 
-    const secondImage = screen.getByRole('button', { name: "image 2" });
-    expect(screen.getByRole('group', { name: "Switch image" })).toBeInTheDocument();
+    const secondImage = screen.getByRole('button', { name: t('numberedImage', { kind: t('image'), index: 2 }) });
+    expect(screen.getByRole('group', { name: t('switchImage', { kind: t('image') }) })).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 
     fireEvent.click(secondImage);

@@ -1,9 +1,13 @@
 /** @vitest-environment jsdom */
 
+import { translate } from '@daoyuan/i18n/core';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { tavernMigrationMessages } from './messages';
 import { useTavernMigrationSettingsSection } from './useTavernMigrationSettingsSection';
+
+const t = (key: keyof typeof tavernMigrationMessages.en) => translate(tavernMigrationMessages, 'en', key);
 
 const content = vi.hoisted(() => ({ loaded: vi.fn() }));
 
@@ -38,8 +42,8 @@ describe('Settings › Migration section hook', () => {
   it('offers a lazily loaded Migration section inside a Tavern embed', async () => {
     Object.defineProperty(window, 'parent', { configurable: true, value: {} });
     render(<Probe />);
-    expect(screen.getByRole('region', { name: 'Migration' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Extension management' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: t('label') })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: t('title') })).toBeInTheDocument();
     expect(await screen.findByText('Migration content')).toBeInTheDocument();
     expect(content.loaded).toHaveBeenCalledOnce();
   });

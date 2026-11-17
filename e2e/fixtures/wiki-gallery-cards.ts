@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { nextFrames } from './settle';
 
 export type WikiCardFrame = {
   key: string;
@@ -51,9 +52,10 @@ export async function settleCards(page: Page): Promise<WikiCardFrame[]> {
       await Promise.allSettled(animations.map((animation) => animation.finished));
     });
     const before = await readCardFrames(page);
-    // Longer than the shared coalescing interval, so a gap between the CSS
-    // transition and the next grid update cannot masquerade as completion.
-    await page.waitForTimeout(200);
+    // A dozen painted frames outlast the shared coalescing interval, so a gap
+    // between the CSS transition and the next grid update cannot masquerade
+    // as completion.
+    await nextFrames(page, 12);
     result = await readCardFrames(page);
     expect(result).toEqual(before);
   }).toPass({ timeout: 10_000 });

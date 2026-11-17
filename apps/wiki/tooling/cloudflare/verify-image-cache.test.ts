@@ -49,7 +49,8 @@ describe('deployed Wiki image cache verification', () => {
   it('requires an explicit HTTPS origin and its canonical public image variant', () => {
     expect(OPTIONS).toEqual({ origin: ORIGIN, imageUrl: IMAGE_URL });
     for (const imageUrl of [IMAGE_URL.replace('640', '639'), IMAGE_URL.replace('q=75', 'q=80'), IMAGE_URL.replace(ORIGIN, 'https://other.example.com')]) {
-      expect(() => imageCacheOptions({ origin: ORIGIN, imageUrl })).toThrow();
+      // The usage message is the operator-facing contract; there is no code.
+      expect(() => imageCacheOptions({ origin: ORIGIN, imageUrl })).toThrow('canonical public image URL');
     }
   });
 

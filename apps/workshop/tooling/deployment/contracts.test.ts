@@ -28,6 +28,8 @@ describe('Workshop deployment selection', () => {
         fingerprint,
       );
       expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(manifest);
+      // The guard throws plain operator errors; 'does not match' separates a stale
+      // manifest from a missing one ('is unavailable').
       await expect(assertWorkshopDeploymentManifest(
         path,
         'cloudflare',
@@ -166,6 +168,7 @@ describe('Workshop deployment selection', () => {
       'arguments',
     ],
   ])('fails closed for %s', (_label, arguments_, environment, selection) => {
+    // The operator error names the rejected selection input; there is no code.
     expect(() => resolveWorkshopDeploymentRequest(arguments_, environment))
       .toThrow(selection);
   });

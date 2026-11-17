@@ -3,7 +3,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+
 import { ExpandableIdentifier } from './ExpandableIdentifier';
+import { messages } from './messages';
+
+const expandName = translate(messages, 'en', 'reviewidentifier.expandFullIdentifier');
+const collapseName = translate(messages, 'en', 'reviewidentifier.collapseFullIdentifier');
 
 describe('ExpandableIdentifier', () => {
   let resize: (() => void) | undefined;
@@ -44,28 +50,25 @@ describe('ExpandableIdentifier', () => {
     expect(screen.getByTitle(value)).toHaveTextContent(value);
   });
 
-  it('only offers disclosure when the identifier is visually truncated', () => {
-    const { rerender } = render(<ExpandableIdentifier value="short-id" />);
-    expect(screen.queryByRole('button', { name: "Expand ID" }))
-      .not.toBeInTheDocument();
-
-    rerender(<ExpandableIdentifier value="near-boundary-value" />);
-    expect(screen.queryByRole('button', { name: "Expand ID" }))
-      .not.toBeInTheDocument();
-
-    rerender(<ExpandableIdentifier value="one-pixel-overflow" />);
-    act(() => resize?.());
-    expect(screen.getByRole('button', { name: "Expand ID" }))
-      .toBeInTheDocument();
-
-    rerender(<ExpandableIdentifier value={`mod:${'a'.repeat(80)}`} />);
+  it.each([
+    { value: 'short-id', offered: false },
+    { value: 'near-boundary-value', offered: false },
+    { value: 'one-pixel-overflow', offered: true },
+  ])('offers disclosure only when the identifier is truncated ($value)', ({ value, offered }) => {
+    render(<ExpandableIdentifier value={value} />);
     act(() => resize?.());
 
-    const toggle = screen.getByRole('button', { name: "Expand ID" });
+    expect(screen.queryByRole('button', { name: expandName }) !== null).toBe(offered);
+  });
+
+  it('expands a truncated identifier and offers to collapse it again', () => {
+    render(<ExpandableIdentifier value={`mod:${'a'.repeat(80)}`} />);
+    act(() => resize?.());
+
+    const toggle = screen.getByRole('button', { name: expandName });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: "Collapse ID" }))
-      .toBeInTheDocument();
+    expect(toggle).toHaveAccessibleName(collapseName);
   });
 });

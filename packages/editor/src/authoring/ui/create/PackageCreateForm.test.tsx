@@ -1,141 +1,195 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { translate } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { messages } from '../messages';
+
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
-const packageApi = vi.hoisted(() => ({ createWorkshopPackage: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => navigation }));
-vi.mock('../api/create-package', () => packageApi);
 
 import { PackageCreateForm } from './PackageCreateForm';
 
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const viewError = (label: string) => ({
+  name: translate(uiMessages, 'en', 'viewFeedback', { label, tone: translate(uiMessages, 'en', 'error') }),
+});
+const draftId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
+const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
-function fillCreateForm(displayName = '雪景增强', slug = 'snowpack') {
-  fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
-    target: { value: displayName },
+type Outcome = 'created' | 'lost' | Readonly<{ status: number; code: string }>;
+
+/** In-memory MOD creation endpoint answering each request with the next queued outcome. */
+function createPackageServer() {
+  const requests: string[] = [];
+  const outcomes: Outcome[] = [];
+  let hold: Promise<void> | null = null;
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== '/workshop/api/authoring/mods') throw new Error(`Unhandled request ${String(input)}`);
+    requests.push(String(init?.body));
+    const outcome = outcomes.length > 1 ? outcomes.shift()! : outcomes[0] ?? 'created';
+    if (hold) await hold;
+    if (outcome === 'lost') throw new TypeError('response lost');
+    if (outcome !== 'created') {
+      return Response.json(
+        { schemaVersion: 1, data: { code: outcome.code, message: 'private conflict detail' } },
+        { status: outcome.status, headers: { 'X-Workshop-Failure-Id': failureId } },
+      );
+    }
+    return Response.json({ schemaVersion: 1, data: {
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
+      packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snowpack',
+      workItemId: '019b1022-8a8e-7a86-96e8-3d458ac39005',
+      draftId,
+      revision: 0,
+    } });
   });
-  fireEvent.change(screen.getByRole('textbox', { name: "Package ID" }), {
-    target: { value: slug },
-  });
+  return {
+    fetch: fetchStub,
+    /** Request bodies as sent. */
+    requests,
+    answer(...next: Outcome[]) { outcomes.push(...next); },
+    /** Holds responses until the returned release is called. */
+    hold() {
+      let release!: () => void;
+      hold = new Promise<void>((resolve) => { release = resolve; });
+      return () => act(async () => { release(); });
+    },
+  };
 }
 
-function deferred<Value>() {
-  let resolve!: (value: Value | PromiseLike<Value>) => void;
-  const promise = new Promise<Value>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
+let server: ReturnType<typeof createPackageServer>;
+const nameInput = () => screen.getByRole('textbox', { name: t('packagecreateform.workName') });
+const slugInput = () => screen.getByRole('textbox', { name: t('packagecreateform.packageId') });
+const createButton = () => screen.getByRole('button', { name: t('packagecreateform.createMod') });
+
+function fillCreateForm(displayName = '雪景增强', slug = 'snowpack') {
+  fireEvent.change(nameInput(), { target: { value: displayName } });
+  fireEvent.change(slugInput(), { target: { value: slug } });
 }
 
 beforeEach(() => {
   navigation.push.mockReset();
-  packageApi.createWorkshopPackage.mockReset();
+  server = createPackageServer();
+  vi.stubGlobal('fetch', server.fetch);
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('PackageCreateForm', () => {
-  it('opens the created Draft and restores the form after navigation starts', async () => {
-    const draftId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
-    const created = deferred<{ draftId: string }>();
-    packageApi.createWorkshopPackage.mockReturnValue(created.promise);
+  it('sends the creation with a request identity and shows Creating… meanwhile', async () => {
+    server.hold();
     render(<PackageCreateForm type="mod" />);
-
     fillCreateForm();
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
-    expect(screen.getByRole('button', { name: "Creating…" })).toBeDisabled();
-    expect(packageApi.createWorkshopPackage).toHaveBeenCalledWith({
-      type: 'mod',
-      clientRequestId: expect.stringMatching(uuidV7Pattern),
-      displayName: '雪景增强',
-      slug: 'snowpack',
-    });
 
-    created.resolve({ draftId });
+    fireEvent.click(createButton());
+
+    expect(screen.getByRole('button', { name: t('charactercreateform.creating') })).toBeDisabled();
+    await waitFor(() => expect(server.requests).toHaveLength(1));
+    expect(JSON.parse(server.requests[0]!)).toEqual({
+      schemaVersion: 1,
+      data: { clientRequestId: expect.stringMatching(uuidV7Pattern), displayName: '雪景增强', slug: 'snowpack' },
+    });
+  });
+
+  it('opens the created Draft and restores the form after navigation starts', async () => {
+    render(<PackageCreateForm type="mod" />);
+    fillCreateForm();
+
+    fireEvent.click(createButton());
 
     await waitFor(() => {
       expect(navigation.push).toHaveBeenCalledWith(`/workshop/drafts/${draftId}/basic`);
     });
-    expect(screen.getByRole('button', { name: "Create MOD" })).toBeEnabled();
+    expect(createButton()).toBeEnabled();
   });
 
   it('starts a new request identity after the creation input changes', async () => {
-    packageApi.createWorkshopPackage
-      .mockRejectedValueOnce(new Error('response lost'))
-      .mockResolvedValueOnce({ draftId: '019b1022-8a8e-7a86-96e8-3d458ac39006' });
+    server.answer('lost', 'created');
     render(<PackageCreateForm type="mod" />);
     fillCreateForm();
-
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
+    fireEvent.click(createButton());
     await screen.findByRole('alert');
-    fireEvent.change(screen.getByRole('textbox', { name: "Package ID" }), {
-      target: { value: 'snowpack_next' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
 
-    await waitFor(() => expect(packageApi.createWorkshopPackage).toHaveBeenCalledTimes(2));
-    const firstRequestId = packageApi.createWorkshopPackage.mock.calls[0]?.[0].clientRequestId;
-    const changedRequestId = packageApi.createWorkshopPackage.mock.calls[1]?.[0].clientRequestId;
-    expect(changedRequestId).not.toBe(firstRequestId);
+    fireEvent.change(slugInput(), { target: { value: 'snowpack_next' } });
+    fireEvent.click(createButton());
+
+    await waitFor(() => expect(server.requests).toHaveLength(2));
+    const [first, changed] = server.requests.map((body) => JSON.parse(body).data.clientRequestId);
+    expect(changed).not.toBe(first);
   });
 
-  it.each([
-    [503, 'SERVICE_UNAVAILABLE'],
-    [409, 'PACKAGE_SLUG_CONFLICT'],
-  ] as const)('shows safe diagnostics from a real %s creation response and preserves replay', async (status, code) => {
-    const actual = await vi.importActual<typeof import('../api/create-package')>('../api/create-package');
-    packageApi.createWorkshopPackage.mockImplementation(actual.createWorkshopPackage);
-    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({
-      schemaVersion: 1,
-      data: { code, message: 'private conflict detail' },
-    }, { status, headers: { 'X-Workshop-Failure-Id': failureId } }));
-    vi.stubGlobal('fetch', fetchMock);
-    render(<PackageCreateForm type="mod" />);
-    fillCreateForm();
-
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
-
-    const feedbackButton = await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View New work error" });
-    if (code === 'PACKAGE_SLUG_CONFLICT') expect(screen.getByRole('textbox', { name: "Package ID" })).toHaveFocus();
-    fireEvent.click(feedbackButton);
-    const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
-    expect(diagnostic).toHaveTextContent(code);
-    expect(diagnostic).not.toHaveTextContent('private conflict detail');
-    expect(screen.getByRole('textbox', { name: "Name" })).toHaveValue('雪景增强');
-    const slugInput = screen.getByRole('textbox', { name: "Package ID" });
-    expect(slugInput).toHaveValue('snowpack');
-    if (code === 'PACKAGE_SLUG_CONFLICT') {
-      expect(slugInput).toBeInvalid();
-      expect(slugInput).toHaveAccessibleDescription();
+  describe.each([
+    [503, 'SERVICE_UNAVAILABLE', 'packagecreateform.workCreation'],
+    [409, 'PACKAGE_SLUG_CONFLICT', 'packagecreateform.packageId'],
+  ] as const)('after a real %s creation response', (status, code, feedbackLabel) => {
+    async function failCreation() {
+      server.answer({ status, code });
+      render(<PackageCreateForm type="mod" />);
+      fillCreateForm();
+      fireEvent.click(createButton());
+      return screen.findByRole('button', viewError(t(feedbackLabel)));
     }
-    expect(navigation.push).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: "Create MOD" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    const originalBody = fetchMock.mock.calls[0]![1]?.body;
-    expect(originalBody).toEqual(expect.any(String));
-    expect(JSON.parse(originalBody as string)).toEqual({
-      schemaVersion: 1,
-      data: {
-        clientRequestId: expect.stringMatching(uuidV7Pattern),
-        displayName: '雪景增强',
-        slug: 'snowpack',
-      },
+    it('shows safe diagnostics with the failure ID and code', async () => {
+      fireEvent.click(await failCreation());
+
+      const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
+      expect(diagnostic).toHaveTextContent(code);
+      expect(diagnostic).not.toHaveTextContent('private conflict detail');
     });
-    expect(fetchMock.mock.calls[1]![1]?.body).toBe(originalBody);
-    fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? "View Package ID error" : "View New work error" }));
-    await screen.findByText(new RegExp(failureId, 'u'));
 
-    fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
-    if (code === 'PACKAGE_SLUG_CONFLICT') {
+    it('keeps the entered values and stays on the form', async () => {
+      await failCreation();
+
+      expect(nameInput()).toHaveValue('雪景增强');
+      expect(slugInput()).toHaveValue('snowpack');
+      expect(navigation.push).not.toHaveBeenCalled();
+    });
+
+    it('replays the identical request on retry and still offers the diagnostics', async () => {
+      await failCreation();
+
+      fireEvent.click(createButton());
+
+      await waitFor(() => expect(server.requests).toHaveLength(2));
+      expect(server.requests[1]).toBe(server.requests[0]);
+      fireEvent.click(await screen.findByRole('button', viewError(t(feedbackLabel))));
+      expect(await screen.findByText(new RegExp(failureId, 'u'))).toBeInTheDocument();
+    });
+  });
+
+  describe('a taken package ID', () => {
+    async function conflict() {
+      server.answer({ status: 409, code: 'PACKAGE_SLUG_CONFLICT' });
+      render(<PackageCreateForm type="mod" />);
+      fillCreateForm();
+      fireEvent.click(createButton());
+      await screen.findByRole('button', viewError(t('packagecreateform.packageId')));
+    }
+
+    it('focuses and marks the Package ID field', async () => {
+      await conflict();
+
+      expect(slugInput()).toHaveFocus();
+      expect(slugInput()).toBeInvalid();
+      expect(slugInput()).toHaveAccessibleDescription();
+    });
+
+    it('clears the conflict once the Package ID changes', async () => {
+      await conflict();
+      fireEvent.click(screen.getByRole('button', viewError(t('packagecreateform.packageId'))));
+      await screen.findByText(new RegExp(failureId, 'u'));
+
+      fireEvent.change(slugInput(), { target: { value: 'snowpack_next' } });
+
       expect(screen.queryByText(new RegExp(failureId, 'u'))).not.toBeInTheDocument();
-      expect(slugInput).not.toBeInvalid();
-      expect(slugInput).not.toHaveAccessibleDescription();
-    }
+      expect(slugInput()).not.toBeInvalid();
+      expect(slugInput()).not.toHaveAccessibleDescription();
+    });
   });
-
 });

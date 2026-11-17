@@ -46,14 +46,18 @@ describe('return navigation', () => {
     expect(go).toHaveBeenCalledWith(-2);
   });
 
-  it('leaves modified clicks and unknown sessions to normal navigation', () => {
+  it.each([
+    ['a modified click', () => {
+      listSessionEntries(['/workshop/admin/packages', '/workshop/admin/packages/p'], 1);
+      return { ctrlKey: true };
+    }],
+    ['a session without a navigation history', () => ({})],
+  ])('leaves %s to normal navigation', (_case, arrange) => {
     const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
-    listSessionEntries(['/workshop/admin/packages', '/workshop/admin/packages/p'], 1);
+    const click = arrange();
     const link = renderReturnLink('/workshop/admin/packages');
 
-    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
-    Reflect.deleteProperty(window, 'navigation');
-    expect(fireEvent.click(link)).toBe(true);
+    expect(fireEvent.click(link, click)).toBe(true);
     expect(go).not.toHaveBeenCalled();
   });
 });

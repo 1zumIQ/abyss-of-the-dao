@@ -72,6 +72,8 @@ blob-report/
 /.worktree/
 /.reasonix/
 /scratch/
+# The Scripts streaming harness serves its smoke build from here on every run.
+/apps/scripts/scratch/
 /tmp/
 /.agents/ORIGINAL_REQUEST.md
 /.agents/orchestrator/

@@ -231,7 +231,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.handleMutations([mutation(root)]);
     await flush();
 
-    expect(paint).toHaveBeenCalled();
+    expect(paint).toHaveBeenCalledWith(1, expect.anything(), [expect.objectContaining({ text: '林雪' })]);
     expect(root.querySelector('dao-term')).toBeNull();
 
     // A token arrives before SillyTavern mutates the message DOM. The current

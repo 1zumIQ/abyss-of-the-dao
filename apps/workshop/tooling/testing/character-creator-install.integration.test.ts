@@ -82,7 +82,6 @@ describe('compiled character creator Workshop installation', () => {
   it('accepts the actual bundled Regex through signed archive and Tavern projection without losing its body', () => {
     const {regex, built, verified} = compiledFixture;
     const document = verified.files.find(file => file.path === `regex/${dymodTestEntryId}.json`);
-    expect(document).toBeDefined();
     expect(document!.bytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ENTRY_DOCUMENT_BYTES);
     expect(built.artifactBytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ARTIFACT_BYTES);
     const archived = regexEntrySchemaV1.parse(JSON.parse(new TextDecoder().decode(document!.bytes)));

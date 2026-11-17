@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from '@pla
 
 import { startEntryLayoutFixture } from './fixtures/entry-layout/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
 import {
   LONG_REGEX_SCRIPT_NAME as regexFixtureScriptName,
   LONG_REGEX_EXPRESSION as regexFixtureExpression,
@@ -44,6 +45,26 @@ async function openWorkspace(page: Page, listOnly = false) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/**
+ * The tablet toolbar either pins to the top once the global header scrolls away, above where the header's
+ * label sits at rest, or rides below the shown header.
+ */
+async function toolbarStates(page: Page, section: Locator, header: Locator) {
+  const rest = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const headerBox = await header.boundingBox();
+  if (!headerBox) throw new Error('The global header is not rendered');
+  const restLine = headerBox.y + headerBox.height;
+  await page.evaluate((top) => window.scrollTo(0, top), rest);
+  return {
+    pinned: () => expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(restLine),
+    belowHeader: () => expect.poll(async () => {
+      const [sectionBox, shownHeader] = await Promise.all([section.boundingBox(), header.boundingBox()]);
+      return Boolean(sectionBox && shownHeader && shownHeader.y >= 0 && sectionBox.y >= shownHeader.y + shownHeader.height);
+    }).toBe(true),
+  };
+}
+
 test.describe('tablet editor toolbar', () => {
   test('tablet editor toolbar follows the global header on scroll and resize', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
@@ -52,31 +73,29 @@ test.describe('tablet editor toolbar', () => {
     const section = page.getByRole('combobox', { name: 'Switch section' });
     const header = page.getByText('Workshop', { exact: true });
     await expect(section).toBeVisible();
+    const { pinned, belowHeader } = await toolbarStates(page, section, header);
     await page.evaluate(() => window.scrollTo(0, 500));
     await expect.poll(async () => (await header.boundingBox())?.y).toBeLessThan(0);
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await pinned();
     await expect(page.getByRole('button', { name: 'No issues' })).toBeVisible();
     await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
 
     await page.evaluate(() => window.scrollBy(0, -100));
     await expect.poll(async () => (await header.boundingBox())?.y).toBeGreaterThanOrEqual(0);
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
-    const headerBox = await header.boundingBox();
-    const sectionBox = await section.boundingBox();
-    expect(sectionBox!.y).toBeGreaterThan(headerBox!.y + headerBox!.height);
+    await belowHeader();
 
     await page.evaluate(() => window.scrollBy(0, 100));
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await pinned();
     await page.setViewportSize({ width: 1024, height: 700 });
     await expect(section).toBeHidden();
     await page.setViewportSize({ width: 800, height: 700 });
     await expect(section).toBeVisible();
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    await belowHeader();
     await page.setViewportSize({ width: 640, height: 700 });
     await expect(section).toBeHidden();
     await page.setViewportSize({ width: 641, height: 700 });
     await expect(section).toBeVisible();
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    await belowHeader();
   });
 
   test('tablet header and editor toolbar move without overlapping', async ({ page }) => {
@@ -84,10 +103,12 @@ test.describe('tablet editor toolbar', () => {
     await page.goto(`${fixture.origin}/workshop/drafts/layout/entries?topbar`);
     const header = page.getByText('Workshop', { exact: true });
     const section = page.getByRole('combobox', { name: 'Switch section' });
+    await expect(section).toBeVisible();
+    const { pinned, belowHeader } = await toolbarStates(page, section, header);
     await page.evaluate(() => window.scrollTo(0, 500));
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await pinned();
     await page.evaluate(() => window.scrollBy(0, -100));
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    await belowHeader();
 
     for (const delta of [100, -100]) {
       const gaps = await page.evaluate(async ({ delta }) => {
@@ -105,9 +126,9 @@ test.describe('tablet editor toolbar', () => {
       expect(gaps.length).toBeGreaterThan(0);
       expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
       if (delta > 0) {
-        await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+        await pinned();
       } else {
-        await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+        await belowHeader();
       }
     }
     await expect(header).toBeVisible();
@@ -428,7 +449,7 @@ test('narrow screens can reach the final entry and return from its detail to the
   await last.scrollIntoViewIfNeeded();
   const lastBox = await last.boundingBox();
   expect(lastBox).not.toBeNull();
-  expect(lastBox!.height).toBe(36);
+  expect(Math.abs(lastBox!.height - await tokenLength(page, '--control-block-size-mobile'))).toBeLessThanOrEqual(0.5);
   await expectFullyReachable(last);
   await page.screenshot({ path: test.info().outputPath('mobile-list-end.png') });
   await last.click();

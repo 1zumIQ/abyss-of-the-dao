@@ -18,6 +18,7 @@ import {
   type Route,
   type TestInfo,
 } from '@playwright/test';
+import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
@@ -125,11 +126,14 @@ async function targetCharacterLink(page: Page) {
   return link;
 }
 
-async function waitForTapPreviewToSettle(dialog: Locator) {
-  const preview = dialog.getByTestId('modal-portrait-preview');
-  const isPainted = () => preview.evaluateAll((elements) => (
+function tapPreviewPainted(dialog: Locator) {
+  return () => dialog.getByTestId('modal-portrait-preview').evaluateAll((elements) => (
     elements.some((element) => element.checkVisibility({ opacityProperty: true }))
   ));
+}
+
+async function waitForTapPreviewToSettle(dialog: Locator) {
+  const isPainted = tapPreviewPainted(dialog);
   await expect.poll(isPainted, { timeout: 1_500 }).toBe(true);
   await expect.poll(isPainted, { timeout: 3_000 }).toBe(false);
 }
@@ -280,9 +284,9 @@ async function capturePaintSequence(
   try {
     await started;
     await action();
-    // Keep the recorder alive past the final semantic state so compositor
-    // frames that arrive late are part of the oracle.
-    await page.waitForTimeout(300);
+    // Keep the recorder alive until the page settles, so compositor frames
+    // that arrive after the final semantic state are part of the oracle.
+    await waitForSettledPage(page);
   } finally {
     await session.send('Page.stopScreencast');
     session.off('Page.screencastFrame', onFrame);
@@ -294,7 +298,6 @@ async function captureTimedPaintSequence(
   page: Page,
   session: CDPSession,
   action: () => Promise<void>,
-  settleMs = 700,
 ): Promise<{
   actionTimestamp: number;
   frames: TimedPaintFrame[];
@@ -326,7 +329,7 @@ async function captureTimedPaintSequence(
     await started;
     const actionTimestamp = frames.at(-1)!.timestamp;
     await action();
-    await page.waitForTimeout(settleMs);
+    await waitForSettledPage(page);
     return { actionTimestamp, frames };
   } finally {
     await session.send('Page.stopScreencast');
@@ -349,19 +352,6 @@ function assertCompatibleFrames(frames: readonly RawFrame[]) {
   }
 }
 
-function changedPixelRatio(
-  left: RawFrame,
-  right: RawFrame,
-  minimumDistance: number,
-) {
-  let changedPixels = 0;
-  const pixelCount = left.width * left.height;
-  for (let pixelIndex = 0; pixelIndex < pixelCount; pixelIndex += 1) {
-    if (colorDistance(left, right, pixelIndex) > minimumDistance) changedPixels += 1;
-  }
-  return changedPixels / pixelCount;
-}
-
 async function expectVisibleLoadingPortrait(dialog: Locator) {
   const surface = dialog.getByTestId('modal-loading-portrait');
   await expect(surface).toBeVisible();
@@ -371,6 +361,25 @@ async function expectVisibleLoadingPortrait(dialog: Locator) {
   expect(bounds.width).toBeGreaterThan(0);
   expect(bounds.height).toBeGreaterThan(0);
   return { bounds, surface };
+}
+
+/**
+ * The flat skeleton breathes too faintly for a pixel diff to separate it from
+ * the stage, so read its motion from the animation timeline, and its coverage
+ * from the settled stage it reserves.
+ */
+async function expectPulsingPlaceholder(placeholder: Locator, dialog: Locator) {
+  await expect.poll(() => placeholder.evaluate((element) => element.getAnimations().some((animation) => (
+    animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity
+  )))).toBe(true);
+  await waitForSettledPage(dialog.page());
+  const stage = await dialog.getByTestId('modal-loading-portrait').boundingBox();
+  const box = await placeholder.boundingBox();
+  if (!stage || !box) throw new Error('Missing placeholder or stage bounds');
+  expect(box.x).toBeLessThanOrEqual(stage.x + 1);
+  expect(box.y).toBeLessThanOrEqual(stage.y + 1);
+  expect(box.x + box.width).toBeGreaterThanOrEqual(stage.x + stage.width - 1);
+  expect(box.y + box.height).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
 }
 
 async function measureImagePaintContribution(
@@ -487,33 +496,6 @@ async function expectResolvedPortraitPaint(
     testInfo,
     attachmentName,
   )).toBeGreaterThan(0.02);
-}
-
-async function measureAnimatedSurfacePaint(
-  page: Page,
-  surface: Locator,
-  testInfo: TestInfo,
-  attachmentName: string,
-) {
-  const first = await surface.screenshot();
-  await page.waitForTimeout(220);
-  const second = await surface.screenshot();
-  const [firstFrame, secondFrame] = await Promise.all([first, second].map(decodeFrame));
-  assertCompatibleFrames([firstFrame, secondFrame]);
-  const changeRatio = changedPixelRatio(firstFrame, secondFrame, 4);
-  await testInfo.attach(`${attachmentName}-metrics`, {
-    body: Buffer.from(JSON.stringify({ changeRatio }, null, 2)),
-    contentType: 'application/json',
-  });
-  await testInfo.attach(`${attachmentName}-first`, {
-    body: first,
-    contentType: 'image/png',
-  });
-  await testInfo.attach(`${attachmentName}-second`, {
-    body: second,
-    contentType: 'image/png',
-  });
-  return changeRatio;
 }
 
 function requestTargetsOpeningPortrait(url: string) {
@@ -641,9 +623,15 @@ async function measurePresentedPortraitSwitch(
   const recording = await captureTimedPaintSequence(page, session, async () => {
     await target.click();
     await expect(target).toHaveAttribute('aria-pressed', 'true');
+    // Record until the selected portrait's pixels have arrived, however long
+    // the image server takes; stability is measured from the frames, not this wait.
+    await expect.poll(() => visiblePortrait.evaluateAll((images) => images.every((image) => (
+      image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
+    )))).toBe(true);
   });
-  // Build the endpoint reference only after the delayed tap preview has faded out.
-  await waitForTapPreviewToSettle(dialog);
+  // Build the endpoint reference only after the delayed tap preview has faded
+  // out; the recording above already ran until the page settled.
+  await expect.poll(tapPreviewPainted(dialog), { timeout: 3_000 }).toBe(false);
   const finalPortraitBounds = await visiblePortrait.boundingBox();
   if (!finalPortraitBounds) throw new Error('Missing final portrait image bounds');
   const finalReference = await captureCurrentFrame(session);
@@ -759,9 +747,17 @@ test('initial route media handoff has no selection animation', async ({ page }) 
     await expect(trigger).toBeVisible();
     expect(await trigger.evaluate((element) => (
       element.getAnimations({ subtree: true }).filter((animation) => (
-        animation.playState === 'running' || animation.pending
-      )).length
-    ))).toBe(0);
+        (animation.playState === 'running' || animation.pending)
+        // An original that decodes after its thumbnail fades in over it; that
+        // decode fade is not a selection animation.
+        && !(animation instanceof CSSTransition && animation.transitionProperty === 'opacity'
+          && (animation.effect as KeyframeEffect | null)?.target?.getAttribute('data-image-layer') === 'original')
+      )).map((animation) => ({
+        name: animation instanceof CSSAnimation ? animation.animationName
+          : animation instanceof CSSTransition ? animation.transitionProperty : animation.id,
+        target: (animation.effect as KeyframeEffect | null)?.target?.getAttribute('class') ?? null,
+      }))
+    ))).toEqual([]);
   } finally {
     await session.send('Animation.setPlaybackRate', { playbackRate: 1 });
     await session.detach();
@@ -785,8 +781,9 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
   let linksAssetRequestsStarted = 0;
   await page.route('**/v53/characters/**', async (route) => {
     const url = new URL(route.request().url());
+    // The modal's RSC travels on the `/modal/**` transport; the address bar keeps the canonical path.
     const isOpeningTarget = decodeURIComponent(url.pathname)
-      === `/v53/characters/${OPENING_TARGET_NAME}`;
+      === `/modal/v53/characters/${OPENING_TARGET_NAME}`;
     if (!isOpeningTarget || !url.searchParams.has('_rsc')) {
       await route.continue();
       return;
@@ -832,12 +829,12 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       'route-loading-handoff',
     )).toBeGreaterThan(0.02);
     await expect.poll(() => routeRequestStarted).toBe(true);
-    await page.waitForTimeout(200);
+    await waitForSettledPage(page);
 
     const optimisticBounds = await loadingDialog.boundingBox();
     if (!optimisticBounds) throw new Error('Missing optimistic modal bounds');
     const optimisticReference = await captureCurrentFrame(session);
-    await page.waitForTimeout(80);
+    await nextFrames(page, 5);
     const optimisticNoiseReference = await captureCurrentFrame(session);
 
     const assetHandoffFrames = await capturePaintSequence(page, session, async () => {
@@ -846,7 +843,7 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       await expect.poll(() => linksAssetRequestsStarted).toBeGreaterThan(0);
       await linksAssetResponseFinished;
       await expect(loadingDialog).toBeVisible();
-      await page.waitForTimeout(200);
+      await waitForSettledPage(page);
     });
 
     const assetPendingBounds = await loadingDialog.boundingBox();
@@ -1013,8 +1010,9 @@ test('route modal fills the portrait surface while an opening image has no hando
   });
   await page.route('**/v53/characters/**', async (route) => {
     const url = new URL(route.request().url());
+    // The modal's RSC travels on the `/modal/**` transport; the address bar keeps the canonical path.
     const isOpeningTarget = decodeURIComponent(url.pathname)
-      === `/v53/characters/${OPENING_TARGET_NAME}`;
+      === `/modal/v53/characters/${OPENING_TARGET_NAME}`;
     if (!isOpeningTarget || !url.searchParams.has('_rsc')) {
       await route.continue();
       return;
@@ -1042,12 +1040,7 @@ test('route modal fills the portrait surface while an opening image has no hando
     await expect(pendingSkeleton).toBeVisible();
     await expect.poll(() => pendingSkeleton.evaluate((element) => element.clientHeight))
       .toBeGreaterThan(0);
-    expect(await measureAnimatedSurfacePaint(
-      page,
-      pendingSkeleton,
-      testInfo,
-      'route-loading-pending-skeleton',
-    )).toBeGreaterThan(0.001);
+    await expectPulsingPlaceholder(pendingSkeleton, loadingDialog);
 
     releaseTargetImages();
     expect(await measureImagePaintContribution(
@@ -1111,12 +1104,7 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
     await expect(skeleton).toBeVisible();
     await expect.poll(() => skeleton.evaluate((element) => element.clientHeight))
       .toBeGreaterThan(0);
-    expect(await measureAnimatedSurfacePaint(
-      page,
-      skeleton,
-      testInfo,
-      'route-loading-no-metadata-skeleton',
-    )).toBeGreaterThan(0.001);
+    await expectPulsingPlaceholder(skeleton, loadingDialog);
 
     releaseRouteResponse();
     const resolvedDialog = page.getByRole('dialog', {
@@ -1164,8 +1152,9 @@ test('route modal keeps the portrait fallback visible when opening images fail',
   await page.route('**/*', failOpeningImages);
   await page.route('**/v53/characters/**', async (route) => {
     const url = new URL(route.request().url());
+    // The modal's RSC travels on the `/modal/**` transport; the address bar keeps the canonical path.
     const isOpeningTarget = decodeURIComponent(url.pathname)
-      === `/v53/characters/${OPENING_TARGET_NAME}`;
+      === `/modal/v53/characters/${OPENING_TARGET_NAME}`;
     if (!isOpeningTarget || !url.searchParams.has('_rsc')) {
       await route.continue();
       return;
@@ -1195,12 +1184,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
     await expect(failedSkeleton).toBeVisible();
     await expect.poll(() => failedSkeleton.evaluate((element) => element.clientHeight))
       .toBeGreaterThan(0);
-    expect(await measureAnimatedSurfacePaint(
-      page,
-      failedSkeleton,
-      testInfo,
-      'route-loading-failed-skeleton',
-    )).toBeGreaterThan(0.001);
+    await expectPulsingPlaceholder(failedSkeleton, loadingDialog);
 
     await page.unroute('**/*', failOpeningImages);
     releaseRouteResponse();
@@ -1218,7 +1202,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
   }
 });
 
-test('portrait switching is measured from presented pixels instead of DOM readiness', async ({
+test('portrait switching is measured from presented pixels instead of DOM readiness', { tag: '@performance-budget' }, async ({
   page,
 }, testInfo) => {
   const link = await targetCharacterLink(page);

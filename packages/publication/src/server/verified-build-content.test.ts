@@ -55,7 +55,8 @@ describe('verified publication build content', () => {
     const bytes = built.artifactBytes;
     const build = evidence(built.manifest, bytes);
     bytes[bytes.length - 1] ^= 1;
-    expect(() => readVerifiedPublicationArtifact(bytes, build, fixture.options.signatureVerifier)).toThrow();
+    expect(() => readVerifiedPublicationArtifact(bytes, build, fixture.options.signatureVerifier))
+      .toThrow(expect.objectContaining({ code: 'PUBLICATION_ARTIFACT_INPUT_INVALID' }));
   });
 
   it('requires the embedded signed manifest, even if an artifact hash is substituted', async () => {
@@ -66,7 +67,7 @@ describe('verified publication build content', () => {
     const different = await buildDymodArchive(createDymodTestBuild({ assetCount: 1 }).input, fixture.options);
     expect(() => readVerifiedPublicationArtifact(different.artifactBytes, {
       ...build, artifact: { sha256: different.artifactSha256, byteLength: different.artifactBytes.byteLength },
-    }, fixture.options.signatureVerifier)).toThrow();
+    }, fixture.options.signatureVerifier)).toThrow(expect.objectContaining({ code: 'PUBLICATION_ARTIFACT_INPUT_INVALID' }));
   });
 
   it('rejects a real signature against the wrong trusted public key', async () => {

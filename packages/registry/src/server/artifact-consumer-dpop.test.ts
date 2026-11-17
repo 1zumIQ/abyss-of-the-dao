@@ -64,6 +64,7 @@ describe('Workshop artifact DPoP composition', () => {
   });
 
   it('fails closed when the shared Auth origin is unavailable', () => {
+    // A configuration failure carries no code; operators read this message.
     expect(() => createArtifactConsumerDpopVerifier({
       environment: {
         ...ENVIRONMENT,

@@ -521,15 +521,16 @@ describe('published image layout closure by Manifest version', () => {
     expect(built.manifest.payload.blobs.map(({ url }) => url)).toEqual(
       built.manifest.payload.blobs.map(({ sha256 }) => `${dymodTestAssetOrigin}/packages/${dymodTestPackageRecordId}/assets/${sha256}.webp`),
     );
-    await expect(readDymodArchive(built.artifactBytes, strictReadOptions(fixture))).resolves.toBeDefined();
+    await expect(readDymodArchive(built.artifactBytes, strictReadOptions(fixture)))
+      .resolves.toMatchObject({ manifest: built.manifest });
     await expect(readDymodArchive(
       await withImageUrls(4, ({ sha256 }) => dymodTestImageUrl(sha256, 4)),
       acceptingReadOptions(fixture),
-    )).resolves.toBeDefined();
+    )).resolves.toMatchObject({ manifest: { schemaVersion: 4 } });
     await expect(readDymodArchive(
       await withImageUrls(3, ({ sha256 }) => dymodTestImageUrl(sha256, 3)),
       acceptingReadOptions(fixture),
-    )).resolves.toBeDefined();
+    )).resolves.toMatchObject({ manifest: { schemaVersion: 3 } });
   });
 
   it.each([
