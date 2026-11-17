@@ -501,6 +501,8 @@ patchedDependencies:
   '@vinext/cloudflare@1.3.3': 2b61c9bba876b792b9335a3a6fe970f6b58d9722140de4082c0360189eb3d0fb
   decode-named-character-reference@1.3.0: 57711bc39bf7593a7c8ce912d550c765f4243361fd719469c4dd63de352d9de3
   eslint-plugin-react-hooks@7.1.1: 1ca5bf9a320b2a3c12c1643d9023e8d11518f4e107e46832f07efc6fde4771c1
+  picomatch@2.3.2: 84f71d25ea3d9dda45dbdd1219b566e2b35945c39f3648b1844f43d21d0ba3d6
+  picomatch@4.0.7: e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909
   vinext@1.4.3: 30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7
   zod@4.4.3: bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760
 
@@ -15798,7 +15800,7 @@ snapshots:
       detect-libc: 2.1.2
       is-glob: 4.0.3
       node-addon-api: 7.1.1
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
     optionalDependencies:
       '@parcel/watcher-android-arm64': 2.6.0
       '@parcel/watcher-darwin-arm64': 2.6.0
@@ -16679,10 +16681,10 @@ snapshots:
       '@rollup/pluginutils': 5.4.0(rollup@4.62.4)
       commondir: 1.0.1
       estree-walker: 2.0.2
-      fdir: 6.5.0(picomatch@4.0.7)
+      fdir: 6.5.0(picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909))
       is-reference: 1.2.1
       magic-string: 0.30.21
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
     optionalDependencies:
       rollup: 4.62.4
 
@@ -16690,7 +16692,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.9
       estree-walker: 2.0.2
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
     optionalDependencies:
       rollup: 4.62.4
 
@@ -17888,7 +17890,7 @@ snapshots:
       glob: 13.0.6
       graceful-fs: 4.2.11
       node-gyp-build: 4.8.4
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       resolve-from: 5.0.0
     transitivePeerDependencies:
       - encoding
@@ -18142,7 +18144,7 @@ snapshots:
       alien-signals: 3.2.1
       muggle-string: 0.4.1
       path-browserify: 1.0.1
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
 
   '@vue/reactivity@3.5.42':
     dependencies:
@@ -19480,9 +19482,9 @@ snapshots:
     dependencies:
       pend: 1.2.0
 
-  fdir@6.5.0(picomatch@4.0.7):
+  fdir@6.5.0(picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)):
     optionalDependencies:
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
 
   fflate@0.7.5: {}
 
@@ -20135,7 +20137,7 @@ snapshots:
       jiti: 2.7.0
       oxc-parser: 0.154.0
       oxc-resolver: 11.24.2
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       smol-toml: 1.9.1
       strip-json-comments: 5.0.3
       tinyglobby: 0.2.17
@@ -20691,7 +20693,7 @@ snapshots:
   micromatch@4.0.8:
     dependencies:
       braces: 3.0.3
-      picomatch: 2.3.2
+      picomatch: 2.3.2(patch_hash=84f71d25ea3d9dda45dbdd1219b566e2b35945c39f3648b1844f43d21d0ba3d6)
 
   mime-db@1.52.0: {}
 
@@ -21286,9 +21288,9 @@ snapshots:
 
   picocolors@1.1.1: {}
 
-  picomatch@2.3.2: {}
+  picomatch@2.3.2(patch_hash=84f71d25ea3d9dda45dbdd1219b566e2b35945c39f3648b1844f43d21d0ba3d6): {}
 
-  picomatch@4.0.7: {}
+  picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909): {}
 
   pinyin-pro@3.28.2: {}
 
@@ -22177,8 +22179,8 @@ snapshots:
 
   tinyglobby@0.2.17:
     dependencies:
-      fdir: 6.5.0(picomatch@4.0.7)
-      picomatch: 4.0.7
+      fdir: 6.5.0(picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909))
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
 
   tldts-core@7.4.9: {}
 
@@ -22600,7 +22602,7 @@ snapshots:
   vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       postcss: 8.5.31
       rolldown: 1.2.14
       tinyglobby: 0.2.17
@@ -22626,7 +22628,7 @@ snapshots:
       expect-type: 1.4.0
       magic-string: 1.4.3
       obug: 3.0.0
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       std-env: 4.3.0
       tinybench: 6.2.2
       tinyexec: 1.3.1
@@ -22650,7 +22652,7 @@ snapshots:
       expect-type: 1.4.0
       magic-string: 1.4.3
       obug: 3.0.0
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       std-env: 4.3.0
       tinybench: 6.2.2
       tinyexec: 1.3.1
