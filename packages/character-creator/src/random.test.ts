@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { OpeningRuleError, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { validateOpeningStart } from '@daoyuan/rules/opening';
 import { getOpeningBuiltinData, validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import { drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from './random';
+
+const ruleError = (code: OpeningIssueCode) => expect.objectContaining({ name: OpeningRuleError.name, code });
 
 describe('original random behavior', () => {
   it.each([
@@ -17,7 +20,7 @@ describe('original random behavior', () => {
   it.each([['normal', 10], ['hard', 3]] as const)('allows exactly the original %s spirit-root attempts', (mode, count) => {
     let draft = createOpeningDraft(mode);
     for (let index = 0; index < count; index += 1) draft = drawOpeningSpiritRoot(draft, '5.2.0', () => 0);
-    expect(() => drawOpeningSpiritRoot(draft, '5.2.0', () => 0)).toThrow();
+    expect(() => drawOpeningSpiritRoot(draft, '5.2.0', () => 0)).toThrow(ruleError('spiritRootRollsExhausted'));
     draft.protagonist.name = '林青';
     expect(validateOpeningStart(draft)).toEqual([]);
   });
@@ -26,7 +29,7 @@ describe('original random behavior', () => {
     for (let index = 0; index < draws; index += 1) draft = drawOpeningFortunes(draft, '5.3.0', () => 0);
     expect(draft.random.candidates).toHaveLength(count);
     expect(draft.random.selected).toEqual([]);
-    if (mode !== 'simple') expect(() => drawOpeningFortunes(draft, '5.3.0', () => 0)).toThrow();
+    if (mode !== 'simple') expect(() => drawOpeningFortunes(draft, '5.3.0', () => 0)).toThrow(ruleError('fortuneRollsExhausted'));
     else expect(drawOpeningFortunes(draft, '5.3.0', () => 0).random.fortuneRolls).toBe(13);
   });
   it('retains selected locks, allows deselection, and samples the remaining candidates without duplicate names', () => {
@@ -78,7 +81,8 @@ describe('original random behavior', () => {
     draft = selectOpeningFortune(draft, choices[0]!, '5.3.0');
     draft = selectOpeningFortune(draft, choices[1]!, '5.3.0');
     expect(draft.random.selected).toHaveLength(2);
-    expect(() => selectOpeningFortune(draft, { fortune: { name: 'MOD 气运', description: '玩家内容' }, kind: 'normal', isTrue: false }, '5.3.0')).toThrow();
+    expect(() => selectOpeningFortune(draft, { fortune: { name: 'MOD 气运', description: '玩家内容' }, kind: 'normal', isTrue: false }, '5.3.0'))
+      .toThrow(ruleError('fortuneUnavailable'));
     draft.random.candidates = [{ fortune: { name: 'MOD 气运', description: '玩家内容' }, kind: 'normal', isTrue: false }];
     expect(validateOpeningRandomState('5.3.0', draft).some((issue) => issue.field === 'random')).toBe(true);
   });
@@ -95,7 +99,7 @@ describe('original random behavior', () => {
     const fortune = getOpeningBuiltinData('5.3.0').trueFortunePresets[0]!;
     const locked = { fortune: { name: fortune.name, description: fortune.desc }, kind: 'normal' as const, isTrue: true };
     draft.random.candidates = [locked]; draft.random.selected = [locked]; draft.random.fortuneRolls = 1;
-    expect(() => drawOpeningFortunes(draft, '5.3.0')).toThrow();
+    expect(() => drawOpeningFortunes(draft, '5.3.0')).toThrow(ruleError('trueFortunesUnavailable'));
     expect(draft.random.fortuneRolls).toBe(1);
   });
 });

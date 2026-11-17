@@ -39,14 +39,14 @@ describe('Workshop migration catalog', () => {
       'public.workshop_image_normalization_permits'
     ]?.columns;
 
-    expect(uploadColumns).toBeDefined();
-    expect(privateObjectColumns).toBeDefined();
-    expect(normalizationPermitColumns).toBeDefined();
-    expect(Object.keys(uploadColumns ?? {})).toEqual(expect.arrayContaining([
+    if (!uploadColumns || !privateObjectColumns || !normalizationPermitColumns) {
+      throw new Error('Expected the baseline image tables in the snapshot');
+    }
+    expect(Object.keys(uploadColumns)).toEqual(expect.arrayContaining([
       'declared_media_type',
       'upload_deadline_at',
     ]));
-    expect(Object.keys(uploadColumns ?? {})).not.toEqual(expect.arrayContaining([
+    expect(Object.keys(uploadColumns)).not.toEqual(expect.arrayContaining([
       'quarantine_pathname',
       'uploaded_etag',
       'raw_reconcile_until_at',
@@ -54,11 +54,11 @@ describe('Workshop migration catalog', () => {
       'lease_expires_at',
       'ready_expires_at',
     ]));
-    expect(Object.keys(normalizationPermitColumns ?? {})).not.toContain('expires_at');
-    expect(Object.keys(privateObjectColumns ?? {})).not.toContain(
+    expect(Object.keys(normalizationPermitColumns)).not.toContain('expires_at');
+    expect(Object.keys(privateObjectColumns)).not.toContain(
       'provider_write_authorized_at',
     );
-    expect(Object.keys(privateObjectColumns ?? {})).not.toEqual(
+    expect(Object.keys(privateObjectColumns)).not.toEqual(
       expect.arrayContaining(['reconcile_until_at', 'reconciled_at']),
     );
     expect(snapshot.enums['public.workshop_image_upload_intent_state']?.values)

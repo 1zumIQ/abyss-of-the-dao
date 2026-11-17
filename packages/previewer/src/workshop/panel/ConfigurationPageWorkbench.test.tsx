@@ -1,12 +1,17 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { Settings2 } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
+import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -16,13 +21,24 @@ import {
 } from '@daoyuan/previewer/testing/configuration-overview-fixture';
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
 
+import { useConfigurationSession } from './configuration-session';
 import { ConfigurationPageWorkbench } from './ConfigurationPageWorkbench';
 import { LocalFilePicker } from './LocalFilePicker';
 import { workshopPreviewHeaderStats } from './presentation';
 import { useEphemeralFileSelection } from './useEphemeralFileSelection';
 import { TavernTaskLine } from './TavernTaskLine';
 
+const t = (key: keyof typeof configurationWorkbenchMessages.en, parameters?: MessageParameters) => (
+  translate(configurationWorkbenchMessages, 'en', key, parameters)
+);
+const graphT = (key: keyof typeof localPreviewGraphMessages.en, parameters?: MessageParameters) => (
+  translate(localPreviewGraphMessages, 'en', key, parameters)
+);
+const fileT = (key: keyof typeof localPreviewWorkspaceMessages.en) => translate(localPreviewWorkspaceMessages, 'en', key);
+const uiT = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
+
 const empty = createEmptyLocalPreviewProjectionV1();
+const autoResolve = graphT('resolve_automatically');
 
 function createPreview(tavern: Partial<WorkshopPreviewContextValue['tavern']> = {}, hasCard = true) {
   const preview = createPreviewContextFixture({
@@ -70,7 +86,7 @@ function renderPage(
         title="Configuration"
       >
         <ConfigurationPageWorkbench
-          actions={<button type="button">Auto-resolve</button>}
+          actions={<button type="button">{autoResolve}</button>}
           busy={false}
           feedback={null}
           fileName={surface === 'file' ? '林婉儿.json' : null}
@@ -101,50 +117,67 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** The phone top bar's status line under the title. */
+function statusLine() {
+  return within(screen.getByRole('banner')).queryByRole('status');
+}
+
 describe('ConfigurationPageWorkbench on the desktop', () => {
   it('puts the page task after the adjustment actions in the command bar', () => {
     renderPage(createPreview(), 'desktop');
     // The command bar's, before the Checks note's own.
-    const autoResolve = screen.getAllByRole('button', { name: 'Auto-resolve' })[0]!;
+    const firstAutoResolve = screen.getAllByRole('button', { name: autoResolve })[0]!;
     const task = screen.getByRole('button', { name: 'Read again' });
-    expect(autoResolve.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // A conflict reads as what to resolve and how many adjustments wait, as the board words it.
-    expect(screen.getByRole('button', { name: /^Open checks: / })).toHaveTextContent('Conflicts found2 to resolve · 4 adjustments');
+    expect(firstAutoResolve.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('words the Tavern line from the session and the task', () => {
-    const view = renderPage(createPreview({ bridge: { status: 'connecting' } }, false), 'desktop', 'tavern');
-    expect(screen.getByText('Connecting')).toBeInTheDocument();
-    view.rerender(<TavernTaskLine preview={createPreview({
-      bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
-      operation: { status: 'capturing' },
-    }, false)} />);
-    expect(screen.getByText('No character read')).toBeInTheDocument();
-    expect(screen.getByText('Reading from SillyTavern')).toBeInTheDocument();
-    view.rerender(<TavernTaskLine preview={createPreview({
-      bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: false },
-      operation: { status: 'applying', preview: { snapshotId: 's', previewId: 'p', planHash: 'a'.repeat(64) }, state: null },
-    })} />);
-    expect(screen.getByText('Character read')).toBeInTheDocument();
-    expect(screen.getByText('Saving to SillyTavern')).toBeInTheDocument();
-    view.rerender(<TavernTaskLine preview={createPreview({
-      bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
-      operation: { status: 'prepared', preview: { snapshotId: 's', previewId: 'p', planHash: 'a'.repeat(64) } },
-    })} />);
-    expect(screen.getByText('Character read')).toBeInTheDocument();
-    expect(screen.getByText('Save prepared')).toBeInTheDocument();
-    view.rerender(<TavernTaskLine preview={createPreview({
-      bridge: { status: 'invalidated', reason: 'closed', dismissible: true },
-    })} />);
-    expect(screen.getByText('Session expired')).toBeInTheDocument();
+  it('words a conflict on the verdict pill as what to resolve and how many adjustments wait', () => {
+    renderPage(createPreview(), 'desktop');
+    expect(screen.getByRole('button', {
+      name: t('verdict.open', {
+        title: graphT('overlay.conflict.title'),
+        description: `${t('verdict.toResolve', { count: 2 })} · ${t('verdict.adjustments', { count: 4 })}`,
+      }),
+    })).toBeInTheDocument();
   });
 
-  it('dims the card and core stats until they are known', () => {
+  const ready = (dismissible: boolean) => ({ status: 'ready' as const, releaseId: 'release-1', generation: 1, dismissible });
+  const planned = { snapshotId: 's', previewId: 'p', planHash: 'a'.repeat(64) };
+  it.each([
+    { session: 'connecting', tavern: { bridge: { status: 'connecting' as const } }, hasCard: false, title: 'tavern.line.connecting', detail: 'tavern.line.noneDetail' },
+    { session: 'reading without a card', tavern: { bridge: ready(true), operation: { status: 'capturing' as const } }, hasCard: false, title: 'tavern.line.none', detail: 'tavern.line.reading' },
+    {
+      session: 'saving',
+      tavern: { bridge: ready(false), operation: { status: 'applying' as const, preview: planned, state: null } },
+      hasCard: true,
+      title: 'tavern.line.read',
+      detail: 'tavern.line.saving',
+    },
+    { session: 'prepared', tavern: { bridge: ready(true), operation: { status: 'prepared' as const, preview: planned } }, hasCard: true, title: 'tavern.line.read', detail: 'tavern.line.prepared' },
+    { session: 'expired', tavern: { bridge: { status: 'invalidated' as const, reason: 'closed' as const, dismissible: true } }, hasCard: true, title: 'tavern.line.expired', detail: 'tavern.line.expiredDetail' },
+  ] as const)('words the Tavern line while the session is $session', ({ tavern, hasCard, title, detail }) => {
+    render(<TavernTaskLine preview={createPreview(tavern as Partial<WorkshopPreviewContextValue['tavern']>, hasCard)} />);
+    expect(screen.getByText(t(title))).toBeInTheDocument();
+    expect(screen.getByText(t(detail))).toBeInTheDocument();
+  });
+
+  it('marks the card and core stats empty until they are known', () => {
     const preview = createPreview({}, false);
-    renderPage(preview, 'desktop', 'file', workshopPreviewHeaderStats(null, []));
-    const stats = screen.getByText('Character card').closest('dl')!;
-    expect(within(stats).getByText('Character card').parentElement).toHaveAttribute('data-empty', 'true');
-    expect(within(stats).getByText('Core').parentElement).toHaveAttribute('data-empty', 'true');
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(null, []) }));
+    expect(result.current.stats).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'character-card', empty: true }),
+      expect.objectContaining({ id: 'core', empty: true }),
+    ]));
+  });
+
+  it('marks the card and core stats known once a card with a core version is read', () => {
+    const preview = createPreview();
+    const card = { status: 'exact' as const, coreVersion: '5.2.0' };
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(card, []) }));
+    expect(result.current.stats).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'character-card', empty: false }),
+      expect.objectContaining({ id: 'core', empty: false }),
+    ]));
   });
 });
 
@@ -181,15 +214,21 @@ describe('ConfigurationPageWorkbench empty canvas', () => {
     );
   }
 
-  it('imports a dropped JSON file through the file picker, and its button opens the same input', async () => {
+  function renderFilePage() {
     const preview = createPreview({}, false);
-    const { container } = render(<ToastProvider><FilePage preview={preview} /></ToastProvider>);
-    const zone = screen.getByRole('region', { name: 'Drop a character card JSON file' });
-    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const click = vi.spyOn(input, 'click');
-    fireEvent.click(within(zone).getByRole('button', { name: 'Select JSON file' }));
-    expect(click).toHaveBeenCalled();
+    render(<ToastProvider><FilePage preview={preview} /></ToastProvider>);
+    return { preview, zone: screen.getByRole('region', { name: t('map.empty.dropZone') }) };
+  }
 
+  it('opens the file picker’s input from the empty canvas’s button', () => {
+    const { zone } = renderFilePage();
+    const click = vi.spyOn(screen.getByLabelText<HTMLInputElement>(fileT('select_json_file'), { selector: 'input' }), 'click');
+    fireEvent.click(within(zone).getByRole('button', { name: fileT('select_json_file') }));
+    expect(click).toHaveBeenCalled();
+  });
+
+  it('imports a dropped JSON file through the file picker and names it', async () => {
+    const { preview, zone } = renderFilePage();
     const card = new File(['{}'], '林婉儿.json', { type: 'application/json' });
     await act(async () => {
       fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [card] } });
@@ -200,50 +239,74 @@ describe('ConfigurationPageWorkbench empty canvas', () => {
 });
 
 describe('ConfigurationPageWorkbench on a phone', () => {
-  it('leads the status line with the page state, a button to Checks, then the file', () => {
+  it('leads the status line with a button to Checks naming the page state, then the file', () => {
     renderPage(createPreview(), 'phone');
-    const status = document.querySelector('.c-mobile-topbar__status')!;
+    const status = statusLine()!;
     // The board's few words: what the Checks sheet lists to resolve first, as conflicts.
-    expect(status).toHaveTextContent(/^\d+ conflicts?林婉儿\.json$/u);
-    fireEvent.click(within(status as HTMLElement).getByRole('button', { name: /^Open checks: \d+ conflicts?/u }));
-    expect(screen.getByRole('dialog', { name: 'Checks and adjustments' })).toBeInTheDocument();
+    const open = within(status).getByRole('button', { name: startsWithOpenChecks() });
+    expect(open).toHaveTextContent(t('phone.status.conflicts', { count: 2 }));
+    const file = within(status).getByText('林婉儿.json');
+    expect(open.compareDocumentPosition(file) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('says no file is selected before a card, and Tavern leaves the line to the session', () => {
-    const view = renderPage(createPreview({}, false), 'phone');
-    expect(document.querySelector('.c-mobile-topbar__status')).toHaveTextContent('No file selected');
-    view.unmount();
+  it('opens Checks from the status line', () => {
+    renderPage(createPreview(), 'phone');
+    fireEvent.click(within(statusLine()!).getByRole('button', { name: startsWithOpenChecks() }));
+    expect(screen.getByRole('dialog', { name: t('phone.sheet.checks') })).toBeInTheDocument();
+  });
+
+  it('says no file is selected before a card', () => {
+    renderPage(createPreview({}, false), 'phone');
+    expect(statusLine()).toHaveTextContent(fileT('no_file_selected'));
+  });
+
+  it('leaves the status line to the Tavern session', () => {
     renderPage(createPreview({}, false), 'phone', 'tavern');
-    expect(document.querySelector('.c-mobile-topbar__status')).toBeNull();
+    expect(statusLine()).toBeNull();
   });
 
-  it('adds Undo, Reset all and Legend to the ⋯ menu', async () => {
+  async function openMenu() {
+    act(() => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: t('phone.menu.moreNone') }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    });
+    return screen.findByRole('menu');
+  }
+
+  it('adds Undo, Reset all and Legend to the ⋯ menu with their counts', async () => {
+    renderPage(createPreview(), 'phone');
+    const menu = await openMenu();
+    expect(within(menu).getByRole('menuitem', { name: startsWith(t('phone.menu.undo')) })).toHaveTextContent(t('phone.menu.steps', { count: 3 }));
+    expect(within(menu).getByRole('menuitem', { name: startsWith(t('phone.menu.reset')) })).toHaveTextContent(t('phone.menu.changes', { count: 4 }));
+    // Legend is a plain row: it opens the legend over the map.
+    expect(within(menu).getByRole('menuitem', { name: t('map.legend') })).toBeInTheDocument();
+  });
+
+  it('undoes one step from the ⋯ menu', async () => {
     const preview = createPreview();
     renderPage(preview, 'phone');
-    const trigger = screen.getByRole('button', { name: 'More' });
-    act(() => {
-      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
-    });
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: /^Undo/ })).toHaveTextContent('3 steps');
-    expect(within(menu).getByRole('menuitem', { name: /^Reset all/ })).toHaveTextContent('4 changes');
-    // Legend is a plain row: it opens the legend over the map.
-    expect(within(menu).getByRole('menuitem', { name: 'Legend' })).toBeInTheDocument();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: /^Undo/ }));
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: startsWith(t('phone.menu.undo')) }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
   });
 
-  it('puts Fit view in the float slot, and hands search to the top bar from the find row', async () => {
+  it('puts Fit view in the float slot until search takes the top bar', async () => {
     renderPage(createPreview(), 'phone');
-    expect(await screen.findByRole('button', { name: 'Fit view' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Search 312 items and entries' }));
-    const field = await within(screen.getByRole('banner')).findByRole('searchbox', { name: 'Search items, groups and entries' });
-    expect(screen.queryByRole('button', { name: 'Fit view' })).not.toBeInTheDocument();
-    fireEvent.change(field, { target: { value: '青云' } });
-    expect(await screen.findByRole('listbox', { name: 'Search results' })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByRole('button', { name: 'Search 312 items and entries' })).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: t('map.fit') })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('phone.search', { count: 312 }) }));
+    await within(screen.getByRole('banner')).findByRole('searchbox', { name: t('search.label') });
+    expect(screen.queryByRole('button', { name: t('map.fit') })).not.toBeInTheDocument();
+  });
+
+  it('hands search to the top bar from the find row, and Cancel gives the row back', async () => {
+    renderPage(createPreview(), 'phone');
+    const find = t('phone.search', { count: 312 });
+    fireEvent.click(screen.getByRole('button', { name: find }));
+    const banner = within(screen.getByRole('banner'));
+    fireEvent.change(await banner.findByRole('searchbox', { name: t('search.label') }), { target: { value: '青云' } });
+    expect(await screen.findByRole('listbox', { name: t('search.results') })).toBeInTheDocument();
+    fireEvent.click(banner.getByRole('button', { name: uiT('cancel') }));
+    expect(await screen.findByRole('button', { name: find })).toBeInTheDocument();
+    expect(banner.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
   it('names the ⋯ trigger with the unread notifications its badge shows', () => {
@@ -277,6 +340,18 @@ describe('ConfigurationPageWorkbench on a phone', () => {
         </MobileShell>
       </ToastProvider>,
     );
-    expect(screen.getByRole('button', { name: 'More, 3 unread notifications' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('phone.menu.more', { count: 3 }) })).toBeInTheDocument();
   });
 });
+
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function startsWith(text: string): RegExp {
+  return new RegExp(`^${literal(text)}`, 'u');
+}
+
+function startsWithOpenChecks(): RegExp {
+  return startsWith(t('phone.status.open', { state: '' }));
+}

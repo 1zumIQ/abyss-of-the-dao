@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { waitForSettledPage } from './fixtures/settle';
 
 const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
 
@@ -64,7 +65,11 @@ function maximumBackgroundScrollDelta(
   ]));
 }
 
-test('gallery loading stays viewport-aligned without replaying the previous scroll position', async ({
+// Hover intent prefetches the loading shell only in a production build; a
+// development server never prefetches.
+test('gallery loading stays viewport-aligned without replaying the previous scroll position', {
+  tag: '@production-artifact',
+}, async ({
   page,
 }) => {
   let navigationStarted = false;
@@ -166,7 +171,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
   await expect(page.getByRole('article').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
-  await page.waitForTimeout(500);
+  await waitForSettledPage(page);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
@@ -213,7 +218,7 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
   await expect(page).toHaveURL(characterPath);
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toHaveAttribute('aria-busy', 'true');
-  await page.waitForTimeout(150);
+  await waitForSettledPage(page);
   expect(repeatedTargetRequests).toBe(0);
 });
 
@@ -343,7 +348,8 @@ test('first Gallery modal load uses one stable optimistic surface', async ({ pag
       loadingCount: 1,
     });
     await expect.poll(() => targetRequestStarted).toBe(true);
-    await page.waitForTimeout(250);
+    // The held response keeps the optimistic surface; nothing else may replace it meanwhile.
+    await waitForSettledPage(page);
     await expect(page.locator('.l-modal-backdrop')).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
@@ -495,7 +501,7 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
   await mainNavigation.getByRole('link').and(page.locator('[href="/changelog"]')).click();
   await expect(page).toHaveURL(/\/changelog$/u);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  await page.waitForTimeout(500);
+  await waitForSettledPage(page);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 

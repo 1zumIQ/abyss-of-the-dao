@@ -53,6 +53,7 @@ describe('artifact download Redis adapter', () => {
 
   it('fails closed when the counting script rejects the issuance event', async () => {
     const fixture = createFixture(envelope({ kind: 'failure' }));
+    // A rejected issuance carries no code; this message is its only identity.
     await expect(fixture.counts.record({
       identifier,
       packageId,
@@ -63,14 +64,15 @@ describe('artifact download Redis adapter', () => {
   });
 
   it('fails closed on authority transport errors without retrying the issuance event', async () => {
-    const fixture = createFixture(new Error('transport failed'));
+    const transportError = new Error('transport failed');
+    const fixture = createFixture(transportError);
     await expect(fixture.counts.record({
       identifier,
       packageId,
       version: '1.2.3',
       artifactSha256,
       now,
-    })).rejects.toThrow('transport failed');
+    })).rejects.toBe(transportError);
     expect(fixture.evaluate).toHaveBeenCalledOnce();
   });
 
@@ -95,7 +97,7 @@ describe('artifact download Redis adapter', () => {
     }));
     await expect(duplicate.counts.readSnapshot())
       .rejects.toMatchObject({
-        message: expect.stringContaining('duplicate packages'),
+        name: 'TypeError',
         code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID',
       });
 
@@ -103,7 +105,10 @@ describe('artifact download Redis adapter', () => {
       schemaVersion: 2,
       data: { kind: 'snapshot', redisNowMs, counts: [] },
     }));
-    await expect(future.counts.readSnapshot()).rejects.toThrow();
+    await expect(future.counts.readSnapshot()).rejects.toMatchObject({
+      name: 'ZodError',
+      issues: expect.arrayContaining([expect.objectContaining({ path: ['schemaVersion'] })]),
+    });
   });
 
   it.each([null, '{private provider response'])('classifies undecodable snapshot responses', async (response) => {

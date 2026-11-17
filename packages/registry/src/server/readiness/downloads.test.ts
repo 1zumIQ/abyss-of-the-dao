@@ -84,6 +84,7 @@ describe('Registry download readiness', () => {
       artifact: { ...artifact, sha256: 'b'.repeat(64) },
     });
 
+    // Readiness failures carry no code; monitoring reports this message.
     await expect(probeRepresentativePrivateArtifact(downloadableSnapshot, execute))
       .rejects.toThrow('Workshop private artifact fact is unavailable');
   });

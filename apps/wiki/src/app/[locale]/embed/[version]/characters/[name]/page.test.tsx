@@ -1,75 +1,79 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import {
+  createEmbedCloseMessage,
+  createEmbedRouteChangeMessage,
+  encodeDaoyuanEmbedMessage,
+  type IframeToParentEmbedMessage,
+} from '@daoyuan/modal/embed/protocol/messages';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { translate } from '@daoyuan/i18n/core';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { messages as wikiModalMessages } from '@/features/modal/messages';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
+
 import CharacterEmbedPage from './page';
 
-const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
-  throw new Error(`NEXT_REDIRECT:${path}`);
-}));
+// Alias redirects and not-found names are shared with the standalone and Modal routes: see character-detail-routes.test.tsx.
 
-const notFoundMock = vi.hoisted(() => vi.fn(() => {
-  throw new Error('NEXT_NOT_FOUND');
-}));
+vi.mock('next/navigation', async () => {
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
+  return createNextNavigationMock({
+    notFound: () => {
+      throw new Error('NEXT_NOT_FOUND');
+    },
+  });
+});
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
-  redirect: (path: string) => redirectMock(path),
-  notFound: () => notFoundMock(),
-}); });
+// The host page is the boundary: the embed speaks to it through `window.parent.postMessage`.
+const originalParent = Object.getOwnPropertyDescriptor(window, 'parent')!;
+const postMessage = vi.fn();
+const posted = (message: IframeToParentEmbedMessage) => [encodeDaoyuanEmbedMessage(message), '*'];
 
-vi.mock("@/features/modal/character/ModalCharacterRouteView", () => ({
-  ModalCharacterRouteView: ({ data, surface }: { data: { canonicalName: string; kind: string }; surface: string }) => (
-    <div data-testid="character-modal" data-kind={data.kind} data-surface={surface}>
-      {data.canonicalName}
-    </div>
-  ),
-}));
+beforeEach(() => {
+  Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage } as unknown as Window });
+  // The catalog assets stay in flight, so a found character shows its loading state.
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+  window.localStorage.clear();
+});
 
-vi.mock('@daoyuan/modal/embed/ui/modal-bridge', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/modal/embed/ui/modal-bridge')>(),
-  EmbedModalBridge: ({ children, canonicalPath }: { children: ReactNode; canonicalPath: string }) => (
-    <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
-      {children}
-    </div>
-  ),
-  postEmbedClose: vi.fn(),
-}));
+afterEach(() => {
+  Object.defineProperty(window, 'parent', originalParent);
+  postMessage.mockReset();
+  vi.unstubAllGlobals();
+});
+
+function renderEmbed(route: ReactNode) {
+  return render(
+    <NuqsAdapter>
+      <UserPreferencesProvider initialVersion="v51">
+        <ModalInteractionProvider>{route}</ModalInteractionProvider>
+      </UserPreferencesProvider>
+    </NuqsAdapter>,
+  );
+}
 
 describe('CharacterEmbedPage', () => {
-  beforeEach(() => {
-    redirectMock.mockClear();
-    notFoundMock.mockClear();
+  it('opens the character Modal and tells the host page its canonical path', async () => {
+    renderEmbed(await CharacterEmbedPage({ params: Promise.resolve({ version: 'v51', name: encodeURIComponent('林若悠') }) }));
+
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(postMessage).toHaveBeenCalledWith(...posted(createEmbedRouteChangeMessage('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0')));
   });
 
+  it('shows a character missing from the version and closes through the host page', async () => {
+    const user = userEvent.setup();
+    renderEmbed(await CharacterEmbedPage({ params: Promise.resolve({ version: 'v49', name: '璃宫花火' }) }));
 
-  it('renders the character modal inside the embed bridge', async () => {
-    const ui = await CharacterEmbedPage({
-      params: Promise.resolve({ version: 'v51', name: encodeURIComponent('林若悠') }),
-    });
+    const dialog = await screen.findByRole('dialog', { name: '璃宫花火' });
+    expect(within(dialog).getByRole('status')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: translate(wikiModalMessages, 'en', 'detailVersion') })).toHaveTextContent('4.9');
+    await user.click(within(dialog).getByRole('button', { name: translate(modalMessages, 'en', 'closeDetails') }));
 
-    render(ui);
-
-    expect(screen.getByTestId('embed-bridge')).toHaveAttribute(
-      'data-canonical-path',
-      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-    );
-    expect(screen.getByTestId('character-modal')).toHaveAttribute('data-surface', 'embed');
-  });
-
-  it('redirects alias embed URLs to canonical embed paths', async () => {
-    await expect(CharacterEmbedPage({
-      params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }),
-    })).rejects.toThrow('NEXT_REDIRECT:/embed/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-  });
-
-  it('renders the static manifest missing-version projection inside the embed surface', async () => {
-    const ui = await CharacterEmbedPage({
-      params: Promise.resolve({ version: 'v49', name: '璃宫花火' }),
-    });
-
-    render(ui);
-
-    expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByTestId('character-modal')).toHaveAttribute('data-surface', 'embed');
-    expect(screen.getByTestId('character-modal')).toHaveAttribute('data-kind', 'missing-in-version');
+    expect(postMessage).toHaveBeenCalledWith(...posted(createEmbedCloseMessage()));
   });
 });

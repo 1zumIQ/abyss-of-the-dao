@@ -31,27 +31,36 @@ async function mount(scopeKey: string | undefined, fetcher: () => Promise<string
   return () => reload;
 }
 
-describe('Workshop data reload', () => {
-  it.each([
-    ['a scoped', 'session-a'],
-    ['an unscoped', undefined],
-  ])('rejects when %s resource fails to reload, keeping the last data', async (_name, scopeKey) => {
+describe.each([
+  ['a scoped', 'session-a'],
+  ['an unscoped', undefined],
+])('Workshop data reload of %s resource', (_name, scopeKey) => {
+  it('rejects when the reload fails, keeping the last data', async () => {
     const failure = new Error('reload failed');
     const fetcher = vi.fn<() => Promise<string>>()
       .mockResolvedValueOnce('first')
-      .mockRejectedValueOnce(failure)
-      .mockResolvedValueOnce('second');
+      .mockRejectedValueOnce(failure);
     const reload = await mount(scopeKey, fetcher);
 
     await act(async () => {
       await expect(reload()([key])).rejects.toBe(failure);
     });
+
     expect(screen.getByText('first')).toBeInTheDocument();
+  });
+
+  it('resolves and shows the new data once a later reload succeeds', async () => {
+    const fetcher = vi.fn<() => Promise<string>>()
+      .mockResolvedValueOnce('first')
+      .mockRejectedValueOnce(new Error('reload failed'))
+      .mockResolvedValueOnce('second');
+    const reload = await mount(scopeKey, fetcher);
+    await act(async () => { await reload()([key]).catch(() => undefined); });
 
     await act(async () => {
       await expect(reload()([key])).resolves.toBeUndefined();
     });
+
     expect(screen.getByText('second')).toBeInTheDocument();
-    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });

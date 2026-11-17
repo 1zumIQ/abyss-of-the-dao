@@ -1,9 +1,14 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+
 import { HelpHint } from './help-hint';
+import { uiMessages } from './ui-messages';
+
+const triggerName = translate(uiMessages, 'en', 'viewHelpFor', { label: 'Version' });
 
 const HELP_TEXT = 'Use a three-part version number without a prefix.';
 
@@ -14,7 +19,7 @@ function renderHelpHint() {
       <button type="button">Outside action</button>
     </>,
   );
-  return screen.getByRole('button', { name: 'View help for Version' });
+  return screen.getByRole('button', { name: triggerName });
 }
 
 function touchTap(trigger: HTMLElement) {
@@ -35,9 +40,9 @@ describe('HelpHint', () => {
   afterAll(() => vi.unstubAllGlobals());
 
   it('shows a supplied icon instead of the question mark, under the same accessible name', () => {
-    render(<HelpHint icon={<svg data-testid="icon" />} label="Version">{HELP_TEXT}</HelpHint>);
-    const trigger = screen.getByRole('button', { name: 'View help for Version' });
-    expect(trigger).toContainElement(screen.getByTestId('icon'));
+    render(<HelpHint icon={<svg role="img" aria-label="Info" />} label="Version">{HELP_TEXT}</HelpHint>);
+    const trigger = screen.getByRole('button', { name: triggerName });
+    expect(within(trigger).getByRole('img', { name: 'Info', hidden: true })).toBeInTheDocument();
     expect(trigger).not.toHaveTextContent('?');
   });
 

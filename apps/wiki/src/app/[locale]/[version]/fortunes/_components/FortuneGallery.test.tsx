@@ -274,7 +274,7 @@ describe('FortuneGallery', () => {
     fireEvent.click(screen.getByRole('button', { name: '稳扎稳打' }));
 
     expect(await screen.findByText('稳定')).toBeInTheDocument();
-    expect(screen.getByLabelText("Fortune details").querySelector('mark')).toHaveTextContent('稳定');
+    expect(within(screen.getByLabelText("Fortune details")).getByRole('mark')).toHaveTextContent('稳定');
   });
 
   it('filters by category via the sidebar directory', async () => {

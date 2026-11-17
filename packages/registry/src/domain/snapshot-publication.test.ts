@@ -2,6 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -124,6 +125,27 @@ const historicalReleasePublished = registryReleasePublishedMutationSchemaV2.pars
   targetPackage: registryAvailablePackageSchemaV2.parse({ ...availablePackage, releases: [historicalRelease] }),
 });
 
+/** The issues of a rejected encode or decode, with union branches flattened. */
+function rejectionIssues(run: () => unknown): z.core.$ZodIssue[] {
+  try {
+    run();
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    const flatten = (issues: readonly z.core.$ZodIssue[]): z.core.$ZodIssue[] => issues.flatMap((issue) => (
+      issue.code === 'invalid_union'
+        ? issue.errors.flatMap((branch) => flatten(branch).map((nested) => ({
+          ...nested,
+          path: [...issue.path, ...nested.path],
+        })))
+        : [issue]
+    ));
+    return flatten(error.issues);
+  }
+  throw new Error('Expected the source to be rejected');
+}
+
+const issueAt = (code: z.core.$ZodIssue['code'], path: PropertyKey[]) => expect.objectContaining({ code, path });
+
 const encodeInvalidSource = (input: unknown) => (
   registrySnapshotPublicationSourceCodec.encode(
     input as RegistrySnapshotPublicationSourceDataV5,
@@ -137,7 +159,8 @@ describe('RegistrySnapshot publication source envelope', () => {
     const v1Release = {...historicalReleasePublished.release, counts};
     const historical = {schemaVersion: 1, data: {...historicalReleasePublished, release: v1Release, targetPackage: {...historicalReleasePublished.targetPackage, releases: [v1Release]}}};
     expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 5, data: releasePublished});
-    expect(() => registrySnapshotPublicationSourceCodec.decode({schemaVersion: 1, data: historicalReleasePublished})).toThrow();
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({schemaVersion: 1, data: historicalReleasePublished})))
+      .toContainEqual(expect.objectContaining({ code: 'unrecognized_keys', keys: ['openingPresets'] }));
   });
 
   it('reads the shipped V1/V2 source bytes frozen at their e693288 writers', () => {
@@ -189,14 +212,16 @@ describe('RegistrySnapshot publication source envelope', () => {
       ...publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128',
     }, publicProjectionRevision: 4, publicProjectionChangedAt: '2026-09-13T00:00:00.000Z' };
     expect(registrySnapshotPublicationSourceCodec.encode(source)).toEqual({ schemaVersion: 5, data: source });
-    expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 2, data: source })).toThrow();
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 2, data: source })))
+      .toContainEqual(issueAt('invalid_type', ['data', 'publisher', 'currentAvatarUrl']));
   });
 
   it('writes only the current version and freezes publication ledger identity', () => {
     const encoded = registrySnapshotPublicationSourceCodec.encode(releasePublished);
 
     expect(encoded.schemaVersion).toBe(5);
-    expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 3, data: releasePublished })).toThrow();
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 3, data: releasePublished })))
+      .toContainEqual(expect.objectContaining({ code: 'unrecognized_keys', keys: ['contentVersion'] }));
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
@@ -227,11 +252,11 @@ describe('RegistrySnapshot publication source envelope', () => {
       ...thumbnail,
       pathname: `packages/018f0000-0000-7000-8000-000000000002/assets/${sha('e')}.webp`,
     };
-    expect(() => encodeInvalidSource({
+    expect(rejectionIssues(() => encodeInvalidSource({
       ...shared,
       release: { ...sharedRelease, thumbnail: otherPackageThumbnail },
       targetPackage: { ...availablePackage, releases: [{ ...sharedRelease, thumbnail: otherPackageThumbnail }] },
-    })).toThrow();
+    }))).toContainEqual(issueAt('custom', ['data', 'targetPackage', 'releases', 0, 'thumbnail', 'pathname']));
   });
 
   it('reads frozen source v4 bytes with a release-keyed thumbnail as the current projection', () => {
@@ -254,7 +279,8 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual({ schemaVersion: 5, data: source });
     expect(registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 4, data: source })).toEqual(encoded);
     for (const schemaVersion of [1, 2, 3]) {
-      expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion, data: source })).toThrow();
+      expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion, data: source })))
+        .toContainEqual(issueAt('custom', ['data', 'cardManifests', 0]));
     }
   });
 
@@ -317,17 +343,20 @@ describe('RegistrySnapshot publication source envelope', () => {
       data: { ...releasePublished, additiveMutationField: true },
     })).toEqual({ schemaVersion: 5, data: releasePublished });
 
-    expect(() => registrySnapshotPublicationSourceCodec.decode({
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 5,
       data: {
         ...releasePublished,
         package: { ...releasePublished.package, additivePackageField: true },
       },
-    })).toThrow();
-    expect(() => registrySnapshotPublicationSourceCodec.decode({
+    }))).toContainEqual(expect.objectContaining({
+      code: 'unrecognized_keys', path: ['data', 'package'], keys: ['additivePackageField'],
+    }));
+    const { plannedReleaseId: _plannedReleaseId, ...withoutPlannedRelease } = releasePublished;
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 5,
-      data: { ...releasePublished, plannedReleaseId: undefined },
-    })).toThrow();
+      data: withoutPlannedRelease,
+    }))).toContainEqual(issueAt('invalid_type', ['data', 'plannedReleaseId']));
   });
 
   it('checks the raw canonical budget before stripping an additive field', () => {
@@ -339,19 +368,24 @@ describe('RegistrySnapshot publication source envelope', () => {
       ),
     };
 
-    expect(() => registrySnapshotPublicationSourceCodec.decode({
+    // The same additive field under budget is stripped, so size alone rejects it.
+    expect(registrySnapshotPublicationSourceCodec.decode({
+      schemaVersion: 5,
+      data: { ...overBudgetData, additiveMutationField: 'x' },
+    }).data).toEqual({ kind: overBudgetData.kind, indexIdentity: overBudgetData.indexIdentity });
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 5,
       data: overBudgetData,
-    })).toThrow(/32 MiB/u);
-    expect(() => registrySnapshotPublicationSourceCodec.encode(overBudgetData))
-      .toThrow(/32 MiB/u);
+    }))).toContainEqual(issueAt('custom', []));
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.encode(overBudgetData)))
+      .toEqual([issueAt('custom', ['data'])]);
   });
 
   it('fails closed on an unknown future source version', () => {
-    expect(() => registrySnapshotPublicationSourceCodec.decode({
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 6,
       data: releasePublished,
-    })).toThrow();
+    }))).toContainEqual(expect.objectContaining({ code: 'invalid_value', path: ['schemaVersion'], values: [5] }));
   });
 
   it('rejects non-available publication and escaped release locator identities', () => {
@@ -364,54 +398,54 @@ describe('RegistrySnapshot publication source envelope', () => {
         mediaType: release.artifact.mediaType,
       },
     } as const;
-    expect(() => encodeInvalidSource({
+    expect(rejectionIssues(() => encodeInvalidSource({
       ...releasePublished,
       release: { ...release, availability: 'yanked' },
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    }))).toContainEqual(issueAt('custom', ['data', 'release', 'availability']));
+    expect(rejectionIssues(() => encodeInvalidSource({
       ...releasePublished,
       release: yankedRelease,
       targetPackage: {
         ...availablePackage,
         releases: [yankedRelease],
       },
-    })).toThrow();
-    expect(() => encodeInvalidSource({
-      ...releasePublished,
-      release: {
-        ...release,
-        releaseDocument: {
-          ...release.releaseDocument,
-          pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/1.0.0/release-document.json',
-        },
+    }))).toEqual([issueAt('custom', ['data', 'release', 'availability'])]);
+    const escapedRelease = {
+      ...release,
+      releaseDocument: {
+        ...release.releaseDocument,
+        pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/1.0.0/release-document.json',
       },
-    })).toThrow();
+    };
+    expect(rejectionIssues(() => encodeInvalidSource({
+      ...releasePublished,
+      release: escapedRelease,
+      targetPackage: { ...availablePackage, releases: [escapedRelease] },
+    }))).toEqual([issueAt('custom', ['data', 'package', 'releases', 0])]);
   });
 
   it('requires a complete current release target and current publisher provenance', () => {
-    expect(() => encodeInvalidSource({
-      ...releasePublished,
-      targetPackage: undefined,
-    })).toThrow();
-    expect(() => encodeInvalidSource({
-      ...releasePublished,
-      publisherAuthority: undefined,
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    const { targetPackage: _targetPackage, ...withoutTarget } = releasePublished;
+    expect(rejectionIssues(() => encodeInvalidSource(withoutTarget)))
+      .toContainEqual(issueAt('invalid_type', ['data', 'targetPackage']));
+    const { publisherAuthority: _publisherAuthority, ...withoutAuthority } = releasePublished;
+    expect(rejectionIssues(() => encodeInvalidSource(withoutAuthority)))
+      .toContainEqual(issueAt('invalid_type', ['data', 'publisherAuthority']));
+    expect(rejectionIssues(() => encodeInvalidSource({
       ...releasePublished,
       targetPackage: {
         ...availablePackage,
         releases: [{ ...release, summary: 'A different frozen target release' }],
       },
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    }))).toEqual([issueAt('custom', ['data', 'targetPackage'])]);
+    expect(rejectionIssues(() => encodeInvalidSource({
       ...releasePublished,
       targetPackage: {
         ...availablePackage,
         packageId: `mod:${publisherId}.another_package`,
       },
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    }))).toEqual([issueAt('custom', ['data', 'targetPackage'])]);
+    expect(rejectionIssues(() => encodeInvalidSource({
       ...releasePublished,
       publisherAuthority: {
         ...publisherAuthority,
@@ -420,48 +454,52 @@ describe('RegistrySnapshot publication source envelope', () => {
           publisherId: `pub_v1_${'b'.repeat(32)}`,
         },
       },
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    }))).toEqual([issueAt('custom', ['data', 'publisherAuthority'])]);
+    expect(rejectionIssues(() => encodeInvalidSource({
       ...releasePublished,
       publisherAuthority: { type: 'dlc', publisher: null },
-    })).toThrow();
+    }))).toEqual([issueAt('custom', ['data', 'publisherAuthority'])]);
   });
 
   it('rejects invalid availability, restore locator, package, and publisher facts', () => {
-    expect(() => encodeInvalidSource({
+    expect(rejectionIssues(() => encodeInvalidSource({
       kind: 'release_yanked',
       packageId,
       version: '1.0.0',
       releaseId,
       availabilityRevision: 0,
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+      availabilityUpdatedAt: '2026-07-20T01:00:00.000Z',
+    }))).toContainEqual(issueAt('too_small', ['data', 'availabilityRevision']));
+    expect(rejectionIssues(() => encodeInvalidSource({
       kind: 'release_restored',
       packageId,
       version: '2.0.0',
       releaseId,
       availabilityRevision: 2,
+      availabilityUpdatedAt: '2026-07-20T02:00:00.000Z',
       artifactPathname,
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    }))).toEqual([issueAt('custom', ['data', 'artifactPathname'])]);
+    expect(rejectionIssues(() => encodeInvalidSource({
       kind: 'package_restored',
       packageRecordId: '018f0000-0000-7000-8000-000000000002',
       availabilityRevision: 2,
       availabilityUpdatedAt: '2026-07-20T02:00:00.000Z',
       package: { ...availablePackage, releases: [...availablePackage.releases] },
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    }))).toEqual([issueAt('custom', ['data', 'package', 'releases', 0])]);
+    expect(rejectionIssues(() => encodeInvalidSource({
       kind: 'package_withdrawn',
       packageRecordId,
       availabilityRevision: 2,
       availabilityUpdatedAt: '2026-07-20T02:00:00.000Z',
       package: withdrawnPackage,
-    })).toThrow();
-    expect(() => encodeInvalidSource({
+    }))).toEqual([issueAt('custom', ['data', 'availabilityRevision'])]);
+    expect(rejectionIssues(() => encodeInvalidSource({
       kind: 'publisher_profile_changed',
       publisherId: `pub_v1_${'b'.repeat(32)}`,
       publisher,
-    })).toThrow();
+      publicProjectionRevision: 1,
+      publicProjectionChangedAt: '2026-07-20T03:00:00.000Z',
+    }))).toEqual([issueAt('custom', ['data', 'publisher', 'publisherId'])]);
   });
 
   it('rejects a batch because one Envelope always carries exactly one mutation', () => {
@@ -469,10 +507,10 @@ describe('RegistrySnapshot publication source envelope', () => {
       kind: 'snapshot_renewal',
       indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
     });
-    expect(() => registrySnapshotPublicationSourceCodec.decode({
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 5,
       data: [releasePublished, renewal.data],
-    })).toThrow();
+    }))).toContainEqual(expect.objectContaining({ code: 'invalid_type', path: ['data'], expected: 'object' }));
   });
 
   it('rejects over-budget canonical source bytes on encode and decode', () => {
@@ -497,13 +535,14 @@ describe('RegistrySnapshot publication source envelope', () => {
       },
     } satisfies RegistrySnapshotPublicationSourceDataV5;
 
-    expect(() => registrySnapshotPublicationSourceCodec.encode(
+    // Every other fact is valid, so the custom issue is the byte budget.
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.encode(
       oversizedSource,
-    )).toThrow(/32 MiB/u);
-    expect(() => registrySnapshotPublicationSourceCodec.decode({
+    ))).toEqual([issueAt('custom', ['data'])]);
+    expect(rejectionIssues(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 5,
       data: oversizedSource,
-    })).toThrow(/32 MiB/u);
+    }))).toContainEqual(issueAt('custom', []));
   });
 
 });

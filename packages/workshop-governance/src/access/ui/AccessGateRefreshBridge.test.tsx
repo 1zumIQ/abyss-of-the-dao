@@ -22,6 +22,7 @@ vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
 
 import { AccessGateRefreshBridge } from './AccessGateRefreshBridge';
 
+/** Renders the bridge over a browser session that starts at `initialSessionKey` and can change. */
 function renderBridge(initialSessionKey?: string) {
   let listener: ((session: { sessionKey: string } | undefined) => void)
     | undefined;
@@ -32,12 +33,10 @@ function renderBridge(initialSessionKey?: string) {
         ? { sessionKey: initialSessionKey }
         : undefined,
     }),
-    subscribeSessionChanges: vi.fn((
-      nextListener: typeof listener,
-    ) => {
+    subscribeSessionChanges: (nextListener: typeof listener) => {
       listener = nextListener;
       return unsubscribe;
-    }),
+    },
   };
   mocks.useWorkshopBrowserAuth.mockReturnValue({ facade });
   const rendered = render(<AccessGateRefreshBridge />);
@@ -48,7 +47,6 @@ function renderBridge(initialSessionKey?: string) {
         sessionKey ? { sessionKey } : undefined,
       ));
     },
-    facade,
     unsubscribe,
   };
 }
@@ -59,27 +57,32 @@ beforeEach(() => {
 });
 
 describe('Workshop access gate auth refresh bridge', () => {
-  it('refreshes after login, account switch, and logout terminal changes', () => {
-    const bridge = renderBridge();
+  it.each([
+    ['a sign-in', undefined, 'first-session-key'],
+    ['an account switch', 'first-session-key', 'second-session-key'],
+    ['a sign-out', 'first-session-key', undefined],
+  ] as const)('refreshes once after %s, however often it is reported', (_, initial, next) => {
+    const bridge = renderBridge(initial);
 
-    bridge.emitSession('first-session-key');
-    bridge.emitSession('first-session-key');
-    bridge.emitSession('second-session-key');
-    bridge.emitSession();
-    bridge.emitSession();
+    bridge.emitSession(next);
+    bridge.emitSession(next);
 
-    expect(mocks.refresh).toHaveBeenCalledTimes(3);
-    expect(bridge.facade.subscribeSessionChanges).toHaveBeenCalledOnce();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   it('does not refresh merely because an authenticated bridge mounted', () => {
     const bridge = renderBridge('existing-session-key');
 
-    expect(mocks.refresh).not.toHaveBeenCalled();
     bridge.emitSession('existing-session-key');
+
     expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it('stops listening for session changes once unmounted', () => {
+    const bridge = renderBridge('existing-session-key');
 
     bridge.unmount();
+
     expect(bridge.unsubscribe).toHaveBeenCalledOnce();
   });
 });

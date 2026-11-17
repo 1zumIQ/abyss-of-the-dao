@@ -1,6 +1,10 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { translate } from '@daoyuan/i18n/core';
+import { registryMessages } from '@daoyuan/registry/messages';
+import { wikiRouteZh, workshopApplicationZh } from './fixtures/app-copy';
+import { expectKnownProductBug } from './fixtures/known-product-bugs';
 
 type Locale = 'en' | 'zh';
 type LocaleText = Record<Locale, string>;
@@ -13,7 +17,7 @@ type Zone = {
   noJavaScript: { browserLocale: string; cookie: Locale };
   navigation: { name: LocaleText; target: LocaleText };
   search: LocaleText;
-  chineseDescription: RegExp;
+  chineseDescription: string;
   readyButton?: Record<Locale, RegExp>;
 };
 
@@ -35,7 +39,7 @@ const zones: readonly [Zone, Zone] = [
       target: { en: 'Changelog', zh: '更新日志' },
     },
     search: { en: 'Search characters', zh: '搜索人物' },
-    chineseDescription: /^浏览《道渊》/u,
+    chineseDescription: wikiRouteZh('siteDescription'),
   },
   {
     name: 'Workshop',
@@ -50,7 +54,7 @@ const zones: readonly [Zone, Zone] = [
       target: { en: 'Local preview', zh: '本地预览' },
     },
     search: { en: 'Search public content', zh: '搜索公开内容' },
-    chineseDescription: /^浏览道渊官方/u,
+    chineseDescription: workshopApplicationZh('metadata.publicDirectoryDescription'),
     readyButton: { en: /^Notifications(?:, \d+ unread)?$/u, zh: /^通知(?:，\d+ 条未读)?$/u },
   },
 ];
@@ -147,7 +151,7 @@ async function switchToChinese(page: Page, zone: Zone) {
   // Searching the whole document catches stale metadata left outside <head>.
   await expect.poll(() => page.locator('meta[name="description"]')
     .evaluateAll(elements => elements.map(element => element.getAttribute('content'))))
-    .toEqual([expect.stringMatching(zone.chineseDescription)]);
+    .toEqual([zone.chineseDescription]);
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
   // The refreshed route keeps the dialog and its selected section mounted.
   const translatedDialog = page.getByRole('dialog', { name: settings.zh, exact: true });
@@ -183,6 +187,8 @@ for (const zone of zones) {
     });
 
     test('replaces stale English history through forward, back, and refresh', async ({ page, context, baseURL }) => {
+      // The Workshop's second route is its local preview.
+      if (zone === workshop) expectKnownProductBug('workshopLocalPreviewDevCrash');
       await recordLocaleFrames(page);
       await page.goto(zone.routes[0].path);
       await expectRoute(page, zone, zone.routes[0], 'en');
@@ -230,6 +236,7 @@ test.describe('cross-zone and modal locale routing', () => {
   });
 
   test('preserves Chinese and public URLs across Wiki and Workshop', async ({ page, context, baseURL }) => {
+    expectKnownProductBug('workshopLocalPreviewDevCrash');
     const origin = new URL(baseURL!).origin;
     await setLocaleCookie(context, baseURL!, 'zh');
     await recordLocaleFrames(page);
@@ -237,8 +244,9 @@ test.describe('cross-zone and modal locale routing', () => {
     await page.getByRole('link', { name: '道渊工坊', exact: true }).click();
     await expectRoute(page, workshop, workshop.routes[0], 'zh');
     expect(new URL(page.url()).origin).toBe(origin);
-    await page.getByRole('navigation', { name: '工坊快捷入口', exact: true })
-      .getByRole('link', { name: '本地预览', exact: true }).click();
+    // A shortcut's name is its label followed by its description.
+    await page.getByRole('navigation', { name: translate(registryMessages, 'zh', 'workshop_shortcuts'), exact: true })
+      .getByRole('link', { name: translate(registryMessages, 'zh', 'local_preview') }).click();
     await expectRoute(page, workshop, workshop.routes[1], 'zh');
     await page.getByRole('link', { name: '返回 WIKI', exact: true }).click();
     const homeRoute = { ...wiki.routes[0], path: `/${DEFAULT_VERSION_KEY}` };

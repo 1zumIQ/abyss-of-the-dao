@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,21 @@ import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-g
 
 import { AdministrationPage } from './admin-page';
 import { ManagementNavigationAccessProvider } from './administration-navigation';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const REVIEW_DESK = t('managementNavigationDestinations.reviewDesk');
+const WORKS = t('managementNavigationDestinations.works');
+const WIKI = t('managementNavigationDestinations.wiki');
+const PUBLISHERS = t('managementNavigationDestinations.publishers');
+const CLEANUP = t('managementNavigationDestinations.cleanupIssues');
+const CARD_MANIFESTS = t('managementNavigationDestinations.cardManifests');
+const NOTIFICATIONS = t('managementNavigationDestinations.notifications');
+const NAVIGATION = t('administrationtabs.administrationNavigation');
+const MENU = t('usemanagementnavigationmenu.administrationNavigationAndSettings');
+/** A destination with its queue count, named as one link: "Review desk 7 waiting". */
+const counted = (label: string, count: string) => `${label} ${count}`;
 
 const mockPush = vi.hoisted(() => vi.fn());
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
@@ -69,13 +85,12 @@ const administrator: WorkshopAdministrationNavigationViewV1 = {
 };
 
 async function openMobileMenu() {
-  fireEvent.pointerDown(
-    screen.getByRole('button', { name: "Administration navigation and settings" }),
-    { button: 0, ctrlKey: false },
-  );
+  fireEvent.pointerDown(screen.getByRole('button', { name: MENU }), { button: 0, ctrlKey: false });
   await flushPendingUpdates();
   return screen.getByRole('menu');
 }
+
+const rail = () => screen.getByRole('navigation', { name: NAVIGATION });
 
 function embedWindow(): void {
   Object.defineProperty(window, 'parent', {
@@ -92,57 +107,58 @@ describe('AdministrationPage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps every governance destination visible on the content section', () => {
+  it.each([
+    [REVIEW_DESK, '/workshop/review'],
+    [WORKS, '/workshop/admin/packages'],
+    [PUBLISHERS, '/workshop/admin/publishers'],
+    [CLEANUP, '/workshop/admin/cleanup'],
+    [CARD_MANIFESTS, '/workshop/admin/card-manifests'],
+  ])('keeps %s visible in the rail on the content section', (label, href) => {
     renderAdminPage('packages');
 
-    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
-    const contentLink = within(navigation).getByRole('link', { name: "Works" });
+    expect(within(rail()).getByRole('link', { name: label })).toHaveAttribute('href', href);
+  });
 
-    expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(contentLink).toHaveAttribute('aria-current', 'page');
-    const publisherLink = within(navigation).getByRole('link', { name: "Publishers" });
-    const cleanupLink = within(navigation).getByRole('link', { name: "Cleanup issues" });
-    const cardManifestLink = within(navigation).getByRole('link', { name: "Card manifests" });
-    expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
-    expect(cleanupLink).toHaveAttribute('href', '/workshop/admin/cleanup');
-    expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');
+  it('marks only the current section in the rail', () => {
+    renderAdminPage('packages');
 
-    const reviewLink = within(navigation).getByRole('link', { name: "Review desk" });
-    expect(reviewLink).toHaveAttribute('href', '/workshop/review');
-    expect(reviewLink).not.toHaveAttribute('aria-current');
-    expect(screen.queryByRole('link', { name: "Creation center" })).not.toBeInTheDocument();
+    expect(within(rail()).getByRole('link', { name: WORKS })).toHaveAttribute('aria-current', 'page');
+    expect(within(rail()).getByRole('link', { name: REVIEW_DESK })).not.toHaveAttribute('aria-current');
+  });
+
+  it('leaves the creation center out of the rail', () => {
+    renderAdminPage('packages');
+
+    expect(within(rail()).getAllByRole('link').map((link) => link.getAttribute('href')))
+      .not.toContain('/workshop/dashboard');
   });
 
   it('groups the destinations by job in the rail', () => {
     renderAdminPage('cleanup');
 
-    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
-    const groups = within(navigation).getAllByRole('group').map((group) => [
-      group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent,
-      within(group).getAllByRole('link').map((link) => link.textContent),
-    ]);
-    expect(groups).toEqual([
-      ['Moderation', ['Review desk']],
-      ['Content', ['Works', 'Wiki', 'Card manifests']],
-      ['Accounts', ['Publishers']],
-      ['Operations', ['Cleanup issues', 'Notifications']],
-    ]);
-    expect(within(navigation).getByRole('link', { name: "Cleanup issues" })).toHaveAttribute('aria-current', 'page');
+    const groups = [
+      [t('managementNavigationGroups.moderation'), [REVIEW_DESK]],
+      [t('managementNavigationGroups.content'), [WORKS, WIKI, CARD_MANIFESTS]],
+      [t('managementNavigationGroups.accounts'), [PUBLISHERS]],
+      [t('managementNavigationGroups.operations'), [CLEANUP, NOTIFICATIONS]],
+    ] as const;
+    expect(within(rail()).getAllByRole('group'))
+      .toEqual(groups.map(([name]) => within(rail()).getByRole('group', { name })));
+    for (const [name, links] of groups) {
+      expect(within(within(rail()).getByRole('group', { name })).getAllByRole('link').map((link) => link.textContent))
+        .toEqual(links);
+    }
+    expect(within(rail()).getByRole('link', { name: CLEANUP })).toHaveAttribute('aria-current', 'page');
   });
 
   it('moves management navigation into the mobile menu and opens its destination', async () => {
     renderAdminPage('packages');
-
-    fireEvent.pointerDown(
-      screen.getByRole('button', { name: "Administration navigation and settings" }),
-      { button: 0, ctrlKey: false },
-    );
-    await flushPendingUpdates();
-    const menu = screen.getByRole('menu');
-
+    const menu = await openMobileMenu();
     mockPush.mockClear();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: "Publishers" }));
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: PUBLISHERS }));
     await flushPendingUpdates();
+
     expect(mockPush).toHaveBeenCalledWith('/workshop/admin/publishers');
   });
 
@@ -153,6 +169,7 @@ describe('AdministrationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search works' }));
     await flushPendingUpdates();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search works' }), { target: { value: '雪' } });
+
     expect(onValueChange).toHaveBeenCalledWith('雪');
   });
 
@@ -162,12 +179,7 @@ describe('AdministrationPage', () => {
     vi.stubGlobal('open', openMock);
     renderAdminPage('packages');
 
-    fireEvent.pointerDown(
-      screen.getByRole('button', { name: "Administration navigation and settings" }),
-      { button: 0, ctrlKey: false },
-    );
-    await flushPendingUpdates();
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: "Works" }));
+    fireEvent.click(within(await openMobileMenu()).getByRole('menuitem', { name: WORKS }));
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalled();
@@ -178,29 +190,48 @@ describe('AdministrationPage', () => {
     );
   });
 
-  it('shows a reviewer only the destinations their account opens, with the queue counts', async () => {
+  it('shows a reviewer only the destinations their account opens', () => {
     renderAdminPage('packages', undefined, reviewer);
 
-    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
-    expect(within(navigation).getAllByRole('group').map((group) => (
+    expect(within(rail()).getAllByRole('group').map((group) => (
       within(group).getAllByRole('link').map((link) => link.getAttribute('href'))
     ))).toEqual([['/workshop/review'], ['/workshop/admin/packages', '/workshop/admin/wiki']]);
-    expect(within(navigation).getByRole('link', { name: 'Review desk 7 waiting' })).toBeVisible();
-    expect(within(navigation).getByRole('link', { name: 'Wiki 2 generation runs with failures' })).toBeVisible();
-    expect(within(navigation).queryByRole('link', { name: /Publishers|Cleanup issues|Card manifests|Notifications/u }))
-      .not.toBeInTheDocument();
+    for (const name of [PUBLISHERS, CLEANUP, CARD_MANIFESTS, NOTIFICATIONS]) {
+      expect(within(rail()).queryByRole('link', { name: new RegExp(`^${name}`, 'u') })).not.toBeInTheDocument();
+    }
+  });
+
+  it('counts a reviewer\'s queues in the rail', () => {
+    renderAdminPage('packages', undefined, reviewer);
+
+    expect(within(rail()).getByRole('link', {
+      name: counted(REVIEW_DESK, t('managementNavigationCounts.waiting', { count: '7' })),
+    })).toBeVisible();
+    expect(within(rail()).getByRole('link', {
+      name: counted(WIKI, t('managementNavigationCounts.failedRuns', { count: '2' })),
+    })).toBeVisible();
+  });
+
+  it('counts a reviewer\'s queues in the mobile menu', async () => {
+    renderAdminPage('packages', undefined, reviewer);
 
     const menu = await openMobileMenu();
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent))
-      .toEqual(['Review desk 7 waiting', 'Works', 'Wiki 2 generation runs with failures']);
+
+    const names = [
+      counted(REVIEW_DESK, t('managementNavigationCounts.waiting', { count: '7' })),
+      WORKS,
+      counted(WIKI, t('managementNavigationCounts.failedRuns', { count: '2' })),
+    ];
+    expect(within(menu).getAllByRole('menuitem'))
+      .toEqual(names.map((name) => within(menu).getByRole('menuitem', { name })));
   });
 
   it('counts only queues with something waiting and caps a long one', () => {
     renderAdminPage('cleanup', undefined, administrator);
 
-    const navigation = screen.getByRole('navigation', { name: "Administration navigation" });
-    expect(within(navigation).getByRole('link', { name: 'Review desk' })).toBeVisible();
-    expect(within(navigation).getByRole('link', { name: 'Cleanup issues 99+ stalled' }))
-      .toHaveAttribute('aria-current', 'page');
+    expect(within(rail()).getByRole('link', { name: REVIEW_DESK })).toBeVisible();
+    expect(within(rail()).getByRole('link', {
+      name: counted(CLEANUP, t('managementNavigationCounts.stalled', { count: t('managementNavigationCounts.overflow') })),
+    })).toHaveAttribute('aria-current', 'page');
   });
 });

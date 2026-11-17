@@ -1,5 +1,14 @@
 import { mkdir } from 'node:fs/promises';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  bounds,
+  expectContainedHorizontally,
+  expectNoPageOverflow,
+  expectSameBounds,
+  settleAnimations,
+} from '@daoyuan/config/testing/browser-geometry';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { startStableFeedbackFixture } from './fixtures/stable-feedback/server';
 
 let server: Awaited<ReturnType<typeof startStableFeedbackFixture>>;
@@ -11,29 +20,20 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await server?.close(); });
 
-async function settle(page: Page) {
-  await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined)));
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  });
-}
-async function bounds(locator: Locator) {
-  const rect = await locator.boundingBox();
-  expect(rect).not.toBeNull();
-  return rect!;
-}
-async function unchanged(locator: Locator, before: Awaited<ReturnType<typeof bounds>>) {
-  const after = await bounds(locator);
-  for (const coordinate of ['x', 'y', 'width', 'height'] as const) {
-    expect(Math.abs(after[coordinate] - before[coordinate]), `${coordinate} changed`).toBeLessThanOrEqual(1);
-  }
-}
-async function noHorizontalOverflow(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-}
+const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
+
+/** Saves the settled page as evidence for a side-by-side check. */
 async function screenshot(page: Page, kind: string, width: number) {
-  await settle(page);
+  await settleAnimations(page);
   await page.screenshot({ path: `${evidence}/after-${kind}-${width}.png`, scale: 'css' });
+}
+
+/** The layout viewport, without a scrollbar. */
+async function viewport(page: Page) {
+  return page.evaluate(() => ({
+    x: 0, y: 0, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
+  }));
 }
 
 test.use({ isMobile: false, hasTouch: false });
@@ -42,6 +42,7 @@ test('select arrow stays centered when adjacent content makes its grid row talle
   await page.goto(`${server.origin}/native-select`);
   const select = page.getByRole('combobox', { name: 'Entry type' });
   const control = await bounds(select);
+  // The arrow is a decorative icon beside the native control, outside the accessibility tree.
   const arrow = await bounds(select.locator('..').locator('svg'));
   expect(Math.abs((arrow.y + arrow.height / 2) - (control.y + control.height / 2))).toBeLessThanOrEqual(1);
 });
@@ -55,18 +56,17 @@ for (const width of [1440, 390]) {
 
     test('long shared help remains bounded and scrolls internally', async ({ page }) => {
       await page.goto(`${server.origin}/long-help`);
-      const help = page.getByRole('button', { name: "View help for Full help", exact: true });
+      // The fixture's help is labelled "Full help" and holds 80 numbered paragraphs.
+      const help = page.getByRole('button', { name: ui('viewHelpFor', { label: 'Full help' }), exact: true });
       await expect(help).toBeVisible();
-      await settle(page);
+      await settleAnimations(page);
       const originalButton = await bounds(help);
       await help.focus();
       await expect(page.getByRole('tooltip')).toContainText('Paragraph 80:');
       const firstParagraph = page.getByText('Paragraph 1: Complete help content tests reading and internal scrolling in a bounded viewport.', { exact: true }).first();
       const lastParagraph = page.getByText('Paragraph 80: Complete help content tests reading and internal scrolling in a bounded viewport.', { exact: true }).first();
       await expect(firstParagraph).toBeInViewport();
-      const contentBounds = await bounds(firstParagraph);
-      expect(contentBounds.x).toBeGreaterThanOrEqual(0);
-      expect(contentBounds.x + contentBounds.width).toBeLessThanOrEqual(width);
+      await expectContainedHorizontally(firstParagraph, await viewport(page));
       await expect(lastParagraph).not.toBeInViewport();
       await screenshot(page, 'help-long-scroll', width);
       await firstParagraph.hover();
@@ -74,8 +74,8 @@ for (const width of [1440, 390]) {
       await expect(lastParagraph).toBeInViewport();
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
       await screenshot(page, 'help-long-scroll-end', width);
-      await unchanged(help, originalButton);
-      await noHorizontalOverflow(page);
+      await expectSameBounds(help, originalButton);
+      await expectNoPageOverflow(page);
       await page.keyboard.press('Escape');
       await expect(help).toBeFocused();
     });

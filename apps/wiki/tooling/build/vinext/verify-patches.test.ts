@@ -14,6 +14,11 @@ function writeManifest(input: unknown): string {
   return path;
 }
 
+/** A manifest the schema refuses, with an issue at `path`. */
+function incompatibleAt(path: readonly (string | number)[]) {
+  return { cause: { name: 'ZodError', issues: expect.arrayContaining([expect.objectContaining({ path })]) } };
+}
+
 describe('vinext patch contract', () => {
   afterEach(() => {
     if (temporaryDirectory) rmSync(temporaryDirectory, { recursive: true });
@@ -78,7 +83,7 @@ describe('vinext patch contract', () => {
         packageVersion: '1.4.3',
         capabilities: ['intercepted-slot-persistence'],
       },
-    }))).rejects.toThrow('capability manifest is incompatible');
+    }))).rejects.toMatchObject(incompatibleAt(['data', 'capabilities']));
   });
 
   it('rejects a stale installation of the previous vinext release', async () => {
@@ -102,13 +107,13 @@ describe('vinext patch contract', () => {
           'empty-slot-cache-context',
         ],
       },
-    }))).rejects.toThrow('capability manifest is incompatible');
+    }))).rejects.toMatchObject(incompatibleAt(['schemaVersion']));
   });
 
   it('rejects an unknown future manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
       schemaVersion: 17,
       data: {},
-    }))).rejects.toThrow('capability manifest is incompatible');
+    }))).rejects.toMatchObject(incompatibleAt(['data', 'package']));
   });
 });

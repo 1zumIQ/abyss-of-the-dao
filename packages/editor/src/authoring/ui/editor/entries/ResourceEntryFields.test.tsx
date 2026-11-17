@@ -3,10 +3,28 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import type { DraftRegexEntryReference } from '@daoyuan/domain/entry-content/resource';
 
+import { messages } from './messages';
 import { ResourceEntryFields, type ResourceEntryFieldsProps } from './ResourceEntryFields';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
+const nameField = () => screen.getByRole('textbox', { name: t('resourceentry.name') });
+const enabledSwitch = () => screen.getByRole('switch', { name: t('resourceentry.enabledByDefault') });
+const chooseFile = () => screen.getByRole('button', { name: t('resourceentry.chooseReplacementFile') });
+const replaceInput = () => screen.getByLabelText(t('resourceentry.replaceResource'));
+
+/** The value listed under a resource fact's term. */
+function fact(term: string): HTMLElement {
+  const index = screen.getAllByRole('term').findIndex((element) => element.textContent === term);
+  return screen.getAllByRole('definition')[index]!;
+}
 
 const api = vi.hoisted(() => ({ getEntrySource: vi.fn() }));
 vi.mock('../../api/entries', () => api);
@@ -57,22 +75,31 @@ describe('ResourceEntryFields', () => {
     api.getEntrySource.mockReset();
   });
 
-  it('edits the name and default switch as metadata and shows the resource facts', async () => {
+  it('saves a new name as metadata', () => {
     const props = renderFields();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Tidy' } });
+    fireEvent.change(nameField(), { target: { value: 'Tidy' } });
     expect(props.update).toHaveBeenLastCalledWith({ ...entry, name: 'Tidy' });
-    await userEvent.click(screen.getByRole('switch', { name: 'Enabled by default' }));
+  });
+
+  it('saves the default switch as metadata', async () => {
+    const props = renderFields();
+    await userEvent.click(enabledSwitch());
     expect(props.update).toHaveBeenLastCalledWith({ ...entry, enabled: false });
-    expect(screen.getByText('This draft')).toBeInTheDocument();
+  });
+
+  it('shows the resource source, hash and size', () => {
+    renderFields();
+    expect(fact(t('resourceentry.source'))).toHaveTextContent(t('resourceentry.uploadedForThisDraft'));
+    expect(fact(t('resourceentry.contentHash'))).toHaveTextContent('abababababab');
     expect(screen.getByText('abababababab')).toHaveAttribute('title', blobId);
-    expect(screen.getByText('2 KiB')).toBeInTheDocument();
+    expect(fact(t('resourceentry.size'))).toHaveTextContent(t('resourceentry.sizeKib', { value1: '2' }));
   });
 
   it('keeps every control read-only when the entry is not editable', () => {
     renderFields({ editable: false });
-    expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Enabled by default' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Choose file' })).toBeDisabled();
+    expect(nameField()).toBeDisabled();
+    expect(enabledSwitch()).toBeDisabled();
+    expect(chooseFile()).toBeDisabled();
   });
 
   it('reads the source only when the author opens it', async () => {
@@ -82,11 +109,9 @@ describe('ResourceEntryFields', () => {
     });
     renderFields();
     expect(api.getEntrySource).not.toHaveBeenCalled();
-    const details = screen.getByText('View source').closest('details')!;
-    await act(async () => {
-      details.open = true;
-      details.dispatchEvent(new Event('toggle'));
-    });
+
+    await userEvent.click(screen.getByText(t('resourceentry.viewSource')));
+
     expect(await screen.findByText(/"findRegex": "snow"/u)).toBeInTheDocument();
     expect(api.getEntrySource).toHaveBeenCalledExactlyOnceWith(draftId, entryId);
   });
@@ -95,7 +120,7 @@ describe('ResourceEntryFields', () => {
     const user = userEvent.setup();
     const props = renderFields();
     await user.upload(
-      screen.getByLabelText('Replace'),
+      replaceInput(),
       jsonFile({ id: localId, scriptName: 'Exported', findRegex: 'rain', placement: [2] }),
     );
     await waitFor(() => expect(props.replace).toHaveBeenCalledOnce());
@@ -104,36 +129,53 @@ describe('ResourceEntryFields', () => {
       scriptName: 'Exported',
       findRegex: 'rain',
     });
-    expect(await screen.findByText('Resource replaced.')).toBeInTheDocument();
+    expect(await screen.findByText(t('resourceentry.replaced'))).toBeInTheDocument();
   });
 
   it('refuses a file that is not exactly one entry of the same kind', async () => {
     const user = userEvent.setup();
     const props = renderFields();
     await user.upload(
-      screen.getByLabelText('Replace'),
+      replaceInput(),
       jsonFile({ entries: { 1: { uid: 1, key: ['snow'], content: 'Snow', comment: 'Lore' } } }),
     );
     expect(props.replace).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'View Replace error' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('exactly one entry of this type');
+    await user.click(screen.getByRole('button', {
+      name: tUi('viewFeedback', { label: t('resourceentry.replaceResource'), tone: tUi('error') }),
+    }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(t('resourceentry.replaceNeedsOneEntry'));
   });
 
-  it('shows pending feedback while reading and restores the action after a read failure', async () => {
-    const user = userEvent.setup();
-    const props = renderFields();
-    let rejectRead!: (error: Error) => void;
-    const file = new File(['unreadable'], 'export.json', { type: 'application/json' });
-    Object.defineProperty(file, 'arrayBuffer', {
-      value: () => new Promise<ArrayBuffer>((_, reject) => { rejectRead = reject; }),
+  describe('while a replacement file is read', () => {
+    async function startRead(user: ReturnType<typeof userEvent.setup>) {
+      let rejectRead!: (error: Error) => void;
+      const file = new File(['unreadable'], 'export.json', { type: 'application/json' });
+      Object.defineProperty(file, 'arrayBuffer', {
+        value: () => new Promise<ArrayBuffer>((_, reject) => { rejectRead = reject; }),
+      });
+      await user.upload(replaceInput(), file);
+      return rejectRead;
+    }
+
+    it('shows pending feedback', async () => {
+      const user = userEvent.setup();
+      renderFields();
+
+      await startRead(user);
+
+      expect(screen.getByRole('button', { name: t('resourceentry.replacing') })).toBeDisabled();
     });
 
-    await user.upload(screen.getByLabelText('Replace'), file);
-    expect(screen.getByRole('button', { name: 'Replacing…' })).toBeDisabled();
-    await act(async () => { rejectRead(new Error('read failed')); });
+    it('restores the action and reports a read failure', async () => {
+      const user = userEvent.setup();
+      const props = renderFields();
+      const rejectRead = await startRead(user);
 
-    expect(screen.getByRole('button', { name: 'Choose file' })).toBeEnabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('UTF-8');
-    expect(props.replace).not.toHaveBeenCalled();
+      await act(async () => { rejectRead(new Error('read failed')); });
+
+      expect(chooseFile()).toBeEnabled();
+      expect(screen.getByRole('alert')).toHaveTextContent(t('resourceentry.replaceFileUnreadable'));
+      expect(props.replace).not.toHaveBeenCalled();
+    });
   });
 });

@@ -18,6 +18,15 @@ import {
 } from '../../../testing/administration-host';
 import { NotificationAdministrationPage } from './administration-page';
 import { MobileShell } from '@daoyuan/ui/mobile-shell';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { messages } from './messages';
+import { uiMessages } from '@daoyuan/ui/messages';
+
+const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const NOW = Date.UTC(2026, 10, 15, 12);
@@ -61,14 +70,14 @@ describe('notification management', () => {
     vi.stubGlobal('fetch', () => new Promise<Response>((done) => { resolve = done; }));
     mount();
     // One loading layer from the host under the page head, not a second titled panel.
-    expect(screen.getByRole('status', { name: 'Notifications' })).toHaveTextContent('Loading');
+    expect(screen.getByRole('status', { name: t('title') })).toHaveTextContent(t('loading'));
     expect(screen.getAllByRole('heading')).toHaveLength(1);
     await act(async () => resolve(Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 })));
     expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Error code：FORBIDDEN');
-    expect(screen.queryByRole('button', { name: 'New announcement' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('newAnnouncement') })).not.toBeInTheDocument();
     // The refusal stays inside the frame, under the page head.
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: t('title') })).toBeVisible();
   });
 
   it.each([
@@ -80,12 +89,12 @@ describe('notification management', () => {
     render(<AdministrationTestHost><NotificationAdministrationPage accessFailure={failure} /></AdministrationTestHost>);
 
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: t('title') })).toBeVisible();
     const state = screen.getByRole('alert', { name: 'Data failure' });
     expect(state).toHaveTextContent(`Error code：${code}`);
     // No request of its own to retry: the delivery reloads the page.
     expect(within(state).getByRole('button', { name: 'Reload page' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'New announcement' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('newAnnouncement') })).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -106,21 +115,21 @@ describe('notification management', () => {
     const poll = { id: '0b3f6f4a-6d5c-4f5d-9a51-6a0f3f5b7c10', title: 'Pick a theme', sender: { key: 'administrator:pub_v1_baize', kind: 'administrator' as const, name: '白泽', username: 'baize' }, pollCount: 2, closesAt: NOW + 86_400_000, publishedAt: NOW - 5_000, edited: false };
     vi.stubGlobal('fetch', async (path: string) => { requests.push(path); return announcements([announcement, poll]); });
     mount();
-    const table = await screen.findByRole('table', { name: 'Announcements' });
+    const table = await screen.findByRole('table', { name: t('tabAnnouncements') });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual([`${notification.title}Edited`, `${poll.title}by 白泽`]);
     expect(within(rows[1]!).getByText(/2 polls · open until/u)).toBeVisible();
-    expect(within(rows[0]!).getByText('No poll')).toBeVisible();
+    expect(within(rows[0]!).getByText(t('pollsNone'))).toBeVisible();
     expect(within(rows[0]!).getByText(/Not counted/u)).toBeInTheDocument();
-    const tabList = screen.getByRole('navigation', { name: 'Notification lists' });
+    const tabList = screen.getByRole('navigation', { name: t('tabs') });
     expect(within(tabList).getByRole('button', { name: /Announcements\s*12/u })).toHaveAttribute('aria-current', 'page');
     expect(within(tabList).getByRole('button', { name: /Personal\s*18,406/u })).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('2 announcements');
+    expect(screen.getByRole('status')).toHaveTextContent(t('announcementTotal', { count: '2' }));
     expect(requests).toEqual([ADMINISTRATION_TEST_API_PATH]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'New announcement' }));
-    expect(await screen.findByRole('button', { name: 'Publish announcement' })).toBeVisible();
-    expect(screen.getByLabelText('Title')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: t('newAnnouncement') }));
+    expect(await screen.findByRole('button', { name: t('publishAnnouncement') })).toBeVisible();
+    expect(screen.getByLabelText(t('notificationTitle'))).toHaveValue('');
   });
 
   it('applies the poll filter at once and a search once typing pauses, from the first page', async () => {
@@ -133,19 +142,19 @@ describe('notification management', () => {
     });
     mount();
     await screen.findByText(notification.title);
-    const pager = screen.getByRole('navigation', { name: 'Announcements' });
-    expect(pager).toHaveTextContent('1–1 of 120 · newest first');
-    fireEvent.click(within(pager).getByRole('button', { name: 'Next page' }));
+    const pager = screen.getByRole('navigation', { name: t('tabAnnouncements') });
+    expect(pager).toHaveTextContent(t('range', { first: '1', last: '1', total: '120' }));
+    fireEvent.click(within(pager).getByRole('button', { name: t('next') }));
     await waitFor(() => expect(requests.at(-1)?.searchParams.get('cursor')).toBe(`${cursor.publishedAt}.${id}`));
     await waitFor(() => expect(pager).toHaveTextContent('51–51 of 120'));
-    fireEvent.click(within(pager).getByRole('button', { name: 'Previous page' }));
+    fireEvent.click(within(pager).getByRole('button', { name: t('previous') }));
     await waitFor(() => expect(pager).toHaveTextContent('1–1 of 120'));
 
-    fireEvent.click(within(screen.getByRole('group', { name: 'Polls' })).getByRole('button', { name: 'Voting open' }));
+    fireEvent.click(within(screen.getByRole('group', { name: t('pollsFilter') })).getByRole('button', { name: t('pollsOpen') }));
     await waitFor(() => expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ polls: 'open' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search announcements' }), { target: { value: ' 版本 ' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: t('searchAnnouncements') }), { target: { value: ' 版本 ' } });
     await waitFor(() => expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ polls: 'open', q: '版本' }));
-    expect(screen.getByRole('status')).toHaveTextContent('120 shown');
+    expect(screen.getByRole('status')).toHaveTextContent(t('shown', { count: '120' }));
   });
 
   it('switches to the personal list and drops the announcement filters', async () => {
@@ -159,11 +168,11 @@ describe('notification management', () => {
     await screen.findByText(notification.title);
     expect(requests).toEqual([`${ADMINISTRATION_TEST_API_PATH}?polls=open`]);
     fireEvent.click(screen.getByRole('button', { name: /Personal/u }));
-    const table = await screen.findByRole('table', { name: 'Personal' });
+    const table = await screen.findByRole('table', { name: t('tabPersonal') });
     expect(within(table).getByText(message.title)).toBeVisible();
     // The Personal list opens on the last seven days, as its board draws it.
     expect(requests.at(-1)).toBe(`${ADMINISTRATION_TEST_API_PATH}/messages?sent=7d`);
-    expect(screen.getByRole('button', { name: 'New message' })).toBeVisible();
+    expect(screen.getByRole('button', { name: t('newMessage') })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Announcements/u }));
     await waitFor(() => expect(requests.at(-1)).toBe(ADMINISTRATION_TEST_API_PATH));
   });
@@ -173,18 +182,18 @@ describe('notification management', () => {
       ? Response.json(adminSenderListCodec.encode({ items: [], now: NOW, tabs }))
       : path.includes('/messages') ? personal() : announcements());
     const view = render(<MobileShell tabs={[]} title="Workshop" linkComponent={() => null}><Management /></MobileShell>);
-    expect(await screen.findByRole('toolbar', { name: 'Page actions' })).toBeVisible();
-    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Page actions' })).getByRole('button', { name: 'New announcement' }));
-    expect(await screen.findByRole('button', { name: 'Publish announcement' })).toBeVisible();
-    expect(screen.queryByRole('toolbar', { name: 'Page actions' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await screen.findByRole('table', { name: 'Announcements' });
+    expect(await screen.findByRole('toolbar', { name: tUi('pageActions') })).toBeVisible();
+    fireEvent.click(within(screen.getByRole('toolbar', { name: tUi('pageActions') })).getByRole('button', { name: t('newAnnouncement') }));
+    expect(await screen.findByRole('button', { name: t('publishAnnouncement') })).toBeVisible();
+    expect(screen.queryByRole('toolbar', { name: tUi('pageActions') })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('cancel') }));
+    await screen.findByRole('table', { name: t('tabAnnouncements') });
     fireEvent.click(await screen.findByRole('button', { name: /Personal/u }));
-    await screen.findByRole('searchbox', { name: 'Search personal notifications' });
-    expect(await within(screen.getByRole('toolbar', { name: 'Page actions' })).findByRole('button', { name: 'New message' })).toBeVisible();
+    await screen.findByRole('searchbox', { name: t('searchPersonal') });
+    expect(await within(screen.getByRole('toolbar', { name: tUi('pageActions') })).findByRole('button', { name: t('newMessage') })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Senders/u }));
-    expect(await screen.findByRole('heading', { name: 'No senders yet' })).toBeVisible();
-    expect(screen.queryByRole('toolbar', { name: 'Page actions' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: t('emptySendersTitle') })).toBeVisible();
+    expect(screen.queryByRole('toolbar', { name: tUi('pageActions') })).not.toBeInTheDocument();
     view.unmount();
   });
 
@@ -197,15 +206,15 @@ describe('notification management', () => {
     });
     mount();
     await screen.findByText(notification.title);
-    fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: 'Delete' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete notification?' });
+    fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: t('delete') }));
+    const dialog = await screen.findByRole('dialog', { name: t('deleteHeading') });
     expect(within(dialog).getByText(notification.title)).toBeVisible();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: t('cancel') }));
     expect(deleted).toBe(false);
-    fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: t('delete') }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByText(notification.title)).not.toBeInTheDocument());
-    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Deleted');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('deleted'));
   });
 
   it('keeps the loaded rows readable with their actions paused while the filters stay usable after a failed refresh', async () => {
@@ -213,14 +222,14 @@ describe('notification management', () => {
     vi.stubGlobal('fetch', async (path: string) => (path.includes('polls=') && failing ? unavailable() : announcements()));
     mount();
     expect(await screen.findByText(notification.title)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Ended' }));
+    fireEvent.click(screen.getByRole('button', { name: t('pollsEnded') }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh the list: UNAVAILABLE');
     expect(screen.getByText(notification.title)).toBeVisible();
     expect(screen.getByRole('button', { name: `More for ${notification.title}` })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Ended' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: t('pollsEnded') })).toBeEnabled();
 
     failing = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: t('retry') }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: `More for ${notification.title}` })).toBeEnabled();
   });
@@ -237,7 +246,7 @@ describe('notification management', () => {
     });
     mount();
     await screen.findByText(notification.title);
-    fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(within(openRowMenu(notification.title)).getByRole('menuitem', { name: t('delete') }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Couldn’t confirm deletion.*Retry/u);
@@ -245,7 +254,7 @@ describe('notification management', () => {
     expect(within(dialog).getByText(/Operation：delete_notification/u)).toHaveTextContent('Outcome：unconfirmed');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Deleted');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('deleted'));
   });
 
   it('recovers after signing in again when a publication first detects session expiry', async () => {
@@ -256,15 +265,15 @@ describe('notification management', () => {
       return announcements();
     });
     const view = mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'New announcement' }));
-    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'My update' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+    fireEvent.click(await screen.findByRole('button', { name: t('newAnnouncement') }));
+    fireEvent.change(await screen.findByLabelText(t('notificationTitle')), { target: { value: 'My update' } });
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Error code：UNAUTHENTICATED');
-    expect(screen.queryByRole('button', { name: 'Publish announcement' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('publishAnnouncement') })).not.toBeInTheDocument();
 
     administrationTestSession.key = 'admin-second-session';
     view.rerender(<Management />);
-    expect(await screen.findByRole('button', { name: 'New announcement' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: t('newAnnouncement') })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(lists).toBe(2);
   });
