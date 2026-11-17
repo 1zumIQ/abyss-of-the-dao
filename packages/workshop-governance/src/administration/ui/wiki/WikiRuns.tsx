@@ -4,14 +4,16 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 import { ChevronRight, FileText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import type {
-  WikiRunDetailView,
-  WikiRunView,
-  WikiRunsQuery,
-  WikiRunsView,
+import {
+  WIKI_REVISION_CONFLICT_CODE,
+  type WikiRunDetailView,
+  type WikiRunView,
+  type WikiRunsQuery,
+  type WikiRunsView,
 } from '@daoyuan/workshop-governance/administration/domain';
 import {
   wikiEntryAdministrationRoute,
@@ -34,7 +36,7 @@ import {
   AdministrationToolbar,
 } from '../administration-list';
 import { formatAdministrationDateTime } from '../format';
-import { retryWikiRun, useWikiRun } from './client';
+import { retryWikiRun, selectWikiEntryRevision, useWikiRun } from './client';
 import { messages } from './messages';
 import { useWikiNumber, useWikiReason, WikiChipFilter, WikiTabs } from './wiki-destination';
 import './wiki.css';
@@ -46,10 +48,11 @@ const STATUS_TONES = Object.freeze({
   failed: 'error',
 } as const);
 
-type OutcomeView = 'failed' | 'skipped' | 'written';
+type OutcomeView = 'failed' | 'skipped' | 'written' | 'proposed';
 
 function outcomeView(outcome: WikiRunDetailView['entries'][number]['outcome']): OutcomeView | 'pending' {
   if (outcome === 'selected') return 'written';
+  if (outcome === 'proposed') return 'proposed';
   if (outcome === 'skipped' || outcome === 'superseded') return 'skipped';
   if (outcome === 'pending') return 'pending';
   return 'failed';
@@ -73,7 +76,11 @@ function useRunTrigger(): (run: WikiRunView) => Readonly<{ name: string; kind: s
 }
 
 /** One run's entries by outcome, read when the run is opened. */
-function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
+function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
+  run: WikiRunView;
+  actionsDisabled: boolean;
+  onReadModelChanged?: () => void | Promise<unknown>;
+}>) {
   const t = useTranslations(messages);
   const number = useWikiNumber();
   const reasonText = useWikiReason();
@@ -88,30 +95,55 @@ function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
   };
   const state = useWikiRun(run.runId);
   const [view, setView] = useState<OutcomeView | null>(null);
+  const [notice, setNotice] = useState<AdministrationNoticeState | null>(null);
+  const accept = useAdministrationMutation(async () => {
+    await state.mutate();
+    await onReadModelChanged?.();
+  });
+  async function acceptSummary(entryId: string, base: string | null) {
+    setNotice(null);
+    const result = await accept.run({ runId: run.runId, entryId, base }, (operationId) => selectWikiEntryRevision(entryId, {
+      operationId, base, action: { type: 'accept_generated_summary', runId: run.runId },
+    }));
+    if (result.status === 'committed') {
+      const reloaded = await result.reloaded;
+      setNotice({
+        tone: reloaded && result.value.publication === 'started' ? 'success' : 'error',
+        text: selectMessage(messages, !reloaded ? 'queue.reloadFailed'
+          : result.value.publication === 'started' ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
+      });
+    } else if (result.status !== 'ignored') {
+      const conflict = result.error instanceof WorkshopMutationError && result.error.code === WIKI_REVISION_CONFLICT_CODE;
+      setNotice({ tone: 'error', text: selectMessage(messages, conflict ? 'runs.proposalConflict' : 'runs.proposalAcceptFailed') });
+      if (conflict) await state.mutate().catch(() => undefined);
+    }
+  }
   if (state.error && state.data === undefined) {
     return <p className="c-feedback-text" data-tone="error" role="alert">{t('runs.outcomesFailed')}</p>;
   }
   if (state.data === undefined) return <p className="c-wiki-runs__summary" role="status">{t('runs.outcomesLoading')}</p>;
   const entries = state.data.entries;
-  const counts = { failed: 0, skipped: 0, written: 0 };
+  const counts = { failed: 0, skipped: 0, written: 0, proposed: 0 };
   for (const entry of entries) {
     const shown = outcomeView(entry.outcome);
     if (shown !== 'pending') counts[shown] += 1;
   }
-  const shown = view ?? (counts.failed > 0 ? 'failed' : counts.written > 0 ? 'written' : 'skipped');
-  const duration = run.finishedAt === null
+  const shown = view ?? (counts.proposed > 0 ? 'proposed' : counts.failed > 0 ? 'failed' : counts.written > 0 ? 'written' : 'skipped');
+  const observed = state.data.run;
+  const duration = observed.finishedAt === null
     ? null
-    : runDuration(Math.max(1, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000)));
+    : runDuration(Math.max(1, Math.round((Date.parse(observed.finishedAt) - Date.parse(observed.startedAt)) / 1000)));
   const rows = entries.filter((entry) => outcomeView(entry.outcome) === shown);
   return (
     <>
+      <AdministrationNotice notice={notice} />
       <div className="c-wiki-runs__summary">
         <span>
-          {t('runs.summary', { planned: number(run.planned), written: number(run.written), failed: number(run.failed) })}
+          {t('runs.summary', { planned: number(observed.planned), written: number(observed.written), failed: number(observed.failed) })}
           {duration === null ? '' : ` · ${t('runs.duration', { duration })}`}
         </span>
         <div aria-label={t('runs.outcome')} className="c-segmented" role="group">
-          {(['failed', 'skipped', 'written'] as const).map((option) => (
+          {(['failed', 'skipped', 'written', 'proposed'] as const).filter((option) => option !== 'proposed' || counts.proposed > 0).map((option) => (
             <button
               key={option}
               aria-pressed={shown === option}
@@ -130,6 +162,7 @@ function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
         <ul className="c-wiki-runs__outcomes">
           {rows.map((entry) => {
             const name = entry.name ?? entry.entryId;
+            const proposal = entry.proposal;
             const tone = shown === 'failed' ? 'error' : shown === 'written' ? 'ok' : 'none';
             return (
               <li key={entry.entryId}>
@@ -152,6 +185,26 @@ function RunOutcomes({ run }: Readonly<{ run: WikiRunView }>) {
                     {t('runs.openEntry')}
                   </NavigationLink>
                 </Button>
+                {proposal === undefined ? null : (
+                  <div className="c-wiki-runs__proposal">
+                    <dl>
+                      <dt>{t('runs.currentSummary')}</dt>
+                      <dd>{proposal.currentSummary || t('runs.noCurrentSummary')}</dd>
+                      <dt>{t('runs.generatedSummary')}</dt>
+                      <dd>{proposal.summary}</dd>
+                    </dl>
+                    {proposal.applied ? <p>{t('runs.proposalAccepted')}</p> : (
+                      <Button
+                        disabled={actionsDisabled || accept.pending || state.isValidating}
+                        onClick={() => { void acceptSummary(entry.entryId, proposal.base); }}
+                        size="sm"
+                        type="button"
+                      >
+                        {t('runs.confirmSummary')}
+                      </Button>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -380,7 +433,7 @@ export function WikiRuns({
                   if (expanded) {
                     rows.push(
                       <tr key={`${run.runId}-detail`} className="c-wiki-runs__detail">
-                        <td colSpan={7}><RunOutcomes run={run} /></td>
+                        <td colSpan={7}><RunOutcomes run={run} actionsDisabled={busy} onReadModelChanged={onReadModelChanged} /></td>
                       </tr>,
                     );
                   }

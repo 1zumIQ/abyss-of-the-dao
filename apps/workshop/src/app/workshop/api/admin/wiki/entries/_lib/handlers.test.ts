@@ -23,6 +23,7 @@ const editor = vi.hoisted(() => ({
   readWikiPackageEntries: vi.fn(),
 }));
 const revisions = vi.hoisted(() => ({
+  acceptGeneratedWikiSummary: vi.fn(),
   restoreWikiEntryRevision: vi.fn(),
   saveWikiEntryRevision: vi.fn(),
   setWikiEntryVisibility: vi.fn(),
@@ -178,6 +179,19 @@ beforeEach(() => {
 });
 
 describe('Wiki entry revision selection', () => {
+  it('requests publication only after an approved proposal is selected', async () => {
+    const subject = handlers();
+    const command = { operationId, base: headId, action: { type: 'accept_generated_summary', runId: releaseId } } as const;
+    revisions.acceptGeneratedWikiSummary.mockResolvedValueOnce({ status: 'conflict', headRevisionId: releaseId });
+    expect((await subject.http.selectRevision(post(command), entryParams)).status).toBe(409);
+    expect(subject.requestPublication).not.toHaveBeenCalled();
+    revisions.acceptGeneratedWikiSummary.mockResolvedValueOnce({
+      status: 'selected', revision: { ...revision, revisionId: operationId },
+    });
+    expect((await subject.http.selectRevision(post(command), entryParams)).status).toBe(200);
+    expect(subject.requestPublication).toHaveBeenCalledOnce();
+  });
+
   it('writes a first revision against the prepared images of its source release', async () => {
     editor.readWikiEntryEditorState.mockResolvedValue(state({ head: null, public: false }));
     const subject = handlers({

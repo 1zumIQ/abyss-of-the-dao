@@ -5,9 +5,10 @@ import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-iden
 import type { WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
-import { selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
+import { recordGeneratedWikiProposal, selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   failPendingWikiGenerationLane,
+  readProposedWikiGenerationEntries,
   settleWikiGenerationEntries,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { readCommittedWikiRevisionIds } from '@daoyuan/wiki-authoring/server/generation-source';
@@ -72,6 +73,8 @@ export function createWorkshopWikiGenerationLaneRuntime(
     clearTurn: () => agent.clearMessages(),
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
+    readProposed: (runId, entryIds) => withWorkshopDb((database) => readProposedWikiGenerationEntries(database, runId, entryIds)),
+    propose: (input) => withWorkshopDb((database) => recordGeneratedWikiProposal(database, input)),
     async startPublication() {
       await requestWikiPublication('generation', { executionId });
     },

@@ -62,8 +62,10 @@ export function createWikiGenerationHttpHandlers(dependencies: WikiGenerationHan
         }
         const command = await parseWorkshopJson(request, wikiGenerationCommandSchema);
         if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
+        const { rewrite, ...input } = command.value.data;
         const outcome = await dependencies.start({
-          ...command.value.data,
+          ...input,
+          ...(rewrite === true ? { review: true } : {}),
           origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
         });
         if (outcome.status === 'not_found') return workshopPublisherAdminHttpError('NOT_FOUND');

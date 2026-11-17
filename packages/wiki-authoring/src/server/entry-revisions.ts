@@ -20,11 +20,15 @@ import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
   wikiEntryRevisions,
+  wikiGenerationRunEntries,
+  wikiGenerationRuns,
   workshopPackageEntryIdentities,
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
 
+import { wikiGenerationOperationId } from '../generation-operation-id';
+import { settleWikiGenerationEntries } from './generation-runs';
 import {
   automaticWikiSelectionRefusal,
   type WikiAutomaticSelectionRefusal,
@@ -428,6 +432,79 @@ export function setWikiEntryVisibility(
   });
 }
 
+export type WikiGeneratedRevisionInput = Readonly<{
+  operationId: string;
+  entryId: string;
+  releaseId: string;
+  content: WikiEntryContent;
+  images: readonly ManagedImage[];
+  related: readonly WikiEntryCitation[];
+  model: string;
+  writingRuleRevision: string;
+  actorProfileId: string | null;
+  /** An in-flight v1 Workflow can still finish a previously authorized rewrite. */
+  rewrite?: boolean;
+}>;
+
+function generatedDocument(input: WikiGeneratedRevisionInput, version: string): unknown {
+  return encodeDocument({
+    ...documentText(input.content),
+    id: workshopWikiEntryId(input.entryId),
+    images: input.images,
+    sources: [
+      { kind: 'workshop', releaseId: input.releaseId, entryId: input.entryId, version },
+      ...input.related,
+    ],
+  });
+}
+
+/** Persist a checked result with its run. An editor may select it later. */
+export async function recordGeneratedWikiProposal(
+  database: WorkshopDatabase,
+  input: WikiGeneratedRevisionInput & { runId: string; version: string },
+): Promise<boolean> {
+  try {
+    const proposal = generatedDocument(input, input.version);
+    await settleWikiGenerationEntries(database, input.runId, [{ entryId: input.entryId, status: 'proposed', proposal }]);
+    return true;
+  } catch (error) {
+    if (error instanceof Unselectable) return false;
+    throw error;
+  }
+}
+
+/** Apply the immutable proposal once, and only against the head the editor reviewed. */
+export async function acceptGeneratedWikiSummary(
+  database: WorkshopDatabase,
+  input: WikiRevisionOperation & { runId: string },
+): Promise<WikiRevisionOutcome> {
+  const [candidate] = await database.select({
+    proposal: wikiGenerationRunEntries.proposal,
+    releaseId: wikiGenerationRuns.releaseId,
+  })
+    .from(wikiGenerationRunEntries)
+    .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
+    .where(and(
+      eq(wikiGenerationRunEntries.runId, input.runId),
+      eq(wikiGenerationRunEntries.entryId, input.entryId),
+      eq(wikiGenerationRunEntries.outcome, 'proposed'),
+    ));
+  if (candidate === undefined) return { status: 'not_found' };
+  const operationId = wikiGenerationOperationId(input.runId, input.entryId);
+  return selectRevision(database, { ...input, operationId }, async (head, transaction) => {
+    const proposal = decodeDocument(operationId, candidate.proposal);
+    const source = await initialSource(transaction, input.entryId, candidate.releaseId);
+    const current = head === null ? null : decodeDocument(head.revisionId, head.document);
+    if (source.kind !== proposal.kind || current !== null && current.kind !== proposal.kind) reject('kind_mismatch');
+    return {
+      ...humanContent(input.actorProfileId),
+      sourceReleaseId: head?.sourceReleaseId ?? candidate.releaseId,
+      visibility: head?.visibility ?? 'listed',
+      document: current === null ? candidate.proposal : encodeDocument({ ...current, summary: proposal.summary }),
+    };
+  });
+}
+
 /**
  * Selects a generated document under the automatic rule: the source release
  * must still be available and hold the entry, and the head must be one
@@ -437,25 +514,7 @@ export function setWikiEntryVisibility(
  */
 export function selectGeneratedWikiEntryRevision(
   database: WorkshopDatabase,
-  input: Readonly<{
-    operationId: string;
-    entryId: string;
-    releaseId: string;
-    content: WikiEntryContent;
-    images: readonly ManagedImage[];
-    /** Entries the document cites as evidence. */
-    related: readonly WikiEntryCitation[];
-    /** The Agent model identity and the Wiki SDK commit that wrote the content. */
-    model: string;
-    writingRuleRevision: string;
-    /** The operator who started the run; null for an automatic one. */
-    actorProfileId: string | null;
-    /**
-     * Whether the result may replace a listed Agent head that was written from
-     * this same release, which the automatic rule otherwise keeps.
-     */
-    rewrite?: boolean;
-  }>,
+  input: WikiGeneratedRevisionInput,
 ): Promise<WikiGeneratedRevisionOutcome> {
   const { content } = input;
   return selectRevision<WikiGeneratedRevisionOutcome>(database, { ...input, base: ANY_HEAD }, async (head, transaction) => {
@@ -484,15 +543,7 @@ export function selectGeneratedWikiEntryRevision(
       contentWritingRuleRevision: input.writingRuleRevision,
       sourceReleaseId: input.releaseId,
       visibility: 'listed',
-      document: encodeDocument({
-        ...documentText(content),
-        id: workshopWikiEntryId(input.entryId),
-        images: input.images,
-        sources: [
-          { kind: 'workshop', releaseId: input.releaseId, entryId: input.entryId, version: source.version },
-          ...input.related,
-        ],
-      }),
+      document: generatedDocument(input, source.version),
     };
   });
 }

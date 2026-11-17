@@ -310,6 +310,14 @@ Selecting another SDK commit or model changes later runs only and needs no
 deployment; publications are never replaced, so moving back means naming the
 earlier commit.
 
+For a fresh summary of an existing page, select the entry in the Wiki
+administration queue and choose **Regenerate**. The run can generate a
+proposal for a human-authored page. Open it under **Generation runs** to
+compare the current and generated summaries. **Use generated summary**
+saves a new editorial revision and requests publication. It changes only
+the summary of an existing page. If the head changed after the comparison
+loaded, reload and review it again before confirming.
+
 For the SDK's writing evaluation, use the Preview generation command above
 with the package and entries bound to each case. Check the planned release
 against the case before starting. Compare the selected documents with their
