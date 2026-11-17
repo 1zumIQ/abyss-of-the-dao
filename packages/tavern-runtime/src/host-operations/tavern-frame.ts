@@ -11,6 +11,7 @@ import {
   findSillyTavern,
   findSillyTavernContext,
   findTavernHelper,
+  findTavernHttpWindow,
   readSillyTavernContext,
 } from './host-window';
 import { postTavern, postTavernJson, type TavernResponseObserver } from './http';
@@ -22,7 +23,7 @@ export type { TavernBodyProgress, TavernResponseObserver } from './http';
 type TavernContextMember =
   | 'getRequestHeaders' | 'selectCharacterById' | 'reloadCurrentChat' | 'saveSettingsDebounced'
   | 'getOneCharacter' | 'saveWorldInfo' | 'reloadWorldInfoEditor' | 'loadWorldInfo'
-  | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId';
+  | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId' | 'updateWorldInfoList';
 /** Tavern Helper functions projected into the script frame. */
 type TavernHelperFunction =
   | 'getCurrentCharacterId' | 'getCurrentCharacterName' | 'getCharWorldbookNames' | 'getWorldbookNames'
@@ -87,6 +88,12 @@ export interface TavernFrame {
   scheduleSettingsSave(): void;
   /** SillyTavern's cached Worldbook load; it cannot be aborted. */
   loadWorldbook(name: string): Promise<unknown>;
+  /**
+   * SillyTavern's `updateWorldInfoList`: reloads the Worldbook list this page
+   * keeps in memory, which `getWorldbookNames` and Tavern Helper's binding and
+   * deletion checks read, from persistence. It cannot be aborted.
+   */
+  reloadWorldbookNames(): Promise<void>;
   /** The native debounced-or-immediate writer, called with the name and data only. */
   saveWorldbook(name: string, data: unknown, submit?: TavernSubmitOptions): Promise<void>;
   /** Best effort: never throws or rejects. */
@@ -130,7 +137,7 @@ export interface TavernFrame {
   registerSlashCommand(command: TavernSlashCommand): SlashCommandRegistration;
   toast(level: 'error' | 'warning', message: string, title: string, options: Readonly<Record<string, unknown>>): void;
 
-  // SillyTavern HTTP API through the frame's fetch.
+  // SillyTavern HTTP API through the Tavern page's fetch; see findTavernHttpWindow.
   fetchCharacter(avatar: string, options?: TavernRequestOptions): Promise<unknown>;
   mergeCharacterAttributes(
     avatar: string,
@@ -181,13 +188,15 @@ function isObjectLike(value: unknown): value is object {
 const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
   'getRequestHeaders', 'selectCharacterById', 'reloadCurrentChat', 'saveSettingsDebounced',
   'getOneCharacter', 'saveWorldInfo', 'reloadWorldInfoEditor', 'loadWorldInfo',
-  'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId',
+  'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId', 'updateWorldInfoList',
 ]);
 
 /** Binds the named host operations to one script frame; nothing is looked up until an operation runs. */
 export function connectTavernFrame(frameWindow: Window): TavernFrame {
   const frame = frameWindow as Window & Record<string, unknown>;
   const context = () => readSillyTavernContext(frameWindow);
+  /** Looked up per request, like every host function. */
+  const httpWindow = () => findTavernHttpWindow(frameWindow);
   const callContext = (name: TavernContextMember, ...args: unknown[]): unknown => (
     callContextFunction(frameWindow, name, ...args)
   );
@@ -219,7 +228,7 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
   return Object.freeze({
     window: frameWindow,
     has: (capability: TavernFrameCapability) => {
-      if (capability === 'fetch') return typeof frame.fetch === 'function';
+      if (capability === 'fetch') return typeof Reflect.get(httpWindow(), 'fetch') === 'function';
       if (contextMembers.has(capability)) {
         const value = context()[capability];
         return capability === 'extensionPrompts' ? isHostRecord(value) : typeof value === 'function';
@@ -264,6 +273,9 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
       callContext('saveSettingsDebounced');
     },
     loadWorldbook: async (name: string) => callContext('loadWorldInfo', name),
+    reloadWorldbookNames: async () => {
+      await callContext('updateWorldInfoList');
+    },
     saveWorldbook: async (name: string, data: unknown, submit?: TavernSubmitOptions) => {
       const current = context();
       const save = requireHostFunction(current, 'saveWorldInfo');
@@ -330,7 +342,7 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
     },
 
     fetchCharacter: async (avatar: string, options?: TavernRequestOptions) => postTavernJson(
-      frameWindow, context(), '/api/characters/get', { avatar_url: avatar }, options?.signal, options?.onResponse,
+      httpWindow(), context(), '/api/characters/get', { avatar_url: avatar }, options?.signal, options?.onResponse,
     ),
     mergeCharacterAttributes: async (
       avatar: string,
@@ -338,14 +350,14 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
       submit?: TavernSubmitOptions,
     ) => {
       await postTavern(
-        frameWindow, context(), '/api/characters/merge-attributes', { avatar, data }, undefined, submit?.onSubmissionStarted,
+        httpWindow(), context(), '/api/characters/merge-attributes', { avatar, data }, undefined, submit?.onSubmissionStarted,
       );
     },
     fetchSettings: async (options?: TavernRequestOptions) => postTavernJson(
-      frameWindow, context(), '/api/settings/get', {}, options?.signal, options?.onResponse,
+      httpWindow(), context(), '/api/settings/get', {}, options?.signal, options?.onResponse,
     ),
     fetchWorldbook: (name: string, options?: TavernRequestOptions) => postTavernJson(
-      frameWindow, context(), '/api/worldinfo/get', { name }, options?.signal, options?.onResponse,
+      httpWindow(), context(), '/api/worldinfo/get', { name }, options?.signal, options?.onResponse,
     ),
   });
 }

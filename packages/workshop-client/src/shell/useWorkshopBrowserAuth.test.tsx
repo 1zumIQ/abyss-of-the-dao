@@ -9,14 +9,18 @@ import type {
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
+import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -24,6 +28,12 @@ import {
   useWorkshopBrowserAuth,
 } from './useWorkshopBrowserAuth';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
+
+const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
+
+/** Copy owned by @daoyuan/ui's account settings dialog, whose catalog isn't exported. */
+const settingsCopy = { account: 'Account', signIn: 'Sign in with Discord' } as const;
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(
   window,
@@ -90,232 +100,200 @@ function createFacade(
   } as BrowserAuthFacade;
 }
 
-function ConsumerProbe() {
-  const auth = useWorkshopBrowserAuth();
-  const [result, setResult] = useState('idle');
+const PERMISSION_MISSING: BrowserAuthConsumerResult = {
+  kind: 'failure',
+  failure: {
+    kind: 'terminal',
+    stage: 'grant-exchange',
+    reason: 'consumer-not-authorized',
+  },
+  presentation: {
+    severity: 'error',
+    messageKey: 'permissionMissing',
+    actions: ['restart-login'],
+  },
+};
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          void auth.requestConsumerAuthorization(
-            WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-          ).then((authorized) => setResult(String(authorized)));
-        }}
-      >
-        require
-      </button>
-      <button type="button" onClick={auth.completeConsumerAuthorization}>
-        complete
-      </button>
-      <button type="button" onClick={auth.closeDialog}>
-        close
-      </button>
-      <button type="button" onClick={() => auth.openSettings('/workshop')}>settings</button>
-      <output aria-label="Authorization result" data-testid="result">{result}</output>
-      <output aria-label="Active dialog" data-testid="dialog">{auth.dialog?.kind ?? 'closed'}</output>
-      <output data-testid="error">
-        {auth.dialog?.kind === 'consumer'
-          ? auth.dialog.initialErrorKey ?? 'none'
-          : 'none'}
-      </output>
-    </>
-  );
+const UNAUTHENTICATED: BrowserAuthConsumerResult = { kind: 'unauthenticated', reason: 'cookie-missing' };
+
+function renderAuth(facade: BrowserAuthFacade) {
+  return renderHook(() => useWorkshopBrowserAuth(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>{children}</WorkshopBrowserAuthProvider>
+    ),
+  });
 }
 
-function ConsumerDialogHost() {
-  const auth = useWorkshopBrowserAuth();
-  const [result, setResult] = useState('idle');
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          void auth.requestConsumerAuthorization(
-            WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-          ).then((authorized) => setResult(String(authorized)));
-        }}
-      >
-        install
-      </button>
-      <output data-testid="install-result">{result}</output>
-      {auth.dialog ? (
-        <WorkshopAccountSettingsDialog reportingAvailable={false}
-          open
-          onOpenChange={(open) => {
-            if (!open) auth.closeDialog();
-          }}
-          returnTo={auth.dialog.returnTo}
-          {...(auth.dialog.kind === 'consumer'
-            ? {
-                consumerPolicyId: auth.dialog.consumerPolicyId,
-                initialErrorKey: auth.dialog.initialErrorKey,
-                onConsumerAuthorized: auth.completeConsumerAuthorization,
-              }
-            : {})}
-        />
-      ) : null}
-    </>
-  );
+function requestDownload(result: { current: ReturnType<typeof useWorkshopBrowserAuth> }): Promise<boolean> {
+  let request!: Promise<boolean>;
+  act(() => {
+    request = result.current.requestConsumerAuthorization(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
+  });
+  return request;
+}
+
+/** Captures the outcome of a request without awaiting it. */
+function settle(request: Promise<boolean>): { value?: boolean } {
+  const outcome: { value?: boolean } = {};
+  void request.then((value) => { outcome.value = value; });
+  return outcome;
 }
 
 describe('Workshop browser Auth provider', () => {
   beforeEach(() => restoreWindowParent());
   afterEach(() => restoreWindowParent());
 
-  it('loads the initial browser session when the provider starts', async () => {
-    const facade = createFacade(async () => ({
-      kind: 'unauthenticated',
-      reason: 'cookie-missing',
-    }));
-    const { unmount } = render(
-      <WorkshopBrowserAuthProvider createFacade={() => facade}>
-        <ConsumerProbe />
-      </WorkshopBrowserAuthProvider>,
-    );
+  describe('facade lifecycle', () => {
+    it('starts the facade on the top-level surface and loads the session', async () => {
+      const facade = createFacade(async () => UNAUTHENTICATED);
 
-    await waitFor(() => expect(facade.loadSession).toHaveBeenCalledTimes(1));
-    expect(facade.start).toHaveBeenCalledTimes(1);
-    expect(facade.setSurface).toHaveBeenCalledWith('workshop-top-level');
+      renderAuth(facade);
 
-    unmount();
-    expect(facade.stop).toHaveBeenCalledTimes(1);
-  });
-
-  it('selects the Tavern iframe Auth surface when Workshop is embedded', async () => {
-    setWindowParent({ postMessage: () => undefined });
-    const facade = createFacade(async () => ({
-      kind: 'unauthenticated',
-      reason: 'cookie-missing',
-    }));
-    render(
-      <WorkshopBrowserAuthProvider createFacade={() => facade}>
-        <ConsumerProbe />
-      </WorkshopBrowserAuthProvider>,
-    );
-
-    await waitFor(() => expect(facade.setSurface)
-      .toHaveBeenCalledWith('workshop-tavern-iframe'));
-  });
-
-  it('retains one consumer intent until explicit reauthorization completes once', async () => {
-    const requireConsumer = vi.fn(async (): Promise<BrowserAuthConsumerResult> => ({
-      kind: 'failure',
-      failure: {
-        kind: 'terminal',
-        stage: 'grant-exchange',
-        reason: 'consumer-not-authorized',
-      },
-      presentation: {
-        severity: 'error',
-        messageKey: 'permissionMissing',
-        actions: ['restart-login'],
-      },
-    }));
-    const facade = createFacade(requireConsumer);
-    render(
-      <WorkshopBrowserAuthProvider createFacade={() => facade}>
-        <ConsumerProbe />
-      </WorkshopBrowserAuthProvider>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'require' }));
-    await waitFor(() => expect(screen.getByTestId('dialog'))
-      .toHaveTextContent('consumer'));
-    expect(screen.getByTestId('error'))
-      .toHaveTextContent('permissionMissing');
-    expect(screen.getByTestId('result')).toHaveTextContent('idle');
-    expect(requireConsumer).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'complete' }));
-    await waitFor(() => expect(screen.getByTestId('result'))
-      .toHaveTextContent('true'));
-    expect(screen.getByTestId('dialog')).toHaveTextContent('closed');
-
-    fireEvent.click(screen.getByRole('button', { name: 'complete' }));
-    expect(screen.getByTestId('result')).toHaveTextContent('true');
-  });
-
-  it('cancels a pending consumer intent without starting another auth flow', async () => {
-    const facade = createFacade(async () => ({
-      kind: 'unauthenticated',
-      reason: 'cookie-missing',
-    }));
-    render(
-      <WorkshopBrowserAuthProvider createFacade={() => facade}>
-        <ConsumerProbe />
-      </WorkshopBrowserAuthProvider>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'require' }));
-    await waitFor(() => expect(screen.getByTestId('dialog'))
-      .toHaveTextContent('consumer'));
-    fireEvent.click(screen.getByRole('button', { name: 'close' }));
-
-    await waitFor(() => expect(screen.getByTestId('result'))
-      .toHaveTextContent('false'));
-    expect(facade.cancelLogin).toHaveBeenCalledTimes(1);
-    expect(facade.startLogin).not.toHaveBeenCalled();
-  });
-
-  it.each(['close', 'settings'] as const)(
-    'does not reopen consumer login when %s cancels a pending capability check',
-    async (action) => {
-      let finishCheck!: (result: BrowserAuthConsumerResult) => void;
-      const facade = createFacade(() => new Promise((resolve) => { finishCheck = resolve; }));
-      render(
-        <WorkshopBrowserAuthProvider createFacade={() => facade}>
-          <ConsumerProbe />
-        </WorkshopBrowserAuthProvider>,
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'require' }));
-      fireEvent.click(screen.getByRole('button', { name: action }));
-      await waitFor(() => expect(screen.getByRole('status', { name: 'Authorization result' })).toHaveTextContent('false'));
-      await act(async () => {
-        finishCheck({ kind: 'unauthenticated', reason: 'cookie-missing' });
-      });
-      expect(screen.getByRole('status', { name: 'Active dialog' })).toHaveTextContent(action === 'settings' ? 'settings' : 'closed');
-    },
-  );
-
-  it('keeps a retry active when a cancelled capability check completes late', async () => {
-    const checks: Array<(result: BrowserAuthConsumerResult) => void> = [];
-    const facade = createFacade(() => new Promise((resolve) => { checks.push(resolve); }));
-    render(
-      <WorkshopBrowserAuthProvider createFacade={() => facade}>
-        <ConsumerProbe />
-      </WorkshopBrowserAuthProvider>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'require' }));
-    fireEvent.click(screen.getByRole('button', { name: 'close' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Authorization result' })).toHaveTextContent('false'));
-    fireEvent.click(screen.getByRole('button', { name: 'require' }));
-    fireEvent.click(screen.getByRole('button', { name: 'require' }));
-    await act(async () => {
-      checks[1]!({ kind: 'unauthenticated', reason: 'cookie-missing' });
-      checks[0]!({ kind: 'superseded' });
+      await waitFor(() => expect(facade.loadSession).toHaveBeenCalled());
+      expect(facade.start).toHaveBeenCalledOnce();
+      expect(facade.setSurface).toHaveBeenCalledWith('workshop-top-level');
     });
-    expect(screen.getByRole('status', { name: 'Active dialog' })).toHaveTextContent('consumer');
-    fireEvent.click(screen.getByRole('button', { name: 'complete' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Authorization result' })).toHaveTextContent('true'));
+
+    it('stops the facade when the provider unmounts', async () => {
+      const facade = createFacade(async () => UNAUTHENTICATED);
+      const { unmount } = renderAuth(facade);
+      await waitFor(() => expect(facade.start).toHaveBeenCalled());
+
+      unmount();
+
+      expect(facade.stop).toHaveBeenCalledOnce();
+    });
+
+    it('selects the Tavern iframe surface when Workshop is embedded', async () => {
+      setWindowParent({ postMessage: () => undefined });
+      const facade = createFacade(async () => UNAUTHENTICATED);
+
+      renderAuth(facade);
+
+      await waitFor(() => expect(facade.setSurface).toHaveBeenCalledWith('workshop-tavern-iframe'));
+    });
+  });
+
+  describe('consumer intent', () => {
+    it('opens the consumer dialog with the failure presentation and keeps the intent pending', async () => {
+      const { result } = renderAuth(createFacade(async () => PERMISSION_MISSING));
+
+      const outcome = settle(requestDownload(result));
+
+      await waitFor(() => expect(result.current.dialog).toMatchObject({
+        kind: 'consumer',
+        consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+        initialErrorKey: 'permissionMissing',
+      }));
+      expect(outcome.value).toBeUndefined();
+    });
+
+    it('resolves the intent once reauthorization completes and closes the dialog', async () => {
+      const { result } = renderAuth(createFacade(async () => PERMISSION_MISSING));
+      const request = requestDownload(result);
+      await waitFor(() => expect(result.current.dialog?.kind).toBe('consumer'));
+
+      act(() => result.current.completeConsumerAuthorization());
+
+      await expect(request).resolves.toBe(true);
+      expect(result.current.dialog).toBeNull();
+    });
+
+    it('ignores a second completion after the intent resolved', async () => {
+      const { result } = renderAuth(createFacade(async () => PERMISSION_MISSING));
+      const request = requestDownload(result);
+      await waitFor(() => expect(result.current.dialog?.kind).toBe('consumer'));
+      act(() => result.current.completeConsumerAuthorization());
+      await request;
+
+      act(() => result.current.completeConsumerAuthorization());
+
+      expect(result.current.dialog).toBeNull();
+    });
+
+    it('cancels a pending intent without starting another auth flow', async () => {
+      const facade = createFacade(async () => UNAUTHENTICATED);
+      const { result } = renderAuth(facade);
+      const request = requestDownload(result);
+      await waitFor(() => expect(result.current.dialog?.kind).toBe('consumer'));
+
+      act(() => result.current.closeDialog());
+
+      await expect(request).resolves.toBe(false);
+      expect(facade.cancelLogin).toHaveBeenCalledOnce();
+      expect(facade.startLogin).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { action: 'closing', cancel: (auth: ReturnType<typeof useWorkshopBrowserAuth>) => auth.closeDialog(), dialog: undefined },
+      { action: 'opening settings', cancel: (auth: ReturnType<typeof useWorkshopBrowserAuth>) => auth.openSettings('/workshop'), dialog: 'settings' },
+    ])('does not reopen consumer login when $action cancels a pending capability check', async ({ cancel, dialog }) => {
+      let finishCheck!: (result: BrowserAuthConsumerResult) => void;
+      const { result } = renderAuth(createFacade(() => new Promise((resolve) => { finishCheck = resolve; })));
+      const request = requestDownload(result);
+
+      act(() => cancel(result.current));
+      await expect(request).resolves.toBe(false);
+      await act(async () => { finishCheck(UNAUTHENTICATED); });
+
+      expect(result.current.dialog?.kind).toBe(dialog);
+    });
+
+    it('keeps a retry active when a cancelled capability check completes late', async () => {
+      const checks: Array<(result: BrowserAuthConsumerResult) => void> = [];
+      const { result } = renderAuth(createFacade(() => new Promise((resolve) => { checks.push(resolve); })));
+      const cancelled = requestDownload(result);
+      act(() => result.current.closeDialog());
+      await expect(cancelled).resolves.toBe(false);
+
+      void requestDownload(result);
+      const retry = requestDownload(result);
+      await act(async () => {
+        checks[1]!(UNAUTHENTICATED);
+        checks[0]!({ kind: 'superseded' });
+      });
+
+      expect(result.current.dialog?.kind).toBe('consumer');
+      act(() => result.current.completeConsumerAuthorization());
+      await expect(retry).resolves.toBe(true);
+    });
   });
 
   it('requires an explicit login click and then resumes the captured intent', async () => {
     const loginListeners = new Set<(result: BrowserAuthLoginResult) => void>();
-    const facade = createFacade(async () => ({
-      kind: 'failure',
-      failure: {
-        kind: 'terminal',
-        stage: 'grant-exchange',
-        reason: 'consumer-not-authorized',
-      },
-      presentation: {
-        severity: 'error',
-        messageKey: 'permissionMissing',
-        actions: ['restart-login'],
-      },
-    }), loginListeners);
+    const facade = createFacade(async () => PERMISSION_MISSING, loginListeners);
+    const requests: Array<Promise<boolean>> = [];
+    function ConsumerDialogHost() {
+      const auth = useWorkshopBrowserAuth();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              requests.push(auth.requestConsumerAuthorization(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID));
+            }}
+          >
+            install
+          </button>
+          {auth.dialog ? (
+            <WorkshopAccountSettingsDialog reportingAvailable={false}
+              open
+              onOpenChange={(open) => {
+                if (!open) auth.closeDialog();
+              }}
+              returnTo={auth.dialog.returnTo}
+              {...(auth.dialog.kind === 'consumer'
+                ? {
+                    consumerPolicyId: auth.dialog.consumerPolicyId,
+                    initialErrorKey: auth.dialog.initialErrorKey,
+                    onConsumerAuthorized: auth.completeConsumerAuthorization,
+                  }
+                : {})}
+            />
+          ) : null}
+        </>
+      );
+    }
     render(
       <WorkshopBrowserAuthProvider createFacade={() => facade}>
         <ConsumerDialogHost />
@@ -323,12 +301,13 @@ describe('Workshop browser Auth provider', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'install' }));
-    expect(await screen.findByRole('button', { name: 'View Account error' }))
-      .toBeInTheDocument();
+    expect(await screen.findByRole('button', {
+      name: ui('viewFeedback', { label: settingsCopy.account, tone: ui('error') }),
+    })).toBeInTheDocument();
     expect(facade.startLogin).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
-    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(getDaoyuanWikiLegalDocument('en').title, 'u') }));
+    fireEvent.click(screen.getByRole('button', { name: settingsCopy.signIn }));
     act(() => {
       for (const listener of loginListeners) {
         listener({
@@ -350,8 +329,7 @@ describe('Workshop browser Auth provider', () => {
       }
     });
 
-    await waitFor(() => expect(screen.getByTestId('install-result'))
-      .toHaveTextContent('true'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await expect(requests[0]).resolves.toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });

@@ -9,8 +9,10 @@ import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
   packageReleaseAuthoringSnapshotDataSchemaV3,
   type PackageReleaseAuthoringSnapshotDataV3,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
   type PublicationSourceLineageV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/build-plan';
 
 export class PublicationAuthoringSnapshotError extends Error {
   readonly code = 'PUBLICATION_AUTHORING_SNAPSHOT_INVALID';

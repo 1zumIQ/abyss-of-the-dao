@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
-import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain';
+import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   WorkshopPreviewWorkerRuntime,
   type WorkshopPreviewWorkerTimer,
@@ -14,15 +15,15 @@ import {
 } from '@daoyuan/registry/client';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-
 import {
-  WorkshopPreviewBootstrapError,
-} from '@daoyuan/previewer/workshop/client/errors';
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
+
+import { WorkshopPreviewBootstrapError } from '@daoyuan/previewer/workshop/client/errors';
 import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
@@ -48,14 +49,6 @@ const unusedSolver: LocalPreviewSolverKernelV1 = Object.freeze({
 
 type WorkerMessageListener = (event: MessageEvent<unknown>) => void;
 type WorkerErrorListener = (event: Event) => void;
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
 
 async function createSignedRegistryFixture() {
   const indexIdentity = await identifyRegistryIndex({

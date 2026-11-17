@@ -11,7 +11,7 @@ import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
-import { getCharacterDetailRouteData } from '@/shared/catalog/character-detail-projection';
+import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
 
 type CharacterPageParams = {
@@ -20,13 +20,12 @@ type CharacterPageParams = {
 };
 
 // Keep the canonical document/RSC pair cacheable while intercepted modal
-// variants remain contextual and no-store.
+// variants remain contextual and no-store. Characters render on demand; the
+// characters layout rejects unknown versions, and an unknown name is a stored 404.
 export const dynamic = 'force-static';
-export const revalidate = false;
-
-export async function generateStaticParams() {
-  return wikiCatalog.getAllCharacterRouteParams();
-}
+// Catalog content: refreshed on catalog change, see "Page refresh" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 31_536_000;
 
 export async function generateMetadata({ params }: { params: Promise<CharacterPageParams> }): Promise<Metadata> {
   const { version: rawVersion, name: rawName } = await params;
@@ -80,7 +79,7 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const routeData = await getCharacterDetailRouteData(wikiCatalog, version, rawName);
+  const routeData = await getCharacterPageRouteData(wikiCatalog, version, rawName);
   if (!routeData) notFound();
 
   if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
@@ -90,9 +89,9 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   return (
     <>
       <StandaloneCharacterPage
-        character={routeData.character}
-        version={version}
-        navigationCharacters={routeData.charactersForNavigation}
+        entry={{ kind: 'builtin', version, character: routeData.character }}
+        neighbours={routeData.neighbours}
+        characterLinks={routeData.characterLinks}
         loreEntriesForLinks={routeData.loreEntriesForLinks}
       />
     </>

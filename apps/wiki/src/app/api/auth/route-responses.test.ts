@@ -72,7 +72,7 @@ vi.mock('@daoyuan/auth/wiki/embed-session', async (importOriginal) => ({
 vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
   createRuntimeDpopAttemptRepository: () => ({}),
-  createRuntimeDpopSecurityRepository: () => ({}),
+  createRuntimeDpopReplayPort: () => ({}),
   createRuntimeExternalEmbedAttemptRepository: () => ({}),
   createRuntimeEmbedGrantRepository: () => ({}),
 }));
@@ -128,8 +128,8 @@ const OAUTH_START_PAGE_HEADERS = Object.freeze({
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
 });
-const OAUTH_START_ERROR_PAGE = 'sha256:02cf22c02914ee965eb6cc02a5f4b5ff3a53034f061a98e8fd66de56b1e7b697';
-const OAUTH_START_UNAVAILABLE_PAGE = 'sha256:c318796b41698e69b154d8ee46d1aeb08fe9984b34ee8632842e85e6a3a6cac1';
+const OAUTH_START_ERROR_PAGE = 'sha256:d9ba68fe48287187ef2e17fdfbc7197249cd7f7b753540ef42b2fe1f25f83199';
+const OAUTH_START_UNAVAILABLE_PAGE = 'sha256:2e38ee7741bfde45ee472b4cd19f6487249346145c1e08d85468b79c36145474';
 const CLEARED = Object.freeze({
   primary: '__Host-daoyuan-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none',
   embed: '__Host-daoyuan-embed-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none; Partitioned',

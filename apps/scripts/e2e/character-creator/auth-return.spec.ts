@@ -153,7 +153,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     await creator.getByRole('searchbox', { name: '搜索情景与开场', exact: true }).fill('山门');
     await creator.getByRole('button', { name: '去验证', exact: true }).press('Enter');
     const gate = creator.frameLocator('iframe[title="Workshop preset access"]');
-    await expect(gate.getByRole('heading', { name: 'Sign in to continue previewing', exact: true })).toBeVisible();
+    await expect(gate.getByRole('heading', { name: 'Sign in to preview', exact: true })).toBeVisible();
     await expect(gate.getByRole('button', { name: 'Sign in with Discord', exact: true })).toBeDisabled();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'unauthenticated')).toBe(true);
     const anonymous = await readMetrics();
@@ -172,7 +172,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     expect(deniedSession.data.authenticated).toBe(true);
     expect((await page.request.get(`${workshop}${directoryPath}`)).status()).toBe(403);
     await notifySessionChange();
-    await expect(gate.getByRole('heading', { name: 'This account has no access', exact: true })).toBeVisible();
+    await expect(gate.getByRole('heading', { name: 'No access', exact: true })).toBeVisible();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'forbidden')).toBe(true);
     expect((await readMetrics()).pointerReads).toBe(baseline.pointerReads);
     await expect(creator.getByRole('heading', { name: '情景与开场预设', exact: true, level: 1 })).toBeVisible();

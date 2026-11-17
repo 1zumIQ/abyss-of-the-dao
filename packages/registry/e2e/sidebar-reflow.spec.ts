@@ -33,6 +33,15 @@ async function openDirectory(page: Page) {
   return page.getByRole('button', { name: "Toggle directory sidebar" });
 }
 
+test('a directory card lifts on desktop hover', async ({ page }) => {
+  await openDirectory(page);
+  const card = page.getByRole('article').first();
+  const top = () => card.evaluate((element) => element.getBoundingClientRect().top);
+  const restingTop = await top();
+  await card.hover();
+  await expect.poll(top).toBeLessThan(restingTop);
+});
+
 async function sampleNextClick(page: Page) {
   await page.getByRole('button', { name: "Toggle directory sidebar" }).evaluate((button) => {
     button.addEventListener('click', () => {
@@ -70,11 +79,17 @@ test('many cards move with the sidebar before changing columns and settle withou
     const second = start.cards[1];
     // The first visible rows must contain substantially more than three cards.
     expect(start.cards.filter((card) => card.y < 1000 && card.y + card.height > 0).length).toBeGreaterThan(6);
-    const lead = frames.find((frame) => frame.time > 40 && frame.time < 130)!;
+    // The slide starts about 40–50ms after the click, so a fixed sample time can land on the last still frame.
+    // Take the first frame that has moved, and require it early enough to precede the column change.
+    const movedFrom = (frame: Frame) => {
+      const card = frame.cards.find(({ key }) => key === first.key);
+      return card !== undefined && Math.abs(card.x - first.x) > 1;
+    };
+    const lead = frames.find((frame) => frame.time > 0 && movedFrom(frame))!;
     expect(lead).toBeDefined();
+    expect(lead.time).toBeLessThan(130);
     const leadFirst = lead.cards.find((card) => card.key === first.key)!;
     const leadSecond = lead.cards.find((card) => card.key === second.key)!;
-    expect(Math.abs(leadFirst.x - first.x)).toBeGreaterThan(1);
     expect(Math.abs(leadFirst.width - first.width)).toBeLessThan(1);
     expect(Math.abs((leadSecond.x - leadFirst.x) - (second.x - first.x))).toBeLessThan(1);
     const final = frames.at(-1)!;
@@ -116,7 +131,8 @@ for (const scrollY of [0, 2000]) {
     // again while layout/animations are in flight. Do not await each state.
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
-      await page.waitForTimeout(40);
+      // One painted frame between clicks: the next lands while the previous reflow is still animating.
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     }
     expect(await page.evaluate(() => window.sidebarExpandedStates))
       .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 === 0)));

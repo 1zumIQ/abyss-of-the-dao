@@ -49,10 +49,10 @@ describe('Workshop embedded access gate', () => {
     render(await WorkshopEmbedAccessGatePage({
       params: Promise.resolve({ state: 'denied' }), searchParams: Promise.resolve({ returnTo }),
     }));
-    expect(screen.queryByRole('button', { name: 'Switch Discord account' }) !== null)
+    expect(screen.queryByRole('button', { name: 'Switch account' }) !== null)
       .toBe(environment === 'preview');
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', returnTo);
-    expect(screen.getByRole('link', { name: 'Return to home' }))
+    expect(screen.getByRole('link', { name: 'Home' }))
       .toHaveAttribute('href', `${homeOrigin}/`);
   });
 
@@ -72,7 +72,7 @@ describe('Workshop embedded access gate', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: "Sign in to view Workshop entries" }))
+    expect(screen.getByRole('heading', { name: "Sign in to view entries" }))
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Sign in with Discord" }))
       .toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('Workshop embedded access gate', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: /temporarily unavailable to this account/u }))
+    expect(screen.getByRole('heading', { name: /unavailable for this account/u }))
       .toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/workshop');
     expect(screen.queryByRole('button', { name: /Discord/u })).not.toBeInTheDocument();
@@ -139,13 +139,13 @@ describe('Workshop embedded access gate', () => {
     );
 
     expect(screen.getByRole('heading', {
-      name: 'Workshop is temporarily unavailable',
+      name: 'Workshop unavailable',
     })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Try again" }))
       .toHaveAttribute('href', returnTo);
     expect(screen.queryByRole('button', { name: /Discord/u }))
       .not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Return to home' }))
+    expect(screen.getByRole('link', { name: 'Home' }))
       .toHaveAttribute('href', `${homeOrigin}/`);
   });
 });

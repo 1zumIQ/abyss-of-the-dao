@@ -1,12 +1,8 @@
-import {
-  workshopDymodEntryIdSchemaV1,
-  workshopDymodPackageIdSchemaV1,
-  workshopDymodVersionSchemaV1,
-} from '@daoyuan/domain/dymod/identity-contracts';
-import {
-  decodeCanonicalWorkshopRouteSegment,
-  workshopModalEntryEmbedPath,
-} from '@daoyuan/domain/entry-index';
+import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { decodeCanonicalWorkshopRouteSegment } from '@daoyuan/content/workshop-identity';
+
+import { registryReleaseHistoryApiPath } from './routes';
 
 export type WorkshopModalEntryRouteParams = Readonly<{ packageId: string; version: string; entryId: string }>;
 
@@ -18,15 +14,15 @@ export function decodeWorkshopPreviewRouteParams(
   const decodedEntryId = decodeCanonicalWorkshopRouteSegment(params.entryId);
   if (decodedPackageId === null || decodedVersion === null || decodedEntryId === null) return null;
 
-  const packageId = workshopDymodPackageIdSchemaV1.safeParse(decodedPackageId);
+  const packageId = packageIdSchemaV1.safeParse(decodedPackageId);
   const version = workshopDymodVersionSchemaV1.safeParse(decodedVersion);
-  const entryId = workshopDymodEntryIdSchemaV1.safeParse(decodedEntryId);
+  const entryId = entryIdSchema.safeParse(decodedEntryId);
   if (!packageId.success || !version.success || !entryId.success) return null;
   return { packageId: packageId.data, version: version.data, entryId: entryId.data };
 }
 
 
 export function workshopEntryPreviewApiPath(identity: WorkshopModalEntryRouteParams): string {
-  return workshopModalEntryEmbedPath(identity.packageId, identity.version, identity.entryId)
-    .replace('/workshop/embed/', '/workshop/api/registry/') + '/preview';
+  return `${registryReleaseHistoryApiPath(identity.packageId)}/${encodeURIComponent(identity.version)}`
+    + `/entries/${encodeURIComponent(identity.entryId)}/preview`;
 }

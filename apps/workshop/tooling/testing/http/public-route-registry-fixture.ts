@@ -3,16 +3,19 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_DISCOVERY_PATH_V1,
+  registryIndexPathnameV1,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/authority';
 
 const PUBLIC_BLOB_ORIGIN = 'https://workshop-http-semantics.invalid';
 const CONTENT_BASE_URL = `${PUBLIC_BLOB_ORIGIN}/`;
-const CURRENT_PATHNAME = '/workshop-static/registry/v1/current.json';
 const KEY_ID = 'workshop-http-semantics-v1';
 export const PUBLIC_ROUTE_FIXTURE_PUBLISHER_ID =
   `pub_v1_${'a'.repeat(32)}`;
@@ -139,8 +142,7 @@ Promise<SignedPublicRouteRegistryFixture> {
         + REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
     ).toISOString(),
     contentBaseUrl: CONTENT_BASE_URL,
-    indexPath:
-      `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
+    indexPath: registryIndexPathnameV1(indexIdentity.sha256),
     indexSha256: indexIdentity.sha256,
     indexByteLength: indexIdentity.byteLength,
     signature: {
@@ -167,7 +169,7 @@ Promise<SignedPublicRouteRegistryFixture> {
 
   return Object.freeze({
     contentBaseUrl: CONTENT_BASE_URL,
-    currentPathname: CURRENT_PATHNAME,
+    currentPathname: REGISTRY_DISCOVERY_PATH_V1,
     descriptorBytes,
     indexBytes: indexIdentity.bytes,
     indexPathname: `/${unsignedDescriptor.indexPath}`,

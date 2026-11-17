@@ -10,13 +10,19 @@ import {
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
+import { resetArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
 
 import { createAgentKnowledgeSearch } from './search';
 
-const catalog = { getVersionDataset: loadCharacterDataset, getLoreIndexData: loadLoreCatalogIndex };
+const catalog = {
+  getVersionDataset: (version: VersionKey) => loadCharacterDataset(generatedCatalogSource, version),
+  getLoreIndexData: (version: VersionKey) => loadLoreCatalogIndex(generatedCatalogSource, version),
+};
 const searchAssets = generatedCatalogSearchAssets;
 const knowledge = createAgentKnowledgeSearch({ catalog, searchAssets });
 
@@ -69,6 +75,44 @@ describe('Wiki Agent Catalog knowledge search', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('searches again after a failed resource load', async () => {
+    const revision = await generatedCatalogSearchAssets.loadSearchRevision('v53');
+    const identity = { sourceVersion: 'v53', scope: 'characters' } as const;
+    resetArtifactSearchProvider('server', identity, revision);
+    // Fails twice because the primary and the fallback each read the manifest once in a request.
+    let manifestFailures = 2;
+    const flaky = {
+      ...generatedCatalogSearchAssets,
+      loadManifest: async (...args: Parameters<typeof generatedCatalogSearchAssets.loadManifest>) => {
+        if (manifestFailures > 0) {
+          manifestFailures -= 1;
+          throw new Error('transient manifest read failure');
+        }
+        return generatedCatalogSearchAssets.loadManifest(...args);
+      },
+    };
+    const flakyKnowledge = createAgentKnowledgeSearch({ catalog, searchAssets: flaky });
+    const input = agentKnowledgeSearchInputSchema.parse({
+      query: '林若悠',
+      scope: 'characters',
+      version: 'v53',
+      limit: 5,
+    });
+
+    try {
+      await expect(flakyKnowledge.search(input))
+        .rejects.toMatchObject({ name: 'WikiAgentKnowledgeSearchUnavailableError' });
+      expect(manifestFailures).toBe(0);
+      const response = await flakyKnowledge.search(input);
+      expect(response.data.results).toContainEqual(expect.objectContaining({
+        kind: 'character',
+        title: '林若悠',
+      }));
+    } finally {
+      resetArtifactSearchProvider('server', identity, revision);
+    }
+  });
+
   it('searches the real lore index and emits canonical public paths', async () => {
     const response = await knowledge.search(
       agentKnowledgeSearchInputSchema.parse({
@@ -113,7 +157,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
       query: '宗门', scope: 'characters', limit: 10,
     });
     const dataset = await catalog.getVersionDataset(input.version);
-    const provider = getServerCatalogSearchProvider(searchAssets, {
+    const provider = await getServerCatalogSearchProvider(searchAssets, {
       sourceVersion: input.version,
       scope: 'characters',
     }, dataset.characters.map(({ id }) => `character:${id}`));

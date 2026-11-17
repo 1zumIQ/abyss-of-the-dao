@@ -6,17 +6,19 @@ import {
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
   authoringDraftEnvelopeSchemaV3,
+  type AuthoringDraftData,
+} from '@daoyuan/domain/mod-content/draft';
+import {
   applyAuthoringDraftSlices,
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
   authoringDraftSliceData,
   parseAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
-  type AuthoringDraftData,
   type AuthoringDraftSliceDataV1,
   type AuthoringDraftSlicePersistedSchemaVersion,
   type ParsedAuthoringDraftSliceV1,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft-slices';
 import { lowerWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -103,23 +105,23 @@ export function encodeAuthoringDraftSliceForStorage(
   });
 }
 
+/** Verifies one slice's stored bytes once, then parses its value once. */
 export function decodeAuthoringDraftSliceFromStorage(
-  rawAddress: Readonly<{ kind: string; itemKey: string }>,
+  address: AuthoringDraftSliceAddressV2,
   value: unknown,
   expected: Readonly<{ contentHash: string; payloadBytes: number }>,
 ): ParsedAuthoringDraftSliceV1 {
-  return decodeVersionedSlice(rawAddress, value, expected).slice;
+  return decodeVersionedSlice(address, value, expected).slice;
 }
 
 function decodeVersionedSlice(
-  rawAddress: Readonly<{ kind: string; itemKey: string }>,
+  address: AuthoringDraftSliceAddressV2,
   value: unknown,
   expected: Readonly<{ contentHash: string; payloadBytes: number }>,
 ): Readonly<{
   schemaVersion: AuthoringDraftSlicePersistedSchemaVersion;
   slice: ParsedAuthoringDraftSliceV1;
 }> {
-  const address = authoringDraftSliceAddressSchemaV2.parse(rawAddress);
   const canonicalJson = requireCanonicalJson(value);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   if (sha256(bytes) !== expected.contentHash) {
@@ -196,7 +198,7 @@ export function materializeAuthoringDraftFromStorage(
       throw new AuthoringDraftSliceIntegrityError('SLICE_REVISION_INVALID');
     }
     const { schemaVersion, slice: decoded } = decodeVersionedSlice(
-      { kind: slice.kind, itemKey: slice.itemKey },
+      authoringDraftSliceAddressSchemaV2.parse({ kind: slice.kind, itemKey: slice.itemKey }),
       slice.valueEnvelope,
       { contentHash: slice.valueHash, payloadBytes: slice.valueBytes },
     );

@@ -14,7 +14,7 @@ import {
   yankWorkshopPackageReleaseCommandCodec,
 } from '@daoyuan/workshop-governance/moderation/domain';
 
-export const publisherAdministrationOperationSchema = z.enum([
+const publisherAdministrationOperationSchema = z.enum([
   'status:ban',
   'status:unban',
   'role:grant:moderator',

@@ -21,7 +21,6 @@ export default defineOperation(workshopPublicationRetryContract, async (input, c
     attemptId: input.clientRequestId,
     latestAttemptId: before.attempts.at(-1)?.attemptId ?? null,
     canRetry: before.canRetry,
-    retryAvailableAt: before.retryAvailableAt,
     alreadyRegistered: existing !== undefined,
   };
   if (!input.apply) {
@@ -42,7 +41,7 @@ export default defineOperation(workshopPublicationRetryContract, async (input, c
   }
   return { status: 'passed', artifactPath, data: {
     ...report, applied: true, changed: receipt.changed, status: after.status,
-    canRetry: after.canRetry, retryAvailableAt: after.retryAvailableAt, alreadyRegistered: true,
+    canRetry: after.canRetry, alreadyRegistered: true,
     latestAttemptId: after.attempts.at(-1)?.attemptId ?? null,
     attemptStatus: attempt.status, attemptCount: after.attemptCount,
   } };

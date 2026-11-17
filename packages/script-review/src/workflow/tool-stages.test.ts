@@ -325,6 +325,54 @@ describe('Script Review tool stages', () => {
       ]);
     });
 
+    it('reuses a succeeded original scan as the baseline instead of rescanning the original', async () => {
+      const run = async (job: ScriptReviewRunnerJob) => exited(job.code === 'eval(input);'
+        ? scan([evalWarning])
+        : scan([evalWarning], [fetchIndicator]));
+      const original = harness({ run });
+      const scanned = await original.stages.originalScan(input);
+      if (scanned.outcome !== 'succeeded') throw new Error('Expected the original scan to succeed');
+      expect(Object.keys(scanned.output.findingKeys ?? {}).sort()).toEqual([scriptA, scriptB].sort());
+
+      const derived = harness({ run });
+      await derived.derivedViews.write(views[0]!, 'fetch("https://example.top/a"); eval(input);');
+      await derived.derivedViews.write(views[1]!, 'fetch("https://example.top/a");');
+      const reused = await derived.stages.derivedScan({
+        ...input,
+        derivedViews: views,
+        ...(scanned.output.findingKeys === undefined ? {} : { originalFindingKeys: scanned.output.findingKeys }),
+      });
+      // The same comments as with a rescanned baseline, from the derived views' jobs alone.
+      expect(reused).toMatchObject({
+        outcome: 'succeeded',
+        output: { comments: [{ title: 'Network address', view: { kind: 'derived', derivedViewId: 'webcrack' } }] },
+      });
+      expect(reused.outcome === 'succeeded' ? reused.output.comments : []).toHaveLength(1);
+      expect(derived.sandbox.run.mock.calls.map(([job]) => job.code)).toEqual([
+        'fetch("https://example.top/a"); eval(input);',
+        'fetch("https://example.top/a");',
+      ]);
+    });
+
+    it('scans the original itself when the baseline lacks a script, never assuming it clean', async () => {
+      const { stages, derivedViews, sandbox } = harness({
+        run: async (job) => exited(job.code === 'eval(input);'
+          ? scan([evalWarning])
+          : scan([evalWarning], [fetchIndicator])),
+      });
+      await derivedViews.write(views[0]!, 'fetch("https://example.top/a"); eval(input);');
+      await derivedViews.write(views[1]!, 'fetch("https://example.top/a");');
+
+      const result = await stages.derivedScan({ ...input, derivedViews: views, originalFindingKeys: { [scriptB]: [] } });
+      expect(result).toMatchObject({ outcome: 'succeeded', output: { comments: [{ title: 'Network address' }] } });
+      expect(result.outcome === 'succeeded' ? result.output.comments : []).toHaveLength(1);
+      expect(sandbox.run.mock.calls.map(([job]) => job.code)).toEqual([
+        'eval(input);',
+        'fetch("https://example.top/a"); eval(input);',
+        'fetch("https://example.top/a");',
+      ]);
+    });
+
     it('reports a derived view missing from the review workspace as a retryable failure', async () => {
       const { stages } = harness();
 

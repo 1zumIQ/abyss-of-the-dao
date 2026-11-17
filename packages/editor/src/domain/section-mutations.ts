@@ -4,10 +4,10 @@ import { z } from 'zod';
 import {
   draftStylePathSchemaV1,
   authoringDraftOpeningPresetsSliceValueSchemaV2,
-  labelSchema,
-  normalizedTextSchema,
   type ReadonlyAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
@@ -39,8 +39,8 @@ export const updateDraftBasicCommandSchemaV1 = createEnvelopeSchema(
 );
 
 const updateDraftRelationsBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend({
-  dependencies: z.record(labelSchema, normalizedTextSchema),
-  conflicts: z.record(labelSchema, normalizedTextSchema),
+  dependencies: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
+  conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
 });
 
 export const updateDraftRelationsBodySchemaV1 = createEnvelopeSchema(

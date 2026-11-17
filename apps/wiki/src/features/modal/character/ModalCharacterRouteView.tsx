@@ -4,12 +4,13 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { Button } from '@daoyuan/ui/button';
-import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
+import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { useRouter } from 'next/navigation';
+import { useMemo } from 'react';
 
 import {
   modalCharacterAssetCodec,
@@ -25,6 +26,7 @@ import {
   CharacterModalShell,
   MissingCharacterModalShell,
 } from "./CharacterModalShell";
+import type { CharacterEntry } from './character-entry';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
 import { ModalSearchHighlightProvider } from '../ModalSearchHighlightProvider';
 
@@ -33,6 +35,7 @@ type ModalCharacterRouteViewData =
     kind: 'missing-in-version';
     canonicalName: string;
     versionsWithCharacter: VersionKey[];
+    aliases?: readonly string[];
   }
   | {
     kind: 'found';
@@ -47,12 +50,21 @@ type FailedCharacterAsset = Readonly<{
 }>;
 
 /**
+ * A 404 asset belongs to another deployment; a 410 asset pins published
+ * revisions past retention. Either way the page holds stale references, so a
+ * refresh resolves current ones.
+ */
+function isMissingAsset(error: WikiCatalogDataError | undefined): boolean {
+  return error?.kind === 'http' && (error.status === 404 || error.status === 410);
+}
+
+/**
  * The reason a read failed, as far as its error establishes it. A 404 or a
  * version mismatch does not say which side is older, so the copy does not either.
  */
 function failureDescriptionKey(error: WikiCatalogDataError) {
   if (error.kind === 'network') return 'characterDetailsFailedDescription';
-  if (error.kind === 'http' && error.status === 404) return 'characterDetailsMissing';
+  if (isMissingAsset(error)) return 'characterDetailsMissing';
   if (error.kind === 'identity') return 'characterDetailsMismatch';
   if (error.kind === 'decode') return 'characterDetailsUnreadable';
   return 'characterDetailsServerFailed';
@@ -107,14 +119,11 @@ function ModalCharacterAssetPendingState({
       <div className="c-character-modal__content c-scroll-region" role="alert">
         <StatePanel
           icon={<CircleAlert strokeWidth={1.5} />}
+          tone="error"
           title={t('characterDetailsFailed')}
           description={t(failureDescriptionKey(failure.error))}
-          action={(
-            <>
-              <Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>
-              <CopyDiagnosticsButton report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)} />
-            </>
-          )}
+          action={<Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>}
+          details={<DiagnosticsDisclosure report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)} />}
         />
       </div>
     </ModalFrame>
@@ -158,15 +167,14 @@ function FoundModalCharacterRouteView({
   const failure: FailedCharacterAsset | undefined = characterResource.error
     ? { error: characterResource.error, resource: 'character' }
     : linksResource.error ? { error: linksResource.error, resource: 'links' } : undefined;
-  const hasMissingAsset = (
-    characterResource.error?.kind === 'http'
-    && characterResource.error.status === 404
-  ) || (
-    linksResource.error?.kind === 'http'
-    && linksResource.error.status === 404
+  const hasMissingAsset = isMissingAsset(characterResource.error) || isMissingAsset(linksResource.error);
+  const character = characterResource.data?.character;
+  const entry = useMemo<CharacterEntry | undefined>(
+    () => character && { kind: 'builtin', version, character },
+    [character, version],
   );
 
-  if (!characterResource.data || !linksResource.data) {
+  if (!entry || !characterResource.data || !linksResource.data) {
     return (
       <ModalCharacterAssetPendingState
         failure={failure}
@@ -190,8 +198,7 @@ function FoundModalCharacterRouteView({
   return (
     <ModalSearchHighlightProvider>
       <CharacterModalShell
-        character={characterResource.data.character}
-        version={version}
+        entry={entry}
         linkableCharacters={linksResource.data.charactersForNavigation}
         loreEntriesForLinks={linksResource.data.loreEntriesForLinks}
         availableVersions={characterResource.data.versionsWithCharacter}
@@ -217,6 +224,7 @@ export function ModalCharacterRouteView({
           name={data.canonicalName}
           version={version}
           availableVersions={data.versionsWithCharacter}
+          aliases={data.aliases}
           surface={surface}
         />
       </ModalSearchHighlightProvider>

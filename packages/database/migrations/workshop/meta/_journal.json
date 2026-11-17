@@ -183,6 +183,69 @@
       "when": 1794078611290,
       "tag": "20261107191011_contract_private_image_package_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794294427570,
+      "tag": "20261110070707_expand_wiki_datasets",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794457308085,
+      "tag": "20261112042148_contract_publication_registry_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794460725682,
+      "tag": "20261112051845_contract_workshop_execution_ownership",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794567425001,
+      "tag": "20261113105704_contract_shared_release_image_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794592419180,
+      "tag": "20261113175339_contract_redundant_trigger_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1794596532499,
+      "tag": "20261113190212_contract_workshop_execution_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794616220756,
+      "tag": "20261114003020_contract_remaining_guard_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794754566495,
+      "tag": "20261115145606_expand_wiki_review_and_generation_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1794758086613,
+      "tag": "20261115155446_expand_review_presence",
+      "breakpoints": true
     }
   ]
 }

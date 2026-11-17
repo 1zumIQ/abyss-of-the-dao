@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@daoyuan/monitoring": "workspace:*",
+    "@upstash/ratelimit": "catalog:",
     "@upstash/redis": "catalog:",
     "server-only": "catalog:"
   },

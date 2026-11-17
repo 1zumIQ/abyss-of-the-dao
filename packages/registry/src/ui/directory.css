@@ -2,14 +2,24 @@
 @import "./sidebar-motion.css";
 
 .c-directory {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   width: calc(100% - 2 * var(--workshop-gutter));
   margin-inline: auto;
+}
+
+/* Phones: the cards run 0.75rem from the screen edges, where the scrolling chip row starts too. */
+@media (width <= 40rem) {
+  .c-directory {
+    width: calc(100% - 1.5rem);
+  }
 }
 
 .c-directory__main {
   min-width: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 0.625rem;
 }
@@ -33,21 +43,6 @@
 .c-directory__main > .c-directory__loading {
   flex: 1;
   align-content: center;
-}
-
-/* The desktop sidebar is a fixed panel whose bottom edge sits 1rem above the
- * viewport. With an empty results column the page is short, so stretch the
- * column (header top -> sidebar bottom) and let the flex chain above carry
- * the empty box's dashed border down to that same edge. The main area's own
- * comfortable bottom padding yields to the same 1rem line while it shows. */
-@media (width > 40rem) {
-  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) {
-    padding-block-end: 1rem;
-  }
-
-  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) .c-directory__main {
-    min-height: calc(100dvh - var(--workshop-header-block-size) - 1rem);
-  }
 }
 
 .c-directory__main > .l-stack:not(:has(.c-pub-card)) > .c-directory-load-status {
@@ -162,154 +157,226 @@
   padding: 0.5rem;
 }
 
-@media (min-width: 40.001rem) {
+@media (width > 40rem) {
   .c-workshop-shell--directory {
     background: var(--bg);
   }
 
+  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) {
+    padding-block-end: var(--grid-sidebar-gutter);
+  }
+
   .c-directory {
     --directory-sidebar-width: 15rem;
-    --directory-layout-gap: 1rem;
+    --grid-sidebar-top: var(--workshop-header-block-size);
     display: grid;
     grid-template-columns: var(--directory-sidebar-width) minmax(0, 1fr);
-    width: calc(100% - 2rem);
-    gap: var(--directory-layout-gap);
+    width: calc(100% - 2 * var(--grid-sidebar-gutter));
+    gap: var(--grid-sidebar-gutter);
     align-items: stretch;
     /* Old columns may extend past the shrinking main track for one frame
      * before ResizeObserver runs. Clip at the page gutter, including shadows. */
     overflow-x: clip;
-    overflow-clip-margin: var(--directory-layout-gap);
+    overflow-clip-margin: var(--grid-sidebar-gutter);
   }
 
+  /* The rail stays fixed between the header and the page gutter (c-grid-sidebar insets), so it never moves when a
+   * filter shortens the results and its foot lines up with the in-flow preview dock. It fills that whole band: when
+   * the top bar scrolls away its top rises to 0.5rem and the rail grows with it, as in production. */
   .c-directory-sidebar {
     position: fixed;
-    top: var(--topbar-sidebar-top, var(--workshop-header-block-size));
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
-    height: calc(100dvh - var(--topbar-sidebar-top, var(--workshop-header-block-size)) - 1rem);
+    gap: 1.375rem;
+    width: var(--directory-sidebar-width);
     overflow-y: auto;
-    scrollbar-gutter: stable;
     scrollbar-width: thin;
-    padding: 1.25rem 0.875rem;
+    padding: 1rem 0.75rem 0.75rem;
     border: 0.0625rem solid var(--line);
     border-radius: 1.125rem;
     background: var(--panel);
     box-shadow: var(--shadow-surface);
-    inset-inline-start: 1rem;
-    width: var(--directory-sidebar-width);
     overscroll-behavior: contain;
   }
 
-  .c-directory-sidebar__intro {
-    padding-inline: 0.375rem;
-  }
-
-  .c-directory-sidebar__intro > svg {
-    display: none;
-  }
-
-  .c-directory-sidebar__intro h2 {
-    margin: 0;
-    font-size: 1.125rem;
-    font-weight: 700;
-  }
-
-  .c-directory-sidebar__intro p {
-    margin: 0.125rem 0 0;
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-  }
-
   .c-directory-sidebar__group {
+    position: relative;
     display: grid;
-    gap: 0.25rem;
+    gap: 0.5rem;
+    min-width: 0;
     margin: 0;
     padding: 0;
     border: 0;
   }
 
-  .c-directory-sidebar__group legend {
+  /* The group legend: a fieldset lays it out above its content, outside the grid gap. */
+  .c-directory-sidebar__label {
+    display: flex;
+    min-height: 1.25rem;
+    align-items: center;
     margin-bottom: 0.5rem;
-    padding-inline: 0.625rem;
+    padding-inline: 0.5rem;
+    color: var(--text-faint);
     font-size: 0.75rem;
-    color: var(--text-muted);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+
+  /* Sits on the label row, opposite the legend, while a theme is chosen. The fieldset's content box starts under
+     its legend, so the button climbs back by the legend's row and margin and centres on that row. */
+  .c-directory-sidebar__clear {
+    position: absolute;
+    top: -1.875rem;
+    inset-inline-end: 0.125rem;
+    height: 1.375rem;
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    border-radius: var(--radius-full);
+    color: var(--gold-bright);
+    background: none;
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* The clear button is a little taller than the label row, which grows to hold it. */
+  .c-directory-sidebar__group:has(> .c-directory-sidebar__clear) > .c-directory-sidebar__label {
+    min-height: 1.375rem;
+  }
+
+  .c-directory-sidebar__clear:hover {
+    background: var(--gold-softer);
+  }
+
+  .c-directory-sidebar__clear:focus-visible {
+    outline: 0.125rem solid var(--ring);
+    outline-offset: -0.125rem;
+  }
+
+  .c-directory-sidebar__options {
+    display: grid;
+    gap: 0.125rem;
   }
 
   .c-directory-sidebar__option {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    min-height: 2.625rem;
-    padding: 0.5rem 0.75rem;
+    gap: 0.625rem;
+    min-height: 2.25rem;
+    padding: 0 0.625rem 0 0.375rem;
     border-radius: 0.625rem;
-    cursor: pointer;
+    color: var(--text);
     font-size: 0.875rem;
-  }
-
-  .c-directory-sidebar__option input {
-    accent-color: var(--gold);
-    width: 0.875rem;
-    height: 0.875rem;
-  }
-
-  .c-directory-sidebar__option:has(input:checked) {
-    background: var(--gold-soft);
-    color: var(--gold-bright);
-    font-weight: 650;
-  }
-
-  .c-directory-sidebar__option:has(input:checked)::before {
-    position: absolute;
-    left: 0;
-    top: 0.625rem;
-    bottom: 0.625rem;
-    width: 0.1875rem;
-    border-radius: 1rem;
-    background: var(--gold);
-    content: '';
+    cursor: pointer;
   }
 
   .c-directory-sidebar__option:hover {
-    background: var(--panel-soft);
+    background: var(--accent);
   }
 
-  .c-directory-sidebar__reset {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    border: 0;
-    background: transparent;
+  .c-directory-sidebar__option:has(> input:focus-visible) {
+    outline: 0.125rem solid var(--ring);
+    outline-offset: -0.125rem;
+  }
+
+  /* A soft tile holding the theme glyph: neutral at rest, gold-tinted on hover, solid gold when chosen. */
+  .c-directory-sidebar__glyph {
+    display: grid;
+    flex: none;
+    width: 1.625rem;
+    height: 1.625rem;
+    place-items: center;
+    border-radius: 0.5rem;
     color: var(--text-muted);
-    padding: 0.5rem 0.75rem;
-    font-size: 0.8125rem;
-    cursor: pointer;
+    background: var(--muted);
   }
 
-  .c-directory-sidebar__reset svg {
+  .c-directory-sidebar__glyph svg {
+    width: 0.9375rem;
+    height: 0.9375rem;
+  }
+
+  .c-directory-sidebar__option:not(:has(> input:checked)):hover .c-directory-sidebar__glyph {
+    color: var(--gold-bright);
+    background: var(--gold-softer);
+  }
+
+  .c-directory-sidebar__option-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .c-directory-sidebar__option:has(> input:checked) {
+    color: var(--gold-bright);
+    background: var(--gold-soft);
+    font-weight: 600;
+  }
+
+  .c-directory-sidebar__option:has(> input:checked) .c-directory-sidebar__glyph {
+    color: var(--primary-foreground);
+    background: var(--gold);
+  }
+
+  /* Shortcuts sit at the foot of the rail. */
+  .c-directory-sidebar__links {
+    display: grid;
+    gap: 0.125rem;
+    margin-top: auto;
+    padding-top: 0.625rem;
+    border-top: 0.0625rem solid var(--line);
+  }
+
+  .c-directory-sidebar__link {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.625rem;
+    padding-inline: 0.5rem;
+    border-radius: 0.625rem;
+    color: var(--text);
+    font-size: 0.8125rem;
+    text-decoration: none;
+  }
+
+  .c-directory-sidebar__link:hover {
+    background: var(--accent);
+  }
+
+  .c-directory-sidebar__link-icon {
+    display: grid;
+    flex: none;
+    width: 1.875rem;
+    height: 1.875rem;
+    place-items: center;
+    border-radius: 0.5rem;
+    color: var(--gold);
+    background: var(--gold-softer);
+  }
+
+  .c-directory-sidebar__link-icon svg {
     width: 1rem;
     height: 1rem;
   }
 
-  .c-directory-sidebar__links {
+  .c-directory-sidebar__link-copy {
     display: grid;
-    gap: 0.5rem;
-    margin-top: auto;
-    border-top: 0.0625rem solid var(--line);
-    padding-top: 0.75rem;
+    flex: 1;
+    min-width: 0;
+    gap: 0.0625rem;
+    line-height: 1.3;
   }
 
-  .c-directory-sidebar__links a {
-    display: flex;
-    justify-content: space-between;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-    border-radius: 0.5rem;
+  .c-directory-sidebar__link-copy small {
+    color: var(--text-faint);
+    font-size: 0.75rem;
   }
 
-  .c-directory-sidebar__links a:hover {
-    background: var(--panel-soft);
+  .c-directory-sidebar__link-arrow {
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--text-faint);
   }
 
   .c-directory__banner {
@@ -385,11 +452,11 @@
   --scope-control-option-padding: 0 0.5rem;
   --scope-control-option-icon: 0.875rem;
   --scope-control-hint-gap: 0.125rem;
-  --scope-control-hint-icon: 0.75rem;
+  --scope-control-hint-icon: 0.6875rem;
   --scope-control-hint-entry-gap: 0.1875rem;
   --scope-control-sub-padding: 0 0.375rem;
   --scope-control-sub-gap: 0.25rem;
-  --scope-control-sub-font-size: 0.625rem;
+  --scope-control-sub-font-size: 0.6875rem;
   --scope-control-sub-icon: 0.8125rem;
   /* Position within the list-controls entrance; the sort capsule sets its own. */
   --app-entrance-segment-index: 0;
@@ -413,8 +480,6 @@
   border-radius: var(--radius-full);
   background: var(--background);
   box-shadow: var(--segment-track-shadow);
-  backdrop-filter: blur(0.5rem) saturate(130%);
-  -webkit-backdrop-filter: blur(0.5rem) saturate(130%);
 }
 
 /* The indicator spans the active segment; segment widths follow the cell
@@ -444,6 +509,14 @@
   width: calc(
     100% * var(--scope-control-installed-weight) / var(--scope-control-total)
     - (var(--scope-control-inset) * 2)
+  );
+}
+
+/* Favorited follows the weighted installed segment. */
+.c-directory-scope[data-scope='favorited']::before {
+  left: calc(
+    100% * (1 + var(--scope-control-installed-weight)) / var(--scope-control-total)
+    + var(--scope-control-inset)
   );
 }
 
@@ -482,15 +555,15 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-directory-scope__cell:not([data-active='true']):not(:has(> .c-directory-scope__option:disabled)):hover::after {
+  .c-directory-scope__cell:not([data-active='true']):hover::after {
     opacity: 1;
   }
 
-  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option:not(:disabled) {
+  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option {
     color: var(--gold-bright);
   }
 
-  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option:not(:disabled) svg {
+  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option svg {
     opacity: 1;
     transform: translateY(-0.0625rem) scale(1.08);
   }
@@ -538,11 +611,6 @@
   font-weight: 600;
 }
 
-.c-directory-scope__option:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
 .c-directory-scope__option:focus-visible,
 .c-directory-scope__sub-option:focus-visible {
   outline: 0.125rem solid var(--ring);
@@ -566,7 +634,7 @@
   transform: scale(1);
 }
 
-.c-directory-scope__option:active:not(:disabled) svg {
+.c-directory-scope__option:active svg {
   transform: scale(0.95);
 }
 
@@ -769,6 +837,7 @@
   --scope-control-option-padding: 0 0.25rem;
   --scope-control-option-icon: 1rem;
   --scope-control-hint-gap: 0.25rem;
+  --scope-control-hint-icon: 0.75rem;
   --scope-control-sub-padding: 0 0.25rem;
   --scope-control-sub-font-size: 0.5625rem;
   width: 100%;
@@ -808,6 +877,199 @@
   }
 }
 
+/* The desktop directory's three segment controls (content type, scope, sort) share one flat track: unchosen
+ * options in the muted text colour, no track or indicator shadow. The phone menu keeps the shipped capsules. */
+@media (width > 40rem) {
+  .c-directory-sidebar .c-segmented,
+  .c-directory-scope:not(.c-directory-scope--compact),
+  .c-directory-sort--desktop {
+    --segment-option-text: var(--text-muted);
+    --segment-track-shadow: none;
+    --segment-indicator-shadow: none;
+  }
+
+  /* The design's sort capsule: 7.5rem for its three icon options. */
+  .c-icon-segment.c-directory-sort--desktop {
+    width: 7.5rem;
+  }
+
+  /* Sort icons rest a little smaller and softer than the chosen one, as the scope's icons do. */
+  .c-directory-sort--desktop .c-icon-segment__option svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    opacity: 0.82;
+    transform: scale(0.95);
+    transition: opacity 160ms ease, transform 180ms ease;
+  }
+
+  .c-directory-sort--desktop .c-icon-segment__option:is([data-state="on"], [aria-checked="true"]) svg {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* An update is waiting: a gold dot after the installed label while its cell is collapsed. */
+.c-directory-scope__dot {
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--gold-bright);
+  box-shadow: 0 0 0 0.125rem color-mix(in srgb, var(--gold-bright) 22%, transparent);
+}
+
+/* Directory title: mark, page heading and a one-line count, leading the list head row. On phones the
+ * mobile top bar carries the title, so it only renders from the tablet breakpoint up. */
+.c-directory-title {
+  display: none;
+}
+
+/* Active filters: one removable chip per filter, under the head row. */
+.c-directory-chips {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.c-directory-chips__label {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+
+.c-directory-chip {
+  display: inline-flex;
+  flex: none;
+  height: 1.875rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.375rem 0 0.75rem;
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: var(--gold-softer);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-directory-chip svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--text-muted);
+}
+
+.c-directory-chip:hover {
+  border-color: var(--gold);
+}
+
+.c-directory-chips__reset {
+  flex: none;
+  height: 1.875rem;
+  padding-inline: 0.625rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: none;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.c-directory-chips__reset:hover {
+  background: var(--gold-softer);
+}
+
+:is(.c-directory-chip, .c-directory-chips__reset):focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+/* Empty results: a content-high dashed box with a gold icon circle, the copy and one gold outline action. */
+.c-directory__main > .l-stack > .c-directory-empty {
+  flex: none;
+  align-content: start;
+}
+
+.c-empty.c-directory-empty {
+  gap: 0.625rem;
+  padding: 4rem 1.5rem;
+  border-radius: 1rem;
+}
+
+@media (width <= 40rem) {
+  .c-empty.c-directory-empty {
+    padding: 3rem 1.25rem;
+  }
+}
+
+.c-directory-empty .c-empty__title {
+  margin-top: 0.25rem;
+  font-size: 1rem;
+  letter-spacing: normal;
+}
+
+.c-directory-empty .c-empty__description {
+  max-width: 22rem;
+  font-size: 0.8125rem;
+}
+
+.c-directory-empty .c-empty__action {
+  margin-top: 0.5rem;
+}
+
+.c-directory-empty .c-empty__action [data-slot="button"] {
+  height: 2.5rem;
+  padding-inline: 1.25rem;
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.c-directory-empty .c-empty__action [data-slot="button"]:hover {
+  background: var(--gold-softer);
+}
+
+/* Empty results: a gold icon circle above the shared empty copy and its one recovery action. */
+.c-directory-empty__icon {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: 50%;
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-directory-empty__icon svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+@media (width <= 40rem) {
+  /* Chips scroll sideways in one row instead of pushing the results down. */
+  .c-directory-chips {
+    flex-wrap: nowrap;
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .c-directory-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .c-directory-chips__label {
+    display: none;
+  }
+}
+
 @media (min-width: 40.001rem) {
 
   .c-pub-list-head.c-pub-list-head--gallery {
@@ -827,11 +1089,100 @@
     font-weight: 500;
   }
 
+  /* With a title leading the row, the title takes the free space and scope and sort close up on the right. */
+  .c-pub-list-head--gallery:has(> .c-directory-title) {
+    min-height: 2.75rem;
+    gap: 0.75rem 0.5rem;
+  }
+
+  .c-pub-list-head--gallery:has(> .c-directory-title) :is(.c-directory-scope, .c-directory-sort) {
+    margin-inline: 0;
+  }
+
+  /* The title holds the start of the row; scope and sort follow as one group, which wraps under the title,
+     from the start, when the row runs out. */
+  .c-pub-list-head--gallery:has(> .c-directory-title) {
+    justify-content: flex-start;
+  }
+
+  .c-pub-list-head__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Without the list controls (registry still loading or unavailable), the title stands alone in the row. */
+  .c-directory-head {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+  }
+
+  .c-directory-title {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.75rem;
+    margin-inline-end: auto;
+    padding-inline-end: 0.5rem;
+  }
+
+  .c-directory-title__mark {
+    display: grid;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    border: 0.0625rem solid var(--line-gold);
+    border-radius: 0.625rem;
+    color: var(--gold-bright);
+    background: var(--gold-softer);
+  }
+
+  .c-directory-title__mark svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .c-directory-title h1 {
+    margin: 0;
+    font-family: var(--font-family-serif);
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .c-directory-title__meta {
+    margin: 0;
+    padding-inline-start: 0.75rem;
+    border-inline-start: 0.0625rem solid var(--line-strong);
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .c-directory-title__meta b {
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
 }
 
 .c-pub-card__footer {
   display: block;
-  margin-top: 0.125rem;
+  padding-top: 0.125rem;
+}
+
+.c-pub-card--gallery .c-pub-card__actions {
+  padding-top: 0;
+}
+
+.c-pub-card--gallery .c-pub-tags > li {
+  display: flex;
 }
 
 @media (width > 40rem) {
@@ -840,21 +1191,24 @@
   }
 }
 
+/* Publisher, downloads and date over the foot of the cover, on a scrim that fades from clear to near-black so the
+   cover runs into it with no edge. */
 .c-pub-card__media-meta {
   --package-meta-font-size: 0.75rem;
-  --package-meta-icon-size: 1rem;
-  --package-meta-gap: 0.375rem;
+  --package-meta-line-height: 1.125rem;
+  --package-meta-avatar-size: 1.125rem;
+  --package-meta-icon-size: 0.8125rem;
+  --package-meta-gap: 0.5rem;
   --text: #fff;
-  --text-muted: #f2f2f4;
-  --text-faint: #e5e5e9;
-  --panel-raised: rgb(0 0 0 / 0.3);
+  --text-muted: rgb(255 255 255 / 0.9);
+  --text-faint: rgb(255 255 255 / 0.9);
   --gold-bright: #ffe0a0;
   position: absolute;
   z-index: 1;
   inset: auto 0 0;
-  padding: 1.5rem 0.625rem 0.5rem;
-  color: #fff;
-  background: linear-gradient(transparent, rgb(10 12 18 / 0.82) 45%);
+  padding: 1.5rem 0.75rem 0.4375rem;
+  color: rgb(255 255 255 / 0.9);
+  background: linear-gradient(to bottom, transparent, rgb(10 10 10 / 0.82) 45%);
   pointer-events: none;
 }
 
@@ -869,30 +1223,35 @@
   flex-wrap: nowrap;
   align-items: center;
   font-size: var(--package-meta-font-size);
-  line-height: var(--package-meta-icon-size);
+  line-height: var(--package-meta-line-height);
 }
 
 /* Reveal decorative cover metadata from the whole card, including keyboard focus.
-   Keep installation status visible; touch layouts always show the metadata. */
-@media (width > 40rem) and (hover: hover) and (pointer: fine) {
-  .c-pub-card:not(:hover):not(:focus-within) :is(
-    .c-pub-card__type,
-    .c-pub-card__media-version,
-    .c-pub-card__media-meta
-  ) {
-    opacity: 0;
-  }
-}
+   Type and installation pills stay visible; touch layouts always show the metadata. */
 
 .c-pub-card--gallery .c-pub-split-action {
   gap: 0.25rem;
 }
 
 .c-pub-card--gallery :is(.c-pub-split-action, .c-pub-card-leading) > [data-slot="button"] {
-  min-height: 1.875rem;
-  padding: 0.25rem 0.625rem;
-  font-size: 0.75rem;
+  min-height: 1.75rem;
+  padding: 0 0.75rem;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
   flex: 0 0 auto;
+}
+
+.c-pub-card--gallery :is(.c-pub-split-action, .c-pub-card-leading) > [data-slot="button"] svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+@media (width <= 40rem) {
+  .c-pub-card--gallery :is(.c-pub-split-action, .c-pub-card-leading) > [data-slot="button"] {
+    min-height: 2rem;
+    padding-inline: 0.875rem;
+  }
 }
 
 .c-pub-card--gallery .c-pub-pin-select {
@@ -900,22 +1259,42 @@
   min-height: 1.875rem;
 }
 
-.c-pub-card-utilities {
-  --card-pin-size: 2.25rem;
-  position: relative;
+/* The design's install tones: Update on a soft gold fill, Installed as a quiet green outline mark. */
+.c-pub-card--gallery .c-pub-card-leading > [data-slot="button"][data-tone="update"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+}
+
+.c-pub-card--gallery .c-pub-card-leading > [data-slot="button"][data-tone="update"]:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.c-pub-card-installed {
   display: inline-flex;
   flex: 0 0 auto;
+  height: 1.75rem;
   align-items: center;
-  gap: 0.125rem;
-  margin-inline-start: auto;
-  inline-size: calc(var(--card-pin-size) + 2rem);
+  gap: 0.25rem;
+  padding-inline: 0.75rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--success);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.c-pub-card--gallery .c-pub-card-utilities {
-  --card-pin-size: 1.875rem;
+.c-pub-card-installed svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
 }
 
-.c-pub-card-action-row {
+/* One row: the install control first, the utilities at the end. */
+.c-pub-card--gallery .c-pub-split-action.c-pub-card-action-row {
   flex-wrap: nowrap;
 }
 
@@ -928,21 +1307,20 @@
   min-width: 0;
 }
 
-.c-pub-card-pin {
+/* Feedback, share, the star and the pin in one row; narrow cards and phones keep the star and fold the rest
+   into ⋯. */
+.c-pub-card-utilities {
   display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
   margin-inline-start: auto;
 }
 
 .c-pub-card-placeholders {
-  display: none;
-  position: absolute;
-  inset-inline-end: calc(var(--card-pin-size) + 0.125rem);
-  inset-block-start: 50%;
-  transform: translateY(-50%);
-  inline-size: var(--card-utility-items-width, 5.5rem);
+  display: inline-flex;
+  inline-size: var(--card-utility-items-width, 3.75rem);
   overflow: hidden;
   align-items: center;
-  gap: 0.125rem;
   opacity: 1;
   transition: inline-size 220ms var(--ease-standard), opacity 160ms ease;
 }
@@ -953,61 +1331,87 @@
   pointer-events: none;
 }
 
-.c-pub-card-placeholder-items {
+.c-pub-card-placeholder-items,
+.c-pub-card-favorite-slot {
   display: inline-flex;
   flex: none;
   width: max-content;
-  gap: 0.125rem;
 }
 
-.c-pub-card-utility-toggle-slot {
-  position: absolute;
-  inset-inline-end: calc(var(--card-pin-size) + 0.125rem);
-  inset-block-start: 50%;
-  transform: translateY(-50%);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 160ms ease;
+.c-pub-card-pin {
+  display: inline-flex;
 }
 
-.c-pub-card-utility-toggle-slot[data-visible="true"] {
-  opacity: 1;
-  pointer-events: auto;
+.c-pub-card-utility-slot {
+  display: inline-grid;
 }
 
-.c-pub-card-placeholders .c-pub-card-placeholder,
-.c-pub-card-utility-menu .c-pub-card-placeholder,
+.c-pub-card-utility-slot > * {
+  grid-area: 1 / 1;
+}
+
+:is(.c-pub-card-placeholders, .c-pub-card-utility-menu) .c-pub-card-placeholder,
+.c-pub-card-favorite-slot .c-pub-favorite,
 .c-pub-card-utilities .c-pub-card-utility-toggle {
-  width: 1.75rem;
+  width: 1.875rem;
+  height: 1.875rem;
   min-height: 1.875rem;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-full);
   color: var(--text-muted);
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-pub-card-favorite-slot .c-pub-favorite:hover:not(:disabled),
+  .c-pub-card-utilities .c-pub-card-utility-toggle:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--accent);
+  }
+}
+
+/* Feedback and share are not available yet: full colour like their neighbours, but no hover invitation. */
+.c-pub-card-placeholder[aria-disabled="true"] {
+  cursor: default;
+}
+
+.c-pub-card-placeholder[aria-disabled="true"]:hover {
+  color: var(--text-muted);
+  background: transparent;
 }
 
 .c-pub-card-placeholder svg,
+.c-pub-favorite svg,
 .c-pub-card-utility-toggle svg {
   flex: none;
   width: 1rem;
   height: 1rem;
 }
 
-.c-pub-card-utilities .c-pub-card-utility-toggle {
-  width: 1.875rem;
-  height: 1.875rem;
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-full);
-  background: var(--panel-strong);
+/* A favorited package keeps its filled star gold wherever it is placed. */
+.c-pub-favorite[aria-pressed='true'],
+.c-pub-favorite[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--gold-bright);
 }
 
-.c-pub-card-utilities .c-pub-card-utility-toggle:hover:not(:disabled) {
-  color: var(--gold-bright);
-  border-color: var(--line-gold);
-  background: var(--muted);
+.c-pub-card-utilities .c-pub-card-utility-toggle[data-state="open"] {
+  color: var(--text);
+  background: var(--accent);
+}
+
+/* The ⋯ and the version pin share a slot as the utilities change layout. */
+.c-pub-card-utilities .c-pub-card-utility-toggle {
+  transition: opacity 160ms var(--ease-out);
+}
+
+.c-pub-card-utilities .c-pub-card-utility-toggle:disabled {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .c-pub-card-utility-toggle svg {
-  transition: transform 160ms ease;
+  transition: transform 160ms var(--ease-out);
 }
 
 .c-pub-card-utility-toggle[data-state="open"] svg {
@@ -1017,6 +1421,7 @@
 .c-pub-card-utility-menu {
   display: flex;
   width: max-content;
+  align-items: center;
   gap: 0.125rem;
   padding: 0.25rem;
   border-radius: var(--radius-full);
@@ -1041,42 +1446,55 @@
   to { opacity: 0; transform: translateX(0.375rem); }
 }
 
+/* Phones: a 2rem primary control, and the star and ⋯ reach a 44px hit area without growing the row. */
 @media (width <= 40rem) {
-  .c-pub-card-utilities { inline-size: auto; }
-  .c-pub-card-utility-toggle,
-  .c-pub-card-utility-menu {
-    display: none;
+  .c-pub-card-installed {
+    height: 2rem;
+    padding-inline: 0.875rem;
+  }
+
+  .c-pub-card--gallery .c-pub-card-utilities :is(.c-pub-card-favorite-slot .c-pub-favorite, .c-pub-card-utility-toggle) {
+    position: relative;
+    width: 2rem;
+    height: 2rem;
+    min-height: 2rem;
+    min-block-size: 2rem;
+    min-inline-size: 2rem;
+  }
+
+  :is(.c-pub-card-favorite-slot .c-pub-favorite, .c-pub-card-utilities .c-pub-card-utility-toggle)::after {
+    content: "";
+    position: absolute;
+    inset: -0.375rem;
   }
 }
 
-@media (width > 40rem) {
-  .c-pub-card-placeholders {
-    display: inline-flex;
-  }
+/*
+ * Desktop cards stay quiet until hovered or focused, as in production: the cover's type, version and details, and a
+ * plain Install, fade in with the card's hover. The installation pill stays; touch layouts always show everything.
+ */
+.c-pub-card :is(.c-pub-card__type, .c-pub-card__media-version, .c-pub-card__media-meta),
+.c-pub-card-leading > [data-reveal-on-hover] {
+  transition: opacity 160ms var(--ease-out), background-color 160ms ease;
 }
 
 @media (width > 40rem) and (hover: hover) and (pointer: fine) {
+  .c-pub-card:not(:hover):not(:focus-within) :is(.c-pub-card__type, .c-pub-card__media-version, .c-pub-card__media-meta) {
+    opacity: 0;
+  }
+
   .c-pub-card--gallery:not(:hover):not(:focus-within) [data-reveal-on-hover="true"] {
     opacity: 0;
     pointer-events: none;
   }
 }
 
-.c-pub-card-leading > [data-reveal-on-hover] {
-  transition: opacity 160ms ease, background-color 160ms ease;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .c-pub-card-leading > [data-reveal-on-hover] {
-    transition: none;
-  }
-
-  .c-pub-card-utility-toggle svg {
-    transition: none;
-  }
-
+  .c-pub-card :is(.c-pub-card__type, .c-pub-card__media-version, .c-pub-card__media-meta),
+  .c-pub-card-leading > [data-reveal-on-hover],
   .c-pub-card-placeholders,
-  .c-pub-card-utility-toggle-slot {
+  .c-pub-card-utilities .c-pub-card-utility-toggle,
+  .c-pub-card-utility-toggle svg {
     transition: none;
   }
 
@@ -1090,37 +1508,39 @@
   font-size: 0.6875rem;
 }
 
-.c-pub-card__media-state {
-  position: absolute;
-  z-index: 1;
-  top: 0.5rem;
-  right: 0.5rem;
-  max-width: 65%;
-  display: grid;
-  justify-items: end;
-  gap: 0.25rem;
-}
-
-.c-pub-card__media-version, .c-pub-card__media-state .c-pub-action-status {
-  padding: 0.125rem 0.375rem;
-  border: 0.0625rem solid rgb(255 255 255 / 0.2);
+/* Version pill under the type over a thumbnail, and the installation pill under them. */
+.c-pub-card__media-version, .c-pub-card__badges .c-pub-action-status {
+  border: 0.0625rem solid rgb(255 255 255 / 0.18);
   border-radius: var(--radius-full);
-  background: rgb(10 12 18 / 0.65);
-  color: #fff;
-  font-size: 0.625rem;
-  line-height: 1.4;
+  color: #ececec;
+  background: rgb(14 14 14 / 0.68);
+  font-size: 0.6875rem;
+  font-weight: 600;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  -webkit-backdrop-filter: blur(0.375rem);
+  backdrop-filter: blur(0.375rem);
 }
 
-.c-pub-card__media-state .c-pub-action-status {
+.c-pub-card__media-version {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The placeholder art sets the version once the thumbnail fails to load. */
+.c-pub-card__media:has(> .c-pub-card__media-image[hidden]) .c-pub-card__media-version {
+  display: none;
+}
+
+.c-pub-card__badges .c-pub-action-status {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  height: 1.375rem;
   margin: 0;
   max-width: 100%;
-  font-size: 0.625rem;
+  padding-inline: 0.5rem;
+  line-height: 1;
 }
 
 .c-pub-action-status__icon {
@@ -1136,12 +1556,6 @@
 
 .c-directory-sort--mobile { display: none; }
 
-@media (width > 40rem) {
-  .c-directory-sort {
-    --sort-control-height: 2.25rem;
-  }
-}
-
 @media (width <= 40rem) {
   .c-directory-sort--mobile {
     display: flex;
@@ -1155,14 +1569,25 @@
   .c-pub-list-head--gallery:has(.c-directory-sort--desktop) { display: none; }
 }
 
-.c-pub-card__media-state .c-pub-action-status[data-state="planned"] {
+.c-pub-card__badges .c-pub-action-status[data-state="installed"] {
+  border-color: rgb(133 173 149 / 0.5);
+  color: #b5d4c1;
+}
+
+.c-pub-card__badges .c-pub-action-status[data-state="update"] {
+  border-color: rgb(228 200 120 / 0.6);
+  color: #15110a;
+  background: #e4c878;
+}
+
+.c-pub-card__badges .c-pub-action-status[data-state="planned"] {
   color: var(--primary-foreground);
   background: var(--primary);
   border-color: var(--primary);
   font-weight: 650;
 }
 
-.c-pub-card__media-state .c-pub-action-status[data-state="failed"] {
+.c-pub-card__badges .c-pub-action-status[data-state="failed"] {
   color: var(--primary-foreground);
   background: var(--destructive);
   border-color: var(--destructive);
@@ -1175,9 +1600,11 @@
 .c-pub-card__media-version {
   display: inline-flex;
   align-items: center;
-  height: 1.25rem;
-  min-height: 1.25rem;
+  height: 1.375rem;
+  min-height: 1.375rem;
   padding-block: 0;
+  padding-inline: 0.5rem;
+  font-size: 0.6875rem;
   line-height: 1;
 }
 
@@ -1185,7 +1612,7 @@
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  gap: 0.25rem;
+  gap: 0.375rem;
 }
 
 .c-pub-card__media-meta .c-pub-byline__text {
@@ -1197,38 +1624,68 @@
 .c-pub-card__media-meta .c-package-download-count,
 .c-pub-card__media-meta .c-pub-card__meta time {
   font-size: var(--package-meta-font-size);
-  line-height: var(--package-meta-icon-size);
-  font-weight: 500;
+  line-height: var(--package-meta-line-height);
+  font-weight: 400;
   white-space: nowrap;
 }
 
-.c-pub-card__media-meta .c-pub-byline .c-pub-byline__avatar,
 .c-pub-card__media-meta .c-package-download-count svg {
   width: var(--package-meta-icon-size);
   height: var(--package-meta-icon-size);
   flex: none;
 }
 
+/* The initial avatar reads as a small flat gold disc on the band; a real avatar image covers it. */
 .c-pub-card__media-meta .c-pub-byline .c-pub-byline__avatar {
-  font-size: var(--package-meta-font-size);
-  line-height: var(--package-meta-icon-size);
+  width: var(--package-meta-avatar-size);
+  height: var(--package-meta-avatar-size);
+  flex: none;
+  border: 0;
+  color: #15110a;
+  background: #d9c08a;
+  font-family: inherit;
+  font-size: 0.625rem;
+  line-height: var(--package-meta-avatar-size);
 }
 
 .c-pub-card__media-meta .c-package-download-count {
   flex: none;
-  gap: 0.25rem;
+  gap: 0.1875rem;
 }
 
 .c-pub-card__media-meta .c-pub-card__meta time {
   flex: none;
   margin-inline-start: 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
 }
 
 /* Narrow cards only change these shared measurements, not individual elements. */
 @container package-card (max-width: 13rem) {
   .c-pub-card__media-meta {
-    --package-meta-font-size: 0.625rem;
-    --package-meta-icon-size: 0.875rem;
-    padding: 1.125rem 0.5rem 0.375rem;
+    --package-meta-font-size: 0.6875rem;
+    --package-meta-gap: 0.375rem;
+    padding: 1.5rem 0.5rem 0.375rem;
   }
+}
+
+/* Phone cards: smaller pills and no date on the scrim. Cover art and body measurements live with their base
+   rules in registry.css, which loads after this file. */
+@media (width <= 40rem) {
+  .c-pub-card--gallery .c-pub-card__type [data-slot="badge"],
+  .c-pub-card__media-version,
+  .c-pub-card__badges .c-pub-action-status {
+    height: 1.25rem;
+    min-height: 1.25rem;
+    padding-inline: 0.4375rem;
+    font-size: 0.625rem;
+  }
+
+  .c-pub-card__media-meta {
+    --package-meta-font-size: 0.6875rem;
+    --package-meta-gap: 0.375rem;
+    padding: 1.5rem 0.5rem 0.375rem;
+  }
+
+  .c-pub-card__media-meta .c-pub-card__meta time { display: none; }
 }

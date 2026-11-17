@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';
@@ -9,7 +10,7 @@ import {
   workshopWorkItemIdSchema,
   type CreatePackageDraftCommandV1,
   type CreatedPackageDraft,
-} from '@daoyuan/editor/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import {
   requireWorkshopCapability,
@@ -25,7 +26,7 @@ import { unwrapWorkshopAuthoringPersistenceResult } from './persistence';
 export async function createWorkshopPackageDraft(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  type: 'dlc' | 'mod',
+  type: WorkshopPackageType,
   command: CreatePackageDraftCommandV1,
   generateId: () => string = uuidV7,
 ): Promise<CreatedPackageDraft> {

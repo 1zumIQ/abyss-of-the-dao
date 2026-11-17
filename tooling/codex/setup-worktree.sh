@@ -21,9 +21,12 @@ readonly -a daoyuan_third_party=(
   'TauriTavern https://github.com/Darkatse/TauriTavern.git main'
 )
 
-# The private review SDK, cloned with the GitHub CLI's credentials. Only publishing
-# it needs a checkout, so a machine without access warns instead of failing setup.
-readonly daoyuan_review_sdk='daoyuan-review-sdk https://github.com/kyriwebblight/daoyuan-review-sdk.git main'
+# The private Agent SDKs, cloned with the GitHub CLI's credentials. Only publishing
+# one needs its checkout, so a machine without access warns instead of failing setup.
+readonly -a daoyuan_agent_sdks=(
+  'daoyuan-review-sdk https://github.com/kyriwebblight/daoyuan-review-sdk.git main'
+  'daoyuan-wiki-sdk https://github.com/kyriwebblight/daoyuan-wiki-sdk.git main'
+)
 
 daoyuan_log() {
   printf '[codex-setup] %s\n' "$*"
@@ -175,24 +178,26 @@ daoyuan_ensure_third_party() {
   done
 }
 
-daoyuan_ensure_review_sdk() {
-  local dir url branch
-  read -r dir url branch <<< "$daoyuan_review_sdk"
-  if [[ -d "$daoyuan_repo_root/third-party/$dir/.git" ]]; then
-    daoyuan_log "reusing third-party/$dir"
-  elif [[ -e "$daoyuan_repo_root/third-party/$dir" ]]; then
-    daoyuan_fail "third-party/$dir exists but is not a Git checkout; remove it and rerun"
-  elif git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --single-branch --branch "$branch" \
-    "$url" "$daoyuan_repo_root/third-party/$dir"; then
-    daoyuan_log "cloned third-party/$dir ($branch)"
-  else
-    daoyuan_log "skipping third-party/$dir: no access to $url"
-  fi
+daoyuan_ensure_agent_sdks() {
+  local entry dir url branch
+  for entry in "${daoyuan_agent_sdks[@]}"; do
+    read -r dir url branch <<< "$entry"
+    if [[ -d "$daoyuan_repo_root/third-party/$dir/.git" ]]; then
+      daoyuan_log "reusing third-party/$dir"
+    elif [[ -e "$daoyuan_repo_root/third-party/$dir" ]]; then
+      daoyuan_fail "third-party/$dir exists but is not a Git checkout; remove it and rerun"
+    elif git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --single-branch --branch "$branch" \
+      "$url" "$daoyuan_repo_root/third-party/$dir"; then
+      daoyuan_log "cloned third-party/$dir ($branch)"
+    else
+      daoyuan_log "skipping third-party/$dir: no access to $url"
+    fi
+  done
 }
 
 daoyuan_log 'ensuring third-party local runtimes'
 daoyuan_ensure_third_party
-daoyuan_ensure_review_sdk
+daoyuan_ensure_agent_sdks
 
 daoyuan_require_command rustup
 daoyuan_log "ensuring Rust $daoyuan_rust_toolchain and Workshop WASM tooling"

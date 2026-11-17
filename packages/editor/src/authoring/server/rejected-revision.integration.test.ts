@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import {
   createBlankAuthoringDraft,
 } from '@daoyuan/editor/domain/blank-draft';
@@ -22,7 +24,7 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentEnvelopeSchemaV1,
 } from '@daoyuan/domain/submission/content';
@@ -31,10 +33,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
-import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
 
 const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -436,16 +438,14 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     await testDatabase.database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        dispatch_updated_at, claim_token, claim_generation,
-        attempt_count, claim_acquired_at, report_envelope, report_hash,
+        report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes,
         created_by_profile_id, created_at, deadline_at, started_at,
         completed_at, updated_at
       ) values (
         $1, $2, 'workshop-v1', 'completed',
-        '2026-07-18T01:00:00Z', $3, 1, 1, '2026-07-18T01:00:00Z',
-        $4::jsonb, $5, 0, 0, 0, $6::jsonb, $7, $8, $9,
+        $3::jsonb, $4, 0, 0, 0, $5::jsonb, $6, $7, $8,
         '2026-07-18T01:00:00Z', '2026-07-18T01:01:00Z',
         '2026-07-18T01:00:00Z', '2026-07-18T01:00:01Z',
         '2026-07-18T01:00:01Z'
@@ -453,7 +453,6 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     `, [
       validationRunId,
       snapshotId,
-      decisionId,
       JSON.stringify({ schemaVersion: 1, data: {} }),
       reportHash,
       JSON.stringify(envelope),

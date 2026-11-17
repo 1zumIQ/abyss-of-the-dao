@@ -29,16 +29,26 @@ const moderator: WorkshopActor = {
   status: 'active',
   roles: ['moderator'],
 };
+const operator = {
+  publisherId: moderator.publisherId,
+  displayName: 'Moderator',
+  username: 'moderator',
+};
 const model = {
   package: {
     packageRecordId,
     packageId: 'dlc:daoyuan.snow',
     packageType: 'dlc' as const,
-    ownerPublisherId: null,
+    title: 'Snow',
+    publisher: null,
     firstPublishedAt: '2026-07-19T00:00:00.000Z',
+    latestVersion: '1.2.3',
+    releaseCount: 1,
+    wikiEntryCount: 0,
     availability: 'withdrawn' as const,
     availabilityRevision: 1,
     availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
+    unlistedBy: operator,
   },
   items: [{
     releaseId,
@@ -47,7 +57,7 @@ const model = {
     availability: 'yanked' as const,
     availabilityRevision: 1,
     availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-    yankedAt: '2026-07-19T01:00:00.000Z',
+    withdrawnBy: operator,
   }],
   nextCursor: null,
 };

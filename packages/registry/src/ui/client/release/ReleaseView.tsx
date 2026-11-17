@@ -1,6 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { workshopPackageLocalNameOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import {
@@ -23,6 +24,7 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@daoyuan/registry/domain/public-index-query';
+import { InPageAnchor } from '@daoyuan/ui/in-page-anchor';
 import { Notice } from '@daoyuan/ui/notice';
 import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@daoyuan/registry/ui/PackageDownloadCount';
@@ -97,6 +99,7 @@ export function ReleaseView({
   downloadCount,
   history,
   isLatest,
+  links = null,
   release,
 }: Readonly<{
   actions: ReactNode;
@@ -106,6 +109,8 @@ export function ReleaseView({
   downloadCount: number | null;
   history: ConsumerHistory;
   isLatest: boolean;
+  /** The package's pages outside Workshop, beside its facts; none when omitted. */
+  links?: ReactNode;
   release: ConsumerExactReleaseV1;
 }>) {
   const t = useTranslations(registryMessages);
@@ -199,7 +204,7 @@ export function ReleaseView({
           <PackageTags tags={release.tags} />
           <p className="c-pub-hero__package-id">
             <span>{t("package_id")}</span>
-            <code>{release.packageId}</code>
+            <code title={release.packageId}>{workshopPackageLocalNameOf(release.packageId)}</code>
           </p>
         </div>
         <div className="c-pub-hero__meta">
@@ -209,25 +214,26 @@ export function ReleaseView({
           </time>
           <span>{t("size")} {formatBytes(release.artifact.byteLength, locale)}</span>
           <PackageDownloadCount count={downloadCount} />
+          {links}
         </div>
         <div className="c-pub-hero__bar">
           <div className="c-pub-hero__actions">
             {presetOnly && release.availability === 'available' ? (
-              <Button asChild size="lg"><a href={`#${regionId}-opening`}>{t("view_usage")}</a></Button>
+              <Button asChild size="lg"><InPageAnchor targetId={`${regionId}-opening`}>{t("view_usage")}</InPageAnchor></Button>
             ) : actions}
           </div>
           {contentIndex.length > 0 ? (
             <nav className="c-pub-index" aria-label={t("content_breakdown")}>
               {contentIndex.map(({ anchor, count, icon: Icon, label }) => (
-                <a
+                <InPageAnchor
                   className="c-pub-index__item"
-                  href={`#${regionId}-${anchor}`}
+                  targetId={`${regionId}-${anchor}`}
                   key={`${label}-${anchor}`}
                 >
                   <Icon aria-hidden="true" className="c-pub-index__icon" />
                   <strong>{count}</strong>
                   <span>{label}</span>
-                </a>
+                </InPageAnchor>
               ))}
             </nav>
           ) : null}
@@ -269,6 +275,7 @@ export function PackageWithoutInstallableReleaseView({
   cover = PACKAGE_COVER_UNAVAILABLE,
   downloadCount,
   history,
+  links = null,
   packageId,
   publisher,
   type,
@@ -278,9 +285,10 @@ export function PackageWithoutInstallableReleaseView({
   cover?: PackageCoverState;
   downloadCount: number | null;
   history: ConsumerHistory;
+  links?: ReactNode;
   packageId: string;
   publisher: ConsumerPackagePageV1['detail']['publisher'];
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
 }>) {
   const t = useTranslations(registryMessages);
   return (
@@ -294,17 +302,18 @@ export function PackageWithoutInstallableReleaseView({
         <PackageHeroCover
           cover={cover}
           packageId={packageId}
-          title={packageId}
+          title={workshopPackageLocalNameOf(packageId)}
         />
         <div className="c-pub-hero__heading">
           <div className="c-pub-hero__badges">
             <PackageTypeBadge type={type} />
           </div>
-          <h1 className="c-pub-hero__title">{packageId}</h1>
+          <h1 className="c-pub-hero__title">{workshopPackageLocalNameOf(packageId)}</h1>
         </div>
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={publisher} variant="compact" />
           <PackageDownloadCount count={downloadCount} />
+          {links}
         </div>
         <div className="c-pub-hero__bar">
           <div className="c-pub-hero__actions">{actions}</div>

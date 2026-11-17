@@ -15,6 +15,7 @@ import {
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 
 import { rulesTavernProjection } from './kinds';
 import type {
@@ -142,7 +143,7 @@ export function prepareWorkshopDymodTavernProjection(
 export function prepareWorkshopDymodTavernProjection(
   input: Extract<
     WorkshopDymodTavernInstallabilityInput,
-    { kind: 'worldbook' | 'character' }
+    { kind: WorkshopEntityEntryKind }
   >,
 ): WorldbookProjectionFacts;
 export function prepareWorkshopDymodTavernProjection(

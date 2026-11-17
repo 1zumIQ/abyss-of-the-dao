@@ -56,7 +56,7 @@ It warms `/workshop` to `CF-Cache-Status: HIT`, sends the message and requires
 `HIT -> (MISS|EXPIRED) -> HIT` from the same Cloudflare data center. Queue acceptance,
 consumer `204` or another data center's cold cache alone is insufficient.
 
-Use root `pnpm dev:workshop:cloudflare`. Cloudflare is Workshop's only platform;
+Use `pnpm -s daoyuan dev start --zone workshop`. Cloudflare is Workshop's only platform;
 the Vercel target and its Workflow DevKit path are
 [retired](../../docs/decisions/2026-10-20-retire-workshop-vercel-target.md). Branches,
 variables, watched paths and releases belong to the
@@ -87,3 +87,15 @@ proxy; real login uses Wiki at 3000. Session introspection alone bypasses the
 Preview access flag and grants no data/page/mutation capability. Flags, Workshop
 profile and RBAC still apply; moderation requires moderator/admin. Production
 exposes no direct session endpoint and direct-origin mutations fail closed.
+
+## Wire lineages
+
+Writer and reader rules, down-level emission and the index of every workspace's lineages are in [schema evolution](../../docs/architecture/schema-evolution.md#3-registered-wire-lineages).
+
+| Boundary | Writer | Historical/current-only policy and owner |
+| --- | --- | --- |
+| Deployment artifact | same-build provider/target/config SHA-256, no Envelope | Strict plain manifest the build writes and the same deployment execution reads back in its isolated `dist` artifact; never published or referenced by runtime; any mismatch, including a manifest an earlier build wrapped in an Envelope, rejects the artifact and the next build regenerates it |
+
+Workshop admission rejections now return the existing v1 mutation-error envelope (`data.code/message`) instead of an empty API body, preserving HTTP 401/403/503 semantics and status-based clients. No rejection body is persisted or replayed. Document rewrites carry those actual statuses; current Cloudflare RSC rewrites use 200 transport so the router can render the same sign-in/denied/unavailable views without a hard reload. Both retain no-cache recovery. Production artifact/readiness admission changes are intentional; handler authentication and Preview admission remain intact. See the [access policy](../../docs/architecture/workshop-production-access-gate.md).
+
+Database preflight/catalog CLI observations now emit v2 reports with nullable Neon project metadata, the observed role, and a verified non-secret connection target. V1 reports remain historical operator files; repository operations consume newly queried observations, with no persisted-report decoder or path that reloads archived reports into a current operation. The separate durable rebaseline control schema is unchanged. No historical observation is rewritten or used as current target proof. See the [PostgreSQL migration operating contract](../../docs/architecture/workshop-postgres-supabase-migration-spec.md).

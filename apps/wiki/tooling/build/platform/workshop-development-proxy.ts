@@ -1,4 +1,7 @@
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import type { ProxyOptions } from 'vite';
+
+const { basePath, assetPrefix } = ZONE_PATHS.workshop;
 
 export function workshopDevelopmentProxy(
   environment: Readonly<Record<string, string | undefined>>,
@@ -20,7 +23,7 @@ export function workshopDevelopmentProxy(
   ) return {};
 
   return {
-    '^/workshop(?:-static)?(?:/|\\.rsc(?:\\?|$)|\\?|$)': {
+    [`^(?:${basePath}|${assetPrefix})(?:/|\\.rsc(?:\\?|$)|\\?|$)`]: {
       target: origin.origin,
       // Keep the public Host, Origin, Cookies and RSC headers intact. Vite's
       // native proxy also carries Workshop HMR upgrades before Wiki routing.

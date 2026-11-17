@@ -25,6 +25,10 @@ const data = {
   },
 } as const;
 
+/** A thrown ZodError, identified by one issue's path and code (plus any other issue fields given). */
+const zodIssue = (path: readonly PropertyKey[], code: string, fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code, ...fields })]) });
+
 describe('artifact download capability codec', () => {
   it('writes and reads only the current strict Envelope', () => {
     const encoded = artifactDownloadCapabilityResponseCodec.encode(data);
@@ -34,11 +38,11 @@ describe('artifact download capability codec', () => {
     expect(() => artifactDownloadCapabilityResponseCodec.decode({
       schemaVersion: 2,
       data,
-    })).toThrow();
+    })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     expect(() => artifactDownloadCapabilityResponseCodec.decode({
       schemaVersion: 1,
       data: { ...data, privatePathname: 'secret' },
-    })).toThrow();
+    })).toThrow(zodIssue(['data'], 'unrecognized_keys', { keys: ['privatePathname'] }));
   });
 
   it('reads the shipped V1 capability bytes frozen at the release reader', () => {

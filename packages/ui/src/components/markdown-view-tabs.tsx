@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 const messages = defineMessages({
-  en: { source: 'Source', preview: 'Preview', split: 'Side by side' },
+  en: { source: 'Source', preview: 'Preview', split: 'Split' },
   zh: { source: '原文', preview: '预览', split: '并排' },
 });
 

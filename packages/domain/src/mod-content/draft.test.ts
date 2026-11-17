@@ -164,6 +164,24 @@ describe('authoring draft v4 references', () => {
     }).success).toBe(false);
   });
 
+  it('reads a v4 Draft of an older entry-content version as the current Draft', () => {
+    const v2 = JSON.parse(frozenAuthoringDraftV2) as { data: Record<string, unknown> & { ordering: object } };
+    const decoded = authoringDraftCodec.decode({
+      schemaVersion: 4,
+      data: { ...v2.data, contentVersion: 1, entries: { [entryId]: regexReference } },
+    });
+
+    expect(decoded).toEqual({
+      schemaVersion: 4,
+      data: expect.objectContaining({ contentVersion: 2, ordering: { ...v2.data.ordering, scriptOrder: [] } }),
+    });
+    // Entry-content 1 has no script kind, so it holds no script ordering either.
+    expect(authoringDraftCodec.safeDecode({
+      schemaVersion: 4,
+      data: { ...v2.data, contentVersion: 1, entries: {}, ordering: { ...v2.data.ordering, regexOrder: [], scriptOrder: [] } },
+    }).success).toBe(false);
+  });
+
   it('keeps Regex local IDs unique across references', () => {
     const v2 = JSON.parse(frozenAuthoringDraftV2) as { data: Record<string, unknown> & { ordering: object } };
     const secondEntryId = 'entry_3fa85f64-5717-7462-b3fc-2c963f66afa8';

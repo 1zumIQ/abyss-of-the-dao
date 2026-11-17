@@ -23,9 +23,9 @@ vi.mock('@/platform/monitoring/readiness', () => ({
 import { MaterializedRegistryReadError } from '@daoyuan/registry/server/materialized/registry-reader';
 import {
   configureWorkshopServerObservability,
-  installWorkshopFailureReporter,
   reportWorkshopServerFailure,
 } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import * as authoringRoute from './authoring/route';
 import * as downloadsRoute from './downloads/route';

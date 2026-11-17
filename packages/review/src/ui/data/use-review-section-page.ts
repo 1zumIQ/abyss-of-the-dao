@@ -1,8 +1,8 @@
 'use client';
-import { useState } from 'react';
 import useSWRImmutable from 'swr/immutable';
 
 import type { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { useHistoryEntryState } from '@daoyuan/workshop-client/shell/use-history-entry-state';
 import type {
   ReviewSubmissionSectionQueryV2,
   ReviewSubmissionSectionTransport,
@@ -24,13 +24,24 @@ export type ReviewListSectionPage<K extends ReviewListSectionKind> = Extract<
   { kind: K }
 >;
 
-/** On-demand section reads use review cursor-stack semantics. SWRImmutable caches offsets for deep-link and history reuse. Pagination replaces the page rather than appending. */
+function decodeOffsets(value: unknown): number[] | null {
+  return Array.isArray(value) && value.length > 0
+    && value.every((offset) => Number.isSafeInteger(offset) && offset >= 0)
+    ? value as number[]
+    : null;
+}
+
+/** On-demand section reads use review cursor-stack semantics. SWRImmutable caches offsets for deep-link and history reuse. Pagination replaces the page rather than appending. The offset stack is recorded on the history entry, so returning to the submission resumes each section's page. */
 export function useReviewSectionPage<K extends ReviewListSectionKind>(
   submissionId: string,
   kind: K,
   enabled = true,
 ) {
-  const [offsets, setOffsets] = useState<number[]>([0]);
+  const [offsets, setOffsets] = useHistoryEntryState<number[]>(
+    `review-section:${submissionId}:${kind}`,
+    [0],
+    decodeOffsets,
+  );
   const offset = offsets.at(-1) ?? 0;
   const query = { kind, offset } as ReviewSubmissionSectionQueryV2;
   const state = useSWRImmutable<
@@ -56,12 +67,10 @@ export function useReviewSectionPage<K extends ReviewListSectionKind>(
     canPrevious: offsets.length > 1,
     canNext: nextOffset !== null,
     onPrevious() {
-      setOffsets((current) => current.slice(0, -1));
+      if (offsets.length > 1) setOffsets(offsets.slice(0, -1));
     },
     onNext() {
-      if (nextOffset !== null) {
-        setOffsets((current) => [...current, nextOffset]);
-      }
+      if (nextOffset !== null) setOffsets([...offsets, nextOffset]);
     },
     reload() {
       void state.mutate();

@@ -3,7 +3,7 @@ import { savedAuthoringDraftSchemaV1 } from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringOpeningPresetsReadModelSchemaV1,
   type WorkshopAuthoringOpeningPresetsReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
 
 import { draftPath, jsonRequest, requestData } from './request';
 

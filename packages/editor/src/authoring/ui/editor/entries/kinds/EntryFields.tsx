@@ -36,7 +36,7 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
-import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 import type { WorldbookTriggerV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 import type { TextCodeEditorHandle } from '@daoyuan/ui/text-code-editor';
@@ -301,7 +301,7 @@ function AdvancedTextField({ disabled, field, idPrefix, label, onChange, value }
         <Input
           id={controlId}
           value={value}
-          maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH}
+          maxLength={WORKSHOP_CONTENT_NAME_MAX_LENGTH}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
         />
@@ -587,7 +587,7 @@ export const WorldbookFields = forwardRef<
       </div>
       {variant === 'full' ? <Field>
         <FieldLabel htmlFor={`${idPrefix}-comment`}>{translateCopy("worldbookfields.entryNameNote")}</FieldLabel>
-        <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_CONTENT_NAME_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
       </Field> : null}
       <Field>
         <div className="c-entries-field-label-row c-entries-markdown__head">

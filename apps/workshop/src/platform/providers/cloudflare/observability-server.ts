@@ -12,15 +12,13 @@ import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
-import {
-  sanitizeWorkshopSentryEvent,
-  type WorkshopFailureContext,
-} from '@daoyuan/workshop-observability/failure';
+import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import {
   configureWorkshopServerObservability,
-  installWorkshopFailureReporter,
   reportWorkshopServerFailure,
 } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { readWorkshopRequestHeader } from '@/platform/providers/request-identity';
 import { readWorkshopProviderRequestId } from './request-identity';
 

@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
+import { WORKSHOP_STORED_ENTRY_RESOURCE_KINDS } from './enums';
+
 const JS_MAX_SAFE_INTEGER_LITERAL = String(Number.MAX_SAFE_INTEGER);
 
 /**
@@ -18,4 +20,13 @@ export function jsSafeNonnegativeIntegerCheck(column: AnyPgColumn) {
 
 export function jsSafePositiveIntegerCheck(column: AnyPgColumn) {
   return sql`${column} between 1 and ${sql.raw(JS_MAX_SAFE_INTEGER_LITERAL)}`;
+}
+
+const STORED_ENTRY_RESOURCE_KIND_LIST = WORKSHOP_STORED_ENTRY_RESOURCE_KINDS
+  .map((kind) => `'${kind}'`)
+  .join(', ');
+
+/** `column in (<stored entry resource kinds>)`, rendered from their one owner. */
+export function storedEntryResourceKindCheck(column: AnyPgColumn) {
+  return sql`${column} in (${sql.raw(STORED_ENTRY_RESOURCE_KIND_LIST)})`;
 }

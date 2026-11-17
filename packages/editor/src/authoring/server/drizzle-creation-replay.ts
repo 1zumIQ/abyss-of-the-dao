@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { and, eq, sql } from 'drizzle-orm';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -21,7 +22,7 @@ type WorkshopCreationReplay =
       commandHash: string;
       packageRecordId: string;
       packageId: string;
-      packageType: 'dlc' | 'mod';
+      packageType: WorkshopPackageType;
       ownerProfileId: string | null;
       deletedAt: Date | null;
       workItemId: string;

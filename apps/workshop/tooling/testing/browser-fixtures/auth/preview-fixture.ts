@@ -12,6 +12,7 @@ import { createMaterializedRegistryReader } from '@daoyuan/registry/server/mater
 import { loadVerifiedMaterializedReleaseDocument } from '@daoyuan/registry/server/materialized/release-document';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
+import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
 import { identifyReleaseDocument, releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
 
@@ -34,7 +35,7 @@ export async function createAuthenticatedPreviewFixture(environment: Readonly<Re
   const documentPath = `packages/018f0000-0000-7000-8000-000000000001/releases/${version}/release-document.json`;
   const index = registryIndexWireSchemaV3.parse({
     schemaVersion: 3, cardManifests: [],
-    openingDirectory: { pathname: `workshop-static/registry/v1/opening-directories/${'b'.repeat(64)}.json`, sha256: 'b'.repeat(64), byteLength: 128 },
+    openingDirectory: { pathname: registryOpeningDirectoryPathnameV1('b'.repeat(64)), sha256: 'b'.repeat(64), byteLength: 128 },
     packages: [{ packageId, type: 'dlc', publisher: null, availability: 'available', releases: [{
       version, displayName: document.package.displayName, summary: document.summary, tags: [],
       publishedAt: new Date().toISOString(), availability: 'available', artifact: document.artifact,
@@ -68,7 +69,7 @@ export async function createAuthenticatedPreviewFixture(environment: Readonly<Re
     authenticate: createArtifactConsumerAuthenticator({ dpopVerifier: createArtifactConsumerDpopVerifier({ environment, replay }) }),
     // As in the OAuth fixture, Redis rate persistence is isolated; identity and
     // proof/replay checks are real and must complete before this port is used.
-    limiter: { admit: async () => ({ allowed: true }) },
+    admitSiteRequest: async () => ({ allowed: true }),
   });
   return createWorkshopEntryPreviewHttpHandler({
     environment, authorize,

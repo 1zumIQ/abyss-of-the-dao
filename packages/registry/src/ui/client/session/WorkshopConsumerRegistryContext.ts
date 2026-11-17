@@ -8,8 +8,10 @@ import type {
   WorkshopConsumerRegistrySessionStatus,
   WorkshopConsumerRegistrySnapshotSourceV1,
   WorkshopConsumerReleaseContentClient,
-  WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/registry/client';
+import type {
+  WorkshopRegistrySnapshotFailureReason,
+} from '@daoyuan/domain/registry/consumer-failure';
 
 export type WorkshopConsumerRegistryContextValue = Readonly<{
   status: WorkshopConsumerRegistrySessionStatus;

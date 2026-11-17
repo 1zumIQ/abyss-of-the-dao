@@ -21,9 +21,6 @@ import {
 import {
   fetchWorkshopRegistryObject,
 } from './cloudflare/registry-fetch';
-import {
-  resolveWorkshopRuntimeEnvironment,
-} from './cloudflare/runtime-environment';
 
 describe('Workshop provider leaf contracts', () => {
   afterEach(() => {
@@ -48,15 +45,6 @@ describe('Workshop provider leaf contracts', () => {
     expect(createWorkshopProviderCacheHeaders('no-store')).toEqual({
       'Cloudflare-CDN-Cache-Control': 'no-store',
     });
-  });
-
-  it('reads only the neutral deployment identity', () => {
-    expect(resolveWorkshopRuntimeEnvironment({
-      DAOYUAN_ENVIRONMENT: 'production',
-    })).toBe('production');
-    expect(() => resolveWorkshopRuntimeEnvironment({})).toThrow(
-      'Workshop runtime environment is invalid',
-    );
   });
 
   it('reads only the Cloudflare request identity', () => {

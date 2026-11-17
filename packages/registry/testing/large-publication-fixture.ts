@@ -1,7 +1,8 @@
 import { buildPublicationArtifact } from '@daoyuan/publication/server/artifact-builder';
 import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
 import { createLargePublicationArtifactTestFixture } from '@daoyuan/publication/testing/artifact-fixtures';
-import { publicationBuildCodec, publicationObjectLedgerSchema, releaseArtifactPathname, publicationObjectUrl } from '@daoyuan/publication/domain';
+import { publicationBuildCodec, publicationObjectLedgerSchema } from '@daoyuan/publication/domain';
+import { releaseArtifactPathname, publicationObjectUrl } from '@daoyuan/publication/domain/shared';
 import type { PublicationFinalizationRead } from '@daoyuan/publication/server/persistence';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 

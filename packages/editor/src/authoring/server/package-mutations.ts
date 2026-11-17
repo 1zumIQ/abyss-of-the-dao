@@ -8,7 +8,7 @@ import {
   type CreatedNextVersionDraft,
   type DeleteUnpublishedPackageCommandV1,
   type DeletedUnpublishedPackage,
-} from '@daoyuan/editor/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain';
 import {
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';

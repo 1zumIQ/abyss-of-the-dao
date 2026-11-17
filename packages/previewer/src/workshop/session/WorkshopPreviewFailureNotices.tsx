@@ -24,11 +24,14 @@ export type WorkshopPreviewFailureNoticesProps = Pick<
 const PREVIEW_FAILURE_TOAST_ID = 'workshop-preview-failure';
 
 /** Copies the same reason, subject and evidence the failure was decided on. */
-export function LocalPreviewCopyFailureButton({ failure }: Readonly<{
+export function LocalPreviewCopyFailureButton({ failure, label, idleIcon }: Readonly<{
   failure: WorkshopLocalPreviewFailureDetails | readonly WorkshopLocalPreviewFailureDetails[];
+  /** The idle label, such as the apply toast's "Copy failure details"; "Copy error" when omitted. */
+  label?: string;
+  idleIcon?: boolean;
 }>) {
   const failures = 'length' in failure ? failure : [failure];
-  return <CopyDiagnosticsButton report={formatWorkshopLocalPreviewFailureDetails(failures)} />;
+  return <CopyDiagnosticsButton idleIcon={idleIcon} label={label} report={formatWorkshopLocalPreviewFailureDetails(failures)} />;
 }
 
 export function WorkshopPreviewFailureNotices({

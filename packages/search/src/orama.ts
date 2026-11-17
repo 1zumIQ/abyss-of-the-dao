@@ -126,17 +126,20 @@ export type RestoredOramaSearchIndex<TKey extends string> = Readonly<{
   documents: readonly OramaSearchDocument<TKey>[];
 }>;
 
-export async function restoreOramaSnapshot<TKey extends string>({
+/**
+ * Restores a snapshot whose bytes the caller bound to a build that proved this
+ * restore reproduces its admitted documents. Enumeration checks count and hit
+ * identity; documents are not decoded again.
+ */
+export async function restoreOramaSnapshot({
   snapshot,
   documentCount,
-  decodeDocument,
   validateDocuments,
 }: Readonly<{
   snapshot: unknown;
   documentCount: number;
-  decodeDocument(value: unknown): OramaSearchDocument<TKey>;
-  validateDocuments(documents: readonly OramaSearchDocument<TKey>[]): void;
-}>): Promise<RestoredOramaSearchIndex<TKey>> {
+  validateDocuments(documents: readonly OramaSearchDocument<string>[]): void;
+}>): Promise<RestoredOramaSearchIndex<string>> {
   const database = createSearchDatabase();
   load(database, snapshot as RawData);
   const result = await search<AnyOrama, NativeOramaSearchDocument>(database, {
@@ -153,7 +156,7 @@ export async function restoreOramaSnapshot<TKey extends string>({
       throw new TypeError('Orama snapshot document identity mismatch');
     }
     keys.add(hit.id);
-    return decodeDocument({
+    return {
       key: hit.id,
       title: hit.document.title,
       aliases: hit.document.aliases,
@@ -161,7 +164,7 @@ export async function restoreOramaSnapshot<TKey extends string>({
       content: hit.document.content,
       pinyin: hit.document.pinyin,
       pinyinInitials: hit.document.pinyinInitials,
-    });
+    };
   });
   validateDocuments(documents);
   return Object.freeze({

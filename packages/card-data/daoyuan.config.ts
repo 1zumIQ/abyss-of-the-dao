@@ -1,4 +1,4 @@
-import { defineApp } from '@daoyuan/ops-cli/app';
+import { defineApp } from '@daoyuan/app-manifest/declaration';
 
 /** What the `daoyuan` capabilities act on in the card data package. */
 export default defineApp({

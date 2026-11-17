@@ -90,9 +90,9 @@ describe('character creator accessible controls', () => {
       { id: 'fortune:剑骨', field: 'protagonist.fortunes', name: '剑骨', existing: { name: '剑骨', description: '原效果' }, incoming: { name: '剑骨', description: '新效果' } },
       { id: 'companion:青枝', field: 'companions', name: '青枝', existing: { name: '青枝' }, incoming: { name: '青枝', race: '狐族' } },
     ], onConfirm: confirm });
-    const keeps = view.getAllByRole('radio', { name: '保留当前' });
+    const keeps = view.getAllByRole('radio', { name: '保留' });
     expect(keeps.every((input) => (input as HTMLInputElement).checked)).toBe(true);
-    fireEvent.click(view.getAllByRole('radio', { name: '整项替换' })[1]!); await nextTick();
+    fireEvent.click(view.getAllByRole('radio', { name: '替换' })[1]!); await nextTick();
     fireEvent.click(view.getByRole('button', { name: '应用' }));
     expect(confirm).toHaveBeenCalledWith({ 'fortune:剑骨': 'keep', 'companion:青枝': 'replace' });
   });
@@ -226,7 +226,7 @@ describe('character creator secondary preset pages', () => {
     expect(view.queryByRole('navigation', { name: '开局创建步骤' })).toBeNull();
     fireEvent.input(view.getByRole('searchbox'), { target: { value: '不存在' } });
     await nextTick();
-    expect(view.getByText(/没有匹配的选项/)).toBeTruthy();
+    expect(view.getByText(/无匹配项/)).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '返回编辑' }));
     expect(document.activeElement).toBe(trigger);
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('青禾');
@@ -284,7 +284,7 @@ describe('character creator secondary preset pages', () => {
     expect(view.getByText('原效果')).toBeTruthy();
     await clickAndRender(trigger);
     await clickAndRender(view.getByRole('button', { name: /添加剑骨/ }));
-    await clickAndRender(view.getByRole('radio', { name: '整项替换' }));
+    await clickAndRender(view.getByRole('radio', { name: '替换' }));
     await clickAndRender(view.getByRole('button', { name: '应用' }));
     expect(document.activeElement).toBe(trigger);
     expect(view.getByText('新效果')).toBeTruthy();
@@ -350,6 +350,7 @@ describe('character creator failure diagnostics', () => {
     expect((view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('已保存');
   });
   it('keeps the diagnostics selectable when copying is blocked', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     changeCreatorLocale('en');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new DOMException('Denied', 'NotAllowedError'); } } });
     cleanup.push(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
@@ -357,7 +358,8 @@ describe('character creator failure diagnostics', () => {
     await clickAndRender(view.getByText('Diagnostic details'));
     await clickAndRender(view.getByRole('button', { name: 'Copy diagnostics' }));
     await Promise.resolve(); await nextTick();
-    expect(view.getByText('Copying is unavailable. Select the text to copy it.')).toBeTruthy();
+    expect(view.getByText('Can’t copy. Select the text instead.')).toBeTruthy();
     expect(view.getByLabelText('Diagnostic details').textContent).toContain('operation: load-draft');
+    expect(warnings).toHaveBeenCalledWith('Clipboard write failed', expect.objectContaining({ operation: 'copy-creator-diagnostics' }));
   });
 });

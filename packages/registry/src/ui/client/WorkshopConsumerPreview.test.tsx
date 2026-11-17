@@ -1,103 +1,191 @@
 /** @vitest-environment jsdom */
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { translate } from '@daoyuan/i18n/core';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserConsumerAuthorization } from '@daoyuan/auth/browser';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
+import { registryMessages } from '@daoyuan/registry/messages';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
 import { WorkshopConsumerPreview } from './WorkshopConsumerPreview';
 
-const auth = vi.hoisted(() => ({
-  snapshot: { sessionRevision: 0, consumerAuthorizations: [] as BrowserConsumerAuthorization[] },
-  fetchConsumer: vi.fn(),
-}));
-vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
+const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
+
+type ConsumerRequest = Readonly<{ policyId: string; url: string; init?: RequestInit }>;
+
+/**
+ * The browser auth session is the boundary: the consumer request it signs, and the snapshot of grants it holds.
+ * `fetchConsumer` answers from a queue of replies and records each request it was asked to make.
+ */
+const auth = vi.hoisted(() => {
+  const state = {
+    snapshot: {
+      sessionRevision: 0,
+      session: null,
+      consumerAuthorizations: [] as BrowserConsumerAuthorization[],
+      flow: { generation: 0, phase: 'idle' as const },
+    },
+    requests: [] as ConsumerRequest[],
+    replies: [] as Array<Response | Promise<Response>>,
+  };
+  const facade = {
+    fetchConsumer: async (policyId: string, url: string | URL, init?: RequestInit) => {
+      state.requests.push({ policyId, url: String(url), init });
+      return state.replies.shift() ?? new Response(null, { status: 503 });
+    },
+    getSnapshot: () => state.snapshot,
+    subscribeLoginResults: () => () => undefined,
+    cancelLogin: () => undefined,
+  };
+  return { state, facade };
+});
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth')>(),
   WorkshopBrowserAuthProvider: ({ children }: { children: ReactNode }) => children,
-  useWorkshopBrowserAuth: () => ({ snapshot: auth.snapshot, facade }),
+  useWorkshopBrowserAuth: () => ({ snapshot: auth.state.snapshot, facade: auth.facade }),
 }));
-const facade = {
-  fetchConsumer: auth.fetchConsumer,
-};
-vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({ LoginAction: ({ children }: { children: ReactNode }) => <button>{children}</button> }));
-vi.mock('@daoyuan/modal/embed/ui/modal-bridge', () => ({ EmbedModalBridge: ({ children }: { children: ReactNode }) => children }));
-vi.mock('./WorkshopModalContent', () => ({ WorkshopModalContent: ({ asset }: { asset: { data: { document: { displayName: string } } } }) => <h1>{asset.data.document.displayName}</h1> }));
-vi.mock('@daoyuan/modal/embed/ui/status', () => ({ EmbedStatus: ({ title, action }: { title: string; action?: ReactNode }) => <><h1>{title}</h1>{action}</> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+
 const entry = { packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId: workshopModalTestIds.entryId };
+const DISPLAY_NAME = createWorkshopModalTestDocument().displayName;
+const GRANT = { consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, expiresAt: '2099-01-01T00:00:00Z' };
+
 function asset(packageId = entry.packageId) {
   return workshopModalAssetCodecV4.encode({ type: 'workshop', ...entry, packageId, entryType: 'character', document: createWorkshopModalTestDocument() });
 }
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
+function reply(...responses: Array<Response | Promise<Response>>) { auth.state.replies.push(...responses); }
+function setSnapshot(next: Partial<typeof auth.state.snapshot>) { auth.state.snapshot = { ...auth.state.snapshot, ...next }; }
 
-beforeEach(() => { auth.fetchConsumer.mockReset(); auth.snapshot = { sessionRevision: 0, consumerAuthorizations: [] }; });
+const entryHeading = () => screen.queryByRole('heading', { name: DISPLAY_NAME });
+const signIn = () => screen.findByRole('button', { name: t('sign_in_with_discord') });
+
+beforeEach(() => {
+  auth.state.requests = [];
+  auth.state.replies = [];
+  auth.state.snapshot = { sessionRevision: 0, session: null, consumerAuthorizations: [], flow: { generation: 0, phase: 'idle' } };
+});
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('consumer preview login and request lifecycle', () => {
-  it('renders a published public entry with no consumer grant or credentials', async () => {
-    const fetcher = vi.fn(async () => Response.json(asset()));
-    vi.stubGlobal('fetch', fetcher);
+describe('public preview', () => {
+  it('renders a published public entry without credentials or a consumer grant', async () => {
+    const requests: Array<Readonly<{ url: string; init?: RequestInit }>> = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      requests.push({ url, init });
+      return Response.json(asset());
+    });
+
     render(<WorkshopConsumerPreview entry={entry} publicPreview />);
-    expect(await screen.findByRole('heading', { name: '云海访客' })).toBeVisible();
-    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/preview'), expect.objectContaining({ credentials: 'omit', cache: 'default' }));
-    expect(auth.fetchConsumer).not.toHaveBeenCalled();
+
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
+    expect(requests).toEqual([{ url: expect.stringContaining('/preview'), init: expect.objectContaining({ credentials: 'omit', cache: 'default' }) }]);
+    expect(auth.state.requests).toEqual([]);
   });
-  it('uses the shared consumer request and the same login action after an anonymous response', async () => {
-    auth.fetchConsumer.mockResolvedValueOnce(new Response(null, { status: 401 }));
+});
+
+describe('consumer preview login and request lifecycle', () => {
+  it('reads the entry through the download consumer grant, uncached', async () => {
+    reply(Response.json(asset()));
+
+    render(<WorkshopConsumerPreview entry={entry} />);
+
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
+    expect(auth.state.requests).toEqual([expect.objectContaining({
+      policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      url: expect.stringMatching(/\/entries\/entry_.*\/preview$/u),
+      init: expect.objectContaining({ cache: 'no-store' }),
+    })]);
+  });
+
+  it('offers the shared Discord sign-in after an anonymous response', async () => {
+    reply(new Response(null, { status: 401 }));
+
+    render(<WorkshopConsumerPreview entry={entry} />);
+
+    expect(await signIn()).toBeVisible();
+    expect(screen.getByRole('heading', { name: t('sign_in_to_continue_previewing') })).toBeVisible();
+  });
+
+  it('shows the entry once a grant arrives after sign-in', async () => {
+    reply(new Response(null, { status: 401 }));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeVisible();
-    expect(auth.fetchConsumer).toHaveBeenCalledWith(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      expect.stringMatching(/\/entries\/entry_.*\/preview$/u), expect.objectContaining({ cache: 'no-store' }));
-    auth.fetchConsumer.mockResolvedValueOnce(Response.json(asset()));
-    auth.snapshot = { ...auth.snapshot, consumerAuthorizations: [{ consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, authorizationId: 'new-grant', expiresAt: '2099-01-01T00:00:00Z' }] };
+    await signIn();
+
+    reply(Response.json(asset()));
+    setSnapshot({ consumerAuthorizations: [{ ...GRANT, authorizationId: 'new-grant' }] });
     view.rerender(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('heading', { name: '云海访客' })).toBeVisible();
+
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
   });
+
   it('clears an old account projection on session change and ignores its late response', async () => {
     const old = deferred<Response>();
-    auth.fetchConsumer.mockReturnValueOnce(old.promise).mockResolvedValueOnce(new Response(null, { status: 401 }));
+    reply(old.promise, new Response(null, { status: 401 }));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
-    auth.snapshot = { sessionRevision: 1, consumerAuthorizations: [] };
+
+    setSnapshot({ sessionRevision: 1 });
     view.rerender(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeVisible();
+    expect(await signIn()).toBeVisible();
     await act(async () => old.resolve(Response.json(asset())));
-    expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
+
+    expect(entryHeading()).not.toBeInTheDocument();
   });
+
   it('discards an old consumer response when another frame replaces the grant without a Cookie revision', async () => {
     const old = deferred<Response>();
-    auth.snapshot.consumerAuthorizations = [{ consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, authorizationId: 'old-grant', expiresAt: '2099-01-01T00:00:00Z' }];
-    auth.fetchConsumer.mockReturnValueOnce(old.promise).mockResolvedValueOnce(new Response(null, { status: 401 }));
+    setSnapshot({ consumerAuthorizations: [{ ...GRANT, authorizationId: 'old-grant' }] });
+    reply(old.promise, new Response(null, { status: 401 }));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
-    auth.snapshot = { ...auth.snapshot, consumerAuthorizations: [] };
+
+    setSnapshot({ consumerAuthorizations: [] });
     view.rerender(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeVisible();
+    expect(await signIn()).toBeVisible();
     await act(async () => old.resolve(Response.json(asset())));
-    expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
+
+    expect(entryHeading()).not.toBeInTheDocument();
   });
+
   it('does not render a valid envelope for a different requested identity', async () => {
-    auth.fetchConsumer.mockResolvedValueOnce(Response.json(asset('dlc:daoyuan.other')));
+    reply(Response.json(asset('dlc:daoyuan.other')));
+
     render(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('button', { name: "Try again" })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
+
+    expect(await screen.findByRole('button', { name: t('try_again') })).toBeVisible();
+    expect(entryHeading()).not.toBeInTheDocument();
   });
+
   it('hides the prior entry immediately when the requested route changes', async () => {
-    auth.fetchConsumer.mockResolvedValueOnce(Response.json(asset()));
+    reply(Response.json(asset()));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
-    expect(await screen.findByRole('heading', { name: '云海访客' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
     const pending = deferred<Response>();
-    auth.fetchConsumer.mockReturnValueOnce(pending.promise);
+    reply(pending.promise);
+
     view.rerender(<WorkshopConsumerPreview entry={{ ...entry, packageId: 'dlc:daoyuan.other' }} />);
-    expect(screen.queryByRole('heading', { name: '云海访客' })).not.toBeInTheDocument();
-    await act(async () => pending.resolve(new Response(null, { status: 404 })));
-    expect(await screen.findByRole('heading', { name: "Content unavailable" })).toBeVisible();
+
+    expect(entryHeading()).not.toBeInTheDocument();
   });
-  it('aborts an in-flight content read when the iframe unmounts', async () => {
-    const pending = deferred<Response>();
-    auth.fetchConsumer.mockReturnValueOnce(pending.promise);
+
+  it('reports content unavailable when the new route is missing', async () => {
+    reply(Response.json(asset()), new Response(null, { status: 404 }));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
-    await waitFor(() => expect(auth.fetchConsumer).toHaveBeenCalledOnce());
-    const signal = auth.fetchConsumer.mock.calls[0]![2].signal as AbortSignal;
+    await screen.findByRole('heading', { name: DISPLAY_NAME });
+
+    view.rerender(<WorkshopConsumerPreview entry={{ ...entry, packageId: 'dlc:daoyuan.other' }} />);
+
+    expect(await screen.findByRole('heading', { name: t('content_unavailable') })).toBeVisible();
+  });
+
+  it('cancels an in-flight content read when the iframe unmounts', async () => {
+    const pending = deferred<Response>();
+    reply(pending.promise);
+    const view = render(<WorkshopConsumerPreview entry={entry} />);
+    await waitFor(() => expect(auth.state.requests).toHaveLength(1));
+
     view.unmount();
-    expect(signal.aborted).toBe(true);
+
+    expect(auth.state.requests[0]?.init?.signal?.aborted).toBe(true);
     await act(async () => pending.resolve(Response.json(asset())));
   });
 });

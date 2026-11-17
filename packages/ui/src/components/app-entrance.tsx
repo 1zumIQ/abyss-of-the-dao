@@ -14,8 +14,9 @@ import Script from 'next/script';
  * enters, whether it entered ready or was dismissed by a failure or the timeout.
  *
  * The page is ready when the app has hydrated (the overlay itself reports that), every useAppEntranceReadiness
- * reporter is ready, and no AppEntranceHold marker remains in the document. Loading placeholders render a hold,
- * so server-rendered fallbacks keep the overlay up even before their own boundary hydrates.
+ * reporter is ready, no AppEntranceHold marker remains in the document, and no web font the laid-out text needs is
+ * still loading. Loading placeholders render a hold, so server-rendered fallbacks keep the overlay up even before
+ * their own boundary hydrates.
  *
  * Progress counts real tasks, never time. Before hydration the bootstrap counts the script resources the document
  * declares and how many have finished loading (Resource Timing), plus the two known remaining stages. Initial
@@ -320,6 +321,26 @@ let holdObserver: MutationObserver | null = null;
 /** Every hold seen while pending; one that left the document is a completed loading task. */
 let seenHolds = new WeakSet<Element>();
 let seenHoldCount = 0;
+/** Set while a document.fonts.ready wait is queued, so repeated evaluations attach one listener. */
+let fontsWaiting = false;
+
+/**
+ * Web fonts the laid-out text still needs. The page lays out behind the overlay, so the browser has already requested
+ * every face (and, for CJK, every unicode-range slice) the first screen uses; revealing before they apply would swap
+ * the typeface of text already on screen and move it. The bootstrap's timeout still bounds the wait.
+ */
+function fontsLoading(): boolean {
+  const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+  if (!fonts || fonts.status !== 'loading') return false;
+  if (!fontsWaiting) {
+    fontsWaiting = true;
+    void fonts.ready.then(() => {
+      fontsWaiting = false;
+      queueEvaluation();
+    });
+  }
+  return true;
+}
 
 function observeHolds(): void {
   if (holdObserver !== null) return;
@@ -362,7 +383,7 @@ function evaluate(): void {
     seenHolds.add(hold);
     seenHoldCount += 1;
   }
-  if (holds.length === 0 && states.every(({ ready }) => ready)) {
+  if (holds.length === 0 && states.every(({ ready }) => ready) && !fontsLoading()) {
     writeProgress(1, 1, 'content', true);
     settle('entering');
     return;

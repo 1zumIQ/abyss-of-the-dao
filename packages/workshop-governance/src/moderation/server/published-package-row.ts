@@ -4,7 +4,8 @@ import {
   hasWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
 import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
@@ -12,7 +13,7 @@ import { eq } from 'drizzle-orm';
 export type WorkshopPackageModerationRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   firstPublishedAt: Date | null;
   deletedAt: Date | null;

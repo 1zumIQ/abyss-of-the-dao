@@ -7,18 +7,17 @@ import {
   type BeforeSendEvent,
 } from '@vercel/analytics/next';
 import { useMemo } from 'react';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
 export const MODAL_OPEN_SAMPLE_RATE = 0.1;
 
-type ModalKind = 'character' | 'lore';
-
 type VercelWikiAnalyticsDependencies = {
   random?: () => number;
-  trackModalOpen?: (kind: ModalKind) => void;
+  trackModalOpen?: (kind: WikiEntryKind) => void;
 };
 
 const MODAL_PAGEVIEW_PATTERNS: ReadonlyArray<{
-  kind: ModalKind;
+  kind: WikiEntryKind;
   pattern: RegExp;
 }> = [
   { kind: 'character', pattern: /^\/modal\/v\d+\/characters\/[^/]+\/?$/u },
@@ -29,7 +28,7 @@ const MODAL_PAGEVIEW_PATTERNS: ReadonlyArray<{
   { kind: 'lore', pattern: /^\/changelog\/\(\.\.\)v\d+\/lore\/[^/]+\/[^/]+\/?$/u },
 ];
 
-function modalKindFromUrl(url: string): ModalKind | undefined {
+function modalKindFromUrl(url: string): WikiEntryKind | undefined {
   let pathname: string;
   try {
     pathname = new URL(url, 'https://daoyuan.invalid').pathname;
@@ -61,7 +60,7 @@ export function createVercelWikiAnalyticsBeforeSend({
   };
 }
 
-function trackSampledModalOpen(kind: ModalKind): void {
+function trackSampledModalOpen(kind: WikiEntryKind): void {
   track('modal_open_sampled', {
     kind,
     sample_rate: MODAL_OPEN_SAMPLE_RATE,

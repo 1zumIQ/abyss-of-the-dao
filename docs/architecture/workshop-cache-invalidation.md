@@ -24,7 +24,7 @@ cacheable loading shells belong to the same invalidation scope for a page.
 | Independent shell | The same page ISR lifetime. | Deployment/version identity changes the shell; Registry generation changes do not. Browser-owned state is not stored in the page cache. |
 | Private | No shared response admission; browser `private, no-store`. | Fresh authorization and owning data access on each request; no public Registry invalidation tag. |
 | Private immutable preview | No shared response admission; browser `private, max-age=31536000, immutable`. | Authorization still gates the URL; immutable blob/content-version identity prevents stale byte substitution. |
-| Short-lived public read | Current-pointer 60 seconds; download projections at most 11 seconds. | Their own ETag/authority/TTL rules, separate from long-lived published-projection invalidation. |
+| Short-lived public read | Current pointer and Wiki publication status 60 seconds; download projections at most 11 seconds. | Their own authority and TTL rules, separate from long-lived published-projection invalidation. |
 | Immutable public object | Content-addressed R2/CDN bytes with immutable cache policy. | A new object has a new path/hash. Publishing a release does not evict existing bytes. |
 
 ## Pages
@@ -54,8 +54,13 @@ routes and protected pages do not acquire public Registry scope tags.
 | `/workshop/admin/notifications` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/packages` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/packages/[packageRecordId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
+| `/workshop/admin/packages/[packageRecordId]/wiki` | Private; administration layout and actor-scoped Wiki publication data. | Wiki administration |
 | `/workshop/admin/publishers` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
 | `/workshop/admin/publishers/[publisherId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
+| `/workshop/admin/wiki` | Private; administration layout and actor-scoped Wiki queue data. | Wiki administration |
+| `/workshop/admin/wiki/entries/[entryId]` | Private; administration layout and actor-scoped Wiki revision data. | Wiki administration |
+| `/workshop/admin/wiki/runs` | Private; administration layout and actor-scoped generation run data. | Wiki administration |
+| `/workshop/admin/wiki/packages/[packageId]` | Private; redirects, after access is granted, to the work's Wiki entries tab by record ID. | Wiki administration |
 | `/workshop/create` | Private; force-dynamic creation permissions and mutation flow. | Editor |
 | `/workshop/create/character` | Private; force-dynamic creation permissions and mutation flow. | Editor |
 | `/workshop/create/dlc` | Private; force-dynamic creation permissions and mutation flow. | Editor |
@@ -122,7 +127,9 @@ method rejection contract.
 | API route | Methods | Policy / independent lifetime | Owner |
 | --- | --- | --- | --- |
 | `/workshop-static/registry/v1/current.json` | GET, HEAD | Public 60-second shared TTL; canonical strong ETag, browser revalidation/no-transform; no long-lived projection tag. | Registry current-pointer adapter |
+| `/workshop/api/registry/packages/[packageId]/wiki` | GET, HEAD | Public 60-second shared TTL on success; the Wiki's catalog is the source of publication status. | Wiki publication read |
 | `/workshop/api/admin/card-manifests` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | CardManifest administration |
+| `/workshop/api/admin/navigation` | GET | Private; no-store; fresh actor capability read for the management rail, embedded session included. | Workshop governance / administration |
 | `/workshop/api/admin/notifications` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
 | `/workshop/api/admin/notifications/[notificationId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
 | `/workshop/api/admin/packages` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
@@ -138,8 +145,8 @@ method rejection contract.
 | `/workshop/api/admin/publishers` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]/punishments` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/publishers/[publisherId]/releases` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/publishers/[publisherId]/status` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
+| `/workshop/api/admin/publishers/[publisherId]/works` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]/[role]` | PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/script-review-report-cleanups` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review cleanup |
@@ -147,6 +154,21 @@ method rejection contract.
 | `/workshop/api/admin/script-review/agent-settings` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review administration |
 | `/workshop/api/admin/uploads` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
 | `/workshop/api/admin/uploads/[uploadIntentId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
+| `/workshop/api/admin/wiki/agent-settings` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/entries/[entryId]` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/entries/[entryId]/revisions` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/entries/[entryId]/revisions/[revisionId]` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/generation` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/packages/[packageRecordId]/entries` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/queue` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/queue/bulk` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs/[runId]` | GET | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/runs/[runId]/retry` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/admin/wiki/release-images` | POST | Private; no-store. | Wiki administration |
+| `/workshop/api/assets/entry-content/upload-intents` | POST | Private; no-store. | Editor / Assets |
+| `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store. | Editor / Assets |
+| `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/content` | PUT | Private; no-store. | Editor / Assets |
 | `/workshop/api/assets/private/[privateObjectId]` | GET | Private immutable preview in browser; shared no-store. Blob/content-version identity in URL. | Assets / Blob |
 | `/workshop/api/assets/upload-intents` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
 | `/workshop/api/assets/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
@@ -154,7 +176,7 @@ method rejection contract.
 | `/workshop/api/assets/upload-intents/[uploadIntentId]/normalize` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
 | `/workshop/api/auth/session` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop session adapter / Auth |
 | `/workshop/api/authoring/characters` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/dashboard` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
+| `/workshop/api/authoring/dashboard/packages` | GET | Private; no-store; actor-scoped package list. | Editor |
 | `/workshop/api/authoring/dlcs` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/authoring/mods` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/authoring/packages/[packageRecordId]` | DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
@@ -176,12 +198,15 @@ method rejection contract.
 | `/workshop/api/drafts/[draftId]/entries` | GET, POST, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/[entryId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/[entryId]/conversion` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
+| `/workshop/api/drafts/[draftId]/entries/[entryId]/metadata` | PATCH | Private; no-store. | Editor |
+| `/workshop/api/drafts/[draftId]/entries/[entryId]/source` | GET | Private; no-store. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/import` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entries/recursion` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/entry-order` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/opening-presets` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/readme` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/relations` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
+| `/workshop/api/drafts/[draftId]/reset` | POST | Private; no-store. | Editor |
 | `/workshop/api/drafts/[draftId]/resolution-preview` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/style-order` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/drafts/[draftId]/styles` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
@@ -191,12 +216,13 @@ method rejection contract.
 | `/workshop/api/drafts/[draftId]/validation-runs` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/healthz` | GET | Operational liveness; no-store; excluded from public Registry invalidation. | Monitoring |
 | `/workshop/api/internal/maintenance/consumer-cache` | GET | Bearer-authenticated maintenance; no-store. Acknowledges refresh only after page/API invalidation completes. | Registry invalidation adapter |
+| `/workshop/api/operator/whoami` | GET | Private; no-store. | Operator authentication |
 | `/workshop/api/readyz/authoring` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
 | `/workshop/api/readyz/downloads` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Download-metrics readiness |
 | `/workshop/api/readyz/registry` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
 | `/workshop/api/registry/downloads/counts` | GET, HEAD | Public at most 11 seconds; authority-age/as-of headers, snapshot key includes environment and verified Index identity; independent download-ranking tag. | Registry download metrics |
 | `/workshop/api/registry/downloads/rankings` | GET, HEAD | Public at most 11 seconds; authority-age/as-of headers, snapshot key includes environment and verified Index identity; independent download-ranking tag. | Registry download metrics |
-| `/workshop/api/registry/dymod-keys` | GET, HEAD, OPTIONS | GET/HEAD: shared no-store, browser revalidation and ETag; re-run published-key subset preflight. OPTIONS: CORS preflight/cache lifetime 86,400 seconds. | Registry key-admission adapter |
+| `/workshop/api/registry/dymod-keys` | GET, HEAD, OPTIONS | GET/HEAD: shared no-store, private browser revalidation and ETag; re-run published-key subset preflight. OPTIONS: CORS preflight/cache lifetime 86,400 seconds. | Registry key-admission adapter |
 | `/workshop/api/registry/packages/[packageId]/downloads` | GET, HEAD | Public at most 11 seconds; authority-age/as-of headers, snapshot key includes environment and verified Index identity; independent download-ranking tag. | Registry download metrics |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]/artifact` | GET, HEAD | Private no-store; GET-only 300-second capability URL after consumer authorization; HEAD neither signs nor counts. | Registry artifact consumer |
 | `/workshop/api/review/publications` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication |
@@ -216,6 +242,22 @@ method rejection contract.
 | `/workshop/api/validation-runs/[runId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Validation |
 
 ## Non-route assets and retained stores
+
+Download counts and rankings share a single projection keyed by cache schema,
+environment and verified Registry Index. The v2 Runtime Cache entry stores one
+count map and ordered ranking IDs. Each Worker revision reads and writes only
+its own schema key; old entries expire within 11 seconds, and a miss rebuilds
+from the verified Index and Redis. The public response schemas stay at v1.
+Concurrent misses share the result while the cache write runs in the background.
+Every endpoint first authenticates the current descriptor and loads the Index
+only on a miss. The isolate keeps the last snapshot it validated from the
+Runtime Cache or projected, and serves it under the same freshness rule without
+reading or validating the entry again.
+The directory, publisher and package detail views reuse fresh package counts
+inside the same verified browser Registry session. The R2 response
+policy remains in place until the
+[request and cache comparison](../decisions/2026-11-11-unify-request-rate-limiting.md#cut-repeat-reads-before-changing-cache-topology)
+establishes the effect of removing it.
 
 | Surface | Policy / identity | Registry mutation behavior | Owner |
 | --- | --- | --- | --- |
@@ -306,42 +348,23 @@ through tags, so pagination and query differences cannot leave stale siblings.
 
 ## Refresh, failure and mixed-version behavior
 
-Publication commits before its durable `refresh workshop consumer pages` step.
-Metadata consumers acknowledge only after the requested refresh completes. The
-App's authenticated internal maintenance GET returns 204 after backing-store and
-edge invalidation acknowledgement. If a scoped request is rejected, its caller
-reports a `refresh_scoped_consumer_cache` warning and immediately performs one
-existing headerless full refresh; only a failed fallback
-continues through the existing Workflow/Queue retry boundaries. No additional
-retry owner is introduced.
+The Registry Queue consumer commits a request before refreshing its affected
+pages and acknowledges the message after refresh. A pointer already switched
+in R2 is finalized in PostgreSQL on redelivery, then refreshed by the same
+consumer. The authenticated internal maintenance GET returns 204 after
+backing-store and edge invalidation. A rejected scoped refresh reports
+`refresh_scoped_consumer_cache` and falls back to one full refresh. If that
+fails, Queue redelivers.
 
-Scheduled settlement of an exhausted release first awaits a durable
-`request_committed` Queue wake-up for its existing Registry request, then invokes
-the fenced settlement owner. A failed send leaves the expired head eligible for
-the next recovery scan. The strict FIFO metadata drainer waits while that release
-is nonterminal; after settlement, the Queue owns refresh and its existing
-retry/dead-letter policy, including when the settlement response is lost. This
-closes the commit-to-refresh handoff gap without restarting the failed Workflow.
-The wake-up uses the existing v1 message contract; it grants no release execution
-authority to the metadata consumer.
-
-An optional `X-DaoYuan-Registry-Cache-Refresh` GET header carries a versioned v1
-Envelope with validated identities for either a committed publication plus its attempt ID or a
-bounded set of Registry request IDs. It contains no secret, free-form route, tag or caller-defined effect.
-The existing bearer authorization runs before scope resolution. Missing header
-retains the shipped full-refresh behavior. Older receivers can ignore the
-additive header and perform their existing full refresh; new receivers can read
-old unscoped callers and durable Workflow executions. Unknown/invalid header
-versions or malformed identities return 400 rather than being interpreted as an
-arbitrary scope, and standard callers then use the full fallback.
+The optional `X-DaoYuan-Registry-Cache-Refresh` header carries strict plain
+JSON, without an Envelope, with bounded Registry request IDs. The consumer uses those IDs for releases
+and metadata alike. The bearer check runs first; malformed scope returns 400.
+A headerless request performs the existing full refresh.
 
 All new public API responses retain the unscoped tag alongside narrower tags, so
 legacy full refresh remains effective. Worker response-store data is scoped to
 the deployed Worker version: new workers do not inherit old-version entries
-without the scoped tags. Historic bytes and old Workflow/Queue identities remain
-readable; no database, Registry or R2 history is rewritten to obtain the new
-behavior. An old receiver may still perform its wider historic layout purge;
-that is a compatibility fallback, not the new scoped policy.
+without the scoped tags. Published Registry and R2 history is unchanged. The maintenance cutover drains old Workflow and Queue requests before retiring their refresh scope.
 
 This compatibility is a wire contract, not cross-version cache coherence.
 The current [Workers cache configuration](https://developers.cloudflare.com/workers/cache/configuration/)
@@ -423,14 +446,14 @@ that changed while leaving independent cached responses available.
 
 | Responsibility | Source |
 | --- | --- |
-| Public API lifetime/tag vocabulary and refresh Envelope | [`public-cache-policy.ts`](../../packages/registry/src/domain/public-cache-policy.ts), [`consumer-cache-invalidation.ts`](../../packages/registry/src/domain/consumer-cache-invalidation.ts) |
+| Public API lifetime/tag vocabulary and refresh header | [`public-cache-policy.ts`](../../packages/registry/src/domain/public-cache-policy.ts), [`consumer-cache-invalidation.ts`](../../packages/registry/src/domain/consumer-cache-invalidation.ts) |
 | SSR package/publisher/directory projection dependencies | [`public-index-query.ts`](../../packages/registry/src/domain/public-index-query.ts), [request-owned page reads](../../apps/workshop/src/app/workshop/_lib/public-registry.ts) |
 | Exact HTTP overview/content projection dependencies | [`public-reader.ts`](../../packages/registry/src/server/materialized/public-reader.ts) |
 | Release mutation and publisher-family convergence | [`index-composer.ts`](../../packages/registry/src/server/publication/index-composer.ts) |
 | Canonical localized page invalidation tags | [Workshop locale proxy](../../apps/workshop/src/proxy.ts) |
 | Page/provider invalidation and API headers | [`consumer-cache.ts`](../../apps/workshop/src/platform/registry/consumer-cache.ts), [`public-cache-policy.ts`](../../apps/workshop/src/platform/registry/public-cache-policy.ts) |
 | Publication completion and recovery | [`orchestration.ts`](../../packages/publication/src/workflow/orchestration.ts), [Cloudflare Workflow entry](../../apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts) |
-| Metadata drain/maintenance and acknowledgement | [`registry-metadata-consumer.ts`](../../apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts), [`maintenance.ts`](../../packages/registry/src/server/publication/maintenance.ts) |
+| Metadata drain/maintenance and acknowledgement | [`metadata-queue-consumer.ts`](../../packages/registry/src/server/publication/metadata-queue-consumer.ts), [`maintenance.ts`](../../packages/registry/src/server/publication/maintenance.ts), [Workshop Queue routing](../../apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts) |
 | Authenticated refresh transport | [`maintenance-request.ts`](../../apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts), [maintenance handler](../../apps/workshop/src/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler.ts) |
 | Full and scoped HTML/RSC verification | [`consumer-revalidation-smoke.ts`](../../apps/workshop/tooling/maintenance/consumer-revalidation-smoke.ts) |
 

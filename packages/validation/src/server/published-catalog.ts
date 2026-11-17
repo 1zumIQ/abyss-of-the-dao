@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { TrustedPackageV2 } from '@daoyuan/domain/resolution';
+import type { TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
 import {
   createPublishedWorkshopTrustedCatalogLoader,
 } from '@daoyuan/validation/resolution/server/published-catalog';

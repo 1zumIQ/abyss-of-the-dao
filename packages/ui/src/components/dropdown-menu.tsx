@@ -5,7 +5,8 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { Check } from 'lucide-react';
 import { cn } from '@daoyuan/ui/cn';
 
-const itemClassName = 'relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-40 max-sm:min-h-(--navigation-control-size-mobile) [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0';
+// A menu surface sets density once, including rows supplied through custom content.
+const itemClassName = 'relative flex cursor-default items-center gap-[var(--menu-item-gap,0.5rem)] rounded-md px-[var(--menu-item-padding-inline,0.5rem)] py-[var(--menu-item-padding-block,0.375rem)] text-[length:var(--menu-item-font-size,var(--text-sm))] leading-[var(--menu-item-line-height,var(--text-sm--line-height))] min-h-[var(--menu-item-min-height,0rem)] outline-none select-none focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-40 max-sm:min-h-(--navigation-control-size-mobile) [&_svg]:pointer-events-none [&_svg]:size-[var(--menu-item-icon-size,1rem)] [&_svg]:shrink-0';
 
 function DropdownMenu(props: ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root {...props} />;
@@ -21,7 +22,7 @@ function DropdownMenuContent({ className, sideOffset = 4, ...props }: ComponentP
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
-        className={cn('z-select-content max-h-(--radix-dropdown-menu-content-available-height) min-w-36 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none', className)}
+        className={cn('z-select-content max-h-(--radix-dropdown-menu-content-available-height) min-w-36 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10', className)}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
@@ -30,6 +31,14 @@ function DropdownMenuContent({ className, sideOffset = 4, ...props }: ComponentP
 
 function DropdownMenuItem({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.Item>) {
   return <DropdownMenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(itemClassName, className)} {...props} />;
+}
+
+function DropdownMenuCheckboxItem({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+  return <DropdownMenuPrimitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn(itemClassName, className)} {...props} />;
+}
+
+function DropdownMenuSubTrigger({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
+  return <DropdownMenuPrimitive.SubTrigger data-slot="dropdown-menu-sub-trigger" className={cn(itemClassName, className)} {...props} />;
 }
 
 function DropdownMenuRadioGroup(props: ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>) {
@@ -51,4 +60,8 @@ function DropdownMenuRadioItem({ className, children, ...props }: ComponentProps
   );
 }
 
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem };
+function DropdownMenuSeparator({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
+  return <DropdownMenuPrimitive.Separator data-slot="dropdown-menu-separator" className={cn('-mx-1 my-1 h-px bg-border', className)} {...props} />;
+}
+
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuSubTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator };

@@ -4,11 +4,6 @@ import {
   IMAGE_NAME_MAX_LENGTH,
 } from './limits';
 
-export {
-  IMAGE_COMMENT_MAX_LENGTH,
-  IMAGE_NAME_MAX_LENGTH,
-} from './limits';
-
 export const IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
 
 const imageTextPattern = /^\S(?:[\s\S]*\S)?$/u;
@@ -62,6 +57,37 @@ export const managedImageSchema = managedImageAssetSchema.extend({
   ),
   comment: imageCommentSchema.optional(),
 });
+
+/**
+ * The Open Graph derivative of a managed image, stated once. Builtin's `sharp`
+ * CLI and Workshop's Images binding both execute it on the normalized image;
+ * an encoder option that only one of them has is not part of it.
+ */
+export const MANAGED_IMAGE_OG_PROFILE = Object.freeze({
+  format: 'jpeg' as const,
+  width: 512,
+  fit: 'inside' as const,
+  withoutEnlargement: false,
+  quality: 88,
+});
+
+/** No portrait comes near this; it bounds what an untrusted extreme aspect ratio can ask for. */
+export const MANAGED_IMAGE_OG_MAX_HEIGHT = 2048;
+
+/** Names the profile in derived resource names, so a changed profile never reuses an old name. */
+export const MANAGED_IMAGE_OG_PROFILE_KEY =
+  `og-${MANAGED_IMAGE_OG_PROFILE.width}w-q${MANAGED_IMAGE_OG_PROFILE.quality}` as const;
+
+/**
+ * The exact size of an image's OG derivative: the profile width, the height
+ * that keeps the aspect ratio, and the centre of anything taller than the
+ * bound. Both executors must produce this size, so `og` needs no measurement.
+ */
+export function managedImageOgSize(source: ManagedImageSize): ManagedImageSize {
+  const { width } = MANAGED_IMAGE_OG_PROFILE;
+  const height = Math.max(1, Math.round((source.height * width) / source.width));
+  return { width, height: Math.min(height, MANAGED_IMAGE_OG_MAX_HEIGHT) };
+}
 
 export const imageEntitySchemaV2 = z.strictObject({
   type: z.enum(['character', 'sect']),

@@ -10,6 +10,8 @@
 >
 > Amended on 2026-10-29 ([#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350)): a fourth lane, `script_review_report_cleanup`, deletes the Script Review report objects an unpublished package's deletion hands off. It follows this record's outbox, Queue, DLQ, Cron and administrator recovery rules; its domain row is Script Review's report cleanup ledger, and its [specification](../compose/spec/workshop-script-security-review.md#report-cleanup) owns the details.
 >
+> Amended on 2026-11-13 (after the 2026-11-11 durable execution simplification): domain rows no longer keep cleanup attempts, leases or next-retry times. Queue delivery owns retries and delays, domain rows keep business state and due times, and Workflows own execution. The sentences below reflect that ownership.
+>
 > This record authorizes no Queue/DLQ creation, purge/replay, database/R2 reset, remote migration, deployment, release, or object deletion.
 
 ## Context
@@ -22,7 +24,7 @@ Cloudflare push queues invoke no consumer while empty. Independent queues provid
 
 - GC backlog must not delay expiry or Publication cleanup.
 - Each lane needs independent observation, limits, pause, alert, and controlled DLQ handling.
-- Domain rows own eligibility, attempts, leases, failures, retry times, and completion; queues carry wake-ups, not deletion authority.
+- Domain rows own business state (eligibility, recorded failures, completion) and due times; Queue delivery owns retries and delays, and Workflows own execution. Queues carry wake-ups, not deletion authority.
 - Queue `max_retries` is the sole automatic wake-up budget. PostgreSQL transactions contain no Queue/R2/Workflow/HTTP I/O.
 - Close commit-to-send gaps with a small reliable handoff, without building a generic task platform.
 - Business commit succeeds independently of queue backlog. Cron resends existing pending rows and alerts on overdue work; it never invents messages from domain scans.
@@ -66,9 +68,9 @@ Consumers do not query outbox existence. `outboxId` is correlation for logs/trac
 
 ### 4. Domain state machines remain independent
 
-Expiry targets `uploadIntentId`; GC targets `privateObjectId`; Publication targets `cleanupBatchId`. Each rereads current authority and uses its own existing claim/lease/fence, quota/reference checks, provider settlement, retry, and terminal state. Ineligible or re-referenced objects safely no-op; old messages do not need queue removal.
+Expiry targets `uploadIntentId`; GC targets `privateObjectId`; Publication targets `cleanupBatchId`. Each rereads current authority and uses its own object fence, quota/reference checks, provider settlement, and terminal state. Ineligible or re-referenced objects safely no-op; old messages do not need queue removal.
 
-Publication retains detached batch/items/runs, authenticated object identity, Workflow terminal checks, item retries, and completion. Active Workflow, remaining items, or future retry keep the domain non-terminal and retry the same message. Delete the old scan-based `runExpiryBatch()`, `runGcBatch()`, and Cron `runCleanupBatch(limit, budget)` paths instead of keeping compatibility adapters.
+Publication retains detached batch/items, authenticated object identity, Workflow terminal checks, and completion. Active Workflow, remaining items, or future retry keep the domain non-terminal and retry the same message. Delete the old scan-based `runExpiryBatch()`, `runGcBatch()`, and Cron `runCleanupBatch(limit, budget)` paths instead of keeping compatibility adapters.
 
 ### 5. Cron reconciles handoff and observes overdue work
 
@@ -76,9 +78,9 @@ The deployed two-hour Cron isolates all branches with `Promise.allSettled`. Clea
 
 Each topic reads `(createdAt, outboxId)` order, takes 101 rows, sends only the first 100 with concurrency five, and uses row 101 solely as `hasMore`. Process one page, try each row once, do not claim, loop, repeatedly retry, or run unbounded counts. Delete successful rows; retain/report failures.
 
-Cron does not mutate cleanup/delete leases or Publication stale fences. Targeted consumer claims already take over expired leases; Publication uses its `updatedAt` CAS and five-minute stale fence. Cron never calls R2 delete/HEAD and never creates a wake-up based on domain overdue state.
+Cron does not mutate domain cleanup state. Cron never calls R2 delete/HEAD and never creates a wake-up based on domain overdue state.
 
-A domain issue is unfinished work without a valid lease/fence whose due time is at least one full two-hour window overdue. Read the owning domain's actual time/backoff/quiescence fields. Fetch only the oldest issue for lane warnings; administration uses separate cursor queries. Pending older than two hours, overdue, and `hasMore` generate lane-level warnings without per-object noise.
+A domain issue is unfinished work whose due time is at least one full two-hour window overdue. Read the owning domain's actual due-time/quiescence fields. Fetch only the oldest issue for lane warnings; administration uses separate cursor queries. Pending older than two hours, overdue, and `hasMore` generate lane-level warnings without per-object noise.
 
 Use existing structured failure reporting. Cloudflare native metrics own backlog, saturation, delivery, and DLQ. Alert for any nonempty DLQ or explicit failed/DLQ delivery; warn on capacity only after 30 minutes of growing backlog with lane concurrency saturated. A valid delayed message's age alone is not an error. No Queue management API, metrics table, automatic replay/resurrection, or autoscaling is added.
 
@@ -96,23 +98,23 @@ Deployed Preview exclusively consumes and reconciles Preview; Production does th
 
 | Mechanism | Responsibility |
 | --- | --- |
-| Domain row | Eligibility, attempts/failures, lease, next retry, terminal/completion |
+| Domain row | Eligibility, recorded failures, due time, terminal/completion |
 | Outbox | First committed handoff and explicit admin recovery |
-| Queue message | Wake-up and bounded delayed redelivery |
+| Queue message | Wake-up, retries and delays within its bounded redelivery budget |
 | Cron | Pending resend and overdue observation |
 | Independent DLQ | Evidence after the message's automatic budget is exhausted |
 
-A consumer makes one final `ack()` or `retry()` decision. A settled completed/terminal/ineligible result, or valid absent ID, acks. Non-terminal work retries at authoritative retry/lease/continuation time. Uncertain claim or settlement uses a short infrastructure retry. Invalid schema/identity touches no domain/R2 and reaches the lane's DLQ after bounded retries. Reliably recorded non-retryable failure acks and is observed through domain alerts.
+A consumer makes one final `ack()` or `retry()` decision. A settled completed/terminal/ineligible result, or valid absent ID, acks. Non-terminal work retries at its domain due time or continues immediately. A retry without a due time, including uncertain settlement, uses the fixed infrastructure retry. Invalid schema/identity touches no domain/R2 and reaches the lane's DLQ after bounded retries. Reliably recorded non-retryable failure acks and is observed through domain alerts.
 
-Targeted operations expose narrow results such as `completed`, `terminal`, `retryable + nextAttemptAt`, `not_due + nextAttemptAt`, and `lease_held + retryAt`; uncertain persistence throws or reports `unsettled`. Do not swallow settlement failure and return a normal provider classification.
+Targeted operations expose narrow results such as `completed`, `terminal`, `continue`, `not_due + retryAt`, and `retryable` with an optional due time; uncertain persistence throws or reports `unsettled`. Do not swallow settlement failure and return a normal provider classification.
 
-Queue delivery attempts and domain attempts count different facts. There is no additional domain age/attempt budget, `needs_attention`, recovery generation, reopen state machine, or retry-created outbox. Cron never revives exhausted messages. An administrator explicitly requests a new recovery handoff.
+Queue delivery attempts are the only attempt count. There is no domain age/attempt budget, `needs_attention`, recovery generation, reopen state machine, or retry-created outbox. Cron never revives exhausted messages. An administrator explicitly requests a new recovery handoff.
 
 ### 9. Transport parameters
 
 Initial lane batch/concurrency/capacity were expiry `20/2/4`, GC `20/4/4`, and Publication `2/2/2`; Publication item concurrency remains two. `max_retries` is 32/32/100. A Publication batch can have 102 items; four per delivery require up to 26 deliveries without failure, so a low default retry budget is insufficient.
 
-Do not configure global `retry_delay` or another exponential backoff based on message attempts. Use domain due times; immediate continuation stays immediate. Only database/claim/settlement uncertainty and poison messages use a fixed 60-second fallback. `retryUntil(targetAt)` rounds up and bounds delay to Cloudflare's one-second–24-hour range.
+Do not configure global `retry_delay` or another exponential backoff based on message attempts. Use domain due times; immediate continuation stays immediate. A retry without a domain due time, such as database/settlement uncertainty or a poison message, uses a fixed 60-second fallback. `retryUntil(targetAt)` rounds up and bounds delay to Cloudflare's one-second–24-hour range.
 
 All remote main queues and DLQs retain messages for 14 days (`1209600` seconds); DLQs have no automatic consumer. Provisioning/readback must prove support for this retention or fail closed and reopen the decision. Expiry of retention never authorizes automatic replacement messages.
 
@@ -132,7 +134,7 @@ Each V1 request contains browser-generated `clientRequestId` (UUIDv7), reused on
 
 Audit replay verifies actor/event/domain resource by `clientRequestId`. Matching prior success returns `reprocessing_scheduled`; another command's ID conflicts. Otherwise lock/reread domain state and audit/outbox: completed returns `completed`, pending handoff returns `already_scheduled`, or create recovery outbox and immutable audit atomically. No-op results create no audit or idempotency rows.
 
-Only new `reprocessing_scheduled` work sends after commit. No branch directly deletes R2 or resets domain attempts, failures, retry time, leases, or completion. Use existing security audit stream with separate event kinds and `eventId = clientRequestId`; details retain domain ID/new outbox ID, existing actor/time, and subject only when reliable. Outbox ID is not a FK or ordinary page output.
+Only new `reprocessing_scheduled` work sends after commit. No branch directly deletes R2 or resets domain failures or completion. Use existing security audit stream with separate event kinds and `eventId = clientRequestId`; details retain domain ID/new outbox ID, existing actor/time, and subject only when reliable. Outbox ID is not a FK or ordinary page output.
 
 There is no recovery CLI, DLQ replay UI, Queue management API, generic task center, automatic recovery scanner, or second recovery state machine.
 
@@ -156,7 +158,7 @@ Provision and read back the environment's six queue resources without producers/
 
 ## Shared and isolated surfaces
 
-Share the finite outbox writer/publisher, static topic/binding map, correlation fields, pending observation, and configuration validation. Keep codecs/handlers, transport limits, eligibility/lease/attempt/completion, admin queries, and domain persistence separate. Shared code removes handoff duplication, not state-machine ownership.
+Share the finite outbox writer/publisher, static topic/binding map, correlation fields, pending observation, and configuration validation. Keep codecs/handlers, transport limits, eligibility/completion, admin queries, and domain persistence separate. Shared code removes handoff duplication, not state-machine ownership.
 
 ## Amendment to the no-generic-outbox decision
 

@@ -8,20 +8,16 @@ import { getDownloadUrl } from '@vercel/blob';
 
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RegistryIndexSchemaVersion,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
   encodeRegistryCanonicalJson,
-  verifyRegistryCanonicalWireBytes,
-  type VerifiedRegistryCanonicalWireBytes,
+  identifyRegistryCanonicalJson,
   verifyRegistryIndexCanonicalBytes,
   type VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
-} from '@daoyuan/domain/registry/release-document';
+import { releaseDocumentWireSchemaV1 } from '@daoyuan/domain/registry/release-document';
 import type {
   PutWorkshopBlobInput,
   ServerOwnedBlobPathname,
@@ -36,6 +32,7 @@ import {
   publishOpeningDirectoryObjectV1,
   publishReleaseDocumentObjectV1,
 } from './object-publisher';
+import { encodeProjectedReleaseDocument, type ProjectedReleaseDocument } from './projected-document';
 
 const sha = (character: string) => character.repeat(64);
 const utf8Encoder = new TextEncoder();
@@ -114,22 +111,12 @@ const releaseDocument = {
 } as const;
 
 type ReleaseFixture = Readonly<{
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
-  indexPackage: RegistryAvailablePackageV5;
+  verifiedDocument: ProjectedReleaseDocument;
+  indexPackage: RegistryAvailablePackageV6;
 }>;
 
-async function createReleaseFixture(): Promise<ReleaseFixture> {
-  const bytes = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV1,
-    releaseDocument,
-  ).bytes;
-  const verifiedDocument = await verifyRegistryCanonicalWireBytes({
-    lineage: 'release-document',
-    currentSchemaVersion: 1,
-    schema: releaseDocumentWireSchemaV1,
-    bytes,
-    maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  });
+function createReleaseFixture(): ReleaseFixture {
+  const verifiedDocument = encodeProjectedReleaseDocument(releaseDocumentWireSchemaV1.parse(releaseDocument));
   const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
@@ -353,7 +340,7 @@ describe('Registry immutable canonical object publisher', () => {
     ));
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 5, openingDirectory: null },
+      current: { schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null },
     });
   });
 
@@ -373,7 +360,7 @@ describe('Registry immutable canonical object publisher', () => {
     })).resolves.toMatchObject({ disposition: 'created' });
 
     expect(verified.sourceSchemaVersion).toBe(2);
-    expect(verified.current.schemaVersion).toBe(5);
+    expect(verified.current.schemaVersion).toBe(RegistryIndexSchemaVersion);
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(frozenBytes);
   });
 
@@ -583,7 +570,7 @@ describe('Registry immutable canonical object publisher', () => {
   });
 
   it('publishes a ReleaseDocument only through its exact Index locator', async () => {
-    const fixture = await createReleaseFixture();
+    const fixture = createReleaseFixture();
     const harness = createPublicStore();
 
     await expect(publishReleaseDocumentObjectV1({
@@ -599,8 +586,24 @@ describe('Registry immutable canonical object publisher', () => {
     });
   });
 
-  it('rejects inconsistent projected wire and byte identities before upload', async () => {
-    const fixture = await createReleaseFixture();
+  it('uploads the projector\'s sealed canonical bytes and keeps its wire immutable', async () => {
+    const fixture = createReleaseFixture();
+    const harness = createPublicStore();
+    const canonical = await identifyRegistryCanonicalJson(releaseDocumentWireSchemaV1, releaseDocument);
+
+    expect(() => { (fixture.verifiedDocument.wire as { summary: string }).summary = 'Changed after sealing'; })
+      .toThrow(TypeError);
+    const published = await publishReleaseDocumentObjectV1({
+      store: harness.store, pathname: releaseDocumentPathname,
+      verifiedDocument: fixture.verifiedDocument, indexPackage: fixture.indexPackage, releaseVersion,
+    });
+
+    expect(published.identity).toEqual({ sha256: canonical.sha256, byteLength: canonical.byteLength });
+    expect(harness.objects.get(releaseDocumentPathname)?.bytes).toEqual(canonical.bytes);
+  });
+
+  it('refuses a copy of the projector result that carries other bytes before upload', async () => {
+    const fixture = createReleaseFixture();
     const bytes = fixture.verifiedDocument.identity.bytes;
     bytes[0] = 0x20;
     const harness = createPublicStore();
@@ -609,11 +612,33 @@ describe('Registry immutable canonical object publisher', () => {
       verifiedDocument: { ...fixture.verifiedDocument, identity: { ...fixture.verifiedDocument.identity, bytes } },
       indexPackage: fixture.indexPackage, releaseVersion,
     })).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
+    expect(harness.put).not.toHaveBeenCalled();
     expect(harness.objects.size).toBe(0);
   });
 
+  it('fails closed when ReleaseDocument readback differs from the sealed bytes', async () => {
+    const fixture = createReleaseFixture();
+    const input = {
+      pathname: releaseDocumentPathname, verifiedDocument: fixture.verifiedDocument,
+      indexPackage: fixture.indexPackage, releaseVersion,
+    };
+    const corrupt = fixture.verifiedDocument.identity.bytes;
+    corrupt[0] = 0x20;
+    const corrupted = createPublicStore();
+    storeObject(corrupted.objects, releaseDocumentPathname, corrupt);
+    await expect(publishReleaseDocumentObjectV1({ ...input, store: corrupted.store }))
+      .rejects.toMatchObject({ reason: 'readback-content-invalid' });
+
+    const mislabeled = createPublicStore();
+    storeObject(mislabeled.objects, releaseDocumentPathname, fixture.verifiedDocument.identity.bytes, {
+      cacheControl: 'public, max-age=60',
+    });
+    await expect(publishReleaseDocumentObjectV1({ ...input, store: mislabeled.store }))
+      .rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
+  });
+
   it('fails before PUT when ReleaseDocument semantics differ from the Index', async () => {
-    const fixture = await createReleaseFixture();
+    const fixture = createReleaseFixture();
     const harness = createPublicStore();
     const mismatchedPackage = {
       ...fixture.indexPackage,
@@ -621,7 +646,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV5;
+    } as RegistryAvailablePackageV6;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,
@@ -634,7 +659,7 @@ describe('Registry immutable canonical object publisher', () => {
   });
 
   it('rejects a ReleaseDocument pathname not selected by the Index release', async () => {
-    const fixture = await createReleaseFixture();
+    const fixture = createReleaseFixture();
     const harness = createPublicStore();
 
     await expect(publishReleaseDocumentObjectV1({

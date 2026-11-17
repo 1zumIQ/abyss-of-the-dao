@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { RegistryMetadataQueueMessageDataV1 } from '@daoyuan/registry/domain';
+import type {
+  RegistryMetadataQueueMessageDataV1,
+} from '@daoyuan/registry/domain/metadata-queue-message';
 import { z } from 'zod';
 
 import {

@@ -8,7 +8,7 @@ import {
 
 const mocks = vi.hoisted(() => ({ report: vi.fn() }));
 
-vi.mock('@daoyuan/workshop-observability/server', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 
@@ -183,8 +183,8 @@ function agentSandbox(container: unknown, objects: Readonly<Record<string, strin
 }
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
-const checkout = { attemptId, revision, allow: ['registry.npmjs.org'] };
 const archiveKey = `script-review/references/${revision}/sdk.tar.gz`;
+const checkout = { attemptId, revision, archiveKey, allow: ['registry.npmjs.org'] };
 
 it('starts an Agent sandbox offline, with every request intercepted, then unpacks the published SDK', async () => {
   const { container, execs } = commandContainer();

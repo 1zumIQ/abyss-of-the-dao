@@ -10,6 +10,7 @@ import { draftEntryMetadataNameSchema } from '@daoyuan/editor/domain/entry-mutat
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntityEntryKindSchemaAt,
   workshopEntryKindsAt,
 } from '@daoyuan/domain/entry-content';
 import {
@@ -43,7 +44,7 @@ const createActionShape = {
 } as const;
 const createEntityActionSchema = z.strictObject({
   ...createActionShape,
-  type: z.enum(['worldbook', 'character']).describe(
+  type: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).describe(
     "Regex and script entries are not created here: the author imports their exported files in the editor.",
   ),
   label: workshopDymodEntityDisplayNameSchemaV1,
@@ -76,7 +77,7 @@ const convertActionSchema = z.strictObject({
   action: z.literal('convert'),
   expectedRevision: expectedDraftRevisionSchema,
   entryId: entryIdSchema.describe("ID of the entry to convert, available from inspect_draft (view=entries)."),
-  targetType: z.enum(['worldbook', 'character'])
+  targetType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
     .describe("Target entry type. Conversion is supported between worldbook and character entries only."),
 });
 

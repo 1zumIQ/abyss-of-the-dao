@@ -7,7 +7,7 @@ import {
 import {
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { DraftRegexEntryReference } from '@daoyuan/domain/entry-content/resource';
 
 import { WorkshopAuthoringApiError } from '../api/request';
@@ -1388,13 +1388,13 @@ describe('createWorkshopDraftTools', () => {
   });
 
   it('reloads mounted cross-references when explicitly deleting the cover', async () => {
-    const cover = { ...assetFixture(), path: WORKSHOP_COVER_ASSET_PATH };
+    const cover = { ...assetFixture(), path: WORKSHOP_DYMOD_COVER_ASSET_PATH };
     const { assetId } = cover;
     const sections: readonly MountedSection[] = [
       ['assets', [cover], []],
-      ['readme', `![封面](${WORKSHOP_COVER_ASSET_PATH})`, ''],
+      ['readme', `![封面](${WORKSHOP_DYMOD_COVER_ASSET_PATH})`, ''],
       ['entry:entry_01890f00-0000-7000-8000-000000000003', { assetId }, { assetId: null }],
-      ['style:assets/theme.css', `url("./${WORKSHOP_COVER_ASSET_PATH}")`, ''],
+      ['style:assets/theme.css', `url("./${WORKSHOP_DYMOD_COVER_ASSET_PATH}")`, ''],
       ['style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], [{
         path: 'assets/theme.css',
         byteLength: 0,

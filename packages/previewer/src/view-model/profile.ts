@@ -1,10 +1,10 @@
 import {
   LOCAL_PREVIEW_CLOSURE_BUDGET_V1,
-  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-  localPreviewActualDiagnosticCodes,
-  localPreviewCheckDiagnosticCodes,
-  localPreviewResolutionDiagnosticCodes,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/release-document-closure';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
+import { localPreviewActualDiagnosticCodes } from '@daoyuan/previewer/domain/actual-state';
+import { localPreviewCheckDiagnosticCodes } from '@daoyuan/previewer/domain/verdict';
+import { localPreviewResolutionDiagnosticCodes } from '@daoyuan/previewer/domain/proposal';
 
 /**
  * Every diagnostic a projection can carry comes from one closed universe of

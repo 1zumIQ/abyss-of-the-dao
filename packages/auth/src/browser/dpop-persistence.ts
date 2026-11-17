@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { supportsEd25519KeyGeneration } from '@daoyuan/crypto/ed25519-keys';
 import { supportsNativeCrypto } from '@daoyuan/crypto/native';
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import {
   lowestRepresentableDownlevel,
   type DownlevelReadBack,
@@ -149,11 +150,9 @@ function isFallbackSeed(value: unknown): value is Uint8Array<ArrayBuffer> {
 }
 
 function decodeBase64UrlJson(value: string): unknown | null {
-  if (!/^[A-Za-z0-9_-]+$/u.test(value) || value.length > 4_096) return null;
+  const bytes = value.length > 4_096 ? null : decodeCanonicalBase64Url(value);
+  if (bytes === null) return null;
   try {
-    const base64 = value.replace(/-/gu, '+').replace(/_/gu, '/');
-    const padded = `${base64}${'='.repeat((4 - base64.length % 4) % 4)}`;
-    const bytes = Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
   } catch {
     return null;

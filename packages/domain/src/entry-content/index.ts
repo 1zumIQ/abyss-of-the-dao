@@ -16,6 +16,7 @@ import {
 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   WORKSHOP_ENTRY_KIND_FACTS,
+  type WorkshopEntityEntryKind,
   type WorkshopEntryKind,
   type WorkshopInstallableEntryKind,
 } from '@daoyuan/domain/entry-content/kinds';
@@ -215,6 +216,23 @@ export function installableWorkshopEntryKindSchemaAt<V extends WorkshopEntryCont
     [WorkshopInstallableEntryKindAt<V>, ...WorkshopInstallableEntryKindAt<V>[]]);
 }
 
+export type WorkshopEntityEntryKindAt<V extends WorkshopEntryContentVersion> =
+  WorkshopEntryKindAt<V> & WorkshopEntityEntryKind;
+
+/** The kinds of one frozen version that share the entity body, in vocabulary order. */
+export function workshopEntityEntryKindsAt<V extends WorkshopEntryContentVersion>(
+  version: V,
+): readonly WorkshopEntityEntryKindAt<V>[] {
+  return workshopEntryKindsAt(version).filter((kind) => WORKSHOP_ENTRY_KIND_FACTS[kind].entity) as
+    WorkshopEntityEntryKindAt<V>[];
+}
+
+/** The entity kind enum of one frozen version, for carriers that name only Worldbook and Character entries. */
+export function workshopEntityEntryKindSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return z.enum(workshopEntityEntryKindsAt(version) as
+    [WorkshopEntityEntryKindAt<V>, ...WorkshopEntityEntryKindAt<V>[]]);
+}
+
 export type WorkshopEntryOrderGroupAt<V extends WorkshopEntryContentVersion> =
   typeof WORKSHOP_ENTRY_KIND_FACTS[WorkshopEntryKindAt<V>]['orderGroup'];
 
@@ -260,6 +278,31 @@ export function byWorkshopEntryContentVersion<Schema extends z.ZodObject>(
 ): z.ZodDiscriminatedUnion<Schema[], 'contentVersion'> {
   const members = WORKSHOP_ENTRY_CONTENT_VERSIONS.map(build);
   return z.discriminatedUnion('contentVersion', members as [Schema, ...Schema[]]);
+}
+
+/**
+ * `byWorkshopEntryContentVersion` read at the current version: current content
+ * is validated once by `current`, older content by its frozen member and then,
+ * upgraded, by `current`.
+ */
+export function byWorkshopEntryContentVersionAsCurrent<Current extends z.ZodObject, Frozen extends z.ZodObject>(
+  build: (version: WorkshopEntryContentVersion) => Frozen,
+  current: Current,
+  upgrade: (frozen: z.output<Frozen>) => unknown,
+): z.ZodType<z.output<Current>> {
+  const members = WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => (
+    version === CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION ? current : build(version).transform(upgrade).pipe(current)
+  ));
+  return z.discriminatedUnion('contentVersion', members as unknown as [Current, ...Current[]]);
+}
+
+/** Content of an older entry-content version, read at the current one. */
+export function atCurrentWorkshopEntryContentVersion<Data extends Readonly<{ ordering: object }>>(data: Data) {
+  return {
+    ...data,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    ordering: normalizeWorkshopEntryOrdering(data.ordering),
+  };
 }
 
 /** Schema of the in-band tag over the reader range. */

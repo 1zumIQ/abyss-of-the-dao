@@ -1,6 +1,11 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { entryIdSchema, packageTitleSchema } from '@daoyuan/domain/mod-content';
+import { workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import { entryIdSchema, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
+import {
+  newPackageLocalNameSchema,
+  packageTypeSchemaV1,
+} from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
@@ -14,8 +19,8 @@ export const workshopPackageCreateContract = defineOperationContract({
   summary: 'Plan creating a package and its initial draft; with --apply, create them with a replayable request ID',
   input: z.strictObject({
     target: targetSchema,
-    type: z.enum(['mod', 'dlc']).default('mod').describe('Package kind'),
-    slug: z.string().max(64).regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u).describe('Package slug'),
+    type: packageTypeSchemaV1.default('mod').describe('Package kind'),
+    slug: newPackageLocalNameSchema.describe('Package slug'),
     displayName: packageTitleSchema.describe('Package display name'),
     clientRequestId: z.uuidv7().describe('Stable request ID; reuse it when retrying this creation'),
     apply: switchFlag('Create the package and initial draft'),
@@ -107,7 +112,8 @@ export const workshopDraftEntryConvertContract = defineOperationContract({
     draft,
     entryId: entryIdSchema.describe('Exact entry to convert without renaming or replacing its content'),
     expectedRevision,
-    targetType: z.enum(['worldbook', 'character']).describe('New representation of the existing entry'),
+    // The conversion command V1 the target receives, whose kinds are entry-content 1 kinds.
+    targetType: workshopEntityEntryKindSchemaAt(1).describe('New representation of the existing entry'),
     apply: switchFlag('Convert the entry at the expected draft revision and verify readback'),
   }),
   mutating: true,

@@ -7,9 +7,9 @@ import {
   type WorkshopAuthoringDraftDiffReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 import {
-  packageNameFromId,
-  publisherIdFromModPackageId,
-} from '@daoyuan/domain/mod-content';
+  workshopPackageNameOf,
+  workshopPublisherIdOf,
+} from '@daoyuan/content/workshop-identity';
 import {
   createReviewDiffFromProjections,
   projectContentForReviewDiff,
@@ -43,7 +43,7 @@ export class WorkshopAuthoringDraftDiffError extends Error {
 const baselines = createDrizzleWorkshopContentDiffBaselinePort();
 
 function packageProjection(source: CurrentDraftSource) {
-  const name = packageNameFromId(source.packageId);
+  const name = workshopPackageNameOf(source.packageId);
   return source.packageType === 'dlc'
     ? {
         type: 'dlc' as const,
@@ -60,7 +60,7 @@ function packageProjection(source: CurrentDraftSource) {
         name,
         version: source.draft.version,
         displayName: source.draft.displayName,
-        publisherId: publisherIdFromModPackageId(source.packageId),
+        publisherId: workshopPublisherIdOf(source.packageId),
         summary: source.draft.summary,
         tags: source.draft.tags,
       };

@@ -1,95 +1,102 @@
 'use client';
-import { messages } from "../messages";
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
-import { Button } from '@daoyuan/ui/button';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
-import { Badge } from '@daoyuan/ui/badge';
-import { type ReactNode, useCallback, useMemo } from 'react';
-import {
-  ModalEntryLayout,
-  type ModalEntryMedia,
-} from '@daoyuan/modal/entry';
+import { ArrowLeft } from 'lucide-react';
+import { useCallback, useMemo } from 'react';
 import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
+import { ModalLoreLayout, MODAL_LORE_CONTROL_CLASS_NAME } from '@daoyuan/modal/lore';
+import { ModalMedia } from '@daoyuan/modal/media';
 import {
   ModalPortraitControls,
   projectDefaultModalImageGroups,
 } from '@daoyuan/modal/portrait-controls';
-import type { ManagedImage } from '@daoyuan/content/images';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
-import { loreEntryPath } from '@daoyuan/content/lore/routes';
-import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
-import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
+import type { CatalogTermLink, CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
+import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
+import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
+import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
+import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import { LoreKeywordSet } from '@/features/lore/LoreKeywordSet';
+import {
+  loreEntrySourcePath,
+  loreEntryTermLinks,
+  loreEntryView,
+  useLoreSourceLabel,
+  type LoreEntrySource,
+} from '@/features/lore/lore-source';
+import {
+  useModalRouteSession,
+  type UseModalRouteSessionInput,
+} from '@/features/modal/navigation/useModalRouteSession';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { EmbedWikiLink } from '../EmbedWikiLink';
+import { messages as modalMessages } from '../messages';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import { prefetchWikiModalImageThumbnails, WikiModalMediaImage, WikiModalPortraitPreviewImage } from '../WikiModalImage';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
+import { messages } from './messages';
 
 type LoreModalShellProps = {
-  version: VersionKey;
-  entry: LoreRecord;
-  loreEntries: readonly LoreTermLinkSource[];
-  characterLinks: readonly CharacterTermLinkSource[];
+  source: LoreEntrySource;
+  /** A builtin entry's version: the entries and characters its body links. */
+  loreEntries?: readonly LoreTermLinkSource[];
+  characterLinks?: readonly CharacterTermLinkSource[];
   surface: ModalSurfaceName;
   routeAdapter?: ModalSurfaceRouteAdapter;
 };
 
-function LoreInfoGrid({ entry }: { entry: LoreRecord }) {
-  const t = useTranslations(messages);
-  return (
-    <dl className="c-info-grid c-lore-info-grid c-lore-modal__info-grid">
-      <div>
-        <dt>{t('entryId')}</dt>
-        <dd>#{entry.id}</dd>
-      </div>
-      <div className="c-info-grid__alias">
-        <dt>{t('keywords')}</dt>
-        <dd>
-          <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : t('noInformation')} />
-        </dd>
-      </div>
-    </dl>
-  );
+const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
+const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
+
+/** Where the Modal closes to without history: its version's gallery, or the Workshop Lore list. */
+const NO_NAMES: readonly string[] = [];
+
+function loreEntryCloseTarget(
+  source: LoreEntrySource,
+): Pick<UseModalRouteSessionInput, 'version' | 'closeFallbackPath'> {
+  return source.kind === 'builtin'
+    ? { version: source.version }
+    : { closeFallbackPath: workshopListPath('lore') as import('next').Route };
 }
 
-function LoreModalBackButton({
-  children,
-  onClick,
-}: {
-  children: ReactNode;
-  onClick: () => void;
-}) {
-  const t = useTranslations(messages);
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
-      aria-label={t('returnToPreviousItem')}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
-  );
+export function LoreModalShell(props: LoreModalShellProps) {
+  return props.source.kind === 'workshop'
+    ? <WorkshopLoreModalShell {...props} workshop={props.source.workshop} />
+    : <LoreModalShellContent {...props} />;
 }
 
-export function LoreModalShell({
-  version,
-  entry,
-  loreEntries,
-  characterLinks,
+/** The shell over the release of a Workshop Lore entry that its release switch shows. */
+function WorkshopLoreModalShell({
+  workshop,
+  ...props
+}: LoreModalShellProps & { workshop: WorkshopEntryView<'lore'> }) {
+  const { view, release } = useWorkshopEntryRelease(workshop);
+  const source = useMemo<LoreEntrySource>(() => ({ kind: 'workshop', workshop: view }), [view]);
+  return <LoreModalShellContent {...props} source={source} workshopRelease={release} />;
+}
+
+function LoreModalShellContent({
+  source,
+  loreEntries = EMPTY_LORE_ENTRIES,
+  characterLinks = EMPTY_CHARACTER_LINKS,
   surface,
   routeAdapter: routeAdapterOverride,
-}: LoreModalShellProps) {
+  workshopRelease,
+}: LoreModalShellProps & {
+  /** The release switch of a Workshop entry, which stands for its source badge. */
+  workshopRelease?: WorkshopReleaseChoice | null;
+}) {
   const { locale } = useLocale();
-  const { getImageRequest } = useImageAdapter();
   const t = useTranslations(messages);
-  const canonicalPath = loreEntryPath(version, entry) as import('next').Route;
+  const tModal = useTranslations(modalMessages);
+  const { getImageRequest } = useImageAdapter();
+  const sourceLabel = useLoreSourceLabel(source);
+  const entry = useMemo(() => loreEntryView(source), [source]);
+  const excludeLoreTerms = useMemo(() => [entry.title, ...entry.keys], [entry.keys, entry.title]);
+  const canonicalPath = loreEntrySourcePath(source) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
   const routeAdapter = routeAdapterOverride ?? surfaceRouteAdapter;
@@ -101,43 +108,19 @@ export function LoreModalShell({
     closeModal,
     goBackToPreviousModalTarget,
   } = useModalRouteSession({
-    version,
+    ...loreEntryCloseTarget(source),
     canonicalPath,
     routeAdapter,
   });
-  const loreLinks = useMemo(() => buildLoreTermLinks(version, loreEntries), [loreEntries, version]);
-  const characterModalLinks = useMemo(
-    () => buildCharacterTermLinks(version, characterLinks),
-    [characterLinks, version],
+  const termLinks = useMemo(
+    () => loreEntryTermLinks(source, { characters: characterLinks, lore: loreEntries }),
+    [characterLinks, loreEntries, source],
   );
   const imageGroups = useMemo(
     () => projectDefaultModalImageGroups(entry.images, locale),
     [entry.images, locale],
   );
-  const media = useMemo<ModalEntryMedia<ManagedImage> | undefined>(() => {
-    const imageGroup = imageGroups[0];
-    if (!imageGroup) return undefined;
-
-    return {
-      label: entry.title,
-      placement: 'top',
-      groups: imageGroups,
-      renderImage: (request) => <WikiModalMediaImage request={request} />,
-      renderControls: imageGroup.images.length > 1
-        ? (controls, { isMobileViewport }) => (
-            <ModalPortraitControls
-              controls={controls}
-              isMobileViewport={isMobileViewport}
-              renderPreviewImage={(request) => (
-                <WikiModalPortraitPreviewImage request={request} />
-              )}
-            />
-          )
-        : undefined,
-      warmImages: (images) => prefetchWikiModalImageThumbnails(images, getImageRequest),
-      fallback: null,
-    };
-  }, [entry.title, getImageRequest, imageGroups]);
+  const hasArtwork = imageGroups.some((group) => group.images.length > 0);
 
   const navigateToModalLink = useCallback((link: CatalogTermLink) => {
     if (link.href === canonicalPath) return;
@@ -151,78 +134,93 @@ export function LoreModalShell({
 
   if (isOpeningCancelled) return null;
 
+  const summary = source.kind === 'workshop' ? source.workshop.document.summary : '';
+  const artworkFallback = (
+    <div className="c-lore__media-fallback" role="img" aria-label={t('entryArtwork', { title: entry.title })}>
+      {entry.title}
+    </div>
+  );
+
   return (
-    <ModalEntryLayout
+    <ModalLoreLayout
       ariaLabel={entry.title}
-      resetKey={`${version}:${entry.id}`}
+      resetKey={entry.stateKey}
       onRequestClose={closeModal}
-      dialogClassName="c-lore-modal"
-      controlsClassName="c-character-modal__absolute-controls"
-      closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
-      closeIcon={<X aria-hidden="true" className="size-5" />}
-      beforeContent={modalNavigationDepth > 0 ? (
-        <LoreModalBackButton onClick={goBackToPreviousModalTarget}>
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </LoreModalBackButton>
-      ) : null}
-      contentClassName="c-lore-modal__content c-scroll-region"
-      summaryClassName="c-lore-modal__summary"
-      controls={({ isMobileViewport }) => (!isMobileViewport && surfacePolicy.showWikiLink ? (
-        <EmbedWikiLink href={canonicalPath} />
-      ) : null)}
-      media={media}
-      summary={({ canRevealContent, revealContent, isMobileViewport }) => (
+      title={<SearchHighlightedText text={entry.title} />}
+      badges={(
         <>
-          <header className="c-character-modal__header">
-            <div className="c-character-modal__title-stack">
-              <div className="c-character-modal__title-row c-lore-modal__title-row">
-                <h2 className="c-lore-modal__title">
-                  <SearchHighlightedText text={entry.title} />
-                </h2>
-                <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label={t('entryProperties')}>
-                  <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                  <Badge variant="outline">
-                    <SearchHighlightedText text={entry.category} />
-                  </Badge>
-                </div>
-              </div>
-            </div>
-            {surfacePolicy.showWikiLink || canRevealContent ? (
-              <span className="c-modal-entry__summary-actions">
-                {surfacePolicy.showWikiLink && isMobileViewport ? (
-                  <EmbedWikiLink href={canonicalPath} />
-                ) : null}
-                {canRevealContent ? (
-                  <button
-                    type="button"
-                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action c-icon-button`}
-                    aria-label={t('expandEntryContent')}
-                    title={t('expandEntryContent')}
-                    onClick={revealContent}
-                  >
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                ) : null}
-              </span>
-            ) : null}
-          </header>
-          <LoreInfoGrid entry={entry} />
+          {workshopRelease ? (
+            <WorkshopReleaseSelect
+              release={workshopRelease}
+              className="c-lore__badge c-lore__badge--version c-character-modal__version-tag"
+              staticClassName="c-character-modal__version-tag--static"
+            />
+          ) : <span className="c-lore__badge c-lore__badge--version">{sourceLabel}</span>}
+          <span className="c-lore__badge"><SearchHighlightedText text={entry.category} /></span>
         </>
       )}
+      leadingControl={modalNavigationDepth > 0 ? (
+        <button
+          type="button"
+          className={`${MODAL_LORE_CONTROL_CLASS_NAME} c-lore__back`}
+          aria-label={tModal('returnToPreviousItem')}
+          title={tModal('returnToPreviousItem')}
+          onClick={goBackToPreviousModalTarget}
+        >
+          <ArrowLeft aria-hidden="true" className="size-5" />
+        </button>
+      ) : undefined}
+      actions={(
+        <>
+          {surfacePolicy.showWikiLink ? <EmbedWikiLink href={canonicalPath} className={MODAL_LORE_CONTROL_CLASS_NAME} /> : null}
+          {source.kind === 'workshop' ? (
+            <WorkshopInfoButton
+              entry={source.workshop}
+              openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
+              className={`${MODAL_FRAME_ACTION_CLASS_NAME} ${MODAL_LORE_CONTROL_CLASS_NAME}`}
+            />
+          ) : null}
+        </>
+      )}
+      media={hasArtwork ? ({ isMobileViewport }) => (
+        <ModalMedia
+          label={entry.title}
+          groups={imageGroups}
+          renderImage={(request) => <WikiModalMediaImage request={request} />}
+          renderControls={imageGroups[0] && imageGroups[0].images.length > 1
+            ? (controls) => (
+                <ModalPortraitControls
+                  controls={controls}
+                  isMobileViewport={isMobileViewport}
+                  renderPreviewImage={(request) => (
+                    <WikiModalPortraitPreviewImage request={request} />
+                  )}
+                />
+              )
+            : undefined}
+          warmImages={(images) => prefetchWikiModalImageThumbnails(images, getImageRequest)}
+          fallback={artworkFallback}
+        />
+      ) : undefined}
+      keywords={entry.keys.length ? <LoreKeywordSet keys={entry.keys} title={entry.title} variant="modal" /> : undefined}
+      summary={summary ? (
+        <dl className="c-info-grid c-lore__summary">
+          <WorkshopSummaryFact summary={summary} />
+        </dl>
+      ) : undefined}
     >
-      <div className="c-lore-modal__separator" role="separator" aria-orientation="horizontal" />
       <MarkdownSection
-        value={entry.rawText}
-        characterNames={[]}
-        excludeNames={[]}
-        characterLinks={characterModalLinks}
-        loreLinks={loreLinks}
-        excludeLoreTerms={[entry.title, ...entry.keys]}
+        value={entry.body}
+        characterNames={NO_NAMES}
+        excludeNames={NO_NAMES}
+        characterLinks={termLinks.characters}
+        loreLinks={termLinks.lore}
+        excludeLoreTerms={excludeLoreTerms}
         onNavigateCharacterLink={navigateToModalLink}
         onNavigateLoreLink={navigateToModalLink}
         onIntentPrefetchCharacterLink={prefetchModalLink}
         onIntentPrefetchLoreLink={prefetchModalLink}
       />
-    </ModalEntryLayout>
+    </ModalLoreLayout>
   );
 }

@@ -1,7 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { z } from 'zod';
+import { WorkshopDymodVerificationError } from './errors';
 import { decodeRegistryIndex, decodeRegistryPackages } from './support';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+
+type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
+
+function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
+  return issues.flatMap((issue) => {
+    const path = [...base, ...issue.path];
+    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
+      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
+    }
+    return [{ ...issue, path }];
+  });
+}
+
+/** Leaf schema issues behind the Registry snapshot verification failure `run` throws. */
+function registryIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
+  try {
+    run();
+  } catch (error) {
+    expect(error).toBeInstanceOf(WorkshopDymodVerificationError);
+    expect(error).toMatchObject({ stage: 'registry-snapshot' });
+    const { cause } = error as WorkshopDymodVerificationError;
+    if (cause instanceof z.ZodError) return flattenZodIssues(cause.issues);
+    throw error;
+  }
+  throw new Error('Expected a Registry snapshot verification failure');
+}
+
+const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ path, code, ...fields });
 
 const bytes = (value: unknown) => new TextEncoder().encode(requireCanonicalJson(value));
 const base = { cardManifests: [], packages: [] };
@@ -14,11 +45,14 @@ describe('Scripts Registry Index transport versions', () => {
   it.each([2, 3, 4, 5])('retains the V%s directory losslessly', schemaVersion => {
     const input = { ...base, schemaVersion, openingDirectory };
     expect(decodeRegistryIndex(bytes(input))).toEqual(input);
-    expect(() => decodeRegistryIndex(bytes({ ...base, schemaVersion }))).toThrow();
+    expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...base, schemaVersion }))))
+      .toContainEqual(zodIssue(['openingDirectory'], 'invalid_type'));
   });
   it('rejects an added V1 directory and unknown future versions', () => {
-    expect(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 1, openingDirectory }))).toThrow();
-    expect(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 99, openingDirectory }))).toThrow();
+    expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 1, openingDirectory }))))
+      .toContainEqual(zodIssue([], 'unrecognized_keys', { keys: ['openingDirectory'] }));
+    expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 99, openingDirectory }))))
+      .toContainEqual(zodIssue(['schemaVersion'], 'invalid_value'));
   });
   it.each([4, 5])('binds V%s compact releases while excluding yanked and withdrawn history', (schemaVersion) => {
     const release = {
@@ -50,6 +84,8 @@ describe('Scripts Registry Index transport versions', () => {
     });
     expect(packages[0].releases[1].membership).toBeNull();
     expect(packages[1].releases[0].membership).toBeNull();
-    expect(() => decodeRegistryPackages(decodeRegistryIndex(bytes({ ...input, schemaVersion: 3 })))).toThrow();
+    // V3 releases carry no compact form: every package states its availability.
+    expect(registryIssuesThrownBy(() => decodeRegistryPackages(decodeRegistryIndex(bytes({ ...input, schemaVersion: 3 })))))
+      .toContainEqual(zodIssue(['packages', 0, 'availability'], 'invalid_value'));
   });
 });

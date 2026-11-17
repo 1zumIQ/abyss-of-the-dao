@@ -1,7 +1,7 @@
 import 'server-only';
 
-import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/wiki/config';
-import { AUTH_SESSION_TTL_SECONDS } from './session';
+import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { AUTH_SESSION_TTL_SECONDS } from '@daoyuan/auth/session/server';
 
 export const EMBED_COOKIE_PROBE_TTL_SECONDS = 60;
 

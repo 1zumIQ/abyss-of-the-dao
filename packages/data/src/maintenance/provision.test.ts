@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { catalogDataCardSourcePath, catalogDataPath, monorepoRoot } from '@daoyuan/data/paths';
-import type { ProvisionContext } from '@daoyuan/ops-cli/app';
+import type { ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 import { catalogVersions } from './provision';
 

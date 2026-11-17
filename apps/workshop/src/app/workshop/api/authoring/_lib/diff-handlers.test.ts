@@ -6,7 +6,7 @@ import {
   workshopAuthoringDraftDiffTransportCodec,
   workshopAuthoringDraftDiffTransportSchemaV2,
   workshopAuthoringDraftDiffTransportResponseSchemaV2,
-} from '@daoyuan/editor/authoring/domain/draft-diff';
+} from '@daoyuan/editor/authoring/domain';
 import {
   WorkshopAuthoringDraftDiffError,
   type readDraftDiff,

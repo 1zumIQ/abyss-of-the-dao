@@ -1,13 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import {
   REGISTERED_VERSION_KEYS,
   type ConcreteVersionKey as VersionKey,
 } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { buildTermIndex, type TermRecord } from '@daoyuan/content/terms/index';
 import {
   MAX_TERM_SUMMARY_CHARS,
@@ -15,12 +12,6 @@ import {
   TERM_SUMMARY_SYSTEM_PROMPT,
 } from './prompt';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
-import {
-  datasetCharacterCodec,
-  datasetIndexCodec,
-  datasetLoreFileCodec,
-  datasetLoreIndexCodec,
-} from '@daoyuan/data/artifacts';
 import {
   TERM_SUMMARY_GENERATED_BY_BASELINE,
   TERM_SUMMARY_GENERATED_BY_LLM,
@@ -32,6 +23,7 @@ import {
 import {
   diagnoseTermSummary,
   pickFields,
+  readTermCatalog,
   readTermSummaryFile,
   sortRecordMap,
   termSummaryOutputPath,
@@ -564,9 +556,7 @@ function buildTermSummaryContext(
   datasetRoot: string,
   origins: TermIndexOrigins,
 ): TermSummaryBuildContext {
-  const characters = readCharacters(version, datasetRoot);
-  const loreEntries = readLoreEntries(version, datasetRoot);
-  const generatedAt = readGeneratedAt(version, datasetRoot);
+  const { characters, loreEntries, generatedAt } = readTermCatalog(version, datasetRoot);
   const records = buildTermIndex({
     version,
     generatedAt,
@@ -607,73 +597,6 @@ function resolveTermIndexOrigins(
     );
   }
   return { canonicalOrigin, assetOrigin, appOrigin };
-}
-
-function readGeneratedAt(version: VersionKey, datasetRoot: string): string {
-  const characterIndex = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'index.json'),
-    version,
-    datasetIndexCodec,
-  );
-  const loreIndex = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'lore', 'index.json'),
-    version,
-    datasetLoreIndexCodec,
-  );
-  return new Date(Math.max(Date.parse(characterIndex.generatedAt), Date.parse(loreIndex.generatedAt))).toISOString();
-}
-
-function readCharacters(version: VersionKey, datasetRoot: string): CharacterRecord[] {
-  const index = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'index.json'),
-    version,
-    datasetIndexCodec,
-  );
-  return index.characters.map((entry) => (
-    readVersionedArtifact(
-      datasetPath(datasetRoot, version, 'characters', `${entry.id}.json`),
-      version,
-      datasetCharacterCodec,
-    ).character
-  ));
-}
-
-function readLoreEntries(version: VersionKey, datasetRoot: string): LoreRecord[] {
-  const index = readVersionedArtifact(
-    datasetPath(datasetRoot, version, 'lore', 'index.json'),
-    version,
-    datasetLoreIndexCodec,
-  );
-  return index.entries.map((entry) => (
-    readVersionedArtifact(
-      datasetPath(datasetRoot, version, 'lore', `${entry.id}.json`),
-      version,
-      datasetLoreFileCodec,
-    ).entry
-  ));
-}
-
-function datasetPath(datasetRoot: string, version: VersionKey, ...segments: string[]): string {
-  return path.join(datasetRoot, 'generated', 'catalog', version, ...segments);
-}
-
-function readVersionedArtifact<Data extends { sourceVersion: VersionKey }>(
-  pathname: string,
-  expectedVersion: VersionKey,
-  codec: VersionedEnvelopeDecoder<Data>,
-): Data {
-  let decoded: { data: Data };
-  try {
-    decoded = codec.decode(JSON.parse(fs.readFileSync(pathname, 'utf8')));
-  } catch (error) {
-    throw new Error(`Failed to decode catalog artifact: ${pathname}`, { cause: error });
-  }
-  if (decoded.data.sourceVersion !== expectedVersion) {
-    throw new Error(
-      `Catalog artifact version mismatch: expected ${expectedVersion}, received ${decoded.data.sourceVersion} (${pathname})`,
-    );
-  }
-  return decoded.data;
 }
 
 function readExistingSummaryFile(pathname: string): ExistingSummaryFile {

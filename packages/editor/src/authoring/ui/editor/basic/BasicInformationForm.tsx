@@ -24,10 +24,10 @@ import {
 import {
   packageSummarySchema,
   packageTitleSchema,
-  packageVersionSchema,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 

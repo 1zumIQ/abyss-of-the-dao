@@ -93,7 +93,10 @@ async function routeEmptyDownloadCounts(page: Page): Promise<void> {
         schemaVersion: 1,
         data: {
           asOf: '2026-07-27T00:00:00.000Z',
-          items: [],
+          // An omitted package reads as a failed count, so every requested one is answered.
+          items: new URL(route.request().url()).searchParams.getAll('packageId')
+            .sort()
+            .map((packageId) => ({ packageId, downloadCount: 0 })),
         },
       }),
       contentType: 'application/json',
@@ -178,10 +181,8 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     name: /HTTP semantics fixture/u,
   });
   const hero = page.locator('header').filter({ has: title });
-  const packageId = page.getByText(
-    `Package ID:${FIXTURE_PACKAGE_ID}`,
-    { exact: true },
-  );
+  // The hero shows the package's own name and keeps the whole ID as its title.
+  const packageId = hero.getByTitle(FIXTURE_PACKAGE_ID, { exact: true });
   const size = page.getByText(/^Size/u);
   const downloadCount = page.getByLabel(/Download count/u);
   const actions = page.getByRole('group', { name: "Installation plan for this version" });
@@ -192,17 +193,18 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     name: "Content breakdown",
   });
   const releaseContent = page.getByRole('status', {
-    name: "Loading release content",
+    name: "Loading release…",
   });
 
   // Desktop back navigation is projected into the topbar after hydration.
   // Without JavaScript, the server-rendered Wiki link remains available.
-  const wikiNavigation = page.getByRole('link', { name: "Return to DaoYuan Wiki" });
+  const wikiNavigation = page.getByRole('link', { name: "Back to Wiki" });
   await expect(wikiNavigation).toBeVisible();
   await expect(wikiNavigation).toHaveAttribute('href', '/');
   await expect(hero).toBeVisible();
   await expect(title).toBeVisible();
   await expect(packageId).toBeVisible();
+  await expect(packageId).toHaveText('http_semantics');
   await expect(size).toBeVisible();
   await expect(downloadCount).toBeVisible();
   await expect(actions).toBeVisible();
@@ -276,48 +278,36 @@ test('the client preview surface is responsive and keyboard operable', async ({
   // This page starts its preview session on mount, independently of the shell.
   await previewWorker;
 
-  // The modal drawer makes the remaining page inert. Check initial mobile
-  // touch targets before opening it.
   if (testInfo.project.name.startsWith('mobile-')) {
-    const fileAction = page.getByRole('button', {
-      name: "Select JSON file",
-      exact: true,
-    });
-    await expect(fileAction).toHaveCount(1);
+    // Phones: the page task sits in the shell's dock, and ⋯ opens and closes from the keyboard.
+    const fileAction = page.getByRole('toolbar', { name: 'Page actions' })
+      .getByRole('button', { name: "Select JSON file", exact: true });
     await expect(fileAction).toBeVisible();
-    await expectMinimumControlSize(
-      page.getByRole('button', {
-        name: "Open filters and settings",
-        exact: true,
-      }),
-    );
+    const menuTrigger = page.getByRole('button', { name: "Open filters and settings", exact: true });
+    await expectMinimumControlSize(menuTrigger);
+    await menuTrigger.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await saveScreenshot(page, testInfo.project.name);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(menuTrigger).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
   } else {
-    await expect(page.getByText("Select JSON file", { exact: true }))
-      .toBeVisible();
-  }
-
-  // The empty configuration has no diagnostic details; exercise the drawer controls.
-  const expand = page.getByRole('button', {
-    name: "Open checks and adjustments", exact: true, includeHidden: true,
-  });
-  await expect(expand).toHaveCount(1);
-  await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expand.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
-  await expect(expand).toBeFocused();
-  await expect.poll(async () => expand.evaluate((element) => (
-    element.matches(':focus-visible')
-  ))).toBe(true);
-  await expand.click();
-  const drawer = page.getByRole('dialog', { name: "Checks and adjustments", exact: true });
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole('status')).toContainText(/select one to check/iu);
-  await expect(expand).toHaveAttribute('aria-expanded', 'true');
-  const collapse = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
-
-  if (testInfo.project.name.startsWith('mobile-')) {
-    await expectMinimumControlSize(collapse);
+    // Desktop: the empty workbench asks for a card, and the inspector tabs follow the arrow keys.
+    await expect(page.getByRole('heading', { name: 'Select a character card', exact: true })).toBeVisible();
+    await expect(page.getByText("Select JSON file", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    const details = page.getByRole('tab', { name: 'Details', exact: true });
+    const checks = page.getByRole('tab', { name: /^Checks/u });
+    await details.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(checks).toBeFocused();
+    await expect(checks).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(async () => checks.evaluate((element) => (
+      element.matches(':focus-visible')
+    ))).toBe(true);
+    await saveScreenshot(page, testInfo.project.name);
   }
 
   if (testInfo.project.name.includes('-a11y-')) {
@@ -329,12 +319,47 @@ test('the client preview surface is responsive and keyboard operable', async ({
     ))).toBe(true);
   }
 
-  await saveScreenshot(page, testInfo.project.name);
-  await collapse.click();
-  await expect(drawer).toBeHidden();
-  await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expect(expand).toBeFocused();
+  if (testInfo.project.name === 'desktop-config') {
+    // The no-scroll workbench absorbs a taller header instead of scrolling the page.
+    await page.setViewportSize({ width: 1280, height: 450 });
+    await page.getByRole('banner').evaluate((header) => {
+      header.style.paddingBlockEnd = `calc(${getComputedStyle(header).paddingBlockEnd} + 1rem)`;
+    });
+    await expect.poll(async () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+      .toBeLessThanOrEqual(1);
+  }
+
   expect(browserErrors).toEqual([]);
+});
+
+test('the empty directory stays aligned when the desktop header grows', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const origin = new URL(testInfo.project.use.baseURL!).origin;
+  await routePublicClientFixtures(page, origin);
+  await page.goto('/workshop?query=zz-no-matching-content-zz');
+
+  const results = page.getByRole('region', { name: 'Filtered results' });
+  const preview = page.getByRole('region', { name: 'Preview', exact: true });
+  await expect(results.getByText('No matching works', { exact: true })).toBeVisible();
+  await expect(preview).toBeVisible();
+  await page.getByRole('banner').evaluate((header) => {
+    header.style.paddingBlockEnd = `calc(${getComputedStyle(header).paddingBlockEnd} + 1rem)`;
+  });
+
+  await expect.poll(async () => {
+    const [filters, panel, dock, gap] = await Promise.all([
+      page.getByRole('complementary', { name: 'Directory filters' }).boundingBox(),
+      results.boundingBox(),
+      preview.boundingBox(),
+      page.getByRole('main').evaluate((main) => parseFloat(getComputedStyle(main).rowGap)),
+    ]);
+    // The in-flow preview dock shares this column; results end just above it.
+    return Math.max(
+      Math.abs(filters!.y + filters!.height - dock!.y - dock!.height),
+      Math.abs(dock!.y - panel!.y - panel!.height - gap),
+    );
+  }).toBeLessThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
 });
 
 test('a downloads-sorted deep link hydrates on the loading shell and then reveals the grid', async ({
@@ -358,6 +383,64 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   ).toBeVisible();
   // Hydration must match the ISR shell with its skeleton and hidden grid; structural mismatch produces a console error.
   expect(browserErrors).toEqual([]);
+});
+
+test('returning from a package page shows the directory in its chosen sort at once', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const baseURL = testInfo.project.use.baseURL;
+  if (typeof baseURL !== 'string') {
+    throw new TypeError('Public production base URL is unavailable');
+  }
+  const origin = new URL(baseURL).origin;
+  await routePublicClientFixtures(page, origin);
+  await routeEmptyDownloadCounts(page);
+
+  await page.goto('/workshop');
+  const content = page.getByRole('region', { name: 'Public content', exact: true });
+  await expect(content.getByRole('article').first()).toBeVisible();
+  const latest = page.getByRole('radio', { name: 'Sort by publication date', exact: true })
+    .filter({ visible: true });
+  await latest.click();
+  await expect(latest).toBeChecked();
+  await expect(page).toHaveURL(/[?&]sort=latest/u);
+
+  await content.locator('a[href*="/workshop/packages/"]').first().click();
+  await expect(page).toHaveURL(/\/workshop\/packages\//u);
+  await expect(content).toHaveCount(0);
+
+  // The sort is a shallow URL update, so this history entry is restored from the router's saved tree. No
+  // render after the return may show another sort, not even one replaced before the next paint: mounting in
+  // the default order rearranges the grid and loses the scroll position. Attribute records keep the old
+  // value, so a sort that was checked and corrected within one task is still seen.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as Window & { __checkedSorts?: Set<string> }).__checkedSorts = seen;
+    const note = (radio: Element) => {
+      const label = radio.getAttribute('aria-label') ?? '';
+      if (/sort/iu.test(label)) seen.add(label);
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === 'attributes' && record.oldValue === 'true' && record.target instanceof Element) {
+          note(record.target);
+        }
+      }
+      document.querySelectorAll('[role="radio"][aria-checked="true"]').forEach(note);
+    }).observe(document.documentElement, {
+      attributeFilter: ['aria-checked'],
+      attributeOldValue: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+  await page.goBack();
+  await expect(latest).toBeChecked();
+  await expect(content.getByRole('article').first()).toBeVisible();
+  expect(await page.evaluate(() => [
+    ...((window as Window & { __checkedSorts?: Set<string> }).__checkedSorts ?? []),
+  ])).toEqual(['Sort by publication date']);
 });
 
 test('directory content links stay idle until intent and still navigate', async ({
@@ -471,7 +554,7 @@ test('the no-JavaScript public path defers directory filters to client state and
   // Client URL state owns directory search/filters. Without JavaScript the
   // server renders the directory skeleton; the client takes over when enabled.
   await expect(
-    page.getByRole('status').filter({ hasText: "Arranging directory content" }),
+    page.getByRole('status').filter({ hasText: "Sorting…" }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: "Finding public content" }))
     .toHaveCount(0);

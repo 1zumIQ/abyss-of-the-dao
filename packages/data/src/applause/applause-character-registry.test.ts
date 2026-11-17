@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   buildPublicApplauseCharacterRegistry,
   parseApplauseCharacterRegistry,

@@ -6,7 +6,7 @@ Runs every 3 hours and automatically handles up to 3 not-yet-processed GitHub is
 | --- | --- |
 | Frequency | Once every 3 hours |
 | Issues per run | At most 3, by creation time from oldest to newest |
-| Working directory | `./.worktrees/reproduce` |
+| Working directory | The Daoyuan reproduction worktree configured in WorkBuddy |
 | "Processed" marker | `triaged` label, applied only after the issue write-back is complete |
 | Environment | Already available on this machine, see below |
 
@@ -19,17 +19,17 @@ The labels `triaged`, `already-implemented`, `cannot-reproduce`, and `needs-info
 The task runs on this Mac, not in an empty container. The environment is ready to use; nothing needs to be installed, initialized, or set up in a separate worktree:
 
 - Dependencies are installed (pnpm 11.6.0, Node managed by `devEngines`), and `gh` is logged in as `1zumIQ`.
-- Start all five zones together with the root command `pnpm dev`; the ports are **4000-4004** (wiki 4000, workshop 4001, scripts 4002, check-ip 4003, notifications 4004), shifted as a whole by `DAOYUAN_DEV_PORT_OFFSET=1000`. Ports 3000-3004 belong to the long-running development services of another worktree (`./.worktrees/ui`); do not occupy, kill, or reuse them.
-- Only use `pnpm dev`; do not start `pnpm dev:wiki` / `pnpm dev:workshop:cloudflare` / `pnpm dev:scripts` separately: wiki must proxy `/workshop` and `/workshop-static` to workshop (`WORKSHOP_ZONE_ORIGIN`), and the auth origin is also aligned through this set of variables; starting a single zone loses the proxy and the login state.
+- Start all five zones together with the root command `pnpm dev`; the ports are **4000-4004** (wiki 4000, workshop 4001, scripts 4002, check-ip 4003, notifications 4004), shifted as a whole by `DAOYUAN_DEV_PORT_OFFSET=1000`. Ports 3000-3004 belong to the long-running development services of another worktree; do not occupy, kill, or reuse them.
+- Only use `pnpm dev`; do not start single zones with `daoyuan dev start --zone …`: wiki must proxy `/workshop` and `/workshop-static` to workshop (`WORKSHOP_ZONE_ORIGIN`), and the auth origin is also aligned through this set of variables; a zone started alone has nothing behind those rewrites and loses the login state.
 - Start command (run it in the background; `DAOYUAN_DEV_PORT_OFFSET=1000` shifts all five zones to the 4000 range, and the auth/site origins are aligned automatically by `tooling/dev/run-development.ts`; do not hand-write `WORKSHOP_ZONE_ORIGIN`):
 
   ```sh
   DAOYUAN_DEV_PORT_OFFSET=1000 pnpm dev
   ```
 
-  Self-check: `http://127.0.0.1:4001/workshop/api/registry/packages` and `http://127.0.0.1:4000/workshop/api/registry/packages` should both return 200 (the latter verifies the wiki-to-workshop proxy), and `http://127.0.0.1:4003/` should return 200. To restart, run `DAOYUAN_DEV_PORT_OFFSET=1000 pnpm dev:clean` (kills 4000-4004 according to the offset, clears `.next/dev`, then starts again).
+  Self-check: `http://127.0.0.1:4001/workshop/api/registry/packages` and `http://127.0.0.1:4000/workshop/api/registry/packages` should both return 200 (the latter verifies the wiki-to-workshop proxy), and `http://127.0.0.1:4003/` should return 200. To restart, run `DAOYUAN_DEV_PORT_OFFSET=1000 pnpm -s daoyuan dev start --clean` (kills 4000-4004 according to the offset, clears `.next/dev`, then starts again).
 - The local workshop uses the Neon preview database and KV/Redis from `apps/workshop/.env.local`, and the auth origin is the local wiki (`http://127.0.0.1:4000`). So locally there **is** a database and there **is** a login state.
-- **The Tavern host path is reachable locally**: Tauri Tavern is installed on this machine (`/Applications/TauriTavern.app`, 2.1.1), along with the Android emulator (AVD `Pixel_10`) and the iOS simulator (iPhone 17 Pro, iOS 26.5); SillyTavern `http://127.0.0.1:8000` is also running locally (`$SILLYTAVERN_ROOT`, 1.18.0).
+- **The Tavern host path is reachable locally**: Tauri Tavern is installed on this machine (`/Applications/TauriTavern.app`, 2.1.1), along with the Android emulator (AVD `Pixel_10`) and the iOS simulator (iPhone 17 Pro, iOS 26.5); SillyTavern `http://127.0.0.1:8000` is also running locally (1.18.0).
 - `third-party/` contains the host and plugin sources, which can be read directly to verify behavior and protocols: `SillyTavern` 1.19.0, `TauriTavern` 2.3.0, `JS-Slash-Runner` 4.11.3, `Daoyuan` (`daoyuan-images` 0.1.0).
 - Versions are based on actual measurements: the local app is 2.1.1 and the ST on port 8000 is 1.18.0, which do not match the repository clones 2.3.0 / 1.19.0; check which version the reporter used before writing conclusions.
 - The SillyTavern on port 8000 already has Tavern Helper (JS-Slash-Runner) installed, the v5.4.2 character card imported (23 Regex entries, 8 of them `characters.randLegacy`, `disabled:false`, `runOnEdit:true`, `promptOnly:true`), and a workshop-written worldbook (`DaoYuan Workshop · <uuid>.json`). Plugin/Regex-side issues can be run directly here.
@@ -43,18 +43,18 @@ Accordingly, the task explicitly forbids using "there is no local database/login
 You are this project's issue handling assistant. Run every 3 hours; each run handles at most 3 unprocessed issues.
 
 Repository: 1zumIQ/abyss-of-the-dao (private).
-Working directory: ./.worktrees/reproduce.
+Working directory: the Daoyuan reproduction worktree configured for this task.
 
 ## 0. The environment is ready; use it directly
 
 This machine already has a usable local environment. Do not install dependencies, do not create a new worktree, and do not write scripts for the process; use gh, curl, a browser, and the simulators directly.
 
 - gh is logged in as 1zumIQ; ordinary gh commands work.
-- The five zones must be started together with only the root command `pnpm dev`, on ports **4000-4004** (wiki 4000, workshop 4001, scripts 4002, check-ip 4003, notifications 4004). Ports 3000-3004 are the long-running development services of another worktree (./.worktrees/ui); do not occupy, kill, or reuse them.
+- The five zones must be started together with only the root command `pnpm dev`, on ports **4000-4004** (wiki 4000, workshop 4001, scripts 4002, check-ip 4003, notifications 4004). Ports 3000-3004 are the long-running development services of another worktree; do not occupy, kill, or reuse them.
 - Startup (run it in the background; DAOYUAN_DEV_PORT_OFFSET=1000 shifts all five zones to the 4000 range, and the launcher aligns auth/site origins automatically):
       DAOYUAN_DEV_PORT_OFFSET=1000 pnpm dev
-  Do not start pnpm dev:wiki / pnpm dev:workshop:cloudflare / pnpm dev:scripts separately: wiki must proxy /workshop and /workshop-static to workshop, and the auth origin is also aligned through this set of variables; starting one alone loses the proxy and the login state. Also do not run bare next dev (it fails closed); that is not a missing environment.
-- If services are already on the ports, first run lsof on 4000-4004: if they were started by this worktree, reuse them directly; otherwise run DAOYUAN_DEV_PORT_OFFSET=1000 pnpm dev:clean to kill by offset, clean up, and restart. Never touch 3000-3004.
+  Do not start single zones with daoyuan dev start --zone …: wiki must proxy /workshop and /workshop-static to workshop, and the auth origin is also aligned through this set of variables; a zone started alone has nothing behind those rewrites and loses the login state. Also do not run bare next dev (it fails closed); that is not a missing environment.
+- If services are already on the ports, first run lsof on 4000-4004: if they were started by this worktree, reuse them directly; otherwise run DAOYUAN_DEV_PORT_OFFSET=1000 pnpm -s daoyuan dev start --clean to kill by offset, clean up, and restart. Never touch 3000-3004.
 - Self-check before starting; all three should return 200:
       curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4001/workshop/api/registry/packages
       curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4000/workshop/api/registry/packages
@@ -64,7 +64,7 @@ This machine already has a usable local environment. Do not install dependencies
 - If a login state is needed, log in to the local wiki and reproduce; if it truly does not work, state clearly in the conclusion which login step is blocked, rather than directly declaring it unreproducible.
 - The Tavern host path is likewise ready: Tauri Tavern is installed in three places: this machine at /Applications/TauriTavern.app (2.1.1), the Android emulator Pixel_10, and the iOS simulator iPhone 17 Pro (iOS 26.5). SillyTavern is also running locally:
       curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/
-  It should be 200 (working directory $SILLYTAVERN_ROOT, 1.18.0). If there is no response, first run cd $SILLYTAVERN_ROOT && node server.js and try again.
+  It should return 200 (SillyTavern 1.18.0). If there is no response, run node server.js from the configured SillyTavern installation directory and try again.
   This ST has Tavern Helper (JS-Slash-Runner) installed and the v5.4.2 character card imported (23 Regex entries, 8 of them characters.randLegacy; disabled:false, runOnEdit:true, promptOnly:true), plus a workshop-written worldbook. To drive it: #rightNavDrawerIcon opens the character panel, #rm_print_characters_block .character_select selects the card, and #send_textarea enters text; /world followed by the card's exact formal name activates the worldbook. Editing a message does not trigger promptOnly Regex entries, and /dry does not open a dialog on 1.18.0.
 - For mobile:
       $HOME/Library/Android/sdk/emulator/emulator -avd Pixel_10      # first check adb devices for a device

@@ -11,12 +11,12 @@ import {
 import {
   requireWorkshopAuthoringDraftSectionSizes,
 } from '@daoyuan/editor/domain/section-size';
-import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   rejectedRevisionReadModelSchemaV1,
   type CreateAuthorRejectedRevisionRequestCommandV1,

@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { StrictMode, useState, type ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { StrictMode, type ComponentProps, type ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
@@ -111,28 +113,30 @@ import {
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
 import {
-  WorkshopTavernBridgeActionError,
-  WorkshopTavernBridgeTransportError,
   type WorkshopTavernBridgeClient,
   type WorkshopTavernBridgeState,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import type {
   WorkshopPrivateArtifactClient,
 } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
-import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
 import { testRegistryFailurePresenter } from '../../../testing/registry-presentation';
-import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@daoyuan/previewer/workshop/client/errors';
-import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
 import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
-  createLocalPreviewProposalStateV1,
+  WorkshopPrivateArtifactReadError,
+  WorkshopPreviewImportError,
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
+} from '@daoyuan/previewer/workshop/client/errors';
+import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
+import { createLocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
+import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/actual-state';
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
@@ -140,6 +144,8 @@ import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
+import { workshopPreviewTextMessage } from './failure-messages';
+import { packageInstallMessages } from './package-install-messages';
 import type { PackageIntentItem } from './PackageIntentActions';
 import {
   DirectoryPackageIntentAction,
@@ -151,15 +157,27 @@ import {
   useWorkshopPreviewClient,
   useWorkshopPreviewPackage,
   useWorkshopPreviewMigration,
+  type WorkshopPreviewActions,
+  type WorkshopPreviewClient,
+  type WorkshopPreviewContextValue,
   type WorkshopPreviewMigrationOutcome,
-  type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewSession';
 import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
 import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
 import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 
-const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
+const installText = (key: keyof typeof packageInstallMessages.en, parameters?: MessageParameters) => (
+  translate(packageInstallMessages, 'en', key, parameters)
+);
+/**
+ * The Tavern apply toast's copy label. Its catalog lives in the panel area, which is no public entry
+ * for session code, so the label is spelled out here.
+ */
+const COPY_FAILURE_DETAILS = 'Copy failure details';
+const uiText = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
+
+const READY_STATE = workshopPreviewWorkerViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -172,12 +190,14 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   projection: createEmptyLocalPreviewProjectionV1(),
 });
 
+const PACKAGE_NAME = 'Session-owned package';
+
 function packageItem(packageId: string): PackageIntentItem {
   return {
     packageId,
     latestRelease: {
       version: '1.0.0',
-      displayName: 'Session-owned package',
+      displayName: PACKAGE_NAME,
     },
     recentAvailableVersions: ['1.0.0'],
   };
@@ -193,6 +213,12 @@ function PackageIntentCard({ item }: Readonly<{
     </>
   );
 }
+
+const installButton = () => screen.getByRole('button', { name: installText('install') });
+const retryButton = () => screen.queryByRole('button', { name: installText('retry') });
+const pinSelect = () => screen.getByLabelText(
+  `${installText('pin')} ${PACKAGE_NAME} ${installText('version_246')}`,
+);
 
 function removedActualPackageProjection(packageId: string) {
   const actual = deepFreezeLocalPreviewValue<LocalPreviewActualStateV1>({
@@ -293,264 +319,56 @@ function createRespondingWorker() {
   return { requests, terminate, worker };
 }
 
-function PreviewProbe({ location }: Readonly<{ location: string }>) {
-  const preview = useWorkshopPreview();
-  const error = preview.actionError ?? preview.registry.error;
-  return (
-    <div>
-      <output data-testid="location">{location}</output>
-      <output data-testid="reason">{preview.state.analysis.reason}</output>
-      <output data-testid="registry-source">
-        {preview.registry.source ?? 'none'}
-      </output>
-      <output data-testid="registry-status">{preview.registry.status}</output>
-      <output data-testid="error-code">{error?.code ?? 'none'}</output>
-      <output data-testid="error-stage">{error?.stage ?? 'none'}</output>
-      <output data-testid="error-retryable">
-        {error?.retryable === undefined
-          ? 'none'
-          : String(error.retryable)}
-      </output>
-      <button type="button" onClick={() => void preview.actions.start()}>
-        start preview
-      </button>
-      {error ? <p role="alert">{preview.presentMessage(error.message, 'en')}</p> : null}
-    </div>
-  );
-}
+/** What the Boundary's hooks last returned to their consumer. */
+const hooks: {
+  preview: WorkshopPreviewContextValue | null;
+  client: WorkshopPreviewClient | null;
+} = { preview: null, client: null };
 
-function PreviewIntentProbe() {
-  const preview = useWorkshopPreview();
-  return (
-    <div>
-      <output data-testid="reason">{preview.state.analysis.reason}</output>
-      <button
-        type="button"
-        onClick={() => void preview.actions.setPackageIntent(
-          'dlc:daoyuan.lazy',
-          { operation: 'add-unlocked' },
-        )}
-      >
-        add package
-      </button>
-      {preview.actionError ? (
-        <p role="alert">{preview.presentMessage(preview.actionError.message, 'en')}</p>
-      ) : null}
-    </div>
-  );
-}
+beforeEach(() => {
+  hooks.preview = null;
+  hooks.client = null;
+});
 
-function RegistryFailurePersistenceProbe() {
-  const preview = useWorkshopPreview();
-  return (
-    <div>
-      <button type="button" onClick={() => void preview.actions.start()}>
-        start unavailable registry
-      </button>
-      <button
-        type="button"
-        onClick={() => void preview.actions.importCardFile({
-          size: 1,
-          arrayBuffer: async () => Uint8Array.of(1).buffer,
-        })}
-      >
-        import generic card
-      </button>
-      <button
-        type="button"
-        onClick={() => void preview.actions.setPackageIntent(
-          'dlc:daoyuan.failure',
-          { operation: 'add-unlocked' },
-        )}
-      >
-        run failing action
-      </button>
-      <output data-testid="registry-status">{preview.registry.status}</output>
-      {preview.registry.error ? (
-        <p data-testid="registry-error" role="alert">
-          {preview.presentMessage(preview.registry.error.message, 'en')}
-        </p>
-      ) : null}
-      {preview.actionError ? (
-        <p data-testid="action-error" role="alert">
-          {preview.presentMessage(preview.actionError.message, 'en')}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function RepairOutcomeProbe() {
-  const preview = useWorkshopPreview();
-  const [outcome, setOutcome] = useState<WorkshopPreviewRepairOutcome | null>(null);
-  return (
-    <div>
-      <button
-        type="button"
-        onClick={() => {
-          void preview.actions.repair().then(setOutcome);
-        }}
-      >
-        repair preview
-      </button>
-      <output data-testid="repair-outcome">{outcome ?? 'none'}</output>
-      {preview.actionError ? (
-        <p role="alert">{preview.presentMessage(preview.actionError.message, 'en')}</p>
-      ) : null}
-    </div>
-  );
-}
-
-function ResetChangesProbe() {
-  const preview = useWorkshopPreview();
-  return (
-    <button type="button" onClick={() => void preview.actions.resetChanges()}>
-      reset preview changes
-    </button>
-  );
-}
-
-function TavernApplyProbe() {
-  const preview = useWorkshopPreview();
-  const [outcome, setOutcome] = useState('idle');
-  return (
-    <div>
-      <button
-        type="button"
-        onClick={() => {
-          void (async () => {
-            try {
-              const captured = await preview.actions.captureTavernSnapshot();
-              if (!captured) return setOutcome('capture-failed');
-              const prepared = await preview.actions.prepareTavernApply();
-              if (!prepared) return setOutcome('prepare-failed');
-              const applied = await preview.actions.applyTavernPrepared(
-                prepared.previewId,
-              );
-              setOutcome(applied ? 'applied' : 'apply-failed');
-            } catch {
-              setOutcome('rejected');
-            }
-          })();
-        }}
-      >
-        apply prepared preview
-      </button>
-      <button
-        type="button"
-        onClick={() => void preview.actions.captureTavernSnapshot()}
-      >
-        capture Tavern snapshot
-      </button>
-      <button
-        type="button"
-        onClick={() => void preview.actions.resetChanges()}
-      >
-        change preview during apply
-      </button>
-      <button
-        type="button"
-        onClick={() => void preview.actions.captureTavernSnapshot()}
-      >
-        reload Tavern baseline during apply
-      </button>
-      <output data-testid="apply-outcome">{outcome}</output>
-      <output data-testid="tavern-capability">
-        {String(preview.tavern.snapshotAvailable)}
-      </output>
-      <output data-testid="tavern-operation">
-        {preview.tavern.operation.status}
-      </output>
-      <output data-testid="tavern-bridge-status">
-        {preview.tavern.bridge.status}
-      </output>
-      <output data-testid="tavern-failure">
-        {preview.tavern.operation.status === 'failed'
-          ? 'error' in preview.tavern.operation
-            ? presentWorkshopTavernActionError(preview.tavern.operation.action, preview.tavern.operation.error)
-            : preview.presentMessage(preview.tavern.operation.message, 'en')
-          : 'none'}
-      </output>
-      {preview.tavern.operation.status === 'failed' ? (
-        <TavernSnapshotPicker preview={preview}>
-          {() => null}
-        </TavernSnapshotPicker>
-      ) : null}
-      {preview.actionError ? (
-        <p role="alert">{preview.presentMessage(preview.actionError.message, 'en')}</p>
-      ) : null}
-    </div>
-  );
-}
-
-function TavernOperationRouteProbe({ location }: Readonly<{
-  location: string;
+/** A consumer of `useWorkshopPreview`, optionally rendering real UI from it. */
+function PreviewConsumer({ children }: Readonly<{
+  children?: (preview: WorkshopPreviewContextValue) => ReactNode;
 }>) {
   const preview = useWorkshopPreview();
-  const prepared = preview.tavern.operation.status === 'prepared'
-    ? preview.tavern.operation.preview
-    : null;
-  return (
-    <div>
-      <output data-testid="tavern-location">{location}</output>
-      <output data-testid="tavern-route-operation">
-        {preview.tavern.operation.status}
-      </output>
-      <output data-testid="tavern-route-snapshot">
-        {String(preview.tavern.snapshotAvailable)}
-      </output>
-      <button
-        type="button"
-        onClick={() => void preview.actions.captureTavernSnapshot()}
-      >
-        import Tavern route baseline
-      </button>
-      <button
-        type="button"
-        onClick={() => void preview.actions.prepareTavernApply()}
-      >
-        prepare Tavern route apply
-      </button>
-      <button
-        disabled={!prepared}
-        type="button"
-        onClick={() => {
-          if (prepared) {
-            void preview.actions.applyTavernPrepared(prepared.previewId);
-          }
-        }}
-      >
-        apply Tavern route preparation
-      </button>
-    </div>
-  );
+  hooks.preview = preview;
+  return <>{children?.(preview)}</>;
 }
 
-function StableClientProbe() {
-  const { actions } = useWorkshopPreviewClient();
-  return (
-    <button type="button" onClick={() => void actions.start()}>
-      start indexed preview
-    </button>
-  );
+/** A consumer of the stable client alone, which never re-renders on state. */
+function ClientConsumer() {
+  hooks.client = useWorkshopPreviewClient();
+  return null;
 }
 
-function PackageSelectionProbe({
-  packageId,
-}: Readonly<{
-  packageId: string;
-}>) {
-  const { selection } = useWorkshopPreviewPackage(packageId);
-  return (
-    <output data-testid={`selection-${packageId}`}>
-      {[
-        selection.actualVersion ?? 'none',
-        String(selection.actual),
-        String(selection.proposed),
-        selection.intent?.operation ?? 'none',
-      ].join('|')}
-    </output>
-  );
+function preview(): WorkshopPreviewContextValue {
+  if (hooks.preview === null) throw new Error('No preview consumer rendered');
+  return hooks.preview;
+}
+
+/** The failure the page would show: an action's own, else the Registry's. */
+function shownError() {
+  return preview().actionError ?? preview().registry.error;
+}
+
+/** Runs an action the way a click handler would: synchronously inside act, without awaiting it. */
+function run(action: (actions: WorkshopPreviewActions) => Promise<unknown>): void {
+  act(() => {
+    void action(hooks.preview?.actions ?? hooks.client!.actions).catch(() => undefined);
+  });
+}
+
+/** Awaits a promise inside act so the updates it settles are flushed. */
+async function settle<T>(promise: Promise<T>): Promise<T> {
+  let value!: T;
+  await act(async () => {
+    value = await promise;
+  });
+  return value;
 }
 
 type TestPreviewSessionPort = Awaited<
@@ -592,18 +410,93 @@ function createTestPreviewSessionPort(
   };
 }
 
+/** A session port whose state the test changes and announces. */
+function createObservableSessionPort(overrides: Partial<TestPreviewSessionPort> = {}) {
+  let state = READY_STATE;
+  let revision = 1;
+  const listeners = new Set<() => void>();
+  const port = createTestPreviewSessionPort({
+    getSnapshot: () => state,
+    getRevision: () => revision,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    ...overrides,
+  });
+  return {
+    port,
+    async publish(next: WorkshopPreviewWorkerViewState = state) {
+      state = next;
+      revision += 1;
+      await act(async () => {
+        for (const listener of listeners) listener();
+      });
+    },
+  };
+}
+
+function boundary(
+  createSession: WorkshopPreviewSessionFactory,
+  children: ReactNode = <PreviewConsumer />,
+  artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
+) {
+  return (
+    <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+      artifactAuthorization={artifactAuthorization}
+      createSession={createSession}
+    >
+      {children}
+    </WorkshopPreviewSessionBoundary>
+  );
+}
+
+/** The Tavern feedback the picker shows once an operation failed. */
+function TavernFailureFeedback() {
+  return (
+    <PreviewConsumer>
+      {(current) => current.tavern.operation.status === 'failed' ? (
+        <TavernSnapshotPicker preview={current}>{() => null}</TavernSnapshotPicker>
+      ) : null}
+    </PreviewConsumer>
+  );
+}
+
 function renderTavernPreview(
   session: Partial<TestPreviewSessionPort> = {},
   artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
 ) {
-  return renderWithNotices(
-    <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-      artifactAuthorization={artifactAuthorization}
-      createSession={() => createTestPreviewSessionPort(session)}
-    >
-      <TavernApplyProbe />
-    </WorkshopPreviewSessionBoundary>,
-  );
+  return renderWithNotices(boundary(
+    () => createTestPreviewSessionPort(session),
+    <TavernFailureFeedback />,
+    artifactAuthorization,
+  ));
+}
+
+const artifactAuthorization = () => ({
+  require: vi.fn(async () => true),
+  fetchCapability: vi.fn(async () => new Response(null)),
+});
+
+type ApplyOutcome = 'capture-failed' | 'prepare-failed' | 'apply-failed' | 'applied' | 'rejected';
+
+/** Reads Tavern, prepares the apply and applies it, as the save flow does. */
+function startApplyFlow(): Promise<ApplyOutcome> {
+  const { actions } = preview();
+  let outcome!: Promise<ApplyOutcome>;
+  act(() => {
+    outcome = (async () => {
+      try {
+        if (!await actions.captureTavernSnapshot()) return 'capture-failed';
+        const prepared = await actions.prepareTavernApply();
+        if (!prepared) return 'prepare-failed';
+        return await actions.applyTavernPrepared(prepared.previewId) ? 'applied' : 'apply-failed';
+      } catch {
+        return 'rejected';
+      }
+    })();
+  });
+  return outcome;
 }
 
 function tavernApplyPlan() {
@@ -666,6 +559,16 @@ function deferredGate(): Readonly<{
   return { promise, resolve, reject };
 }
 
+function deferred<T>(): Readonly<{ promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void }> {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((settle, fail) => {
+    resolve = settle;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 function tavernArtifactApplyDraft(releaseCount = 2) {
   const releases = Array.from({ length: releaseCount }, (_, index) => ({
     packageId: `mod:publisher.example-${index}`,
@@ -715,6 +618,16 @@ function tavernArtifactApplyDraft(releaseCount = 2) {
   };
 }
 
+const finalReadback = () => ({
+  sourceSnapshotId: 'snapshot-test',
+  snapshotId: 'snapshot-final',
+  snapshotBytes: tavernBridge.finalSnapshotBytes,
+  partial: false as const,
+});
+
+type CapturedSnapshot = Awaited<ReturnType<WorkshopTavernBridgeClient['captureSnapshot']>>;
+type TavernApplyResult = Awaited<ReturnType<typeof tavernBridge.client.applyPrepared>>;
+
 function resetTavernBridgeTestClient(): void {
   tavernBridge.resetState();
   tavernBridge.client.getSnapshot.mockImplementation(tavernBridge.getState);
@@ -729,65 +642,64 @@ function resetTavernBridgeTestClient(): void {
     previewId: 'preview-test',
     planHash: 'a'.repeat(64),
   }));
-  tavernBridge.client.applyPrepared.mockResolvedValue({
-    sourceSnapshotId: 'snapshot-test',
-    snapshotId: 'snapshot-final',
-    snapshotBytes: tavernBridge.finalSnapshotBytes,
-    partial: false,
-  });
+  tavernBridge.client.applyPrepared.mockResolvedValue(finalReadback());
   tavernBridge.client.cancelPrepared.mockResolvedValue(undefined);
 }
 
-describe('Workshop preview React session boundary', () => {
-  it('survives StrictMode replay and child navigation, then ends on unmount', async () => {
+const tavernReportContext = expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) });
+
+describe('Workshop preview session lifecycle', () => {
+  function workerBackedSession(actionId: string, source: WorkshopPreviewRegistrySnapshotSourceV1 = 'current') {
     const fakeWorker = createRespondingWorker();
     const registryLoad = vi.fn(async () => ({
-      source: 'current' as const,
+      source,
       descriptorBytes: new Uint8Array([1]),
       indexBytes: new Uint8Array([2]),
     }));
     const workerFactory = vi.fn(() => fakeWorker.worker);
-    const createSession = vi.fn(() => new WorkshopPreviewSession({
+    const createSession = vi.fn(async () => new WorkshopPreviewSession({
       workerFactory,
       registryBytes: { loadForWorker: registryLoad },
       registryResources: { fetchReleaseDocuments: async () => [] },
       lifecycleTarget: null,
-      createActionId: () => 'provider_bootstrap',
+      createActionId: () => actionId,
     }));
+    return { fakeWorker, registryLoad, workerFactory, createSession };
+  }
 
-    const view = renderWithNotices(
-      <StrictMode>
-        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-          <PreviewProbe location="directory" />
-        </WorkshopPreviewSessionBoundary>
-      </StrictMode>,
-    );
+  it('creates no session, Worker or Registry load until the first start', () => {
+    const { fakeWorker, registryLoad, workerFactory, createSession } = workerBackedSession('provider_bootstrap');
+    renderWithNotices(<StrictMode>{boundary(createSession)}</StrictMode>);
 
-    expect(screen.getByTestId('reason')).toHaveTextContent('initializing');
+    expect(preview().state.analysis.reason).toBe('initializing');
     expect(createSession).not.toHaveBeenCalled();
     expect(workerFactory).not.toHaveBeenCalled();
     expect(registryLoad).not.toHaveBeenCalled();
     expect(fakeWorker.requests).toEqual([]);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
-    await waitFor(() => expect(screen.getByTestId('reason')).toHaveTextContent(
-      'pending-card-context',
-    ));
+  it('bootstraps one Worker under StrictMode replay on start', async () => {
+    const { fakeWorker, registryLoad, workerFactory, createSession } = workerBackedSession('provider_bootstrap');
+    renderWithNotices(<StrictMode>{boundary(createSession)}</StrictMode>);
+
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().state.analysis.reason).toBe('pending-card-context'));
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(workerFactory).toHaveBeenCalledTimes(1);
     expect(registryLoad).toHaveBeenCalledTimes(1);
     expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
-    expect(screen.getByTestId('registry-source')).toHaveTextContent('current');
     expect(fakeWorker.terminate).not.toHaveBeenCalled();
+  });
 
-    view.rerender(
-      <StrictMode>
-        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-          <PreviewProbe location="package" />
-        </WorkshopPreviewSessionBoundary>
-      </StrictMode>,
-    );
-    expect(screen.getByTestId('location')).toHaveTextContent('package');
+  it('keeps the session across child navigation and ends it on unmount', async () => {
+    const { fakeWorker, createSession } = workerBackedSession('provider_bootstrap');
+    const view = renderWithNotices(<StrictMode>{boundary(createSession, <PreviewConsumer key="directory" />)}</StrictMode>);
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().state.analysis.reason).toBe('pending-card-context'));
+
+    hooks.preview = null;
+    view.rerender(<StrictMode>{boundary(createSession, <PreviewConsumer key="package" />)}</StrictMode>);
+    expect(preview().state.analysis.reason).toBe('pending-card-context');
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(fakeWorker.terminate).not.toHaveBeenCalled();
 
@@ -799,209 +711,18 @@ describe('Workshop preview React session boundary', () => {
     expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it('starts the same package idle after a failed Boundary is replaced', async () => {
-    const item = packageItem('dlc:daoyuan.session_failed');
-    const failedView = renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({
-          setPackageIntent: async () => {
-            throw new WorkshopPreviewWorkerActionError({
-              category: 'action',
-              code: 'PACKAGE_SELECTION_INVALID',
-              stage: null,
-            });
-          },
-        })}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
+  it('coalesces concurrent first starts behind one lazy session', async () => {
+    const { fakeWorker, registryLoad, workerFactory, createSession } = workerBackedSession('coalesced_bootstrap');
+    renderWithNotices(boundary(createSession));
 
-    fireEvent.click(screen.getByRole('button', { name: "Install" }));
-    await screen.findByRole('button', { name: "Retry" });
-    failedView.unmount();
+    run((actions) => actions.start());
+    run((actions) => actions.start());
 
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort()}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    expect(screen.getByRole('button', { name: "Install" })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: "Retry" }))
-      .not.toBeInTheDocument();
-  });
-
-  it('does not let an old pending package command poison a new Boundary', async () => {
-    const item = packageItem('dlc:daoyuan.session_pending');
-    let rejectIntent!: (error: Error) => void;
-    const pendingIntent = new Promise<WorkshopPreviewWorkerViewState>(
-      (_resolve, reject) => {
-        rejectIntent = reject;
-      },
-    );
-    const pendingView = renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({
-          setPackageIntent: () => pendingIntent,
-        })}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: "Install" }));
-    await waitFor(() => expect(screen.getByRole('button', { name: "Install" }))
-      .toHaveAttribute('aria-busy', 'true'));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    pendingView.unmount();
-
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort()}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    expect(screen.getByRole('button', { name: "Install" })).toBeEnabled();
-
-    await act(async () => {
-      rejectIntent(new Error('old package intent rejected'));
-    });
-    expect(screen.queryByRole('button', { name: "Retry" }))
-      .not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Install" })).toBeEnabled();
-  });
-
-  it('keeps separated package consumers synchronized while a command is pending', async () => {
-    const item = packageItem('dlc:daoyuan.session_pending_sync');
-    let resolveIntent!: (state: WorkshopPreviewWorkerViewState) => void;
-    const pendingIntent = new Promise<WorkshopPreviewWorkerViewState>(
-      (resolve) => {
-        resolveIntent = resolve;
-      },
-    );
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({
-          setPackageIntent: () => pendingIntent,
-        })}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    const install = screen.getByRole('button', { name: "Install" });
-    fireEvent.click(install);
-
-    await waitFor(() => expect(screen.getByRole('button', { name: "Install" }))
-      .toHaveAttribute('aria-busy', 'true'));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('group', {
-      name: "Session-owned package installation plan",
-    })).toHaveAttribute('aria-busy', 'true');
-    expect(install).toBeDisabled();
-    expect(install).toHaveAccessibleDescription("Updating installation plan");
-    expect(screen.getByLabelText("Pin Session-owned package version")).toBeDisabled();
-
-    await act(async () => resolveIntent(READY_STATE));
-    expect(install).toHaveAttribute('aria-busy', 'false');
-    expect(install).toBeEnabled();
-  });
-
-  it('retries a failed package command with the same intent', async () => {
-    const item = packageItem('dlc:daoyuan.session_retry');
-    const setPackageIntent = vi.fn()
-      .mockRejectedValueOnce(new WorkshopPreviewWorkerActionError({
-        category: 'action',
-        code: 'PACKAGE_SELECTION_INVALID',
-        stage: null,
-      }))
-      .mockResolvedValueOnce(READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: "Install" }));
-    fireEvent.click(await screen.findByRole('button', { name: "Retry" }));
-
-    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(2));
-    expect(setPackageIntent).toHaveBeenNthCalledWith(1, item.packageId, {
-      operation: 'add-unlocked',
-    });
-    expect(setPackageIntent).toHaveBeenNthCalledWith(2, item.packageId, {
-      operation: 'add-unlocked',
-    });
-    await waitFor(() => expect(screen.queryByRole('button', { name: "Retry" }))
-      .not.toBeInTheDocument());
-  });
-
-  it('retains a failed pin choice and resets it after retry succeeds', async () => {
-    const item = packageItem('dlc:daoyuan.session_pin_retry');
-    const setPackageIntent = vi.fn()
-      .mockRejectedValueOnce(new WorkshopPreviewWorkerActionError({
-        category: 'action',
-        code: 'PACKAGE_SELECTION_INVALID',
-        stage: null,
-      }))
-      .mockResolvedValueOnce(READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    const select = screen.getByLabelText(
-      "Pin Session-owned package version",
-    );
-    fireEvent.change(select, { target: { value: '1.0.0' } });
-    await screen.findByRole('button', { name: "Retry" });
-    expect(select).toHaveValue('1.0.0');
-
-    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
-    await waitFor(() => expect(screen.getByLabelText(
-      "Pin Session-owned package version",
-    )).toHaveValue(''));
-  });
-
-  it('resets a failed pin choice after a different intent succeeds', async () => {
-    const item = packageItem('dlc:daoyuan.session_pin_alternate');
-    const setPackageIntent = vi.fn()
-      .mockRejectedValueOnce(new WorkshopPreviewWorkerActionError({
-        category: 'action',
-        code: 'PACKAGE_SELECTION_INVALID',
-        stage: null,
-      }))
-      .mockResolvedValueOnce(READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
-      >
-        <PackageIntentCard item={item} />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    const select = screen.getByLabelText(
-      "Pin Session-owned package version",
-    );
-    fireEvent.change(select, { target: { value: '1.0.0' } });
-    await screen.findByRole('button', { name: "Retry" });
-    fireEvent.click(screen.getByRole('button', { name: "Install" }));
-
-    await waitFor(() => expect(screen.getByLabelText(
-      "Pin Session-owned package version",
-    )).toHaveValue(''));
-    expect(setPackageIntent).toHaveBeenLastCalledWith(item.packageId, {
-      operation: 'add-unlocked',
-    });
+    await waitFor(() => expect(preview().state.analysis.reason).toBe('pending-card-context'));
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(workerFactory).toHaveBeenCalledTimes(1);
+    expect(registryLoad).toHaveBeenCalledTimes(1);
+    expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
   });
 
   it.each([
@@ -1010,35 +731,307 @@ describe('Workshop preview React session boundary', () => {
   ] satisfies WorkshopPreviewRegistrySnapshotSourceV1[])(
     'exposes the accepted %s source without public snapshot payloads',
     async (source) => {
-      const fakeWorker = createRespondingWorker();
-      const createSession = () => new WorkshopPreviewSession({
-        workerFactory: () => fakeWorker.worker,
-        registryBytes: {
-          loadForWorker: async () => ({
-            source,
-            descriptorBytes: new Uint8Array([11]),
-            indexBytes: new Uint8Array([22]),
-          }),
-        },
-        registryResources: { fetchReleaseDocuments: async () => [] },
-        lifecycleTarget: null,
-        createActionId: () => `provider_${source}`,
-      });
+      const { createSession } = workerBackedSession(`provider_${source}`, source);
+      renderWithNotices(boundary(createSession));
 
-      renderWithNotices(
-        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-          <PreviewProbe location="directory" />
-        </WorkshopPreviewSessionBoundary>,
-      );
-
-      fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
-      await waitFor(() => {
-        expect(screen.getByTestId('registry-source')).toHaveTextContent(source);
-      });
+      run((actions) => actions.start());
+      await waitFor(() => expect(preview().registry).toEqual({ status: 'available', source, error: null }));
     },
   );
 
-  it('maps unknown asynchronous details to one privacy-safe error', async () => {
+  it('clears a rejected lazy loader so the next intent can retry', async () => {
+    const setPackageIntent = vi.fn(async () => READY_STATE);
+    const dispose = vi.fn();
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>()
+      .mockRejectedValueOnce(new Error('chunk unavailable'))
+      .mockResolvedValue(createTestPreviewSessionPort({ dispose, setPackageIntent }));
+    renderWithNotices(boundary(createSession));
+    const addPackage = (actions: WorkshopPreviewActions) => actions.setPackageIntent('dlc:daoyuan.lazy', { operation: 'add-unlocked' });
+
+    run(addPackage);
+    await waitFor(() => expect(preview().actionError).toMatchObject({
+      code: 'check-incomplete',
+      message: workshopPreviewTextMessage('checkIncomplete'),
+    }));
+    run(addPackage);
+
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(1));
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(dispose).not.toHaveBeenCalled();
+  });
+
+  it('disposes a session that resolves after its boundary unmounts', async () => {
+    const session = deferred<TestPreviewSessionPort>();
+    const dispose = vi.fn();
+    const subscribe = vi.fn(() => () => undefined);
+    const connect = vi.fn(() => () => undefined);
+    const view = renderWithNotices(boundary(() => session.promise));
+    run((actions) => actions.setPackageIntent('dlc:daoyuan.lazy', { operation: 'add-unlocked' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    view.unmount();
+    await act(async () => {
+      session.resolve(createTestPreviewSessionPort({ subscribe, connect, dispose }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('drops late session notifications after unmount during start', async () => {
+    const started = deferred<typeof READY_STATE>();
+    const listeners = new Set<() => void>();
+    const disconnect = vi.fn();
+    const dispose = vi.fn();
+    const start = vi.fn(() => started.promise);
+    const session = createTestPreviewSessionPort({
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      connect: () => disconnect,
+      dispose,
+      start,
+    });
+    const view = renderWithNotices(boundary(() => session));
+    run((actions) => actions.start());
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    view.unmount();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(listeners.size).toBe(0);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      started.resolve(READY_STATE);
+      for (const listener of listeners) listener();
+      await Promise.resolve();
+    });
+    expect(listeners.size).toBe(0);
+  });
+
+  it('reports one water level per session when a check nears the closure budget', async () => {
+    const session = createObservableSessionPort();
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => session.port);
+    renderWithNotices(boundary(createSession, <ClientConsumer />));
+    run((actions) => actions.start());
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    observability.reportWorkshopClientWatermark.mockClear();
+
+    const withClosure = (releases: number, entries: number) => workshopPreviewWorkerViewStateSchema.parse({
+      ...READY_STATE,
+      projection: {
+        ...createEmptyLocalPreviewProjectionV1(),
+        closure: { releases, entries, releaseDocumentBytes: 1 },
+      },
+    });
+    await session.publish(withClosure(600, 9_000));
+    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
+    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledWith({
+      operation: 'local_preview_check',
+      counters: { releases: 600, entries: 9_000, releaseDocumentBytes: 1 },
+    });
+
+    // The same water level never reports twice in one session.
+    await session.publish();
+    // A projection below the ratio stays silent.
+    await session.publish(withClosure(1, 1));
+    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains removed actual state without changing another package selection', async () => {
+    const session = createObservableSessionPort();
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => session.port);
+    const selections = new Map<string, ReturnType<typeof useWorkshopPreviewPackage>['selection']>();
+    function PackageSelectionConsumer({ packageId }: Readonly<{ packageId: string }>) {
+      selections.set(packageId, useWorkshopPreviewPackage(packageId).selection);
+      return null;
+    }
+    renderWithNotices(boundary(createSession, <>
+      <ClientConsumer />
+      <PackageSelectionConsumer packageId="dlc:daoyuan.a" />
+      <PackageSelectionConsumer packageId="dlc:daoyuan.b" />
+    </>));
+    run((actions) => actions.start());
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+
+    await session.publish(workshopPreviewWorkerViewStateSchema.parse({
+      ...READY_STATE,
+      projection: removedActualPackageProjection('dlc:daoyuan.a'),
+    }));
+
+    expect(selections.get('dlc:daoyuan.a')).toMatchObject({
+      actualVersion: '1.0.0', actual: true, proposed: false, intent: { operation: 'remove' },
+    });
+    expect(selections.get('dlc:daoyuan.b')).toMatchObject({
+      actualVersion: null, actual: false, proposed: false, intent: null,
+    });
+  });
+
+  it('reports repair outcome from the session undo depth change', async () => {
+    let currentState = READY_STATE;
+    let pendingChange = true;
+    const listeners = new Set<() => void>();
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({
+      getSnapshot: () => currentState,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      repair: async () => {
+        if (pendingChange) {
+          pendingChange = false;
+          currentState = { ...READY_STATE, undoDepth: 1 };
+        }
+        for (const listener of listeners) listener();
+        return currentState;
+      },
+    })));
+
+    expect(await settle(preview().actions.repair())).toBe('applied');
+    expect(await settle(preview().actions.repair())).toBe('unchanged');
+  });
+
+  it('routes reset through one session action', async () => {
+    const resetChanges = vi.fn(async () => READY_STATE);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ resetChanges }), <ClientConsumer />));
+
+    run((actions) => actions.resetChanges());
+
+    await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+  });
+});
+
+describe('Workshop preview package commands', () => {
+  const selectionInvalid = () => new WorkshopPreviewWorkerActionError({
+    category: 'action',
+    code: 'PACKAGE_SELECTION_INVALID',
+    stage: null,
+  });
+
+  function renderPackageCard(item: PackageIntentItem, session: Partial<TestPreviewSessionPort> = {}) {
+    return renderWithNotices(boundary(
+      () => createTestPreviewSessionPort(session),
+      <PackageIntentCard item={item} />,
+    ));
+  }
+
+  it('starts the same package idle after a failed Boundary is replaced', async () => {
+    const item = packageItem('dlc:daoyuan.session_failed');
+    const failedView = renderPackageCard(item, {
+      setPackageIntent: async () => {
+        throw selectionInvalid();
+      },
+    });
+    fireEvent.click(installButton());
+    await waitFor(() => expect(retryButton()).toBeInTheDocument());
+    failedView.unmount();
+
+    renderPackageCard(item);
+
+    expect(installButton()).toBeEnabled();
+    expect(retryButton()).not.toBeInTheDocument();
+  });
+
+  it('does not let an old pending package command poison a new Boundary', async () => {
+    const item = packageItem('dlc:daoyuan.session_pending');
+    const pendingIntent = deferred<WorkshopPreviewWorkerViewState>();
+    const pendingView = renderPackageCard(item, { setPackageIntent: () => pendingIntent.promise });
+    fireEvent.click(installButton());
+    await waitFor(() => expect(installButton()).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    pendingView.unmount();
+
+    renderPackageCard(item);
+    expect(installButton()).toBeEnabled();
+
+    await act(async () => {
+      pendingIntent.reject(new Error('old package intent rejected'));
+    });
+    expect(retryButton()).not.toBeInTheDocument();
+    expect(installButton()).toBeEnabled();
+  });
+
+  it('keeps separated package consumers synchronized while a command is pending', async () => {
+    const item = packageItem('dlc:daoyuan.session_pending_sync');
+    const pendingIntent = deferred<WorkshopPreviewWorkerViewState>();
+    renderPackageCard(item, { setPackageIntent: () => pendingIntent.promise });
+
+    const install = installButton();
+    fireEvent.click(install);
+
+    await waitFor(() => expect(install).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', {
+      name: installText('value_installation_plan', { value1: PACKAGE_NAME }),
+    })).toHaveAttribute('aria-busy', 'true');
+    expect(install).toBeDisabled();
+    expect(install).toHaveAccessibleDescription(installText('updating_installation_plan'));
+    expect(pinSelect()).toBeDisabled();
+
+    await act(async () => pendingIntent.resolve(READY_STATE));
+    expect(install).toHaveAttribute('aria-busy', 'false');
+    expect(install).toBeEnabled();
+  });
+
+  it('retries a failed package command with the same intent', async () => {
+    const item = packageItem('dlc:daoyuan.session_retry');
+    const setPackageIntent = vi.fn()
+      .mockRejectedValueOnce(selectionInvalid())
+      .mockResolvedValueOnce(READY_STATE);
+    renderPackageCard(item, { setPackageIntent });
+
+    fireEvent.click(installButton());
+    await waitFor(() => expect(retryButton()).toBeInTheDocument());
+    fireEvent.click(retryButton()!);
+
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(2));
+    expect(setPackageIntent).toHaveBeenNthCalledWith(1, item.packageId, { operation: 'add-unlocked' });
+    expect(setPackageIntent).toHaveBeenNthCalledWith(2, item.packageId, { operation: 'add-unlocked' });
+    await waitFor(() => expect(retryButton()).not.toBeInTheDocument());
+  });
+
+  it('retains a failed pin choice and resets it after retry succeeds', async () => {
+    const item = packageItem('dlc:daoyuan.session_pin_retry');
+    const setPackageIntent = vi.fn()
+      .mockRejectedValueOnce(selectionInvalid())
+      .mockResolvedValueOnce(READY_STATE);
+    renderPackageCard(item, { setPackageIntent });
+
+    fireEvent.change(pinSelect(), { target: { value: '1.0.0' } });
+    await waitFor(() => expect(retryButton()).toBeInTheDocument());
+    expect(pinSelect()).toHaveValue('1.0.0');
+
+    fireEvent.click(retryButton()!);
+    await waitFor(() => expect(pinSelect()).toHaveValue(''));
+  });
+
+  it('resets a failed pin choice after a different intent succeeds', async () => {
+    const item = packageItem('dlc:daoyuan.session_pin_alternate');
+    const setPackageIntent = vi.fn()
+      .mockRejectedValueOnce(selectionInvalid())
+      .mockResolvedValueOnce(READY_STATE);
+    renderPackageCard(item, { setPackageIntent });
+
+    fireEvent.change(pinSelect(), { target: { value: '1.0.0' } });
+    await waitFor(() => expect(retryButton()).toBeInTheDocument());
+    fireEvent.click(installButton());
+
+    await waitFor(() => expect(pinSelect()).toHaveValue(''));
+    expect(setPackageIntent).toHaveBeenLastCalledWith(item.packageId, { operation: 'add-unlocked' });
+  });
+});
+
+describe('Workshop preview failures', () => {
+  it('maps unknown asynchronous details to one privacy-safe Registry error', async () => {
     const privateDetail = 'signed-url-and-private-card-text-must-not-leak';
     const fakeWorker = createRespondingWorker();
     const createSession = () => new WorkshopPreviewSession({
@@ -1051,40 +1044,108 @@ describe('Workshop preview React session boundary', () => {
       registryResources: { fetchReleaseDocuments: async () => [] },
       lifecycleTarget: null,
     });
+    renderWithNotices(boundary(createSession));
 
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <PreviewProbe location="directory" />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        "UNKNOWN",
-      );
+    run((actions) => actions.start());
+    await waitFor(() => expect(shownError()).not.toBeNull());
+    expect(shownError()).toMatchObject({
+      code: 'registry-unavailable',
+      stage: 'registry-load',
+      retryable: true,
     });
-    expect(document.body).not.toHaveTextContent(privateDetail);
-    expect(screen.getByTestId('error-code')).toHaveTextContent(
-      'registry-unavailable',
-    );
-    expect(screen.getByTestId('error-stage')).toHaveTextContent('registry-load');
-    expect(screen.getByTestId('error-retryable')).toHaveTextContent('true');
-    expect(screen.getByRole('alert')).not.toHaveTextContent("Installed character card content remains visible");
+    expect(shownError()?.message).toEqual({ kind: 'registry', reason: 'UNKNOWN' });
+    expect(JSON.stringify(shownError())).not.toContain(privateDetail);
   });
 
-  it('keeps Registry unavailability after a successful generic card import', async () => {
+  it.each([
+    ['session-module-load', 'SESSION_MODULE_LOAD_FAILED', 'check-incomplete', 'checkIncomplete'],
+    ['session-create', 'SESSION_CREATE_FAILED', 'check-incomplete', 'checkIncomplete'],
+    ['worker-construction', 'WORKER_CONSTRUCTION_FAILED', 'check-engine-unavailable', 'checkEngineUnavailable'],
+    ['worker-load', 'WORKER_LOAD_FAILED', 'check-engine-unavailable', 'checkEngineUnavailable'],
+    ['worker-communication', 'WORKER_COMMUNICATION_FAILED', 'check-engine-failed', 'checkEngineFailed'],
+    ['registry-load', 'REGISTRY_LOAD_FAILED', 'registry-unavailable', null],
+    ['worker-bootstrap', 'WORKER_BOOTSTRAP_FAILED', 'check-incomplete', 'checkIncomplete'],
+  ] as const)(
+    'presents and reports safe %s diagnostics',
+    async (stage, code, uiCode, messageKey) => {
+      const cause = new SyntaxError('Registry transfer could not be decoded');
+      const failure = new WorkshopPreviewBootstrapError(stage, { cause });
+      renderWithNotices(boundary(() => {
+        throw failure;
+      }));
+
+      run((actions) => actions.start());
+      await waitFor(() => expect(shownError()).toMatchObject({ code: uiCode, stage, retryable: true }));
+      expect(shownError()?.message).toEqual(
+        messageKey === null ? { kind: 'registry', reason: null } : workshopPreviewTextMessage(messageKey),
+      );
+      expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+        failure,
+        expect.objectContaining({
+          subsystem: stage === 'registry-load' ? 'registry' : 'session',
+          operation: 'local_preview_start',
+          retryable: true,
+          errorProjection: expect.objectContaining({
+            code,
+            phase: stage,
+          }),
+        }),
+        expect.objectContaining({ capture: failure }),
+      );
+      expect(failure.cause).toBe(cause);
+    },
+  );
+
+  it('reports a failed resolver repair with its safe engine stage', async () => {
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({
+      repair: async () => {
+        throw new WorkshopPreviewWorkerActionError({
+          category: 'resolver',
+          code: 'RESOLVER_FAILED',
+          stage: 'wasm-initialization',
+        });
+      },
+    })));
+
+    expect(await settle(preview().actions.repair())).toBe('failed');
+    expect(preview().actionError?.message).toEqual(workshopPreviewTextMessage('checkEngineUnavailable'));
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.any(WorkshopPreviewWorkerActionError),
+      expect.objectContaining({
+        operation: 'local_preview_repair',
+        errorProjection: expect.objectContaining({
+          code: 'RESOLVER_FAILED',
+          classification: 'resolver',
+          phase: 'wasm-initialization',
+        }),
+      }),
+      expect.objectContaining({
+        capture: expect.any(WorkshopPreviewWorkerActionError),
+      }),
+    );
+  });
+});
+
+describe('Workshop preview Registry availability', () => {
+  const integrityFailure = () => new WorkshopPreviewBootstrapError('registry-load', {
+    workerFailure: {
+      category: 'registry',
+      code: 'REGISTRY_INVALID',
+      stage: null,
+    },
+    registryFailureReason: 'INDEX_INTEGRITY_INVALID',
+  });
+  const integrityMessage = { kind: 'registry', reason: 'INDEX_INTEGRITY_INVALID' } as const;
+  const importGenericCard = (actions: WorkshopPreviewActions) => actions.importCardFile({
+    size: 1,
+    arrayBuffer: async () => Uint8Array.of(1).buffer,
+  });
+
+  function renderUnavailableRegistry(overrides: Partial<TestPreviewSessionPort> = {}) {
     const importCardFile = vi.fn(async () => READY_STATE);
     const session = createTestPreviewSessionPort({
       start: async () => {
-        throw new WorkshopPreviewBootstrapError('registry-load', {
-          workerFailure: {
-            category: 'registry',
-            code: 'REGISTRY_INVALID',
-            stage: null,
-          },
-          registryFailureReason: 'INDEX_INTEGRITY_INVALID',
-        });
+        throw integrityFailure();
       },
       importCardFile,
       setPackageIntent: async () => {
@@ -1095,19 +1156,18 @@ describe('Workshop preview React session boundary', () => {
         });
       },
       getRegistrySnapshotSource: () => null,
+      ...overrides,
     });
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
-        <RegistryFailurePersistenceProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    renderWithNotices(boundary(() => session));
+    return { importCardFile };
+  }
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'start unavailable registry',
-    }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-      "INDEX_INTEGRITY_INVALID",
-    ));
+  it('reports an unavailable Registry with its code and reason', async () => {
+    renderUnavailableRegistry();
+
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().registry.status).toBe('unavailable'));
+    expect(preview().registry.error?.message).toEqual(integrityMessage);
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewBootstrapError),
       expect.objectContaining({
@@ -1121,68 +1181,58 @@ describe('Workshop preview React session boundary', () => {
         capture: expect.any(WorkshopPreviewBootstrapError),
       }),
     );
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'run failing action' }));
-    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
-    expect(screen.getByTestId('registry-error')).toBeInTheDocument();
-    expect(screen.getByTestId('action-error')).toHaveTextContent(
-      "Checks failed",
-    );
+  it('keeps an action failure apart from Registry unavailability', async () => {
+    renderUnavailableRegistry();
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().registry.status).toBe('unavailable'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
+    run((actions) => actions.setPackageIntent('dlc:daoyuan.failure', { operation: 'add-unlocked' }));
+    await waitFor(() => expect(preview().actionError).not.toBeNull());
+    expect(preview().actionError?.message).toEqual(workshopPreviewTextMessage('checkEngineFailed'));
+    expect(preview().registry.error?.message).toEqual(integrityMessage);
+  });
+
+  it('keeps Registry unavailability after a successful generic card import', async () => {
+    const { importCardFile } = renderUnavailableRegistry();
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().registry.status).toBe('unavailable'));
+    run((actions) => actions.setPackageIntent('dlc:daoyuan.failure', { operation: 'add-unlocked' }));
+    await waitFor(() => expect(preview().actionError).not.toBeNull());
+
+    run(importGenericCard);
     await waitFor(() => expect(importCardFile).toHaveBeenCalledOnce());
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      "INDEX_INTEGRITY_INVALID",
-    );
-    expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
-    expect(screen.getByTestId('registry-status')).toHaveTextContent('unavailable');
+    await waitFor(() => expect(preview().actionError).toBeNull());
+    expect(preview().registry).toMatchObject({ status: 'unavailable', error: { message: integrityMessage } });
   });
 
   it('keeps a late Registry failure after a newer action succeeds', async () => {
-    let rejectStart!: (reason: unknown) => void;
-    const start = vi.fn(() => new Promise<typeof READY_STATE>((_resolve, reject) => {
-      rejectStart = reject;
-    }));
-    const importCardFile = vi.fn(async () => READY_STATE);
-    const session = createTestPreviewSessionPort({
-      start,
-      importCardFile,
-      getRegistrySnapshotSource: () => null,
-    });
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
-        <RegistryFailurePersistenceProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    const started = deferred<typeof READY_STATE>();
+    const start = vi.fn(() => started.promise);
+    const { importCardFile } = renderUnavailableRegistry({ start, setPackageIntent: async () => READY_STATE });
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'start unavailable registry',
-    }));
+    run((actions) => actions.start());
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
-
-    fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
+    run(importGenericCard);
     await waitFor(() => expect(importCardFile).toHaveBeenCalledOnce());
 
     await act(async () => {
-      rejectStart(new WorkshopPreviewBootstrapError('registry-load', {
+      started.reject(new WorkshopPreviewBootstrapError('registry-load', {
         registryFailureReason: 'INDEX_INTEGRITY_INVALID',
       }));
     });
 
-    await waitFor(() => expect(screen.getByTestId('registry-status'))
-      .toHaveTextContent('unavailable'));
-    expect(screen.getByTestId('registry-error')).toHaveTextContent(
-      "INDEX_INTEGRITY_INVALID",
-    );
-    expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
+    await waitFor(() => expect(preview().registry.status).toBe('unavailable'));
+    expect(preview().registry.error?.message).toEqual(integrityMessage);
+    expect(preview().actionError).toBeNull();
   });
 
   it('clears Registry unavailability only after an accepted retry', async () => {
     let source: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
     let attempts = 0;
     const listeners = new Set<() => void>();
-    const session = createTestPreviewSessionPort({
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({
       getRegistrySnapshotSource: () => source,
       subscribe: (listener) => {
         listeners.add(listener);
@@ -1190,472 +1240,33 @@ describe('Workshop preview React session boundary', () => {
       },
       start: async () => {
         attempts += 1;
-        if (attempts === 1) {
-          throw new WorkshopPreviewBootstrapError('registry-load', {
-            workerFailure: {
-              category: 'registry',
-              code: 'REGISTRY_INVALID',
-              stage: null,
-            },
-            registryFailureReason: 'INDEX_INTEGRITY_INVALID',
-          });
-        }
+        if (attempts === 1) throw integrityFailure();
         source = 'current';
         for (const listener of listeners) listener();
         return READY_STATE;
       },
-    });
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
-        <PreviewProbe location="retry" />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    })));
 
-    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
-    await waitFor(() => expect(screen.getByTestId('registry-status'))
-      .toHaveTextContent('unavailable'));
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().registry.status).toBe('unavailable'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
-    await waitFor(() => expect(screen.getByTestId('registry-status'))
-      .toHaveTextContent('available'));
-    expect(screen.getByTestId('registry-source')).toHaveTextContent('current');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().registry).toEqual({ status: 'available', source: 'current', error: null }));
+    expect(preview().actionError).toBeNull();
   });
+});
 
-  it.each([
-    [
-      'session-module-load',
-      'SESSION_MODULE_LOAD_FAILED',
-      true,
-      'check-incomplete',
-      "Checks incomplete",
-    ],
-    [
-      'session-create',
-      'SESSION_CREATE_FAILED',
-      true,
-      'check-incomplete',
-      "Checks incomplete",
-    ],
-    [
-      'worker-construction',
-      'WORKER_CONSTRUCTION_FAILED',
-      true,
-      'check-engine-unavailable',
-      "Checks could not start",
-    ],
-    [
-      'worker-load',
-      'WORKER_LOAD_FAILED',
-      true,
-      'check-engine-unavailable',
-      "Checks could not start",
-    ],
-    [
-      'worker-communication',
-      'WORKER_COMMUNICATION_FAILED',
-      true,
-      'check-engine-failed',
-      "Checks failed",
-    ],
-    [
-      'registry-load',
-      'REGISTRY_LOAD_FAILED',
-      true,
-      'registry-unavailable',
-      "UNKNOWN",
-    ],
-    [
-      'worker-bootstrap',
-      'WORKER_BOOTSTRAP_FAILED',
-      true,
-      'check-incomplete',
-      "Checks incomplete",
-    ],
-  ] as const)(
-    'presents and reports safe %s diagnostics',
-    async (stage, code, retryable, uiCode, message) => {
-      observability.reportWorkshopClientFailure.mockClear();
-      const cause = new SyntaxError('Registry transfer could not be decoded');
-      const failure = new WorkshopPreviewBootstrapError(stage, { cause });
-      const createSession = () => {
-        throw failure;
-      };
-      renderWithNotices(
-        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-          <PreviewProbe location="directory" />
-        </WorkshopPreviewSessionBoundary>,
-      );
-
-      fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-        message,
-      ));
-      expect(screen.getByTestId('error-code')).toHaveTextContent(
-        uiCode,
-      );
-      expect(screen.getByTestId('error-stage')).toHaveTextContent(stage);
-      expect(screen.getByTestId('error-retryable')).toHaveTextContent(
-        String(retryable),
-      );
-      expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-        failure,
-        expect.objectContaining({
-          subsystem: stage === 'registry-load' ? 'registry' : 'session',
-          operation: 'local_preview_start',
-          retryable,
-          errorProjection: expect.objectContaining({
-            code,
-            phase: stage,
-          }),
-        }),
-        expect.objectContaining({ capture: failure }),
-      );
-      expect(failure.cause).toBe(cause);
-    },
-  );
-
-  it('coalesces concurrent first starts behind one lazy session', async () => {
-    const fakeWorker = createRespondingWorker();
-    const registryLoad = vi.fn(async () => ({
-      source: 'current' as const,
-      descriptorBytes: new Uint8Array([1]),
-      indexBytes: new Uint8Array([2]),
-    }));
-    const workerFactory = vi.fn(() => fakeWorker.worker);
-    const createSession = vi.fn(async () => new WorkshopPreviewSession({
-      workerFactory,
-      registryBytes: { loadForWorker: registryLoad },
-      registryResources: { fetchReleaseDocuments: async () => [] },
-      lifecycleTarget: null,
-      createActionId: () => 'coalesced_bootstrap',
-    }));
-
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <PreviewProbe location="directory" />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    const start = screen.getByRole('button', { name: 'start preview' });
-    fireEvent.click(start);
-    fireEvent.click(start);
-
-    await waitFor(() => expect(screen.getByTestId('reason')).toHaveTextContent(
-      'pending-card-context',
-    ));
-    expect(createSession).toHaveBeenCalledTimes(1);
-    expect(workerFactory).toHaveBeenCalledTimes(1);
-    expect(registryLoad).toHaveBeenCalledTimes(1);
-    expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
-  });
-
-  it('reports one water level per session when a check nears the closure budget', async () => {
-    let currentState = READY_STATE;
-    let revision = 1;
-    const listeners = new Set<() => void>();
-    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
-      createTestPreviewSessionPort({
-        getSnapshot: () => currentState,
-        getRevision: () => revision,
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-      })
-    ));
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <StableClientProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'start indexed preview' }));
-    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
-    observability.reportWorkshopClientWatermark.mockClear();
-
-    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
-      ...READY_STATE,
-      projection: {
-        ...createEmptyLocalPreviewProjectionV1(),
-        closure: { releases: 600, entries: 9_000, releaseDocumentBytes: 1 },
-      },
-    });
-    revision += 1;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
-
-    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
-    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledWith({
-      operation: 'local_preview_check',
-      counters: { releases: 600, entries: 9_000, releaseDocumentBytes: 1 },
-    });
-
-    // The same water level never reports twice in one session.
-    revision += 1;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
-    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
-
-    // A projection below the ratio stays silent.
-    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
-      ...READY_STATE,
-      projection: {
-        ...createEmptyLocalPreviewProjectionV1(),
-        closure: { releases: 1, entries: 1, releaseDocumentBytes: 1 },
-      },
-    });
-    revision += 1;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
-    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
-  });
-
-  it('retains removed actual state without changing another package selection', async () => {
-    let currentState = READY_STATE;
-    let revision = 1;
-    const listeners = new Set<() => void>();
-    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
-      createTestPreviewSessionPort({
-        getSnapshot: () => currentState,
-        getRevision: () => revision,
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-      })
-    ));
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <StableClientProbe />
-        <PackageSelectionProbe packageId="dlc:daoyuan.a" />
-        <PackageSelectionProbe packageId="dlc:daoyuan.b" />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    fireEvent.click(screen.getByRole('button', {
-      name: 'start indexed preview',
-    }));
-    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
-
-    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
-      ...READY_STATE,
-      projection: removedActualPackageProjection('dlc:daoyuan.a'),
-    });
-    revision += 1;
-    await act(async () => {
-      for (const listener of listeners) listener();
-    });
-
-    expect(screen.getByTestId('selection-dlc:daoyuan.a'))
-      .toHaveTextContent('1.0.0|true|false|remove');
-    expect(screen.getByTestId('selection-dlc:daoyuan.b'))
-      .toHaveTextContent('none|false|false|none');
-
-  });
-
-  it('clears a rejected lazy loader so the next intent can retry', async () => {
-    const setPackageIntent = vi.fn(async () => READY_STATE);
-    const dispose = vi.fn();
-    const session = createTestPreviewSessionPort({
-      dispose,
-      setPackageIntent,
-    });
-    const createSession = vi.fn<WorkshopPreviewSessionFactory>()
-      .mockRejectedValueOnce(new Error('chunk unavailable'))
-      .mockResolvedValue(session);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <PreviewIntentProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'add package' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-      "Checks incomplete",
-    ));
-    fireEvent.click(screen.getByRole('button', { name: 'add package' }));
-
-    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(1));
-    expect(createSession).toHaveBeenCalledTimes(2);
-    expect(dispose).not.toHaveBeenCalled();
-  });
-
-  it('disposes a session that resolves after its boundary unmounts', async () => {
-    let resolveSession!: (session: Awaited<
-      ReturnType<WorkshopPreviewSessionFactory>
-    >) => void;
-    const dispose = vi.fn();
-    const subscribe = vi.fn(() => () => undefined);
-    const connect = vi.fn(() => () => undefined);
-    const session = createTestPreviewSessionPort({
-      subscribe,
-      connect,
-      dispose,
-    });
-    const createSession: WorkshopPreviewSessionFactory = () => new Promise(
-      (resolve) => {
-        resolveSession = resolve;
-      },
-    );
-    const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <PreviewIntentProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'add package' }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    view.unmount();
-    await act(async () => {
-      resolveSession(session);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(dispose).toHaveBeenCalledTimes(1);
-    expect(subscribe).not.toHaveBeenCalled();
-    expect(connect).not.toHaveBeenCalled();
-  });
-
-  it('drops late session notifications after unmount during start', async () => {
-    let resolveStart!: (state: typeof READY_STATE) => void;
-    const listeners = new Set<() => void>();
-    const disconnect = vi.fn();
-    const dispose = vi.fn();
-    const start = vi.fn(() => new Promise<typeof READY_STATE>((resolve) => {
-      resolveStart = resolve;
-    }));
-    const session = createTestPreviewSessionPort({
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      connect: () => disconnect,
-      dispose,
-      start,
-    });
-    const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
-        <PreviewProbe location="directory" />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
-    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
-
-    view.unmount();
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(listeners.size).toBe(0);
-    expect(disconnect).toHaveBeenCalledTimes(1);
-    expect(dispose).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      resolveStart(READY_STATE);
-      for (const listener of listeners) listener();
-      await Promise.resolve();
-    });
-    expect(listeners.size).toBe(0);
-  });
-
-  it('reports repair outcome from the session undo depth change', async () => {
-    let currentState = READY_STATE;
-    let pendingChange = true;
-    const listeners = new Set<() => void>();
-    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
-      createTestPreviewSessionPort({
-        getSnapshot: () => currentState,
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-        repair: async () => {
-          if (pendingChange) {
-            pendingChange = false;
-            currentState = { ...READY_STATE, undoDepth: 1 };
-          }
-          for (const listener of listeners) listener();
-          return currentState;
-        },
-      })
-    ));
-
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <RepairOutcomeProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('applied');
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('unchanged');
-    });
-  });
-
-  it('routes reset through one session action', async () => {
-    const resetChanges = vi.fn(async () => READY_STATE);
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({ resetChanges })}
-      >
-        <ResetChangesProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'reset preview changes' }));
-
-    await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
-  });
-
-  it('copies the audited Worker code and stage when automatic snapshot checking fails', async () => {
-    resetTavernBridgeTestClient();
-    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
-    const writeText = vi.fn(async (_text: string) => undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-    try {
-      renderTavernPreview({
-        importTavernSnapshot: async () => { throw new WorkshopPreviewImportError('automatic-check',
-          new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL', stage: null, failureId,
-            diagnostic: { stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' } }),
-        ); },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-      const toast = within(await screen.findByRole('alertdialog', { hidden: true }));
-      fireEvent.click(toast.getByRole('button', { name: "Copy error", hidden: true }));
-      await waitFor(() => expect(writeText).toHaveBeenCalled());
-      const copied = writeText.mock.calls[0]![0];
-      for (const value of [failureId, 'LOCAL_PREVIEW_PROJECTION_INVALID', 'automatic-check', 'capture_tavern_snapshot']) {
-        expect(copied).toContain(value);
-      }
-      expect(copied).not.toContain('check-engine-failed');
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+describe('Workshop preview Tavern operations', () => {
+  beforeEach(() => resetTavernBridgeTestClient());
 
   it('imports the verified Tavern readback as the next baseline after apply', async () => {
-    resetTavernBridgeTestClient();
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
     renderTavernPreview({
       createTavernApplyPlan: async () => tavernApplyDraft(),
       importTavernSnapshot,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
-    });
+    expect(await settle(startApplyFlow())).toBe('applied');
     expect(tavernBridge.client.prepareApply).toHaveBeenLastCalledWith(
       expect.objectContaining({ snapshotId: 'snapshot-test' }),
       {
@@ -1671,177 +1282,198 @@ describe('Workshop preview React session boundary', () => {
   });
 
   it('does not let a late capture overwrite newer Preview work', async () => {
-    resetTavernBridgeTestClient();
-    type CapturedSnapshot = Awaited<ReturnType<
-      WorkshopTavernBridgeClient['captureSnapshot']
-    >>;
-    let resolveCapture!: (snapshot: CapturedSnapshot) => void;
-    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => (
-      new Promise<CapturedSnapshot>((resolve) => {
-        resolveCapture = resolve;
-      })
-    ));
+    const capture = deferred<CapturedSnapshot>();
+    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => capture.promise);
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
     const resetChanges = vi.fn(async () => READY_STATE);
-    renderTavernPreview({
-      importTavernSnapshot,
-      resetChanges,
-    });
+    renderTavernPreview({ importTavernSnapshot, resetChanges });
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'capture Tavern snapshot',
-    }));
-    await waitFor(() => {
-      expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
-    });
-    fireEvent.click(screen.getByRole('button', {
-      name: 'change preview during apply',
-    }));
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce());
+    run((actions) => actions.resetChanges());
     await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
-    await act(async () => resolveCapture({
+    await act(async () => capture.resolve({
       snapshotId: 'snapshot-late',
       snapshotBytes: new Uint8Array([9]),
     }));
 
     expect(importTavernSnapshot).not.toHaveBeenCalled();
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-    expect(screen.getByTestId('tavern-operation')).toHaveTextContent('idle');
+    expect(preview().tavern).toMatchObject({ snapshotAvailable: false, operation: { status: 'idle' } });
   });
 
   it('admits only one capture transaction at a time', async () => {
-    resetTavernBridgeTestClient();
-    type CapturedSnapshot = Awaited<ReturnType<
-      WorkshopTavernBridgeClient['captureSnapshot']
-    >>;
-    let resolveCapture!: (snapshot: CapturedSnapshot) => void;
-    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => (
-      new Promise<CapturedSnapshot>((resolve) => {
-        resolveCapture = resolve;
-      })
-    ));
+    const capture = deferred<CapturedSnapshot>();
+    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => capture.promise);
     renderTavernPreview();
 
-    const capture = screen.getByRole('button', {
-      name: 'capture Tavern snapshot',
-    });
-    fireEvent.click(capture);
-    fireEvent.click(capture);
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-operation')).toHaveTextContent(
-        'capturing',
-      );
-    });
+    run((actions) => actions.captureTavernSnapshot());
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('capturing'));
     expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
 
-    await act(async () => resolveCapture({
+    await act(async () => capture.resolve({
       snapshotId: 'snapshot-test',
       snapshotBytes: new Uint8Array([1]),
     }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-operation')).toHaveTextContent('idle');
-    });
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('idle'));
   });
 
   it('keeps prepared and applying operations across child-route remounts', async () => {
-    resetTavernBridgeTestClient();
-    type TavernApplyResult = Awaited<
-      ReturnType<typeof tavernBridge.client.applyPrepared>
-    >;
-    let resolveApply!: (result: TavernApplyResult) => void;
-    tavernBridge.client.applyPrepared.mockImplementationOnce(
-      (_previewId, onState) => {
-        onState?.({ state: 'mutating' });
-        return new Promise((resolve) => {
-          resolveApply = resolve;
-        });
-      },
-    );
+    const apply = deferred<TavernApplyResult>();
+    tavernBridge.client.applyPrepared.mockImplementationOnce((_previewId, onState) => {
+      onState?.({ state: 'mutating' });
+      return apply.promise;
+    });
     const createSession = () => createTestPreviewSessionPort({
       createTavernApplyPlan: async () => tavernApplyDraft(),
     });
-    const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <TavernOperationRouteProbe location="directory" />
-      </WorkshopPreviewSessionBoundary>,
-    );
+    const view = renderWithNotices(boundary(createSession, <PreviewConsumer key="directory" />));
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'import Tavern route baseline',
-    }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-route-snapshot')).toHaveTextContent(
-        'true',
-      );
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(preview().tavern.snapshotAvailable).toBe(true));
+    run((actions) => actions.prepareTavernApply());
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('prepared'));
+
+    hooks.preview = null;
+    view.rerender(boundary(createSession, <PreviewConsumer key="package" />));
+    const operation = preview().tavern.operation;
+    expect(operation.status).toBe('prepared');
+
+    run((actions) => actions.applyTavernPrepared(operation.status === 'prepared' ? operation.preview.previewId : ''));
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('applying'));
+    hooks.preview = null;
+    view.rerender(boundary(createSession, <PreviewConsumer key="details" />));
+    expect(preview().tavern.operation.status).toBe('applying');
+
+    await act(async () => apply.resolve(finalReadback()));
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('idle'));
+  });
+
+  it('keeps a matching verified result authoritative after bridge invalidation', async () => {
+    tavernBridge.client.applyPrepared.mockImplementationOnce(async () => {
+      tavernBridge.publish({
+        status: 'invalidated',
+        reason: 'character-changed',
+        dismissible: false,
+      });
+      return finalReadback();
     });
-    fireEvent.click(screen.getByRole('button', {
-      name: 'prepare Tavern route apply',
-    }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent(
-        'prepared',
-      );
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
     });
 
-    view.rerender(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <TavernOperationRouteProbe key="package" location="package" />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    expect(screen.getByTestId('tavern-location')).toHaveTextContent('package');
-    expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent(
-      'prepared',
-    );
-
-    fireEvent.click(screen.getByRole('button', {
-      name: 'apply Tavern route preparation',
-    }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent(
-        'applying',
-      );
-    });
-    view.rerender(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <TavernOperationRouteProbe key="details" location="details" />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    expect(screen.getByTestId('tavern-location')).toHaveTextContent('details');
-    expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent(
-      'applying',
-    );
-
-    await act(async () => resolveApply({
-      sourceSnapshotId: 'snapshot-test',
+    expect(await settle(startApplyFlow())).toBe('applied');
+    expect(preview().tavern).toMatchObject({ bridge: { status: 'invalidated' }, snapshotAvailable: true });
+    expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
       snapshotId: 'snapshot-final',
       snapshotBytes: tavernBridge.finalSnapshotBytes,
-      partial: false,
-    }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent(
-        'idle',
-      );
     });
   });
 
+  it('keeps durable Tavern apply success when the local preview changes in flight', async () => {
+    const apply = deferred<TavernApplyResult>();
+    tavernBridge.client.applyPrepared.mockImplementationOnce(() => apply.promise);
+    let revision = 1;
+    const resetChanges = vi.fn(async () => {
+      revision += 1;
+      return READY_STATE;
+    });
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      getRevision: () => revision,
+      importTavernSnapshot: async () => READY_STATE,
+      resetChanges,
+    });
+
+    const outcome = startApplyFlow();
+    await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());
+    run((actions) => actions.resetChanges());
+    await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+    expect(preview().tavern.operation.status).toBe('applying');
+    await act(async () => apply.resolve(finalReadback()));
+
+    expect(await settle(outcome)).toBe('applied');
+    expect(preview().tavern).toMatchObject({
+      snapshotAvailable: false,
+      operation: { status: 'failed', message: workshopPreviewTextMessage('tavernBaselineRefreshRequired') },
+    });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('asks for a reread when the applied readback cannot be imported', async () => {
+    const importTavernSnapshot = vi.fn(async ({ snapshotId }: { snapshotId: string }) => {
+      if (snapshotId === 'snapshot-final') {
+        throw new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL', stage: null });
+      }
+      return READY_STATE;
+    });
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernApplyDraft(),
+      importTavernSnapshot,
+    });
+
+    expect(await settle(startApplyFlow())).toBe('applied');
+    expect(importTavernSnapshot).toHaveBeenCalledTimes(2);
+    expect(preview().tavern).toMatchObject({
+      snapshotAvailable: false,
+      operation: { status: 'failed', message: workshopPreviewTextMessage('tavernBaselineRefreshRequired') },
+    });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+});
+
+describe('Workshop preview Tavern failures', () => {
+  beforeEach(() => resetTavernBridgeTestClient());
+
+  function stubClipboard() {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    return writeText;
+  }
+
+  async function copyToastFailureDetails(writeText: ReturnType<typeof stubClipboard>): Promise<string> {
+    const toast = within(await screen.findByRole('alertdialog', { hidden: true }));
+    fireEvent.click(toast.getByRole('button', { name: COPY_FAILURE_DETAILS, hidden: true }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    return writeText.mock.calls[0]![0];
+  }
+
+  it('copies the audited Worker code and stage when automatic snapshot checking fails', async () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const writeText = stubClipboard();
+    try {
+      renderTavernPreview({
+        importTavernSnapshot: async () => { throw new WorkshopPreviewImportError('automatic-check',
+          new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL', stage: null, failureId,
+            diagnostic: { stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' } }),
+        ); },
+      });
+      expect(await settle(startApplyFlow())).toBe('capture-failed');
+      const copied = await copyToastFailureDetails(writeText);
+      for (const value of [failureId, 'LOCAL_PREVIEW_PROJECTION_INVALID', 'automatic-check', 'capture_tavern_snapshot']) {
+        expect(copied).toContain(value);
+      }
+      expect(copied).not.toContain('check-engine-failed');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('exports the controller field and reason with the same reported action identity', async () => {
-    resetTavernBridgeTestClient();
     const failureId = '136b2384-8f2d-42a5-b753-ad9cd15721a1';
     const actionId = 'action_08e060bf570974a0a73559d4b1c946af2b44';
     observability.reportWorkshopClientFailure.mockReturnValueOnce(failureId);
-    const writeText = vi.fn(async (_text: string) => undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const writeText = stubClipboard();
     try {
       tavernBridge.client.captureSnapshot.mockRejectedValueOnce(new WorkshopTavernBridgeActionError(
         'host-incompatible', false,
         { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'worldbook-binding-missing' }, actionId,
       ));
       renderTavernPreview();
-      fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
-      const copy = within(await screen.findByRole('alertdialog', { hidden: true }))
-        .getByRole('button', { name: "Copy error", hidden: true });
-      fireEvent.click(copy);
-      await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-      const exported = writeText.mock.calls[0]?.[0];
+      run((actions) => actions.captureTavernSnapshot());
+      const exported = await copyToastFailureDetails(writeText);
       for (const value of [failureId, actionId]) {
         expect(exported).toContain(value);
       }
@@ -1855,132 +1487,56 @@ describe('Workshop preview React session boundary', () => {
   });
 
   it('classifies typed transport failures as Tavern failures', async () => {
-    resetTavernBridgeTestClient();
-    observability.reportWorkshopClientFailure.mockClear();
     renderTavernPreview();
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(preview().tavern.snapshotAvailable).toBe(true));
+    const timeout = new WorkshopTavernBridgeTransportError('capture', 'timeout');
+    tavernBridge.client.captureSnapshot.mockRejectedValueOnce(timeout);
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'reload Tavern baseline during apply',
-    }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-capability')).toHaveTextContent(
-        'true',
-      );
-    });
-    tavernBridge.client.captureSnapshot.mockRejectedValueOnce(
-      new WorkshopTavernBridgeTransportError('capture', 'timeout'),
-    );
-
-    fireEvent.click(screen.getByRole('button', {
-      name: 'capture Tavern snapshot',
-    }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-operation')).toHaveTextContent(
-        'failed',
-      );
-    });
-    expect(screen.getByTestId('tavern-failure')).toHaveTextContent(
-      "operation did not finish",
-    );
-    expect(screen.getByTestId('tavern-failure')).not.toHaveTextContent(
-      "automatic check engine",
-    );
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
-    );
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('failed'));
+    // A Tavern failure carries its own error, not a check-engine message.
+    expect(preview().tavern.operation).toEqual(expect.objectContaining({ error: timeout }));
+    expect(preview().tavern.operation).not.toHaveProperty('message');
+    expect(preview().tavern.snapshotAvailable).toBe(false);
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
   });
 
-  it('classifies bridge activation failures as transport failures', async () => {
-    resetTavernBridgeTestClient();
+  it('classifies bridge activation failures as transport failures without showing their detail', async () => {
     const privateDetail = 'private bridge activation detail';
     tavernBridge.client.connect.mockImplementationOnce(() => {
       throw new Error(privateDetail);
     });
     renderTavernPreview();
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'capture Tavern snapshot',
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('failed'));
+
+    expect(preview().tavern.operation).toEqual(expect.objectContaining({
+      error: expect.any(WorkshopTavernBridgeTransportError),
     }));
-    await waitFor(() => {
-      expect(screen.getByTestId('tavern-operation')).toHaveTextContent(
-        'failed',
-      );
-    });
-
-    expect(screen.getByTestId('tavern-failure')).toHaveTextContent(
-      "operation did not finish",
-    );
-    expect(screen.getByTestId('tavern-failure')).not.toHaveTextContent(
-      privateDetail,
-    );
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
-    );
-  });
-
-  it('keeps a matching verified result authoritative after bridge invalidation', async () => {
-    resetTavernBridgeTestClient();
-    tavernBridge.client.applyPrepared.mockImplementationOnce(async () => {
-      tavernBridge.publish({
-        status: 'invalidated',
-        reason: 'character-changed',
-        dismissible: false,
-      });
-      return {
-        sourceSnapshotId: 'snapshot-test',
-        snapshotId: 'snapshot-final',
-        snapshotBytes: tavernBridge.finalSnapshotBytes,
-        partial: false,
-      };
-    });
-    const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
-      importTavernSnapshot,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
-    });
-    expect(screen.getByTestId('tavern-bridge-status')).toHaveTextContent(
-      'invalidated',
-    );
-    expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
-      snapshotId: 'snapshot-final',
-      snapshotBytes: tavernBridge.finalSnapshotBytes,
-    });
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).not.toHaveTextContent(privateDetail);
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
   });
 
   it('stores known Tavern prepare failures for picker projection', async () => {
-    resetTavernBridgeTestClient();
-    tavernBridge.client.prepareApply.mockRejectedValueOnce(
-      new WorkshopTavernBridgeActionError(
-        'ownership-ambiguous',
-        false,
-        { stage: 'action-input', field: 'plan' },
-      ),
+    const ambiguous = new WorkshopTavernBridgeActionError(
+      'ownership-ambiguous',
+      false,
+      { stage: 'action-input', field: 'plan' },
     );
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
-    });
+    tavernBridge.client.prepareApply.mockRejectedValueOnce(ambiguous);
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernApplyDraft() });
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
-        'prepare-failed',
-      );
-    });
-    expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
+    expect(await settle(startApplyFlow())).toBe('prepare-failed');
+    expect(preview().tavern.operation).toEqual(expect.objectContaining({ status: 'failed', error: ambiguous }));
+    expect(preview().actionError).toBeNull();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
   it.each(['prepare', 'apply'] as const)('keeps a snapshot capacity refusal visible and unreported during %s', async (phase) => {
-    resetTavernBridgeTestClient();
     const failure = new WorkshopTavernBridgeActionError('verification-failed', false, {
       stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded',
     });
@@ -1988,44 +1544,35 @@ describe('Workshop preview React session boundary', () => {
     operation.mockRejectedValueOnce(failure);
     renderTavernPreview({ createTavernApplyPlan: async () => tavernApplyDraft() });
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    await waitFor(() => expect(screen.getByTestId('apply-outcome')).toHaveTextContent(`${phase}-failed`));
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('read capacity limit');
-    expect(alert).not.toHaveTextContent(/retry/i);
+    expect(await settle(startApplyFlow())).toBe(`${phase}-failed`);
+    expect(preview().tavern.operation).toEqual(expect.objectContaining({ status: 'failed', error: failure }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(observability.reportWorkshopClientFailure).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['temporarily-unavailable', "Installation content is temporarily unavailable"],
-    ['authorization-required', 'sign in again'],
-    ['verification-failed', 'Installation content failed validation'],
-  ] as const)('shows a dismissible %s artifact failure again after retry', async (reason, message) => {
-    resetTavernBridgeTestClient();
+    ['temporarily-unavailable', 'artifact.unavailable'],
+    ['authorization-required', 'artifact.authorizationRequired'],
+    ['verification-failed', 'artifact.invalid'],
+  ] as const)('shows a dismissible %s artifact failure again after retry', async (reason, messageKey) => {
     privateArtifacts.download.mockReset();
     privateArtifacts.download.mockRejectedValue(new WorkshopPrivateArtifactReadError(reason));
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
-    }, {
-      require: vi.fn(async () => true),
-      fetchCapability: vi.fn(async () => new Response(null)),
-    });
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernArtifactApplyDraft() }, artifactAuthorization());
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-      const alert = await screen.findByRole('alert');
-      expect(alert).toHaveTextContent(message);
-      expect(screen.getAllByRole('alert')).toHaveLength(1);
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('prepare-failed');
-      expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
-      fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
+      expect(await settle(startApplyFlow())).toBe('prepare-failed');
+      expect(preview().tavern).toMatchObject({
+        snapshotAvailable: true,
+        operation: { status: 'failed', message: workshopPreviewTextMessage(messageKey) },
+      });
+      expect(await screen.findAllByRole('alert')).toHaveLength(1);
+      fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText(uiText('close')));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     }
     expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
   });
 
   it('projects local plan validation into the same Tavern feedback', async () => {
-    resetTavernBridgeTestClient();
     renderTavernPreview({
       createTavernApplyPlan: async () => {
         throw new WorkshopPreviewWorkerActionError({
@@ -2034,16 +1581,73 @@ describe('Workshop preview React session boundary', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    expect(await screen.findByRole('alert'))
-      .toHaveTextContent("Checks incomplete");
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(await settle(startApplyFlow())).toBe('prepare-failed');
+    expect(preview().tavern.operation).toMatchObject({
+      status: 'failed', message: workshopPreviewTextMessage('checkIncomplete'),
+    });
+    expect(preview().actionError).toBeNull();
+    expect(await screen.findAllByRole('alert')).toHaveLength(1);
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
   });
 
-  it('downloads artifacts concurrently within the bounded pool and keeps evidence order', async () => {
+  it('stores known Tavern apply failures and invalidates the source baseline', async () => {
+    const partial = new WorkshopTavernBridgeActionError(
+      'partial-apply',
+      true,
+      { stage: 'apply-write', field: 'worldbook-bindings' },
+    );
+    tavernBridge.client.applyPrepared.mockRejectedValueOnce(partial);
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernApplyDraft(), importTavernSnapshot });
+
+    expect(await settle(startApplyFlow())).toBe('apply-failed');
+    expect(importTavernSnapshot).toHaveBeenCalledOnce();
+    expect(preview().tavern).toMatchObject({ snapshotAvailable: false, operation: { status: 'failed', error: partial } });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
+  });
+
+  it('invalidates the source baseline when Tavern apply fails before verified readback', async () => {
+    tavernBridge.client.applyPrepared.mockRejectedValueOnce(new Error('controller failed'));
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernApplyDraft(), importTavernSnapshot });
+
+    expect(await settle(startApplyFlow())).toBe('apply-failed');
+    expect(importTavernSnapshot).toHaveBeenCalledOnce();
+    expect(preview().tavern).toMatchObject({ snapshotAvailable: false, operation: { status: 'failed' } });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('does not replace an in-flight apply with a second capture', async () => {
+    const apply = deferred<TavernApplyResult>();
+    tavernBridge.client.applyPrepared.mockImplementationOnce(() => apply.promise);
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernApplyDraft(), importTavernSnapshot: async () => READY_STATE });
+
+    const outcome = startApplyFlow();
+    await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());
+    run((actions) => actions.captureTavernSnapshot());
+    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
+    expect(preview().tavern.operation.status).toBe('applying');
+
+    await act(async () => apply.reject(new WorkshopTavernBridgeActionError(
+      'partial-apply',
+      true,
+      { stage: 'apply-write', field: 'worldbook-bindings' },
+    )));
+    expect(await settle(outcome)).toBe('apply-failed');
+    expect(preview().tavern).toMatchObject({ snapshotAvailable: false, operation: { status: 'failed' } });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
+  });
+});
+
+describe('Workshop preview artifact downloads', () => {
+  beforeEach(() => {
     resetTavernBridgeTestClient();
     privateArtifacts.download.mockReset();
+  });
+
+  it('downloads artifacts concurrently within the bounded pool and keeps evidence order', async () => {
     const releaseCount = 6;
     const gates = Array.from({ length: releaseCount }, () => deferredGate());
     let inFlight = 0;
@@ -2063,48 +1667,28 @@ describe('Workshop preview React session boundary', () => {
         inFlight -= 1;
       }
     });
-    const view = renderTavernPreview({
+    renderTavernPreview({
       createTavernApplyPlan: async () => tavernArtifactApplyDraft(releaseCount),
-    }, {
-      require: vi.fn(async () => true),
-      fetchCapability: vi.fn(async () => new Response(null)),
-    });
+    }, artifactAuthorization());
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    await waitFor(() => {
-      expect(privateArtifacts.download).toHaveBeenCalledTimes(4);
-    });
+    const outcome = startApplyFlow();
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledTimes(4));
     expect(peakInFlight).toBe(4);
 
     gates[3].resolve();
     gates[1].resolve();
-    await waitFor(() => {
-      expect(privateArtifacts.download).toHaveBeenCalledTimes(releaseCount);
-    });
-    gates[0].resolve();
-    gates[2].resolve();
-    gates[4].resolve();
-    gates[5].resolve();
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
-    });
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledTimes(releaseCount));
+    for (const index of [0, 2, 4, 5]) gates[index].resolve();
+    expect(await settle(outcome)).toBe('applied');
 
     const [, , artifacts] = tavernBridge.client.prepareApply.mock.calls[0];
     expect(artifacts.map((artifact) => artifact.release.packageId)).toEqual(
-      Array.from(
-        { length: releaseCount },
-        (_, index) => `mod:publisher.example-${index}`,
-      ),
+      Array.from({ length: releaseCount }, (_, index) => `mod:publisher.example-${index}`),
     );
-    expect(artifacts.map((artifact) => artifact.artifactBytes[0])).toEqual(
-      [1, 2, 3, 4, 5, 6],
-    );
-    view.unmount();
+    expect(artifacts.map((artifact) => artifact.artifactBytes[0])).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('aborts in-flight artifact downloads when one download fails', async () => {
-    resetTavernBridgeTestClient();
-    privateArtifacts.download.mockReset();
     const gates = Array.from({ length: 4 }, () => deferredGate());
     const inFlightSignals: Array<AbortSignal | undefined> = [];
     privateArtifacts.download.mockImplementation(async (input) => {
@@ -2117,34 +1701,19 @@ describe('Workshop preview React session boundary', () => {
         artifactBytes: Uint8Array.from([index + 1]),
       };
     });
-    const view = renderTavernPreview({
+    renderTavernPreview({
       createTavernApplyPlan: async () => tavernArtifactApplyDraft(4),
-    }, {
-      require: vi.fn(async () => true),
-      fetchCapability: vi.fn(async () => new Response(null)),
-    });
+    }, artifactAuthorization());
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    await waitFor(() => {
-      expect(privateArtifacts.download).toHaveBeenCalledTimes(4);
-    });
+    const outcome = startApplyFlow();
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledTimes(4));
     expect(inFlightSignals).toHaveLength(3);
     for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
-    gates[0].reject(new WorkshopPrivateArtifactReadError(
-      'release-unavailable',
-      'artifact',
-    ));
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
-        'prepare-failed',
-      );
-    });
+    gates[0].reject(new WorkshopPrivateArtifactReadError('release-unavailable', 'artifact'));
 
+    expect(await settle(outcome)).toBe('prepare-failed');
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
-    for (const signal of inFlightSignals) {
-      expect(signal?.aborted).toBe(true);
-    }
-    view.unmount();
+    for (const signal of inFlightSignals) expect(signal?.aborted).toBe(true);
   });
 
   it.each([
@@ -2164,7 +1733,6 @@ describe('Workshop preview React session boundary', () => {
       };
       const inFlightSignals: Array<AbortSignal | undefined> = [];
       try {
-        resetTavernBridgeTestClient();
         privateArtifacts.download.mockImplementation(async (input) => {
           if (stage === 'artifact-download') {
             inFlightSignals.push(input.signal);
@@ -2177,26 +1745,27 @@ describe('Workshop preview React session boundary', () => {
           };
         });
         if (stage === 'controller-prepare') tavernBridge.client.prepareApply.mockImplementationOnce(stall);
-        const view = renderTavernPreview({
+        renderTavernPreview({
           createTavernApplyPlan: stage === 'plan-generation' ? stall : async () => tavernArtifactApplyDraft(),
         }, {
           require: stage === 'authorization' ? stall : async () => true,
           fetchCapability: vi.fn(async () => new Response(null)),
         });
+        let outcome!: Promise<ApplyOutcome>;
         await act(async () => {
-          fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+          outcome = startApplyFlow();
           await vi.waitFor(() => expect(enteredStage).toBe(true));
         });
         await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-        expect(screen.getByTestId('tavern-operation')).toHaveTextContent('preparing');
+        expect(preview().tavern.operation.status).toBe('preparing');
         expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
         if (stage === 'artifact-download') {
           expect(inFlightSignals.length).toBeGreaterThan(1);
           for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
         }
         await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-        expect(screen.getByTestId('apply-outcome')).toHaveTextContent('prepare-failed');
-        expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
+        expect(await settle(outcome)).toBe('prepare-failed');
+        expect(preview().tavern.operation.status).toBe('failed');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
         expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
         expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
@@ -2208,7 +1777,6 @@ describe('Workshop preview React session boundary', () => {
           expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
           for (const signal of inFlightSignals) expect(signal?.aborted).toBe(true);
         }
-        view.unmount();
       } finally {
         consoleError.mockRestore();
         vi.useRealTimers();
@@ -2217,292 +1785,60 @@ describe('Workshop preview React session boundary', () => {
   );
 
   it('silently supersedes stalled preparation when another preview action starts', async () => {
-    resetTavernBridgeTestClient();
-    observability.reportWorkshopClientFailure.mockClear();
-    privateArtifacts.download.mockReset();
     let stalledSignal: AbortSignal | undefined;
     privateArtifacts.download.mockImplementation((input) => {
       stalledSignal = input.signal;
       return new Promise(() => undefined);
     });
-    const view = renderTavernPreview({
+    renderTavernPreview({
       createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
-    }, {
-      require: vi.fn(async () => true),
-      fetchCapability: vi.fn(async () => new Response(null)),
-    });
+    }, artifactAuthorization());
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    const outcome = startApplyFlow();
     await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'change preview during apply' }));
+    run((actions) => actions.resetChanges());
 
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
-        'prepare-failed',
-      );
-    });
+    expect(await settle(outcome)).toBe('prepare-failed');
     expect(stalledSignal?.aborted).toBe(true);
-    expect(stalledSignal?.reason).toBeInstanceOf(
-      WorkshopPreviewActionSupersededError,
-    );
-    expect(screen.getByTestId('tavern-operation')).toHaveTextContent('idle');
+    expect(stalledSignal?.reason).toBeInstanceOf(WorkshopPreviewActionSupersededError);
+    expect(preview().tavern.operation.status).toBe('idle');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(observability.reportWorkshopClientFailure).not.toHaveBeenCalled();
-    view.unmount();
-  });
-
-  it('stores known Tavern apply failures and invalidates the source baseline', async () => {
-    resetTavernBridgeTestClient();
-    tavernBridge.client.applyPrepared.mockRejectedValueOnce(
-      new WorkshopTavernBridgeActionError(
-        'partial-apply',
-        true,
-        { stage: 'apply-write', field: 'worldbook-bindings' },
-      ),
-    );
-    const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
-      importTavernSnapshot,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
-        'apply-failed',
-      );
-    });
-    expect(importTavernSnapshot).toHaveBeenCalledOnce();
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-    expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
-    );
-  });
-
-  it('invalidates the source baseline when Tavern apply fails before verified readback', async () => {
-    resetTavernBridgeTestClient();
-    tavernBridge.client.applyPrepared.mockRejectedValueOnce(
-      new Error('controller failed'),
-    );
-    const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
-      importTavernSnapshot,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome'))
-        .toHaveTextContent('apply-failed');
-    });
-    expect(importTavernSnapshot).toHaveBeenCalledOnce();
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-  });
-
-  it('does not replace an in-flight apply with a second capture', async () => {
-    resetTavernBridgeTestClient();
-    let rejectApply!: (error: unknown) => void;
-    tavernBridge.client.applyPrepared.mockImplementationOnce(() => (
-      new Promise((_, reject) => {
-        rejectApply = reject;
-      })
-    ));
-    const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
-      importTavernSnapshot,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());
-
-    fireEvent.click(screen.getByRole('button', {
-      name: 'reload Tavern baseline during apply',
-    }));
-    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
-    expect(screen.getByTestId('tavern-operation')).toHaveTextContent(
-      'applying',
-    );
-    await act(async () => {
-      rejectApply(new WorkshopTavernBridgeActionError(
-        'partial-apply',
-        true,
-        { stage: 'apply-write', field: 'worldbook-bindings' },
-      ));
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
-        'apply-failed',
-      );
-    });
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-    expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
-    expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
-    );
-  });
-
-  it('reports a reread requirement when the applied readback cannot be imported', async () => {
-    resetTavernBridgeTestClient();
-    const importTavernSnapshot = vi.fn(async ({ snapshotId }: {
-      snapshotId: string;
-    }) => {
-      if (snapshotId === 'snapshot-final') {
-        throw new WorkshopPreviewWorkerActionError({
-          category: 'internal',
-          code: 'INTERNAL',
-          stage: null,
-        });
-      }
-      return READY_STATE;
-    });
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
-      importTavernSnapshot,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome'))
-        .toHaveTextContent('applied');
-    });
-    expect(importTavernSnapshot).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('alert')).toHaveTextContent("Read the current character again");
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-  });
-
-  it('keeps durable Tavern apply success when the local preview changes in flight', async () => {
-    resetTavernBridgeTestClient();
-    type TavernApplyResult = Awaited<
-      ReturnType<typeof tavernBridge.client.applyPrepared>
-    >;
-    let resolveApply!: (result: TavernApplyResult) => void;
-    tavernBridge.client.applyPrepared.mockImplementationOnce(() => (
-      new Promise<TavernApplyResult>((resolve) => {
-        resolveApply = resolve;
-      })
-    ));
-    let revision = 1;
-    const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    const resetChanges = vi.fn(async () => {
-      revision += 1;
-      return READY_STATE;
-    });
-    renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
-      getRevision: () => revision,
-      importTavernSnapshot,
-      resetChanges,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());
-
-    fireEvent.click(screen.getByRole('button', { name: 'change preview during apply' }));
-    await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
-    expect(screen.getByTestId('tavern-operation')).toHaveTextContent(
-      'applying',
-    );
-    await act(async () => {
-      resolveApply({
-        sourceSnapshotId: 'snapshot-test',
-        snapshotId: 'snapshot-final',
-        snapshotBytes: tavernBridge.finalSnapshotBytes,
-        partial: false,
-      });
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
-    });
-    expect(screen.getByRole('alert')).toHaveTextContent("Read the current character again");
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-  });
-
-  it('reports a failed resolver repair with its safe engine stage', async () => {
-    observability.reportWorkshopClientFailure.mockClear();
-    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
-      createTestPreviewSessionPort({
-        repair: async () => {
-          throw new WorkshopPreviewWorkerActionError({
-            category: 'resolver',
-            code: 'RESOLVER_FAILED',
-            stage: 'wasm-initialization',
-          });
-        },
-      })
-    ));
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
-        <RepairOutcomeProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('failed');
-    });
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      "Checks could not start",
-    );
-    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-      expect.any(WorkshopPreviewWorkerActionError),
-      expect.objectContaining({
-        operation: 'local_preview_repair',
-        errorProjection: expect.objectContaining({
-          code: 'RESOLVER_FAILED',
-          classification: 'resolver',
-          phase: 'wasm-initialization',
-        }),
-      }),
-      expect.objectContaining({
-        capture: expect.any(WorkshopPreviewWorkerActionError),
-      }),
-    );
   });
 });
 
 describe('Workshop installation maintenance in the Preview session', () => {
+  beforeEach(() => resetTavernBridgeTestClient());
+
   it('drops the Tavern baseline when an installation repair ends, but not for its own apply', async () => {
-    resetTavernBridgeTestClient();
     renderTavernPreview();
-    fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
-    await waitFor(() => expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true'));
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(preview().tavern.snapshotAvailable).toBe(true));
 
     act(() => tavernBridge.emitMutationTerminal({ kind: 'apply', outcome: 'result' }));
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
+    expect(preview().tavern.snapshotAvailable).toBe(true);
 
     act(() => tavernBridge.emitMutationTerminal({ kind: 'maintenance', outcome: 'result' }));
-    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
+    expect(preview().tavern.snapshotAvailable).toBe(false);
   });
 
   it('clears a prepared apply after a repair without cancelling on the host', async () => {
-    resetTavernBridgeTestClient();
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({ createTavernApplyPlan: async () => tavernApplyDraft() })}
-      >
-        <TavernOperationRouteProbe location="directory" />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'import Tavern route baseline' }));
-    await waitFor(() => expect(screen.getByTestId('tavern-route-snapshot')).toHaveTextContent('true'));
-    fireEvent.click(screen.getByRole('button', { name: 'prepare Tavern route apply' }));
-    await waitFor(() => expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent('prepared'));
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ createTavernApplyPlan: async () => tavernApplyDraft() })));
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(preview().tavern.snapshotAvailable).toBe(true));
+    run((actions) => actions.prepareTavernApply());
+    await waitFor(() => expect(preview().tavern.operation.status).toBe('prepared'));
 
     act(() => tavernBridge.emitMutationTerminal({ kind: 'maintenance', outcome: 'result' }));
-    expect(screen.getByTestId('tavern-route-operation')).not.toHaveTextContent('prepared');
-    expect(screen.getByTestId('tavern-route-snapshot')).toHaveTextContent('false');
+    expect(preview().tavern.operation.status).not.toBe('prepared');
+    expect(preview().tavern.snapshotAvailable).toBe(false);
     // The host already discarded its preparation; a cancel would also retire the repair's new handles.
     expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
   });
+});
+
+describe('Workshop preview package migration', () => {
+  beforeEach(() => resetTavernBridgeTestClient());
 
   const CARD_STATE = { ...READY_STATE, card: { status: 'exact' as const, coreVersion: '5.2.0' } };
   const handoff = {
@@ -2550,157 +1886,79 @@ describe('Workshop installation maintenance in the Preview session', () => {
     return { port, batches };
   }
 
-  function renderMigration(session: Partial<TestPreviewSessionPort>, migrated = handoff) {
-    const outcomes: WorkshopPreviewMigrationOutcome[] = [];
-    function MigrationProbe() {
-      const migration = useWorkshopPreviewMigration();
-      return (
-        <button type="button" onClick={() => void migration?.migratePackages(migrated).then((outcome) => outcomes.push(outcome))}>
-          migrate
-        </button>
-      );
-    }
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort(session)}
-      >
-        <MigrationProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'migrate' }));
-    return outcomes;
+  const migration: { current: ReturnType<typeof useWorkshopPreviewMigration> } = { current: null };
+  function MigrationConsumer() {
+    migration.current = useWorkshopPreviewMigration();
+    return null;
+  }
+
+  function startMigration(migrated = handoff): Promise<WorkshopPreviewMigrationOutcome> {
+    let outcome!: Promise<WorkshopPreviewMigrationOutcome>;
+    act(() => {
+      outcome = migration.current!.migratePackages(migrated);
+    });
+    return outcome;
+  }
+
+  function renderMigration(session: Partial<TestPreviewSessionPort>, children: ReactNode = null) {
+    renderWithNotices(boundary(() => createTestPreviewSessionPort(session), <>
+      {children}
+      <MigrationConsumer />
+    </>));
   }
 
   it('reads the card again and adds the manual packages in one batch', async () => {
-    resetTavernBridgeTestClient();
     // The Worker leaves out the package it rejects.
     const { port, batches } = batchingPort(['mod:pub.one']);
     const setPackageIntent = vi.fn(async () => CARD_STATE);
-    const outcomes = renderMigration({ ...port, setPackageIntent });
+    renderMigration({ ...port, setPackageIntent });
 
-    await waitFor(() => expect(outcomes).toHaveLength(1));
+    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['One'], failed: ['Two'] });
     expect(tavernBridge.client.captureSnapshot).toHaveBeenCalled();
     expect(batches).toEqual([[
       { packageId: 'mod:pub.one', intent: { operation: 'add-unlocked' } },
       { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
     ]]);
     expect(setPackageIntent).not.toHaveBeenCalled();
-    expect(outcomes[0]).toEqual({ status: 'completed', added: ['One'], failed: ['Two'] });
   });
 
   it('reports a lone package the Worker left out as not added', async () => {
-    resetTavernBridgeTestClient();
-    const { port } = batchingPort([]);
-    const outcomes = renderMigration(port, { ...handoff, packages: handoff.packages.slice(0, 1) });
-    await waitFor(() => expect(outcomes).toEqual([
-      { status: 'completed', added: [], failed: ['One'] },
-    ]));
+    renderMigration(batchingPort([]).port);
+    expect(await settle(startMigration({ ...handoff, packages: handoff.packages.slice(0, 1) })))
+      .toEqual({ status: 'completed', added: [], failed: ['One'] });
   });
 
   it('reports every package as failed when the batch fails', async () => {
-    resetTavernBridgeTestClient();
-    const outcomes = renderMigration({
+    renderMigration({
       getSnapshot: () => CARD_STATE,
       setPackageIntents: async () => {
         throw new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL' } as never);
       },
     });
 
-    await waitFor(() => expect(outcomes).toEqual([
-      expect.objectContaining({
-        status: 'completed', added: [], failed: ['One', 'Two'],
-        failure: expect.objectContaining({ diagnosticCode: 'INTERNAL' }),
-      }),
-    ]));
-  });
-
-  it.each(['selection', 'Tavern capture', 'Registry capture'] as const)('presents a failed migration once across %s feedback', async (failureStage) => {
-    resetTavernBridgeTestClient();
-    if (failureStage === 'Tavern capture') {
-      tavernBridge.client.captureSnapshot.mockRejectedValueOnce(new WorkshopTavernBridgeTransportError('capture', 'timeout'));
-    }
-    publishWorkshopMigrationHandoff(handoff);
-    function MigrationFeedback() {
-      const preview = useWorkshopPreview();
-      return <>
-        <button type="button" onClick={async () => {
-          await preview.actions.activateTavernBridge();
-          await preview.actions.start();
-        }}>Read migration target</button>
-        <WorkshopPreviewFailureNotices {...preview} />
-        <TavernSnapshotPicker preview={preview}>{() => null}</TavernSnapshotPicker>
-        <WorkshopMigrationHandoffConsumer preview={preview} />
-      </>;
-    }
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({
-          getSnapshot: () => CARD_STATE,
-          importTavernSnapshot: async () => {
-            if (failureStage === 'Registry capture') {
-              throw new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: 'INDEX_SOURCE_UNAVAILABLE' });
-            }
-            return CARD_STATE;
-          },
-          setPackageIntents: async () => {
-            throw new WorkshopPreviewWorkerActionError({ category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null });
-          },
-        })}
-      >
-        <MigrationFeedback />
-      </WorkshopPreviewSessionBoundary>,
-    );
-
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Read migration target' })));
-    const expected = failureStage === 'selection' ? '0 of 2 extensions are ready'
-      : failureStage === 'Tavern capture' ? 'operation did not finish' : 'INDEX_SOURCE_UNAVAILABLE';
-    const toast = await screen.findByRole('alertdialog', { hidden: true });
-    expect(toast).toHaveTextContent(expected);
-    expect(within(toast).getByRole('button', { name: 'Copy error', hidden: true })).toBeInTheDocument();
-    await act(async () => fireEvent.click(within(toast).getByLabelText('Close')));
-    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();
+    expect(await settle(startMigration())).toEqual(expect.objectContaining({
+      status: 'completed', added: [], failed: ['One', 'Two'],
+      failure: expect.objectContaining({ diagnosticCode: 'INTERNAL' }),
+    }));
   });
 
   it('joins a card read already in flight instead of reading again', async () => {
-    resetTavernBridgeTestClient();
-    type CapturedSnapshot = Awaited<ReturnType<WorkshopTavernBridgeClient['captureSnapshot']>>;
-    let resolveCapture!: (snapshot: CapturedSnapshot) => void;
-    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => (
-      new Promise<CapturedSnapshot>((resolve) => {
-        resolveCapture = resolve;
-      })
-    ));
-    const outcomes: WorkshopPreviewMigrationOutcome[] = [];
-    function MigrationProbe() {
-      const migration = useWorkshopPreviewMigration();
-      return (
-        <button type="button" onClick={() => void migration?.migratePackages(handoff).then((outcome) => outcomes.push(outcome))}>
-          migrate
-        </button>
-      );
-    }
-    renderWithNotices(
-      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort(batchingPort(['mod:pub.one', 'mod:pub.two']).port)}
-      >
-        <TavernOperationRouteProbe location="directory" />
-        <MigrationProbe />
-      </WorkshopPreviewSessionBoundary>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'import Tavern route baseline' }));
+    const capture = deferred<CapturedSnapshot>();
+    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => capture.promise);
+    renderMigration(batchingPort(['mod:pub.one', 'mod:pub.two']).port, <PreviewConsumer />);
+
+    run((actions) => actions.captureTavernSnapshot());
     await waitFor(() => expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: 'migrate' }));
+    const outcome = startMigration();
     // Migration reaches its card read while the first read is still pending.
     await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
-    await act(async () => resolveCapture({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
+    await act(async () => capture.resolve({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
 
-    await waitFor(() => expect(outcomes).toEqual([{ status: 'completed', added: ['One', 'Two'], failed: [] }]));
+    expect(await settle(outcome)).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
     expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
   });
 
   it('keeps existing pins and requests only missing migration packages', async () => {
-    resetTavernBridgeTestClient();
     const installed = {
       ...CARD_STATE,
       projection: {
@@ -2712,20 +1970,65 @@ describe('Workshop installation maintenance in the Preview session', () => {
       },
     } as unknown as typeof CARD_STATE;
     const { port, batches } = batchingPort(['mod:pub.two'], installed);
-    const outcomes = renderMigration(port);
+    renderMigration(port);
 
-    await waitFor(() => expect(outcomes).toEqual([{ status: 'completed', added: ['One', 'Two'], failed: [] }]));
+    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
     expect(batches).toEqual([[
       { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
     ]]);
   });
 
   it('refuses a handoff from another Tavern session', async () => {
-    resetTavernBridgeTestClient();
     tavernBridge.publish({ status: 'ready', releaseId: 'release-test', generation: 2, dismissible: true });
-    const outcomes = renderMigration({ getSnapshot: () => CARD_STATE });
+    renderMigration({ getSnapshot: () => CARD_STATE });
 
-    await waitFor(() => expect(outcomes).toEqual([{ status: 'blocked', reason: 'session-changed' }]));
+    expect(await settle(startMigration())).toEqual({ status: 'blocked', reason: 'session-changed' });
     expect(tavernBridge.client.captureSnapshot).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    // Each failure reaches the viewer through the surface that owns it: the migration's own notice,
+    // Tavern's apply feedback, or the Registry notice. The fixture names and the test Registry presenter's
+    // reason identify which one spoke.
+    ['selection', ['One', 'Two']],
+    ['Tavern capture', []],
+    ['Registry capture', ['INDEX_SOURCE_UNAVAILABLE']],
+  ] as const)('presents a failed migration once across %s feedback', async (failureStage, identifying) => {
+    if (failureStage === 'Tavern capture') {
+      tavernBridge.client.captureSnapshot.mockRejectedValueOnce(new WorkshopTavernBridgeTransportError('capture', 'timeout'));
+    }
+    publishWorkshopMigrationHandoff(handoff);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({
+      getSnapshot: () => CARD_STATE,
+      importTavernSnapshot: async () => {
+        if (failureStage === 'Registry capture') {
+          throw new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: 'INDEX_SOURCE_UNAVAILABLE' });
+        }
+        return CARD_STATE;
+      },
+      setPackageIntents: async () => {
+        throw new WorkshopPreviewWorkerActionError({ category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null });
+      },
+    }), <PreviewConsumer>
+      {(current) => <>
+        <WorkshopPreviewFailureNotices {...current} />
+        <TavernSnapshotPicker preview={current}>{() => null}</TavernSnapshotPicker>
+        <WorkshopMigrationHandoffConsumer preview={current} />
+      </>}
+    </PreviewConsumer>));
+
+    await act(async () => {
+      await preview().actions.activateTavernBridge();
+      await preview().actions.start();
+    });
+    const toast = await screen.findByRole('alertdialog', { hidden: true });
+    for (const text of identifying) expect(toast).toHaveTextContent(text);
+    // Tavern's apply toast words its copy action as the boards do; the migration notices keep the
+    // shared diagnostics label, whose catalog @daoyuan/ui keeps private.
+    const copyLabel = failureStage === 'Tavern capture' ? COPY_FAILURE_DETAILS : 'Copy error';
+    expect(within(toast).getByRole('button', { name: copyLabel, hidden: true })).toBeInTheDocument();
+    await act(async () => fireEvent.click(within(toast).getByLabelText(uiText('close'))));
+    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();
   });
 });

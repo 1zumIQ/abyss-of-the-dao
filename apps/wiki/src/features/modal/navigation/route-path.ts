@@ -24,8 +24,8 @@ export const internalRoutePathStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: INTERNAL_ROUTE_PATH_STORAGE_SCHEMA_VERSION,
   dataSchema: internalRoutePathSchema,
   persistedSchema: z.union([
-    legacyInternalRoutePathStorageSchema,
     createEnvelopeSchema(INTERNAL_ROUTE_PATH_STORAGE_SCHEMA_VERSION, internalRoutePathSchema),
+    legacyInternalRoutePathStorageSchema,
   ]),
   migrate: (persisted) => persisted.data,
 });

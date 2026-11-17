@@ -1,3 +1,4 @@
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -10,64 +11,78 @@ import {
   workshopMutationErrorSchema,
   workshopMutationFailureDetails,
 } from './client-http';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, locale: Locale = 'en') => translate(messages, locale, key);
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('Workshop shell mutation HTTP errors', () => {
-  it('presents shared transport failures without exposing server detail', () => {
-    expect(presentWorkshopMutationFailure(
-      new WorkshopMutationError('private server detail', 401),
-      'The action did not complete',
-    )).toBe("Your session has expired. Sign in again and retry.");
-    expect(presentWorkshopMutationFailure(
-      new WorkshopMutationError('private server detail', 403),
-      'The action did not complete',
-    )).toBe("This account does not have permission to perform this action.");
-    expect(presentWorkshopMutationFailure(
-      new WorkshopMutationError('private server detail', 403, 'WORKSHOP_ACCESS_DENIED'),
-      'The action did not complete',
-    )).toMatch(/temporarily unavailable.*Try again/i);
-    expect(presentWorkshopMutationFailure(
-      new WorkshopMutationError('private server detail', 429),
-      'The action did not complete',
-    )).toBe("Too many requests. Try again later.");
-    expect(presentWorkshopMutationFailure(
-      new WorkshopMutationError('safe client uncertainty', null, null, true),
-      'The action did not complete',
-    )).toBe("The network connection failed and the outcome is unconfirmed. Retry with the same content.");
-    expect(presentWorkshopMutationFailure(new Error('private'), 'The action did not complete'))
-      .toBe('The action did not complete');
+  it.each([
+    { failure: 'a 401', error: new WorkshopMutationError('private server detail', 401), key: 'mutationfailure.sessionExpired' },
+    { failure: 'a 403', error: new WorkshopMutationError('private server detail', 403), key: 'mutationfailure.forbidden' },
+    {
+      failure: 'a denied Workshop access check',
+      error: new WorkshopMutationError('private server detail', 403, 'WORKSHOP_ACCESS_DENIED'),
+      key: 'mutationfailure.serviceUnavailable',
+    },
+    { failure: 'a 429', error: new WorkshopMutationError('private server detail', 429), key: 'mutationfailure.rateLimited' },
+    {
+      failure: 'an unconfirmed transport outcome',
+      error: new WorkshopMutationError('safe client uncertainty', null, null, true),
+      key: 'mutationfailure.networkUnconfirmed',
+    },
+    {
+      failure: 'an incomplete result',
+      error: new WorkshopMutationError('detail', 200, null, true, null, undefined, 'result'),
+      key: 'mutationfailure.incompleteState',
+    },
+  ] as const)('presents $failure with shared copy instead of server detail', ({ error, key }) => {
+    expect(presentWorkshopMutationFailure(error, 'The action did not complete')).toBe(t(key));
   });
 
-  it('localizes shared failure copy without dropping the unknown outcome', () => {
-    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 401), '未完成', 'zh')).toBe('登录已过期，请重新登录后重试。');
-    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', null, null, true), '未完成', 'zh'))
-      .toBe('网络连接失败，操作结果未确认。请使用相同内容重试。');
-    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 200, null, true, null, undefined, 'result'), 'x'))
-      .toBe('The server returned incomplete state. Reload the state.');
-    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 400), '未完成', 'zh')).toBe('未完成');
+  it.each([
+    ['a non-mutation error', new Error('private')],
+    ['an unshared status', new WorkshopMutationError('detail', 400)],
+  ])('falls back to the caller copy for %s', (_failure, error) => {
+    expect(presentWorkshopMutationFailure(error, 'The action did not complete')).toBe('The action did not complete');
   });
 
-  it('presents request facts and mismatched outcomes without diagnostic-message input', () => {
-    const facts = {
+  it.each(['en', 'zh'] as const)('presents the shared copy in %s', (locale) => {
+    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 401), 'fallback', locale))
+      .toBe(t('mutationfailure.sessionExpired', locale));
+    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', null, null, true), 'fallback', locale))
+      .toBe(t('mutationfailure.networkUnconfirmed', locale));
+  });
+
+  describe('request facts', () => {
+    const mismatch = {
       status: 200, code: 'MUTATION_OUTCOME_MISMATCH', outcomeUnknown: true,
       failureId: null, stage: 'result' as const,
     };
-    expect(presentWorkshopMutationFailureFacts(facts, 'The action failed.', 'en'))
-      .toMatch(/differs from the current request.*confirm the outcome/u);
-    expect(presentWorkshopMutationFailureFacts(facts, '操作失败。', 'zh'))
-      .toMatch(/与当前请求不一致.*确认操作结果/u);
-    const mismatch = presentWorkshopMutationFailure(
-      new WorkshopMutationError('Private internal English diagnostic', 200, facts.code, true, null, undefined, 'result'),
-      '操作失败。', 'zh',
-    );
-    expect(mismatch).toMatch(/与当前请求不一致.*确认操作结果/u);
-    expect(mismatch).not.toContain('Private internal');
-    expect(presentWorkshopMutationFailureFacts({ ...facts, status: 400, code: 'FUTURE_CODE', outcomeUnknown: false }, '操作失败。', 'zh'))
-      .toBe('操作失败。');
-    expect(presentWorkshopMutationFailureFacts(null, '操作失败。', 'zh')).toBe('操作失败。');
+
+    it.each(['en', 'zh'] as const)('presents a mismatched outcome in %s', (locale) => {
+      expect(presentWorkshopMutationFailureFacts(mismatch, 'The action failed.', locale))
+        .toBe(t('mutationfailure.outcomeMismatch', locale));
+    });
+
+    it('presents a mismatched outcome error without its diagnostic message', () => {
+      const presented = presentWorkshopMutationFailure(
+        new WorkshopMutationError('Private internal English diagnostic', 200, mismatch.code, true, null, undefined, 'result'),
+        '操作失败。', 'zh',
+      );
+
+      expect(presented).toBe(t('mutationfailure.outcomeMismatch', 'zh'));
+    });
+
+    it.each([
+      ['an unknown code', { ...mismatch, status: 400, code: 'FUTURE_CODE', outcomeUnknown: false }],
+      ['no facts', null],
+    ])('falls back to the caller copy for %s', (_facts, facts) => {
+      expect(presentWorkshopMutationFailureFacts(facts, '操作失败。', 'zh')).toBe('操作失败。');
+    });
   });
 
   it('keeps the correlation, status and known outcome as copyable facts', () => {
@@ -137,7 +152,6 @@ describe('Workshop shell mutation HTTP errors', () => {
       status: 503,
       code: 'SERVICE_UNAVAILABLE',
       outcomeUnknown: true,
-      message: expect.stringContaining('outcome is unconfirmed'),
     });
   });
 

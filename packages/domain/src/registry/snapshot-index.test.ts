@@ -1,5 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import {
   decodeRegistryIndexWire,
@@ -7,10 +8,39 @@ import {
   encodeRegistryIndexWireAt,
   identifyRegistryIndex,
   isRegistryReleaseContentSupported,
+  registryAvailablePackageSchemaV5,
+  registryAvailablePackageSchemaV6,
   registryIndexWireSchemaV3,
   registryIndexWireSchemaV4,
+  registryIndexWireSchemaV5,
 } from './snapshot-index';
 import { verifyRegistryIndexCanonicalBytes } from './snapshot-verification';
+
+type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
+
+/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
+function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
+    throw error;
+  }
+  throw new Error('Expected a ZodError');
+}
+
+function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
+  return issues.flatMap((issue) => {
+    const path = [...base, ...issue.path];
+    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
+      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
+    }
+    return [{ ...issue, path }];
+  });
+}
+
+const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ path, code, ...fields });
 
 // Frozen V3 shape: never construct historical bytes with the current writer.
 const frozenIndexV3 = {
@@ -117,6 +147,7 @@ describe('Registry Index compact wire', () => {
     // Scripts runtimes released before script support read the frozen V4 shape.
     expect(registryIndexWireSchemaV4.safeParse(scriptless).success).toBe(true);
     expect(encodeRegistryIndexWireAt(5, index)).toEqual({ ...scriptless, schemaVersion: 5 });
+    expect(encodeRegistryIndexWireAt(6, index)).toEqual({ ...scriptless, schemaVersion: 6 });
 
     const pkg = index.packages[0];
     if (pkg.availability !== 'available') throw new Error('Expected available fixture');
@@ -129,6 +160,59 @@ describe('Registry Index compact wire', () => {
     expect(registryIndexWireSchemaV4.safeParse({ ...scripted, schemaVersion: 4 }).success).toBe(false);
     expect(decodeRegistryIndexWire(scripted)).toEqual(index);
     expect(() => encodeRegistryIndexWireAt(4, index)).toThrow(TypeError);
+    // A release-keyed thumbnail keeps the script-bearing Index at V5.
+    expect(registryIndexWireSchemaV5.safeParse(scripted).success).toBe(true);
+  });
+
+  it('emits V6 only for a package-shared thumbnail, which earlier versions cannot represent', async () => {
+    const index = decodeRegistryIndexWire(frozenIndexV3);
+    const pkg = index.packages[0];
+    if (pkg.availability !== 'available' || pkg.releases[0].thumbnail === null) throw new Error('Expected available fixture');
+    const sharedPathname = `packages/018f0000-0000-7000-8000-000000000002/assets/${'d'.repeat(64)}.webp`;
+    pkg.releases[0].thumbnail = { ...pkg.releases[0].thumbnail, pathname: sharedPathname };
+
+    const wire = encodeRegistryIndexWire(index);
+    expect(wire.schemaVersion).toBe(6);
+    expect(JSON.stringify(wire)).toContain('"pathnameVersion":2');
+    expect(JSON.stringify(wire)).not.toContain(sharedPathname);
+    expect(decodeRegistryIndexWire(wire)).toEqual(index);
+    expect(encodeRegistryIndexWireAt(6, index)).toEqual(wire);
+    const identity = await identifyRegistryIndex(wire);
+    const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes, identity);
+    expect(verified.sourceSchemaVersion).toBe(6);
+    expect(verified.current).toEqual(index);
+
+    expect(() => encodeRegistryIndexWireAt(5, index)).toThrow(TypeError);
+    expect(() => encodeRegistryIndexWireAt(4, index)).toThrow(TypeError);
+    // Shipped strict V4/V5 readers reject the package-shared marker.
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...wire, schemaVersion: 5 }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'thumbnail'], 'unrecognized_keys', { keys: ['pathnameVersion'] }));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...wire, schemaVersion: 4 }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'thumbnail'], 'unrecognized_keys', { keys: ['pathnameVersion'] }));
+    expect(registryAvailablePackageSchemaV5.safeParse(pkg).success).toBe(false);
+  });
+
+  it('binds a package-shared thumbnail to its own package and content', () => {
+    const index = decodeRegistryIndexWire(frozenIndexV3);
+    const pkg = index.packages[0];
+    if (pkg.availability !== 'available' || pkg.releases[0].thumbnail === null) throw new Error('Expected available fixture');
+    const thumbnail = pkg.releases[0].thumbnail;
+    const withThumbnail = (pathname: string, sha256 = thumbnail.sha256) => ({
+      ...pkg,
+      releases: [{ ...pkg.releases[0], thumbnail: { ...thumbnail, pathname, sha256 } }],
+    });
+
+    expect(registryAvailablePackageSchemaV6.safeParse(
+      withThumbnail(`packages/018f0000-0000-7000-8000-000000000002/assets/${'d'.repeat(64)}.webp`),
+    ).success).toBe(true);
+    expect(registryAvailablePackageSchemaV6.safeParse(withThumbnail(thumbnail.pathname)).success).toBe(true);
+    expect(registryAvailablePackageSchemaV6.safeParse(
+      withThumbnail(`packages/018f0000-0000-7000-8000-000000000005/assets/${'d'.repeat(64)}.webp`),
+    ).success).toBe(false);
+    expect(registryAvailablePackageSchemaV6.safeParse(
+      withThumbnail(`packages/018f0000-0000-7000-8000-000000000002/assets/${'9'.repeat(64)}.webp`),
+    ).success).toBe(false);
+    expect(registryAvailablePackageSchemaV6.safeParse(
+      withThumbnail(`packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/assets/${'d'.repeat(64)}.webp`),
+    ).success).toBe(false);
   });
 
   it('isolates a release of an unknown entry-content version and checks known tags', () => {
@@ -147,12 +231,14 @@ describe('Registry Index compact wire', () => {
 
     const compact = JSON.parse(JSON.stringify(wire)) as { packages: { releases: { contentVersion?: number; counts: Record<string, number> }[] }[] };
     compact.packages[0]!.releases[0]!.contentVersion = 1;
-    expect(() => decodeRegistryIndexWire(compact)).toThrow();
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire(compact))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'counts', 'widgetEntries'], 'custom'));
     compact.packages[0]!.releases[0]!.contentVersion = undefined;
-    expect(() => decodeRegistryIndexWire(JSON.parse(JSON.stringify(compact)))).toThrow();
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire(JSON.parse(JSON.stringify(compact)))))
+      .toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'counts', 'widgetEntries'], 'custom'));
     delete compact.packages[0]!.releases[0]!.counts.widgetEntries;
     compact.packages[0]!.releases[0]!.counts.scriptEntries = 1;
-    expect(() => decodeRegistryIndexWire(JSON.parse(JSON.stringify(compact)))).toThrow();
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire(JSON.parse(JSON.stringify(compact)))))
+      .toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'counts', 'scriptEntries'], 'custom'));
   });
 
   it('writes the exact bytes of the shipped V4 writer for a scriptless Index', () => {
@@ -177,11 +263,12 @@ describe('Registry Index compact wire', () => {
 
   it('rejects invalid compact catalog facts and unknown future versions', () => {
     const compact = encodeRegistryIndexWire(decodeRegistryIndexWire(frozenIndexV3));
-    expect(() => decodeRegistryIndexWire({ ...compact, schemaVersion: 99 })).toThrow();
+    expect(() => decodeRegistryIndexWire({ ...compact, schemaVersion: 99 }))
+      .toThrow(expect.objectContaining({ code: 'REGISTRY_WIRE_SCHEMA_VERSION_UNSUPPORTED', schemaVersion: 99 }));
     const pkg = compact.packages[0];
     if (pkg.availability === 'withdrawn') throw new Error('Expected available fixture');
-    expect(() => decodeRegistryIndexWire({ ...compact, packages: [{ ...pkg, packageRecordId: '../escape' }] })).toThrow();
-    expect(() => decodeRegistryIndexWire({ ...compact, packages: [{ ...pkg, releases: [{ ...pkg.releases[0], counts: {} }] }] })).toThrow();
-    expect(() => decodeRegistryIndexWire({ ...compact, unexpected: true })).toThrow();
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...compact, packages: [{ ...pkg, packageRecordId: '../escape' }] }))).toContainEqual(zodIssue(['packages', 0, 'packageRecordId'], 'invalid_format'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...compact, packages: [{ ...pkg, releases: [{ ...pkg.releases[0], counts: {} }] }] }))).toContainEqual(zodIssue([], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...compact, unexpected: true }))).toContainEqual(zodIssue([], 'unrecognized_keys', { keys: ['unexpected'] }));
   });
 });

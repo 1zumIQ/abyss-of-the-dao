@@ -55,7 +55,51 @@ describe('Tavern host connection', () => {
     // Vitest's global differs from the jsdom window a frame reaches as its parent.
     Object.assign(frame.parent, { SillyTavern: Reflect.get(window, 'SillyTavern') });
 
-    expect(connectTavernHost(frame).window === frame.parent).toBe(true);
+    // The owner is the page's own view; jsdom names it differently from `frame.parent`, a browser does not.
+    expect(connectTavernHost(frame).window === frame.parent.document.defaultView).toBe(true);
+    expect(frame.parent.document.defaultView === frame.document.defaultView).toBe(false);
+  });
+
+  /**
+   * Tavern Helper's cleanup protector: the frame's `parent` is a Proxy of the
+   * page that records writes, and `unload` undoes them as the frame's pagehide does.
+   */
+  function protectedFrame(page: Window) {
+    const written = new Set<PropertyKey>();
+    const proxy: Window = new Proxy(page, {
+      get: (target, key) => {
+        if (key === 'parent') return proxy;
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) as unknown : value;
+      },
+      set: (target, key, value) => { written.add(key); return Reflect.set(target, key, value); },
+    });
+    const frame = { SillyTavern: Reflect.get(page, 'SillyTavern'), parent: proxy } as unknown as Window;
+    return { frame, unload: () => { for (const key of written) Reflect.deleteProperty(page, key); } };
+  }
+
+  it('connects a frame behind a proxied parent to the page itself', () => {
+    installTavern();
+
+    expect(connectTavernHost(protectedFrame(window).frame).window === window).toBe(true);
+  });
+
+  it('keeps an exclusive operation across the unload of the frame that started it', async () => {
+    installTavern();
+    const starter = protectedFrame(window);
+    const running = deferred();
+    const first = connectTavernHost(starter.frame)
+      .exclusive(createHostOperationScope({ operation: 'opening start' }), 'chat-one', () => running.promise);
+
+    starter.unload();
+    const joiner = createHostOperationScope({ operation: 'opening resume' });
+    const overlapping = vi.fn(async () => undefined);
+    expect(connectTavernHost(protectedFrame(window).frame).exclusive(joiner, 'chat-one', overlapping)).toBe(first);
+    running.resolve();
+    await first;
+
+    expect(overlapping).not.toHaveBeenCalled();
+    expect(joiner.ended).toBe(true);
   });
 
   it('reports a window without Tavern as an unavailable host capability', () => {

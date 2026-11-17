@@ -3,18 +3,18 @@ import 'server-only';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   workshopPackageReleases,
   workshopPackages,
   workshopReleasePublicationObjects,
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/domain/dymod/media-types';
 import {
   registryArtifactIdentitySchemaV1,
   registryArtifactPathnameSchemaV1,

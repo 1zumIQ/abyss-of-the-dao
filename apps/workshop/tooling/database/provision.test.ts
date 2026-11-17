@@ -26,6 +26,7 @@ describe('workshopDatabase', () => {
       DAOYUAN_WORKSHOP_DATABASE_ENV_FILE: new URL('../../.env.database.preview.example', import.meta.url).pathname,
     }));
     const failure = await workshopDatabase.preflight('preview', connection).catch((error: unknown) => error);
+    // The reported message is the mocked formatter's output, so this checks which text is reported.
     expect(failure).toMatchObject({ status: 'failed', message: expect.stringContaining('REMOTE_PREFLIGHT_FAILED') });
     expect(JSON.stringify(failure)).not.toContain('db.internal.example');
     expect((failure as Error).message).not.toContain('db.internal.example');

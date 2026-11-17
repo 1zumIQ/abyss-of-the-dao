@@ -10,7 +10,6 @@ export default {
     { id: 'card-data.manifests.build', sourceRoot: 'packages/card-data/src/manifests/build', runtimeKind: 'build' },
   ],
   allowedEdges: {
-    'card-data.character-pools': ['domain.tavern'],
     'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning'],
     'card-data.manifests.build': [
       'domain.entry-content',
@@ -35,7 +34,8 @@ export default {
       'card-data.character-pools',
       'card-data.opening',
       'cli.operation',
-      'ops-cli.app',
+      'app-manifest.provisions',
+      'domain.card-manifest',
     ],
     'card-data.opening-contracts': ['content.versioning'],
     'card-data.opening-build': ['data.source-json', 'card-data.opening-contracts', 'data.paths', 'content.versioning'],

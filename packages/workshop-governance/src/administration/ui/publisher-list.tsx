@@ -2,114 +2,136 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@daoyuan/ui/native-select';
+import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 
 import type {
+  ListWorkshopPublishersQueryV1,
   WorkshopPublisherListReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
+import {
+  AdministrationEmptyResults,
+  AdministrationFilter,
+  AdministrationIdentity,
+  AdministrationResultCount,
+  AdministrationSearchField,
+  AdministrationToolbar,
+} from './administration-list';
 import {
   formatAdministrationDateTime,
   roleLabel,
+  rolesByRank,
   statusBadgeVariant,
   statusLabel,
 } from './format';
-import { publisherAdministrationDetailRoute } from '@daoyuan/workshop-governance/administration/routes';
+import {
+  publisherAdministrationDetailRoute,
+  publisherAdministrationListRoute,
+} from '@daoyuan/workshop-governance/administration/routes';
 
 export function PublisherList({
   publishers,
-  status,
-  role,
+  query,
+  search,
   pager,
 }: Readonly<{
   publishers: WorkshopPublisherListReadModelV1;
-  status: 'active' | 'all' | 'banned';
-  role: 'admin' | 'all' | 'moderator';
+  /** The list query the URL holds; filters keep its search and return to the first page. */
+  query: Pick<ListWorkshopPublishersQueryV1, 'role' | 'search' | 'status'>;
+  search: MobileShellSearchRegistration;
   pager?: ReactNode;
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   return (
     <section aria-label={translateCopy("publisherlist.publishers")} className="l-stack">
-      <form action="/workshop/admin/publishers" className="c-toolbar c-admin-filters" method="get">
-        <Field>
-          <FieldLabel htmlFor="admin-publisher-status">{translateCopy("accountStatus")}</FieldLabel>
-          <NativeSelect defaultValue={status} id="admin-publisher-status" name="status">
-            <NativeSelectOption value="all">{translateCopy("allStatuses")}</NativeSelectOption>
-            <NativeSelectOption value="active">{translateCopy("active")}</NativeSelectOption>
-            <NativeSelectOption value="banned">{translateCopy("banned")}</NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="admin-publisher-role">{translateCopy("accountPermissions")}</FieldLabel>
-          <NativeSelect defaultValue={role} id="admin-publisher-role" name="role">
-            <NativeSelectOption value="all">{translateCopy("allRoles")}</NativeSelectOption>
-            <NativeSelectOption value="moderator">{translateCopy("reviewer")}</NativeSelectOption>
-            <NativeSelectOption value="admin">{translateCopy("administrator")}</NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
-      </form>
+      <AdministrationToolbar>
+        <AdministrationSearchField search={search} />
+        <AdministrationFilter
+          label={translateCopy("publisherlist.status")}
+          options={([
+            ['all', translateCopy("publisherlist.all")],
+            ['active', translateCopy("active")],
+            ['banned', translateCopy("banned")],
+          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ role: query.role, search: query.search, status: value }) }))}
+          value={query.status}
+        />
+        <AdministrationFilter
+          label={translateCopy("publisherlist.role")}
+          options={([
+            ['all', translateCopy("publisherlist.all")],
+            ['moderator', translateCopy("reviewer")],
+            ['admin', translateCopy("administrator")],
+          ] as const).map(([value, label]) => ({ value, label, href: publisherAdministrationListRoute({ role: value, search: query.search, status: query.status }) }))}
+          value={query.role}
+        />
+        <AdministrationResultCount count={publishers.items.length} />
+      </AdministrationToolbar>
 
       {publishers.items.length === 0 ? (
-        <div className="c-empty">
-          <p className="c-empty__title">{translateCopy("noMatchingPublishers")}</p>
-          <p className="c-empty__description">
-            {translateCopy("noPublishersMatchTheseFiltersChangeTheAccountStatus")}</p>
-        </div>
+        <AdministrationEmptyResults
+          clearHref={query.search !== '' || query.status !== 'all' || query.role !== 'all'
+            ? publisherAdministrationListRoute()
+            : null}
+          description={translateCopy("publisherlist.changeTheSearchAccountStatusOrRole")}
+          title={translateCopy("noMatchingPublishers")}
+        />
       ) : (
-        <div className="c-rowlist">
-          {publishers.items.map((publisher) => (
-            <div className="c-rowlist__row" key={publisher.publisherId}>
-              <div className="c-rowlist__main">
-                <div className="c-rowlist__title">
-                  <h3 className="c-rowlist__name">{publisher.displayName}</h3>
-                  <Badge variant={statusBadgeVariant(publisher.status)}>
-                    {statusLabel(publisher.status, locale)}
-                  </Badge>
-                  {publisher.roles.map((publisherRole) => (
-                    <Badge key={publisherRole} variant="outline">
-                      {roleLabel(publisherRole, locale)}
+        <div className="c-admin-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{translateCopy("publisherlist.publisher")}</th>
+                <th scope="col">{translateCopy("publisherlist.roles")}</th>
+                <th scope="col">{translateCopy("publisherlist.status")}</th>
+                <th data-align="end" scope="col">{translateCopy("publisherlist.works")}</th>
+                <th data-align="end" scope="col">{translateCopy("published")}</th>
+                <th data-align="end" scope="col">{translateCopy("publisherlist.versions")}</th>
+                <th scope="col">{translateCopy("publisherlist.lastActive")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {publishers.items.map((publisher) => (
+                <tr key={publisher.publisherId}>
+                  <td data-cell="primary">
+                    <AdministrationIdentity
+                      context={`@${publisher.username}`}
+                      href={publisherAdministrationDetailRoute(publisher.publisherId)}
+                      shape="round"
+                      title={publisher.displayName}
+                      toneKey={publisher.publisherId}
+                    />
+                  </td>
+                  <td>
+                    {publisher.roles.length > 0 ? (
+                      <div className="c-admin-table__badges">
+                        {rolesByRank(publisher.roles).map((publisherRole) => (
+                          <Badge key={publisherRole} variant="outline">
+                            {roleLabel(publisherRole, locale)}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="c-admin-table__none">
+                        <span aria-hidden="true">—</span>
+                        <span className="sr-only">{translateCopy("publisherlist.noRoles")}</span>
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <Badge variant={statusBadgeVariant(publisher.status)}>
+                      {statusLabel(publisher.status, locale)}
                     </Badge>
-                  ))}
-                </div>
-                <p className="c-rowlist__id">
-                  @{publisher.username} · <span className="c-mono">{publisher.publisherId}</span>
-                </p>
-                <dl className="c-admin-facts">
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("package")}</dt>
-                    <dd>{publisher.packageCount}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("published")}</dt>
-                    <dd>{publisher.publishedPackageCount}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("publishedVersion")}</dt>
-                    <dd>{publisher.releaseCount}</dd>
-                  </div>
-                  <div className="c-admin-facts__item">
-                    <dt>{translateCopy("recentActivity")}</dt>
-                    <dd>{formatAdministrationDateTime(publisher.lastSeenAt, locale)}</dd>
-                  </div>
-                </dl>
-              </div>
-              <div className="c-rowlist__actions">
-                <Button asChild variant="outline">
-                  <NavigationLink href={publisherAdministrationDetailRoute(publisher.publisherId)}>
-                    {translateCopy("viewDetails")}</NavigationLink>
-                </Button>
-              </div>
-            </div>
-          ))}
+                  </td>
+                  <td data-align="end">{publisher.packageCount}</td>
+                  <td data-align="end">{publisher.publishedPackageCount}</td>
+                  <td data-align="end">{publisher.releaseCount}</td>
+                  <td>{formatAdministrationDateTime(publisher.lastSeenAt, locale)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

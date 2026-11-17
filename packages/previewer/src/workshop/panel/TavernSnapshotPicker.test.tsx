@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import {
   fireEvent,
   render,
@@ -10,14 +11,21 @@ import {
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { uiMessages } from '@daoyuan/ui/messages';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
-
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+import { presentTestPreviewMessage } from '../../../testing/registry-presentation';
 
+import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 import { TavernSnapshotPicker } from './TavernSnapshotPicker';
 
-import { ToastProvider } from '@daoyuan/ui/toast';
+const t = (key: keyof typeof tavernSnapshotMessages.en, parameters?: MessageParameters) => (
+  translate(tavernSnapshotMessages, 'en', key, parameters)
+);
+const busy = (label: string) => t('busy_label', { label });
+const close = translate(uiMessages, 'en', 'close');
 
 const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
@@ -28,12 +36,20 @@ const READY_BRIDGE = Object.freeze({
   dismissible: true,
 });
 const IDLE_OPERATION = Object.freeze({ status: 'idle' as const });
-type WorkshopPreviewTavernOperation = WorkshopPreviewContextValue[
-  'tavern'
-]['operation'];
+const PREPARED_PREVIEW = Object.freeze({
+  snapshotId: 'snapshot_0123456789',
+  previewId: 'preview_0123456789',
+  planHash: 'a'.repeat(64),
+});
+type WorkshopPreviewTavernOperation = WorkshopPreviewContextValue['tavern']['operation'];
+type Analysis = WorkshopPreviewContextValue['state']['analysis'];
+
+const INITIALIZING: Analysis = { status: 'no-verdict', verdict: null, reason: 'initializing' };
+const CHECKING: Analysis = { status: 'checking', verdict: null, reason: 'checking' };
+const SETTLED: Analysis = { status: 'no-verdict', verdict: null, reason: 'pending-card-context' };
 
 function createPreview(input: Readonly<{
-  analysis?: WorkshopPreviewContextValue['state']['analysis'];
+  analysis?: Analysis;
   bridge?: WorkshopPreviewContextValue['tavern']['bridge'];
   operation?: WorkshopPreviewTavernOperation;
   snapshotAvailable?: boolean;
@@ -48,32 +64,20 @@ function createPreview(input: Readonly<{
     readOnly: input.readOnly ?? false,
     analysis: input.analysis ?? (input.applicable
       ? { status: 'verdict', verdict: 'valid-with-warnings', reason: null }
-      : {
-          status: 'no-verdict',
-          verdict: null,
-          reason: 'pending-card-context',
-        }),
+      : SETTLED),
     projection: {
       ...createEmptyLocalPreviewProjectionV1(),
       capabilities: {
         repair: false,
         tavernApply: input.removalOnly
-          ? {
-              mode: 'package-removal',
-              removePackageIds: ['mod:publisher.example'],
-            }
+          ? { mode: 'package-removal', removePackageIds: ['mod:publisher.example'] }
           : input.applicable
             ? { mode: 'source-target' }
             : null,
       },
       diff: {
         groups: [],
-        summary: {
-          hasChanges: true,
-          changedNodes: 2,
-          changedEntries: 2,
-          unchangedNodes: 1,
-        },
+        summary: { hasChanges: true, changedNodes: 2, changedEntries: 2, unchangedNodes: 1 },
       },
     },
   }, {
@@ -86,420 +90,260 @@ function createPreview(input: Readonly<{
   });
 }
 
-function renderPicker(preview: WorkshopPreviewContextValue) {
-  return renderWithNotices(
-    <TavernSnapshotPicker preview={preview}>
-      {({ action, details, mobileAction, previewAction }) => (
-        <>
-          <div aria-label="桌面操作">{action}{previewAction}</div>
-          <div aria-label="移动操作">{mobileAction}</div>
-          <div aria-label="Preview status">{details}</div>
-        </>
-      )}
-    </TavernSnapshotPicker>,
-  );
+function withAnalysis(preview: WorkshopPreviewContextValue, analysis: Analysis): WorkshopPreviewContextValue {
+  return { ...preview, state: { ...preview.state, analysis } };
 }
 
-describe('TavernSnapshotPicker', () => {
+/** The slots a host lays out: the desktop actions, the phone dock and the status details. */
+function renderPicker(preview: WorkshopPreviewContextValue) {
+  const tree = (value: WorkshopPreviewContextValue) => (
+    <TavernSnapshotPicker preview={value}>
+      {({ action, details, mobileAction, previewAction }) => (
+        <>
+          <div role="group" aria-label="Desktop actions">{action}{previewAction}</div>
+          <div role="group" aria-label="Phone dock">{mobileAction}</div>
+          <div role="group" aria-label="Preview status">{details}</div>
+        </>
+      )}
+    </TavernSnapshotPicker>
+  );
+  const view = renderWithNotices(tree(preview));
+  return { ...view, rerender: (value: WorkshopPreviewContextValue) => view.rerender(tree(value)) };
+}
+
+/** A host that renders only the preview action and its feedback. */
+function renderPreviewAction(preview: WorkshopPreviewContextValue) {
+  const tree = (value: WorkshopPreviewContextValue) => (
+    <TavernSnapshotPicker preview={value}>{({ previewAction }) => previewAction}</TavernSnapshotPicker>
+  );
+  const view = renderWithNotices(tree(preview));
+  return { ...view, rerender: (value: WorkshopPreviewContextValue) => view.rerender(tree(value)) };
+}
+
+function renderStrictAction(preview: WorkshopPreviewContextValue) {
+  const tree = (value: WorkshopPreviewContextValue) => (
+    <StrictMode>
+      <TavernSnapshotPicker preview={value}>{({ action }) => action}</TavernSnapshotPicker>
+    </StrictMode>
+  );
+  const view = renderWithNotices(tree(preview));
+  return { ...view, rerender: (value: WorkshopPreviewContextValue) => view.rerender(tree(value)) };
+}
+
+const desktop = () => within(screen.getByRole('group', { name: 'Desktop actions' }));
+const phoneDock = () => within(screen.getByRole('group', { name: 'Phone dock' }));
+
+describe('TavernSnapshotPicker capture', () => {
   it('delegates bridge activation to the Provider lifecycle', async () => {
     const preview = createPreview();
-    renderWithNotices(
-      <StrictMode>
-        <TavernSnapshotPicker preview={preview}>
-          {({ action }) => action}
-        </TavernSnapshotPicker>
-      </StrictMode>,
-    );
-
-    await waitFor(() => {
-      expect(preview.actions.activateTavernBridge).toHaveBeenCalled();
-    });
+    renderStrictAction(preview);
+    await waitFor(() => expect(preview.actions.activateTavernBridge).toHaveBeenCalled());
   });
 
-  it('waits for Preview initialization before capturing once per mount', async () => {
-    const starting = createPreview({
-      analysis: {
-        status: 'no-verdict',
-        verdict: null,
-        reason: 'initializing',
-      },
-    });
-    const view = renderWithNotices(
-      <StrictMode>
-        <TavernSnapshotPicker preview={starting}>
-          {({ action }) => action}
-        </TavernSnapshotPicker>
-      </StrictMode>,
-    );
-
-    await waitFor(() => {
-      expect(starting.actions.activateTavernBridge).toHaveBeenCalled();
-    });
+  it('does not capture while Preview is initializing or checking', async () => {
+    const starting = createPreview({ analysis: INITIALIZING });
+    const view = renderStrictAction(starting);
+    await waitFor(() => expect(starting.actions.activateTavernBridge).toHaveBeenCalled());
     expect(starting.actions.captureTavernSnapshot).not.toHaveBeenCalled();
 
-    const checking = {
-      ...starting,
-      state: {
-        ...starting.state,
-        analysis: {
-          status: 'checking' as const,
-          verdict: null,
-          reason: 'checking' as const,
-        },
-      },
-    } satisfies WorkshopPreviewContextValue;
-    view.rerender(
-      <StrictMode>
-        <TavernSnapshotPicker preview={checking}>
-          {({ action }) => action}
-        </TavernSnapshotPicker>
-      </StrictMode>,
-    );
+    view.rerender(withAnalysis(starting, CHECKING));
     expect(starting.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+  });
 
-    const settled = {
-      ...checking,
-      state: {
-        ...checking.state,
-        analysis: {
-          status: 'no-verdict' as const,
-          verdict: null,
-          reason: 'pending-card-context' as const,
-        },
-      },
-    } satisfies WorkshopPreviewContextValue;
-    view.rerender(
-      <StrictMode>
-        <TavernSnapshotPicker preview={settled}>
-          {({ action }) => action}
-        </TavernSnapshotPicker>
-      </StrictMode>,
-    );
+  it('captures once when Preview settles, not again on a later render', async () => {
+    const starting = createPreview({ analysis: INITIALIZING });
+    const view = renderStrictAction(starting);
+    const settled = withAnalysis(starting, SETTLED);
+    view.rerender(settled);
+    await waitFor(() => expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1));
 
-    await waitFor(() => {
-      expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1);
-    });
-    view.rerender(
-      <StrictMode>
-        <TavernSnapshotPicker preview={settled}>
-          {({ action }) => action}
-        </TavernSnapshotPicker>
-      </StrictMode>,
-    );
+    view.rerender(settled);
     expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1);
+  });
 
-    view.unmount();
-    renderWithNotices(
-      <StrictMode>
-        <TavernSnapshotPicker preview={settled}>
-          {({ action }) => action}
-        </TavernSnapshotPicker>
-      </StrictMode>,
-    );
-    await waitFor(() => {
-      expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(2);
-    });
+  it('captures again on a new mount', async () => {
+    const preview = createPreview();
+    renderStrictAction(preview).unmount();
+    await waitFor(() => expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1));
+    renderStrictAction(preview);
+    await waitFor(() => expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledTimes(2));
   });
 
   it('waits for Tavern connection after Preview initialization settles', async () => {
     const starting = createPreview({ bridge: { status: 'connecting' } });
     const view = renderPicker(starting);
-
     expect(starting.actions.captureTavernSnapshot).not.toHaveBeenCalled();
 
-    const ready = {
-      ...starting,
-      tavern: {
-        ...starting.tavern,
-        bridge: READY_BRIDGE,
-      },
-    } satisfies WorkshopPreviewContextValue;
-    view.rerender(
-      <TavernSnapshotPicker preview={ready}>
-        {({ action }) => action}
-      </TavernSnapshotPicker>,
-    );
-
-    await waitFor(() => {
-      expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
-    });
+    view.rerender({ ...starting, tavern: { ...starting.tavern, bridge: READY_BRIDGE } });
+    await waitFor(() => expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledOnce());
   });
 
-  it('projects capture state and delegates the capture transaction', () => {
+  it('reads the character again when asked', () => {
     const preview = createPreview();
-    const view = renderPicker(preview);
-
+    renderPicker(preview);
     expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
     vi.mocked(preview.actions.captureTavernSnapshot).mockClear();
 
-    fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
-      'button',
-      { name: "Read current character" },
-    ));
+    fireEvent.click(desktop().getByRole('button', { name: t('read_current_character') }));
     expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
+  });
 
-    view.rerender(
-      <TavernSnapshotPicker preview={createPreview({
-        operation: { status: 'capturing' },
-      })}>
-        {({ action }) => action}
-      </TavernSnapshotPicker>,
-    );
-    expect(screen.getByRole('button', { name: "Reading" })).toBeDisabled();
+  it.each([
+    ['connecting', createPreview({ bridge: { status: 'connecting' } }), busy(t('connecting'))],
+    ['expired', createPreview({ bridge: { status: 'invalidated', reason: 'closed', dismissible: true } }), t('session_expired')],
+    ['reading', createPreview({ operation: { status: 'capturing' } }), busy(t('reading'))],
+  ] as const)('keeps the dock’s place, disabled, while %s', (_case, preview, label) => {
+    renderPicker(preview);
+    const action = phoneDock().getByRole('button', { name: label });
+    expect(action).toBeDisabled();
+    expect(desktop().getByRole('button', { name: label })).toBeDisabled();
+  });
+
+  it('marks the reading action busy', () => {
+    renderPicker(createPreview({ operation: { status: 'capturing' } }));
+    expect(phoneDock().getByRole('button', { name: busy(t('reading')) })).toHaveAttribute('aria-busy', 'true');
   });
 
   it('relabels capture after a Tavern baseline is available', () => {
     const preview = createPreview({ hasCard: true, snapshotAvailable: true });
     renderPicker(preview);
-    expect(within(screen.getByLabelText('桌面操作')).getByRole(
-      'button',
-      { name: "Read again" },
-    )).toBeEnabled();
+    expect(desktop().getByRole('button', { name: t('read_again') })).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
   it('does not replace a read-only preview with an automatic capture', () => {
     const preview = createPreview({ readOnly: true });
     renderPicker(preview);
-
-    expect(within(screen.getByLabelText('桌面操作')).getByRole(
-      'button',
-      { name: "Read current character" },
-    )).toBeDisabled();
+    expect(desktop().getByRole('button', { name: t('read_current_character') })).toBeDisabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
+});
 
+describe('TavernSnapshotPicker save', () => {
   it('does not offer apply without an imported Tavern baseline', () => {
     renderPicker(createPreview({ hasCard: true, applicable: true }));
-    expect(screen.queryByRole('button', { name: "Save to SillyTavern" }))
-      .not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('apply_to_sillytavern') })).not.toBeInTheDocument();
   });
 
-  it('offers apply for a removal-only unsupported Tavern card', () => {
-    const preview = createPreview({
-      hasCard: true,
-      snapshotAvailable: true,
-      removalOnly: true,
-    });
+  it.each([
+    ['a source-target plan', { applicable: true }],
+    ['a removal-only unsupported Tavern card', { removalOnly: true }],
+  ] as const)('prepares the save for %s', (_case, plan) => {
+    const preview = createPreview({ hasCard: true, snapshotAvailable: true, ...plan });
     renderPicker(preview);
-
-    fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
-      'button',
-      { name: "Save to SillyTavern" },
-    ));
+    fireEvent.click(desktop().getByRole('button', { name: t('apply_to_sillytavern') }));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
   });
 
+  const prepared = () => createPreview({
+    applicable: true,
+    snapshotAvailable: true,
+    hasCard: true,
+    operation: { status: 'prepared', preview: PREPARED_PREVIEW },
+  });
+
+  it('confirms a prepared save by its preview', () => {
+    const preview = prepared();
+    renderPreviewAction(preview);
+    fireEvent.click(screen.getByRole('button', { name: t('confirm_apply_to_sillytavern') }));
+    expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith(PREPARED_PREVIEW.previewId);
+  });
+
+  it('cancels a prepared save', () => {
+    const preview = prepared();
+    renderPreviewAction(preview);
+    fireEvent.click(screen.getByRole('button', { name: t('cancel_apply') }));
+    expect(preview.actions.cancelTavernPrepared).toHaveBeenCalledOnce();
+  });
+
   it('projects a prepared operation across picker remounts', () => {
-    const preview = createPreview({
-      applicable: true,
-      snapshotAvailable: true,
-      operation: {
-        status: 'prepared',
-        preview: {
-          snapshotId: 'snapshot_0123456789',
-          previewId: 'preview_0123456789',
-          planHash: 'a'.repeat(64),
-        },
-      },
-    });
-    const first = renderPicker(preview);
-    expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: "Confirm save to SillyTavern",
-    })).toBeEnabled();
-    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
-    first.unmount();
+    const preview = prepared();
+    renderPicker(preview).unmount();
 
     renderPicker(preview);
-    expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: "Confirm save to SillyTavern",
-    })).toBeEnabled();
-    expect(screen.getByRole('dialog'))
-      .toHaveTextContent("2 adjustments in total");
-    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
-    expect(screen.queryByRole('dialog'))
-      .not.toBeInTheDocument();
-    expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: "Confirm save to SillyTavern",
-    })).toBeEnabled();
+    expect(desktop().getByRole('button', { name: t('confirm_apply_to_sillytavern') })).toBeEnabled();
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toHaveTextContent(t('diff.summary.counts', { adjustments: 2, entries: 2 }));
+  });
+
+  it('keeps a prepared save when its notice is closed', () => {
+    const preview = prepared();
+    renderPicker(preview);
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText(close));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(desktop().getByRole('button', { name: t('confirm_apply_to_sillytavern') })).toBeEnabled();
     expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['mutating', 'Saving changes'],
-    ['verifying', 'Checking saved changes'],
-  ] as const)(
-    'keeps the %s operation running when its feedback is dismissed',
-    (state, statusText) => {
-      const preview = createPreview({
-        applicable: true,
-        snapshotAvailable: true,
-        operation: {
-          status: 'applying',
-          preview: {
-            snapshotId: 'snapshot_0123456789',
-            previewId: 'preview_0123456789',
-            planHash: 'a'.repeat(64),
-          },
-          state: { state },
-        },
-      });
-      const view = renderPicker(preview);
+    ['mutating', 'writing_to_sillytavern_keep_tavern_open'],
+    ['verifying', 'verifying_sillytavern_write_results'],
+  ] as const)('keeps the %s operation running when its feedback is dismissed', (state, statusKey) => {
+    const preview = createPreview({
+      applicable: true,
+      snapshotAvailable: true,
+      operation: { status: 'applying', preview: PREPARED_PREVIEW, state: { state } },
+    });
+    const view = renderPicker(preview);
 
-      expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-        name: "Saving to SillyTavern",
-      })).toBeDisabled();
-      expect(screen.queryByRole('button', { name: "Cancel" }))
-        .not.toBeInTheDocument();
-      expect(screen.getByRole('dialog'))
-        .toHaveTextContent(statusText);
-      fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
-      view.rerender(
-        <TavernSnapshotPicker preview={preview}>
-          {({ previewAction }) => previewAction}
-        </TavernSnapshotPicker>,
-      );
-      expect(screen.queryByRole('dialog'))
-        .not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: "Saving to SillyTavern" }))
-        .toBeDisabled();
-      expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
-    },
-  );
+    expect(desktop().getByRole('button', { name: t('applying_to_sillytavern') })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: t('cancel_apply') })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent(t(statusKey));
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText(close));
+    view.rerender(preview);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(desktop().getByRole('button', { name: t('applying_to_sillytavern') })).toBeDisabled();
+    expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
+  });
 
   it('allows cancelling an apply before the first persistent write', () => {
     const preview = createPreview({
       applicable: true,
       snapshotAvailable: true,
-      operation: {
-        status: 'applying',
-        preview: {
-          snapshotId: 'snapshot_0123456789',
-          previewId: 'preview_0123456789',
-          planHash: 'a'.repeat(64),
-        },
-        state: { state: 'preflight' },
-      },
+      operation: { status: 'applying', preview: PREPARED_PREVIEW, state: { state: 'preflight' } },
     });
     renderPicker(preview);
 
-    const desktopCancel = within(screen.getByLabelText('桌面操作')).getByRole(
-      'button',
-      { name: "Cancel" },
-    );
-    expect(desktopCancel).toBeEnabled();
-    expect(within(screen.getByLabelText('移动操作')).getByRole('button', {
-      name: "Cancel save",
-    })).toBeEnabled();
-
-    fireEvent.click(desktopCancel);
+    expect(phoneDock().getByRole('button', { name: t('cancel_apply') })).toBeEnabled();
+    fireEvent.click(desktop().getByRole('button', { name: t('cancel_apply') }));
     expect(preview.actions.cancelTavernPrepared).toHaveBeenCalledOnce();
   });
+});
+
+describe('TavernSnapshotPicker failures', () => {
+  const checkIncomplete = { kind: 'text', key: 'checkIncomplete' } as const;
 
   it('keeps dismissed save progress quiet across phases while still showing a failure', () => {
-    const operation = {
-      status: 'applying',
-      preview: { snapshotId: 'snapshot_0123456789', previewId: 'preview_0123456789', planHash: 'a'.repeat(64) },
-      state: { state: 'mutating' },
-    } as const;
+    const operation = { status: 'applying', preview: PREPARED_PREVIEW, state: { state: 'mutating' } } as const;
     const preview = createPreview({ operation });
-    const picker = (value: WorkshopPreviewContextValue) => (
-      <TavernSnapshotPicker preview={value}>{({ previewAction }) => previewAction}</TavernSnapshotPicker>
-    );
-    const view = renderWithNotices(picker(preview));
-    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText('Close'));
-    view.rerender(picker({ ...preview, tavern: { ...preview.tavern, operation: {
-      ...operation,
-      state: { state: 'verifying' },
-    } } }));
+    const view = renderPreviewAction(preview);
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText(close));
+    view.rerender({ ...preview, tavern: { ...preview.tavern, operation: { ...operation, state: { state: 'verifying' } } } });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    view.rerender(picker({ ...preview, tavern: { ...preview.tavern, operation: {
-      status: 'failed', action: 'apply', message: { kind: 'text', key: 'checkIncomplete' },
-    } } }));
-    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent('Checks incomplete');
+    view.rerender({ ...preview, tavern: { ...preview.tavern, operation: { status: 'failed', action: 'apply', message: checkIncomplete } } });
+    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent(presentTestPreviewMessage(checkIncomplete, 'en'));
   });
 
   it('projects Provider-owned Tavern failures and leaves capture retryable', () => {
-    const preview = createPreview({
-      operation: {
-        status: 'failed',
-        action: 'capture',
-        message: { kind: 'text', key: 'checkEngineFailed' },
-      },
-    });
+    const message = { kind: 'text', key: 'checkEngineFailed' } as const;
+    const preview = createPreview({ operation: { status: 'failed', action: 'capture', message } });
     renderPicker(preview);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/Checks failed/i);
-    expect(screen.getByLabelText("Preview status")).toBeEmptyDOMElement();
-    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
+    expect(screen.getByRole('alert')).toHaveTextContent(presentTestPreviewMessage(message, 'en'));
+    expect(screen.getByRole('group', { name: 'Preview status' })).toBeEmptyDOMElement();
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText(close));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(within(screen.getByLabelText('桌面操作')).getByRole(
-      'button',
-      { name: "Read current character" },
-    )).toBeEnabled();
+    expect(desktop().getByRole('button', { name: t('read_current_character') })).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
   it('shows a new failure after dismissing an earlier failure with the same message', () => {
-    const failed = createPreview({ operation: {
-      status: 'failed', action: 'prepare', message: { kind: 'text', key: 'checkIncomplete' },
-    } });
-    const renderFeedback = (preview: WorkshopPreviewContextValue) => (
-      <TavernSnapshotPicker preview={preview}>
-        {({ previewAction }) => previewAction}
-      </TavernSnapshotPicker>
-    );
-    const view = renderWithNotices(renderFeedback(failed));
-    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText("Close"));
+    const failed = createPreview({ operation: { status: 'failed', action: 'prepare', message: checkIncomplete } });
+    const view = renderPreviewAction(failed);
+    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText(close));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    view.rerender(renderFeedback({
-      ...failed,
-      tavern: { ...failed.tavern, operation: { status: 'preparing' } },
-    }));
-    view.rerender(renderFeedback({
-      ...failed,
-      tavern: { ...failed.tavern, operation: { ...failed.tavern.operation } },
-    }));
-    expect(screen.getByRole('alert')).toHaveTextContent("Checks incomplete");
-  });
-
-  it('delegates prepare, apply, and cancellation without owning their state', () => {
-    const ready = createPreview({
-      applicable: true,
-      snapshotAvailable: true,
-      hasCard: true,
-    });
-    const view = renderPicker(ready);
-    fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
-      'button',
-      { name: "Save to SillyTavern" },
-    ));
-    expect(ready.actions.prepareTavernApply).toHaveBeenCalledOnce();
-
-    const prepared = createPreview({
-      applicable: true,
-      snapshotAvailable: true,
-      hasCard: true,
-      operation: {
-        status: 'prepared',
-        preview: {
-          snapshotId: 'snapshot_0123456789',
-          previewId: 'preview_0123456789',
-          planHash: 'a'.repeat(64),
-        },
-      },
-    });
-    view.rerender(
-      <TavernSnapshotPicker preview={prepared}>
-        {({ previewAction }) => previewAction}
-      </TavernSnapshotPicker>,
-    );
-    fireEvent.click(screen.getByRole('button', {
-      name: "Confirm save to SillyTavern",
-    }));
-    expect(prepared.actions.applyTavernPrepared)
-      .toHaveBeenCalledWith('preview_0123456789');
-    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
-    expect(prepared.actions.cancelTavernPrepared).toHaveBeenCalledOnce();
+    view.rerender({ ...failed, tavern: { ...failed.tavern, operation: { status: 'preparing' } } });
+    view.rerender({ ...failed, tavern: { ...failed.tavern, operation: { ...failed.tavern.operation } } });
+    expect(screen.getByRole('alert')).toHaveTextContent(presentTestPreviewMessage(checkIncomplete, 'en'));
   });
 });

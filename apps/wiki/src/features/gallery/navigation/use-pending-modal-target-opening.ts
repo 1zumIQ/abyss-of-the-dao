@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect } from 'react';
-import { type VersionKey } from '@daoyuan/content/versioning';
-import { versionPath } from '@daoyuan/content/versioning';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
-import type { GalleryCharacter } from '@/features/gallery/gallery';
-import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModalCoordinator';
+import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
+import { gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
+import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { parseCanonicalModalRoute } from '@/features/modal/navigation/canonical-modal-route';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import {
@@ -15,7 +15,8 @@ import {
 import type { GalleryModalRouteScope } from "./gallery-modal-routes";
 
 type UseSharePendingModalTargetInput = {
-  version: VersionKey;
+  /** A share landing opens its target over a version's gallery; the Workshop gallery opens none. */
+  source: GallerySource;
   characters: readonly GalleryCharacter[];
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
   getGalleryModalRouteScope: () => GalleryModalRouteScope;
@@ -37,7 +38,7 @@ function loreTitleFromEntrySlug(entry: string): string {
 }
 
 type PendingModalTarget = {
-  kind: 'character' | 'lore';
+  kind: WikiEntryKind;
   characterName?: string;
   loreTitle?: string;
 };
@@ -51,19 +52,21 @@ function pendingModalTargetFromPath(path: string): PendingModalTarget {
 }
 
 export function useGalleryPendingModalTargetOpening({
-  version,
+  source,
   characters,
   characterSequenceEntries,
   getGalleryModalRouteScope,
   consumePendingTarget,
 }: UseSharePendingModalTargetInput) {
-  const { openRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal } = useRouteModalActions();
   const resolveGalleryRoute = useCallback(
     (path: string) => resolveRootSlotModalRoute(path),
     [],
   );
 
   useEffect(() => {
+    const version = gallerySourceVersion(source);
+    if (version === null) return;
     const pendingTarget = consumePendingTarget();
     if (!pendingTarget) return;
 
@@ -80,7 +83,7 @@ export function useGalleryPendingModalTargetOpening({
       source: 'share',
       targetRoute,
       targetKind,
-      backgroundPath: `${versionPath(version)}${modalRouteScope.backgroundSearch ?? ''}` as import('next').Route,
+      backgroundPath: `${gallerySourcePath(source)}${modalRouteScope.backgroundSearch ?? ''}` as import('next').Route,
       context: {
         variant: 'gallery',
         backgroundSearch: modalRouteScope.backgroundSearch,
@@ -96,5 +99,5 @@ export function useGalleryPendingModalTargetOpening({
         : undefined,
       targetName: targetKind === 'lore' ? loreTitle : characterName,
     });
-  }, [characterSequenceEntries, characters, consumePendingTarget, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, version]);
+  }, [characterSequenceEntries, characters, consumePendingTarget, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, source]);
 }

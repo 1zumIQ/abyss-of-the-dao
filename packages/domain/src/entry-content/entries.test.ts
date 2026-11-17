@@ -1,11 +1,8 @@
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
-import {
-  IMAGE_COMMENT_MAX_LENGTH,
-  IMAGE_NAME_MAX_LENGTH,
-} from '@daoyuan/content/images';
-import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
+import { IMAGE_COMMENT_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH, workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   characterEntrySchemaV1,
   regexEntrySchemaV1,
@@ -22,8 +19,6 @@ import {
   displayLabelSchema,
   displayTextSchema,
   entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
   packageSummarySchema,
   packageTitleSchema,
   WORKSHOP_ASSET_LABEL_MAX_LENGTH,
@@ -32,6 +27,7 @@ import {
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@daoyuan/domain/mod-content/primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -73,9 +69,9 @@ describe('Workshop V1 entry primitives', () => {
     expect(normalizedTextSchema.safeParse('line\r\n').success).toBe(false);
     expect(normalizedTextSchema.safeParse('lone high \uD800').success).toBe(false);
     expect(normalizedTextSchema.safeParse('lone low \uDC00').success).toBe(false);
-    expect(labelSchema.safeParse('name').success).toBe(true);
-    expect(labelSchema.safeParse(' name ').success).toBe(false);
-    expect(labelSchema.safeParse('').success).toBe(false);
+    expect(workshopNormalizedLabelSchema.safeParse('name').success).toBe(true);
+    expect(workshopNormalizedLabelSchema.safeParse(' name ').success).toBe(false);
+    expect(workshopNormalizedLabelSchema.safeParse('').success).toBe(false);
   });
 
   it('accepts only canonical content identifiers', () => {

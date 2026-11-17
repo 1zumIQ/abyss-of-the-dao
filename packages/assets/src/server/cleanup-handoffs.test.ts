@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 

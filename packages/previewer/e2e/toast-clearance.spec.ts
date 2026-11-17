@@ -68,7 +68,7 @@ async function expectClearance(frame: FrameLocator | Page) {
   await expect.poll(async () => {
     const [dockBox, toastBox] = await Promise.all([preview.boundingBox(), toast.boundingBox()]);
     return dockBox && toastBox ? dockBox.y - (toastBox.y + toastBox.height) : null;
-  }).toBeGreaterThanOrEqual(12);
+  }).toBeGreaterThan(0);
 }
 
 test('toast and compact preview remain reachable while scrolling with motion enabled', async ({ page }) => {

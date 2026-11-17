@@ -53,10 +53,7 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
   return (
     <CatalogResultsState
       as="section"
-      className={[
-        'c-state-view c-state-view--empty',
-        isError ? 'c-state-view--error' : '',
-      ].filter(Boolean).join(' ')}
+      className="c-catalog-results-state--panel"
       role={isError ? 'alert' : 'status'}
       ariaLive="polite"
       titleId={titleId}

@@ -9,6 +9,7 @@ import type {
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_STORED_ENTRY_RESOURCE_KINDS,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
 } from '@daoyuan/database/workshop/schema';
@@ -17,7 +18,6 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   entryKindOfStored,
   entryUuid,
-  STORED_ENTRY_RESOURCE_KINDS,
 } from './drizzle-entry-content-primitives';
 
 /**
@@ -60,7 +60,7 @@ type AttachableEntryContentRecord = IntentOwner & Readonly<{
  * Locks one owner's ready upload of the locked Draft and its active object.
  * Runs under the Draft lock; throws the authentic image error that refuses it.
  */
-export async function lockAttachableEntryContent(
+async function lockAttachableEntryContent(
   transaction: ReadTransaction,
   record: AttachableEntryContentRecord & Readonly<{ uploadIntentId: string }>,
 ): Promise<AttachableEntryContent> {
@@ -69,7 +69,7 @@ export async function lockAttachableEntryContent(
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+      inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
       eq(workshopImageUploadIntents.packageRecordId, record.packageRecordId),
       eq(workshopImageUploadIntents.draftId, record.draftId),
@@ -198,6 +198,8 @@ export async function readEntryContentAttachmentReplay(
   record: IntentOwner & Readonly<{
     draftId: string;
     uploadIntentIds: readonly string[];
+    /** Single attachment only replays intents of the authorized package and Draft. */
+    packageRecordId?: string;
     attachmentFingerprint: string;
   }>,
 ): Promise<EntryContentAttachmentReplay> {
@@ -214,9 +216,13 @@ export async function readEntryContentAttachmentReplay(
     .from(workshopImageUploadIntents)
     .where(and(
       inArray(workshopImageUploadIntents.uploadIntentId, [...record.uploadIntentIds]),
-      inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+      inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
       eq(workshopImageUploadIntents.environment, record.environment),
+      record.packageRecordId === undefined ? undefined : and(
+        eq(workshopImageUploadIntents.packageRecordId, record.packageRecordId),
+        eq(workshopImageUploadIntents.draftId, record.draftId),
+      ),
     ));
   const byId = new Map(rows.map((row) => [row.uploadIntentId, row]));
   const attached = record.uploadIntentIds.map((uploadIntentId) => byId.get(uploadIntentId))

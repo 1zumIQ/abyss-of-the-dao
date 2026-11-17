@@ -7,6 +7,8 @@ import {
 
 import {
   parseReviewSubmissionSectionSearch,
+  reviewDecisionsPagePath,
+  reviewDeskViewPath,
   reviewPublicationPagePath,
   reviewQueueFilterPath,
   reviewQueuePagePath,
@@ -33,6 +35,7 @@ describe('review ui routes', () => {
       schemaVersion: WorkshopReviewProtocolSchemaVersion,
       data: {
         packageType: 'mod',
+        lane: 'scripts',
         cursor: {
           submittedAt: '2026-07-21T01:02:03.000Z',
           submissionId: ids.submission,
@@ -46,8 +49,25 @@ describe('review ui routes', () => {
     expect(url.searchParams.get('packageType')).toBe('mod');
     expect(url.searchParams.get('cursor')).toMatch(/^[A-Za-z0-9_-]+$/u);
     expect(url.searchParams.get('limit')).toBe('60');
+    expect(url.searchParams.get('lane')).toBe('scripts');
     expect(reviewQueueFilterPath('all')).toBe('/workshop/review');
     expect(reviewQueueFilterPath('mod')).toBe('/workshop/review?packageType=mod');
+  });
+
+  it('constructs desk tab and decided routes that keep the type filter', () => {
+    expect(reviewDeskViewPath('waiting', 'all')).toBe('/workshop/review');
+    expect(reviewDeskViewPath('publishing', 'mod')).toBe('/workshop/review?view=publishing&packageType=mod');
+    const decided = new URL(reviewDecisionsPagePath({
+      schemaVersion: WorkshopReviewProtocolSchemaVersion,
+      data: {
+        packageType: 'dlc',
+        cursor: { decidedAt: '2026-07-21T01:02:03.000Z', decisionId: ids.submission },
+        limit: 30,
+      },
+    }), 'https://daoyuan.example');
+    expect(decided.searchParams.get('view')).toBe('decided');
+    expect(decided.searchParams.get('packageType')).toBe('dlc');
+    expect(decided.searchParams.get('cursor')).toMatch(/^[A-Za-z0-9_-]+$/u);
   });
 
   it('constructs exact submission and publication routes', () => {

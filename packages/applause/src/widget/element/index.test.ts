@@ -9,11 +9,8 @@ import {
 } from '@daoyuan/applause/protocol';
 import {
   configureDaoyuanApplauseVersionPolicy,
-  DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
   DAOYUAN_APPLAUSE_TAG,
   registerDaoyuanApplauseElement,
-  translateApplauseAnchor,
-  translateApplauseGestureIntent,
 } from './';
 import {
   DEFAULT_VERSION_KEY,
@@ -21,7 +18,10 @@ import {
 } from '@daoyuan/content/versioning';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import {
+  DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
   getApplauseSurfaceRuntime,
+  translateApplauseAnchor,
+  translateApplauseGestureIntent,
   type DaoyuanApplauseElementPort,
 } from '../runtime';
 

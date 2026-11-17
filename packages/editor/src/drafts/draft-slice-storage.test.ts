@@ -1,9 +1,7 @@
 import { createHash } from 'node:crypto';
 
-import {
-  authoringDraftSliceCodec,
-  type AuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+import { authoringDraftSliceCodec } from '@daoyuan/domain/mod-content/draft-slices';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';

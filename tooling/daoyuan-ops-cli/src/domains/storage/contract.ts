@@ -47,6 +47,20 @@ export const storageReviewSdkPublishContract = defineOperationContract({
   timeoutMs: 600_000,
 });
 
+export const storageWikiSdkPublishContract = defineOperationContract({
+  id: 'storage.wiki-sdk.publish',
+  summary: 'Plan, or with --apply upload, one Wiki SDK commit to the private bucket',
+  input: z.strictObject({
+    target: targetSchema,
+    commit: z.string().regex(/^[0-9a-f]{7,40}$/u).describe('SDK commit on its main branch'),
+    apply: switchFlag('Upload the archive, trusted files and manifest'),
+  }),
+  mutating: true,
+  // The SDK contract and its prefix come from server-only modules of the Workshop graph.
+  runsIn: inProvision('wikiPublication'),
+  timeoutMs: 900_000,
+});
+
 export const responseStorePreviewContract = defineOperationContract({
   id: 'storage.response-store.preview',
   summary: 'Classify Response Store version prefixes and write a retirement plan (read-only)',

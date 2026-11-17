@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import { resolutionNodeIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 
 export const LocalPreviewResolutionReasonSchemaVersion = 1 as const;

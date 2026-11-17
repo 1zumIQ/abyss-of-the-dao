@@ -1,9 +1,11 @@
 import type { WorkshopRole } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  createDrizzleOperatorRoleGrantPersistence,
   createWorkshopOperatorRoleGrantService,
   type WorkshopOperatorRoleGrantOutcome,
 } from '@daoyuan/workshop-governance/identity/server';
+import {
+  createDrizzleOperatorRoleGrantPersistence,
+} from '@daoyuan/workshop-governance/identity/server/publisher-administration/drizzle-persistence';
 import { withWorkshopDb } from '@/platform/database';
 
 type WorkshopRoleGrantOptions = Readonly<{

@@ -1,10 +1,7 @@
 import { extraErrorDataIntegration, isError, type Integration } from '@sentry/core';
 
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { parameterizedQueryMessage } from '@daoyuan/monitoring/redaction';
-import { SENTRY_NORMALIZE_DEPTH } from '@daoyuan/monitoring/sentry';
-
-/** Match LinkedErrors' default: at most five causes beyond the reported error. */
-const MAX_LINKED_CAUSES = 5;
 
 /** Replaces `params` beside a failed statement, including in a nested `cause` extract. */
 function redactQueryParams(value: unknown, statements: readonly string[], depth = 0): void {
@@ -17,8 +14,8 @@ function redactQueryParams(value: unknown, statements: readonly string[], depth 
 
 /** ExtraErrorData extracts properties from only the root and its direct cause. */
 export function linkedErrorDataIntegration(): Integration {
-  const root = extraErrorDataIntegration({ depth: SENTRY_NORMALIZE_DEPTH });
-  const causeData = extraErrorDataIntegration({ depth: SENTRY_NORMALIZE_DEPTH, captureErrorCause: false });
+  const root = extraErrorDataIntegration({ depth: REPORTED_FAILURE_LIMITS.depth });
+  const causeData = extraErrorDataIntegration({ depth: REPORTED_FAILURE_LIMITS.depth, captureErrorCause: false });
   return {
     ...root,
     async processEvent(event, hint, client) {
@@ -27,7 +24,7 @@ export function linkedErrorDataIntegration(): Integration {
       const seen = new Set<unknown>();
       const statements: string[] = [];
       const pending = [{ error: hint.originalException, depth: 0, branch: '' }];
-      while (pending.length > 0 && seen.size <= MAX_LINKED_CAUSES) {
+      while (pending.length > 0 && seen.size <= REPORTED_FAILURE_LIMITS.causes) {
         const { error: current, depth, branch } = pending.shift()!;
         if (!isError(current) || seen.has(current)) continue;
         seen.add(current);
@@ -49,8 +46,8 @@ export function linkedErrorDataIntegration(): Integration {
         }
         const children: unknown = Object.getOwnPropertyDescriptor(current, 'errors')?.value;
         if (Array.isArray(children)) {
-          for (let index = 0; index < Math.min(children.length, MAX_LINKED_CAUSES); index += 1) {
-            if (pending.length + seen.size > MAX_LINKED_CAUSES) break;
+          for (let index = 0; index < Math.min(children.length, REPORTED_FAILURE_LIMITS.causes); index += 1) {
+            if (pending.length + seen.size > REPORTED_FAILURE_LIMITS.causes) break;
             const child: unknown = children[index];
             if (isError(child) && !seen.has(child)) {
               pending.push({ error: child, depth: 0,

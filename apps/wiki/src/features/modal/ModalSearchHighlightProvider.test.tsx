@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -27,24 +27,24 @@ describe('ModalSearchHighlightProvider', () => {
   });
 
   it('recovers the search query from canonical modal background state', () => {
-    const { container } = renderHighlight({
+    renderHighlight({
       backgroundSearch: '?q=%E7%81%B5%E7%9F%B3&gender=%E5%A5%B3',
       text: '随身携带灵石',
     });
 
-    expect(container.querySelector('mark')).toHaveTextContent('灵石');
+    expect(screen.getByRole('mark')).toHaveTextContent('灵石');
     expect(window.location.search).toBe('');
   });
 
   it('keeps an explicit detail query authoritative over background state', () => {
     window.history.replaceState(null, '', '/v53/characters/test?q=%E4%B8%B9%E8%8D%AF');
 
-    const { container } = renderHighlight({
+    renderHighlight({
       backgroundSearch: '?q=%E7%81%B5%E7%9F%B3',
       text: '灵石可以购买丹药',
     });
 
-    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
+    expect(screen.getAllByRole('mark').map((node) => node.textContent))
       .toEqual(['丹药']);
   });
 });

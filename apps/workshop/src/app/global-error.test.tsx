@@ -47,7 +47,7 @@ it('uses the saved locale for the error document and diagnostic controls without
     const page = within(document.body);
     expect(document.documentElement).toHaveAttribute('lang', 'zh');
     expect(page.getByRole('heading', { name: /工坊/u })).toBeInTheDocument();
-    fireEvent.click(page.getByRole('button', { name: '重新尝试' }));
+    fireEvent.click(page.getByRole('button', { name: '重试' }));
     expect(reset).toHaveBeenCalledOnce();
     fireEvent.click(page.getByText('诊断信息'));
     expect(page.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
@@ -68,12 +68,12 @@ it('sends the root failure from its diagnostics when the user turns on reporting
     });
 
     const page = within(document.body);
-    fireEvent.click(page.getByText('Diagnostics'));
-    const toggle = page.getByRole('switch', { name: 'Send diagnostics automatically' });
+    fireEvent.click(page.getByText('Diagnostics', { selector: 'summary' }));
+    const toggle = page.getByRole('switch', { name: 'Diagnostics' });
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();
-    expect(await page.findByText(/this error was sent/iu)).toBeVisible();
+    expect(await page.findByText(/^sent\./iu)).toBeVisible();
     expect(reporter.sendWorkshopClientFailure).toHaveBeenCalledExactlyOnceWith(error, {
       subsystem: 'observability', operation: 'render_root',
     });

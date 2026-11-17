@@ -9,10 +9,11 @@ import {
   getDpopConsumerPolicy,
   verifyDpopGrant,
   verifyDpopGrantExchangeProof,
+  type DpopConsumerReplayPort,
 } from '@daoyuan/auth/server/dpop-consumer';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import type { SiteRequestLimiter } from '@daoyuan/redis/server';
 import { mintDpopConsumerAccessToken } from './access-token';
-import type { DpopSecurityRepository } from './dpop-security-repository';
 
 const MAX_DPOP_PROOF_CHARS = 8_192;
 
@@ -49,7 +50,10 @@ export async function exchangeDpopConsumerToken(
   request: Request,
   input: DpopTokenExchangeRequest,
   config: DpopTokenExchangeConfig,
-  repository: DpopSecurityRepository,
+  { replay, admitSiteRequest }: Readonly<{
+    replay: DpopConsumerReplayPort;
+    admitSiteRequest: SiteRequestLimiter;
+  }>,
   now = new Date(),
 ): Promise<DpopTokenExchangeResult> {
   const proof = readDpopProof(request);
@@ -70,14 +74,7 @@ export async function exchangeDpopConsumerToken(
     expectedJkt: grant.jkt,
     publicOrigin: config.authOrigin,
     policy,
-    replay: {
-      claimProof: (claim) => repository.claimProof(
-        claim.policyId,
-        claim.jkt,
-        claim.proofId,
-        claim.ttlSeconds,
-      ),
-    },
+    replay,
     clock: { now: () => now },
   });
   if (proofVerification.kind === 'unavailable') {
@@ -92,12 +89,7 @@ export async function exchangeDpopConsumerToken(
 
   let rateLimit;
   try {
-    rateLimit = await repository.consumeExchange(
-      policy.id,
-      grant.subject,
-      policy.rateLimit.maxRequests,
-      policy.rateLimit.windowSeconds,
-    );
+    rateLimit = await admitSiteRequest(grant.subject);
   } catch (cause) {
     return { kind: 'error', error: 'service-unavailable', cause };
   }
@@ -105,7 +97,7 @@ export async function exchangeDpopConsumerToken(
     return {
       kind: 'error',
       error: 'rate-limited',
-      retryAfterSeconds: Math.max(1, rateLimit.retryAfterSeconds),
+      retryAfterSeconds: rateLimit.retryAfterSeconds,
     };
   }
 

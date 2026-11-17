@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import semver from 'semver';
 
 import { cardSourceNameSchema } from '@daoyuan/content/versioning/card-identity';
+import type { CardSourceType } from '@daoyuan/domain/card-manifest';
 import {
   VERSION_DEFINITIONS,
   getCardManifestCoreVersionLineage,
@@ -28,7 +29,7 @@ export type CompatibilityCheck = Readonly<{
   items?: readonly string[];
 }>;
 
-type Locator = Readonly<{ sourceType: 'worldbook' | 'regex' | 'script'; sourceId: number | string; sourceName: string }>;
+type Locator = Readonly<{ sourceType: CardSourceType; sourceId: number | string; sourceName: string }>;
 type SourceBackedRegex = Parameters<typeof buildWorkshopCharacterPoolArtifacts>[2][number];
 
 function locatorKey({ sourceType, sourceId, sourceName }: Locator): string {

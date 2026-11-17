@@ -2,6 +2,7 @@ import type {
   ApplauseCounts,
   ApplauseIncrement,
   ApplausePeriods,
+  ApplausePeriodKey,
 } from '@daoyuan/applause/domain';
 
 type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
@@ -19,19 +20,15 @@ export type ApplauseQuotaSnapshot = {
 export type ApplauseApplyResult =
   | { kind: 'applied'; applied: AppliedCounts[]; quota: ApplauseQuotaSnapshot }
   | { kind: 'quota-rate-limited'; quota: ApplauseQuotaSnapshot }
-  | { kind: 'source-rate-limited'; retryAfterMs: number }
   | { kind: 'global-rate-limited'; retryAfterMs: number };
 
-export type ApplauseWriteContext = {
-  sourceIdentifier: string;
-  sourceUnknown: boolean;
-  accountIdentifier: string;
-};
+export type ApplauseRankingPeriod = Exclude<ApplausePeriodKey, 'day'>;
 
 export interface ApplauseRepository {
-  readWeeklyRankings(
+  readPeriodRankings(
     characterIds: readonly number[],
-    weekId: string,
+    period: ApplauseRankingPeriod,
+    periodId: string,
   ): Promise<Map<number, number>>;
   readRankings(
     characterIds: readonly number[],
@@ -44,6 +41,6 @@ export interface ApplauseRepository {
   apply(
     increments: readonly ApplauseIncrement[],
     periods: ApplausePeriods,
-    context: ApplauseWriteContext,
+    accountIdentifier: string,
   ): Promise<ApplauseApplyResult>;
 }

@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
 import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
-import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain';
+import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { WorkshopPreviewSessionBoundary } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { RegistryActionsProvider } from './RegistryActionsProvider';
@@ -97,12 +97,12 @@ it.each([
     expect(screen.getByRole('heading', { name: "Public directory", level: 1 })).toBeInTheDocument();
     expect(alert).toHaveTextContent("Installation adjustments paused");
     expect(screen.getByRole('heading', { name: /可浏览的首屏内容/ })).toBeVisible();
-    await waitFor(() => expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument());
-    expect(screen.queryByText("Loading more content…")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Sorting…")).not.toBeInTheDocument());
+    expect(screen.queryByText("Loading more…")).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: "Retry loading" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Retry" })).not.toBeInTheDocument();
   } else {
-    expect(alert).toHaveTextContent(/public directory/i);
+    expect(alert).toHaveTextContent(/directory/i);
   }
   const detailsScope = content === 'server'
     ? within(screen.getByRole('alertdialog', { hidden: true }))

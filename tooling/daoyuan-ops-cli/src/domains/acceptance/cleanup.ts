@@ -30,7 +30,7 @@ type PlanItem = Readonly<{
   operation?: string;
 }>;
 
-// `@daoyuan/editor/authoring/domain/contracts` `deletedUnpublishedPackageSchemaV1` in the version-1 authoring envelope.
+// `@daoyuan/editor/authoring/domain` `deletedUnpublishedPackageSchemaV1` in the version-1 authoring envelope.
 const deletedSchema = z.looseObject({ schemaVersion: z.literal(1), data: z.looseObject({ packageRecordId: z.string() }) });
 // The draft editor read; only its existence and publication matter here.
 const editorSchema = z.looseObject({

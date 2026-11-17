@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
-import { registryAvailablePackageSchemaV5 } from '@daoyuan/domain/registry/snapshot';
+import { registryAvailablePackageSchemaV6 } from '@daoyuan/domain/registry/snapshot';
 import { decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
 import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
 import type { WorkshopBlobStorePort, WorkshopBlobMetadata, ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
@@ -27,7 +27,8 @@ function sample(stage: string) {
 async function buildAndProject(shape: Parameters<typeof createLargePublicationRead>[0]) {
   const { read, bytes, signatureVerifier } = await createLargePublicationRead(shape);
   if (shape === 'script') {
-    assert.equal(read.build.data.signedManifest.manifest.schemaVersion, 3);
+    // The current manifest: script entries with a package-shared cover image.
+    assert.equal(read.build.data.signedManifest.manifest.schemaVersion, 4);
     assert(read.build.data.signedManifest.manifest.payload.files.some(file => file.path.startsWith('scripts/') && file.byteLength > 1_024 * 1_024));
   }
   sample('built');
@@ -41,7 +42,7 @@ const { read, verified } = await buildAndProject(shape);
 sample('verified');
 const current = decodeReleaseDocumentWire(verified.wire);
 const pathname = `packages/${read.build.data.buildPlan.data.sourceLineage.packageRecordId}/releases/${current.package.version}/release-document.json` as ServerOwnedBlobPathname;
-const indexPackage = registryAvailablePackageSchemaV5.parse({
+const indexPackage = registryAvailablePackageSchemaV6.parse({
   packageId: current.package.id, type: current.package.type, availability: 'available',
   publisher: current.package.type === 'dlc' ? null : {
     publisherId: current.package.publisherId, currentDisplayName: 'Memory fixture', currentAvatarUrl: null,

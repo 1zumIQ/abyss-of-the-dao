@@ -9,13 +9,4 @@ export {
   setEmbedProbeCookie,
   setOAuthStateCookie,
 } from './cookies';
-export {
-  type AuthEnvironment,
-} from '@daoyuan/auth/wiki/config';
-export {
-  createDiscordSessionToken,
-  decryptDiscordSessionToken,
-  inspectRequestSession,
-  readRequestSession,
-  toAuthSessionResponse,
-} from './session';
+export { inspectRequestSession, readRequestSession, toAuthSessionResponse } from './session';

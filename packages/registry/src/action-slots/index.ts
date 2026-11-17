@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain/public-index-query';
 
@@ -20,6 +20,11 @@ export type WorkshopRegistryFailureCategory =
 export type ConsumerDirectoryPackageActionProps = Readonly<{
   item: ConsumerDirectoryItemV1;
   interactive: boolean;
+  /**
+   * Registry's favorite control for the item. Favorites belong to Registry, so
+   * the action slot only places it among the card's utilities.
+   */
+  favorite?: ReactNode;
 }>;
 
 type ConsumerExactReleaseActionProps = Readonly<{
@@ -34,6 +39,10 @@ type ConsumerUnavailablePackageActionProps = Readonly<{
   interactive: boolean;
 }>;
 
+type ConsumerPackageLinksProps = Readonly<{
+  packageId: string;
+}>;
+
 export type ConsumerRegistryStatusProps = Readonly<{
   failureCategory: WorkshopRegistryFailureCategory;
   failureId?: string | null;
@@ -41,6 +50,9 @@ export type ConsumerRegistryStatusProps = Readonly<{
   onRetry(): void;
   status: ConsumerRegistryProjectionStatus;
 }>;
+
+/** The path of the Wiki's embed showing a release entry, or null when Registry shows the entry itself. */
+export type ConsumerEntryEmbedResolver = (entryId: string) => string | null;
 
 /**
  * Registry presentation owns layout and projection state. Feature-specific
@@ -55,6 +67,18 @@ type ConsumerRegistryActionSlots = Readonly<{
   RegistryStatus: ComponentType<ConsumerRegistryStatusProps>;
   UnavailablePackageAction:
     ComponentType<ConsumerUnavailablePackageActionProps>;
+  /**
+   * Links from a package's latest page to its pages outside Workshop on the
+   * same site. The app decides whether any exist; Registry only places them.
+   */
+  PackageLinks?: ComponentType<ConsumerPackageLinksProps>;
+  /**
+   * A hook giving, for one release, the embed of each entry whose public Wiki
+   * document was written against that release. The app decides which entries
+   * have one; Registry asks only for character and worldbook entries and opens
+   * the embed in place of its own preview.
+   */
+  useEntryWikiEmbed?: (packageId: string, version: string) => ConsumerEntryEmbedResolver;
 }>;
 
 /** The consumer's verdict on whether an installed package has a newer release. */

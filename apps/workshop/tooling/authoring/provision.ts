@@ -2,7 +2,7 @@ import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryUnion } from '@dao
 import { WorkshopAuthoringEntryCommandSchemaVersion, withDerivedEntryFields } from '@daoyuan/editor/domain/entry-mutations';
 import { updateDraftBasicBodySchemaV1, updateDraftRelationsBodySchemaV1 } from '@daoyuan/editor/domain/section-mutations';
 import { parseTavernJsonImport, type TavernJsonImportExistingEntry } from '@daoyuan/editor/domain/tavern-json-import';
-import type { WorkshopAuthoringProvision } from '@daoyuan/ops-cli/app';
+import type { WorkshopAuthoringProvision } from '@daoyuan/app-manifest/provisions';
 
 /** Use Editor's native importer and normalization for every supported entry kind. */
 export const workshopAuthoring = {

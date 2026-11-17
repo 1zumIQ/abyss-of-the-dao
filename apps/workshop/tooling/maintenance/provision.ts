@@ -1,7 +1,7 @@
 import { safeFailureCode } from '@daoyuan/cli/failure';
 import { blocked } from '@daoyuan/cli/operation';
 import { targetEnvironmentFileName } from '@daoyuan/cli/target';
-import type { RevalidationSmokeProvision } from '@daoyuan/ops-cli/app';
+import type { RevalidationSmokeProvision } from '@daoyuan/app-manifest/provisions';
 
 import {
   prepareWorkshopRevalidationSmoke,

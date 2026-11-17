@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { dymodManifestSchemaV1, type DymodManifestV1 } from '@daoyuan/domain/mod-content';
+import { dymodManifestSchemaV1, type DymodManifestV1 } from '@daoyuan/domain/mod-content/manifest';
 import { type WorldbookEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';

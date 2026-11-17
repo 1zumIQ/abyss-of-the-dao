@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { WorkshopAuthoringProvision } from '@daoyuan/app-manifest/provisions';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { workshopAuthoring } from './provision';
 
 describe('CLI native authoring', () => {
+  it('restates exactly the entry kinds Domain names in the App manifest contract', () => {
+    // The App manifest cannot depend on Domain: every deployed App, Wiki included, depends on it.
+    expectTypeOf<Parameters<WorkshopAuthoringProvision['prepareConversion']>[1]>()
+      .toEqualTypeOf<WorkshopEntityEntryKind>();
+    expectTypeOf<ReturnType<WorkshopAuthoringProvision['prepareImport']>['resources'][number]['resourceKind']>()
+      .toEqualTypeOf<WorkshopEntryResourceKind>();
+  });
+
   it('preserves a disabled Character Script and its executable content', () => {
     const content = 'import "https://example.com/native.js";\n$("<div>中文</div>");';
     const preview = workshopAuthoring.prepareImport({

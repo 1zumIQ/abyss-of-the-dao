@@ -15,29 +15,42 @@ import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-mod
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-import { previewDetails, previewProjection, unavailableActions } from '@daoyuan/previewer/testing/preview-panel-fixture';
+import {
+  configurationPreviewDetails,
+  configurationPreviewProjection,
+  previewDetails,
+  previewProjection,
+  unavailableActions,
+} from '@daoyuan/previewer/testing/preview-panel-fixture';
 
 import './fixture.css';
 
+/*
+ * The dock over a page, from the URL: `dismissal` reads no card, `configuration` reads the configuration canvas's
+ * sample card with its conflict and three undo steps, and `expanded=false` starts collapsed.
+ */
 const parameters = new URLSearchParams(window.location.search);
 const emptyPreview = parameters.has('dismissal');
+const configuration = parameters.has('configuration');
+const settled = async () => true;
 const preview: PreviewPanelContentProps['preview'] = {
   presentMessage: () => 'Preview action unavailable',
   state: {
     analysis: emptyPreview
       ? { status: 'no-verdict', verdict: null, reason: 'pending-card-context' }
-      : { status: 'verdict', verdict: 'valid', reason: null },
+      : { status: 'verdict', verdict: configuration ? 'invalid' : 'valid', reason: null },
     readOnly: false,
-    card: emptyPreview ? null : { status: 'exact', coreVersion: '51.0.0' },
-    undoDepth: 0,
+    card: emptyPreview ? null : { status: 'exact', coreVersion: configuration ? '5.5.0' : '51.0.0' },
+    undoDepth: configuration ? 3 : 0,
     packageIntentDirection: null,
-    projection: emptyPreview ? createEmptyLocalPreviewProjectionV1() : previewProjection,
+    projection: emptyPreview ? createEmptyLocalPreviewProjectionV1()
+      : configuration ? configurationPreviewProjection() : previewProjection,
   },
   revision: 1,
   actionError: null,
   registry: { status: 'available', source: 'current', error: null },
   tavern: { bridge: { status: 'unavailable' }, operation: { status: 'idle' }, snapshotAvailable: false },
-  localDetails: {
+  localDetails: configuration ? configurationPreviewDetails : {
     ...previewDetails,
     loadNode: async (request, options) => {
       if (parameters.has('hold-details')) {
@@ -47,7 +60,9 @@ const preview: PreviewPanelContentProps['preview'] = {
       return previewDetails.loadNode(request, options);
     },
   },
-  actions: unavailableActions,
+  actions: configuration
+    ? { ...unavailableActions, repair: async () => 'applied' as const, undo: settled, resetChanges: settled }
+    : unavailableActions,
 };
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) {
@@ -76,6 +91,12 @@ function App() {
         >
           <main className="c-workshop-main">
             <h1>Preview dismissal fixture</h1>
+            {configuration ? (
+              // A directory's worth of cards behind the dock.
+              <ul aria-label="Directory" className="fixture-directory">
+                {Array.from({ length: 24 }, (_, index) => <li key={index}>Work {index + 1}</li>)}
+              </ul>
+            ) : null}
             {/* Mirrors the release gallery thumbnail: the press starts on a child image and can
                 end on the parent button's own padding, so the click retargets to the button. */}
             <button

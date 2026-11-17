@@ -14,7 +14,6 @@ import {
 } from './image-manifest';
 import {
   buildImageAssetKey,
-  decodeImageAssetManifestForSync,
   groupEntriesBySourceUrl,
   readSourceImageEntries,
   selectHashPrefix,
@@ -168,17 +167,13 @@ describe('Image Manifest current schema', () => {
     })).toThrow('Failed to decode image asset manifest (schemaVersion: 4)');
   });
 
-  it('starts an empty current manifest for an explicit full rebuild only', () => {
-    const oldManifest = { schemaVersion: 3, entries: { legacy: {} } };
-
-    expect(decodeImageAssetManifestForSync(oldManifest, true))
-      .toEqual(createImageAssetManifest());
-    expect(() => decodeImageAssetManifestForSync(oldManifest, false))
+  it('rejects pre-envelope and future manifests instead of starting empty', () => {
+    expect(() => decodeImageAssetManifest({ schemaVersion: 3, entries: { legacy: {} } }))
       .toThrow('Failed to decode image asset manifest (schemaVersion: 3)');
-    expect(() => decodeImageAssetManifestForSync({
+    expect(() => decodeImageAssetManifest({
       schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION + 1,
       data: {},
-    }, true)).toThrow(
+    })).toThrow(
       `Failed to decode image asset manifest (schemaVersion: ${
         IMAGE_ASSET_MANIFEST_SCHEMA_VERSION + 1
       })`,

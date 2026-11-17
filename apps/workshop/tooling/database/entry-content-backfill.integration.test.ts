@@ -7,8 +7,8 @@ import {
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { materializeWorkshopEntries, WORKSHOP_ENTRY_CONTENT_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
@@ -18,9 +18,9 @@ import { reconstructLegacyEntryContentRecord } from '@daoyuan/domain/submission/
 import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { createValidValidationSnapshot } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-slice-storage';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { v7 as uuidV7 } from 'uuid';
 

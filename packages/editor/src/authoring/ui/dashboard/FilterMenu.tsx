@@ -9,11 +9,12 @@ import { InputGroupButton } from '@daoyuan/ui/input-group';
 import { SlidersHorizontal } from 'lucide-react';
 
 import type { WorkshopAuthoringDashboardStageV1 } from '@daoyuan/editor/authoring/domain';
+import { AUTHORING_DASHBOARD_TYPE_FILTERS } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
 import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './StatusProgress';
 
 export type DashboardStageFilter = 'all' | WorkshopAuthoringDashboardStageV1;
-export type DashboardTypeFilter = 'all' | 'mod' | 'dlc';
+export type DashboardTypeFilter = typeof AUTHORING_DASHBOARD_TYPE_FILTERS[number];
 export type DashboardSort = 'updated' | 'name';
 
 export interface DashboardFilterMenuProps {
@@ -96,7 +97,7 @@ export function FilterMenu({
               onValueChange={(value) => onTypeChange(value as DashboardTypeFilter)}
               value={type}
             >
-              {(['all', 'mod', 'dlc'] as const).map((value) => (
+              {AUTHORING_DASHBOARD_TYPE_FILTERS.map((value) => (
                 <DropdownMenuPrimitive.RadioItem
                   className="c-dashboard-filter-option"
                   key={value}

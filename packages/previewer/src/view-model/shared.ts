@@ -1,9 +1,7 @@
 import { z } from 'zod';
 
-import {
-  deepFreezeLocalPreviewValue,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 export type LocalPreviewViewModelNodeKindV1 = 'component' | 'package';
 

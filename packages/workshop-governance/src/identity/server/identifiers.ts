@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHmac } from 'node:crypto';
 
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { discordSubjectSchema } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 

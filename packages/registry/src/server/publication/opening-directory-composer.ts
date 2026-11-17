@@ -1,22 +1,20 @@
 import 'server-only';
 
-
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { verifyReleaseDocumentBytesAgainstIndexReleaseV1, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot';
+import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
 /** Resolves only each package's currently visible release, under its pinned Index identity. */
 export async function composeRegistryOpeningDirectory(input: Readonly<{
   index: RegistryIndex;
   readReleaseDocument(pathname: string): Promise<Uint8Array>;
   incoming?: Readonly<{ packageId: string; version: string; bytes: Uint8Array }>;
-  beforeBatch?(): Promise<void>;
 }>): Promise<VerifiedOpeningDirectoryV1> {
   const releases: Parameters<typeof buildOpeningDirectory>[0][number][] = [];
   const selected = selectOpeningDirectoryReleases(input.index);
-  // Bound both document count and bytes, and renew once per batch, rather than
-  // serializing every GET behind a separate claim transaction.
+  // Bound both document count and bytes per batch.
   const batchSize = 4;
   for (let offset = 0; offset < selected.length;) {
     let end = offset;
@@ -27,7 +25,6 @@ export async function composeRegistryOpeningDirectory(input: Readonly<{
       byteLength += nextByteLength;
       end += 1;
     }
-    await input.beforeBatch?.();
     const batch = await Promise.allSettled(selected.slice(offset, end).map(async ({ pkg, release }) => {
       const bytes = input.incoming?.packageId === pkg.packageId && input.incoming.version === release.version
         ? input.incoming.bytes

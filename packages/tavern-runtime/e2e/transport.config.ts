@@ -10,6 +10,9 @@ export default defineConfig({
   use: { trace: 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    { name: 'webkit', use: { browserName: 'webkit' } },
+    // The cloud image lacks one WebKit library; `verify:local:cloud` sets this.
+    ...(process.env.DAOYUAN_CLOUD_SKIP_WEBKIT === 'true'
+      ? []
+      : [{ name: 'webkit', use: { browserName: 'webkit' as const } }]),
   ],
 });

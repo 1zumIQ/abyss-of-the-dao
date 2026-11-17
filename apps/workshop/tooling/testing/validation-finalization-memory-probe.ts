@@ -4,7 +4,7 @@ import {
   authoringDraftCodec,
   authoringDraftDataSchema,
   materializedAuthoringDraftDataSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   createValidTrustedCatalog,
   createValidValidationDraft,
@@ -25,7 +25,7 @@ import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';
@@ -36,8 +36,7 @@ import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-d
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const workflowRunId = 'validation:finalization-memory-probe';
-const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
+const executionId = `validation-${validationTestIds.validationRunId}`;
 const shape = process.argv[2];
 assert(shape === 'control' || shape === 'large');
 
@@ -184,13 +183,12 @@ try {
     catalog,
     registry: activeWorkshopValidationRuleset,
     runTransaction: (operation) => transaction(operation),
-    generateId: () => claimToken,
     createEntryContentResolver: () => createTestEntryContentStore().resolver,
   });
   if (globalThis.gc) globalThis.gc();
   const settled = await service.executeValidationAttempt(
     validationTestIds.validationRunId,
-    workflowRunId,
+    executionId,
   );
   assert.equal(settled.kind, 'settled');
   assert.equal(settled.run.status, 'completed');

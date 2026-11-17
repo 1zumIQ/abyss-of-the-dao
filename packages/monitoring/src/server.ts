@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { readBearerCredential, secretsEqual } from '@daoyuan/crypto/secret';
+import { productionReadinessSecretSchema } from '@daoyuan/monitoring/production-readiness-secret';
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
@@ -34,20 +35,6 @@ const componentSchema = z.string()
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 const zoneSchema = z.enum(['wiki', 'workshop']);
-const productionReadinessSecretSchema = z.base64url().max(256).superRefine(
-  (value, context) => {
-    const decoded = Buffer.from(value, 'base64url');
-    if (
-      decoded.byteLength !== 32
-      || decoded.toString('base64url') !== value
-    ) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Expected a canonical Base64URL encoding of 32 random bytes',
-      });
-    }
-  },
-);
 
 const RETRY_AFTER_SECONDS = '5';
 

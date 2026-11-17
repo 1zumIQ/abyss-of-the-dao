@@ -29,6 +29,7 @@ vi.mock('next/link', async () => {
 
 const character = {
   id: 1,
+  entryId: 'wiki:1',
   name: '林若悠',
   aliases: ['玉灵宫圣女'],
   affiliation: '玉灵宫',
@@ -59,7 +60,7 @@ describe('CharacterCard', () => {
     render(
       <CharacterCard
         character={character}
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -73,7 +74,7 @@ describe('CharacterCard', () => {
     render(
       <CharacterCard
         character={character}
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -87,7 +88,7 @@ describe('CharacterCard', () => {
     render(
       <CharacterCard
         character={character}
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51' }}
         favorite
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -120,7 +121,7 @@ describe('CharacterCard', () => {
     render(
       <CharacterCard
         character={maleWithFemalePortrait}
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -155,7 +156,7 @@ describe('CharacterCard', () => {
     const { rerender } = render(
       <CharacterCard
         character={maleWithFemalePortrait}
-        version="v52"
+        source={{ kind: 'builtin', version: 'v52' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -172,7 +173,7 @@ describe('CharacterCard', () => {
     rerender(
       <CharacterCard
         character={character}
-        version="v52"
+        source={{ kind: 'builtin', version: 'v52' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -201,7 +202,7 @@ describe('CharacterCard', () => {
     const { rerender } = render(
       <CharacterCard
         character={characterWithSpecialPortrait}
-        version="v52"
+        source={{ kind: 'builtin', version: 'v52' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -214,7 +215,7 @@ describe('CharacterCard', () => {
     rerender(
       <CharacterCard
         character={character}
-        version="v52"
+        source={{ kind: 'builtin', version: 'v52' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -228,7 +229,7 @@ describe('CharacterCard', () => {
     render(
       <CharacterCard
         character={character}
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -246,7 +247,7 @@ describe('CharacterCard', () => {
     render(
       <CharacterCard
         character={character}
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -277,7 +278,7 @@ describe('CharacterCard', () => {
     render(
       <CharacterCard
         character={character}
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51' }}
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
@@ -304,7 +305,7 @@ describe('CharacterCard', () => {
     const onRouteIntent = vi.fn();
     const props = {
       character,
-      version: 'v51' as const,
+      source: { kind: 'builtin', version: 'v51' } as const,
       favorite: false,
       onToggleFavorite: vi.fn(),
       onOpen: vi.fn(),

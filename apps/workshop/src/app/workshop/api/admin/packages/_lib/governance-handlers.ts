@@ -29,6 +29,7 @@ import {
 const LIMIT_PATTERN = /^(?:[1-9]|[1-9]\d|100)$/u;
 const QUERY_KEYS: ReadonlySet<string> = new Set([
   'schemaVersion',
+  'q',
   'packageType',
   'deletion',
   'cursorFirstPublishedAt',
@@ -60,6 +61,7 @@ export function parsePackageGovernanceQuery(request: Request) {
   const limit = values.get('limit');
   if (limit !== undefined && !LIMIT_PATTERN.test(limit)) return null;
   const parsed = listWorkshopPackageGovernanceQuerySchemaV1.safeParse({
+    ...(values.has('q') ? { search: values.get('q') } : {}),
     ...(values.has('packageType') ? { packageType: values.get('packageType') } : {}),
     ...(values.has('deletion') ? { deletion: values.get('deletion') } : {}),
     ...(cursor ? { cursor: cursor.data } : {}),

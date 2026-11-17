@@ -17,11 +17,22 @@ describe('notification failure correlation', () => {
   const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
   const client = createNotificationAdministrationClient(administrationTestHost);
 
-  it('requests the delivery API path', async () => {
-    const fetch = vi.fn(async () => Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 }));
+  it('requests the delivery API path with only the parameters that narrow the list', async () => {
+    const fetch = vi.fn(async (_path: string, _init?: RequestInit) => Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 }));
     vi.stubGlobal('fetch', fetch);
-    await client.loadNotifications(2).catch(() => undefined);
-    expect(fetch).toHaveBeenCalledWith(`${ADMINISTRATION_TEST_API_PATH}?page=2`, expect.objectContaining({ method: 'GET', cache: 'no-store' }));
+    await client.loadAnnouncements({ search: '', polls: 'all', cursor: null }).catch(() => undefined);
+    expect(fetch).toHaveBeenLastCalledWith(ADMINISTRATION_TEST_API_PATH, expect.objectContaining({ method: 'GET', cache: 'no-store' }));
+    const cursor = { publishedAt: 1_700_000_000_000, id: '8ca6f7fc-fae0-4469-baf8-59b8fe076d60' };
+    await client.loadAnnouncements({ search: '版本 更新', polls: 'open', cursor }).catch(() => undefined);
+    const url = new URL(String(fetch.mock.lastCall?.[0]), 'https://admin.test');
+    expect(url.pathname).toBe(ADMINISTRATION_TEST_API_PATH);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ q: '版本 更新', polls: 'open', cursor: `${cursor.publishedAt}.${cursor.id}` });
+    const everything = { search: '', sender: null, sent: 'all', read: 'any' } as const;
+    await client.loadMessages({ ...everything, cursor: null }).catch(() => undefined);
+    expect(fetch).toHaveBeenLastCalledWith(`${ADMINISTRATION_TEST_API_PATH}/messages`, expect.anything());
+    await client.loadMessages({ search: '@qingfeng', sender: 'workflow:review', sent: '7d', read: 'unread', cursor: null }).catch(() => undefined);
+    expect(Object.fromEntries(new URL(String(fetch.mock.lastCall?.[0]), 'https://admin.test').searchParams))
+      .toEqual({ q: '@qingfeng', sender: 'workflow:review', sent: '7d', read: 'unread' });
     // Expected rejections are not reported.
     expect(reportedAdministrationFailures).toEqual([]);
   });
@@ -32,7 +43,7 @@ describe('notification failure correlation', () => {
       { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
     )));
 
-    const error = await client.loadNotifications(1).catch((caught: unknown) => caught);
+    const error = await client.loadMessages({ search: '', sender: null, sent: 'all', read: 'any', cursor: null }).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: 'UNAVAILABLE', failureId });
     if (scenario === 'decode') expect(error).toMatchObject({ cause: expect.any(SyntaxError) });
     expect(reportedAdministrationFailures).toEqual([{ error, failureId }]);

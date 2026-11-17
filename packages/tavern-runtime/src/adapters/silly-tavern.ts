@@ -1,6 +1,7 @@
 import {
+  WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
+  WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  WORKSHOP_TAVERN_READ_LIMITS,
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernEnvironmentSchemaV2,
   workshopTavernObservedRegexSchemaV1,
@@ -19,6 +20,7 @@ import {
   type WorkshopTavernUnusableRegexV1,
   type WorkshopTavernUnusableWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   inspectTavernHelperScriptTreesV1,
   workshopTavernObservedScriptSchemaV1,
@@ -33,9 +35,12 @@ import {
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
   WORKSHOP_TAVERN_EXTRA_KEY,
+  WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
   controlEntryKindOf,
   decodeWorkshopTavernBindingEntry,
+  workshopTavernCharacterIdSchema,
+  workshopTavernWorldbookNameSchema,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 
@@ -52,17 +57,9 @@ const HOST_MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const HOST_MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
 
-const characterIdSchema = z.string()
-  .min(1)
-  .max(1_024)
-  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value));
-const worldbookNameSchema = z.string()
-  .min(1)
-  .max(1_024)
-  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value));
 export const workshopTavernCharacterBindingsSchema = z.strictObject({
-  primary: worldbookNameSchema.nullable(),
-  additional: z.array(worldbookNameSchema)
+  primary: workshopTavernWorldbookNameSchema.nullable(),
+  additional: z.array(workshopTavernWorldbookNameSchema)
     .max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks)
     .refine((names) => new Set(names).size === names.length),
 });
@@ -72,7 +69,7 @@ const characterSessionIndexSchema = z.union([
 ]);
 const characterRegexTargetSchema = z.object({
   sessionIndex: characterSessionIndexSchema,
-  avatar: characterIdSchema,
+  avatar: workshopTavernCharacterIdSchema,
 });
 const characterRegexCaptureSchema = z.object({
   target: characterRegexTargetSchema,
@@ -111,7 +108,7 @@ const readEvidenceSchema = z.strictObject({
     lastChunkMs: z.number().int().nonnegative().optional(),
     downloadedMs: z.number().int().nonnegative().optional(),
     parsedMs: z.number().int().nonnegative().optional(),
-  })).max(16),
+  })).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
   omittedCount: z.number().int().nonnegative(),
 });
 
@@ -371,18 +368,15 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
 }>;
 
-const WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS = Object.freeze({
-  /** Cards with saved Workshop links, and requested cards, each. */
-  cards: 1_024,
-} as const);
-
+// Cards with saved Workshop links, and requested cards, are each bounded by
+// the maintenance linking-card count.
 const characterLinksSchema = z.strictObject({
   cards: z.array(z.strictObject({
-    characterKey: z.string().max(1_024),
-    characterId: characterIdSchema.nullable(),
+    characterKey: z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId),
+    characterId: workshopTavernCharacterIdSchema.nullable(),
     displayName: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).nullable(),
-    worldbookNames: z.array(worldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
-  })).max(WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS.cards * 2),
+    worldbookNames: z.array(workshopTavernWorldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
+  })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards * 2),
   complete: z.boolean(),
   diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
 });
@@ -1373,7 +1367,7 @@ function createReadAdapter(
     async getCurrentCharacterId(): Promise<string> {
       return withDiagnostic(
         { stage: 'character-session', field: 'character-id' },
-        async () => characterIdSchema.parse(
+        async () => workshopTavernCharacterIdSchema.parse(
           await withDeadline('getCurrentCharacterId', () => host.getCurrentCharacterId()),
         ),
       );
@@ -1399,7 +1393,7 @@ function createReadAdapter(
       }
       const candidateNames = await withDiagnostic(
         { stage: 'ownership-scan', field: 'worldbook-names' },
-        async () => z.array(worldbookNameSchema).parse(uniqueNames.filter((name) => (
+        async () => z.array(workshopTavernWorldbookNameSchema).parse(uniqueNames.filter((name) => (
           name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
         ))),
       );
@@ -1491,7 +1485,7 @@ function createReadAdapter(
       const candidates = [
         ...workshopNames.filter((name) => linked.has(name)),
         ...workshopNames.filter((name) => !linked.has(name)),
-      ].filter((name) => worldbookNameSchema.safeParse(name).success);
+      ].filter((name) => workshopTavernWorldbookNameSchema.safeParse(name).success);
       let omittedBookCount = workshopNames.length - candidates.length;
       let entryCount = 0;
       const books: WorkshopTavernInstallationScanBook[] = [];
@@ -1558,8 +1552,8 @@ function createReadAdapter(
               'SillyTavern character links are unavailable',
             );
           }
-          const requested = z.array(characterIdSchema)
-            .max(WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS.cards)
+          const requested = z.array(workshopTavernCharacterIdSchema)
+            .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards)
             .parse([...new Set(characterIds)]);
           return characterLinksSchema.parse(await withDeadline(
             'describeWorkshopCharacterLinks',
@@ -1572,7 +1566,7 @@ function createReadAdapter(
     async readWorldbook(name, options): Promise<WorkshopTavernWorldbookProjection> {
       const parsedName = await withDiagnostic(
         { stage: 'content-projection', field: 'worldbook' },
-        async () => worldbookNameSchema.parse(name),
+        async () => workshopTavernWorldbookNameSchema.parse(name),
       );
       return withDiagnostic(
         { stage: 'content-projection', field: 'worldbook-entry' },
@@ -1799,7 +1793,7 @@ export function createSillyTavernWorkshopAdapter(
               fields: toRawCharacterRegex(regex),
             };
           });
-          const managedOrderIds = z.array(z.string().min(1).max(256))
+          const managedOrderIds = z.array(z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier))
             .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
             .parse(mutation.managedOrderIds);
           await withMutationConflict(() => host.mutateWorkshopCharacterRegexes({
@@ -1869,7 +1863,7 @@ export function createSillyTavernWorkshopAdapter(
         { stage: 'apply-write', field: 'worldbook-entry' },
         () => withMutationConflict(() => (applyWrites?.setWorkshopWorldbookEntriesEnabled
           ?? host.setWorkshopWorldbookEntriesEnabled)(
-          worldbookNameSchema.parse(name),
+          workshopTavernWorldbookNameSchema.parse(name),
           parsedChanges,
           expected?.rawFingerprint,
         )),
@@ -1882,7 +1876,7 @@ export function createSillyTavernWorkshopAdapter(
       expected: WorkshopTavernWorldbookProjection | null,
       entries: readonly WorkshopTavernHostWorldbookEntry[],
     ): Promise<WorkshopTavernWriteResult> {
-      const parsedName = worldbookNameSchema.parse(name);
+      const parsedName = workshopTavernWorldbookNameSchema.parse(name);
       if (expected !== null && expected.name !== parsedName) {
         throw new WorkshopTavernMutationConflictError();
       }
@@ -1908,7 +1902,7 @@ export function createSillyTavernWorkshopAdapter(
     ): Promise<void> {
       await withMutationConflict(() => (host.applyWorldbookWrites?.rebindWorkshopCharacterWorldbooks
         ?? host.rebindWorkshopCharacterWorldbooks)(
-        characterIdSchema.parse(expectedCharacterId),
+        workshopTavernCharacterIdSchema.parse(expectedCharacterId),
         workshopTavernCharacterBindingsSchema.parse(expectedBindings),
         workshopTavernCharacterBindingsSchema.parse(targetBindings),
       ));
@@ -1935,7 +1929,7 @@ export function createSillyTavernWorkshopAdapter(
               reason: 'host-capability-unavailable',
             }, undefined, 'not-submitted');
           }
-          const parsedName = worldbookNameSchema.parse(name);
+          const parsedName = workshopTavernWorldbookNameSchema.parse(name);
           if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
             throw new WorkshopTavernMutationConflictError();
           }
@@ -1962,7 +1956,7 @@ export function createSillyTavernWorkshopAdapter(
               reason: 'host-capability-unavailable',
             }, undefined, 'not-submitted');
           }
-          const parsedName = worldbookNameSchema.parse(name);
+          const parsedName = workshopTavernWorldbookNameSchema.parse(name);
           if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
             throw new WorkshopTavernMutationConflictError();
           }

@@ -8,14 +8,9 @@ import 'server-only';
 import { z } from 'zod';
 import { createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
-  APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES,
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
-} from '@daoyuan/applause/domain';
-
-export {
-  APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
 } from '@daoyuan/applause/domain';
 
 const safeNonNegativeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -42,13 +37,6 @@ const accountDayStateDataSchema = z.object({
   characterAppliedDeltas: z.record(characterIdSchema, characterAppliedDeltaSchema),
 }).superRefine((data, context) => {
   const characterAppliedDeltas = Object.values(data.characterAppliedDeltas);
-  if (characterAppliedDeltas.length > APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES) {
-    context.addIssue({
-      code: 'custom',
-      path: ['data', 'characterAppliedDeltas'],
-      message: 'Too many character quota entries',
-    });
-  }
   const characterTotal = characterAppliedDeltas.reduce((sum, value) => sum + value, 0);
   if (characterTotal > data.accountAppliedDelta) {
     context.addIssue({
@@ -63,19 +51,17 @@ const accountDayStateCodec = createVersionedEnvelopeCodec({
   schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   dataSchema: accountDayStateDataSchema,
   persistedSchema: z.union([
-    legacyAccountDayStateSchema,
     z.object({
       schemaVersion: z.literal(APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION),
       data: accountDayStateDataSchema,
     }),
+    legacyAccountDayStateSchema,
   ]),
-  migrate: (persisted) => Array.isArray(persisted)
-    ? {
-        dayBucket: persisted[1],
-        accountAppliedDelta: persisted[2],
-        characterAppliedDeltas: {},
-      }
-    : persisted.data,
+  migrate: ([, dayBucket, accountAppliedDelta]) => ({
+    dayBucket,
+    accountAppliedDelta,
+    characterAppliedDeltas: {},
+  }),
 });
 
 export const accountDayStateSchema = accountDayStateCodec.currentSchema;

@@ -1,8 +1,9 @@
 import semver from 'semver';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {
@@ -27,8 +28,8 @@ import {
   type SelectedResolutionNode,
 } from '@daoyuan/domain/resolution/graph';
 import type {
-  RegistryAvailablePackageReleaseV5,
-  RegistryAvailablePackageV5,
+  RegistryAvailablePackageReleaseV6,
+  RegistryAvailablePackageV6,
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -55,7 +56,7 @@ const DEFAULT_MAX_SOLVER_ITERATIONS = 2_000_000;
 const DEFAULT_MAX_DURATION_MS = 5_000;
 
 type AvailableRelease = Extract<
-  RegistryAvailablePackageReleaseV5,
+  RegistryAvailablePackageReleaseV6,
   { availability: 'available' }
 >;
 
@@ -69,9 +70,9 @@ type CatalogVersion = Readonly<{
 
 type CatalogNode = Readonly<{
   nodeId: string;
-  kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
+  kind: 'component' | WorkshopPackageType | 'unknown-package';
   versions: readonly CatalogVersion[];
-  packageRecord: RegistryAvailablePackageV5 | null;
+  packageRecord: RegistryAvailablePackageV6 | null;
 }>;
 
 type CompiledManifest = Readonly<{
@@ -728,7 +729,7 @@ function resolvedPackagesAndGraph(
     .map(([nodeId, version]) => {
       const node = compiled.nodes.get(nodeId);
       const release = version.release;
-      if (!node || !release || (node.kind !== 'dlc' && node.kind !== 'mod')) {
+      if (!node || !release || node.kind === 'component' || node.kind === 'unknown-package') {
         throw new ResolverAdapterInputError('Solver package selection is not installable');
       }
       return {

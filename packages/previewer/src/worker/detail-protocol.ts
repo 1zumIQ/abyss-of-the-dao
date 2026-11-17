@@ -1,6 +1,3 @@
-import {
-  createCurrentVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -11,10 +8,10 @@ import {
   localPreviewInteractionNodeSchemaV1,
 } from '@daoyuan/previewer/view-model';
 
-import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
+import { workshopWorkerExceptionSchema } from './worker-exception';
 
-/** v3 adds the Worker's failure ID and carries the exception as bounded text. */
-export const WorkshopLocalPreviewDetailMessageSchemaVersion = 3 as const;
+// Selected details travel on the main Preview channel's dedicated Worker, which
+// comes from the page's own build, so messages carry no Envelope.
 
 const requestIdSchema = z.string()
   .min(1)
@@ -28,7 +25,7 @@ const detailRequestMetadataShape = {
   sessionRevision: sessionRevisionSchema,
 } as const;
 
-const workshopLocalPreviewDetailRequestDataSchema =
+const workshopLocalPreviewDetailRequestSchema =
   z.discriminatedUnion('kind', [
     z.object({
       ...detailRequestMetadataShape,
@@ -43,7 +40,7 @@ const workshopLocalPreviewDetailRequestDataSchema =
     }),
   ]);
 
-const workshopLocalPreviewDetailErrorCodeSchemaV1 = z.enum([
+const workshopLocalPreviewDetailErrorCodeSchema = z.enum([
   'PREVIEW_NOT_READY',
   'PACKAGE_NOT_FOUND',
   'ENTRY_NOT_FOUND',
@@ -52,7 +49,7 @@ const workshopLocalPreviewDetailErrorCodeSchemaV1 = z.enum([
   'INTERNAL',
 ]);
 
-const workshopLocalPreviewDetailResponseDataSchema =
+const workshopLocalPreviewDetailResponseSchema =
   z.discriminatedUnion('status', [
     z.object({
       channel: z.literal('local-preview-detail'),
@@ -81,13 +78,13 @@ const workshopLocalPreviewDetailResponseDataSchema =
        * action diagnostic; this channel reports the code only, so the reader
        * treats it exactly like every other unbuildable detail.
        */
-      code: workshopLocalPreviewDetailErrorCodeSchemaV1,
+      code: workshopLocalPreviewDetailErrorCodeSchema,
       /**
        * The ID of the Worker's own Console record of an unexpected failure,
        * which the page reuses for its report so both records correlate.
        */
       failureId: z.uuid().optional(),
-      exception: workshopWorkerExceptionSchemaV1.optional(),
+      exception: workshopWorkerExceptionSchema.optional(),
     }),
     z.object({
       channel: z.literal('local-preview-detail'),
@@ -97,45 +94,36 @@ const workshopLocalPreviewDetailResponseDataSchema =
     }),
   ]);
 
-const requestCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
-  dataSchema: workshopLocalPreviewDetailRequestDataSchema,
-});
-const responseCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
-  dataSchema: workshopLocalPreviewDetailResponseDataSchema,
-});
-
 export type WorkshopLocalPreviewDetailRequest = z.infer<
-  typeof workshopLocalPreviewDetailRequestDataSchema
+  typeof workshopLocalPreviewDetailRequestSchema
 >;
 export type WorkshopLocalPreviewDetailResponse = z.infer<
-  typeof workshopLocalPreviewDetailResponseDataSchema
+  typeof workshopLocalPreviewDetailResponseSchema
 >;
-export type WorkshopLocalPreviewDetailErrorCodeV1 = z.infer<
-  typeof workshopLocalPreviewDetailErrorCodeSchemaV1
+export type WorkshopLocalPreviewDetailErrorCode = z.infer<
+  typeof workshopLocalPreviewDetailErrorCodeSchema
 >;
 
 export function encodeWorkshopLocalPreviewDetailRequest(
   input: WorkshopLocalPreviewDetailRequest,
-) {
-  return requestCodec.encode(input);
+): WorkshopLocalPreviewDetailRequest {
+  return workshopLocalPreviewDetailRequestSchema.parse(input);
 }
 
 export function decodeWorkshopLocalPreviewDetailRequest(
   input: unknown,
 ): WorkshopLocalPreviewDetailRequest {
-  return requestCodec.decode(input).data;
+  return workshopLocalPreviewDetailRequestSchema.parse(input);
 }
 
 export function encodeWorkshopLocalPreviewDetailResponse(
   input: WorkshopLocalPreviewDetailResponse,
-) {
-  return responseCodec.encode(input);
+): WorkshopLocalPreviewDetailResponse {
+  return workshopLocalPreviewDetailResponseSchema.parse(input);
 }
 
 export function decodeWorkshopLocalPreviewDetailResponse(
   input: unknown,
 ): WorkshopLocalPreviewDetailResponse {
-  return responseCodec.decode(input).data;
+  return workshopLocalPreviewDetailResponseSchema.parse(input);
 }

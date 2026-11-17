@@ -2,8 +2,8 @@ import 'server-only';
 
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {

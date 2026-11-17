@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
@@ -13,7 +13,7 @@ import {
 
 import {
   createDrizzleWorkshopContentDiffBaselinePort,
-} from '@daoyuan/review/content-diff';
+} from '@daoyuan/review/content-diff/drizzle-baseline';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import {

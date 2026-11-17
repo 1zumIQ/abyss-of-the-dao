@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, CheckCircle2, Copy, RotateCcw, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, isConfiguredLegacyOrigin, sanitizeReturnToPath } from '@/features/preferences/migration/preference-migration';
 import { decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker } from '@/features/preferences/migration/storage-codecs';
 import { normalizeOrigin } from '@daoyuan/http/origins';
@@ -137,6 +137,10 @@ export function DomainMigrationBannerContent({
     isVersionHydrated,
   } = useUserPreferences();
   const [isDismissed, setIsDismissed] = useState(false);
+  // Dismissing plays a short exit first and unmounts the banner when it ends. Without a running exit (reduced
+  // motion, or no Web Animations support) the banner goes at once.
+  const [isLeaving, setIsLeaving] = useState(false);
+  const bannerRef = useRef<HTMLElement>(null);
   const [hasStarted, setHasStarted] = useState(false);
   const [message, setMessage] = useState<DomainMigrationBannerMessage | null>(null);
   const [manualCode, setManualCode] = useState<string | null>(null);
@@ -146,7 +150,23 @@ export function DomainMigrationBannerContent({
     [currentOrigin, legacyOrigins],
   );
 
-  const isSessionDismissed = isDismissed || (isLegacyOrigin && readSessionDismissed());
+  useLayoutEffect(() => {
+    if (!isLeaving) return;
+    const animations = bannerRef.current?.getAnimations?.() ?? [];
+    if (animations.length === 0) {
+      setIsDismissed(true);
+      return;
+    }
+    let current = true;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (current) setIsDismissed(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [isLeaving]);
+
+  const isSessionDismissed = isDismissed || (isLegacyOrigin && !isLeaving && readSessionDismissed());
   const hasStartedMigration = hasStarted || (isLegacyOrigin && getMigrationStarted());
 
   if (!isLegacyOrigin || isSessionDismissed || !isFavoriteListHydrated || !isVersionHydrated) {
@@ -253,11 +273,15 @@ export function DomainMigrationBannerContent({
 
   function dismissForSession() {
     writeSessionDismissed();
-    setIsDismissed(true);
+    setIsLeaving(true);
   }
 
   return (
-    <aside className="c-domain-migration-banner" aria-label={t('oldDomainMigrationNotice')}>
+    <aside
+      ref={bannerRef}
+      className={isLeaving ? 'c-domain-migration-banner is-leaving' : 'c-domain-migration-banner'}
+      aria-label={t('oldDomainMigrationNotice')}
+    >
       <div className="c-domain-migration-banner__content">
         <div className="c-domain-migration-banner__copy">
           <div className="c-domain-migration-banner__meta">

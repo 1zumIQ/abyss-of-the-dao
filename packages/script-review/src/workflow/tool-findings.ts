@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 
 import type { ScriptReviewRunnerSpan, ScriptReviewScanResult } from './sandbox';
@@ -161,9 +162,14 @@ function findingsOf(scan: ScriptReviewScanResult): readonly Finding[] {
   }));
 }
 
+/** A finding's comparable key; a digest, since a finding's value is unbounded. */
+function findingKey({ key }: Pick<Finding, 'key'>): string {
+  return sha256Utf8(key);
+}
+
 /** Keys of a view's findings, which the derived scan compares against. */
 export function scriptReviewFindingKeys(scan: ScriptReviewScanResult): ReadonlySet<string> {
-  return new Set(findingsOf(scan).map(({ key }) => key));
+  return new Set(findingsOf(scan).map(findingKey));
 }
 
 /**
@@ -177,7 +183,7 @@ export function scriptReviewToolComments(
 ): readonly ScriptReviewComment[] {
   const locate = locator(view);
   return findingsOf(view.scan)
-    .filter(({ key }) => !exclude.has(key))
+    .filter((finding) => !exclude.has(findingKey(finding)))
     .map((finding) => {
       const first = [...finding.spans].sort((left, right) => left.start.line - right.start.line
         || left.start.column - right.start.column)[0];

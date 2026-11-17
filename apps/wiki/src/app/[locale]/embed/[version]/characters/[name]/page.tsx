@@ -3,7 +3,7 @@ import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharact
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { resolveEmbedModalPath } from '@/features/modal/embed/embed-modal-routes';
-import { getAllModalCharacterAssetParams, resolveModalCharacterAssetPage } from '@/features/modal/queries/asset-route';
+import { resolveModalCharacterAssetPage } from '@/features/modal/queries/asset-route';
 
 type CharacterEmbedPageParams = {
   version: string;
@@ -14,12 +14,12 @@ type CharacterEmbedPageProps = {
   params: Promise<CharacterEmbedPageParams>;
 };
 
+// Characters render on demand; the embed version layout rejects unknown
+// versions, and an unknown name is a stored 404.
 export const dynamic = 'force-static';
-export const revalidate = false;
-
-export async function generateStaticParams() {
-  return getAllModalCharacterAssetParams();
-}
+// Catalog content: refreshed on catalog change, see "Page refresh" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 31_536_000;
 
 export default async function CharacterEmbedPage({ params }: CharacterEmbedPageProps) {
   const resolution = await resolveModalCharacterAssetPage(await params);

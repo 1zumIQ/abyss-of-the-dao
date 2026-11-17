@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import {
+  APPLAUSE_MAX_BATCH_CHARACTERS,
+  APPLAUSE_MAX_BATCH_DELTA,
+  getBeijingPeriods,
+} from '@daoyuan/applause/domain';
 import {
   applauseQuotaResultSchema,
   applauseWriteCommandSchema,
-  applauseWriteResultSchema,
   decodeApplauseQuotaResult,
   decodeApplauseWriteResult,
   encodeApplauseQuotaCommand,
@@ -16,7 +19,6 @@ describe('applause Redis script protocol', () => {
 
   it('encodes one named write-command envelope', () => {
     const encoded = encodeApplauseWriteCommand({
-      limits: { write10s: 24, delta10s: 300, delta10m: 3_000, delta24h: 20_000 },
       periods: getBeijingPeriods(new Date(now)),
       increments: [{ characterId: 7, delta: 2 }],
     });
@@ -25,6 +27,23 @@ describe('applause Redis script protocol', () => {
       schemaVersion: 1,
       data: { increments: [{ characterId: 7, delta: 2 }] },
     });
+  });
+
+  it('bounds the write command by the domain batch caps', () => {
+    const periods = getBeijingPeriods(new Date(now));
+    const increments = (count: number, delta: number) => Array.from(
+      { length: count },
+      (_, index) => ({ characterId: index + 1, delta }),
+    );
+
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(APPLAUSE_MAX_BATCH_CHARACTERS, 1) }))
+      .not.toThrow();
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(APPLAUSE_MAX_BATCH_CHARACTERS + 1, 1) }))
+      .toThrow();
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(1, APPLAUSE_MAX_BATCH_DELTA) }))
+      .not.toThrow();
+    expect(() => encodeApplauseWriteCommand({ periods, increments: increments(1, APPLAUSE_MAX_BATCH_DELTA + 1) }))
+      .toThrow();
   });
 
   it('encodes an empty quota command as an extensible envelope', () => {
@@ -60,45 +79,9 @@ describe('applause Redis script protocol', () => {
     });
   });
 
-  it('rejects positional output as a current result', () => {
-    expect(applauseWriteResultSchema.safeParse([1, 2, now, resetAt]).success).toBe(false);
-  });
-
-  it('normalizes legacy positional quota and write results through the Zod union decoder', () => {
-    expect(decodeApplauseQuotaResult([1, 2, now, resetAt, 1], [7])).toEqual({
-      kind: 'ok',
-      quota: {
-        appliedDelta: 2,
-        characters: [{ characterId: 7, appliedDelta: 1 }],
-        redisNowMs: now,
-        resetAtMs: resetAt,
-      },
-    });
-
-    expect(decodeApplauseWriteResult([
-      1,
-      2,
-      now,
-      resetAt,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7,
-    ], [7])).toEqual({
-      kind: 'applied',
-      quota: {
-        appliedDelta: 2,
-        characters: [{ characterId: 7, appliedDelta: 2 }],
-        redisNowMs: now,
-        resetAtMs: resetAt,
-      },
-      applied: [{
-        characterId: 7,
-        counts: { day: 3, week: 4, month: 5, year: 6, total: 7 },
-      }],
-    });
+  it('rejects positional results from either bundled script', () => {
+    expect(() => decodeApplauseWriteResult([1, 2, now, resetAt], [])).toThrow();
+    expect(() => decodeApplauseQuotaResult([1, 2, now, resetAt])).toThrow();
   });
 
   it('rejects future and command-mismatched result envelopes', () => {

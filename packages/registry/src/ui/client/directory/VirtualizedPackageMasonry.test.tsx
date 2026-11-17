@@ -1,17 +1,43 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
 
-vi.mock('next/link', () => ({
-  default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
-}));
-
 const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+
+const items: PublicPackageListItemV1[] = Array.from({ length: 200 }, (_, index) => ({
+  packageId: `dlc:daoyuan.masonry_${index}`,
+  type: 'dlc',
+  publisher: null,
+  thumbnail: null,
+  latestRelease: {
+    version: '1.0.0', displayName: `Masonry ${index}`, summary: 'A package',
+    tags: [], publishedAt: '2026-09-12T00:00:00.000Z',
+  },
+}));
+const mountedCards = () => screen.getAllByRole('heading', { name: /^Masonry / });
+
+async function scrollTo(y: number) {
+  await act(async () => {
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: y });
+    fireEvent.scroll(window);
+  });
+}
+
+async function renderMasonry() {
+  const view = render(<VirtualizedPackageMasonry items={items} downloadCounts={new Map()} />);
+  await flushPendingUpdates();
+  return view;
+}
+
+beforeEach(() => {
+  // jsdom has no layout: give every element a 900x400 box so the window virtualizer can measure.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 400));
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
+});
 
 afterEach(async () => {
   // TanStack's 150ms scroll debounce can outlive jsdom unless it settles here.
@@ -21,47 +47,54 @@ afterEach(async () => {
 });
 
 describe('VirtualizedPackageMasonry', () => {
-  it('bounds mounted cards and reveals the appropriate results when scrolling down and back', async () => {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 400));
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
-    const items: PublicPackageListItemV1[] = Array.from({ length: 200 }, (_, index) => ({
-      packageId: `dlc:daoyuan.masonry_${index}`,
-      type: 'dlc',
-      publisher: null,
-      thumbnail: null,
-      latestRelease: {
-        version: '1.0.0', displayName: `Masonry ${index}`, summary: 'A package',
-        tags: [], publishedAt: '2026-09-12T00:00:00.000Z',
-      },
-    }));
-    const view = render(<VirtualizedPackageMasonry items={items} downloadCounts={new Map()} />);
-    await flushPendingUpdates();
+  it('mounts only a bounded window of cards from the top', async () => {
+    await renderMasonry();
+
     expect(screen.getByRole('heading', { name: 'Masonry 0' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: /^Masonry / }).length).toBeLessThan(items.length);
+    expect(mountedCards().length).toBeLessThan(items.length);
+  });
 
-    await act(async () => {
-      Object.defineProperty(window, 'scrollY', { configurable: true, value: 8_000 });
-      fireEvent.scroll(window);
-    });
+  it('unmounts the first cards and stays bounded when scrolling down', async () => {
+    await renderMasonry();
+
+    await scrollTo(8_000);
+
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Masonry 0' })).not.toBeInTheDocument());
-    expect(screen.getAllByRole('heading', { name: /^Masonry / }).length).toBeLessThan(items.length);
+    expect(mountedCards().length).toBeLessThan(items.length);
+  });
 
-    await act(async () => {
-      Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
-      fireEvent.scroll(window);
-    });
-    await screen.findByRole('heading', { name: 'Masonry 0' });
+  it('remounts the first card with its package link when scrolling back up', async () => {
+    await renderMasonry();
+    await scrollTo(8_000);
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Masonry 0' })).not.toBeInTheDocument());
+
+    await scrollTo(0);
+
+    expect(await screen.findByRole('heading', { name: 'Masonry 0' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Masonry 0' })).toHaveAttribute('href', '/workshop/packages/dlc%3Adaoyuan.masonry_0');
+  });
+
+  it('shows only the new items when the item list is replaced', async () => {
+    const view = await renderMasonry();
+
     view.rerender(<VirtualizedPackageMasonry items={items.slice(-1)} downloadCounts={new Map()} />);
-    await screen.findByRole('heading', { name: 'Masonry 199' });
+
+    expect(await screen.findByRole('heading', { name: 'Masonry 199' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Masonry 0' })).not.toBeInTheDocument();
+  });
+
+  it('rerenders a mounted card when its release or its action slot changes', async () => {
     const updated = { ...items[199], latestRelease: { ...items[199].latestRelease, displayName: 'Updated package' } };
+    const view = render(<VirtualizedPackageMasonry items={items.slice(-1)} downloadCounts={new Map()}
+      renderAction={() => <button type="button">Install update</button>} />);
+    await screen.findByRole('heading', { name: 'Masonry 199' });
+
     view.rerender(<VirtualizedPackageMasonry items={[updated]} downloadCounts={new Map()}
       renderAction={() => <button type="button">Install update</button>} />);
-    await screen.findByRole('heading', { name: 'Updated package' });
-    expect(screen.getByRole('button', { name: 'Install update' })).toBeEnabled();
+    expect(await screen.findByRole('heading', { name: 'Updated package' })).toBeInTheDocument();
     view.rerender(<VirtualizedPackageMasonry items={[updated]} downloadCounts={new Map()}
       renderAction={() => <button type="button" disabled>Installed</button>} />);
+
     expect(screen.getByRole('button', { name: 'Installed' })).toBeDisabled();
   });
 });

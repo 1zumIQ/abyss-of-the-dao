@@ -1,6 +1,6 @@
 import type { OperationContext } from '@daoyuan/cli/operation';
 
-import type { ProvisionContext } from '@daoyuan/ops-cli/app';
+import type { ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 /** What a capability hands the App libraries it calls. */
 export function provisionContext(context: OperationContext): ProvisionContext {

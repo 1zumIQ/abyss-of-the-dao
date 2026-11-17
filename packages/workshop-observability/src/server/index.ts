@@ -4,7 +4,3 @@ export {
   configureWorkshopServerObservability,
   reportWorkshopServerFailure,
 } from './logtape';
-export {
-  installWorkshopFailureReporter,
-  reportWorkshopFailure,
-} from './reporter';

@@ -6,12 +6,12 @@ import { describe, expect, it } from 'vitest';
 import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASES,
-  RELEASE_DOCUMENT_MAX_ENTRIES,
   encodeRegistryCanonicalJson,
   encodeRegistryIndexWire,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageSchemaV1,
   registryIndexWireSchemaV1,
+  RegistryIndexSchemaVersion,
   registryIndexWireSchemaV5,
   registryWithdrawnPackageSchemaV1,
   type RegistryAvailablePackageReleaseV1,
@@ -19,6 +19,7 @@ import {
   type RegistryPackageV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV3,
@@ -37,8 +38,8 @@ import {
   localPreviewClosureWatermarksV1,
   type ExactPackageReleaseSelectionV1,
   type ExactReleaseDocumentBytesV1,
-  type VerifiedPinnedRegistryIndexV1,
 } from './release-document-closure';
+import { type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 const utf8Encoder = new TextEncoder();
 const artifactMediaType = DYMOD_ARTIFACT_MEDIA_TYPE;
@@ -532,7 +533,7 @@ describe('exact ReleaseDocument closure hydration', () => {
     };
     const document = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, documentInput);
     const index = await pinIndexBytes(encodeRegistryCanonicalJson(registryIndexWireSchemaV5, encodeRegistryIndexWire({
-      schemaVersion: 5,
+      schemaVersion: RegistryIndexSchemaVersion,
       cardManifests: [],
       openingDirectory: {
         pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`,

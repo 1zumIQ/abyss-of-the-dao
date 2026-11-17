@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf, workshopPublisherIdAbbreviation } from '@daoyuan/content/workshop-identity';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -13,6 +14,8 @@ import { ExpandableIdentifier } from './ExpandableIdentifier';
 
 export interface HeroProps {
   submission: ReviewSubmissionDetailTransport['submission'];
+  /** The MOD owner by name and @username; official DLC has none. */
+  publisher?: ReviewSubmissionDetailTransport['publisher'];
   summary?: string;
   tags?: ReviewSubmissionDetailTransport['tags'];
   decision: ReviewSubmissionDetailTransport['decision'];
@@ -21,6 +24,7 @@ export interface HeroProps {
 /** Review submission hero matches the release-page c-pub-hero structure. review-package and review-version anchors support validation deep links. */
 export function Hero({
   decision,
+  publisher = null,
   submission,
   summary,
   tags,
@@ -44,7 +48,7 @@ export function Hero({
           Workshop / Submission
         </p>
         <div className="c-pub-hero__badges c-review-hero__badges">
-          <PackageTypeBadge size="md" type={submission.packageType ?? 'mod'} />
+          <PackageTypeBadge label="long" size="md" type={submission.packageType ?? 'mod'} />
           <span id="review-version">
             <Badge size="md" variant="outline">v{submission.version}</Badge>
           </span>
@@ -60,7 +64,7 @@ export function Hero({
         <div className="c-review-hero__identifiers">
           <p className="c-pub-hero__package-id" id="review-package">
             <span className="c-review-hero__identifier-label">{translateCopy("reviewhero.packageIdentifier")}</span>
-            <code>{submission.packageId}</code>
+            <code title={submission.packageId}>{workshopPackageLocalNameOf(submission.packageId)}</code>
           </p>
           <p className="c-pub-hero__package-id">
             <span className="c-review-hero__identifier-label">{translateCopy("reviewhero.submissionId")}</span>
@@ -71,11 +75,11 @@ export function Hero({
 
       <div className="c-pub-hero__meta">
         <span>
-          {translateCopy("reviewhero.owner")}{' '}{submission.owner
-            ? submission.owner.kind === 'official'
-              ? translateCopy("reviewhero.officialDaoyuan")
-              : submission.owner.publisherId
-            : translateCopy("reviewhero.unknown")}
+          {translateCopy("reviewhero.owner")}{' '}{submission.owner.kind === 'official'
+            ? translateCopy("reviewhero.officialDaoyuan")
+            : publisher
+              ? <>{publisher.displayName}{' '}<span className="c-review-hero__username">@{publisher.username}</span></>
+              : workshopPublisherIdAbbreviation(submission.owner.publisherId)}
         </span>
         {submission.submittedAt ? (
           <time dateTime={submission.submittedAt}>

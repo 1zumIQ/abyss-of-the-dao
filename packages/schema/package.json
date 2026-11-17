@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./base64": "./src/base64.ts",
     "./canonical-json": "./src/canonical-json.ts",
     "./canonical-json-identity": "./src/canonical-json-identity.ts",
     "./discord-avatar": "./src/discord-avatar.ts",

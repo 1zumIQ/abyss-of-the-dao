@@ -308,9 +308,10 @@ describe('Reusable Node tooling database sessions', () => {
   it('keeps the current exact pool when opening a rotated configuration fails', async () => {
     const database = {} as WorkshopDatabase;
     const close = vi.fn<() => Promise<void>>().mockResolvedValue();
+    const openFailure = new Error('pool initialization failed');
     const open = vi.fn((config: WorkshopNodeDatabaseConnectionConfig) => {
       if (config.connectionString === rotatedPreviewUrl) {
-        throw new Error('pool initialization failed');
+        throw openFailure;
       }
       return { db: database, close };
     });
@@ -321,7 +322,7 @@ describe('Reusable Node tooling database sessions', () => {
     })).resolves.toBe(database);
     await expect(execute(async () => undefined, {
       STORAGE_PREVIEW_DATABASE_URL: rotatedPreviewUrl,
-    })).rejects.toThrow('pool initialization failed');
+    })).rejects.toBe(openFailure);
     await expect(execute(async (received) => received, {
       STORAGE_PREVIEW_DATABASE_URL: previewUrl,
     })).resolves.toBe(database);

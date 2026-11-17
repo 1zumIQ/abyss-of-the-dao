@@ -94,6 +94,7 @@ describe('dymod deterministic ZIP profile', () => {
       timestamp.getSeconds(),
       timestamp.getMilliseconds(),
     ]).toEqual([1980, 0, 1, 0, 0, 0, 0]);
+    // Shipped archive contract: every signed .dymod entry is a regular 0644 file.
     expect(DYMOD_ZIP_UNIX_MODE).toBe(0o100644);
     expect(DYMOD_ZIP_EXTERNAL_FILE_ATTRIBUTES).toBe(0o100644 * 0x10000);
   });

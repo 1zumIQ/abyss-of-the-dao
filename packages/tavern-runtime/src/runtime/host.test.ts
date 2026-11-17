@@ -132,8 +132,62 @@ function resetMessageChannels(): void {
   FakeMessageChannel.instances.splice(0);
 }
 
-function stubIframeWindow(iframe: HTMLIFrameElement): Window {
-  const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+/** One message the host posted to the Workshop frame, as the page receives it. */
+type FrameDelivery = Readonly<{
+  message: unknown;
+  targetOrigin: string;
+  transfer: readonly Transferable[];
+}>;
+
+/**
+ * The Workshop iframe's window: it keeps every message the host posts to the
+ * page, in order, and can refuse the next post like a frame that navigated away.
+ */
+class FakeFrameWindow {
+  readonly delivered: FrameDelivery[] = [];
+  #nextPostFailure: { error: unknown } | null = null;
+
+  postMessage(message: unknown, targetOrigin: string, transfer: readonly Transferable[] = []): void {
+    const failure = this.#nextPostFailure;
+    if (failure !== null) {
+      this.#nextPostFailure = null;
+      throw failure.error;
+    }
+    this.delivered.push({ message, targetOrigin, transfer });
+  }
+
+  failNextPost(error: unknown): void {
+    this.#nextPostFailure = { error };
+  }
+
+  /** The Tavern host messages delivered so far, decoded, with what each transferred. */
+  hostMessages(): (Readonly<{ data: WorkshopTavernHostMessage; transfer: readonly Transferable[] }>)[] {
+    return this.delivered.flatMap(({ message, transfer }) => {
+      const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+      return decoded.success ? [{ data: decoded.data.data, transfer }] : [];
+    });
+  }
+
+  /** The decoded host messages of one type delivered so far. */
+  hostMessagesOf<Type extends WorkshopTavernHostMessage['type']>(type: Type) {
+    return this.hostMessages().flatMap(({ data, transfer }) => (
+      data.type === type ? [{ data: data as Extract<WorkshopTavernHostMessage, { type: Type }>, transfer }] : []
+    ));
+  }
+
+  /** Forgets what was delivered, so a later read sees only newer messages. */
+  forgetDelivered(): void {
+    this.delivered.splice(0);
+  }
+
+  /** The window as a `MessageEvent` source. */
+  get asSource(): Window {
+    return this as unknown as Window;
+  }
+}
+
+function stubIframeWindow(iframe: HTMLIFrameElement): FakeFrameWindow {
+  const frameWindow = new FakeFrameWindow();
   Object.defineProperty(iframe, 'contentWindow', {
     configurable: true,
     value: frameWindow,
@@ -152,10 +206,10 @@ function installBridge(
   Object.assign(window as unknown as Record<string, unknown>, {
     [WORKSHOP_TAVERN_BRIDGE_KEY]: {
       getCurrentCharacterId,
-      getCurrentCharacterName: noArgs,
-      getWorldbookNames: noArgs,
-      getCharWorldbookNames: noArgs,
-      getWorldbook: noArgs,
+      getCurrentCharacterName: () => 'Character',
+      getWorldbookNames: () => [],
+      getCharWorldbookNames: () => ({ primary: null, additional: [] }),
+      getWorldbook: () => [],
       readWorkshopWorldbookSnapshot: () => ({ status: 'absent' }),
       captureWorkshopCharacterRegexes: () => ({
         target: { sessionIndex: 1, avatar: 'character.png' },
@@ -375,11 +429,11 @@ async function completeHandshake(
   await ready;
 }
 
-function readConnectionOffer(frameWindow: Window) {
-  const call: readonly unknown[] = vi.mocked(frameWindow.postMessage).mock.calls.at(-1)!;
-  const offer = workshopTavernHostMessageCodec.decode(call[0]).data;
+function readConnectionOffer(frameWindow: FakeFrameWindow) {
+  const delivery = frameWindow.delivered.at(-1)!;
+  const offer = workshopTavernHostMessageCodec.decode(delivery.message).data;
   if (offer.type !== 'ready') throw new TypeError('Expected offer');
-  const [childPort] = call[2] as [FakeMessagePort];
+  const [childPort] = delivery.transfer as [FakeMessagePort];
   return { offer, childPort };
 }
 
@@ -397,24 +451,24 @@ async function connectOpenModal() {
   return connection;
 }
 
-function dispatchFrameMessage(frameWindow: Window, data: unknown): void {
+function dispatchFrameMessage(frameWindow: FakeFrameWindow, data: unknown): void {
   window.dispatchEvent(new MessageEvent('message', {
     data,
     origin: window.location.origin,
-    source: frameWindow,
+    source: frameWindow.asSource,
   }));
 }
 
-function requestConnection(frameWindow: Window): void {
+function requestConnection(frameWindow: FakeFrameWindow): void {
   dispatchFrameMessage(frameWindow, workshopTavernConnectionRequestCodec.encode({
     source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
     type: 'request-connection',
   }));
 }
 
-function externalAuthCapability(frameWindow: Window) {
-  const capability = vi.mocked(frameWindow.postMessage).mock.calls
-    .map(([message]) => decodeExternalAuthHostCapability(message))
+function externalAuthCapability(frameWindow: FakeFrameWindow) {
+  const capability = frameWindow.delivered
+    .map(({ message }) => decodeExternalAuthHostCapability(message))
     .find((message) => message !== null);
   if (!capability) throw new TypeError('Expected external Auth capability');
   return capability;
@@ -610,24 +664,18 @@ function acknowledgeMutationTerminal(
 }
 
 async function connectTerminalReplay(
-  frameWindow: Window,
+  frameWindow: FakeFrameWindow,
 ): Promise<Readonly<{
   childPort: FakeMessagePort;
   offer: Readonly<{ channelId: string; sessionNonce: string }>;
 }>> {
-  let replayCall: unknown[] | undefined;
-  await vi.waitFor(() => {
-    replayCall = (vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][])
-      .find(([message]) => {
-        const decoded = workshopTavernHostMessageCodec.safeDecode(message);
-        return decoded.success && decoded.data.data.type === 'terminal-ready';
-      });
-    expect(replayCall).toBeDefined();
+  const replay = await vi.waitFor(() => {
+    const [delivered] = frameWindow.hostMessagesOf('terminal-ready');
+    expect(delivered).toBeDefined();
+    return delivered!;
   });
-  const [envelope, , transferred] = replayCall!;
-  const offer = workshopTavernHostMessageCodec.decode(envelope).data;
-  if (offer.type !== 'terminal-ready') throw new TypeError('Expected terminal replay');
-  const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+  const offer = replay.data;
+  const childPort = (replay.transfer as unknown as FakeMessagePort[])[0]!;
   childPort.start();
   childPort.postMessage(workshopTavernFrameMessageCodec.encode({
     source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -751,7 +799,7 @@ describe('Workshop Tavern parent host', () => {
     window.dispatchEvent(new MessageEvent('message', {
       data: message,
       origin: 'https://foreign.example',
-      source: frameWindow,
+      source: frameWindow.asSource,
     }));
     dispatchFrameMessage(frameWindow, {
       ...message,
@@ -862,22 +910,15 @@ describe('Workshop Tavern parent host', () => {
       const frameWindow = stubIframeWindow(iframe);
       iframe.dispatchEvent(new Event('load'));
 
-      expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
+      expect(frameWindow.delivered.some(({ message }) => (
         decodeExternalAuthHostCapability(message) !== null
       ))).toBe(false);
 
       await vi.advanceTimersByTimeAsync(750);
-      const offerCalls = (
-        vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][]
-      ).filter(([message]) => {
-        const decoded = workshopTavernHostMessageCodec.safeDecode(message);
-        return decoded.success && decoded.data.data.type === 'ready';
-      });
-      expect(offerCalls).toHaveLength(2);
-      const [offerEnvelope, , transferred] = offerCalls.at(-1)!;
-      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
-      if (offer.type !== 'ready') throw new TypeError('Expected offer');
-      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+      const offers = frameWindow.hostMessagesOf('ready');
+      expect(offers).toHaveLength(2);
+      const { data: offer, transfer } = offers.at(-1)!;
+      const childPort = (transfer as unknown as FakeMessagePort[])[0]!;
       await completeHandshake(childPort, offer);
 
       const capability = externalAuthCapability(frameWindow);
@@ -909,7 +950,7 @@ describe('Workshop Tavern parent host', () => {
 
     const { frameWindow } = await connectOpenModal();
 
-    expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
+    expect(frameWindow.delivered.some(({ message }) => (
       decodeExternalAuthHostCapability(message) !== null
     ))).toBe(false);
   });
@@ -1023,10 +1064,7 @@ describe('Workshop Tavern parent host', () => {
       expect(iframe.hidden).toBe(false);
       expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
         .toBe(true);
-      const lifecycleMessages = vi.mocked(frameWindow.postMessage).mock.calls
-        .map(([message]) => workshopTavernHostMessageCodec.safeDecode(message))
-        .filter((decoded) => decoded.success)
-        .map((decoded) => decoded.data.data);
+      const lifecycleMessages = frameWindow.hostMessages().map(({ data }) => data);
       expect(lifecycleMessages).toContainEqual(expect.objectContaining({
         type: 'modal-state',
         actionId: offer.actionId,
@@ -1066,12 +1104,7 @@ describe('Workshop Tavern parent host', () => {
 
       beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => {
-        expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => {
-          const decoded = workshopTavernHostMessageCodec.safeDecode(message);
-          return decoded.success
-            && decoded.data.data.type === 'modal-state'
-            && !decoded.data.data.dismissible;
-        })).toBe(true);
+        expect(frameWindow.hostMessagesOf('modal-state').some(({ data }) => !data.dismissible)).toBe(true);
       });
 
       dispatchFrameMessage(frameWindow, dismissEnvelope);
@@ -1090,14 +1123,7 @@ describe('Workshop Tavern parent host', () => {
         expect(controller.handle.mock.calls.some(([input]) => (
           (input as WorkshopTavernFrameMessage).type === 'cancel'
         ))).toBe(true);
-        const states = vi.mocked(frameWindow.postMessage).mock.calls
-          .flatMap(([message]) => {
-            const decoded = workshopTavernHostMessageCodec.safeDecode(message);
-            return decoded.success && decoded.data.data.type === 'modal-state'
-              ? [decoded.data.data]
-              : [];
-          });
-        expect(states.at(-1)).toMatchObject({ dismissible: false });
+        expect(frameWindow.hostMessagesOf('modal-state').at(-1)?.data).toMatchObject({ dismissible: false });
       });
       dispatchFrameMessage(frameWindow, dismissEnvelope);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -1112,14 +1138,7 @@ describe('Workshop Tavern parent host', () => {
         .toBe(true);
       acknowledgeMutationTerminal(childPort, offer);
       await vi.waitFor(() => {
-        const states = vi.mocked(frameWindow.postMessage).mock.calls
-          .flatMap(([message]) => {
-            const decoded = workshopTavernHostMessageCodec.safeDecode(message);
-            return decoded.success && decoded.data.data.type === 'modal-state'
-              ? [decoded.data.data]
-              : [];
-          });
-        expect(states.at(-1)).toMatchObject({ dismissible: true });
+        expect(frameWindow.hostMessagesOf('modal-state').at(-1)?.data).toMatchObject({ dismissible: true });
       });
       expect(FakeMessageChannel.instances.at(-1)?.port1.transfers)
         .toContainEqual([expect.any(ArrayBuffer)]);
@@ -1154,6 +1173,9 @@ describe('Workshop Tavern parent host', () => {
         const reload = screen.getByText('Reload', { selector: 'button' });
         vi.useFakeTimers();
         const channels = FakeMessageChannel.instances.length;
+        const transportErrors = recovery === 'transport failure'
+          ? vi.spyOn(console, 'error').mockImplementation(() => undefined)
+          : null;
         if (recovery === 'bridge reload') {
           installBridge();
           runtime.registerBridge(registration('release-1'));
@@ -1180,6 +1202,13 @@ describe('Workshop Tavern parent host', () => {
         expect(modal.hidden).toBe(true);
         expect(iframe.isConnected).toBe(false);
         expect(childPort.peer?.closed).toBe(true);
+        if (transportErrors) {
+          expect(transportErrors).toHaveBeenCalledOnce();
+          expect(transportErrors).toHaveBeenCalledWith(
+            expect.stringContaining('Tavern port message transport failed'),
+            expect.objectContaining({ message: expect.stringContaining('port-messageerror') }),
+          );
+        }
       } finally {
         controller.finishMutationIfPending();
         settle();
@@ -1327,26 +1356,26 @@ describe('Workshop Tavern parent host', () => {
       controller.finishMutation();
       const firstTerminal = await firstTerminalDelivery;
 
-      vi.mocked(frameWindow.postMessage).mockClear();
+      frameWindow.forgetDelivered();
       await vi.advanceTimersByTimeAsync(750);
       await vi.waitFor(() => {
-        const hasTerminalReplay = vi.mocked(frameWindow.postMessage).mock.calls
-          .some(([message]) => {
-            const decoded = workshopTavernHostMessageCodec.safeDecode(message);
-            return decoded.success
-              && decoded.data.data.type === 'terminal-ready';
-          });
-        expect(hasTerminalReplay).toBe(true);
+        expect(frameWindow.hostMessagesOf('terminal-ready')).not.toEqual([]);
       });
 
+      const frameErrors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       iframe.dispatchEvent(new Event('load'));
-      vi.mocked(frameWindow.postMessage).mockClear();
+      frameWindow.forgetDelivered();
       await vi.advanceTimersByTimeAsync(750);
 
       const replay = await connectTerminalReplay(frameWindow);
       const replayedTerminal = await waitForMutationTerminal(replay.childPort);
       expect(replayedTerminal).toEqual(firstTerminal);
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
+      expect(frameErrors).toHaveBeenCalledOnce();
+      expect(frameErrors).toHaveBeenCalledWith(
+        expect.stringContaining('Tavern frame loading failed'),
+        expect.objectContaining({ message: expect.stringContaining('frame-load-invalid') }),
+      );
     } finally {
       controller.finishMutationIfPending();
     }
@@ -1447,9 +1476,7 @@ describe('Workshop Tavern parent host', () => {
       const reloadedFrame = modal.querySelector('iframe')!;
       const frameWindow = stubIframeWindow(reloadedFrame);
       reloadedFrame.dispatchEvent(new Event('load'));
-      const nextOffer = workshopTavernHostMessageCodec.decode(
-        vi.mocked(frameWindow.postMessage).mock.calls[0]![0],
-      ).data;
+      const nextOffer = workshopTavernHostMessageCodec.decode(frameWindow.delivered[0]!.message).data;
       expect(nextOffer).toMatchObject({
         type: 'ready',
         releaseId: 'release-1',
@@ -1477,15 +1504,9 @@ describe('Workshop Tavern parent host', () => {
     await vi.advanceTimersByTimeAsync(6_000);
 
     expect(FakeMessageChannel.instances.length).toBeGreaterThan(1);
-    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-    const firstOffer = workshopTavernHostMessageCodec.decode(
-      calls[0][0],
-    ).data;
-    const [offer, , transferred] = calls.at(-1)!;
-    const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
-    expect(decodedOffer.type).toBe('ready');
-    if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
-    if (firstOffer.type !== 'ready') throw new TypeError('Expected offer');
+    const offers = frameWindow.hostMessagesOf('ready');
+    const firstOffer = offers[0]!.data;
+    const { data: decodedOffer, transfer: transferred } = offers.at(-1)!;
     expect(decodedOffer.actionId).not.toBe(firstOffer.actionId);
     expect(decodedOffer.channelId).not.toBe(firstOffer.channelId);
     expect(decodedOffer.sessionNonce).not.toBe(firstOffer.sessionNonce);
@@ -1515,11 +1536,7 @@ describe('Workshop Tavern parent host', () => {
     expect(FakeMessageChannel.instances[0]!.port1.closed).toBe(true);
     expect(modal.querySelector('iframe')).toBe(iframe);
 
-    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-    const [offerEnvelope, , transferred] = calls.at(-1)!;
-    const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
-    if (offer.type !== 'ready') throw new TypeError('Expected offer');
-    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+    const { offer, childPort } = readConnectionOffer(frameWindow);
     await completeHandshake(childPort, offer);
     expect(iframe.hidden).toBe(false);
     expect(iframe.hasAttribute('inert')).toBe(false);
@@ -1585,7 +1602,7 @@ describe('Workshop Tavern parent host', () => {
     api.open();
     const { iframe, frameWindow, offer: firstOffer } = loadOpenModal();
     window.dispatchEvent(new MessageEvent('message', {
-      source: mismatch === 'source' ? window : frameWindow,
+      source: mismatch === 'source' ? window : frameWindow.asSource,
       origin: mismatch === 'origin' ? 'https://other.example' : window.location.origin,
       data: workshopTavernConnectionRequestCodec.encode({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -1765,9 +1782,7 @@ describe('Workshop Tavern parent host', () => {
     const modal = document.getElementById(modalId)!;
     const iframe = modal.querySelector('iframe')!;
     const frameWindow = stubIframeWindow(iframe);
-    vi.mocked(frameWindow.postMessage).mockImplementationOnce(() => {
-      throw undefined;
-    });
+    frameWindow.failNextPost(undefined);
     iframe.dispatchEvent(new Event('load'));
 
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
@@ -1800,11 +1815,7 @@ describe('Workshop Tavern parent host', () => {
     const iframe = modal.querySelector('iframe')!;
     const frameWindow = stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
-    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-    const [offerEnvelope, , transferred] = calls.at(-1)!;
-    const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
-    if (offer.type !== 'ready') throw new TypeError('Expected offer');
-    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+    const { offer, childPort } = readConnectionOffer(frameWindow);
     childPort.start();
     childPort.postMessage(workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -2260,7 +2271,8 @@ describe('Workshop Tavern parent host', () => {
     )
       .mockResolvedValueOnce(runtimeContent([{ ...character, images: [] }]))
       .mockResolvedValueOnce(runtimeContent([character]));
-    const onEntryState = vi.fn();
+    const entryStates: Event[] = [];
+    const onEntryState = (event: Event) => { entryStates.push(event); };
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
@@ -2274,7 +2286,7 @@ describe('Workshop Tavern parent host', () => {
       await expect(runtime.api.getImages()).rejects.toMatchObject({
         code: 'WORKSHOP_IMAGES_EMPTY',
       });
-      expect(onEntryState).toHaveBeenCalledOnce();
+      expect(entryStates).toHaveLength(1);
 
       notifyChatChanged();
       const [refreshedEntries, images] = await Promise.all([
@@ -2288,7 +2300,7 @@ describe('Workshop Tavern parent host', () => {
       );
       expect(Object.keys(images.data.entities)).toEqual(['图片更新角色']);
       expect(reader).toHaveBeenCalledTimes(2);
-      expect(onEntryState).toHaveBeenCalledOnce();
+      expect(entryStates).toHaveLength(1);
     } finally {
       window.removeEventListener(
         WORKSHOP_ENTRY_INDEX_STATE_EVENT,
@@ -2512,7 +2524,8 @@ describe('Workshop Tavern parent host', () => {
     )
       .mockResolvedValueOnce(runtimeContent([firstCharacter]))
       .mockResolvedValueOnce(runtimeContent([secondCharacter]));
-    const onEntryState = vi.fn();
+    const entryStates: Event[] = [];
+    const onEntryState = (event: Event) => { entryStates.push(event); };
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
@@ -2529,7 +2542,7 @@ describe('Workshop Tavern parent host', () => {
       const initialEntries = await runtime.api.getEntry();
       expect(initialEntries.data.entries[0]?.displayName).toBe('写入前角色');
       expect(reader).toHaveBeenCalledOnce();
-      expect(onEntryState).toHaveBeenCalledOnce();
+      expect(entryStates).toHaveLength(1);
 
       runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
@@ -2562,7 +2575,7 @@ describe('Workshop Tavern parent host', () => {
       expect(entries.data.entries[0]?.displayName).toBe('部分写入后角色');
       expect(Object.keys(images.data.entities)).toEqual(['部分写入后角色']);
       expect(reader).toHaveBeenCalledTimes(2);
-      expect(onEntryState).toHaveBeenCalledTimes(2);
+      expect(entryStates).toHaveLength(2);
       acknowledgeMutationTerminal(childPort, offer);
     } finally {
       window.removeEventListener(
@@ -2595,7 +2608,8 @@ describe('Workshop Tavern parent host', () => {
       throw new TypeError('Character listener is unavailable');
     };
     let hostChatListenerCaptured = false;
-    const onEntryState = vi.fn();
+    const entryStates: Event[] = [];
+    const onEntryState = (event: Event) => { entryStates.push(event); };
     window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
     try {
       installBridge(undefined, undefined, (listener) => {
@@ -2625,13 +2639,13 @@ describe('Workshop Tavern parent host', () => {
       notifyChatChanged();
       finishTerminalScan(runtimeContent([firstCharacter]));
       await expectPromisePending(pendingEntries);
-      expect(onEntryState).toHaveBeenCalledOnce();
+      expect(entryStates).toHaveLength(1);
 
       acknowledgeMutationTerminal(childPort, offer);
       const finalEntries = await pendingEntries;
       expect(finalEntries.data.entries[0]?.displayName).toBe('ACK 后角色乙');
       expect(reader).toHaveBeenCalledTimes(3);
-      expect(onEntryState).toHaveBeenCalledTimes(2);
+      expect(entryStates).toHaveLength(2);
       await Promise.resolve();
       expect(reader).toHaveBeenCalledTimes(3);
     } finally {
@@ -3081,9 +3095,7 @@ describe('Workshop Tavern parent host', () => {
     expect(reloadedFrame).not.toBeNull();
     const frameWindow = stubIframeWindow(reloadedFrame!);
     reloadedFrame?.dispatchEvent(new Event('load'));
-    const offer = workshopTavernHostMessageCodec.decode(
-      vi.mocked(frameWindow.postMessage).mock.calls[0]![0],
-    ).data;
+    const offer = workshopTavernHostMessageCodec.decode(frameWindow.delivered[0]!.message).data;
     expect(offer).toMatchObject({
       type: 'ready',
       releaseId: 'release-1',

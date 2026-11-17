@@ -17,9 +17,12 @@ type LoreIndexPageParams = {
   version: string;
 };
 
+// Versions are a compiled domain: other values are rejected without being stored.
 export const dynamicParams = false;
 export const dynamic = 'force-static';
-export const revalidate = false;
+// Catalog content: refreshed on catalog change, see "Page refresh" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 31_536_000;
 
 export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));

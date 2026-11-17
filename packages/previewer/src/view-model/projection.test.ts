@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
+  type LocalPreviewProposalStateV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
+} from '@daoyuan/previewer/domain/actual-state';
+import {
   type LocalPreviewPackageContentInventoryV1,
-  type LocalPreviewProposalStateV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/package-release-content';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import { localPreviewProjectionSchemaV1 } from './contracts';
 import { localPreviewOverlayCopyStateV1 } from './diagnostic-overlay';

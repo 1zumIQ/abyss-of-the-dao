@@ -1,6 +1,6 @@
 import { safeFailureCode } from '@daoyuan/cli/failure';
 import { failed } from '@daoyuan/cli/operation';
-import type { IdentityProvision } from '@daoyuan/ops-cli/app';
+import type { IdentityProvision } from '@daoyuan/app-manifest/provisions';
 
 import { WORKSHOP_FAILURE_CODE, workshopDatabaseEnvironment } from '../database/provision';
 import { assertWorkshopAdministratorTarget } from '../environment/workshop-command-environment';

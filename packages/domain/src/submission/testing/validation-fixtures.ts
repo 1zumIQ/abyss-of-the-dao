@@ -3,7 +3,7 @@ import {
   legacyAuthoringDraftCodecV3,
   materializedAuthoringDraftDataSchema,
   type MaterializedAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   isWorkshopEntryResourceKind,
   seedWorkshopEntryResourceMetadata,
@@ -16,7 +16,7 @@ import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';

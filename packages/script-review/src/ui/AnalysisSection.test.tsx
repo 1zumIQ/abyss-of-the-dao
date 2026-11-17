@@ -228,7 +228,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
     });
     const failure = within(panel()).getByRole('alert');
     expect(failure).toHaveTextContent(scriptReviewSandboxFailureFixture.code);
-    expect(failure).toHaveTextContent(locale === 'zh' ? '分析运行环境暂时不可用' : 'analysis environment is unavailable');
+    expect(failure).toHaveTextContent(locale === 'zh' ? '分析环境暂不可用' : 'Analysis environment unavailable');
     expect(failure).not.toHaveTextContent(scriptReviewSandboxFailureFixture.safeMessage);
     expect(within(panel()).queryByRole('region', { name: message('retry.heading') })).toBeNull();
     expect(within(panel()).queryByRole('button', { name: message('retry.action') })).toBeNull();

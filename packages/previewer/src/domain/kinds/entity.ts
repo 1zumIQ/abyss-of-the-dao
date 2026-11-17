@@ -1,3 +1,5 @@
+import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import {
   worldbookEntrySchemaV1,
   type WorldbookEntryV1,
@@ -66,7 +68,7 @@ const worldbookSource: PreviewerEntrySource = {
     return {
       marker,
       placed: source.source === 'managed-additional'
-        && (marker.kind === 'worldbook' || marker.kind === 'character'),
+        && isWorkshopEntityEntryKind(marker.kind),
       recordedBy: () => true,
     };
   },
@@ -81,7 +83,7 @@ const worldbookSource: PreviewerEntrySource = {
  */
 export function entityPreviewerKind(
   fieldPrefix: string,
-): PreviewerEntryKind<'worldbook' | 'character'> {
+): PreviewerEntryKind<WorkshopEntityEntryKind> {
   return {
     source: worldbookSource,
     body: (entry) => entry.content.worldbook,

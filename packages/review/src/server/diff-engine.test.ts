@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   materializedAuthoringDraftDataSchema,
   type MaterializedAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import { projectReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
 import { reviewSubmissionDetailReadModelSchemaV2 } from '@daoyuan/review/domain';
 import {

@@ -2,11 +2,11 @@ import 'server-only';
 
 import type { z } from 'zod';
 
+import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
+import type { AgentDuration } from '@daoyuan/agent-runtime/model-retry';
+import { agentModelId } from '@daoyuan/agent-runtime/settings';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
-import {
-  SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES,
-  scriptReviewAgentModelId,
-} from '@daoyuan/script-review/domain/agent-settings';
+import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import {
   SCRIPT_REVIEW_CONFIGURATION_ID,
   scriptReviewAnalysisStageSchema,
@@ -53,12 +53,10 @@ import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   type ScriptReviewAgentConfiguration,
   type ScriptReviewAgentReview,
-  type ScriptReviewAgentStep,
   type ScriptReviewDerivedView,
   type ScriptReviewNotAttempted,
   type ScriptReviewOptionalStageResult,
-  SCRIPT_REVIEW_MODEL_RETRY,
-  type ScriptReviewDuration,
+  type ScriptReviewOriginalScanOutput,
   type ScriptReviewStageFailed,
   type ScriptReviewStageFailure,
   type ScriptReviewStageInput,
@@ -67,8 +65,8 @@ import {
 } from './stages';
 
 export type ScriptReviewStepPolicy = Readonly<{
-  retries: Readonly<{ limit: number; delay: ScriptReviewDuration; backoff: 'exponential' }>;
-  timeout: ScriptReviewDuration;
+  retries: Readonly<{ limit: number; delay: AgentDuration; backoff: 'exponential' }>;
+  timeout: AgentDuration;
 }>;
 
 /** The durable step surface the core sequences; the App adapts its Workflow step to it. */
@@ -76,9 +74,8 @@ export type ScriptReviewWorkflowStep = Readonly<{
   do<Result>(name: string, policy: ScriptReviewStepPolicy, callback: () => Promise<Result>): Promise<Result>;
   prompt<Schema extends z.ZodObject>(
     name: string,
-    options: Readonly<{ prompt: string; output: Schema; timeout: ScriptReviewDuration }>,
+    options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
   ): Promise<z.infer<Schema>>;
-  sleep(name: string, duration: ScriptReviewDuration): Promise<void>;
 }>;
 
 export type ScriptReviewAnalysisOutcome = Readonly<{
@@ -95,12 +92,11 @@ const POLICIES = {
   // Short database transactions that should outlast a brief outage.
   persistence: { retries: { limit: 5, delay: '10 seconds', backoff: 'exponential' }, timeout: '1 minute' },
   stage: { retries: { limit: 2, delay: '30 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
-  model: { retries: SCRIPT_REVIEW_MODEL_RETRY, timeout: '15 minutes' },
   report: { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '2 minutes' },
 } as const satisfies Record<string, ScriptReviewStepPolicy>;
 
 /** The Agent's prompt waits as long as its settings ask, within one to thirty minutes. */
-function agentPromptTimeout(minutes: number): ScriptReviewDuration {
+function agentPromptTimeout(minutes: number): AgentDuration {
   const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
   return bounded === 1 ? '1 minute' : `${bounded} minutes`;
 }
@@ -421,7 +417,8 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
 
     /**
      * Snapshots the Agent's settings in one durable step, so retries and
-     * replays review with the configuration this attempt started with.
+     * replays review with the configuration this attempt started with. It
+     * never rejects: a failed snapshot leaves the Agent unavailable.
      */
     async function configureAgent(stageInput: ScriptReviewStageInput): Promise<ScriptReviewAgentConfiguration> {
       try {
@@ -442,6 +439,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
     async function deobfuscateAndScan(
       stageInput: ScriptReviewStageInput,
       bypassed: ReadonlySet<ScriptReviewToolStage>,
+      original: Promise<StageAttempt<ScriptReviewOriginalScanOutput>>,
     ) {
       const { scriptEntryIds } = stageInput;
       const deobfuscation = bypassed.has('deobfuscation') ? BYPASSED : await attemptStage(
@@ -457,10 +455,19 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         return { deobfuscation, derivedScan, derivedViews: [] };
       }
       const { derivedViews } = deobfuscation.output;
-      const derivedScan = bypassed.has('derived_scan') ? BYPASSED : await attemptStage(
+      if (bypassed.has('derived_scan')) return { deobfuscation, derivedScan: BYPASSED, derivedViews };
+      // A succeeded original scan is the derived scan's baseline; a failed or
+      // bypassed one leaves the derived scan to scan the original itself.
+      const baseline = await original;
+      const originalFindingKeys = baseline.outcome === 'succeeded' ? baseline.output.findingKeys : undefined;
+      const derivedScan = await attemptStage(
         'derived_scan',
         () => step.do('scan derived source', POLICIES.stage, traced('derived_scan', () => (
-          stages.derivedScan({ ...stageInput, derivedViews })
+          stages.derivedScan({
+            ...stageInput,
+            derivedViews,
+            ...(originalFindingKeys === undefined ? {} : { originalFindingKeys }),
+          })
         ))),
         (output) => scriptReviewStageCommentsValid('derived_scan', output.comments, { scriptEntryIds, derivedViews })
           ? output
@@ -484,11 +491,17 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         scriptEntryIds,
       });
 
-      const agentConfiguration = await configureAgent(stageInput);
+      // The tool stages do not read the Agent's settings, so the snapshot runs
+      // beside them and only the Agent stage waits for it. It is the same
+      // uniquely named step, invoked first as before, so a replay reads back
+      // its recorded output; it never rejects, so it cannot go unhandled.
+      const agentConfigured = configureAgent(stageInput);
       const bypassed: ReadonlySet<ScriptReviewToolStage> = new Set(attempt.bypassedToolStages);
-      // Both branches settle independently; neither one's failure cancels the other.
-      const [original, derived] = await Promise.all([
-        bypassed.has('original_scan') ? BYPASSED : attemptStage(
+      // Both branches settle independently; neither one's failure cancels the
+      // other. Neither rejects, so the derived branch may wait on the original.
+      const originalScan: Promise<StageAttempt<ScriptReviewOriginalScanOutput>> = bypassed.has('original_scan')
+        ? Promise.resolve(BYPASSED)
+        : attemptStage(
           'original_scan',
           () => step.do('scan original source', POLICIES.stage, traced('original_scan', () => (
             stages.originalScan(stageInput)
@@ -497,8 +510,10 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
             scriptEntryIds,
             derivedViews: [],
           }) ? output : null,
-        ),
-        deobfuscateAndScan(stageInput, bypassed),
+        );
+      const [original, derived] = await Promise.all([
+        originalScan,
+        deobfuscateAndScan(stageInput, bypassed, originalScan),
       ]);
       const derivedViews: readonly ScriptReviewDerivedView[] = derived.derivedViews;
       const evidence = {
@@ -516,7 +531,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
 
       const classified = await attemptStage(
         'classification',
-        () => step.do('classify risk', POLICIES.model, traced('classification', () => (
+        () => step.do('classify risk', POLICIES.stage, traced('classification', () => (
           stages.classify({ ...stageInput, evidence, stages: toolStages })
         ))),
         (output) => buildScriptReviewClassification(output, scriptEntryIds),
@@ -529,6 +544,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         derived_scan: recordOf(derived.derivedScan),
         classification: recordOf(classified),
       };
+
+      // Every run finishes its settings step before routing, even one that bypasses the Agent.
+      const agentConfiguration = await agentConfigured;
 
       // The comparison is strict, so a threshold of `1` never bypasses the Agent;
       // nor does classification left to the Agent, which records no scores.
@@ -553,13 +571,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         };
       }
 
-      const agentStep: ScriptReviewAgentStep = {
+      const agentStep: AgentConversationStep = {
         do: (name, callback) => step.do(`review with agent: ${name}`, POLICIES.stage, traced('agent_review', callback)),
         prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(`review with agent: ${name}`, {
           ...prompt,
           timeout: agentPromptTimeout(timeoutMinutes),
         }),
-        sleep: (name, duration) => step.sleep(`review with agent: ${name}`, duration),
       };
       // An unavailable Agent, such as one without settings, fails its stage without running.
       const review: StageAttempt<ScriptReviewAgentReview> = agentConfiguration.kind === 'unavailable'
@@ -587,7 +604,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
           : { kind: 'not_run', reason: review.outcome === 'failed' ? review.failure.safeMessage : 'Agent review did not run' },
         agentConfiguration: agentConfiguration.kind === 'configured'
           ? {
-            models: [{ role: 'agent', id: scriptReviewAgentModelId(agentConfiguration.settings) }],
+            models: [{ role: 'agent', id: agentModelId(agentConfiguration.settings) }],
             references: agentConfiguration.references,
           }
           : NO_AGENT_CONFIGURATION,

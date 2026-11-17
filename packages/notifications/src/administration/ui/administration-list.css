@@ -1,0 +1,197 @@
+/* What the notification lists add to the shared administration list classes (tabs, toolbar,
+   search, filters, table, row menu, identities, dots, selection bar, chips, senders and ID chips),
+   which the host's frame styles: the page's rhythm, a row's inline actions, avatars, a message's
+   facts and body, senders by kind and read shares. */
+
+/* Tabs, toolbar, selection bar, table and pager share the page's 1.25rem rhythm. */
+.c-notification-admin-page {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+/* What a failed refresh pauses (selection bar, table and pager) keeps the page's 20px rhythm. */
+.c-notification-admin-list {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+}
+
+.c-notification-admin-table__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+/* Rows of people and messages sit closer than rows of works. */
+.c-notification-admin-table.c-admin-table--compact td {
+  height: 3.25rem;
+}
+
+/* The recipient keeps a fixed width beside the message, which takes the free width. */
+.c-notification-admin-table td[data-cell="ident"] .c-admin-ident {
+  width: 11rem;
+}
+
+/* A selected row's tint reaches the pinned actions cell, which otherwise paints the panel over it. */
+.c-notification-admin-table tbody tr[aria-selected="true"] > td[data-cell="actions"] {
+  box-shadow: inset 0 0 0 100vmax var(--gold-softer);
+}
+
+/* A person's avatar: 2rem in a row, smaller in the recipient picker. */
+.c-notification-admin-cover {
+  width: 2rem;
+  height: 2rem;
+}
+
+.c-notification-admin-cover[data-size="sm"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: var(--text-xs);
+}
+
+.c-notification-admin-cover[data-size="xs"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.6875rem;
+}
+
+.c-notification-admin-ident__sub {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A message's title opens it in the drawer. */
+.c-notification-admin-open {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* One message's facts and body inside the host's side drawer. */
+.c-notification-admin-message {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+.c-notification-admin-facts {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.625rem var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.c-notification-admin-facts dt {
+  color: var(--text-faint);
+}
+
+.c-notification-admin-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.c-notification-admin-facts__name {
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.c-notification-admin-facts__name:hover {
+  text-decoration: underline;
+}
+
+.c-notification-admin-facts__faint {
+  color: var(--text-faint);
+}
+
+.c-notification-admin-body {
+  margin: 0;
+  padding: 0.875rem var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.c-notification-admin-id {
+  justify-self: start;
+}
+
+/* A note under the tabs about what the list holds, close under the tab rule. */
+.c-notification-admin-note {
+  margin: -0.5rem 0 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* A sender with the mark of its kind: an administrator, an Agent or a workflow. */
+.c-notification-admin-sender-kind {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+}
+
+.c-notification-admin-sender-kind svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* The sender's name opens its messages in Personal. */
+.c-notification-admin-sender-open {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.c-notification-admin-sender-open:hover {
+  text-decoration: underline;
+}
+
+/* A read share as a short bar and its percentage. */
+.c-notification-admin-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-notification-admin-rate__bar {
+  width: 3.5rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--panel-raised);
+}
+
+.c-notification-admin-rate__fill {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}

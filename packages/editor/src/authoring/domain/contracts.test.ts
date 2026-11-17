@@ -1,30 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   createNextVersionDraftCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
-  WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
-  workshopPackageSlugSchema,
 } from './contracts';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789abd';
 
 describe('authoring command contracts', () => {
-  it('accepts canonical package slugs only', () => {
-    expect(workshopPackageSlugSchema.safeParse('snow_theme').success).toBe(true);
-    expect(workshopPackageSlugSchema.safeParse('s'.repeat(
-      WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
-    )).success).toBe(true);
-    expect(workshopPackageSlugSchema.safeParse('s'.repeat(
-      WORKSHOP_PACKAGE_SLUG_MAX_LENGTH + 1,
-    )).success).toBe(false);
-    for (const value of ['Snow', 'snow-theme', '_snow', 'snow__theme']) {
-      expect(workshopPackageSlugSchema.safeParse(value).success).toBe(false);
-    }
+  it('creates a package only with a new local name within the creation cap', () => {
+    const create = (slug: string) => createPackageDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { clientRequestId, displayName: 'Snow', slug },
+    }).success;
+    expect(create('s'.repeat(WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH))).toBe(true);
+    expect(create('s'.repeat(WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH + 1))).toBe(false);
+    expect(create('snow-theme')).toBe(false);
   });
 
   it('keeps only author-owned fields at the create boundary', () => {

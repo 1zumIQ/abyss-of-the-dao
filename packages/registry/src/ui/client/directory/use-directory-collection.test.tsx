@@ -1,27 +1,22 @@
 /** @vitest-environment jsdom */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   consumerDirectoryPageCodec,
-  packageListQueryCodec,
   type ConsumerDirectoryPageV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
+import {
+  packageListQueryCodec,
+} from '@daoyuan/registry/domain/contracts';
+import {
+  WorkshopConsumerRegistryContext,
+  type WorkshopConsumerRegistryContextValue,
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import { useDirectoryCollection } from './use-directory-collection';
-
-const mockedRegistry = vi.hoisted(() => ({
-  query: vi.fn(),
-  context: { value: {} as Record<string, unknown> },
-}));
-
-vi.mock(
-  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext',
-  () => ({
-    useWorkshopConsumerRegistry: () => mockedRegistry.context.value,
-  }),
-);
 
 function directoryPage(
   packageIds: readonly string[],
@@ -46,7 +41,7 @@ function directoryPage(
   };
 }
 
-/** Each case uses a distinct tag query scope to isolate the session-shared collection cache. */
+/** A directory query scope; the collection cache keys on it. */
 function directoryQuery(tag: 'story' | 'character' | 'gameplay' | null) {
   return {
     kind: 'directory' as const,
@@ -56,151 +51,180 @@ function directoryQuery(tag: 'story' | 'character' | 'gameplay' | null) {
 
 const firstPage = directoryPage(['dlc:daoyuan.alpha', 'dlc:daoyuan.beta'], 'page-2');
 const secondPage = directoryPage(['dlc:daoyuan.gamma'], null);
+const collectedIds = ['dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma'];
+
+type CursorQuery = Readonly<{ query: { data: { cursor: string | null } } }>;
+
+/** The Registry client is the network boundary: it serves pages by cursor from an in-memory map. */
+let pages: Map<string | null, ConsumerDirectoryPageV1>;
+let unavailable: boolean;
+const query = vi.fn();
+async function serveDirectoryPage(input: CursorQuery) {
+  if (unavailable) throw new Error('continuation unavailable');
+  const page = pages.get(input.query.data.cursor);
+  if (!page) throw new Error(`No page for cursor ${input.query.data.cursor}`);
+  return { kind: 'directory', projection: consumerDirectoryPageCodec.encode(page) };
+}
 
 /** Preserve Registry client identity within each case for session-shared completion state. */
-let client: { query: typeof mockedRegistry.query };
+let registry: WorkshopConsumerRegistryContextValue;
 
 function useStatus(status: 'loading' | 'ready' | 'failed' | 'expired') {
-  mockedRegistry.context.value = {
-    consumerRegistry: client,
+  registry = {
+    ...registry,
     status,
     registrySnapshotSource: status === 'ready' || status === 'expired' ? 'current' : null,
   };
 }
 
+function Providers({ children }: Readonly<{ children: ReactNode }>) {
+  return <WorkshopConsumerRegistryContext.Provider value={registry}>{children}</WorkshopConsumerRegistryContext.Provider>;
+}
+
+function renderCollection(page: ConsumerDirectoryPageV1, scope: ReturnType<typeof directoryQuery>) {
+  return renderHook(
+    ({ first }: { first: ConsumerDirectoryPageV1 }) => useDirectoryCollection(first, scope),
+    { initialProps: { first: page }, wrapper: Providers },
+  );
+}
+
+const idsOf = (items: ConsumerDirectoryPageV1['items']) => items.map((item) => item.packageId);
+
 describe('directory collection walk', () => {
   beforeEach(() => {
-    mockedRegistry.query.mockReset();
-    client = { query: mockedRegistry.query };
-    useStatus('ready');
-    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => (
-      Promise.resolve({
-        kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(
-          input.query.data.cursor === 'page-2' ? secondPage : firstPage,
-        ),
-      })
-    ));
+    query.mockReset().mockImplementation(serveDirectoryPage);
+    pages = new Map([[null, firstPage], ['page-2', secondPage]]);
+    unavailable = false;
+    registry = {
+      status: 'ready',
+      failureReason: null,
+      registrySnapshotSource: 'current',
+      readOnly: false,
+      consumerRegistry: { query },
+      releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+      retry: vi.fn(),
+      copyPinnedBytesForPreview: vi.fn(),
+    };
   });
 
-  it('remembers a completed walk so a remount starts from the complete collection', async () => {
-    const query = directoryQuery(null);
-    const view = renderHook(() => useDirectoryCollection(firstPage, query));
+  it('collects every page of the cursor chain', async () => {
+    const view = renderCollection(firstPage, directoryQuery(null));
+
     await waitFor(() => expect(view.result.current.loading).toBe(false));
-    expect(view.result.current.items.map((item) => item.packageId)).toEqual([
-      'dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma',
-    ]);
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(1);
+    expect(idsOf(view.result.current.items)).toEqual(collectedIds);
+    expect(view.result.current.failed).toBe(false);
+  });
+
+  it('starts a remount from the remembered complete collection', async () => {
+    const scope = directoryQuery('story');
+    const view = renderCollection(firstPage, scope);
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    view.unmount();
 
     // Remounting after route return uses the complete collection immediately without replaying skeleton or cursors.
-    view.unmount();
-    const remounted = renderHook(() => useDirectoryCollection(firstPage, query));
+    const remounted = renderCollection(firstPage, scope);
+
     expect(remounted.result.current.loading).toBe(false);
-    expect(remounted.result.current.items.map((item) => item.packageId)).toEqual([
-      'dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma',
-    ]);
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(1);
+    expect(idsOf(remounted.result.current.items)).toEqual(collectedIds);
   });
 
-  it('never serves a collection that belongs to a different first page', async () => {
-    const query = directoryQuery('gameplay');
-    const shellFirstPage: ConsumerDirectoryPageV1 = { ...firstPage, nextCursor: 'page-2' };
-    const registryFirstPage = directoryPage(
-      ['dlc:daoyuan.alpha', 'dlc:daoyuan.fresh'],
-      'page-2-fresh',
-    );
-    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => (
-      Promise.resolve({
-        kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(
-          input.query.data.cursor === 'page-2' ? secondPage
-            : input.query.data.cursor === 'page-2-fresh' ? directoryPage(['dlc:daoyuan.delta'], null)
-              : shellFirstPage,
-        ),
-      })
-    ));
-    const view = renderHook(
-      ({ page }: { page: ConsumerDirectoryPageV1 }) => useDirectoryCollection(page, query),
-      { initialProps: { page: shellFirstPage } },
-    );
+  it('re-walks from a changed first page instead of serving the old first page collection', async () => {
+    const scope = directoryQuery('gameplay');
+    const registryFirstPage = directoryPage(['dlc:daoyuan.alpha', 'dlc:daoyuan.fresh'], 'page-2-fresh');
+    pages.set('page-2-fresh', directoryPage(['dlc:daoyuan.delta'], null));
+    const view = renderCollection(firstPage, scope);
     await waitFor(() => expect(view.result.current.loading).toBe(false));
-    expect(view.result.current.items.map((item) => item.packageId)).toEqual([
-      'dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma',
-    ]);
 
     // A snapshot first page supersedes a stale shell; changing it must reread the same query scope.
-    view.rerender({ page: registryFirstPage });
-    await waitFor(() => expect(view.result.current.items.map((item) => item.packageId)).toEqual([
+    view.rerender({ first: registryFirstPage });
+
+    await waitFor(() => expect(idsOf(view.result.current.items)).toEqual([
       'dlc:daoyuan.alpha', 'dlc:daoyuan.fresh', 'dlc:daoyuan.delta',
     ]));
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
+  });
 
-    // Reusing the new first page on remount hits the cache only with matching cursors.
+  it('serves the remembered collection only to a remount with the same first page cursor', async () => {
+    const scope = directoryQuery('character');
+    const registryFirstPage = directoryPage(['dlc:daoyuan.alpha', 'dlc:daoyuan.fresh'], 'page-2-fresh');
+    pages.set('page-2-fresh', directoryPage(['dlc:daoyuan.delta'], null));
+    const view = renderCollection(registryFirstPage, scope);
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
     view.unmount();
-    const remounted = renderHook(() => useDirectoryCollection(registryFirstPage, query));
-    expect(remounted.result.current.items.map((item) => item.packageId)).toEqual([
-      'dlc:daoyuan.alpha', 'dlc:daoyuan.fresh', 'dlc:daoyuan.delta',
-    ]);
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
+
+    const sameCursor = renderCollection(registryFirstPage, scope);
+    const otherCursor = renderCollection(firstPage, scope);
+
+    expect(idsOf(sameCursor.result.current.items)).toEqual(['dlc:daoyuan.alpha', 'dlc:daoyuan.fresh', 'dlc:daoyuan.delta']);
+    expect(otherCursor.result.current.loading).toBe(true);
+    expect(idsOf(otherCursor.result.current.items)).toEqual(idsOf(firstPage.items));
+    await waitFor(() => expect(otherCursor.result.current.loading).toBe(false));
   });
 
   it('re-walks after the snapshot session leaves ready', async () => {
-    const query = directoryQuery('story');
-    const view = renderHook(() => useDirectoryCollection(firstPage, query));
+    const scope = directoryQuery('story');
+    const view = renderCollection(firstPage, scope);
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     view.unmount();
 
     // Expiry retry replaces the snapshot, so completed collection state cannot represent the new snapshot.
     useStatus('loading');
-    const expired = renderHook(() => useDirectoryCollection(firstPage, query));
+    const expired = renderCollection(firstPage, scope);
     expect(expired.result.current.loading).toBe(true);
     useStatus('ready');
-    expired.rerender();
+    expired.rerender({ first: firstPage });
+
+    expect(expired.result.current.loading).toBe(true);
     await waitFor(() => expect(expired.result.current.loading).toBe(false));
-    expect(expired.result.current.items).toHaveLength(3);
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
+    expect(idsOf(expired.result.current.items)).toEqual(collectedIds);
   });
 
   it.each(['failed', 'expired'] as const)(
     'keeps the first page readable when the Registry is %s',
     (status) => {
       useStatus(status);
-      const view = renderHook(() => useDirectoryCollection(firstPage, directoryQuery('story')));
+      const view = renderCollection(firstPage, directoryQuery('story'));
 
       expect(view.result.current.items).toEqual(firstPage.items);
       expect(view.result.current.loading).toBe(false);
       expect(view.result.current.failed).toBe(false);
       expect(view.result.current.unavailable).toBe(true);
-      expect(mockedRegistry.query).not.toHaveBeenCalled();
     },
   );
 
-  it('does not remember a failed walk and retries it for real', async () => {
-    const query = directoryQuery('character');
-    mockedRegistry.query.mockRejectedValue(new Error('continuation unavailable'));
-    const view = renderHook(() => useDirectoryCollection(firstPage, query));
+  it('keeps the first page readable when the walk fails', async () => {
+    unavailable = true;
+    const view = renderCollection(firstPage, directoryQuery('character'));
+
     await waitFor(() => expect(view.result.current.failed).toBe(true));
-    expect(view.result.current.items.map((item) => item.packageId)).toEqual([
-      'dlc:daoyuan.alpha', 'dlc:daoyuan.beta',
-    ]);
+    expect(idsOf(view.result.current.items)).toEqual(idsOf(firstPage.items));
+    expect(view.result.current.loading).toBe(false);
+  });
+
+  it('does not remember a failed walk, so a remount walks again', async () => {
+    const scope = directoryQuery('character');
+    unavailable = true;
+    const view = renderCollection(firstPage, scope);
+    await waitFor(() => expect(view.result.current.failed).toBe(true));
     view.unmount();
 
     // Do not cache failure; remount reads the cursor chain again instead of reusing the failed result.
-    const remounted = renderHook(() => useDirectoryCollection(firstPage, query));
-    await waitFor(() => expect(remounted.result.current.failed).toBe(true));
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
+    const remounted = renderCollection(firstPage, scope);
 
-    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => (
-      Promise.resolve({
-        kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(
-          input.query.data.cursor === 'page-2' ? secondPage : firstPage,
-        ),
-      })
-    ));
-    act(() => remounted.result.current.retry());
-    await waitFor(() => expect(remounted.result.current.loading).toBe(false));
+    expect(remounted.result.current.loading).toBe(true);
     expect(remounted.result.current.failed).toBe(false);
-    expect(remounted.result.current.items).toHaveLength(3);
+    await waitFor(() => expect(remounted.result.current.failed).toBe(true));
+  });
+
+  it('completes the collection when a failed walk is retried', async () => {
+    unavailable = true;
+    const view = renderCollection(firstPage, directoryQuery('character'));
+    await waitFor(() => expect(view.result.current.failed).toBe(true));
+    unavailable = false;
+
+    act(() => view.result.current.retry());
+
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(view.result.current.failed).toBe(false);
+    expect(idsOf(view.result.current.items)).toEqual(collectedIds);
   });
 });

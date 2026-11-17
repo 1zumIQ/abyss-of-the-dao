@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { getBeijingPeriods, getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
+import { parseApplauseRankingResponse, parseApplauseWeeklyResponse } from '@daoyuan/applause/protocol';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import {
   GET as WRITE_GET,
   HEAD as WRITE_HEAD,
@@ -19,18 +22,30 @@ import {
   HEAD as QUOTA_HEAD,
   POST as QUOTA_POST,
 } from './quota/route';
-import { resetApplauseRuntimeForTests } from '@/platform/applause';
+import { resetApplauseRuntimeForTests, tryResolveWikiRankingsBoard } from '@/platform/applause';
+
+const { hmget } = vi.hoisted(() => ({ hmget: vi.fn() }));
+
+vi.mock('@/platform/redis/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/redis/server')>(),
+  createWikiRedisStore: () => ({
+    hmget,
+    createScript() { throw new Error('Public ranking reads must not initialize a Redis script'); },
+  }),
+}));
 
 describe('applause route integration', () => {
   let consoleErrorSpy: MockInstance<typeof console.error>;
 
   beforeEach(() => {
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', undefined);
     vi.stubEnv('VERCEL_ENV', undefined);
     resetApplauseRuntimeForTests();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     consoleErrorSpy.mockRestore();
     vi.unstubAllEnvs();
   });
@@ -39,7 +54,7 @@ describe('applause route integration', () => {
     resetApplauseRuntimeForTests();
   });
 
-  it('loads rankings without runtime secrets and fails only the applause API closed', async () => {
+  it('fails closed when the deployment environment is missing', async () => {
     for (const [handler, url] of [
       [RANKINGS_GET, 'https://example.test/api/v1/characters/applause/rankings'],
       [WEEKLY_GET, 'https://example.test/api/v1/characters/applause/rankings/weekly'],
@@ -55,6 +70,42 @@ describe('applause route integration', () => {
       expect.objectContaining({ route: 'weekly-rankings', method: 'GET', stage: 'config' }),
       expect.objectContaining({ route: 'quota', method: 'GET', stage: 'config' }),
     ]);
+  });
+
+  it('serves public rankings and boards from Redis without an identity secret or Lua', async () => {
+    const now = new Date('2026-07-10T12:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'development');
+    vi.stubEnv('KV_REST_API_URL', 'https://example.upstash.io');
+    vi.stubEnv('KV_REST_API_TOKEN', 'fixture-token');
+    vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', undefined);
+    const { characterId } = ACTIVE_APPLAUSE_CHARACTERS[0];
+    hmget.mockImplementation(async (_key: string, ...fields: string[]) => (
+      Object.fromEntries(fields.filter((field) => field.endsWith(`:${characterId}`)).map((field) => [field, '7']))
+    ));
+
+    const url = 'https://example.test/api/v1/characters/applause';
+    const full = await RANKINGS_GET(new Request(`${url}/rankings`));
+    const weekly = await WEEKLY_GET(new Request(`${url}/rankings/weekly`));
+    expect(full.status).toBe(200);
+    expect(weekly.status).toBe(200);
+    expect(parseApplauseRankingResponse(await full.json())?.characters[0]).toMatchObject({
+      characterId, counts: { week: 7 },
+    });
+    expect(parseApplauseWeeklyResponse(await weekly.json())?.characters[0]).toEqual({ characterId, week: 7 });
+
+    const periods = getBeijingPeriods(now);
+    for (const [kind, id] of [
+      ['weekly', getPreviousBeijingWeekId(now)],
+      ['monthly', periods.month],
+      ['yearly', periods.year],
+    ] as const) {
+      const board = await tryResolveWikiRankingsBoard(kind, id);
+      expect(board?.entries[0]).toMatchObject({ characterId, count: 7 });
+    }
+
+    expect((await QUOTA_GET(new Request(`${url}/quota`))).status).toBe(503);
   });
 
   it('keeps HEAD bodies empty on a fail-closed response', async () => {

@@ -33,7 +33,7 @@ export default {
       'schema.workshop-runtime-environment',
     ],
     'database.workshop.server': ['database.workshop.contract', 'monitoring.failure-phase'],
-    'database.tooling.workshop': ['database.workshop.contract', 'database.workshop.schema'],
+    'database.tooling.workshop': ['database.workshop.contract', 'database.workshop.schema', 'monitoring.failure-limits'],
     'database.workshop.cleanup-outbox': [
       'database.workshop.contract',
       'database.workshop.schema',

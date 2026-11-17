@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 
 import { buildDymodArchive } from './builder';
 import { decodeDymodArchiveVerificationContext } from './closure';
@@ -11,6 +11,10 @@ import {
 
 const unknownPackageId = `mod:pub_v1_${'f'.repeat(32)}.missing` as const;
 const knownPackageId = 'dlc:daoyuan.foundation' as const;
+
+/** A thrown ZodError, identified by one issue's path and code. */
+const zodIssue = (path: readonly PropertyKey[], code: string) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
 
 function availablePackage(): TrustedCatalogSnapshotDataV2['packages'][number] {
   return {
@@ -39,21 +43,21 @@ describe('Dymod dependency and conflict target closure', () => {
     expect(() => decodeDymodArchiveVerificationContext({
       ...fixture.options.verificationContext,
       schemaVersion: 2,
-    })).toThrow();
+    })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     expect(() => decodeDymodArchiveVerificationContext({
       ...fixture.options.verificationContext,
       trustedCatalog: { packages: [] },
-    })).toThrow();
+    })).toThrow(zodIssue(['trustedCatalog', 'cardManifests'], 'invalid_type'));
     expect(() => decodeDymodArchiveVerificationContext({
       ...fixture.options.verificationContext,
       schemaVersion: 3,
-    })).toThrow();
+    })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
   });
 
   it.each([
     ['dependency', { dependencies: { [unknownPackageId]: '^1.0.0' }, conflicts: {} }],
     ['conflict', { dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: { [unknownPackageId]: '^1.0.0' } }],
-  ] as const)('rejects an unknown %s target before signing', async (relation, relations) => {
+  ] as const)('rejects an unknown %s target before signing', async (_relation, relations) => {
     const fixture = createDymodTestBuild();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
 
@@ -68,7 +72,8 @@ describe('Dymod dependency and conflict target closure', () => {
       manifestSigner: { keyId: dymodTestSigningKeyId, sign },
     })).rejects.toMatchObject({
       code: 'DEPENDENCY_CLOSURE_INVALID',
-      message: expect.stringContaining(`Manifest ${relation} target`),
+      // The error carries only a code; its message names the unknown target.
+      message: expect.stringContaining(unknownPackageId),
     });
     expect(sign).not.toHaveBeenCalled();
   });
@@ -174,6 +179,7 @@ describe('Dymod dependency and conflict target closure', () => {
       manifestSigner: { keyId: dymodTestSigningKeyId, sign },
     })).rejects.toMatchObject({
       code: 'DEPENDENCY_CLOSURE_INVALID',
+      // The error carries only a code; its message names the first unknown target in path order.
       message: expect.stringContaining('dlc:daoyuan.alpha'),
     });
     expect(sign).not.toHaveBeenCalled();

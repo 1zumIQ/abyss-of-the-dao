@@ -1,14 +1,9 @@
 import { z } from 'zod';
 
-import {
-  packageVersionSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { ruleVersionSchema } from '@daoyuan/rule-engine/engine';
 
-import {
-  publicationPackageIdSchema,
-} from './shared';
 import {
   releasePublicationIdSchema,
 } from './release-publication';
@@ -29,6 +24,6 @@ export const releasePublicationInputDataSchemaV1 = z.object({
   rulesetVersion: ruleVersionSchema,
   reportHash: sha256Schema,
   contentHash: sha256Schema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
 });

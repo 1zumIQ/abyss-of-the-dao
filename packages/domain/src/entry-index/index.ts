@@ -1,19 +1,22 @@
 import {
   workshopDymodEntityDisplayNameSchemaV1,
-  workshopDymodEntryIdSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
-  workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_CONTENT_LIMITS,
   workshopContentKeywordsSchema,
 } from '@daoyuan/domain/dymod/content-text';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntityEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
+import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION = 1 as const;
-const WORKSHOP_PAGE_ROOT = '/workshop' as const;
 
 const canonicalHttpOriginSchema = z.string()
   .min(1)
@@ -34,19 +37,15 @@ const canonicalHttpOriginSchema = z.string()
   }, 'Expected one canonical HTTP(S) origin');
 
 export const workshopEntryIndexEntrySchemaV1 = z.object({
-  packageId: workshopDymodPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   packageDisplayName: workshopDymodPackageDisplayNameSchemaV1,
   version: workshopDymodVersionSchemaV1,
-  entryId: workshopDymodEntryIdSchemaV1,
-  kind: z.enum(['character', 'worldbook']),
+  entryId: entryIdSchema,
+  kind: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   displayName: workshopDymodEntityDisplayNameSchemaV1,
   // Installed entries carry the same keyword constraints as their source.
   primaryKeys: workshopContentKeywordsSchema,
 });
-
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function compareEntryIdentity(
   left: Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId'>,
@@ -55,51 +54,6 @@ function compareEntryIdentity(
   return compareText(left.packageId, right.packageId)
     || compareText(left.version, right.version)
     || compareText(left.entryId, right.entryId);
-}
-
-/**
- * Next page params may retain one canonical percent-encoded dynamic segment.
- * Accept already-decoded values or decode exactly one canonical layer.
- */
-export function decodeCanonicalWorkshopRouteSegment(
-  value: string,
-): string | null {
-  if (!value.includes('%')) return value;
-  try {
-    const decoded = decodeURIComponent(value);
-    return encodeURIComponent(decoded) === value ? decoded : null;
-  } catch {
-    return null;
-  }
-}
-
-function encodeSegment(value: string): string {
-  return encodeURIComponent(value);
-}
-
-export function workshopPackagePagePath(rawPackageId: string): string {
-  const packageId = workshopDymodPackageIdSchemaV1.parse(rawPackageId);
-  return `${WORKSHOP_PAGE_ROOT}/packages/${encodeSegment(packageId)}`;
-}
-
-export function workshopExactReleasePagePath(
-  rawPackageId: string,
-  rawVersion: string,
-): string {
-  const version = workshopDymodVersionSchemaV1.parse(rawVersion);
-  return `${workshopPackagePagePath(rawPackageId)}/releases/${encodeSegment(version)}`;
-}
-
-export function workshopModalEntryEmbedPath(
-  rawPackageId: string,
-  rawVersion: string,
-  rawEntryId: string,
-): string {
-  const packageId = workshopDymodPackageIdSchemaV1.parse(rawPackageId);
-  const version = workshopDymodVersionSchemaV1.parse(rawVersion);
-  const entryId = workshopDymodEntryIdSchemaV1.parse(rawEntryId);
-  return `${WORKSHOP_PAGE_ROOT}/embed/packages/${encodeSegment(packageId)}`
-    + `/releases/${encodeSegment(version)}/entries/${encodeSegment(entryId)}`;
 }
 
 export const workshopEntryIndexDataSchemaV1 = z.object({

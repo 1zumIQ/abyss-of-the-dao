@@ -5,11 +5,13 @@ import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signin
 import type {
   ClassifiedPublicationWorkflowFailure,
   PackageReleasePrivateData,
-  PublicationExecutionFenceV1,
-  PublicationFailureV1,
-  PublicationWorkflowFailureRecordV1,
-  PublicationWorkflowPublishRegistryResult,
 } from '@daoyuan/publication/domain';
+import type {
+  PublicationExecutionFenceV1,
+} from '@daoyuan/publication/domain/attempt';
+import type {
+  PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 import type {
   PublicationFinalizationRead,
   WorkshopPublicationPersistence,
@@ -29,15 +31,6 @@ export type WorkshopRegistryPublicationBusinessPort =
 RegistryReleaseDocumentPublicationPort & Readonly<{
   parseExecutionFence(input: unknown): PublicationExecutionFenceV1;
   parseFailure(input: unknown): PublicationFailureV1;
-  parseRecoveredRegistryResult(
-    input: unknown,
-  ): PublicationWorkflowPublishRegistryResult & Readonly<{
-    recovery: 'recovered';
-  }>;
-  parseFailureRecord(input: unknown): PublicationWorkflowFailureRecordV1;
-  parsePublishRegistryResult(
-    input: unknown,
-  ): PublicationWorkflowPublishRegistryResult;
   classifyFinalizationFailure(
     error: unknown,
   ): ClassifiedPublicationWorkflowFailure;
@@ -50,7 +43,15 @@ RegistryReleaseDocumentPublicationPort & Readonly<{
 /** Dependencies shared by every Registry publication workflow in this directory. */
 export type RegistryPublicationContext<Transaction> = Readonly<{
   registryPersistence: RegistryPublicationPersistence<Transaction>;
-  publicationPersistence: WorkshopPublicationPersistence<Transaction>;
+  publicationPersistence: Pick<WorkshopPublicationPersistence<Transaction>,
+    | 'readRegistryHandoffFence'
+    | 'assertCurrentAttempt'
+    | 'readFinalization'
+    | 'lockCurrentEligibility'
+    | 'lockFinalization'
+    | 'finalizeReleasePostCas'
+    | 'recordFailure'
+  >;
   runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
   blobPlatform: WorkshopBlobPlatformPort;
   currentPointerStore: WorkshopRegistryCurrentPointerStorePort;

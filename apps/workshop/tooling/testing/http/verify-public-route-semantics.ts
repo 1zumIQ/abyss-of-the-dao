@@ -1,14 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import {
+  WORKSHOP_OPENING_PRESETS_EMBED_PATH,
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
   workshopPackagePagePath,
-} from '@daoyuan/domain/entry-index';
+} from '@daoyuan/content/workshop-identity';
 
 import {
   registryReleaseHistoryApiPath,
   workshopPublisherPagePath,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/routes';
 
 import {
   PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,
@@ -22,7 +23,7 @@ const HOST = '127.0.0.1';
 const REQUEST_DEADLINE_MILLISECONDS = 5_000;
 const CONFIGURATIONS_PATH = '/workshop/configurations';
 const EMBED_SHELL_PATHS = [
-  '/workshop/embed/opening-presets',
+  WORKSHOP_OPENING_PRESETS_EMBED_PATH,
   workshopModalEntryEmbedPath(PUBLIC_ROUTE_FIXTURE_PACKAGE_ID, '1.0.0', 'entry_01890d57-02d8-7cc1-98a1-123456789abc'),
 ] as const;
 const AUTHORING_DOCUMENTS = ['authoring-guide.md', 'mvu-fields.md'] as const;
@@ -313,6 +314,20 @@ export async function verifySharedPublicPages(origin: URL, cacheHeader: CacheHea
   const pathnames = [FIXTURE_PACKAGE_PATH, FIXTURE_RELEASE_PATH, FIXTURE_PUBLISHER_PATH];
   await verifySharedResponses(origin, pathnames, cacheHeader);
   for (const pathname of pathnames) await verifyStoredPageValidation(origin, pathname, cacheHeader);
+}
+
+export async function verifySharedRegistryReads(origin: URL, cacheHeader: CacheHeader): Promise<void> {
+  const paths = ['/workshop/api/registry/packages?type=mod&limit=1', '/workshop/api/registry/packages?type=dlc&limit=1'];
+  await verifySharedResponses(origin, [FIXTURE_RELEASE_HISTORY_PATH, ...paths], cacheHeader);
+  const [mods, dlcs] = await Promise.all(paths.map(async (path) => {
+    const response = await fetch(new URL(path, origin), {
+      signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+    });
+    assertHttp(response.headers.get(cacheHeader) === 'HIT', `${path} did not reuse its entry`);
+    const result = await response.json() as { data: { items: unknown[] } };
+    return result.data.items.length;
+  }));
+  assertHttp(mods === 1 && dlcs === 0, 'Registry list filters shared the wrong cached response');
 }
 
 export async function verifyAuthoringDocuments(origin: URL): Promise<void> {

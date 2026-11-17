@@ -17,7 +17,7 @@ import {
 } from '@daoyuan/previewer/view-model';
 
 import {
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewPackageIntentDirection,
   type WorkshopPreviewWorkerViewState,
 } from './protocol';
@@ -137,7 +137,7 @@ export function createWorkshopPreviewViewState(
             : 'initializing' as const,
         }
       : projectionVerdict;
-  return workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return workshopPreviewWorkerViewStateSchema.parse({
     analysis,
     readOnly: state.readOnly,
     card,

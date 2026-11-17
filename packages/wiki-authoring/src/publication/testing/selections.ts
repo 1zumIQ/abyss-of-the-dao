@@ -1,0 +1,74 @@
+import 'server-only';
+
+import { createHash } from 'node:crypto';
+
+import { wikiEntryDocumentCodec, type WikiCharacterExtras, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
+
+import type { WikiSelectedEntry, WikiSelectedRevision } from '../projection';
+
+const testReleaseId = '0198c0de-0000-7000-8000-0000000000aa';
+
+function testEntryId(index: number): string {
+  return `0198c0de-0000-7000-8000-${String(index).padStart(12, '0')}`;
+}
+
+/**
+ * A listed Workshop selection whose document describes it: a Lore entry, or
+ * a character with `character`'s facets and extras.
+ */
+export function selectedEntry(
+  index: number,
+  overrides: Partial<WikiSelectedEntry> & Readonly<{
+    body?: string;
+    summary?: string;
+    images?: WikiEntryDocument['images'];
+    character?: Readonly<{ facets: WikiCharacterFacets; extras?: WikiCharacterExtras }>;
+    /** The release the document is written from; 1.0.0 of the test release by default. */
+    release?: Readonly<{ releaseId: string; version: string }>;
+  }> = {},
+): WikiSelectedEntry {
+  const entryId = testEntryId(index);
+  const {
+    body = `Body ${index}`, summary = '', images = [], character,
+    release = { releaseId: testReleaseId, version: '1.0.0' }, ...rest
+  } = overrides;
+  const text = {
+    id: `workshop:${entryId}`,
+    title: `Entry ${index}`,
+    aliases: [],
+    keywords: [],
+    summary,
+    body,
+    images,
+    sources: [{ kind: 'workshop' as const, ...release, entryId }],
+  };
+  return {
+    entryId,
+    revisionId: `0198c0de-1111-7000-8000-${String(index).padStart(12, '0')}`,
+    sourceReleaseId: release.releaseId,
+    packageId: 'dlc:daoyuan.pack',
+    packageTitle: 'Pack',
+    editions: [],
+    document: wikiEntryDocumentCodec.encode(character === undefined
+      ? { ...text, kind: 'lore', category: 'places' }
+      : { ...text, kind: 'character', ...character }),
+    ...rest,
+  };
+}
+
+/** The revision of entry `index` written from an earlier release, as an edition of it. */
+export function selectedEdition(index: number, version: string, body: string): WikiSelectedRevision {
+  const releaseId = `0198c0de-0000-7000-8000-${sha(version)}`;
+  const { revisionId, sourceReleaseId, document } = selectedEntry(index, {
+    body,
+    release: { releaseId, version },
+    revisionId: `0198c0de-2222-7000-8000-${sha(`${index}:${version}`)}`,
+  });
+  return { revisionId, sourceReleaseId, document };
+}
+
+/** Twelve hex digits that differ with the text. */
+function sha(text: string): string {
+  return createHash('sha256').update(text).digest('hex').slice(0, 12);
+}

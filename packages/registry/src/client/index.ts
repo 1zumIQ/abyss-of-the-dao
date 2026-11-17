@@ -12,11 +12,9 @@ export {
   type WorkshopConsumerReleaseContentClient,
 } from './consumer-contracts';
 export {
-  WorkshopRegistrySnapshotUnavailableError,
   acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesValue,
   createWorkshopRegistrySnapshotClient,
-  type WorkshopRegistrySnapshotFailureReason,
 } from './snapshot-client';
 export {
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,

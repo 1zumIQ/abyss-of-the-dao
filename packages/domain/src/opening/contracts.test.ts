@@ -7,6 +7,10 @@ import {
 
 const entryId = 'entry_00000000-0000-7000-8000-000000000001';
 const partial = (values: unknown) => ({ entryId, displayName: '青丘衣着', scope: 'partial', values });
+/** A thrown ZodError, identified by one issue's path and code (plus any other issue fields given). */
+const zodIssue = (path: readonly PropertyKey[], code: string, fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code, ...fields })]) });
+
 
 describe('opening preset wire contracts', () => {
   it('preserves omitted, explicit-empty and empty-array meanings through JSON serialization', () => {
@@ -99,7 +103,7 @@ describe('original opening imports', () => {
   });
   it('retains a companion-only partial without inventing a name or touching unknown legacy fields', () => {
     expect(decodeLegacyOpeningPresets({ companionClothing: '白衣', unexpected: '不可覆盖' })[0]).toMatchObject({ scope: 'partial', values: { companion: { clothing: '白衣' } } });
-    expect(() => decodeLegacyOpeningPresets({ unknown: 'value' })).toThrow();
-    expect(() => decodeLegacyOpeningPresets({ schemaVersion: 9, charName: '不得降级' })).toThrow();
+    expect(() => decodeLegacyOpeningPresets({ unknown: 'value' })).toThrow(zodIssue([], 'invalid_type'));
+    expect(() => decodeLegacyOpeningPresets({ schemaVersion: 9, charName: '不得降级' })).toThrow(zodIssue(['schemaVersion'], 'custom'));
   });
 });

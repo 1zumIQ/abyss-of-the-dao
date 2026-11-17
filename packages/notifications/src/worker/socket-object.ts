@@ -49,11 +49,13 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
     // Tags scope this to one account in the feed; a user object holds only its own sockets.
     const existing = this.ctx.getWebSockets(tags[0]);
     if (existing.length >= MAX_SOCKETS_PER_ACCOUNT) existing[0]?.close(1013, 'Too many connections');
+    // One synchronous turn: nothing can commit between this snapshot and accept,
+    // and a snapshot that throws leaves no accepted socket behind.
+    const hello = JSON.stringify({ type: 'hello', ...this.hello(connection) });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(connection);
-    // One synchronous turn: nothing can commit between this snapshot and accept.
-    server.send(JSON.stringify({ type: 'hello', ...this.hello(connection) }));
+    server.send(hello);
     const headers = request.headers.get(CONNECT_PROTOCOL_HEADER) === null
       ? undefined
       : { 'Sec-WebSocket-Protocol': NOTIFICATION_SOCKET_PROTOCOL };

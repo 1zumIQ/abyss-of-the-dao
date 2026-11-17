@@ -6,7 +6,7 @@ export default {
     // The Workshop preview session, panel and Tavern client are client code;
     // its Worker entry seam runs in the browser Worker.
     runtimeKind: (key) => (
-      key === './ui/components' || key.startsWith('./ui/components/')
+      key.startsWith('./ui/components/')
         || (key.startsWith('./workshop/') && !key.startsWith('./workshop/worker/'))
         ? 'client'
         : 'browser-safe'
@@ -31,6 +31,11 @@ export default {
   },
   testSupportEntries: [
     {
+      id: 'previewer.test.configuration-overview-fixture',
+      entryFile: 'packages/previewer/testing/configuration-overview-fixture.ts',
+      importPath: '@daoyuan/previewer/testing/configuration-overview-fixture',
+    },
+    {
       id: 'previewer.test.workshop-preview-context',
       entryFile: 'packages/previewer/testing/workshop-preview-context.ts',
       importPath: '@daoyuan/previewer/testing/workshop-preview-context',
@@ -47,11 +52,11 @@ export default {
   ],
   allowedEdges: {
     'previewer.domain': [
+      'content.workshop-identity',
       'crypto.sha256',
       'domain.entry-content',
       'domain.entry-content.facts',
       'previewer.domain.kinds',
-      'previewer.domain.resolver',
       'domain.registry',
       'domain.mod-content',
       'domain.dymod',
@@ -61,8 +66,10 @@ export default {
       'rules.tavern-apply',
       'domain.resolution',
       'domain.card-manifest',
+      'domain.registry-limits',
     ],
     'previewer.domain.kinds': [
+      'domain.entry-content.facts',
       'domain.registry',
       'domain.tavern',
       'previewer.domain',
@@ -70,25 +77,38 @@ export default {
       'rules.tavern-projection',
       'schema.canonical-json',
     ],
-    'previewer.domain.resolver': ['domain.registry', 'domain.resolution', 'domain.tavern', 'previewer.domain', 'previewer.resolver-profile'],
+    'previewer.domain.resolver': [
+      'content.workshop-identity',
+      'domain.registry',
+      'domain.resolution',
+      'domain.tavern',
+      'previewer.domain',
+      'previewer.resolver-profile',
+    ],
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
+      'content.workshop-identity',
       'i18n.core',
       'i18n.react',
       'ui.badge',
       'ui.button',
       'ui.cn',
-      'ui.help-hint',
-      'ui.section-head',
+      'ui.drawer',
+      'ui.grid-reflow',
+      'ui.input-group',
+      'ui.native-select',
       'previewer.view-model',
       'previewer.ui',
     ],
     'previewer.worker': [
+      'content.workshop-identity',
       'crypto.errors',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.registry',
+      'domain.registry-limits',
       'domain.tavern',
+      'monitoring.failure-limits',
       'previewer.domain',
       'previewer.domain.kinds',
       'previewer.domain.resolver',
@@ -98,9 +118,16 @@ export default {
       'rules.tavern-projection',
       'schema.canonical-json',
       'schema.text',
-      'schema.versioned-envelope',
     ],
-    'previewer.view-model': ['domain.dymod', 'domain.entry-content.facts', 'previewer.domain'],
+    'previewer.view-model': [
+      'content.workshop-identity',
+      'domain.card-manifest',
+      'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
+      'domain.mod-content',
+      'previewer.domain',
+    ],
     // Settings › Migration: the light section hook and its lazily loaded content.
     'previewer.workshop.maintenance': [
       'domain.tavern',
@@ -118,6 +145,7 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.panel': [
+      'domain.tavern',
       'i18n.core',
       'i18n.react',
       'i18n.routing',
@@ -129,7 +157,6 @@ export default {
       'ui.badge',
       'ui.button',
       'ui.grid-reflow',
-      'ui.help-hint',
       'ui.loading-icon',
       'ui.mobile-shell',
       'ui.section-head',
@@ -143,6 +170,7 @@ export default {
       'crypto.sha256',
       'domain.dymod',
       'domain.registry',
+      'domain.registry-limits',
       'domain.tavern',
       'i18n.core',
       'monitoring.error-reporting-preference',
@@ -151,6 +179,7 @@ export default {
       'workshop-client.browser',
       'workshop-client.data',
       'workshop-observability.failure',
+      'ui.embed-abort-signal',
     ],
     'previewer.workshop.session': [
       'domain.registry',
@@ -165,6 +194,7 @@ export default {
       'previewer.workshop.client',
       'ui.button',
       'ui.diagnostics',
+      'ui.embed-capabilities',
       'ui.loading-icon',
       'ui.notice',
       'ui.popover',

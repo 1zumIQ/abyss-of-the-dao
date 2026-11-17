@@ -85,14 +85,14 @@ export async function registerScriptReviewRetry<Transaction>(
 }
 
 /**
- * Commits a retry, then dispatches its analysis while the attempt is still
- * pending. Once the retry committed, a failed dispatch or response leaves the
+ * Commits a retry, then starts its analysis while the attempt is still
+ * pending. Once the retry committed, a failed start or response leaves the
  * outcome unknown to the client, whose replay with the same client request ID
- * redrives the dispatch.
+ * retries startup.
  */
 export function createScriptReviewRetry<Transaction>(options: Readonly<{
   persistence: RetryPersistence<Transaction>;
-  dispatch: (attemptId: string) => Promise<unknown>;
+  start: (attemptId: string, environment?: WorkshopEnvironment) => Promise<void>;
 }>): (
   identity: Pick<WorkshopRequestIdentity<Transaction>, 'withMutationActor'>,
   request: Request,
@@ -107,7 +107,7 @@ export function createScriptReviewRetry<Transaction>(options: Readonly<{
       environment,
     );
     try {
-      if (attempt.status === 'pending') await options.dispatch(attempt.attemptId);
+      if (attempt.status === 'pending') await options.start(attempt.attemptId, environment);
       return scriptReviewRetryResponseSchemaV1.shape.data.parse({
         attemptId: attempt.attemptId,
         changed,

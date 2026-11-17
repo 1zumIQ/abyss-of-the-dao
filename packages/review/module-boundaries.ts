@@ -11,6 +11,8 @@ export default {
       : target.includes('/src/ui/') ? 'client'
         : 'server',
     toId: 'capability-directory',
+    // The message catalogs are test support, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
     areaRoots: [
       `${root}/src/content-diff`,
@@ -22,6 +24,13 @@ export default {
       `${root}/src/ui/routes`,
     ],
   },
+  testSupportEntries: [
+    {
+      id: 'review.test.messages',
+      entryFile: `${root}/testing/messages.ts`,
+      importPath: '@daoyuan/review/testing/messages',
+    },
+  ],
   privateAreas: [
     // Per-kind entry labels, detail views and modals.
     { id: 'review.ui.kinds', sourceRoot: `${root}/src/ui/kinds`, runtimeKind: 'client' },
@@ -32,6 +41,8 @@ export default {
   ],
   allowedEdges: {
     'review.domain': [
+      'content.workshop-identity',
+      'domain.assets',
       'domain.content-diff',
       'domain.dymod',
       'domain.entry-content',
@@ -40,12 +51,15 @@ export default {
       'domain.resolution',
       'domain.submission',
       'publication.domain',
+      'registry.domain',
       'rules.findings',
+      'schema.text',
       'schema.versioned-envelope',
       'validation.domain',
       'workshop-governance.identity.domain',
     ],
     'review.ui': [
+      'content.workshop-identity',
       'i18n.core',
       'i18n.react',
       'publication.domain',
@@ -65,6 +79,7 @@ export default {
       'workshop-governance.administration.ui',
     ],
     'review.ui.data': [
+      'content.workshop-identity',
       'domain.content-diff',
       'i18n.core',
       'i18n.react',
@@ -83,8 +98,10 @@ export default {
       'ui.state-panel',
       'workshop-client.data',
       'workshop-client.shell',
+      'workshop-governance.administration.ui',
     ],
     'review.server': [
+      'content.workshop-identity',
       'blob.workshop',
       'database.workshop.contract',
       'database.workshop.schema',
@@ -97,6 +114,7 @@ export default {
       'domain.submission',
       'publication.domain',
       'publication.server',
+      'registry.domain',
       'review.content-diff',
       'review.domain',
       'review.ui.kinds.labels',
@@ -110,18 +128,18 @@ export default {
       'workshop-governance.identity.server',
     ],
     'review.content-diff': [
+      'database.workshop.contract',
       'domain.entry-content.resource',
       'database.workshop.schema',
       'domain.content-diff',
+      'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.mod-content',
       'domain.opening',
       'domain.submission',
-      'publication.domain',
       'schema.canonical-json-identity',
       'schema.text',
-      'workshop-governance.identity.server',
     ],
     'review.ui.client': [
       'modal.entry',
@@ -140,12 +158,15 @@ export default {
       'rules.findings',
       'ui.badge',
       'ui.button',
+      'ui.embed-random-id',
       'ui.field',
       'ui.input',
       'ui.loading-icon',
+      'ui.mobile-shell',
       'ui.native-select',
       'ui.refresh-action-button',
       'ui.separator',
+      'ui.side-drawer',
       'ui.textarea',
       'workshop-client.navigation',
       'workshop-client.shell',
@@ -168,8 +189,10 @@ export default {
     'review.ui.display-messages': ['i18n.core'],
     'review.ui.kinds.labels': ['i18n.core', 'review.ui.display-messages'],
     'review.ui.routes': [
+      'content.workshop-identity',
       'publication.domain',
       'review.domain',
+      'schema.base64',
       'schema.canonical-json',
       'workshop-client.navigation',
     ],

@@ -1,4 +1,4 @@
-import { discordPublicAvatarUrlSchema } from '@daoyuan/auth/contracts';
+import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import 'server-only';
 
 import {

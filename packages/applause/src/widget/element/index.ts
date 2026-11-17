@@ -24,12 +24,6 @@ export type ApplauseWidgetVersionPolicy = {
 
 export const DAOYUAN_APPLAUSE_TAG = 'daoyuan-applause';
 
-export {
-  DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
-  translateApplauseAnchor,
-  translateApplauseGestureIntent,
-} from '../runtime';
-
 type CapturedPointerGesture = {
   owner: DaoyuanApplauseElementPort;
   pointerId: number;

@@ -31,6 +31,8 @@ function dependencies(reads: unknown[][]) {
   } satisfies ScriptReviewLifecycleDependencies;
 }
 
+// The VERIFIED log prefix is this operator CLI's report format, and its refusals are
+// plain errors (no code), so the tests pin the phrase or rule id they report.
 describe('Script Review artifacts lifecycle synchronization', () => {
   it('leaves a current bucket untouched even with --apply', async () => {
     const deps = dependencies([[defaultMultipartRule, artifactsRule]]);
@@ -140,6 +142,7 @@ describe('Cloudflare lifecycle client', () => {
     const failure = await lifecycle.readRules().catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(Error);
+    // The operator sees Cloudflare's own error code and text, never the token.
     expect((failure as Error).message).toContain('10000: Authentication error');
     expect((failure as Error).message).not.toContain(token);
   });

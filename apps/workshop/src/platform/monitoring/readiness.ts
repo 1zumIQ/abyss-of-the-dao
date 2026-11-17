@@ -7,15 +7,8 @@ import {
 import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
 import { sql } from 'drizzle-orm';
 
-import {
-  probeUpstashArtifactRedisReadiness,
-  readArtifactRedisConfig,
-} from '@daoyuan/registry/server/artifact-download-metrics';
-import {
-  createArtifactConsumerDpopVerifier,
-  createArtifactDpopReplayPort,
-  createUpstashArtifactDpopReplayStore,
-} from '@daoyuan/registry/server/artifact-download-runtime';
+import { probeUpstashRedisReadiness } from '@daoyuan/redis/server';
+import { readWorkshopRedisConfig } from '@/platform/providers/redis';
 import { probeRepresentativePrivateArtifact } from '@daoyuan/registry/server/readiness/downloads';
 import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
@@ -24,16 +17,14 @@ import {
 import {
   buildRegistryCurrentBlobPathname,
 } from '@daoyuan/blob/workshop';
-import {
-  createWorkshopBlobPlatform,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
 
 type WorkshopDownloadReadinessConfiguration = Readonly<{
-  redis: Readonly<{ url: string; token: string }>;
+  redis: ReturnType<typeof readWorkshopRedisConfig>;
 }>;
 
 async function probeWorkshopDatabase(
@@ -48,7 +39,7 @@ async function probeWorkshopBlob(
   environment: WorkshopMonitoringEnvironment,
 ): Promise<void> {
   const platform = createWorkshopBlobPlatform(
-    resolveWorkshopBlobProviderConfig(environment),
+    resolveWorkshopR2RuntimeConfig(environment),
   );
   const current = await platform.privateStore.head(
     buildRegistryCurrentBlobPathname(),
@@ -64,8 +55,8 @@ function resolveWorkshopDownloadReadinessConfiguration(
   const session = parseAuthSessionRuntimeConfigSchema(environment).config;
   const origin = parseAuthOriginRuntimeConfigSchema(environment).config;
   const subject = parseConsumerSubjectRuntimeConfigSchema(environment).config;
-  const blob = resolveWorkshopBlobProviderConfig(environment);
-  const redis = readArtifactRedisConfig(environment);
+  const blob = resolveWorkshopR2RuntimeConfig(environment);
+  const redis = readWorkshopRedisConfig(environment);
   if (
     !session
     || !origin
@@ -77,14 +68,6 @@ function resolveWorkshopDownloadReadinessConfiguration(
     throw new Error('Workshop download configuration is unavailable');
   }
 
-  const dpopReplay = createArtifactDpopReplayPort({
-    environment: session.environment,
-    store: createUpstashArtifactDpopReplayStore(redis),
-  });
-  createArtifactConsumerDpopVerifier({
-    environment,
-    replay: dpopReplay,
-  });
   createWorkshopPrivateArtifactSigner(environment);
 
   return Object.freeze({ redis });
@@ -114,6 +97,6 @@ export async function probeWorkshopDownloadsReadiness(
         (operation) => withWorkshopDb(operation, environment),
       ),
     ),
-    probeUpstashArtifactRedisReadiness(configuration.redis),
+    probeUpstashRedisReadiness(configuration.redis),
   ]);
 }

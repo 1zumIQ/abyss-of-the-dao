@@ -22,7 +22,7 @@ describe('copy diagnostics button', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
     expect(await screen.findByRole('button', { name: 'Copied. Copy error again.' })).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('Copied. Include this information when reporting the issue.');
+    expect(screen.getByRole('status').textContent).toBe('Copied. Include it when reporting.');
     expect(copied).toBe(report);
 
     view.rerender(<CopyDiagnosticsButton report={nextReport} />);
@@ -60,7 +60,7 @@ describe('copy diagnostics button', () => {
 
     expect(manual.value).toBe(report);
     expect(manual.readOnly).toBe(true);
-    expect(screen.getByRole('status').textContent).toContain('copy it manually');
+    expect(screen.getByRole('status').textContent).toContain('to copy it');
   });
 
   it('copies through the legacy command when the Clipboard API is denied', async () => {
@@ -106,7 +106,7 @@ describe('diagnostics disclosure', () => {
     expect(screen.getByText(/render_root/u).textContent).toBe(report);
     fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
     await screen.findByRole('button', { name: 'Copy failed. Try again.' });
-    expect(screen.getByRole('status').textContent).toContain('copy it manually');
+    expect(screen.getByRole('status').textContent).toContain('to copy it');
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 

@@ -1,9 +1,21 @@
 /* Share Dialog */
+/* Fixed over the Modal it opens from, on the Modal's own backdrop; it fades in while the dialog rises. */
 .c-share-dialog-backdrop {
-  z-index: var(--z-backdrop);
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-backdrop, 1000) + 10);
+  display: grid;
+  place-items: center;
+  background: var(--modal-backdrop, rgb(0 0 0 / 72%));
+  animation: c-share-dialog-fade 240ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+.c-share-dialog:focus {
+  outline: none;
 }
 
 .c-share-dialog {
+  animation: c-share-dialog-in 360ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
   width: min(90vw, 25rem);
   background: var(--panel-strong);
   border: 0.0625rem solid var(--line-strong);
@@ -130,3 +142,22 @@
   height: 1.75rem;
 }
 
+@keyframes c-share-dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes c-share-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-share-dialog-backdrop,
+  .c-share-dialog {
+    animation: none;
+  }
+}

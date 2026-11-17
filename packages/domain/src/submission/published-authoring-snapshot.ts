@@ -5,12 +5,11 @@ import {
 import { z } from 'zod';
 
 import {
-  packageIdSchemaV1,
   packageReleaseEnvironmentSchema,
   packageReleaseIdSchema,
-  packageVersionSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/release-identity';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   legacySubmissionContentCodecV3,
@@ -19,6 +18,8 @@ import {
   submissionContentEnvelopeSchemaV2,
   submissionContentEnvelopeSchemaV3,
   submissionContentEnvelopeSchemaV4,
+  submissionContentReaderSchemaV3,
+  submissionContentReaderSchemaV4,
 } from './content';
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
@@ -43,8 +44,8 @@ const packageReleaseAuthoringSnapshotDataSchemaV2Base = z.object({ ...packageRel
 const packageReleaseAuthoringSnapshotDataSchemaV3Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV3 });
 /** Snapshot v4 holds SubmissionContent v4, whose Regex/script entries are references. */
 const packageReleaseAuthoringSnapshotDataSchemaV4Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV4 });
-/** The current snapshot holds the current content its v1–v4 content decodes to. */
-const packageReleaseAuthoringSnapshotDataSchemaBase = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentCodec.currentSchema });
+/** The current snapshot holds the current content its v1–v4 content decodes to; its own v4 content reads as current. */
+const packageReleaseAuthoringSnapshotDataSchemaBase = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentReaderSchemaV4 });
 type AnyPackageReleaseAuthoringSnapshotData =
   | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV1Base>
   | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2Base>
@@ -126,7 +127,7 @@ export const packageReleaseAuthoringSnapshotEnvelopeSchemaV4 = createEnvelopeSch
 /** The materialized v3 snapshot shape of the shipped v1–v3 reader. */
 const legacyPackageReleaseAuthoringSnapshotDataSchemaV3 = z.object({
   ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape,
-  content: legacySubmissionContentCodecV3.currentSchema,
+  content: submissionContentReaderSchemaV3,
 }).superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 
 /**
@@ -136,10 +137,10 @@ const legacyPackageReleaseAuthoringSnapshotDataSchemaV3 = z.object({
 export const legacyPackageReleaseAuthoringSnapshotCodecV3 = createVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: legacyPackageReleaseAuthoringSnapshotDataSchemaV3,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(3, legacyPackageReleaseAuthoringSnapshotDataSchemaV3),
     packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
     packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
-    packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
   ]),
   migrate: (persisted) => ({ ...persisted.data, content: legacySubmissionContentCodecV3.decode(persisted.data.content) }),
 });
@@ -151,11 +152,11 @@ export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec
   // that hold its moved Regex/script bodies.
   persistedSchema: z.preprocess(
     (stored) => readLegacyEntryContentRecord('release_authoring_snapshot', stored),
-    z.union([
+    z.discriminatedUnion('schemaVersion', [
+      createEnvelopeSchema(4, packageReleaseAuthoringSnapshotDataSchemaV3),
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
-      packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
     ]),
   ),
   migrate: (persisted) => ({ ...persisted.data, content: submissionContentCodec.decode(persisted.data.content) }),

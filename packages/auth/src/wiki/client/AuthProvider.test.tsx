@@ -68,12 +68,12 @@ describe('restored Wiki account confirmation', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     reads = [];
-    sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
+    sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
       requestId: 'r'.repeat(32),
       ok: true,
       surface: 'settings',
-    }));
+    })));
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
       if (String(input) !== '/api/auth/session') throw new Error(`Unexpected request: ${String(input)}`);
       return new Promise<Response>((resolve) => reads.push(resolve));
@@ -102,7 +102,7 @@ describe('restored Wiki account confirmation', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
 
-    expect(screen.getByText('Sign-in could not be confirmed in time. Sign in again.')).toBeVisible();
+    expect(screen.getByText('Sign-in confirmation timed out. Sign in again.')).toBeVisible();
     expect(reads).toHaveLength(2);
     const login = screen.getByRole('button', { name: 'Sign in with Discord' });
     expect(login).toBeVisible();
@@ -111,8 +111,8 @@ describe('restored Wiki account confirmation', () => {
     fireEvent.click(login);
     expect(submit).toHaveBeenCalledOnce();
     expect(reads).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Connecting to Discord' })).toBeVisible();
-    expect(screen.queryByText('Loading account information')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connecting…' })).toBeVisible();
+    expect(screen.queryByText('Loading account…')).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 
     await act(async () => {
@@ -129,7 +129,7 @@ describe('restored Wiki account confirmation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
 
-    expect(screen.getByText('Sign-in could not be confirmed in time. Sign in again.')).toBeVisible();
+    expect(screen.getByText('Sign-in confirmation timed out. Sign in again.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign in with Discord' })).toBeVisible();
     expect(reads).toHaveLength(2);
   });
@@ -150,7 +150,7 @@ describe('restored Wiki account confirmation', () => {
       fireEvent.click(screen.getByRole('checkbox'));
       fireEvent.click(screen.getByRole('button', { name: 'Sign in with Discord' }));
       expect(requestId).toBeDefined();
-      expect(screen.getByRole('button', { name: 'Connecting to Discord' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Connecting…' })).toBeVisible();
 
       const popup = { window: null as unknown, postMessage: vi.fn(), close: vi.fn() };
       popup.window = popup;
@@ -168,7 +168,7 @@ describe('restored Wiki account confirmation', () => {
 
       expect(screen.getByText(outcome === 'cancelled'
         ? 'Discord sign-in cancelled'
-        : 'Sign-in could not be completed. Try signing in again later.')).toBeVisible();
+        : 'Couldn’t sign in. Try again later.')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Sign in with Discord' })).toBeVisible();
       expect(reads).toHaveLength(2);
     },
@@ -187,7 +187,7 @@ describe('restored Wiki account confirmation', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    expect(screen.getByText('The sign-in service is temporarily unavailable. Try again later.')).toBeVisible();
+    expect(screen.getByText('Sign-in unavailable. Try again later.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign in with Discord' })).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -200,7 +200,7 @@ describe('restored Wiki account confirmation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh session' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
-    expect(screen.getByText('Loading account information')).toBeVisible();
+    expect(screen.getByText('Loading account…')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Sign in with Discord' })).not.toBeInTheDocument();
 
     await act(async () => {
@@ -209,6 +209,6 @@ describe('restored Wiki account confirmation', () => {
     });
     expect(screen.getByText('Recovered Account')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    expect(screen.queryByText('Sign-in could not be confirmed in time. Sign in again.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sign-in confirmation timed out. Sign in again.')).not.toBeInTheDocument();
   });
 });

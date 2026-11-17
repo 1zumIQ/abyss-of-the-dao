@@ -25,7 +25,7 @@
 
 @media (width > 40rem) {
   .c-workshop-shell {
-    --workshop-header-block-size: 4.75rem;
+    --workshop-header-block-size: 5rem;
   }
 
   .c-workshop-header {
@@ -61,6 +61,11 @@
   color: var(--error);
 }
 
+.c-workshop-header__connection[data-state="applying"] {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 48%, transparent);
+}
+
 .c-workshop-header__tavern-controls {
   display: inline-flex;
   min-width: 0;
@@ -72,16 +77,25 @@
   position: relative;
 }
 
+/* The session's state on its close control: a flat 10px dot, ringed in the bar's colour, at the top right. */
 .c-workshop-tavern-control__status {
   position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-end: 0.25rem;
-  width: 0.5rem;
-  height: 0.5rem;
-  border: 0.0625rem solid var(--bg);
+  inset-block-start: 0.1875rem;
+  inset-inline-end: 0.1875rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid var(--panel);
   border-radius: 50%;
   background: currentcolor;
-  box-shadow: 0 0 0 0.0625rem color-mix(in srgb, currentColor 24%, transparent);
+}
+
+/* On a phone the bar is the page's own background, so the ring is too. */
+.c-mobile-topbar .c-workshop-tavern-control__status {
+  border-color: var(--bg);
+}
+
+.c-mobile-topbar .c-workshop-tavern-control:disabled .c-workshop-tavern-control__status {
+  opacity: 1;
 }
 
 .c-workshop-tavern-control__status--connecting {
@@ -90,6 +104,10 @@
 
 .c-workshop-tavern-control__status--ready {
   color: var(--gold-bright);
+}
+
+.c-workshop-tavern-control__status--applying {
+  color: var(--warning);
 }
 
 .c-workshop-tavern-control__status--failed,
@@ -267,7 +285,11 @@
     display: flex;
   }
 
-  /* Main content clears the fixed top bar and floating tab bar. */
+  .c-mobile-float {
+    display: grid;
+  }
+
+  /* Main content clears the fixed top bar, the floating tab bar and, while it shows, the dock layer above it. */
   .c-workshop-main {
     --workshop-mobile-shell-top-offset: calc(
       var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem))
@@ -276,6 +298,7 @@
     padding-block-start: calc(var(--workshop-mobile-shell-top-offset) + 0.5rem);
     padding-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)) + 1rem
+      + var(--mobile-shell-float-clearance, 0rem)
     );
   }
 
@@ -309,29 +332,19 @@
 
 .c-workshop-header__leading:empty { display: none; }
 .c-workshop-header__leading { display: flex; align-items: center; flex: none; }
-.c-workshop-header__leading .c-pub-back { margin: 0; font-size: 0.8125rem; }
-.c-workshop-mobile-back { display: none; }
+
+/* Home fills the leading slot only while no page has projected its back link into it. */
+.c-workshop-header__leading:not(:empty) ~ .c-workshop-header__home { display: none; }
 
 @media (width <= 40rem) {
-  .c-workshop-header__leading { display: none; }
-  .c-workshop-mobile-back { display: block; }
+  .c-workshop-header__leading,
+  .c-workshop-header__home { display: none; }
 }
 
-@media (width > 40rem) {
-  .c-workshop-main nav:has(> .c-workshop-mobile-back) { display: none; }
-  .c-workshop-header__leading .c-ed-back {
-    display: inline-flex;
-    margin: 0;
-    padding: 0;
-    min-height: 2.375rem;
-    align-items: center;
-    font-size: 0.8125rem;
-  }
-}
-
-.c-workshop-header__leading .c-pub-back {
-  min-height: 2.375rem;
-  align-items: center;
+/* The Tavern close button is smaller than the bar's other controls; give it the same gap at the end as it
+   has above and below. */
+.c-topbar .c-workshop-header__actions {
+  margin-inline-end: 0.3125rem;
 }
 
 .c-workshop-navigation-progress {

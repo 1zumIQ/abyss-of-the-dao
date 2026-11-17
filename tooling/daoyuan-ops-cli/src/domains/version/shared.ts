@@ -1,4 +1,4 @@
-import type { CardFileInspection, VersionCheck } from '@daoyuan/ops-cli/app';
+import type { CardFileInspection, VersionCheck } from '@daoyuan/app-manifest/provisions';
 
 /** The envelope view of a card inspection; chunks and full digests stay in the artifact. */
 export function compactInspection(inspection: CardFileInspection) {

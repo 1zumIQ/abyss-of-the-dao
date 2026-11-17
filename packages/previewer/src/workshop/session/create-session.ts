@@ -2,9 +2,11 @@
 
 import {
   createWorkshopPreviewRegistryResourceBytesPort,
+} from '@daoyuan/previewer/workshop/client/release-document-fetch';
+import {
   WorkshopPreviewSession,
   type WorkshopPreviewRegistryBytesPort,
-} from '@daoyuan/previewer/workshop/client/session-runtime';
+} from '@daoyuan/previewer/workshop/client/session';
 
 import type { WorkshopPreviewRegistryResourceReader } from '@daoyuan/previewer/workshop/client/release-document-fetch';
 

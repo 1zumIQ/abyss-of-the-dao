@@ -8,6 +8,4 @@ export default defineDaoyuanVitestConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],
   },
-}, {
-  allowUnexpectedConsole: 'Character creator failure tests still log their failures without capturing them.',
 });

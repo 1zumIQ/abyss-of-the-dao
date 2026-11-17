@@ -1,6 +1,4 @@
-import type {
-  LocalPreviewNoVerdictReason,
-} from '@daoyuan/previewer/domain';
+import type { LocalPreviewNoVerdictReason } from '@daoyuan/previewer/domain/verdict';
 
 import type { LocalPreviewProjectionV1 } from './contracts';
 

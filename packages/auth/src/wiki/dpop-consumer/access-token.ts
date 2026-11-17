@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/auth/server/dpop-consumer';
 import { SignJWT } from 'jose';
 import type { DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 
 type AccessTokenConfig = Readonly<{
   environment: AuthEnvironment;

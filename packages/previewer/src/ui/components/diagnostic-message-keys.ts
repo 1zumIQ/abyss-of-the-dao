@@ -1,3 +1,4 @@
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import type {
   LocalPreviewDiagnosticDetailV1,
   LocalPreviewDiagnosticOverlayItemV1,
@@ -359,9 +360,9 @@ export function localPreviewDiagnosticDetailText(
         subject: detail.packageId === null
           ? ''
           : detail.entryId === null
-            ? t('diagnostic.detail.tavernApplyPackage', { packageId: detail.packageId })
+            ? t('diagnostic.detail.tavernApplyPackage', { packageId: workshopPackageLocalNameOf(detail.packageId) })
             : t('diagnostic.detail.tavernApplyEntry', {
-              packageId: detail.packageId,
+              packageId: workshopPackageLocalNameOf(detail.packageId),
               entryId: detail.entryId,
             }),
       });

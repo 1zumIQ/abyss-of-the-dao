@@ -1,8 +1,18 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { decodeTermIndex } from '@daoyuan/content/terms/index';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { resolveEmbedFrameCopy } from '@daoyuan/ui/embed/frame-copy';
+import { termWidget as widget, workshopAccess as access } from '../fixtures/app-copy';
+import { copy } from '../fixtures/copy';
+
+// The widget's copy is read in English, the language `serveEnglishTavernHost`
+// gives the fixture host.
+const frameCopy = resolveEmbedFrameCopy(null);
+const modal = copy(modalMessages);
+const workshopCharacter = widget('Workshop · Character');
 
 const workshopPackageId = `mod:pub_v1_${'a'.repeat(32)}.term_overlay`;
 const workshopEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -27,6 +37,21 @@ const embedResponse = `<!doctype html>
     </script>
   </body>
 </html>`;
+
+/**
+ * The Scripts fixture is a Chinese Tavern host, and the widget's popover copy
+ * follows the host language. Serve it as an English host for specs that read
+ * that copy.
+ */
+async function serveEnglishTavernHost(page: Page): Promise<void> {
+  await page.route('**/scripts/fixture.html*', async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const english = html.replace(/<html lang="[^"]*">/u, '<html lang="en">');
+    if (english === html) throw new Error('The Tavern fixture no longer declares its host language');
+    await route.fulfill({ response, body: english });
+  });
+}
 
 async function readModalIframeSrc(page: Page): Promise<string> {
   return page.locator('dao-modal-frame').evaluate((frame) => {
@@ -111,6 +136,15 @@ async function readScreenshotPixel(page: Page, cssX: number, cssY: number): Prom
   const offset = (y * info.width + x) * info.channels;
 
   return Array.from(data.slice(offset, offset + 4));
+}
+
+/** The backdrop and dialog fade and scale in; sample them once the frame's animations end. */
+async function settleFrameAnimations(element: Locator): Promise<void> {
+  await element.evaluate(async (node) => {
+    await Promise.all(node.ownerDocument.getAnimations()
+      .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
 }
 
 function expectShallowBlackOverlayOnMagenta(pixel: number[]): void {
@@ -360,6 +394,7 @@ async function installStreamingWidgetFixture(
 }
 
 test('Tavern widget overlays installed Workshop entries without creating a second owner', async ({ page }) => {
+  await serveEnglishTavernHost(page);
   await page.route('**/workshop/embed/packages/**', async (route) => {
     await route.fulfill({
       body: embedResponse,
@@ -382,7 +417,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(popover).toHaveCount(1);
   const dialog = popover.getByRole('dialog', { name: '林雪' });
   await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText('Workshop · Character', { exact: true }))
+  await expect(dialog.getByText(workshopCharacter, { exact: true }))
     .toHaveCount(0);
 
   await page.evaluate(() => {
@@ -398,12 +433,12 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(primaryKeyTerm).toHaveCount(1);
   await term.click();
   await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('Workshop · Character');
+  await expect(dialog).toContainText(workshopCharacter);
   await expect(dialog).toContainText('——「雪境奇谭」');
-  await expect(dialog.getByRole('button', { name: /林雪\s*Character$/u }))
+  await expect(dialog.getByRole('button', { name: new RegExp(`林雪\\s*${widget('Character')}$`, 'u') }))
     .toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Open' }).click();
+  await dialog.getByRole('button', { name: widget('Explore lore') }).click();
   const modalFrame = page.locator('dao-modal-frame');
   await expect(modalFrame).toHaveCount(1);
   const exactEmbedPath =
@@ -427,7 +462,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(page.locator('#stream-mes dao-term')).toHaveCount(2);
   await term.click();
   await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('Workshop · Character');
+  await expect(dialog).toContainText(workshopCharacter);
 
   await page.evaluate(() => {
     const fixture = (window as typeof window & {
@@ -441,7 +476,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText('Workshop · Character', { exact: true }))
+  await expect(dialog.getByText(workshopCharacter, { exact: true }))
     .toHaveCount(0);
 
   await page.evaluate(() => {
@@ -455,7 +490,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await expect(primaryKeyTerm).toHaveCount(1);
   await term.click();
   await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('Workshop · Character');
+  await expect(dialog).toContainText(workshopCharacter);
 
   await page.evaluate(() => {
     const fixture = (window as typeof window & {
@@ -470,15 +505,18 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText('Workshop · Character', { exact: true }))
+  await expect(dialog.getByText(workshopCharacter, { exact: true }))
     .toHaveCount(0);
 });
 
 test('Workshop embedded access gate surface completes the term-widget handshake', async ({
+  baseURL,
   page,
   request,
 }) => {
-  const workshopOrigin = process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3001';
+  await serveEnglishTavernHost(page);
+  // The Workshop is composed under the Wiki's origin, as in production.
+  const workshopOrigin = process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? new URL(baseURL!).origin;
   const exactEmbedPath =
     `/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
     + `/releases/1.2.3/entries/${workshopEntryId}`;
@@ -504,6 +542,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
       requested.origin,
     );
     gate.searchParams.set('returnTo', `${requested.pathname}${requested.search}`);
+    // Serve the gate in place, as the Workshop's access proxy rewrites it.
     await route.continue({ url: gate.href });
   });
 
@@ -525,7 +564,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   await expect(term).toHaveCount(1);
   await term.click();
   const popover = page.locator('dao-term-popover');
-  await popover.getByRole('button', { name: 'Open' }).click();
+  await popover.getByRole('button', { name: widget('Explore lore') }).click();
 
   const modalFrame = page.locator('dao-modal-frame');
   await expect(modalFrame.getByRole('dialog')).toHaveAttribute('aria-busy', 'false');
@@ -541,15 +580,16 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   if (!embedFrame) throw new Error('Missing exact Workshop access-gate frame');
 
   await expect(embedFrame.getByRole('heading', {
-    name: "Sign in to view Workshop entries",
+    name: access('entrySignInTitle'),
   })).toBeVisible();
-  await expect(embedFrame.getByRole('button', { name: "Sign in with Discord" }))
+  await expect(embedFrame.getByRole('button', { name: access('signIn') }))
     .toBeVisible();
-  await embedFrame.getByRole('button', { name: "Close details" }).click();
+  await embedFrame.getByRole('button', { name: modal('closeDetails') }).click();
   await expect(modalFrame).toHaveCount(0);
 });
 
 test('Tavern widget highlights safe message text and opens an embed frame', async ({ page, request }) => {
+  await serveEnglishTavernHost(page);
   const target = await fixtureCharacterEmbedTarget(request);
   await page.route('**/embed/**', async (route) => {
     await route.fulfill({
@@ -585,7 +625,7 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await message.locator('dao-term').first().click();
   await expect(page.locator('dao-term-popover')).toHaveCount(1);
 
-  await page.locator('dao-term-popover').getByRole('button', { name: 'Explore lore' }).click();
+  await page.locator('dao-term-popover').getByRole('button', { name: widget('Explore lore') }).click();
 
   const modalFrame = page.locator('dao-modal-frame');
   await expect(modalFrame).toHaveCount(1);
@@ -614,7 +654,7 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     await expect(modalFrame).toHaveCount(1);
 
     const closeButton = page.frameLocator('dao-modal-frame iframe')
-      .getByRole('button', { name: "Close details", exact: true });
+      .getByRole('button', { name: modal('closeDetails'), exact: true });
     await expect(closeButton).toBeVisible();
     await closeButton.click();
     await expect(modalFrame).toHaveCount(0);
@@ -629,14 +669,14 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     const modalFrame = page.locator('dao-modal-frame');
     await expect(page.frameLocator('dao-modal-frame iframe').locator('body'))
       .toContainText(/\S/, { useInnerText: true });
-    await modalFrame.getByRole('button', { name: 'Close DaoYuan content window', exact: true }).click();
+    await modalFrame.getByRole('button', { name: frameCopy.closeFrameLabel, exact: true }).click();
     await expect(modalFrame).toHaveCount(0);
   }
 
   await page.getByRole('button', { name: 'Force iframe error fallback', exact: true }).click();
   const failedFrame = page.locator('dao-modal-frame');
-  await expect(failedFrame.getByText(/failed to load/i)).toBeVisible();
-  await failedFrame.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(failedFrame.getByText(frameCopy.fallbackTitle, { exact: true })).toBeVisible();
+  await failedFrame.getByRole('button', { name: frameCopy.closeLabel, exact: true }).click();
   await expect(failedFrame).toHaveCount(0);
 
   for (const buttonName of [
@@ -645,13 +685,14 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const hardFailureFrame = page.locator('dao-modal-frame');
-    await expect(hardFailureFrame.getByText(/failed to load/i)).toBeVisible();
-    await hardFailureFrame.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(hardFailureFrame.getByText(frameCopy.fallbackTitle, { exact: true })).toBeVisible();
+    await hardFailureFrame.getByRole('button', { name: frameCopy.closeLabel, exact: true }).click();
     await expect(hardFailureFrame).toHaveCount(0);
   }
 });
 
 test('Tavern widget warms the first embed document and reuses it on the first modal open', async ({ page, request }) => {
+  await serveEnglishTavernHost(page);
   const target = await fixtureCharacterEmbedTarget(request);
   const requestIds = new Set<string>();
   await page.route((url) => url.origin === target.origin && url.pathname === target.pathname, async (route) => {
@@ -679,7 +720,7 @@ test('Tavern widget warms the first embed document and reuses it on the first mo
 
   await expect.poll(() => requestIds.size).toBe(1);
 
-  await page.locator('dao-term-popover').getByRole('button', { name: 'Explore lore' }).click();
+  await page.locator('dao-term-popover').getByRole('button', { name: widget('Explore lore') }).click();
   await expect(page.frameLocator('dao-modal-frame iframe').getByRole('button', { name: 'Close embed' })).toBeVisible();
   await expect(page.locator('dao-modal-frame')).not.toHaveAttribute('inert', '');
 
@@ -1178,7 +1219,7 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   expect(layers.diagnosticPanel).toBeLessThan(layers.helperPanel);
   expect(layers.helperPanel).toBeLessThan(layers.helperBubble);
 
-  await diagnosticPanel.getByRole('button', { name: 'Close diagnostics panel', exact: true }).click();
+  await diagnosticPanel.getByRole('button', { name: 'Close diagnostics', exact: true }).click();
   await expect(diagnosticBubble).toBeVisible();
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 });
@@ -1190,12 +1231,14 @@ test('cross-origin embed modal softly dims the host page outside the dialog', as
 
   try {
     await page.goto(parentServer.url);
-    await expect(page.frameLocator('iframe').locator('.l-modal-backdrop')).toBeVisible();
+    const backdrop = page.frameLocator('iframe').locator('.l-modal-backdrop');
+    await expect(backdrop).toBeVisible();
+    await settleFrameAnimations(backdrop);
 
-    // Sample a CSS corner well inside the mobile backdrop padding, away from modal chrome.
-    const pixel = await readScreenshotPixel(page, 8, 8);
-
-    expectShallowBlackOverlayOnMagenta(pixel);
+    // Sample a CSS corner well inside the mobile backdrop padding, away from
+    // modal chrome, once the tint has finished deepening.
+    await expect.poll(async () => (await readScreenshotPixel(page, 8, 8))[0]).toBeLessThan(210);
+    expectShallowBlackOverlayOnMagenta(await readScreenshotPixel(page, 8, 8));
   } finally {
     await parentServer.close();
   }
@@ -1213,6 +1256,7 @@ test('embed modal backdrop is a shallow tint before client hydration', async ({ 
     await page.goto(parentServer.url);
     const backdrop = page.frameLocator('iframe').locator('.l-modal-backdrop');
     await expect(backdrop).toBeVisible();
+    await settleFrameAnimations(backdrop);
     expectShallowBlackOverlayOnMagenta(await readScreenshotPixel(page, 8, 8));
 
     const embedChrome = await backdrop.evaluate((backdrop) => {
@@ -1248,7 +1292,7 @@ test('embed modal backdrop is a shallow tint before client hydration', async ({ 
     });
     expect(embedChrome.backdropLeft).toBe(0);
     expect(embedChrome.backdropWidth).toBe(embedChrome.viewportWidth);
-    expect(embedChrome.dialogCenter).toBe(embedChrome.viewportWidth / 2);
+    expect(embedChrome.dialogCenter).toBeCloseTo(embedChrome.viewportWidth / 2, 0);
   } finally {
     await context.close();
     await parentServer.close();

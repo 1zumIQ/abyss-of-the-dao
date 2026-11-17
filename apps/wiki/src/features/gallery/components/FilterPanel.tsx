@@ -12,7 +12,7 @@ import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@daoyuan/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
-import { memo, type ComponentProps, type ReactNode, useId, useState, useEffect } from 'react';
+import { memo, type AnimationEvent, type ComponentProps, type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef, useState, useEffect } from 'react';
 import {
   ArrowUpToLine,
   ChevronDown,
@@ -24,20 +24,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { GALLERY_ORDER_MODES, type GalleryOrderMode } from '@/features/gallery/gallery';
-import {
-  AFFILIATIONS,
-  GENDERS,
-  IMMORTAL_AFFILIATIONS,
-  IMMORTAL_REALM_TIERS,
-  REALM_TIERS,
-  WORLDS,
-  XUANTIAN_AFFILIATIONS,
-  XUANTIAN_REALM_TIERS,
-  type Affiliation,
-  type Gender,
-  type RealmTier,
-  type World,
-} from '@daoyuan/content/character/domain';
+import type { GalleryFilterGroup } from '@/features/gallery/filter-characters';
 import type { AlternatePortraitVariant, PortraitPreferences } from '@/features/preferences/preferences';
 import {
   FavoritesOnlyButton,
@@ -47,16 +34,12 @@ import {
 import { GalleryFilterPanelToggle } from "./GalleryFilterPanelToggle";
 
 export interface FilterPanelProps {
-  genders: Set<Gender>;
-  onGendersChange: (value: Set<Gender>) => void;
-  worlds: Set<World>;
-  onWorldsChange: (value: Set<World>) => void;
-  realms: Set<RealmTier>;
-  onRealmsChange: (value: Set<RealmTier>) => void;
-  affiliations: Set<Affiliation>;
-  onAffiliationsChange: (value: Set<Affiliation>) => void;
+  /** What the gallery filters by, in order; the panel shows each group as it is given. */
+  groups: readonly GalleryFilterGroup[];
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
+  /** Whether the gallery offers its order modes; a gallery without weekly rankings keeps one order. */
+  sortable?: boolean;
   orderMode: GalleryOrderMode;
   rankingState: 'idle' | 'loading' | 'ready' | 'failed';
   onOrderModeChange: (value: GalleryOrderMode) => void;
@@ -72,45 +55,31 @@ export interface FilterPanelProps {
   onCollapsedChange: (value: boolean) => void;
 }
 
-export type GalleryFilterControlsProps = Pick<
-  FilterPanelProps,
-  | 'genders'
-  | 'onGendersChange'
-  | 'worlds'
-  | 'onWorldsChange'
-  | 'realms'
-  | 'onRealmsChange'
-  | 'affiliations'
-  | 'onAffiliationsChange'
->;
+export type GalleryFilterControlsProps = Pick<FilterPanelProps, 'groups'>;
 
-function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
+function toggleSetValue<T>(set: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(set);
   if (next.has(value)) next.delete(value);
   else next.add(value);
   return next;
 }
 
-function countSelectedValues<T>(values: readonly T[], selected: Set<T>): number {
+function countSelectedValues<T>(values: readonly T[], selected: ReadonlySet<T>): number {
   return values.filter((value) => selected.has(value)).length;
 }
 
-const FILTER_GENDERS = GENDERS.filter((value) => value !== '未知') as readonly Gender[];
-const FILTER_WORLDS = WORLDS.filter((value) => value !== '未知') as readonly World[];
-const FILTER_REALM_TIERS = [...XUANTIAN_REALM_TIERS, ...IMMORTAL_REALM_TIERS] as readonly RealmTier[];
-const REALM_GROUPS = [
-  { title: 'xuantianRealms', world: '玄天界', values: XUANTIAN_REALM_TIERS },
-  { title: 'immortalRealms', world: '仙界', values: IMMORTAL_REALM_TIERS },
-] as const satisfies readonly { title: string; world: World; values: readonly RealmTier[] }[];
+/** A group of more options than this starts collapsed. */
+const EXPANDED_OPTION_LIMIT = 20;
+/** The mobile sheet gives these large groups a tab each; the others share the first tab. */
+const MOBILE_TAB_GROUPS = ['realm', 'affiliation'] as const;
 
-const AFFILIATION_GROUPS = [
-  { title: 'xuantianFactions', world: '玄天界', values: XUANTIAN_AFFILIATIONS },
-  { title: 'immortalFactions', world: '仙界', values: IMMORTAL_AFFILIATIONS },
-] as const satisfies readonly { title: string; world: World; values: readonly Affiliation[] }[];
+function groupValues(group: GalleryFilterGroup): string[] {
+  return group.sections.flatMap((section) => section.values);
+}
 
 export function FilterPanel(props: FilterPanelProps) {
   const t = useTranslations(messages);
-  const { activeFilterCount, isCollapsed } = props;
+  const { activeFilterCount, isCollapsed, sortable = true } = props;
   const [isPinned, setIsPinned] = useState(false);
 
   useEffect(() => {
@@ -140,7 +109,7 @@ export function FilterPanel(props: FilterPanelProps) {
     <>
       <section
         id="gallery-filter-panel"
-        className={cn('c-filter-panel', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
+        className={cn('c-filter-panel', 'c-grid-sidebar', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
         aria-label={t('characterFilters')}
       >
         <div className="c-filter-panel__toolbar">
@@ -168,11 +137,13 @@ export function FilterPanel(props: FilterPanelProps) {
               >
                 <ArrowUpToLine aria-hidden="true" />
               </Button>
-              <SortModeControl
-                mode={props.orderMode}
-                rankingState={props.rankingState}
-                onModeChange={props.onOrderModeChange}
-              />
+              {sortable ? (
+                <SortModeControl
+                  mode={props.orderMode}
+                  rankingState={props.rankingState}
+                  onModeChange={props.onOrderModeChange}
+                />
+              ) : null}
               <PortraitVariantButton
                 id="toolbar-portrait-default"
                 active={props.portraitPreferences.female}
@@ -195,10 +166,9 @@ export function FilterPanel(props: FilterPanelProps) {
         </div>
 
         <div className="c-filter-panel__desktop c-scroll-region">
-          <FilterGroups idPrefix="desktop" genders={props.genders} onGendersChange={props.onGendersChange}
-            worlds={props.worlds} onWorldsChange={props.onWorldsChange}
-            realms={props.realms} onRealmsChange={props.onRealmsChange}
-            affiliations={props.affiliations} onAffiliationsChange={props.onAffiliationsChange} />
+          <div className="c-filter-panel__groups">
+            {props.groups.map((group) => <FilterGroup key={group.key} group={group} idPrefix={`desktop-${group.key}`} />)}
+          </div>
         </div>
       </section>
 
@@ -210,6 +180,14 @@ export function FilterPanel(props: FilterPanelProps) {
   );
 }
 
+type CharacterFilterSheetProps = Pick<ComponentProps<typeof FilterSheet>, 'open' | 'onOpenChange' | 'onCloseAutoFocus'> & {
+  resultCount: number;
+  totalCount: number;
+  resultStatusLabel?: string;
+  canReset: boolean;
+  onReset: () => void;
+};
+
 export function GalleryFilterSheet({
   open,
   onOpenChange,
@@ -220,13 +198,35 @@ export function GalleryFilterSheet({
   canReset,
   onReset,
   ...controls
-}: GalleryFilterControlsProps & Pick<ComponentProps<typeof FilterSheet>, 'open' | 'onOpenChange' | 'onCloseAutoFocus'> & {
-  resultCount: number;
-  totalCount: number;
-  resultStatusLabel?: string;
-  canReset: boolean;
-  onReset: () => void;
-}) {
+}: GalleryFilterControlsProps & CharacterFilterSheetProps) {
+  return (
+    <CharacterFilterSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
+      resultCount={resultCount}
+      totalCount={totalCount}
+      resultStatusLabel={resultStatusLabel}
+      canReset={canReset}
+      onReset={onReset}
+    >
+      <GalleryFilterControls {...controls} />
+    </CharacterFilterSheet>
+  );
+}
+
+/** The character filter sheet's chrome: its count, reset and done actions around the gallery's controls. */
+function CharacterFilterSheet({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  resultCount,
+  totalCount,
+  resultStatusLabel,
+  canReset,
+  onReset,
+  children,
+}: CharacterFilterSheetProps & { children: ReactNode }) {
   const t = useTranslations(messages);
   return (
     <FilterSheet
@@ -244,92 +244,85 @@ export function GalleryFilterSheet({
         <DrawerClose asChild><Button type="button">{t('done')}</Button></DrawerClose>
       </>}
     >
-      <GalleryFilterControls {...controls} />
+      {children}
     </FilterSheet>
   );
 }
 
-/** Mobile facets keep large grouped selections separate from the compact basic controls. */
-export function GalleryFilterControls(props: GalleryFilterControlsProps) {
+/**
+ * The mobile sheet's groups: realms and factions on a tab each, where a
+ * gallery has them, and the other groups on the first.
+ */
+export function GalleryFilterControls({ groups }: GalleryFilterControlsProps) {
   const t = useTranslations(messages);
   const [affiliationQuery, setAffiliationQuery] = useState('');
   const query = affiliationQuery.normalize('NFC').trim().toLocaleLowerCase();
-  const affiliationGroups = AFFILIATION_GROUPS.map((group) => ({
-    ...group,
-    matches: group.values.filter((value) => value.toLocaleLowerCase().includes(query)),
-  })).filter((group) => group.matches.length > 0);
+  const tabGroups = MOBILE_TAB_GROUPS.flatMap((key) => groups.find((group) => group.key === key) ?? []);
+  const basicGroups = groups.filter((group) => !tabGroups.includes(group));
   return (
     <Tabs defaultValue="basic" className="c-gallery-filter-controls">
       <TabsList aria-label={t('filterSections')} className="c-gallery-filter-controls__tabs">
         <TabsTrigger value="basic">{t('basicFilters')}</TabsTrigger>
-        <TabsTrigger value="realms">{t('realm')}</TabsTrigger>
-        <TabsTrigger value="affiliations">{t('affiliation')}</TabsTrigger>
+        {tabGroups.map((group) => <TabsTrigger key={group.key} value={group.key}>{t(group.key)}</TabsTrigger>)}
       </TabsList>
       <TabsContent value="basic" className="c-gallery-filter-controls__panel">
-        <MobileChoices label={t('gender')} values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} />
-        <MobileChoices label={t('world')} values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} />
+        {basicGroups.map((group) => <MobileGroupChoices key={group.key} group={group} />)}
       </TabsContent>
-      <TabsContent value="realms" className="c-gallery-filter-controls__panel">
-        {REALM_GROUPS.map((group) => (
-          <MobileChoices key={group.world} label={t(group.title)} values={group.values} selected={props.realms} onChange={props.onRealmsChange} disabled={!props.worlds.has(group.world)} />
-        ))}
-      </TabsContent>
-      <TabsContent value="affiliations" className="c-gallery-filter-controls__panel">
-        <InputGroup>
-          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-          <InputGroupInput type="search" aria-label={t('searchFactions')} placeholder={t('searchFactions')} value={affiliationQuery} onChange={(event) => setAffiliationQuery(event.currentTarget.value)} />
-        </InputGroup>
-        {affiliationGroups.map((group) => (
-          <MobileChoices key={group.world} label={t(group.title)} values={group.matches} allValues={group.values} selected={props.affiliations} onChange={props.onAffiliationsChange} disabled={!props.worlds.has(group.world)} />
-        ))}
-        {query && affiliationGroups.length === 0 ? <p role="status" className="c-gallery-filter-controls__empty">{t('noMatchingFactions')}</p> : null}
-      </TabsContent>
+      {tabGroups.map((group) => (
+        <TabsContent key={group.key} value={group.key} className="c-gallery-filter-controls__panel">
+          {group.key === 'affiliation' ? (
+            <>
+              <InputGroup>
+                <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+                <InputGroupInput type="search" aria-label={t('searchFactions')} placeholder={t('searchFactions')} value={affiliationQuery} onChange={(event) => setAffiliationQuery(event.currentTarget.value)} />
+              </InputGroup>
+              <MobileGroupChoices group={group} query={query} empty={<p role="status" className="c-gallery-filter-controls__empty">{t('noMatchingFactions')}</p>} />
+            </>
+          ) : <MobileGroupChoices group={group} />}
+        </TabsContent>
+      ))}
     </Tabs>
   );
 }
 
-function MobileChoices<T extends string>({ label, values, allValues = values, selected, onChange, disabled = false }: {
-  label: string;
-  values: readonly T[];
-  allValues?: readonly T[];
-  selected: Set<T>;
-  onChange: (value: Set<T>) => void;
-  disabled?: boolean;
-}) {
-  const t = useTranslations(messages);
-  const countValues = allValues.filter((value) => value !== '未知');
-  const selectedCount = countSelectedValues(countValues, selected);
-  function updateGroup(select: boolean) {
-    const next = new Set(selected);
-    for (const value of allValues) {
-      if (select) next.add(value);
-      else next.delete(value);
-    }
-    onChange(next);
-  }
-  return (
-    <FilterSheetSection label={`${label} · ${selectedCount}/${countValues.length}`} actions={<>
-        <Button type="button" variant="ghost" size="xs" disabled={disabled || selectedCount === countValues.length} onClick={() => updateGroup(true)}>{t('selectAll')}</Button>
-        <Button type="button" variant="ghost" size="xs" disabled={disabled || selectedCount === 0} onClick={() => updateGroup(false)}>{t('clear')}</Button>
-      </>}>
-      <div className="c-filter-choices">
-        {values.map((value) => <button type="button" key={value} className="c-filter-choices__item" aria-pressed={selected.has(value)} disabled={disabled} onClick={() => onChange(toggleSetValue(selected, value))}>{value}</button>)}
-      </div>
-    </FilterSheetSection>
-  );
+function optionLabel(group: GalleryFilterGroup, value: string): string {
+  return group.optionLabels?.get(value) ?? value;
 }
 
-const FilterGroups = memo(function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) {
+/** A group's sections, each with its own count and actions; a query keeps the options it matches. */
+function MobileGroupChoices({ group, query = '', empty = null }: { group: GalleryFilterGroup; query?: string; empty?: ReactNode }) {
   const t = useTranslations(messages);
-  return (
-    <div className="c-filter-panel__groups">
-      <CheckboxGroup title={t('gender')} values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
-      <CheckboxGroup title={t('world')} values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
-      <WorldGroupedCheckboxGroup title={t('realm')} groups={REALM_GROUPS} values={FILTER_REALM_TIERS} allValues={REALM_TIERS} className="c-filter-group--realm" selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
-      <WorldGroupedCheckboxGroup title={t('affiliation')} groups={AFFILIATION_GROUPS} values={AFFILIATIONS} className="c-filter-group--affiliation" defaultOpen={false} selected={props.affiliations} onChange={props.onAffiliationsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-affiliation`} />
-    </div>
-  );
-});
+  const sections = group.sections
+    .map((section) => ({
+      ...section,
+      matches: section.values.filter((value) => optionLabel(group, value).toLocaleLowerCase().includes(query)),
+    }))
+    .filter((section) => section.matches.length > 0);
+  if (sections.length === 0) return query ? empty : null;
+  return sections.map((section) => {
+    const { selected, onChange } = group;
+    const disabled = section.disabled ?? false;
+    const selectedCount = countSelectedValues(section.values, selected);
+    function updateSection(select: boolean) {
+      const next = new Set(selected);
+      for (const value of section.values) {
+        if (select) next.add(value);
+        else next.delete(value);
+      }
+      onChange(next);
+    }
+    return (
+      <FilterSheetSection key={section.title ?? group.key} label={`${t(section.title ?? group.key)} · ${selectedCount}/${section.values.length}`} actions={<>
+          <Button type="button" variant="ghost" size="xs" disabled={disabled || selectedCount === section.values.length} onClick={() => updateSection(true)}>{t('selectAll')}</Button>
+          <Button type="button" variant="ghost" size="xs" disabled={disabled || selectedCount === 0} onClick={() => updateSection(false)}>{t('clear')}</Button>
+        </>}>
+        <div className="c-filter-choices">
+          {section.matches.map((value) => <button type="button" key={value} className="c-filter-choices__item" aria-pressed={selected.has(value)} disabled={disabled} onClick={() => onChange(toggleSetValue(selected, value))}>{optionLabel(group, value)}</button>)}
+        </div>
+      </FilterSheetSection>
+    );
+  });
+}
 
 const SORT_OPTIONS = [
   {
@@ -443,13 +436,32 @@ function FilterAccordionSection({
 }) {
   const t = useTranslations(messages);
   const panelId = useId();
-  const [open, setOpen] = useState(defaultOpen);
+  const [state, setState] = useState<'open' | 'opening' | 'closing' | 'closed'>(defaultOpen ? 'open' : 'closed');
+  const panelRef = useRef<HTMLDivElement>(null);
+  const expanded = state === 'open' || state === 'opening';
+  const toggle = () => setState(expanded ? 'closing' : 'opening');
+
+  useLayoutEffect(() => {
+    if (state !== 'closing') return;
+    const animations = panelRef.current?.getAnimations?.() ?? [];
+    if (animations.length === 0) {
+      setState('closed');
+      return;
+    }
+    let current = true;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (current) setState('closed');
+    });
+    return () => {
+      current = false;
+    };
+  }, [state]);
 
   return (
     <FieldSet className={className ? `c-filter-group ${className}` : 'c-filter-group'} aria-label={title}>
       <FieldLegend className="sr-only">{title}</FieldLegend>
       <div className="c-filter-group__head">
-        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={expanded} aria-controls={panelId} onClick={toggle}>
           <span className="c-filter-group__accordion-label">
             <span>{title}</span>
             <span>{countLabel}</span>
@@ -461,69 +473,113 @@ function FilterAccordionSection({
           variant="ghost"
           size="icon"
           className="c-filter-group__accordion-toggle"
-          aria-label={open ? t('collapseFilterGroup') : t('expandFilterGroup')}
-          aria-expanded={open}
+          aria-label={expanded ? t('collapseFilterGroup') : t('expandFilterGroup')}
+          aria-expanded={expanded}
           aria-controls={panelId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={toggle}
         >
           <ChevronDown data-icon="inline-end" aria-hidden="true" />
         </Button>
       </div>
-      <div id={panelId} className="c-filter-group__accordion-panel" hidden={!open}>
+      <div
+        ref={panelRef}
+        id={panelId}
+        className={cn('c-filter-group__accordion-panel', state === 'opening' && 'is-revealing', state === 'closing' && 'is-collapsing')}
+        hidden={state === 'closed'}
+        inert={state === 'closing'}
+        onAnimationEnd={(event) => {
+          if (state === 'opening' && event.target === event.currentTarget) setState('open');
+        }}
+      >
         {children}
       </div>
     </FieldSet>
   );
 }
 
-function CheckboxGroup<T extends string>({
-  title,
-  values,
-  allValues = values,
-  selected,
-  onChange,
-  idPrefix,
-}: {
-  title: string;
-  values: readonly T[];
-  allValues?: readonly T[];
-  selected: Set<T>;
-  onChange: (value: Set<T>) => void;
-  idPrefix: string;
-}) {
+/**
+ * Checking a box pops its mark once. The pop belongs to the reader's click, not to the checked state: a keyframe on
+ * the state would replay whenever the box renders or its scroll region remeasures.
+ */
+function popCheckOnCheck(event: MouseEvent<HTMLButtonElement>) {
+  if (event.currentTarget.getAttribute('data-state') !== 'checked') event.currentTarget.dataset.popping = 'true';
+}
+
+function endCheckPop(event: AnimationEvent<HTMLButtonElement>) {
+  // The shared check mark's own entrance ends inside the box first; only the box's pop clears the flag.
+  if (event.target === event.currentTarget) delete event.currentTarget.dataset.popping;
+}
+
+/**
+ * One group of the desktop panel. Titled sections head their own options and
+ * counts; a group without them is one grid.
+ */
+const FilterGroup = memo(function FilterGroup({ group, idPrefix }: { group: GalleryFilterGroup; idPrefix: string }) {
   const t = useTranslations(messages);
+  const { selected, onChange } = group;
+  const values = groupValues(group);
   const selectedCount = countSelectedValues(values, selected);
+  const titled = group.sections.some((section) => section.title);
+
+  function options(section: GalleryFilterGroup['sections'][number]) {
+    const disabled = section.disabled ?? false;
+    return section.values.map((value) => {
+      const id = `${idPrefix}-${value}`;
+      return (
+        <Field className="c-filter-option" data-disabled={disabled} orientation="horizontal" key={value}>
+          <Checkbox id={id} checked={selected.has(value)} disabled={disabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))}
+            onClick={popCheckOnCheck} onAnimationEnd={endCheckPop} />
+          <FieldContent>
+            <FieldLabel htmlFor={id}>{optionLabel(group, value)}</FieldLabel>
+          </FieldContent>
+        </Field>
+      );
+    });
+  }
 
   return (
     <FilterAccordionSection
-      title={title}
+      title={t(group.key)}
       countLabel={`${selectedCount}/${values.length}`}
+      className={`c-filter-group--${group.key}`}
+      defaultOpen={values.length <= EXPANDED_OPTION_LIMIT}
       actions={
         <>
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set(allValues))} disabled={selectedCount === values.length}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set(values))} disabled={selectedCount === values.length}>
             {t('selectAll')}</Button>
           <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
             {t('clear')}</Button>
         </>
       }
     >
-      <Separator className="c-filter-group__accordion-separator" />
-      <FilterOptionGrid>
-        {values.map((value) => {
-          const id = `${idPrefix}-${value}`;
-          return (
-            <Field className="c-filter-option" orientation="horizontal" key={value}>
-              <Checkbox id={id} checked={selected.has(value)} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
-              <FieldContent>
-                <FieldLabel htmlFor={id}>{value}</FieldLabel>
-              </FieldContent>
-            </Field>
-          );
-        })}
-      </FilterOptionGrid>
+      {titled ? (
+        <FieldGroup className="c-filter-group__realm-list">
+          {group.sections.map((section, index) => {
+            const title = t(section.title ?? group.key);
+            const disabled = section.disabled ?? false;
+            return (
+              <div className="c-filter-group__realm-block" key={title}>
+                {index > 0 ? <Separator className="c-filter-group__realm-separator" /> : null}
+                <FieldSet className="c-filter-group__realm-subgroup" aria-label={title} data-disabled={disabled} disabled={disabled}>
+                  <FieldLegend variant="label" className="c-filter-group__realm-subgroup-title">
+                    {title}
+                    <span>{countSelectedValues(section.values, selected)}/{section.values.length}</span>
+                  </FieldLegend>
+                  <FilterOptionGrid className="c-filter-group__realm-options">{options(section)}</FilterOptionGrid>
+                </FieldSet>
+              </div>
+            );
+          })}
+        </FieldGroup>
+      ) : (
+        <>
+          <Separator className="c-filter-group__accordion-separator" />
+          <FilterOptionGrid>{group.sections.map(options)}</FilterOptionGrid>
+        </>
+      )}
     </FilterAccordionSection>
   );
-}
+});
 
 function FilterOptionGrid({
   children,
@@ -539,81 +595,5 @@ function FilterOptionGrid({
     >
       <div className={cn('c-filter-group__options', className)}>{children}</div>
     </FieldGroup>
-  );
-}
-
-function WorldGroupedCheckboxGroup<T extends string>({
-  title,
-  groups,
-  values,
-  allValues = values,
-  className,
-  defaultOpen,
-  selected,
-  onChange,
-  worlds,
-  idPrefix,
-}: {
-  title: string;
-  groups: readonly { title: keyof typeof messages.en; world: World; values: readonly T[] }[];
-  values: readonly T[];
-  allValues?: readonly T[];
-  className: string;
-  defaultOpen?: boolean;
-  selected: Set<T>;
-  onChange: (value: Set<T>) => void;
-  worlds: Set<World>;
-  idPrefix: string;
-}) {
-  const t = useTranslations(messages);
-  const selectedCount = countSelectedValues(values, selected);
-
-  return (
-    <FilterAccordionSection
-      title={title}
-      countLabel={`${selectedCount}/${values.length}`}
-      className={className}
-      defaultOpen={defaultOpen}
-      actions={
-        <>
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set(allValues))} disabled={selectedCount === values.length}>
-            {t('selectAll')}</Button>
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
-            {t('clear')}</Button>
-        </>
-      }
-    >
-      <FieldGroup className="c-filter-group__realm-list">
-        {groups.map((group, index) => {
-          const enabled = worlds.has(group.world);
-          const groupSelectedCount = countSelectedValues(group.values, selected);
-
-          return (
-            <div className="c-filter-group__realm-block" key={t(group.title)}>
-              {index > 0 ? <Separator className="c-filter-group__realm-separator" /> : null}
-              <FieldSet className="c-filter-group__realm-subgroup" aria-label={t(group.title)} data-disabled={!enabled} disabled={!enabled}>
-                <FieldLegend variant="label" className="c-filter-group__realm-subgroup-title">
-                  {t(group.title)}
-                  <span>{groupSelectedCount}/{group.values.length}</span>
-                </FieldLegend>
-                <FilterOptionGrid className="c-filter-group__realm-options">
-                  {group.values.map((value) => {
-                    const id = `${idPrefix}-${value}`;
-                    return (
-                      <Field className="c-filter-option" data-disabled={!enabled} orientation="horizontal" key={value}>
-                        <Checkbox id={id} checked={selected.has(value)} disabled={!enabled} onCheckedChange={() => onChange(toggleSetValue(selected, value))} />
-                        <FieldContent>
-                          <FieldLabel htmlFor={id}>{value}</FieldLabel>
-                        </FieldContent>
-                      </Field>
-                    );
-                  })}
-                </FilterOptionGrid>
-              </FieldSet>
-            </div>
-          );
-        })}
-      </FieldGroup>
-    </FilterAccordionSection>
   );
 }

@@ -3,22 +3,19 @@ import {
   MODAL_ASSET_SCHEMA_VERSION,
   wikiModalAssetDataSchemaV4,
 } from '@daoyuan/content/modal/asset';
+import { workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
+import { workshopNormalizedImageEdgeSchema } from '@daoyuan/domain/normalized-image';
+import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
-  WORKSHOP_DYMOD_LIMITS,
-  workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/domain/dymod/contracts';
-import {
-  workshopDymodEntryIdSchemaV1,
-  workshopDymodPackageIdSchemaV1,
-  workshopDymodVersionSchemaV1,
-} from '@daoyuan/domain/dymod/identity-contracts';
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntityEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
 import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-const workshopModalImageDimensionSchemaV4 = z.number().int().positive()
-  .max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe();
 
 /**
  * Workshop modal images extend the shared image contract with the normalized
@@ -26,8 +23,8 @@ const workshopModalImageDimensionSchemaV4 = z.number().int().positive()
  * because images outside the release asset set have no trusted measurement.
  */
 export const workshopModalImageSchemaV4 = imageSchemaV2.extend({
-  width: workshopModalImageDimensionSchemaV4.optional(),
-  height: workshopModalImageDimensionSchemaV4.optional(),
+  width: workshopNormalizedImageEdgeSchema.optional(),
+  height: workshopNormalizedImageEdgeSchema.optional(),
 }).superRefine((image, context) => {
   if ((image.width === undefined) === (image.height === undefined)) return;
   context.addIssue({
@@ -41,10 +38,10 @@ export const workshopModalDocumentSchemaV4 = workshopDymodWorldbookEntitySchemaV
 
 export const workshopModalAssetDataSchemaV4 = z.object({
   type: z.literal('workshop'),
-  packageId: workshopDymodPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   version: workshopDymodVersionSchemaV1,
-  entryId: workshopDymodEntryIdSchemaV1,
-  entryType: z.enum(['character', 'worldbook']),
+  entryId: entryIdSchema,
+  entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   document: workshopModalDocumentSchemaV4,
 });
 

@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { useDirectoryQueryState } from './use-directory-query-state';
 
+type DirectoryQueryState = ReturnType<typeof useDirectoryQueryState>;
+
 function wrapper({ children }: { children: ReactNode }) {
   return (
     <NuqsTestingAdapter searchParams="">
@@ -64,7 +66,11 @@ describe('useDirectoryQueryState', () => {
     });
   });
 
-  it('writes each filter to the URL without touching the others', async () => {
+  it.each([
+    ['type', (state: DirectoryQueryState) => state.setType('dlc'), '?query=角色卡&type=dlc&tag=story'],
+    ['search', (state: DirectoryQueryState) => state.setQuery('新查询'), '?query=新查询&type=mod&tag=story'],
+    ['theme', (state: DirectoryQueryState) => state.setTag('visual'), '?query=角色卡&type=mod&tag=visual'],
+  ])('writes the %s filter to the URL without touching the others', async (_, change, queryString) => {
     const onUrlUpdate = vi.fn();
     const { result } = renderHook(() => useDirectoryQueryState(), {
       wrapper: ({ children }) => (
@@ -79,30 +85,11 @@ describe('useDirectoryQueryState', () => {
     });
 
     await act(async () => {
-      result.current.setType('dlc');
-    });
-    await waitFor(() => {
-      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
-        queryString: '?query=角色卡&type=dlc&tag=story',
-      });
+      change(result.current);
     });
 
-    await act(async () => {
-      result.current.setQuery('新查询');
-    });
     await waitFor(() => {
-      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
-        queryString: '?query=新查询&type=dlc&tag=story',
-      });
-    });
-
-    await act(async () => {
-      result.current.setTag('visual');
-    });
-    await waitFor(() => {
-      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
-        queryString: '?query=新查询&type=dlc&tag=visual',
-      });
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({ queryString });
     });
   });
 

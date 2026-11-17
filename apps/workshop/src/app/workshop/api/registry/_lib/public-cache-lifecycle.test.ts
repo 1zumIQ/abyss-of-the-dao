@@ -10,21 +10,19 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { installResponseStorePurge } from '#test/response-store';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import {
-  decodeRegistryIndexWire,
-  identifyRegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire, identifyRegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
 } from '@daoyuan/domain/registry/release-document';
 import {
   registryMetadataQueueMessageCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/metadata-queue-message';
 import { createMaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import type { MaterializedRegistrySnapshot } from '@daoyuan/registry/server/materialized/registry-reader';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
+import type { RegistryConsumerCacheInvalidation } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';
 import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/maintenance-request';
@@ -146,13 +144,13 @@ it('updates real published projections through content events and retains them f
     }
     return response;
   }
-  const maintenance = createWorkshopConsumerCacheRefreshHandler({ environment, refreshConsumerPages: () => revalidateWorkshopConsumerCache() });
+  let plan: RegistryConsumerCacheInvalidation | undefined;
+  const maintenance = createWorkshopConsumerCacheRefreshHandler({ environment, refreshConsumerPages: () => revalidateWorkshopConsumerCache(plan) });
   const refresh = () => refreshWorkshopConsumerPages((request) => runCdnRoute(request, { middleware, handler: maintenance, dynamic: 'force-dynamic', context }), environment);
   async function event(kind: 'content' | 'unchanged' | 'renewal') {
     let acked = false;
     const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
     const execution = {
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
       action: kind === 'renewal'
         ? { kind: 'snapshot_renewal' as const, requestId, generation: stored.descriptor.generation, recovery: 'committed' as const }
         : { kind: 'none' as const, reason: 'descriptor_fresh' as const },
@@ -161,10 +159,14 @@ it('updates real published projections through content events and retains them f
       body: registryMetadataQueueMessageCodec.encode(kind === 'content' ? { kind: 'request_committed', requestId } : { kind: 'scheduled_reconciliation' }),
       attempts: 1, ack() { acked = true; }, retry() { throw new Error('unexpected retry'); },
     }] }, environment, {
-      // The publication is already committed in the external store; its queue notification may see an empty ledger.
-      getDrainer: () => ({ drainNextMetadataRequest: async () => ({ status: 'empty' }) }),
+      getWriter: () => ({
+        recoverReadySnapshot: async () => ({ status: 'unchanged' }),
+        publishRequest: async (refreshRequestId) => ({ status: 'unchanged', refreshRequestId }),
+        readPendingRequestIds: async () => [],
+      }),
       getMaintenanceService: () => ({ runScheduledMaintenance: async () => execution, runCardManifestReconciliation: async () => execution }),
-      refreshConsumerPages: refresh, sendQueueMessage: async () => { throw new Error('unexpected continuation'); },
+      refreshConsumerPages: refresh, sendQueueMessage: async () => { throw new Error('unexpected redrive'); },
+      startWikiWork: async () => undefined,
     });
     expect(acked).toBe(true);
   }
@@ -175,16 +177,32 @@ it('updates real published projections through content events and retains them f
   const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
   const latest = (request: Request) => handlers.getLatestPackage(request, Promise.resolve({ packageId: alphaId }));
   const exact = (request: Request) => handlers.getExactRelease(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' }));
+  const history = (request: Request) => handlers.getReleaseHistory(request, Promise.resolve({ packageId: alphaId }));
   const publisher = (request: Request) => handlers.getPublisher(request, Promise.resolve({ publisherId }));
   expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ packageId: alphaId, latestRelease: { version: '1.0.0' } }] } });
   expect(await (await get(betaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [] } });
+  const historyPath = `${alphaPath}/releases`;
+  const oldReleasePath = `${alphaPath}/releases/1.0.0`;
+  const oldRelease = (request: Request) => handlers.getExactRelease(request, Promise.resolve({ packageId: alphaId, version: '1.0.0' }));
+  const control = await (await get(oldReleasePath, oldRelease)).text();
+  await (await get(historyPath, history)).text();
   const beforeRepeat = snapshotReads;
   await get(alphaQuery, handlers.listPackages); await get(betaQuery, handlers.listPackages);
   expect(snapshotReads).toBe(beforeRepeat);
   // Publication changes the real search projection; both existing query variants must leave the edge.
+  plan = { kind: 'scoped', pagePaths: [], apiScopes: [
+    { kind: 'directory' },
+    { kind: 'package-history', packageId: alphaId },
+  ] };
   stored = await snapshot({ published: true }); await event('content');
+  plan = undefined;
   expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ latestRelease: { version: '2.0.0' } }] } });
   expect(await (await get(betaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ packageId: betaId }] } });
+  const historyRead = await get(historyPath, history);
+  expect(await historyRead.json()).toMatchObject({ data: { releases: [{ version: '2.0.0' }, { version: '1.0.0' }] } });
+  const beforeControl = snapshotReads;
+  expect(await (await get(oldReleasePath, oldRelease)).text()).toBe(control);
+  expect(snapshotReads).toBe(beforeControl);
   expect(await (await get(exactPath, exact)).json()).toMatchObject({ data: { availability: 'available' } });
   const raw = () => get(`${exactPath}/readme/raw`, (request) => handlers.getReleaseReadmeRaw(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' })));
   expect(await (await raw()).text()).toBe('# Alpha 2.0.0');

@@ -1,13 +1,13 @@
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTopSource,
-} from '@daoyuan/applause/domain/contracts';
+} from '@daoyuan/applause/domain';
 import {
   compareWeeklyCharacters,
   realmSortWeight,
 } from '@daoyuan/content/character/domain';
 import { mixUint32 } from '@daoyuan/ui/stable-random';
-import type { GalleryCharacter, GalleryFeaturedRow, GalleryOrderMode } from '@/features/gallery/gallery';
+import type { BuiltinGalleryCharacter, GalleryCharacter, GalleryFeaturedRow, GalleryOrderMode } from '@/features/gallery/gallery';
 
 export interface WeeklyRanking {
   state: 'idle' | 'loading' | 'ready' | 'failed';
@@ -34,8 +34,8 @@ export interface GalleryOrderingOptions {
   featureEnabled: boolean;
 }
 
-export interface GalleryOrderingResult {
-  characters: GalleryCharacter[];
+export interface GalleryOrderingResult<Character extends GalleryCharacter = GalleryCharacter> {
+  characters: Character[];
   featuredRow?: GalleryFeaturedRow;
   appliedMode: 'legacy' | 'random' | 'ranked';
 }
@@ -46,7 +46,7 @@ function seededCharacterScore(seed: number, characterId: number): number {
   return mixUint32((seed >>> 0) ^ mixUint32(lowBits) ^ Math.imul(highBits, 0x9e3779b1));
 }
 
-function stableRandomOrder(characters: readonly GalleryCharacter[], seed: number): GalleryCharacter[] {
+function stableRandomOrder(characters: readonly BuiltinGalleryCharacter[], seed: number): BuiltinGalleryCharacter[] {
   const scores = new Map<number, number>();
   for (const character of characters) {
     scores.set(character.id, seededCharacterScore(seed, character.id));
@@ -60,7 +60,7 @@ function stableRandomOrder(characters: readonly GalleryCharacter[], seed: number
 }
 
 function completeWeeklyCounts(
-  characters: readonly GalleryCharacter[],
+  characters: readonly BuiltinGalleryCharacter[],
   weeklyRanking: WeeklyRanking,
 ): ReadonlyMap<number, number> | undefined {
   const { counts } = weeklyRanking;
@@ -75,15 +75,15 @@ function completeWeeklyCounts(
 }
 
 function rankedOrder(
-  characters: readonly GalleryCharacter[],
+  characters: readonly BuiltinGalleryCharacter[],
   weeklyCounts: ReadonlyMap<number, number>,
-): GalleryCharacter[] {
+): BuiltinGalleryCharacter[] {
   return [...characters].sort((a, b) => compareWeeklyCharacters(a, b, weeklyCounts));
 }
 
 function legacyOrder(
-  characters: readonly GalleryCharacter[],
-): GalleryCharacter[] {
+  characters: readonly BuiltinGalleryCharacter[],
+): BuiltinGalleryCharacter[] {
   return [...characters].sort((a, b) => {
     const realmDelta = realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier);
     if (realmDelta !== 0) return realmDelta;
@@ -99,14 +99,14 @@ function isKnownColumnCount(value: number | undefined): value is number {
 }
 
 function resolveFeaturedCharacters(
-  candidates: readonly GalleryCharacter[],
+  candidates: readonly BuiltinGalleryCharacter[],
   featuredTop: GalleryFeaturedTop | undefined,
   count: number,
-): GalleryCharacter[] {
+): BuiltinGalleryCharacter[] {
   if (featuredTop?.state !== 'ready') return [];
 
   const candidatesById = new Map(candidates.map((character) => [character.id, character]));
-  const featuredCharacters: GalleryCharacter[] = [];
+  const featuredCharacters: BuiltinGalleryCharacter[] = [];
   const seenIds = new Set<number>();
   for (const characterId of featuredTop.characterIds) {
     if (featuredCharacters.length >= count || seenIds.has(characterId)) continue;
@@ -119,9 +119,9 @@ function resolveFeaturedCharacters(
 }
 
 export function orderGalleryCharacters(
-  candidates: readonly GalleryCharacter[],
+  candidates: readonly BuiltinGalleryCharacter[],
   options: GalleryOrderingOptions,
-): GalleryOrderingResult {
+): GalleryOrderingResult<BuiltinGalleryCharacter> {
   if (options.searchActive) {
     return { characters: [...candidates], appliedMode: 'legacy' };
   }

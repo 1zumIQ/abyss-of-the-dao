@@ -18,6 +18,7 @@ import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
+import { createWikiPackagePublicationHttpHandler } from '../packages/[packageId]/wiki/_lib/handler';
 import type { DownloadRankingSnapshotRead } from '@daoyuan/registry/server/download-rankings';
 import { createWorkshopRegistryHttpHandlers } from './handlers';
 import { createWorkshopRegistryHeadHandler } from './head';
@@ -256,7 +257,7 @@ it('retains the statistics TTL budget instead of inheriting the metadata year', 
   const asOf = '2026-09-08T00:00:00.000Z';
   let remaining = 7;
   const cache = (): DownloadRankingSnapshotRead => ({
-    snapshot: { asOf, registryIdentity: 'a'.repeat(64), rankedItems: [{ packageId, downloadCount: 4 }], visiblePackageCounts: { [packageId]: 4 } },
+    snapshot: { asOf, registryIdentity: 'a'.repeat(64), rankedPackageIds: [packageId], visiblePackageCounts: { [packageId]: 4 } },
     sharedMaxAgeSeconds: remaining, authorityAgeSeconds: 4, cacheTag: 'workshop-artifact-download-rankings:v1:preview',
   });
   const statistics = createDownloadRankingHttpHandlers({ environment, service: {
@@ -283,4 +284,14 @@ it('retains the statistics TTL budget instead of inheriting the metadata year', 
   expect(stale.status).toBe(200);
   expect(stale.headers.get('cache-control')).toContain('no-store');
   expect(stale.headers.get('cache-tag')).toBeNull();
+});
+
+it('shares the Wiki publication answer for the Wiki pointer TTL', async () => {
+  const wiki = createWikiPackagePublicationHttpHandler({ environment, readPublished: async () => ({ entries: [] }) });
+  for (const method of ['GET', 'HEAD'] as const) {
+    const response = await read(`${packagePath}/wiki`, (request) => wiki(request, packageParams), method);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=60(?:,|$)/u);
+    expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+  }
 });

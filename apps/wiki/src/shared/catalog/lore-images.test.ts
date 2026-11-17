@@ -1,21 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
-
-const loadLoreEntry = vi.hoisted(() => vi.fn());
-const loadLoreIndex = vi.hoisted(() => vi.fn());
-
-vi.mock('@daoyuan/data/server', () => ({
-  findLoreTermSummary: vi.fn(),
-  loadLoreEntry,
-  loadLoreIndex,
-}));
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
 import { createCatalogReader } from './reader';
+
+const loadLoreEntry = vi.fn();
+const loadLoreIndex = vi.fn();
 
 const {
   getLoreCategoryData,
   getLoreEntryData,
-} = createCatalogReader({ assetOrigin: () => 'https://assets.example' });
+} = createCatalogReader({
+  source: { ...generatedCatalogSource, loadLoreEntry, loadLoreIndex },
+  assetOrigin: () => 'https://assets.example',
+});
 
 const entry: LoreRecord = {
   id: 7,
@@ -63,17 +61,26 @@ describe('lore query managed images', () => {
     });
   });
 
-  it('carries projected image resources through entry and category queries', async () => {
+  it('carries projected image resources through entry queries', async () => {
     const entryData = await getLoreEntryData('v53', '势力', '7-玉灵宫');
+
+    expect(entryData?.entry.images[0]).toMatchObject({
+      url: 'https://assets.example/characters/images/v1/yuling.image.0123456789.webp',
+      og: {
+        url: 'https://assets.example/characters/images/v1/yuling-og.image.0123456789.webp',
+      },
+    });
+  });
+
+  it('gives category cards the summary they show instead of the body and images', async () => {
     const categoryData = await getLoreCategoryData('v53', '势力');
 
-    for (const projected of [entryData?.entry, categoryData?.categoryEntries[0]]) {
-      expect(projected?.images[0]).toMatchObject({
-        url: 'https://assets.example/characters/images/v1/yuling.image.0123456789.webp',
-        og: {
-          url: 'https://assets.example/characters/images/v1/yuling-og.image.0123456789.webp',
-        },
-      });
-    }
+    expect(categoryData?.categoryEntries).toEqual([{
+      id: 7,
+      category: '势力',
+      title: '玉灵宫',
+      keys: [],
+      summary: '位于青木域。',
+    }]);
   });
 });

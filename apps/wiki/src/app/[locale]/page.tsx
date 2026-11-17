@@ -1,10 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
-import {
-  normalizeVersionKey,
-  versionPath,
-} from '@daoyuan/content/versioning/normalization';
+import { versionPath } from '@daoyuan/content/versioning';
+import { wikiPublishedVersions } from '@/platform/catalog';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
 
@@ -32,7 +29,7 @@ export default async function Page({ searchParams }: PageProps = {}) {
   
   const cookieStore = await cookies();
   const preferredVersion = cookieStore.get('default-version')?.value;
-  const version = (preferredVersion && normalizeVersionKey(preferredVersion)) || DEFAULT_VERSION_KEY;
+  const version = await wikiPublishedVersions.landing(preferredVersion);
 
   const targetPath = versionPath(version);
   const queryMap = { ...resolvedSearchParams };

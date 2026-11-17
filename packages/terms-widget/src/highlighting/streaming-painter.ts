@@ -2,6 +2,7 @@ import { planHighlightSpans, resolveHighlightSpanRange } from './span-plan';
 import type { CommittedTermSpan } from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 import type { TermRecord } from '@daoyuan/content/terms/index';
+import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
 type HighlightLike = {
   add(range: Range): unknown;
@@ -36,10 +37,7 @@ type StreamingHighlightPainterOptions = {
   getRecord(recordId: string): TermRecord | undefined;
 };
 
-type PaintedRanges = {
-  character: Range[];
-  lore: Range[];
-};
+type PaintedRanges = Record<WikiEntryKind, Range[]>;
 
 const STYLE_ATTRIBUTE = 'data-dao-stream-highlight-style';
 
@@ -67,7 +65,7 @@ export function createStreamingHighlightPainter(
   const names = {
     character: `dao-stream-character-${suffix}`,
     lore: `dao-stream-lore-${suffix}`,
-  };
+  } satisfies Record<WikiEntryKind, string>;
   const rangesByMessageId = new Map<number, PaintedRanges>();
   const style = ownerDocument.createElement('style');
   style.setAttribute(STYLE_ATTRIBUTE, options.widgetId);
@@ -90,8 +88,7 @@ export function createStreamingHighlightPainter(
   (ownerDocument.head ?? ownerDocument.documentElement).append(style);
 
   const syncRegistry = (): void => {
-    syncHighlightKind('character');
-    syncHighlightKind('lore');
+    for (const kind of WIKI_ENTRY_KINDS) syncHighlightKind(kind);
   };
 
   const syncHighlightKind = (kind: keyof PaintedRanges): void => {
@@ -129,9 +126,7 @@ export function createStreamingHighlightPainter(
           syncRegistry();
           return { status: 'fallback-needed', reason: rangeResult.reason };
         }
-        const kind = options.getRecord(plan.span.recordId)?.kind === 'character'
-          ? 'character'
-          : 'lore';
+        const kind = options.getRecord(plan.span.recordId)?.kind ?? 'lore';
         painted[kind].push(rangeResult.range);
       }
 
@@ -149,8 +144,7 @@ export function createStreamingHighlightPainter(
     },
     dispose() {
       rangesByMessageId.clear();
-      registry.delete(names.character);
-      registry.delete(names.lore);
+      for (const kind of WIKI_ENTRY_KINDS) registry.delete(names[kind]);
       style.remove();
     },
   };

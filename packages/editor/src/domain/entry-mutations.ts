@@ -2,16 +2,22 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  entryLabelSchema,
-  entryTextSchema,
-  draftEntrySchemaV1,
-  entryIdSchema,
   projectDraftEntryPlatformIdentity,
-  type AuthoringDraftEntry,
-  type ReadonlyAuthoringDraftData,
+  WORKSHOP_LOCAL_JSON_MAX_ENTRIES,
 } from '@daoyuan/domain/mod-content';
 import {
+  workshopEntryLabelSchema,
+  workshopEntryTextSchema,
+} from '@daoyuan/domain/dymod/content-text';
+import {
+  draftEntrySchemaV1,
+  type AuthoringDraftEntry,
+  type ReadonlyAuthoringDraftData,
+} from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import {
   byWorkshopEntryContentVersion,
+  workshopEntityEntryKindSchemaAt,
   workshopEntryKindSchemaAt,
   workshopEntryOrderingShapeAt,
   workshopEntryUnion,
@@ -28,6 +34,7 @@ import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryLocalId,
   workshopEntryOrderingKey,
+  type WorkshopEntityEntryKind,
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
@@ -42,7 +49,6 @@ import {
 import {
   tavernJsonImportEntryCandidateSchemaV1,
   tavernJsonImportModeSchemaV1,
-  WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
   type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
 } from './tavern-json-import';
@@ -94,12 +100,12 @@ const noAddress = {} as const;
 const draftAddressShape = { draftId: workshopDraftIdSchema } as const;
 
 const createEntityEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  type: z.enum(['worldbook', 'character']),
+  type: workshopEntityEntryKindSchemaAt(1),
   label: workshopDymodEntityDisplayNameSchemaV1,
 });
 const createRegexEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
   type: z.literal('regex'),
-  label: entryLabelSchema,
+  label: workshopEntryLabelSchema,
 });
 
 /** Entity labels double as image names, so they keep the shorter entity limit. */
@@ -107,7 +113,7 @@ function createDraftEntryDataSchemaAt(version: WorkshopEntryContentVersion) {
   return draftMutationBodySchemaV1.extend({
     contentVersion: z.literal(version),
     type: workshopEntryKindSchemaAt(version),
-    label: entryLabelSchema,
+    label: workshopEntryLabelSchema,
   }).superRefine((input, context) => {
     if (isWorkshopEntityEntry({ type: input.type }) && !workshopDymodEntityDisplayNameSchemaV1.safeParse(input.label).success) {
       context.addIssue({ code: 'custom', path: ['label'], message: 'Entity labels must fit the entity name limit' });
@@ -220,7 +226,7 @@ export const updateDraftEntryCommandSchema = z.union([
  * admits, so a saved or imported name can always be saved again. Submission
  * validates the released form.
  */
-export const draftEntryMetadataNameSchema = entryTextSchema;
+export const draftEntryMetadataNameSchema = workshopEntryTextSchema;
 
 /** V3 metadata of a Regex/script entry; its resource is neither read nor rewritten. */
 const updateDraftEntryMetadataDataSchemaV3 = draftMutationBodySchemaV1.extend({
@@ -249,7 +255,7 @@ export const updateDraftEntryMetadataCommandSchemaV3 = createEnvelopeSchema(
 );
 
 const convertDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
-  targetType: z.enum(['worldbook', 'character']),
+  targetType: workshopEntityEntryKindSchemaAt(1),
 });
 
 export const convertDraftEntryBodySchemaV1 = createEnvelopeSchema(
@@ -343,7 +349,7 @@ const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   mode: tavernJsonImportModeSchemaV1,
   entries: z.array(tavernJsonImportEntryCandidateSchemaV1)
     .min(1)
-    .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+    .max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES),
 });
 function importDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   version: WorkshopEntryContentVersion,
@@ -354,7 +360,7 @@ function importDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
     contentVersion: z.literal(version),
     entries: z.array(editorImportCandidateSchemaAt(version))
       .min(1)
-      .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+      .max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES),
   });
 }
 
@@ -369,9 +375,9 @@ function importInlineDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   address: Address,
 ) {
   return importDraftEntriesDataSchemaAt(version, address).extend({
-    entries: z.array(editorImportCandidateSchemaAt(version)).max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+    entries: z.array(editorImportCandidateSchemaAt(version)).max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES),
     resourceAttachments: z.array(entryContentCreateAttachmentSchemaV1)
-      .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES)
+      .max(WORKSHOP_LOCAL_JSON_MAX_ENTRIES)
       .default([]),
   }).superRefine((input, context) => {
     const { entries, resourceAttachments } = input as unknown as Readonly<{
@@ -386,7 +392,7 @@ function importInlineDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
       });
     }
     const total = entries.length + resourceAttachments.length;
-    if (total < 1 || total > WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES) {
+    if (total < 1 || total > WORKSHOP_LOCAL_JSON_MAX_ENTRIES) {
       context.addIssue({
         code: 'custom',
         path: ['entries'],
@@ -444,8 +450,6 @@ export type ReorderDraftEntriesCommand = z.infer<typeof reorderDraftEntriesComma
 export type ImportDraftEntriesCommand = z.infer<typeof importDraftEntriesCommandSchema>;
 export type UpdateDraftEntryMetadataCommandV3 = z.infer<typeof updateDraftEntryMetadataCommandSchemaV3>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
-
-export type { DraftEntryIdentityFactory };
 
 type ImportedDraftEntries = Readonly<{
   draft: ReadonlyAuthoringDraftData;
@@ -623,7 +627,7 @@ export function updateDraftEntryMetadata(
 export function convertDraftEntry(
   current: ReadonlyAuthoringDraftData,
   entryId: string,
-  conversion: Readonly<{ targetType: 'worldbook' | 'character' }>,
+  conversion: Readonly<{ targetType: WorkshopEntityEntryKind }>,
 ): ReadonlyAuthoringDraftData {
   const entry = current.entries[entryId];
   if (!entry) {

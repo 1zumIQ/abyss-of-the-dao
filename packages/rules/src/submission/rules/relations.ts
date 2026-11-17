@@ -1,14 +1,15 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
-import { hasExplicitPrereleaseComparator, packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content';
+import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
+import { packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
-  compareBinaryText,
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
-  trustedCatalogSnapshotCodec,
 } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';

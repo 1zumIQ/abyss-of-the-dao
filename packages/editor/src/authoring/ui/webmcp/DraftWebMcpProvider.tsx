@@ -15,7 +15,7 @@ import {
 } from 'react';
 import type { z } from 'zod';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import type { DraftReleaseCommandResult } from '../state/release-command';
 import type { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';

@@ -2,12 +2,12 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import {
-  OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH,
   OPENING_TEXT_MAX_LENGTH,
   type Opening,
   type OpeningPresetContent,
   type ProtagonistFields,
 } from '@daoyuan/domain/opening/contracts';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { Badge } from '@daoyuan/ui/badge';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
@@ -112,7 +112,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
       </header>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-title`}>{translateCopy("presetName")}</FieldLabel>
-        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={IMAGE_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
       </Field>
       {value.scope === 'complete' ? (
         <Field>

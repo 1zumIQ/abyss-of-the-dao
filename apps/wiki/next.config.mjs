@@ -172,6 +172,9 @@ const nextConfig = {
     qualities: [75],
   },
   async rewrites() {
+    // The zone prefixes of `@daoyuan/content/zones`, literal because this file
+    // imports no TypeScript; zone-rewrites-build-config.test.ts checks the
+    // Workshop ones. Scripts rewrites exist only for the Vercel provider.
     return {
       beforeFiles: [
         ...(workshopOrigin ? [

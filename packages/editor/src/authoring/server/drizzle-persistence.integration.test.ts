@@ -32,10 +32,10 @@ import {
 import {
   type CreatedPackageDraft,
 } from '@daoyuan/editor/authoring/domain';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
-  WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
@@ -43,11 +43,20 @@ import {
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
-  publicationBuildCodec,
+  PUBLICATION_BUILD_PROFILE_V4,
   publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  publicationBuildCodec,
 } from '@daoyuan/publication/domain';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
-import { createDrizzleWorkshopPublicationCleanupPersistence } from '@daoyuan/publication/server';
+import { createWorkshopPublicationCleanupService } from '@daoyuan/publication/server/cleanup-service';
+import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
+import {
+  createDrizzleWorkshopPublicationCleanupPersistence,
+} from '@daoyuan/publication/server/drizzle-cleanup-persistence';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -56,8 +65,9 @@ import { drizzle } from 'drizzle-orm/pglite';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { workshopDlcPackageId, workshopModPackageId } from '@daoyuan/content/workshop-identity';
 
 import {
   deleteWorkshopDraftAsset,
@@ -110,7 +120,6 @@ const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac5';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac6';
 const privateUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ac7';
 const privateClientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac8';
-const privateLeaseId = '01890d57-02d8-7cc1-98a1-123456789ac9';
 const inheritedAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789acb';
 const inheritedReleaseId = '01890d57-02d8-7cc1-98a1-123456789acc';
 const releasePublicationId = '01890d57-02d8-7cc1-98a1-123456789ad5';
@@ -131,7 +140,6 @@ const assetGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae6';
 const packageGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae7';
 const validationSnapshotId = '01890d57-02d8-7cc1-98a1-123456789ae8';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ae9';
-const validationClaimToken = '01890d57-02d8-7cc1-98a1-123456789aea';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789aeb';
 const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -407,7 +415,6 @@ async function seedActivePrivateAssetReference(): Promise<void> {
     );
     update workshop_image_upload_intents
     set state = 'processing', reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
-        lease_id = '${privateLeaseId}', lease_acquired_at = now(), attempt_count = 1,
         updated_at = now()
     where upload_intent_id = '${privateUploadIntentId}';
     update workshop_profile_usage
@@ -436,8 +443,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', lease_id = null, lease_acquired_at = null,
-        ready_at = now(), updated_at = now()
+    set state = 'ready', ready_at = now(), updated_at = now()
     where upload_intent_id = '${privateUploadIntentId}';
     commit;
     begin;
@@ -523,19 +529,18 @@ async function seedValidatedPrivateImage(
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        dispatch_updated_at, claim_token, claim_generation, attempt_count,
-        claim_acquired_at, report_envelope, report_hash,
+        report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes,
         created_by_profile_id, deadline_at, started_at, completed_at
       ) values (
-        $1, $2, 'workshop-v1', 'completed', now(), $3, 1, 1, now(),
-        '{"schemaVersion":1,"data":{}}'::jsonb, $4, 0, 0, 0,
-        '{"schemaVersion":1,"data":{}}'::jsonb, $5, 1, $6,
+        $1, $2, 'workshop-v1', 'completed',
+        '{"schemaVersion":1,"data":{}}'::jsonb, $3, 0, 0, 0,
+        '{"schemaVersion":1,"data":{}}'::jsonb, $4, 1, $5,
         now() + interval '1 minute', now(), now()
       )
     `, [
-      validationRunId, validationSnapshotId, validationClaimToken, 'd'.repeat(64),
+      validationRunId, validationSnapshotId, 'd'.repeat(64),
       draft.contentHash, profileId,
     ]);
     await database.query(`
@@ -810,7 +815,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     frozenAt: '2026-07-19T00:00:00.000Z',
   });
   const buildPlanHash = canonicalHash(publicationInput);
-  const workflowRunId = 'wrun-hard-delete-1';
   const cleanupAssetSha256 = 'a'.repeat(64);
   const cleanupAssetBlobId = `sha256:${cleanupAssetSha256}`;
   const artifactSha256 = 'c'.repeat(64);
@@ -846,23 +850,16 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     await database.query(`
       insert into workshop_publication_attempts (
         attempt_id, release_publication_id, reason, initiated_by_profile_id, status,
-        workflow_run_id, dispatch_acknowledged_at, next_dispatch_at,
-        dispatch_updated_at, generation,
-        lease_acquired_at, lease_renewed_at,
-        lease_expires_at, failure_envelope, failure_hash, started_at, finished_at
+        failure_envelope, failure_hash, started_at, finished_at
       ) values (
-        $1, $2, 'initial', $3, 'failed', $4, statement_timestamp(), null,
-        statement_timestamp(), 1,
-        statement_timestamp(),
-        statement_timestamp(), statement_timestamp() + interval '5 minutes',
-        '{"schemaVersion":1,"data":{"code":"BUILD_FAILED"}}'::jsonb, $5,
+        $1, $2, 'initial', $3, 'failed',
+        '{"schemaVersion":1,"data":{"code":"BUILD_FAILED"}}'::jsonb, $4,
         statement_timestamp(), statement_timestamp()
       )
     `, [
       publicationAttemptId,
       releasePublicationId,
       profileId,
-      workflowRunId,
       '8'.repeat(64),
     ]);
     if (objectFixture.startsWith('asset_')) {
@@ -878,7 +875,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           environment, store_identity, public_origin, pathname, blob_id, sha256,
           byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
           url, download_url, etag, content_type, written_at,
-          updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id
+          updated_by_attempt_id
         ) values (
           $1, $2, 0, $3, $4, $5, '1.0.0', 'asset', $6, 'preview',
           'workshop-preview-blob-public', 'https://public.example', $7, $8, $9,
@@ -890,7 +887,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           case when $10 = 'written' then 'asset-etag' else null end,
           case when $10 = 'written' then 'image/webp' else null end,
           case when $10 = 'written' then statement_timestamp() else null end,
-          $13, 1, $14
+          $13
         )
       `, [
         publicationObjectId,
@@ -906,7 +903,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         objectUrl,
         objectDownloadUrl,
         publicationAttemptId,
-        workflowRunId,
       ]);
     } else if (objectFixture === 'artifact') {
       const manifest = {
@@ -978,11 +974,11 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           object_inventory_hash, package_record_id, version, kind,
           environment, store, store_identity, public_origin, pathname,
           sha256, byte_length, mime_type, status,
-          updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id
+          updated_by_attempt_id
         ) values (
           $1, $2, 0, $3, $4, $5, '1.0.0', 'artifact', 'preview',
           'private', 'workshop-preview-blob-private', 'https://public.example', $6,
-          $7, $8, $9, 'planned', $10, 1, $11
+          $7, $8, $9, 'planned', $10
         )
       `, [
         publicationObjectId,
@@ -995,18 +991,17 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         artifactByteLength,
         DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         publicationAttemptId,
-        workflowRunId,
       ]);
       await database.query(`
         insert into workshop_publication_builds (
           build_id, release_publication_id, planned_release_id, attempt_id,
-          generation, workflow_run_id, artifact_object_id, build_plan_hash,
+          artifact_object_id, build_plan_hash,
           build_profile_hash, object_inventory_hash, build_envelope, build_hash,
           built_at, created_at
         ) values (
-          $1::uuid, $2::uuid, $3::uuid, $4::uuid, 1, $5::text, $6::uuid,
-          $7::text, $8::text, $9::text,
-          $10::jsonb, $11::text, '2026-07-19T00:01:00.000Z',
+          $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
+          $6::text, $7::text, $8::text,
+          $9::jsonb, $10::text, '2026-07-19T00:01:00.000Z',
           '2026-07-19T00:01:00.000Z'
         )
       `, [
@@ -1014,7 +1009,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         releasePublicationId,
         plannedReleaseId,
         publicationAttemptId,
-        workflowRunId,
         publicationObjectId,
         buildPlanHash,
         canonicalHash(PUBLICATION_BUILD_PROFILE_V1),
@@ -1031,13 +1025,125 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     buildPlanHash,
     objectInventoryHash,
     packageId,
-    workflowRunId,
     pathname,
     cleanupAssetSha256,
     cleanupAssetBlobId,
     objectUrl,
     objectDownloadUrl,
   };
+}
+
+const sharedImageBytes = Buffer.from('package-shared publication image', 'utf8');
+const sharedImageSha256 = createHash('sha256').update(sharedImageBytes).digest('hex');
+const sharedImagePathname = `packages/${packageRecordId}/assets/${sharedImageSha256}.webp`;
+const sharedImageUrl = `https://public.example/${sharedImagePathname}`;
+const sharedImageSources = [
+  {
+    releasePublicationId,
+    attemptId: publicationAttemptId,
+    objectId: publicationObjectId,
+    plannedReleaseId,
+    approvalDecisionId: '01890d57-02d8-7cc1-98a1-123456789af1',
+    submissionId: '01890d57-02d8-7cc1-98a1-123456789af2',
+    version: '1.0.0',
+  },
+  {
+    releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789af3',
+    attemptId: '01890d57-02d8-7cc1-98a1-123456789af4',
+    objectId: '01890d57-02d8-7cc1-98a1-123456789af5',
+    plannedReleaseId: '01890d57-02d8-7cc1-98a1-123456789af6',
+    approvalDecisionId: '01890d57-02d8-7cc1-98a1-123456789af7',
+    submissionId: '01890d57-02d8-7cc1-98a1-123456789af8',
+    version: '1.1.0',
+  },
+] as const;
+
+/**
+ * Two failed publications of the never-released package, 1.0.0 and 1.1.0,
+ * whose plans froze compiler profile v4: 1.0.0 stored the image at its
+ * package-shared key and 1.1.0 adopted that verified object.
+ */
+async function seedSharedImagePublications(): Promise<void> {
+  const approvalCatalog = { schemaVersion: 1 as const, data: { cardManifests: [], packages: [] } };
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ($1, $2)
+    `, [cleanupAssetId, packageRecordId]);
+    for (const source of sharedImageSources) {
+      const input = publicationBuildPlanCodec.encode({
+        configuration: 'configured',
+        plannedReleaseId: source.plannedReleaseId,
+        sourceLineage: {
+          releasePublicationId: source.releasePublicationId,
+          approvalDecisionId: source.approvalDecisionId,
+          submissionId: source.submissionId,
+          packageRecordId,
+          workItemId,
+          snapshotId: '01890d57-02d8-7cc1-98a1-123456789add',
+          snapshotHash: '1'.repeat(64),
+          validationRunId: '01890d57-02d8-7cc1-98a1-123456789ade',
+          rulesetVersion: 'rules-v1',
+          reportHash: '3'.repeat(64),
+          contentHash: '4'.repeat(64),
+          packageId: `mod:${publisherId}.snow`,
+          version: source.version,
+          baseReleaseId: null,
+        },
+        environment: 'preview',
+        trustDomain: 'preview',
+        keyId: 'preview-key',
+        buildProfile: PUBLICATION_BUILD_PROFILE_V4,
+        publicStoreIdentity: 'workshop-preview-blob-public',
+        publicOrigin: 'https://public.example',
+        approvalCatalog,
+        approvalCatalogHash: canonicalHash(approvalCatalog),
+        frozenAt: '2026-07-19T00:00:00.000Z',
+      });
+      const inputHash = canonicalHash(input);
+      await database.query(`
+        insert into workshop_release_publications (
+          release_publication_id, approval_decision_id, submission_id, package_record_id,
+          version, status, planned_release_id, input_envelope, input_hash,
+          object_plan_count, object_plan_hash, object_plan_sealed_at
+        ) values ($1, $2, $3, $4, $5, 'failed', $6, $7::jsonb, $8, 1, $9, statement_timestamp())
+      `, [
+        source.releasePublicationId, source.approvalDecisionId, source.submissionId, packageRecordId,
+        source.version, source.plannedReleaseId, JSON.stringify(input), inputHash, '6'.repeat(64),
+      ]);
+      await database.query(`
+        insert into workshop_publication_attempts (
+          attempt_id, release_publication_id, reason, initiated_by_profile_id, status,
+          failure_envelope, failure_hash, started_at, finished_at
+        ) values (
+          $1, $2, 'initial', $3, 'failed',
+          '{"schemaVersion":1,"data":{"code":"REGISTRY_FAILED"}}'::jsonb, $4,
+          statement_timestamp(), statement_timestamp()
+        )
+      `, [source.attemptId, source.releasePublicationId, profileId, '8'.repeat(64)]);
+      await database.query(`
+        insert into workshop_release_publication_objects (
+          object_id, release_publication_id, ordinal, build_plan_hash,
+          object_inventory_hash, package_record_id, version, kind, asset_id,
+          environment, store_identity, public_origin, pathname, blob_id, sha256,
+          byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
+          url, download_url, etag, content_type, written_at, verified_at,
+          updated_by_attempt_id
+        ) values (
+          $1, $2, 0, $3, $4, $5, $6, 'asset', $7, 'preview',
+          'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
+          $11, 'static-lossless-webp-v3', 'image/webp', 640, 960,
+          'data:image/webp;base64,AAAA', 'verified', $12, $13, 'shared-image-etag', 'image/webp',
+          statement_timestamp(), statement_timestamp(), $14
+        )
+      `, [
+        source.objectId, source.releasePublicationId, inputHash, '6'.repeat(64), packageRecordId,
+        source.version, cleanupAssetId, sharedImagePathname, `sha256:${sharedImageSha256}`,
+        sharedImageSha256, sharedImageBytes.byteLength, sharedImageUrl,
+        workshopPublicDownloadUrl(sharedImageUrl), source.attemptId,
+      ]);
+    }
+  });
 }
 
 type RegistryReservationFixture = Readonly<{
@@ -1136,18 +1242,13 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
         request_id, environment, trust_domain, kind, idempotency_key,
         package_record_id, release_publication_id, planned_release_id,
         source_availability_revision, source_changed_at, source_envelope, source_hash,
-        status, allocated_generation, attempt_count, claim_token, claimed_by,
-        lease_expires_at, failure_envelope, failure_hash, completed_at
+        status, allocated_generation, failure_envelope, failure_hash, completed_at
       ) values (
         $1, 'preview', 'preview', 'release_published', 'release:${plannedReleaseId}',
         $2, $3, $4, 0, statement_timestamp(), $5::jsonb, $6,
         $7::workshop_registry_request_status,
         case when $7 in ('running', 'succeeded') then 1 else null end,
-        case when $7 = 'pending' then 0 else 1 end,
-        case when $7 = 'running' then $8::uuid else null end,
-        case when $7 = 'running' then 'authoring-delete-test' else null end,
-        case when $7 = 'running' then statement_timestamp() + interval '5 minutes' else null end,
-        $9::jsonb, case when $7 = 'failed' then $10 else null end,
+        $8::jsonb, case when $7 = 'failed' then $9 else null end,
         case when $7 in ('failed', 'succeeded') then statement_timestamp() else null end
       )
     `, [
@@ -1158,7 +1259,6 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
       JSON.stringify(sourceEnvelope),
       sourceHash,
       fixture.requestStatus,
-      cleanupRunId,
       requestFailure === null ? null : JSON.stringify(requestFailure),
       requestFailure === null ? null : canonicalHash(requestFailure),
     ]);
@@ -1210,27 +1310,25 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
       await database.query(`
         insert into workshop_registry_snapshots (
           snapshot_id, request_id, environment, trust_domain, generation, source_hash,
-          index_object_id, index_pathname, index_sha256, index_byte_length, status,
+          index_object_id, status,
           descriptor_envelope, descriptor_hash, published_pointer_etag,
           objects_verified_at, published_at,
           failed_at, failure_envelope, failure_hash
         ) values (
           $1, $2, 'preview', 'preview', 1, $3, $4,
-          'workshop-static/registry/v1/indexes/${'e'.repeat(64)}.json', $5, 128,
-          $6::workshop_registry_snapshot_status, $7::jsonb,
-          case when $7::jsonb is null then null else $8 end,
-          case when $6 = 'published' then 'current-etag' else null end,
-          case when $6 in ('ready', 'published') then statement_timestamp() else null end,
-          case when $6 = 'published' then statement_timestamp() else null end,
-          case when $6 = 'failed' then statement_timestamp() else null end,
-          $9::jsonb, case when $6 = 'failed' then $10 else null end
+          $5::workshop_registry_snapshot_status, $6::jsonb,
+          case when $6::jsonb is null then null else $7 end,
+          case when $5 = 'published' then 'current-etag' else null end,
+          case when $5 in ('ready', 'published') then statement_timestamp() else null end,
+          case when $5 = 'published' then statement_timestamp() else null end,
+          case when $5 = 'failed' then statement_timestamp() else null end,
+          $8::jsonb, case when $5 = 'failed' then $9 else null end
         )
       `, [
         registrySnapshotId,
         registryRequestId,
         sourceHash,
         registryIndexObjectId,
-        'e'.repeat(64),
         fixture.snapshotStatus,
         descriptor === null ? null : JSON.stringify(descriptor),
         descriptor === null ? null : canonicalHash(descriptor),
@@ -1479,6 +1577,25 @@ describe('Drizzle Workshop authoring persistence', () => {
       creationIntents: 1,
       usageRows: 0,
     });
+  });
+
+  it('stores the package ID the Workshop ID grammar composes from its local name', async () => {
+    const dlcPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const created = await withReplicaFixtureWrites(database, () => database.query<{
+      type: string;
+      package_id: string;
+    }>(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
+      ) values
+        ($1, 'mod', 'snow_theme', $3, $4, $3),
+        ($2, 'dlc', 'snow_theme', null, null, $3)
+      returning type, package_id
+    `, [packageRecordId, dlcPackageRecordId, profileId, publisherId], { rowMode: 'object' }));
+    expect(created.rows).toEqual([
+      { type: 'mod', package_id: workshopModPackageId(publisherId, 'snow_theme') },
+      { type: 'dlc', package_id: workshopDlcPackageId('snow_theme') },
+    ]);
   });
 
   it('updates quota only when payload bytes change while preserving revision CAS', async () => {
@@ -2508,7 +2625,7 @@ describe('Drizzle Workshop authoring persistence', () => {
             ...lockedDraft.draft.assets,
             [assetId]: {
               ...createDraftAsset(),
-              path: WORKSHOP_COVER_ASSET_PATH,
+              path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
             },
           },
         },
@@ -2528,7 +2645,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     await seedActivePrivateAssetReference();
 
     const references = {
-      sourcePath: WORKSHOP_COVER_ASSET_PATH,
+      sourcePath: WORKSHOP_DYMOD_COVER_ASSET_PATH,
       entryContents: {},
       readme: '',
       styles: {},
@@ -2545,7 +2662,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     ))).rejects.toMatchObject({ code: 'ASSET_PATH_CONFLICT' });
     await expect(readDraft()).resolves.toMatchObject({
       revision: 1,
-      draft: { assets: { [assetId]: { path: WORKSHOP_COVER_ASSET_PATH } } },
+      draft: { assets: { [assetId]: { path: WORKSHOP_DYMOD_COVER_ASSET_PATH } } },
     });
 
     await expect(inTransaction((transaction) => deleteWorkshopDraftCover(
@@ -3234,33 +3351,23 @@ describe('Drizzle Workshop authoring persistence', () => {
         content_type: 'application/json',
       }],
     });
-    await expect(database.query(`
-      insert into workshop_blob_cleanup_sources (
-        cleanup_batch_id, source_release_publication_id
-      ) values ($1, $2)
-    `, [
-      cleanupBatchId,
-      '01890d57-02d8-7cc1-98a1-123456789aef',
-    ])).rejects.toThrow('child changes require one parent transition');
     await expect(database.query(
       'select 1 from workshop_registry_publication_requests where request_id = $1',
       [registryRequestId],
     )).resolves.toMatchObject({ rows: [] });
     const runtimeCleanup = createDrizzleWorkshopPublicationCleanupPersistence();
-    const claim = await inTransaction((transaction) => runtimeCleanup.claimBatch(
+    const work = await inTransaction((transaction) => runtimeCleanup.readBatch(
       transaction,
       {
         cleanupBatchId,
         environment: 'preview',
-        maxItemsPerBatch: 4,
-        maxWorkflowRunsPerBatch: 4,
-        claimedAt: '2030-01-01T00:00:00.000Z',
-        staleBefore: '2029-12-31T23:55:00.000Z',
+        maxItems: 4,
+        maxWorkflowRuns: 4,
+        now: new Date('2030-01-01T00:00:00.000Z'),
       },
     ));
-    expect(claim).toMatchObject({
+    expect(work).toMatchObject({
       kind: 'cleanup',
-      cleanupBatchId,
       items: [{
         sourceObjectId: registryObjectId,
         object: {
@@ -3269,55 +3376,16 @@ describe('Drizzle Workshop authoring persistence', () => {
         },
       }],
     });
-    if (claim.kind !== 'cleanup') {
-      throw new Error('Expected a cleanup claim');
-    }
-    const renewedAt = await inTransaction((transaction) => (
-      runtimeCleanup.renewBatchClaim(transaction, {
-        cleanupBatchId,
-        claimUpdatedAt: claim.claimUpdatedAt,
-        renewedAt: '2030-01-01T00:00:01.000Z',
-      })
-    ));
-    expect(renewedAt).toBe('2030-01-01T00:00:01.000Z');
-    if (renewedAt === null) {
-      throw new Error('Expected the cleanup heartbeat to renew its fence');
-    }
-    await expect(inTransaction((transaction) => runtimeCleanup.claimBatch(
-      transaction,
-      {
-        cleanupBatchId,
-        environment: 'preview',
-        maxItemsPerBatch: 4,
-        maxWorkflowRunsPerBatch: 4,
-        claimedAt: '2030-01-01T00:01:00.000Z',
-        staleBefore: '2029-12-31T23:56:00.000Z',
-      },
-    ))).resolves.toEqual({
-      kind: 'lease_held',
-      retryAt: '2030-01-01T00:05:01.000Z',
-    });
-    const claimedItem = claim.items[0];
-    if (!claimedItem) throw new Error('Expected one claimed cleanup item');
-    await expect(database.query(`
-      update workshop_blob_cleanup_items
-      set status = 'deleted',
-        deleted_at = '2030-01-01T00:00:02.000Z',
-        updated_at = '2030-01-01T00:00:02.000Z'
-      where cleanup_item_id = $1
-    `, [claimedItem.cleanupItemId])).rejects.toThrow(
-      'child changes require one parent transition',
-    );
+    const item = work.kind === 'cleanup' ? work.items[0] : undefined;
+    if (!item) throw new Error('Expected one pending cleanup item');
     await expect(inTransaction((transaction) => runtimeCleanup.recordItemDeleted(
       transaction,
       {
         cleanupBatchId,
-        cleanupItemId: claimedItem.cleanupItemId,
-        claimUpdatedAt: renewedAt,
-        expectedAttemptCount: claimedItem.attemptCount,
-        deletedAt: '2030-01-01T00:00:02.000Z',
+        cleanupItemId: item.cleanupItemId,
+        now: new Date('2030-01-01T00:00:02.000Z'),
       },
-    ))).resolves.toBe(true);
+    ))).resolves.toBeUndefined();
     await expect(database.query(`
       select batch.deleted_item_count, item.status
       from workshop_blob_cleanup_batches batch
@@ -3330,16 +3398,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       transaction,
       {
         cleanupBatchId,
-        claimUpdatedAt: claim.claimUpdatedAt,
-        completedAt: '2030-01-01T00:00:02.000Z',
-      },
-    ))).resolves.toBe('fence_lost');
-    await expect(inTransaction((transaction) => runtimeCleanup.completeBatch(
-      transaction,
-      {
-        cleanupBatchId,
-        claimUpdatedAt: renewedAt,
-        completedAt: '2030-01-01T00:00:02.000Z',
+        now: new Date('2030-01-01T00:00:02.000Z'),
       },
     ))).resolves.toBe('completed');
     await expect(database.query(
@@ -3436,13 +3495,12 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).resolves.toMatchObject({ rows: [{ package_record_id: packageRecordId }] });
   });
 
-  it('hands off the complete public object and Workflow run ledger before hard deletion', async () => {
+  it('hands off object identity without waiting for a historical failed Workflow', async () => {
     await createInitialDraft();
     const {
       buildPlanHash,
       objectInventoryHash,
       packageId,
-      workflowRunId,
       pathname,
     } = await seedPublicationCleanupSource('artifact');
 
@@ -3462,25 +3520,23 @@ describe('Drizzle Workshop authoring persistence', () => {
 
     await expect(database.query(`
       select batch.source_package_record_id, batch.status, batch.source_publication_count,
-        batch.item_count, batch.run_count, source.source_release_publication_id,
+        batch.item_count, batch.pending_workflow_run_ids, source.source_release_publication_id,
         item.cleanup_item_id, item.source_object_id, item.source_object_status,
         item.ordinal, item.build_plan_hash, item.object_inventory_hash,
         item.owner_package_record_id, item.owner_package_id, item.owner_version,
         item.environment, item.store_identity, item.public_origin, item.pathname,
-        item.url, item.etag, run.cleanup_run_id, run.source_attempt_id,
-        run.workflow_run_id, run.status run_status
+        item.url, item.etag
       from workshop_blob_cleanup_batches batch
       join workshop_blob_cleanup_sources source using (cleanup_batch_id)
       join workshop_blob_cleanup_items item using (cleanup_batch_id)
-      join workshop_blob_cleanup_runs run using (cleanup_batch_id)
       where batch.cleanup_batch_id = $1
     `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
       rows: [{
         source_package_record_id: packageRecordId,
-        status: 'waiting_for_workflows',
+        status: 'pending',
         source_publication_count: 1,
         item_count: 1,
-        run_count: 1,
+        pending_workflow_run_ids: [],
         source_release_publication_id: releasePublicationId,
         cleanup_item_id: cleanupItemId,
         source_object_id: publicationObjectId,
@@ -3497,10 +3553,6 @@ describe('Drizzle Workshop authoring persistence', () => {
         pathname,
         url: null,
         etag: null,
-        cleanup_run_id: cleanupRunId,
-        source_attempt_id: publicationAttemptId,
-        workflow_run_id: workflowRunId,
-        run_status: 'active',
       }],
     });
     await expect(database.query(
@@ -3515,6 +3567,99 @@ describe('Drizzle Workshop authoring persistence', () => {
       'select 1 from workshop_publication_builds where build_id = $1',
       [publicationBuildId],
     )).resolves.toMatchObject({ rows: [] });
+  });
+
+  it('hands off a package-shared image of two publications as two items under one key and deletes it once', async () => {
+    await createInitialDraft();
+    await seedSharedImagePublications();
+    const cleanupRecordIds = [cleanupItemId, cleanupRunId][Symbol.iterator]();
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+      { generateId: () => cleanupBatchId, generateCleanupRecordId: () => cleanupRecordIds.next().value! },
+    ))).resolves.toMatchObject({
+      response: { packageRecordId, cleanupBatchIds: [cleanupBatchId] },
+    });
+    await expect(database.query(`
+      select batch.status, batch.source_publication_count, batch.item_count,
+        item.source_release_publication_id, item.owner_version, item.pathname,
+        item.url, item.etag
+      from workshop_blob_cleanup_batches batch
+      join workshop_blob_cleanup_items item using (cleanup_batch_id)
+      where batch.cleanup_batch_id = $1
+      order by item.owner_version
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: sharedImageSources.map((source) => ({
+        status: 'pending',
+        source_publication_count: 2,
+        item_count: 2,
+        source_release_publication_id: source.releasePublicationId,
+        owner_version: source.version,
+        pathname: sharedImagePathname,
+        url: sharedImageUrl,
+        etag: 'shared-image-etag',
+      })),
+    });
+
+    // The public Store holds the one shared image and its OG derivative.
+    const ogPathname = sharedImagePathname.replace(/\.webp$/u, '.og-512w-q88.jpg');
+    const stored = new Set([sharedImagePathname, ogPathname]);
+    const metadata = () => ({
+      pathname: sharedImagePathname,
+      url: sharedImageUrl,
+      downloadUrl: workshopPublicDownloadUrl(sharedImageUrl),
+      contentType: 'image/webp',
+      contentDisposition: 'inline',
+      cacheControl: 'public, max-age=31536000',
+      etag: 'shared-image-etag',
+      size: sharedImageBytes.byteLength,
+      uploadedAt: new Date('2026-07-19T00:00:00.000Z'),
+    });
+    const head = vi.fn(async (target: string) => (
+      target === sharedImagePathname && stored.has(target) ? metadata() : null
+    ));
+    const get = vi.fn(async (target: string) => (
+      target === sharedImagePathname && stored.has(target) ? {
+        stream: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(Uint8Array.from(sharedImageBytes));
+            controller.close();
+          },
+        }),
+        metadata: metadata(),
+      } : null
+    ));
+    const deleteObject = vi.fn(async (target: string) => {
+      stored.delete(target);
+    });
+    const cleanup = createWorkshopPublicationCleanupService({
+      persistence: createDrizzleWorkshopPublicationCleanupPersistence(),
+      runTransaction: inTransaction,
+      blobPlatform: {
+        environment: 'preview',
+        publicStore: { access: 'public', head, get, delete: deleteObject, put: vi.fn() },
+        privateStore: { access: 'private', head: vi.fn(), get: vi.fn(), delete: vi.fn(), put: vi.fn() },
+      } as unknown as Parameters<typeof createWorkshopPublicationCleanupService>[0]['blobPlatform'],
+      workflow: { readStatus: async () => 'failed' },
+    });
+    await expect(cleanup.runCleanupById(cleanupBatchId, {
+      deadlineAt: Date.now() + 10 * 60 * 1_000,
+    })).resolves.toEqual({ status: 'completed' });
+
+    expect(deleteObject.mock.calls.filter(([target]) => target === sharedImagePathname)).toHaveLength(1);
+    expect(deleteObject).toHaveBeenCalledWith(ogPathname, expect.anything());
+    expect([...stored]).toEqual([]);
+    await expect(database.query(`
+      select batch.status, batch.deleted_item_count,
+        array_agg(item.status::text order by item.owner_version) item_statuses
+      from workshop_blob_cleanup_batches batch
+      join workshop_blob_cleanup_items item using (cleanup_batch_id)
+      where batch.cleanup_batch_id = $1
+      group by batch.status, batch.deleted_item_count
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ status: 'succeeded', deleted_item_count: 2, item_statuses: ['deleted', 'deleted'] }],
+    });
   });
 
   it('fails closed before hard deletion when a frozen cleanup plan hash is corrupt', async () => {
@@ -3550,8 +3695,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     async (sourceStatus) => {
       await createInitialDraft();
       const {
-        workflowRunId,
-        pathname,
+          pathname,
         cleanupAssetSha256,
         cleanupAssetBlobId,
         objectUrl,
@@ -3585,14 +3729,14 @@ describe('Drizzle Workshop authoring persistence', () => {
         download_url: string | null;
         etag: string | null;
         content_type: string | null;
-        workflow_run_id: string;
+        pending_workflow_run_ids: string[];
       }>(`
         select item.kind, item.asset_id, item.source_object_status, item.pathname,
           item.blob_id, item.sha256, item.byte_length, item.normalizer_version,
           item.mime_type, item.width, item.height, item.url, item.download_url,
-          item.etag, item.content_type, run.workflow_run_id
+          item.etag, item.content_type, batch.pending_workflow_run_ids
         from workshop_blob_cleanup_items item
-        join workshop_blob_cleanup_runs run using (cleanup_batch_id)
+        join workshop_blob_cleanup_batches batch using (cleanup_batch_id)
         where item.cleanup_batch_id = $1
       `, [cleanupBatchId], { rowMode: 'object' });
       const item = result.rows[0];
@@ -3611,54 +3755,48 @@ describe('Drizzle Workshop authoring persistence', () => {
         download_url: sourceStatus === 'written' ? objectDownloadUrl : null,
         etag: sourceStatus === 'written' ? 'asset-etag' : null,
         content_type: sourceStatus === 'written' ? 'image/webp' : null,
-        workflow_run_id: workflowRunId,
+        pending_workflow_run_ids: [],
       });
       expect(Number(item?.byte_length)).toBe(12_345);
     },
   );
 
-  it('preserves a claimed Workflow run even before its object plan exists', async () => {
-    await createInitialDraft();
-    const { workflowRunId } = await seedPublicationCleanupSource('none');
+  it.each(['none', 'artifact'] as const)(
+    'retains the running attempt\'s Workflow instance only for a planned object: %s',
+    async (object) => {
+      await createInitialDraft();
+      await seedPublicationCleanupSource(object);
+      await withReplicaFixtureWrites(database, async () => {
+        await database.query(`
+          update workshop_publication_attempts
+          set status = 'running', finished_at = null, failure_envelope = null, failure_hash = null
+          where attempt_id = $1
+        `, [publicationAttemptId]);
+        await database.query(`
+          update workshop_release_publications set status = 'running', active_attempt_id = $2
+          where release_publication_id = $1
+        `, [releasePublicationId, publicationAttemptId]);
+      });
 
-    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
-      actor,
-      transaction,
-      { schemaVersion: 1, data: { packageRecordId } },
-      { generateId: () => cleanupBatchId, generateCleanupRecordId: () => cleanupRunId },
-    ))).resolves.toMatchObject({
-      response: { cleanupBatchIds: [cleanupBatchId] },
-      cleanupOutboxIds: [cleanupBatchId],
-    });
-    await expect(database.query(`
-      select batch.status, batch.source_publication_count, batch.item_count, batch.run_count,
-        source.source_release_publication_id, run.cleanup_run_id, run.source_attempt_id,
-        run.workflow_run_id, run.status run_status,
-        (select count(*)::int from workshop_blob_cleanup_items
-          where cleanup_batch_id = batch.cleanup_batch_id) cleanup_item_rows
-      from workshop_blob_cleanup_batches batch
-      join workshop_blob_cleanup_sources source using (cleanup_batch_id)
-      join workshop_blob_cleanup_runs run using (cleanup_batch_id)
-      where batch.cleanup_batch_id = $1
-    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
-      rows: [{
-        status: 'waiting_for_workflows',
-        source_publication_count: 1,
-        item_count: 0,
-        run_count: 1,
-        source_release_publication_id: releasePublicationId,
-        cleanup_run_id: cleanupRunId,
-        source_attempt_id: publicationAttemptId,
-        workflow_run_id: workflowRunId,
-        run_status: 'active',
-        cleanup_item_rows: 0,
-      }],
-    });
-    await expect(database.query(
-      'select 1 from workshop_packages where package_record_id = $1',
-      [packageRecordId],
-    )).resolves.toMatchObject({ rows: [] });
-  });
+      await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+        actor,
+        transaction,
+        { schemaVersion: 1, data: { packageRecordId } },
+        { generateId: () => cleanupBatchId, generateCleanupRecordId: () => cleanupItemId },
+      ))).resolves.toMatchObject({
+        cleanupOutboxIds: object === 'artifact' ? [cleanupBatchId] : [],
+      });
+      await expect(database.query(`
+        select status, pending_workflow_run_ids from workshop_blob_cleanup_batches
+        where cleanup_batch_id = $1
+      `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: object === 'artifact' ? [{
+          status: 'waiting_for_workflows',
+          pending_workflow_run_ids: [`publication-${publicationAttemptId}`],
+        }] : [],
+      });
+    },
+  );
 
   it('refuses to hard-delete a package once first publication is recorded', async () => {
     await createInitialDraft();

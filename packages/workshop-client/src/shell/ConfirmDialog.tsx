@@ -7,8 +7,6 @@ import { Button } from '@daoyuan/ui/button';
 import type { ComponentProps } from 'react';
 
 import {
-  WorkshopModal,
-  WorkshopModalClose,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
@@ -16,6 +14,7 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from './WorkshopOverlay';
+import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -55,7 +54,7 @@ export function ConfirmDialog({
   confirmLabel ??= translateCopy("confirmdialog.confirm");
   cancelLabel ??= translateCopy("confirmdialog.cancel");
   return (
-    <WorkshopModal open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <WorkshopModalContent onCloseAutoFocus={onCloseAutoFocus}>
         <WorkshopOverlayHeader>
           <WorkshopModalTitle>{title}</WorkshopModalTitle>
@@ -67,11 +66,11 @@ export function ConfirmDialog({
           </WorkshopOverlayBody>
         ) : null}
         <WorkshopOverlayFooter>
-          <WorkshopModalClose asChild>
+          <DialogClose asChild>
             <Button type="button" variant="outline" disabled={busy}>
               {cancelLabel}
             </Button>
-          </WorkshopModalClose>
+          </DialogClose>
           <Button
             type="button"
             variant={destructive ? 'destructive' : 'default'}
@@ -82,6 +81,6 @@ export function ConfirmDialog({
           </Button>
         </WorkshopOverlayFooter>
       </WorkshopModalContent>
-    </WorkshopModal>
+    </Dialog>
   );
 }

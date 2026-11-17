@@ -7,16 +7,15 @@ import {
   inArray,
   or,
 } from 'drizzle-orm';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
-import {
-  cardComponentIdSchemaV1,
-  compareBinaryText,
-} from '@daoyuan/domain/resolution';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageReleaseLineage,
@@ -39,17 +38,16 @@ import type {
   PublicationPersistenceResult,
   VerifiedPublicationEnvelope,
 } from '../persistence';
-import { renewLease } from './attempt-lifecycle';
 import { decodeBuildEnvelope } from './artifact-build';
 import {
   canonicalEqual,
   decodePlan,
   exactFence,
   failure,
-  hasLiveFence,
   iso,
   lockAttempt,
   lockPublication,
+  lockPublicationState,
   mapObject,
   readStatementTimestamp,
   success,
@@ -59,7 +57,7 @@ type LockedPublicationPackageFacts = Readonly<{
   sourcePackage: Readonly<{
     packageRecordId: string;
     packageId: string;
-    type: 'dlc' | 'mod';
+    type: WorkshopPackageType;
     ownerProfileId: string | null;
     publisherId: string | null;
     deletedAt: Date | null;
@@ -74,7 +72,7 @@ function publicationRelationTargetIds(
   return [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
-  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))]
+  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))]
     .sort(compareBinaryText);
 }
 
@@ -174,7 +172,7 @@ async function lockPublicationPackageFacts(
     if (sourcePackage.deletedAt !== null) return failure('state_conflict');
     const dependencyTargetIds = Object.keys(
       build.data.signedManifest.manifest.payload.dependencies,
-    ).filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success);
+    ).filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success);
     const packageById = new Map(lockedPackages.flatMap((row) => (
       row.packageId === null ? [] : [[row.packageId, row] as const]
     )));
@@ -252,7 +250,7 @@ export async function lockCurrentEligibility(
   const packageDependencies = Object.entries(
     read.build.data.signedManifest.manifest.payload.dependencies,
   ).flatMap(([targetId, versionRange]) => {
-    if (cardComponentIdSchemaV1.safeParse(targetId).success) return [];
+    if (cardComponentIdSchema.safeParse(targetId).success) return [];
     const packageRecordId = read.relationPackageRecords[targetId];
     return packageRecordId === undefined
       ? []
@@ -260,7 +258,7 @@ export async function lockCurrentEligibility(
   });
   if (packageDependencies.length !== Object.keys(
     read.build.data.signedManifest.manifest.payload.dependencies,
-  ).filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success).length) {
+  ).filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success).length) {
     return failure('data_integrity');
   }
 
@@ -358,27 +356,12 @@ export async function readFinalization(
   );
   if (!lockedPackageFacts.ok) return lockedPackageFacts;
 
-  const [existingRelease] = await transaction.select({
-    releaseId: workshopPackageReleases.releaseId,
-  }).from(workshopPackageReleases).where(eq(
-    workshopPackageReleases.releasePublicationId,
-    fence.releasePublicationId,
-  ));
-  if (!existingRelease) {
-    const renewed = await renewLease(transaction, fence);
-    if (!renewed.ok) return renewed;
-  }
   const publication = await lockPublication(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
   const replay = publication.status === 'succeeded'
-    && attempt?.status === 'succeeded'
-    && attempt.generation === fence.generation
-    && attempt.workflowRunId === fence.workflowRunId;
-  if (!replay && (
-    !exactFence(publication, fence)
-    || !await hasLiveFence(transaction, fence)
-  )) return failure('fence_lost');
+    && attempt?.status === 'succeeded';
+  if (!replay && !exactFence(publication, fence)) return failure('fence_lost');
 
   let plan: ReturnType<typeof decodePlan>;
   try {
@@ -473,6 +456,15 @@ export async function lockFinalization(
     read.relationPackageRecords,
   )) return failure('data_integrity');
 
+  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+  if (!publication) return failure('not_found');
+  const current = exactFence(publication, fence);
+  if (!current) {
+    if (publication.status !== 'succeeded') return failure('fence_lost');
+    const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
+    if (attempt?.status !== 'succeeded') return failure('fence_lost');
+  }
+
   const [existingRelease] = await transaction.select({
     publishedAt: workshopPackageReleases.publishedAt,
   }).from(workshopPackageReleases).where(eq(
@@ -485,8 +477,7 @@ export async function lockFinalization(
   if (packageFacts.value.sourcePackage.deletedAt !== null) {
     return failure('state_conflict');
   }
-  const renewed = await renewLease(transaction, fence);
-  if (!renewed.ok) return renewed;
+  if (!current) return failure('data_integrity');
   return success(Object.freeze({
     publishedAt: await readStatementTimestamp(transaction),
   }));

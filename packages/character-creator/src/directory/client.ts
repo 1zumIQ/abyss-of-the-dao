@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@daoyuan/auth/external-auth-host';
 import { ccText, CreatorError, type CreatorMessageKey } from '../i18n';
 import { creatorFailureOf, type CreatorFailure } from '../diagnostics';
+import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -47,7 +48,7 @@ export function createOpeningDirectoryClient({
   }
   const frame = frameWindow.document.createElement('iframe');
   frame.title = ccText('Workshop preset access');
-  frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
+  frame.src = new URL(WORKSHOP_OPENING_PRESETS_EMBED_PATH, workshopOrigin).href;
   frame.hidden = true;
   frame.style.cssText = 'width:100%;height:100%;border:0;color-scheme:dark;';
   let state: OpeningDirectoryClientState = { status: 'idle', directory: null, error: null };
@@ -179,7 +180,7 @@ export function createOpeningDirectoryClient({
         ready = false;
         nonce = uuidv4();
         disposeExternalAuthBridge();
-        frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
+        frame.src = new URL(WORKSHOP_OPENING_PRESETS_EMBED_PATH, workshopOrigin).href;
       }
       return requestDirectory(true);
     },

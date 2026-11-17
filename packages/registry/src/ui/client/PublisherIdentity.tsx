@@ -43,7 +43,7 @@ export function PublisherIdentity({
       <PublisherAvatar variant="byline" avatarUrl={publisher.currentAvatarUrl} displayName={publisher.currentDisplayName} />
       <span className="c-pub-byline__text">
         <strong title={publisher.currentDisplayName}>{publisher.currentDisplayName}</strong>
-        {compact ? null : <small>{publisher.publisherId}</small>}
+        {compact ? null : <small>{t("community_mod_long")}</small>}
       </span>
     </>
   );

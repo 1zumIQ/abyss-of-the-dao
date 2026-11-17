@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import { config, proxy } from './proxy';
 
@@ -29,6 +30,32 @@ describe('Wiki hidden locale routing', () => {
     expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example${expected}`);
     expect(response.headers.get('vary')).toBe('Cookie, Accept-Language');
     expect(response.headers.get('location')).toBeNull();
+  });
+
+  const workshopEntry = '0198c0de-0000-7000-8000-000000000001';
+  it.each([
+    '/characters/workshop',
+    '/lore/workshop',
+    // A preselected package ID contains a dot, in the query only.
+    '/characters/workshop?package=dlc%3Adaoyuan.template_character',
+    `/characters/workshop/${workshopEntry}`,
+    `/lore/workshop/${workshopEntry}`,
+    `/embed/characters/workshop/${workshopEntry}`,
+    `/modal/lore/workshop/${workshopEntry}`,
+  ])('localizes the Workshop page %s', async (path) => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers: { 'accept-language': 'zh' } }));
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example/zh${path}`);
+  });
+
+  it('negotiates Markdown for Workshop detail pages', async () => {
+    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
+    const response = await proxy(new NextRequest(`https://wiki.example/lore/workshop/${workshopEntry}`, {
+      headers: { accept: 'text/markdown' },
+    }));
+    expect(response.headers.get('x-middleware-rewrite'))
+      .toBe(`https://wiki.example/md/negotiated/lore/workshop/${workshopEntry}`);
+    expect(response.headers.get('vary')).toBe('Accept');
   });
 
   it('preserves authentication and preference cookies without overriding the request', async () => {
@@ -65,7 +92,13 @@ describe('Wiki hidden locale routing', () => {
     expect(response.headers.get('x-middleware-rewrite')).toBeNull();
   });
 
-  it.each(['/workshop/mods', '/workshop-static/chunk.js', '/scripts/widget', '/scripts-static/chunk.js'])('preserves the owning zone for %s', async (path) => {
+  // The matcher must stay a literal for Next's static analysis, so it is
+  // checked against every prefix the zone URL space gives another zone.
+  const zonePaths = Object.values(ZONE_PATHS)
+    .flatMap(({ basePath, assetPrefix }) => [basePath, assetPrefix])
+    .flatMap((prefix) => [prefix, `${prefix}/mods`, `${prefix}/chunk.js`]);
+  it.each(zonePaths)('preserves the owning zone for %s', async (path) => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
     const response = await proxy(new NextRequest(`https://wiki.example${path}`));
     expect(response.headers.get('x-zone-result')).toBe('forwarded');
     expect(response.headers.get('x-middleware-rewrite')).toBeNull();

@@ -11,6 +11,10 @@ import {
 
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
+/** A thrown ZodError, identified by one issue's path and code. */
+const zodIssue = (path: readonly PropertyKey[], code: string) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
+
 function workshopDocument() {
   return {
     displayName: '云海访客',
@@ -121,14 +125,14 @@ describe('ModalAsset v4', () => {
       document: workshopDocument(),
     });
 
-    expect(() => workshopModalAssetCodecV4.decode(wiki)).toThrow();
-    expect(() => wikiModalAssetCodecV4.decode(workshop)).toThrow();
-    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 3 })).toThrow();
-    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 5 })).toThrow();
+    expect(() => workshopModalAssetCodecV4.decode(wiki)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
+    expect(() => wikiModalAssetCodecV4.decode(workshop)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
+    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 3 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
+    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 5 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     expect(() => modalAssetCodecV4.decode({
       ...workshop,
       data: { ...workshop.data, entryType: 'regex' },
-    })).toThrow();
+    })).toThrow(zodIssue(['data', 'entryType'], 'invalid_value'));
     expect(modalAssetCodecV4.decode({
       ...workshop,
       data: { ...workshop.data, unexpected: true },
@@ -163,7 +167,7 @@ describe('ModalAsset v4', () => {
         },
       },
     };
-    expect(() => modalAssetCodecV4.decode(halfPair)).toThrow();
+    expect(() => modalAssetCodecV4.decode(halfPair)).toThrow(zodIssue(['data', 'document', 'images', 0], 'custom'));
 
     const outOfRange = {
       ...encoded,
@@ -175,6 +179,6 @@ describe('ModalAsset v4', () => {
         },
       },
     };
-    expect(() => modalAssetCodecV4.decode(outOfRange)).toThrow();
+    expect(() => modalAssetCodecV4.decode(outOfRange)).toThrow(zodIssue(['data', 'document', 'images', 0, 'width'], 'too_small'));
   });
 });

@@ -9,6 +9,7 @@ import { ImageAdapterProvider } from '@daoyuan/ui/image/client';
 
 import {
   PackageCardMedia,
+  PackageHeroCover,
 } from './PackageCardMedia';
 
 const TestImage = forwardRef<HTMLImageElement, ImageProps>(function TestImage({
@@ -76,5 +77,34 @@ describe('PackageCardMedia', () => {
     );
 
     expect(view.queryByAltText('')).not.toBeInTheDocument();
+  });
+
+  it('sets the release version on the placeholder art', () => {
+    const view = render(
+      <PackageCardMedia
+        packageId="mod:qingfeng.cloud_sect"
+        seal="清"
+        thumbnail={null}
+        title="青云宗扩展包"
+        version="1.2.0"
+      />,
+      { wrapper: ImageAdapterWrapper },
+    );
+
+    expect(view.getByText('v1.2.0')).toBeVisible();
+  });
+
+  it('draws the hero placeholder without card marks', () => {
+    const view = render(
+      <PackageHeroCover
+        cover={{ status: 'ready', thumbnail: null }}
+        packageId="mod:qingfeng.cloud_sect"
+        title="青云宗扩展包"
+      />,
+      { wrapper: ImageAdapterWrapper },
+    );
+
+    expect(view.queryByAltText('')).not.toBeInTheDocument();
+    expect(view.queryByText(/^v\d/)).not.toBeInTheDocument();
   });
 });

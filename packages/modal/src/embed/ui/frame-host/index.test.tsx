@@ -1,0 +1,134 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createEmbedCloseMessage,
+  createEmbedCloseRequestMessage,
+  createEmbedErrorMessage,
+  createEmbedFocusRequestMessage,
+  createEmbedReadyMessage,
+  createEmbedRouteChangeMessage,
+  encodeDaoyuanEmbedMessage,
+  type DaoyuanEmbedMessage,
+} from '@daoyuan/modal/embed/protocol/messages';
+
+import { EmbedFrameHost } from './index';
+
+const src = '/embed/characters/workshop/0198c0de-0000-7000-8000-000000000001';
+
+function renderHost() {
+  const onClose = vi.fn();
+  const onUnavailable = vi.fn();
+  render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={onUnavailable} />);
+  const frame = screen.getByTitle<HTMLIFrameElement>('林雪');
+  return { frame, onClose, onUnavailable };
+}
+
+function post(
+  message: DaoyuanEmbedMessage,
+  source: MessageEventSource | null,
+  origin = window.location.origin,
+): void {
+  window.dispatchEvent(new MessageEvent('message', { data: encodeDaoyuanEmbedMessage(message), origin, source }));
+}
+
+describe('EmbedFrameHost', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('frames the same-origin embed with the host theme and a restricted sandbox', () => {
+    document.documentElement.dataset.theme = 'light';
+    const { frame } = renderHost();
+    delete document.documentElement.dataset.theme;
+
+    const url = new URL(frame.getAttribute('src')!, window.location.origin);
+    expect(url.pathname).toBe(src);
+    expect(url.searchParams.get('theme')).toBe('light');
+    expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(frame.getAttribute('sandbox')?.split(' ')).not.toContain('allow-top-navigation');
+    expect(frame).toHaveFocus();
+  });
+
+  it('closes when its frame asks to', () => {
+    const { frame, onClose, onUnavailable } = renderHost();
+
+    post(createEmbedCloseMessage(), frame.contentWindow);
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a message from another origin', (frame: HTMLIFrameElement) => post(
+      createEmbedCloseMessage(), frame.contentWindow, 'https://elsewhere.example',
+    )],
+    ['a message from another window', () => post(createEmbedCloseMessage(), window)],
+    ['a message without a source', () => post(createEmbedCloseMessage(), null)],
+    ['a parent-to-frame message', (frame: HTMLIFrameElement) => post(createEmbedCloseRequestMessage(), frame.contentWindow)],
+    ['an undecodable message', (frame: HTMLIFrameElement) => window.dispatchEvent(new MessageEvent('message', {
+      data: { source: 'daoyuan-embed', type: 'close' },
+      origin: window.location.origin,
+      source: frame.contentWindow,
+    }))],
+  ])('ignores %s', (_case, send) => {
+    const { frame, onClose, onUnavailable } = renderHost();
+
+    send(frame);
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['reports an error', createEmbedErrorMessage('Wiki embed failed', '/embed/error')],
+    ['reaches the not-found route', createEmbedRouteChangeMessage('/embed/not-found')],
+    ['reaches the error route', createEmbedRouteChangeMessage('/embed/error')],
+  ])('reports the embed unavailable when it %s', (_case, message) => {
+    const { frame, onClose, onUnavailable } = renderHost();
+
+    post(message, frame.contentWindow);
+
+    expect(onUnavailable).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps showing an entry route and asks the ready frame to focus its dialog', () => {
+    const { frame, onUnavailable } = renderHost();
+    const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
+
+    post(createEmbedReadyMessage(), frame.contentWindow);
+    post(createEmbedRouteChangeMessage('/characters/workshop/0198c0de-0000-7000-8000-000000000001'), frame.contentWindow);
+
+    expect(postMessage).toHaveBeenCalledWith(
+      encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
+      window.location.origin,
+    );
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('reports a frame that never becomes ready as unavailable', () => {
+    vi.useFakeTimers();
+    const { onUnavailable } = renderHost();
+
+    vi.advanceTimersByTime(15_000);
+
+    expect(onUnavailable).toHaveBeenCalledOnce();
+  });
+
+  it('closes on Escape and returns focus to its opener', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const onClose = vi.fn();
+    const view = render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={vi.fn()} />);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+
+    view.unmount();
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
+});

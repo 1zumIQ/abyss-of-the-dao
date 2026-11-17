@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as registryDomain from '@daoyuan/registry/domain';
+import * as publicIndexQuery from '@daoyuan/registry/domain/public-index-query';
 
 import {
   decodeRegistryIndexWire,
   migrateRegistrySnapshotDescriptorWireToCurrent,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   WorkshopConsumerReleaseContentError,
@@ -88,8 +88,8 @@ describe('WorkshopConsumerRegistrySession', () => {
   it('reports unexpected query failures with the verified Index size and original cause', async () => {
     const fixed = acceptance();
     const cause = new TypeError('Registry projection failed');
-    const createQuery = registryDomain.createPublicIndexQuery;
-    vi.spyOn(registryDomain, 'createPublicIndexQuery').mockImplementationOnce((...args) => ({
+    const createQuery = publicIndexQuery.createPublicIndexQuery;
+    vi.spyOn(publicIndexQuery, 'createPublicIndexQuery').mockImplementationOnce((...args) => ({
       ...createQuery(...args),
       getConsumerPackagePage: () => { throw cause; },
     }));

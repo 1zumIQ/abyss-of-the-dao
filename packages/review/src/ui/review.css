@@ -2,6 +2,184 @@
 
 /* The page frame, header and management tabs come from ManagementPage. */
 
+/* Review desk: tabs, triage and lists in the administration list vocabulary. */
+/* A desk tab: lanes, toolbar, list and pager share the page frame's one gap. */
+.c-review-desk {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-5);
+}
+
+/* The toolbar keeps the height of a list toolbar with its search field. */
+.c-review-desk > .c-admin-toolbar {
+  min-height: 2.5rem;
+}
+
+/* The line under the tabs that says what the tab holds sits closer to the tabs than to the list. */
+.c-review-desk__lead {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__version {
+  color: var(--text);
+}
+
+/* A secondary line in a desk cell: the full text, never truncated. */
+.c-review-desk__sub {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__checks {
+  display: grid;
+  gap: 0.125rem;
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__contents {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__reviewers {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__reviewers li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-desk__reviewers .c-admin-ident__cover {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.6875rem;
+}
+
+.c-review-desk__overdue {
+  color: var(--warning);
+}
+
+/* Triage lanes: each counts waiting submissions and filters the list to them. */
+.c-review-lanes {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.c-review-lane {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  background: var(--panel);
+  text-decoration: none;
+  transition: border-color 120ms ease;
+}
+
+.c-review-lane:hover {
+  border-color: var(--line-strong);
+}
+
+.c-review-lane:focus-visible {
+  outline: 2px solid var(--line-gold);
+  outline-offset: 2px;
+}
+
+.c-review-lane[aria-current] {
+  border-color: var(--line-gold);
+  background: var(--gold-softer);
+}
+
+.c-review-lane__count {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-review-lane[data-tone="attention"] .c-review-lane__count {
+  color: var(--warning);
+}
+
+.c-review-lane[data-tone="clear"] .c-review-lane__count {
+  color: var(--text-faint);
+}
+
+.c-review-lane__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-review-lane__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 40rem) {
+  .c-review-lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-review-lane {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+@media (forced-colors: active) {
+  .c-review-lane[aria-current] {
+    border-color: Highlight;
+  }
+}
+
+/* Publishing: a task's state as a dot over one line of detail; the cell's title holds the whole line. */
+.c-review-desk__status {
+  width: 16rem;
+}
+
+/* Who approved a task and when, linked to that review. */
+.c-review-desk__approval {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-desk__approval a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.c-review-desk__approval a:hover,
+.c-review-desk__approval a:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* A task's inline actions sit side by side; a retry's outcome wraps under them. */
+.c-review-desk__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.c-review-desk__actions > .c-review-desk__retry-feedback {
+  flex: 1 0 100%;
+  text-align: end;
+}
+
 /* Submission details. */
 .c-review-detail {
   display: grid;
@@ -16,6 +194,27 @@
 .c-review-hero__badges > span {
   display: inline-flex;
   align-items: center;
+}
+
+/* Other reviewers who have an undecided submission open. */
+.c-review-presence {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-lg);
+  color: var(--warning);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-review-presence svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.2rem;
 }
 
 .c-review-hero__identifiers {
@@ -35,6 +234,10 @@
   margin: 0;
   font-size: inherit;
   line-height: inherit;
+}
+
+.c-review-hero__username {
+  color: var(--text-muted);
 }
 
 .c-review-hero__identifier-label {
@@ -542,7 +745,7 @@
 
 .c-review-workspace__trigger {
   position: fixed;
-  inset-inline-end: max(var(--workshop-gutter), calc((100vw - var(--workshop-max)) / 2));
+  inset-inline-end: max(var(--workshop-gutter), calc((100vw - var(--admin-layout-max, var(--workshop-max))) / 2));
   inset-block-end: var(--space-4);
   z-index: calc(var(--mobile-shell-z, 40) - 1);
   box-shadow: var(--shadow-lg);
@@ -785,30 +988,15 @@
   font-size: var(--text-xs);
 }
 
-/* Loading skeleton. */
-.c-review-skeleton-stack {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.c-review-skeleton--panel {
-  min-height: 12rem;
-  border-radius: var(--radius-lg);
-}
-
 /* Mobile source height and workspace clearance. */
 @media (max-width: 40rem) {
   .c-review-main {
     padding-block-end: var(--space-12);
   }
 
+  /* Phones open the workspace from the shell's floating dock instead. */
   .c-review-workspace__trigger {
-    inset-inline-end: var(--space-3);
-    inset-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.125rem)
-      + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
-      + var(--space-3)
-    );
+    display: none;
   }
 
   .c-review-source {

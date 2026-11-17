@@ -4,14 +4,14 @@ import { formatCliFailure } from '@daoyuan/cli/failure';
 
 import { commands } from './domains';
 import { emitEnvelope, type Envelope } from './kernel/envelope';
-import { runCli } from './kernel/supervisor';
+import { exitStreamed, runCli, type StreamedRun } from './kernel/supervisor';
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
 const startedAt = new Date();
 
-let envelope: Envelope;
+let outcome: Envelope | StreamedRun;
 try {
-  envelope = await runCli(process.argv.slice(2), {
+  outcome = await runCli(process.argv.slice(2), {
     registry: commands,
     repositoryRoot,
     environment: process.env,
@@ -20,7 +20,7 @@ try {
 } catch (error) {
   // The CLI itself failed (e.g. an unwritable run directory); still emit one envelope.
   const reason = formatCliFailure(error, 'The daoyuan CLI failed');
-  envelope = {
+  outcome = {
     command: ['daoyuan', ...process.argv.slice(2).filter((token) => !token.startsWith('-'))].join(' '),
     status: 'failed',
     startedAt: startedAt.toISOString(),
@@ -30,4 +30,6 @@ try {
     reason,
   };
 }
-process.exit(emitEnvelope(envelope));
+// A streaming command wrote to the terminal itself; it ends without an envelope.
+if ('streamed' in outcome) exitStreamed(outcome);
+process.exit(emitEnvelope(outcome));

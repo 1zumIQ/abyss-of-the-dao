@@ -2,7 +2,9 @@
 
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
-import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/registry/client';
+import type {
+  WorkshopRegistrySnapshotFailureReason,
+} from '@daoyuan/domain/registry/consumer-failure';
 import type { WorkshopRegistryFailureCategory } from '@daoyuan/registry/action-slots';
 import { registryMessages } from '@daoyuan/registry/messages';
 

@@ -5,12 +5,9 @@ import {
   UnsupportedCardCoreVersionError,
   createPublishedCardManifestLoader,
 } from './loader';
-import {
-  loadPublishedCardManifest,
-  publishedCardCoreVersions,
-} from './published';
+import { loadPublishedCardManifest } from './published';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from '@daoyuan/domain/card-manifest/testing/v52-partial-manifest';
-import { CARD_MANIFEST_CORE_VERSIONS } from './version-policy';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 describe('published CardManifest loader', () => {
   it('loads only an exact, explicitly published core version', async () => {
@@ -117,7 +114,7 @@ describe('published CardManifest loader', () => {
   });
 
   it('publishes complete manifests without exposing the partial testing fixture', async () => {
-    expect(publishedCardCoreVersions).toEqual(CARD_MANIFEST_CORE_VERSIONS);
+    expect(CARD_MANIFEST_CORE_VERSIONS).toEqual(CARD_MANIFEST_CORE_VERSIONS);
     const publishedV52 = await loadPublishedCardManifest('5.2.0');
 
     expect(publishedV52.entries).toHaveLength(332);

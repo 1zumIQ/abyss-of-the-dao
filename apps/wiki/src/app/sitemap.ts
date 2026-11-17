@@ -3,27 +3,52 @@ import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
 } from '@daoyuan/auth/contracts';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
-import {
-  loadDatasetIndex,
-  loadLoreIndex,
-} from '@daoyuan/data/server';
+import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
-import { wikiCatalog } from '@/platform/catalog';
+import {
+  loadPublishedVersionKeys,
+  wikiCatalog,
+  wikiCatalogSource,
+  wikiWorkshopDatasets,
+} from '@/platform/catalog';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
   `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
 );
+
+// Catalog content: refreshed on catalog change, see "Page refresh" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 31_536_000;
+
+/**
+ * The Workshop list of a kind and every entry its index lists; nothing when
+ * the catalog publishes no entry of the kind. Indexes carry no publication
+ * time, so the entries name none.
+ */
+async function workshopListEntries(baseUrl: string, kind: WikiEntryKind): Promise<MetadataRoute.Sitemap> {
+  const index = await wikiWorkshopDatasets.findIndex(kind);
+  const entries = index === null ? [] : 'characters' in index ? index.characters : index.lore;
+  if (entries.length === 0) return [];
+  return [
+    { url: `${baseUrl}${workshopListPath(kind)}`, changeFrequency: 'daily', priority: 0.7 },
+    ...entries.map(({ id }) => ({
+      url: `${baseUrl}${workshopEntryPath(kind, id)}`,
+      changeFrequency: 'monthly' as const,
+      priority: kind === 'character' ? 0.55 : 0.45,
+    })),
+  ];
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = resolveMetadataBaseUrl().origin;
 
   // 1. Fetch index details for all versions to get lastModified (generatedAt)
   const versionInfo = await Promise.all(
-    PUBLISHED_VERSION_KEYS.map(async (version) => {
-      const index = await loadDatasetIndex(version);
+    (await loadPublishedVersionKeys()).map(async (version) => {
+      const index = await wikiCatalogSource.loadDatasetIndex(version);
       return {
         version,
         generatedAt: new Date(index.generatedAt),
@@ -66,7 +91,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // 4. Add lore index, category, and entry pages
   for (const { version } of versionInfo) {
-    const loreIndex = await loadLoreIndex(version);
+    const loreIndex = await wikiCatalogSource.loadLoreIndex(version);
     const loreGeneratedAt = new Date(loreIndex.generatedAt);
 
     entries.push({
@@ -107,6 +132,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.6,
     });
   }
+
+  // 6. The Workshop lists and their entries; none on deployment assets.
+  for (const kind of WIKI_ENTRY_KINDS) entries.push(...await workshopListEntries(baseUrl, kind));
 
   return entries;
 }

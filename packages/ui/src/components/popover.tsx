@@ -21,10 +21,11 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
+        data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          'z-[calc(var(--z-modal,50)+40)] w-72 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-3 text-popover-foreground shadow-md outline-none',
+          'z-[calc(var(--z-modal,50)+40)] w-72 origin-(--radix-popover-content-transform-origin) max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-3 text-popover-foreground shadow-md outline-none',
           className,
         )}
         {...props}

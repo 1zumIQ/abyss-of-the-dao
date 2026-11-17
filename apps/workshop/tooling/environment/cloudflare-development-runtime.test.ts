@@ -46,13 +46,14 @@ describe('Cloudflare development runtime', () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-dev-runtime-'));
     const devVarsPath = join(projectRoot, '.dev.vars');
     try {
+      const failure = new Error('fixture failure');
       await expect(withCloudflareDevelopmentVariables(
         projectRoot,
         developmentEnvironment(),
         async () => {
-          throw new Error('fixture failure');
+          throw failure;
         },
-      )).rejects.toThrow('fixture failure');
+      )).rejects.toBe(failure);
       await expect(access(devVarsPath)).rejects.toMatchObject({ code: 'ENOENT' });
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
@@ -68,7 +69,7 @@ describe('Cloudflare development runtime', () => {
         projectRoot,
         developmentEnvironment(),
         async () => undefined,
-      )).rejects.toThrow('refuses to overwrite');
+      )).rejects.toMatchObject({ cause: { code: 'EEXIST' } });
       await expect(readFile(devVarsPath, 'utf8')).resolves.toBe(
         'owned-by-developer\n',
       );

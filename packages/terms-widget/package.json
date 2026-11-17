@@ -21,6 +21,7 @@
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/tavern-runtime": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "zod": "catalog:"

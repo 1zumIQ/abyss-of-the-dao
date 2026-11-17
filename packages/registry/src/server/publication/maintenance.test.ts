@@ -1,7 +1,7 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 
 import {
   cardManifestCodec,
@@ -19,24 +19,17 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@daoyuan/registry/domain';
-import {
-  REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS,
-} from '@daoyuan/registry/domain/consumer-cache-invalidation';
+} from '@daoyuan/registry/domain/snapshot-publication';
 
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import {
-  WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
   createRegistryCardManifestSetV1,
   createWorkshopRegistryMaintenanceService,
   type RegistryMaintenanceBaseV1,
   type RegistryMaintenancePreparedRequestV1,
   type WorkshopRegistryMaintenancePublicationPort,
 } from './maintenance';
-import {
-  RegistryMetadataQueueBlockedError,
-  type RegistryMetadataQueueDrainResult,
-} from './metadata-queue';
+import type { RegistryQueueWriteResult } from './metadata-queue';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 
 const IDS = Object.freeze({
@@ -77,34 +70,29 @@ async function currentBase(
 
 function succeeded(
   kind: 'card_manifests_changed' | 'snapshot_renewal' = 'card_manifests_changed',
-  recovery: 'committed' | 'recovered' = 'committed',
-  hasMore = false,
-): Extract<RegistryMetadataQueueDrainResult, { status: 'succeeded' }> {
+): Extract<RegistryQueueWriteResult, { status: 'succeeded' }> {
   return Object.freeze({
     status: 'succeeded',
     requestId: IDS.request,
     kind,
     generation: '2',
-    changed: true,
-    recovery,
-    hasMore,
+    recovery: 'committed',
   });
 }
 
 function createPort(input: Readonly<{
   base: RegistryMaintenanceBaseV1;
-  drainResults: RegistryMetadataQueueDrainResult[];
-  prepared?: RegistryMaintenancePreparedRequestV1;
+  writeResults: RegistryQueueWriteResult[];
   events?: string[];
 }>): WorkshopRegistryMaintenancePublicationPort & Readonly<{
   prepareMaintenanceRequest: ReturnType<typeof vi.fn>;
   readMaintenanceBase: ReturnType<typeof vi.fn>;
 }> {
-  const drainResults = [...input.drainResults];
+  const writeResults = [...input.writeResults];
   const events = input.events ?? [];
   const prepareMaintenanceRequest = vi.fn(async ({ sourceEnvelope }) => {
     events.push(`prepare:${registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data.kind}`);
-    return input.prepared ?? Object.freeze({
+    return Object.freeze({
       requestId: IDS.request,
       kind: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data.kind,
       status: 'pending',
@@ -115,13 +103,9 @@ function createPort(input: Readonly<{
     return input.base;
   });
   return {
-    drainNextMetadataRequest: async () => {
-      events.push('drain');
-      return drainResults.shift() ?? Object.freeze({ status: 'empty' });
-    },
-    publishPreparedSnapshotRenewal: async () => {
-      events.push('renew');
-      return drainResults.shift() ?? Object.freeze({ status: 'empty' });
+    publishRequest: async (requestId) => {
+      events.push(`publish:${requestId}`);
+      return writeResults.shift() ?? { status: 'unchanged' };
     },
     readMaintenanceBase,
     prepareMaintenanceRequest,
@@ -225,27 +209,12 @@ describe('Workshop Registry maintenance', () => {
     ]);
   });
 
-  it.each(['failed', 'reconciliation_required'] as const)('preserves the %s drain cause during maintenance', async (status) => {
-    const cause = new Error('Metadata provider unavailable');
-    const port = createPort({ base: { kind: 'empty' }, drainResults: [{
-      status, cause, requestId: IDS.request, kind: 'card_manifests_changed',
-      failure: { code: 'PROVIDER_UNAVAILABLE', phase: 'publish_objects', retryable: true },
-    }] });
-    const service = createWorkshopRegistryMaintenanceService({
-      publication: port, loadCardManifests: async () => [], now: () => NOW,
-    });
-    await expect(service.runScheduledMaintenance()).rejects.toMatchObject({
-      cause,
-      code: status === 'failed' ? 'REGISTRY_MAINTENANCE_PUBLICATION_FAILED' : 'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED',
-    });
-  });
-
   it('bootstraps a CardManifest-only Registry as one durable generation', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const events: string[] = [];
     const port = createPort({
       base: { kind: 'empty' },
-      drainResults: [{ status: 'empty' }, succeeded()],
+      writeResults: [succeeded()],
       events,
     });
     const service = createWorkshopRegistryMaintenanceService({
@@ -262,10 +231,9 @@ describe('Workshop Registry maintenance', () => {
       },
     });
     expect(events).toEqual([
-      'drain',
       'read-base',
       'prepare:card_manifests_changed',
-      'drain',
+      `publish:${IDS.request}`,
     ]);
     expect(port.prepareMaintenanceRequest).toHaveBeenCalledWith(expect.objectContaining({
       expectedHeadDescriptorHash: null,
@@ -281,7 +249,7 @@ describe('Workshop Registry maintenance', () => {
     });
     const port = createPort({
       base: await currentBase(index.verifiedIndex, NOW),
-      drainResults: [{ status: 'empty' }],
+      writeResults: [],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -294,7 +262,7 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
-  it('preserves historical V1 Index identity while normalizing its in-memory projection', async () => {
+  it('renews inside 24 hours while binding the exact historical V1 Index bytes', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
@@ -302,94 +270,13 @@ describe('Workshop Registry maintenance', () => {
       packages: [],
     });
     const verifiedIndex = await verifyRegistryIndexCanonicalBytes(historical.bytes);
-    const port = createPort({
-      base: await currentBase(verifiedIndex, NOW),
-      drainResults: [{ status: 'empty' }],
-    });
-
-    expect(verifiedIndex).toMatchObject({
-      sourceSchemaVersion: 1,
-      current: { schemaVersion: 5, openingDirectory: null },
-      identity: { canonicalJson: historical.canonicalJson },
-    });
-    await expect(createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51],
-      now: () => NOW,
-    }).runScheduledMaintenance()).resolves.toMatchObject({
-      action: { kind: 'none', reason: 'descriptor_fresh' },
-    });
-    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { kind: 'card_manifests_changed', recovery: 'committed', content: true },
-    { kind: 'card_manifests_changed', recovery: 'recovered', content: true },
-    { kind: 'snapshot_renewal', recovery: 'committed', content: false },
-    { kind: 'snapshot_renewal', recovery: 'recovered', content: false },
-  ] as const)('reports content changes for $recovery $kind without confusing renewal with content', async ({
-    kind, recovery, content,
-  }) => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
-    const index = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51], packages: [],
-    });
-    const port = createPort({
-      base: await currentBase(index.verifiedIndex, NOW),
-      drainResults: [{
-        ...succeeded(kind, recovery),
-        // A recovered commit can have changed=false but still owe invalidation.
-        changed: recovery === 'committed',
-      }],
-    });
-
-    const execution = await createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51],
-      now: () => NOW,
-    }).runScheduledMaintenance();
-
-    expect(execution).toMatchObject({
-      initialDrain: { hasContentChanges: content, requestIds: [IDS.request] },
-      action: { kind: 'none', reason: 'descriptor_fresh' },
-    });
-  });
-
-  it('retains every completed drain identity for a combined refresh after maintenance', async () => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
-    const base = await composeRegistryBootstrapBaseV1({ cardManifests: [v51], packages: [] });
-    const secondRequest = '018f2000-0000-7000-8000-000000000003';
-    const port = createPort({
-      base: await currentBase(base.verifiedIndex, NOW),
-      drainResults: [
-        succeeded('card_manifests_changed', 'committed', true),
-        { ...succeeded('snapshot_renewal', 'recovered'), requestId: secondRequest },
-      ],
-    });
-    const execution = await createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51],
-      now: () => NOW,
-    }).runScheduledMaintenance();
-    expect(execution.initialDrain).toEqual({
-      succeededCount: 2, recoveredCount: 1, hasMore: false, hasContentChanges: true,
-      requestIds: [IDS.request, secondRequest],
-    });
-  });
-
-  it('renews inside 24 hours while binding the exact current Index identity', async () => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
-    const index = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51],
-      packages: [],
-    });
     const base = await currentBase(
-      index.verifiedIndex,
+      verifiedIndex,
       '2026-07-14T04:04:05.006Z',
     );
     const port = createPort({
       base,
-      drainResults: [{ status: 'empty' }, succeeded('snapshot_renewal')],
+      writeResults: [succeeded('snapshot_renewal')],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -397,7 +284,6 @@ describe('Workshop Registry maintenance', () => {
       loadCardManifests: async () => [v51],
       now: () => NOW,
     }).runScheduledMaintenance()).resolves.toMatchObject({
-      initialDrain: { hasContentChanges: false },
       action: { kind: 'snapshot_renewal', generation: '2' },
     });
     const preparation = port.prepareMaintenanceRequest.mock.calls[0]![0];
@@ -407,8 +293,8 @@ describe('Workshop Registry maintenance', () => {
     ).data).toEqual({
       kind: 'snapshot_renewal',
       indexIdentity: {
-        sha256: index.verifiedIndex.identity.sha256,
-        byteLength: index.verifiedIndex.identity.byteLength,
+        sha256: createHash('sha256').update(historical.bytes).digest('hex'),
+        byteLength: historical.bytes.byteLength,
       },
     });
   });
@@ -437,7 +323,7 @@ describe('Workshop Registry maintenance', () => {
         : { ...fixture, releases: [release] };
       const base = await composeRegistryBootstrapBaseV1({ cardManifests: [before], packages: [pkg] });
       const port = createPort({ base: await currentBase(base.verifiedIndex),
-        drainResults: [{ status: 'empty' }, succeeded()] });
+        writeResults: [succeeded()] });
       const execution = createWorkshopRegistryMaintenanceService({ publication: port,
         loadCardManifests: async () => [current], now: () => NOW,
       }).runCardManifestReconciliation();
@@ -459,7 +345,7 @@ describe('Workshop Registry maintenance', () => {
       counts: { ...fixture.releases[0].counts, conflicts: 1 }, conflicts: { [componentId]: '5.1.0' },
     }] };
     const base = await composeRegistryBootstrapBaseV1({ cardManifests: [v51, v52], packages: [pkg] });
-    const port = createPort({ base: await currentBase(base.verifiedIndex), drainResults: [{ status: 'empty' }, succeeded()] });
+    const port = createPort({ base: await currentBase(base.verifiedIndex), writeResults: [succeeded()] });
     await expect(createWorkshopRegistryMaintenanceService({ publication: port,
       loadCardManifests: async () => [v52], now: () => NOW,
     }).runCardManifestReconciliation()).resolves.toMatchObject({ action: { kind: 'card_manifests_changed' } });
@@ -478,7 +364,7 @@ describe('Workshop Registry maintenance', () => {
     const target = createRegistryCardManifestSetV1([v51, v52]);
     const port = createPort({
       base,
-      drainResults: [{ status: 'empty' }, succeeded()],
+      writeResults: [succeeded()],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -518,7 +404,7 @@ describe('Workshop Registry maintenance', () => {
     const events: string[] = [];
     const port = createPort({
       base,
-      drainResults: [{ status: 'empty' }, succeeded('card_manifests_changed')],
+      writeResults: [succeeded('card_manifests_changed')],
       events,
     });
 
@@ -539,48 +425,7 @@ describe('Workshop Registry maintenance', () => {
       kind: 'card_manifests_changed',
       cardManifests: [v51, v54],
     });
-    expect(events).not.toContain('renew');
-  });
-
-  it('does not renew across compatible drift while a bounded backlog remains', async () => {
-    const [v51, v52] = await Promise.all([
-      loadPublishedCardManifest('5.1.0'),
-      loadPublishedCardManifest('5.2.0'),
-    ]);
-    const index = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51],
-      packages: [await packageFixture()],
-    });
-    const events: string[] = [];
-    const port = createPort({
-      base: await currentBase(
-        index.verifiedIndex,
-        '2026-07-14T04:04:05.006Z',
-      ),
-      drainResults: Array.from(
-        { length: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS },
-        () => succeeded('card_manifests_changed', 'committed', true),
-      ),
-      events,
-    });
-
-    await expect(createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51, v52],
-      now: () => NOW,
-    }).runCardManifestReconciliation()).resolves.toMatchObject({
-      initialDrain: {
-        succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
-        hasMore: true,
-      },
-      action: { kind: 'none', reason: 'backlog_remaining' },
-    });
-
-    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-    expect(events.filter((event) => event === 'drain')).toHaveLength(
-      WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
-    );
-    expect(events).not.toContain('renew');
+    expect(events).not.toContain('prepare:snapshot_renewal');
   });
 
   it('fails closed and never renews when drift is incompatible', async () => {
@@ -598,7 +443,7 @@ describe('Workshop Registry maintenance', () => {
         index.verifiedIndex,
         '2026-07-14T04:04:05.006Z',
       ),
-      drainResults: [{ status: 'empty' }],
+      writeResults: [],
       events,
     });
 
@@ -615,7 +460,7 @@ describe('Workshop Registry maintenance', () => {
     });
 
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-    expect(events).not.toContain('renew');
+    expect(events).not.toContain('prepare:snapshot_renewal');
   });
 
   it('fails closed and exposes recomputation failure without signing either Index', async () => {
@@ -633,7 +478,7 @@ describe('Workshop Registry maintenance', () => {
         index.verifiedIndex,
         '2026-07-14T04:04:05.006Z',
       ),
-      drainResults: [{ status: 'empty' }],
+      writeResults: [],
       events,
     });
     const digest = vi.spyOn(nativeSubtleForTest(), 'digest')
@@ -656,7 +501,7 @@ describe('Workshop Registry maintenance', () => {
     }
 
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-    expect(events).not.toContain('renew');
+    expect(events).not.toContain('prepare:snapshot_renewal');
   });
 
   it('recovers an expired descriptor by renewing its verified Index', async () => {
@@ -670,7 +515,7 @@ describe('Workshop Registry maintenance', () => {
         index.verifiedIndex,
         '2026-07-14T03:04:05.006Z',
       ),
-      drainResults: [{ status: 'empty' }, succeeded('snapshot_renewal')],
+      writeResults: [succeeded('snapshot_renewal')],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -694,7 +539,7 @@ describe('Workshop Registry maintenance', () => {
         index.verifiedIndex,
         '2026-07-22T03:04:05.006Z',
       ),
-      drainResults: [{ status: 'empty' }],
+      writeResults: [],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -730,7 +575,7 @@ describe('Workshop Registry maintenance', () => {
         ...base,
         verifiedIndex: otherIndex.verifiedIndex,
       }),
-      drainResults: [{ status: 'empty' }],
+      writeResults: [],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -751,7 +596,7 @@ describe('Workshop Registry maintenance', () => {
     });
     const port = createPort({
       base: await currentBase(index.verifiedIndex),
-      drainResults: [{ status: 'empty' }],
+      writeResults: [],
     });
     const untrusted = Object.assign(new Error('untrusted current pointer'), {
       code: 'REGISTRY_CURRENT_POINTER_UNTRUSTED',
@@ -766,145 +611,6 @@ describe('Workshop Registry maintenance', () => {
     }).runCardManifestReconciliation()).rejects.toBe(untrusted);
     expect(loadCardManifests).not.toHaveBeenCalled();
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-  });
-
-  it('reports exact-limit/no-more without claiming a fifth request', async () => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
-    const index = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51],
-      packages: [],
-    });
-    const events: string[] = [];
-    const port = createPort({
-      base: await currentBase(index.verifiedIndex),
-      drainResults: [
-        ...Array.from(
-          { length: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS - 1 },
-          () => succeeded('card_manifests_changed', 'committed', true),
-        ),
-        succeeded(),
-      ],
-      events,
-    });
-
-    await expect(createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51],
-      now: () => NOW,
-    }).runScheduledMaintenance()).resolves.toMatchObject({
-      initialDrain: {
-        succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
-        recoveredCount: 0,
-        hasMore: false,
-      },
-      action: { kind: 'none', reason: 'descriptor_fresh' },
-    });
-    expect(port.readMaintenanceBase).toHaveBeenCalledOnce();
-    expect(events.filter((event) => event === 'drain')).toHaveLength(
-      WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
-    );
-  });
-
-  it('defers renewal while the bounded request drain still has backlog', async () => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
-    const index = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51],
-      packages: [],
-    });
-    const events: string[] = [];
-    const port = createPort({
-      base: await currentBase(
-        index.verifiedIndex,
-        '2026-07-14T04:04:05.006Z',
-      ),
-      drainResults: [
-        ...Array.from(
-          { length: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS },
-          () => succeeded('card_manifests_changed', 'committed', true),
-        ),
-        succeeded('snapshot_renewal', 'recovered', true),
-      ],
-      events,
-    });
-
-    await expect(createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51],
-      now: () => NOW,
-    }).runScheduledMaintenance()).resolves.toMatchObject({
-      initialDrain: {
-        succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
-        recoveredCount: 0,
-        hasMore: true,
-      },
-      action: { kind: 'none', reason: 'backlog_remaining' },
-    });
-    // The consumer refreshes exactly these committed identities in one header.
-    expect(WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS).toBeLessThanOrEqual(
-      REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS,
-    );
-    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-    expect(events.filter((event) => event === 'drain')).toHaveLength(
-      WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
-    );
-    expect(events).not.toContain('renew');
-  });
-
-  it('names the blocking head and stops before reading the base when the drain is blocked', async () => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
-    const index = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51],
-      packages: [],
-    });
-    const blocked = Object.freeze({
-      status: 'blocked',
-      requestId: IDS.request,
-      kind: 'release_published',
-      reason: 'release_workflow',
-      leaseExpiresAt: '2026-07-21T03:14:05.006Z',
-    } as const);
-    const port = createPort({
-      base: await currentBase(index.verifiedIndex),
-      drainResults: [
-        succeeded('card_manifests_changed', 'committed', true),
-        blocked,
-      ],
-    });
-
-    const failure = await createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51],
-      now: () => NOW,
-    }).runScheduledMaintenance().catch((error: unknown) => error);
-
-    expect(failure).toMatchObject({ code: 'REGISTRY_MAINTENANCE_QUEUE_BLOCKED' });
-    expect((failure as Error).cause).toBeInstanceOf(
-      RegistryMetadataQueueBlockedError,
-    );
-    expect((failure as Error).cause).toMatchObject({ blocked });
-    expect(port.readMaintenanceBase).not.toHaveBeenCalled();
-    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-  });
-
-  it('treats response-loss recovery as a completed drain before checking drift', async () => {
-    const v51 = await loadPublishedCardManifest('5.1.0');
-    const index = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51],
-      packages: [],
-    });
-    const port = createPort({
-      base: await currentBase(index.verifiedIndex, NOW),
-      drainResults: [succeeded('card_manifests_changed', 'recovered'), { status: 'empty' }],
-    });
-
-    await expect(createWorkshopRegistryMaintenanceService({
-      publication: port,
-      loadCardManifests: async () => [v51],
-      now: () => NOW,
-    }).runCardManifestReconciliation()).resolves.toMatchObject({
-      initialDrain: { succeededCount: 1, recoveredCount: 1 },
-      action: { kind: 'none' },
-    });
   });
 
   it('converges by desired set across an A to B to A history', async () => {
@@ -926,11 +632,11 @@ describe('Workshop Registry maintenance', () => {
     const baseB = await currentBase(indexB.verifiedIndex);
     const toB = createPort({
       base: baseA,
-      drainResults: [{ status: 'empty' }, succeeded()],
+      writeResults: [succeeded()],
     });
     const backToA = createPort({
       base: baseB,
-      drainResults: [{ status: 'empty' }, succeeded()],
+      writeResults: [succeeded()],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({

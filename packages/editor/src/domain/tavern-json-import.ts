@@ -4,11 +4,12 @@ import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
 import {
   WorkshopBoundedJsonError,
+  WORKSHOP_LOCAL_JSON_MAX_ENTRIES,
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
   decodeWorkshopBoundedJsonText,
   workshopJsonDiagnosticPathSegment,
 } from '@daoyuan/domain/mod-content';
-import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/identity-contracts';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import {
   TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1,
   parseTavernHelperScriptExportV1,
@@ -17,9 +18,10 @@ import { tavernJsonImportEntryRuleset } from '@daoyuan/rules/entry';
 
 import {
   requireWorkshopAuthoringEntrySize,
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
 } from './section-size';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
-import { regexLocalIdSchema } from '@daoyuan/domain/entry-content/resource';
+import { regexLocalIdSchema, type WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import {
   deriveTavernWorldbookImportDisplayName,
   editorEntryKind,
@@ -28,9 +30,8 @@ import {
   worldbookImportCandidateSchemaV1,
 } from '@daoyuan/editor/domain/kinds';
 
-export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES =
-  WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes;
-export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES = 4_096;
+// The source and its entry count use Domain's local Tavern JSON budget
+// (`WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS`, `WORKSHOP_LOCAL_JSON_MAX_ENTRIES`).
 // Normalized candidates fill current Workshop defaults, but keep derived
 // Worldbook presentation fields out of the transport. The serialized candidate
 // collection gets its own ceiling so server-side JSON decoding stays well below
@@ -232,6 +233,17 @@ const REGEX_FIELDS = new Set([
 
 const REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
 const utf8Encoder = new TextEncoder();
+
+/** A byte budget in diagnostic text. */
+function formatMebibytes(bytes: number): string {
+  return `${bytes / (1024 * 1024)} MiB`;
+}
+
+/** A count in diagnostic text. */
+function formatCount(value: number): string {
+  return value.toLocaleString('en-US');
+}
+
 type LocatedCandidate = Readonly<{
   path: string;
   candidate: TavernJsonImportEntryCandidateV2;
@@ -466,7 +478,7 @@ function appendCandidateIssues(
       'error',
       'field-invalid',
       basePath,
-      'The converted Workshop entry exceeds the 1 MiB limit.',
+      `The converted Workshop entry exceeds the ${formatMebibytes(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES)} limit.`,
     ));
     return null;
   }
@@ -595,7 +607,7 @@ function parseWorldbookEntry(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'comment'),
-      `Workshop entry names keep the first ${WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH} characters of long Tavern memos; the original memo is preserved.`,
+      `Workshop entry names keep the first ${IMAGE_NAME_MAX_LENGTH} characters of long Tavern memos; the original memo is preserved.`,
     ));
   } else if (displayName !== comment) {
     issues.add(issue(
@@ -1045,7 +1057,12 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
     ? ''
     : ` at line ${error.line}, column ${error.column}`;
   if (error.code === 'input-bytes-exceeded') {
-    return issue('error', 'source-too-large', '', 'Tavern JSON exceeds the 16 MiB import limit.');
+    return issue(
+      'error',
+      'source-too-large',
+      '',
+      `Tavern JSON exceeds the ${formatMebibytes(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes)} import limit.`,
+    );
   }
   if (error.code === 'duplicate-key') {
     return issue(
@@ -1061,7 +1078,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'error',
       'resource-limit',
       path,
-      `JSON nesting exceeds the limit of 32 levels${locationText}.`,
+      `JSON nesting exceeds the limit of ${formatCount(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.jsonDepth)} levels${locationText}.`,
       error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
     );
   }
@@ -1070,7 +1087,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'error',
       'resource-limit',
       path,
-      `The JSON node count exceeds the limit of 200,000${locationText}.`,
+      `The JSON node count exceeds the limit of ${formatCount(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.jsonNodes)}${locationText}.`,
       error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
     );
   }
@@ -1079,7 +1096,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'error',
       'resource-limit',
       path,
-      `A JSON string exceeds the 4 MiB limit${locationText}.`,
+      `A JSON string exceeds the ${formatMebibytes(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.stringUtf8Bytes)} limit${locationText}.`,
       error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
     );
   }
@@ -1111,7 +1128,7 @@ function buildPreview(
       'error',
       'resource-limit',
       '',
-      'The converted Workshop import exceeds the 20 MiB command limit.',
+      `The converted Workshop import exceeds the ${formatMebibytes(WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES)} command limit.`,
     ));
   }
   const hasErrors = issues.hasErrors;
@@ -1137,12 +1154,12 @@ export function parseTavernJsonImport(
 ): TavernJsonImportPreview {
   tavernJsonImportModeSchemaV1.parse(options.mode);
   const utf8Bytes = utf8Encoder.encode(text).byteLength;
-  if (utf8Bytes > WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES) {
+  if (utf8Bytes > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
     return emptyPreview([issue(
       'error',
       'source-too-large',
       '',
-      'Tavern JSON exceeds the 16 MiB import limit.',
+      `Tavern JSON exceeds the ${formatMebibytes(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes)} import limit.`,
     )]);
   }
   if (text.trim().length === 0) {
@@ -1174,12 +1191,12 @@ export function parseTavernJsonImport(
     if (rawEntries.length === 0) {
       return emptyPreview([issue('error', 'collection-empty', '/entries', 'The worldbook contains no importable entries.')]);
     }
-    if (rawEntries.length > WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES) {
+    if (rawEntries.length > WORKSHOP_LOCAL_JSON_MAX_ENTRIES) {
       return emptyPreview([issue(
         'error',
         'collection-too-large',
         '/entries',
-        'The worldbook entry count exceeds the import limit of 4,096.',
+        `The worldbook entry count exceeds the import limit of ${formatCount(WORKSHOP_LOCAL_JSON_MAX_ENTRIES)}.`,
       )]);
     }
     for (const [field, value] of Object.entries(root)) {
@@ -1203,12 +1220,12 @@ export function parseTavernJsonImport(
     if (root.length === 0) {
       return emptyPreview([issue('error', 'collection-empty', '', 'The regex export contains no importable scripts.')]);
     }
-    if (root.length > WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES) {
+    if (root.length > WORKSHOP_LOCAL_JSON_MAX_ENTRIES) {
       return emptyPreview([issue(
         'error',
         'collection-too-large',
         '',
-        'The regex count exceeds the import limit of 4,096.',
+        `The regex count exceeds the import limit of ${formatCount(WORKSHOP_LOCAL_JSON_MAX_ENTRIES)}.`,
       )]);
     }
     const located = root.flatMap((rawRegex, index) => {
@@ -1258,7 +1275,7 @@ export type TavernJsonImportedEntry = Readonly<{
  */
 export function parseTavernJsonImportEntry(
   text: string,
-  options: Readonly<{ type: 'regex' | 'script'; scriptEditingEnabled: boolean }>,
+  options: Readonly<{ type: WorkshopEntryResourceKind; scriptEditingEnabled: boolean }>,
 ): TavernJsonImportedEntry | null {
   const preview = parseTavernJsonImport(text, {
     mode: 'append',

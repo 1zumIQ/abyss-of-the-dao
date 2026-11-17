@@ -1,4 +1,5 @@
 import 'server-only';
+import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
 
 const DISCORD_AVATAR_TIMEOUT_MS = 5_000;
 const DISCORD_AVATAR_MAX_BYTES = 1024 * 1024;
@@ -25,12 +26,17 @@ export function createDiscordAvatarProxy(noStoreHeaders: Readonly<Record<string,
       return new Response(null, { status: 404, headers: noStoreHeaders });
     }
     const contentType = discord.headers.get('content-type') ?? '';
-    const contentLength = Number(discord.headers.get('content-length') ?? '0');
-    if (!discord.ok || !contentType.startsWith('image/') || contentLength > DISCORD_AVATAR_MAX_BYTES) {
+    if (
+      !discord.ok
+      || !contentType.startsWith('image/')
+      || contentLengthExceedsLimit(discord.headers.get('content-length'), DISCORD_AVATAR_MAX_BYTES)
+    ) {
+      await discord.body?.cancel();
       return new Response(null, { status: 502, headers: noStoreHeaders });
     }
-    const body = await discord.arrayBuffer();
-    if (body.byteLength > DISCORD_AVATAR_MAX_BYTES) {
+    // The length header is optional, so the read itself enforces the limit.
+    const body = await readBoundedRequestBody(discord, DISCORD_AVATAR_MAX_BYTES);
+    if (body === null || body === 'too-large') {
       return new Response(null, { status: 502, headers: noStoreHeaders });
     }
     return new Response(body, {

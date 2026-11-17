@@ -18,7 +18,7 @@ export function RankingsBoardUnavailable({
   return (
     <CatalogResultsState
       as="section"
-      className="c-rankings-board__unavailable c-state-view c-state-view--empty"
+      className="c-rankings-board__unavailable c-catalog-results-state--panel"
       role="status"
       ariaLive="polite"
       titleId={titleId}

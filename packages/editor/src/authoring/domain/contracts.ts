@@ -2,9 +2,12 @@ import {
   assetIdSchema,
   blobIdSchema,
   packageTitleSchema,
-  packageVersionSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
+import {
+  newPackageLocalNameSchema,
+  packageVersionSchema,
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   WorkshopAuthoringCommandSchemaVersion,
   savedAuthoringDraftSchemaV1,
@@ -12,8 +15,6 @@ import {
 } from '@daoyuan/editor/domain/contracts';
 import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-
-export const WORKSHOP_PACKAGE_SLUG_MAX_LENGTH = 64;
 
 export const workshopPackageRecordIdSchema = z.uuidv7();
 export const workshopWorkItemIdSchema = z.uuidv7();
@@ -48,15 +49,11 @@ export const workshopDraftAssetPreviewTargetSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
   contentVersion: sha256Schema,
 });
-export const workshopPackageTypeSchema = z.enum(['dlc', 'mod']);
-export const workshopPackageSlugSchema = z.string()
-  .max(WORKSHOP_PACKAGE_SLUG_MAX_LENGTH)
-  .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
 
 const initialPackageDraftDataSchemaV1 = z.object({
   clientRequestId: z.uuidv7(),
   displayName: packageTitleSchema,
-  slug: workshopPackageSlugSchema,
+  slug: newPackageLocalNameSchema,
 });
 
 export const createPackageDraftCommandSchemaV1 = createEnvelopeSchema(

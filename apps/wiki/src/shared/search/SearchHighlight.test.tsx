@@ -8,13 +8,13 @@ import {
 
 describe('SearchHighlightedText', () => {
   it('marks every visible query term with the shared catalog highlight style', () => {
-    const { container } = render(
+    render(
       <SearchHighlightProvider query="灵石 丹药">
         <p><SearchHighlightedText text="灵石可以购买丹药与灵石法器" /></p>
       </SearchHighlightProvider>,
     );
 
-    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
+    expect(screen.getAllByRole('mark').map((node) => node.textContent))
       .toEqual(['灵石', '丹药', '灵石']);
   });
 

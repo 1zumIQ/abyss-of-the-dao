@@ -289,11 +289,12 @@ export function createStreamingHighlightController(
    * +underline state cannot persist across refresh.
    */
   const sweepBlankTerms = (): void => {
-    for (const term of collectWidgetTerms(options.root, options.widgetId)) {
-      if (!(term.textContent ?? '').trim()) {
-        unwrapTermElement(term);
-      }
-    }
+    const blank = collectWidgetTerms(options.root, options.widgetId)
+      .filter((term) => !(term.textContent ?? '').trim());
+    if (blank.length === 0) return;
+    withDomWrite(() => {
+      for (const term of blank) unwrapTermElement(term);
+    });
   };
 
   const processMessage = (

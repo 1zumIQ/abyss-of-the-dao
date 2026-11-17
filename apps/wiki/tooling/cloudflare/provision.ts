@@ -1,4 +1,4 @@
-import type { ImageCacheProvision } from '@daoyuan/ops-cli/app';
+import type { ImageCacheProvision } from '@daoyuan/app-manifest/provisions';
 
 import { imageCacheOptions, verifyImageCache } from './verify-image-cache';
 

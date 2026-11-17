@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
 import { AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
-import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain/contracts';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
 import { VirtualizedCharacterGrid } from "./VirtualizedCharacterGrid";
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
@@ -57,6 +57,7 @@ function makeCharacter(index: number): GalleryCharacter {
 
   return {
     id: index,
+    entryId: `wiki:${index}`,
     name,
     aliases: [],
     affiliation: '玉灵宫',
@@ -105,9 +106,8 @@ function installAnimationRecorder({ playing = false }: { playing?: boolean } = {
     else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
 
-  const onCards = () => animations.filter((entry) => (
-    entry.target?.getAttribute('data-testid')?.startsWith('character-card-')
-  ));
+  // Each card is an article.
+  const onCards = () => animations.filter((entry) => entry.target instanceof HTMLElement && entry.target.tagName === 'ARTICLE');
 
   return {
     animations,
@@ -143,7 +143,7 @@ function installCardBoxes({ orderAware = false }: { orderAware?: boolean } = {})
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(427);
   if (!orderAware) return;
   vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(this: HTMLElement) {
-    const cards = Array.from(document.querySelectorAll('.c-character-card'));
+    const cards = Array.from(document.getElementsByTagName('article'));
     const index = cards.indexOf(this);
     return (index < 0 ? 0 : index) * 500;
   });
@@ -198,8 +198,8 @@ describe('VirtualizedCharacterGrid', () => {
     const markup = renderToString(
       <VirtualizedCharacterGrid
         characters={[]}
-        version="v49"
-        favoriteNames={new Set()}
+        source={{ kind: 'builtin', version: 'v49' }}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'loading' }}
@@ -217,8 +217,8 @@ describe('VirtualizedCharacterGrid', () => {
     render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(8)}
-        version="v50"
-        favoriteNames={new Set()}
+        source={{ kind: 'builtin', version: 'v50' }}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'loading' }}
@@ -237,8 +237,8 @@ describe('VirtualizedCharacterGrid', () => {
     render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(8)}
-        version="v50"
-        favoriteNames={new Set()}
+        source={{ kind: 'builtin', version: 'v50' }}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'ready', count: 6, source: 'current' }}
@@ -257,8 +257,8 @@ describe('VirtualizedCharacterGrid', () => {
       return (
         <VirtualizedCharacterGrid
           characters={makeCharacters(8)}
-          version="v50"
-          favoriteNames={new Set()}
+          source={{ kind: 'builtin', version: 'v50' }}
+          favoriteIds={new Set()}
           onToggleFavorite={() => undefined}
           onOpen={() => undefined}
           featuredRow={columnCount
@@ -286,8 +286,8 @@ describe('VirtualizedCharacterGrid', () => {
     render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(24)}
-        version="v52"
-        favoriteNames={new Set()}
+        source={{ kind: 'builtin', version: 'v52' }}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
         featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
@@ -299,8 +299,8 @@ describe('VirtualizedCharacterGrid', () => {
 
   it('limits the weekly group to its ten-character cap when a row has more columns', async () => {
     installLayoutMocks(2200);
-    render(<VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
-      favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
+    render(<VirtualizedCharacterGrid characters={makeCharacters(24)} source={{ kind: 'builtin', version: 'v52' }}
+      favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
       featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous' }} />);
     const group = await screen.findByRole('group', { name: `Last week’s top ${APPLAUSE_FEATURED_TOP_LIMIT}, ${APPLAUSE_FEATURED_TOP_LIMIT} characters` });
     expect(within(group).getAllByRole('link')).toHaveLength(APPLAUSE_FEATURED_TOP_LIMIT);
@@ -317,8 +317,8 @@ describe('VirtualizedCharacterGrid', () => {
     render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(24)}
-        version="v52"
-        favoriteNames={new Set()}
+        source={{ kind: 'builtin', version: 'v52' }}
+        favoriteIds={new Set()}
         onToggleFavorite={() => undefined}
         onOpen={() => undefined}
       />,
@@ -327,6 +327,28 @@ describe('VirtualizedCharacterGrid', () => {
     await waitFor(() => {
       expect(screen.getByRole('link', { name: "View 测试角色01 details" })).toBeInTheDocument();
     });
+  });
+
+  it('keeps the first-screen cards mounted when the virtual window takes over', async () => {
+    installLayoutMocks();
+    mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
+      createMockWindowVirtualizer(options, [])
+    ));
+    const characters = makeCharacters(24);
+    const grid = () => (
+      <VirtualizedCharacterGrid characters={characters} source={{ kind: 'builtin', version: 'v52' }}
+        favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
+    );
+    const view = render(grid());
+    await flushPendingUpdates();
+    const staticCard = screen.getByRole('link', { name: 'View 测试角色01 details' });
+
+    mockUseWindowVirtualizer.mockImplementation(createMockWindowVirtualizer);
+    view.rerender(grid());
+    await flushPendingUpdates();
+
+    // The same element: the card was neither unmounted nor recreated.
+    expect(screen.getByRole('link', { name: 'View 测试角色01 details' })).toBe(staticCard);
   });
 
   it('holds the document entrance until the static screen becomes a visible virtual window', async () => {
@@ -339,8 +361,8 @@ describe('VirtualizedCharacterGrid', () => {
     const content = () => <>
       <AppEntranceOverlay brand="Daoyuan" label="Loading gallery"
         stages={{ resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' }} />
-      <VirtualizedCharacterGrid characters={characters} version="v52"
-        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
+      <VirtualizedCharacterGrid characters={characters} source={{ kind: 'builtin', version: 'v52' }}
+        favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
     </>;
     const view = render(content());
     await flushPendingUpdates();
@@ -359,8 +381,8 @@ describe('VirtualizedCharacterGrid', () => {
 
   describe('order changes', () => {
     const gridProps = {
-      version: 'v52' as const,
-      favoriteNames: new Set<string>(),
+      source: { kind: 'builtin', version: 'v52' } as const,
+      favoriteIds: new Set<string>(),
       onToggleFavorite: () => undefined,
       onOpen: () => undefined,
     };

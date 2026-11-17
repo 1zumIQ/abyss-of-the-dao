@@ -1,0 +1,138 @@
+/* The reason dialog every moderation and account action opens: target card, consequences, reason.
+   The board's dialog: 32rem, a hairline-strong card with the large radius over a lightly blurred
+   page, the management pages' 16px / 1.5 text, 20px between its sections and Cancel as its only
+   way out. */
+.c-dialog__content.c-workshop-overlay__surface.c-admin-reason-dialog {
+  --dialog-content-width: min(calc(100vw - 2rem), 32rem);
+
+  max-height: calc(100dvh - 2rem);
+  border-color: var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.c-admin-reason-backdrop.c-dialog__overlay.c-workshop-overlay__backdrop {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.c-admin-reason-dialog > .c-workshop-overlay__header {
+  padding-inline-end: var(--space-6);
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__title {
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__description {
+  line-height: 1.6;
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__body {
+  padding-top: var(--space-5);
+}
+
+.c-admin-reason-dialog .c-workshop-overlay__footer {
+  padding-top: var(--space-5);
+}
+
+
+.c-admin-reason {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-admin-reason__target {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-admin-reason__id {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-reason__effects {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  list-style: none;
+}
+
+.c-admin-reason__effects li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.c-admin-reason__effects li[data-tone="danger"] {
+  color: var(--error);
+}
+
+.c-admin-reason__effects svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin-top: 0.15rem;
+  color: var(--text-faint);
+}
+
+.c-admin-reason__effects li[data-tone="danger"] svg {
+  color: currentColor;
+}
+
+.c-admin-reason__field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-admin-reason__field label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.c-admin-reason__field textarea {
+  min-height: 5.5rem;
+  padding: var(--space-3);
+  border-color: var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-admin-reason__field textarea::placeholder {
+  color: color-mix(in oklab, currentcolor 50%, transparent);
+}
+
+.c-admin-reason__field textarea:focus-visible {
+  border-color: var(--line-gold);
+}
+
+.c-admin-reason__hint {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-reason__hint > span:last-child {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}

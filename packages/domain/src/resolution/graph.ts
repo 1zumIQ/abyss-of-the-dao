@@ -1,8 +1,9 @@
 import { alg, Graph } from '@dagrejs/graphlib';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 const CORE_COMPONENT_ID = 'daoyuan.core';
 
-export type ResolutionNodeKind = 'component' | 'dlc' | 'mod';
+export type ResolutionNodeKind = 'component' | WorkshopPackageType;
 
 /**
  * A node whose exact version has already been selected by the resolver.

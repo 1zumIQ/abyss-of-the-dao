@@ -1,18 +1,22 @@
 import { useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookOpen, Home } from 'lucide-react';
+import { BookOpen, Home, X } from 'lucide-react';
 import {
   MobileShell,
-  MobileShellTopBarActions,
+  MobileShellSession,
   type MobileShellLinkComponentProps,
+  type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 import { createWorkshopTavernBridgeClient } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useSafeAreaOwner } from '@daoyuan/workshop-client/shell/use-embed-mode';
 import {
-  WorkshopBottomDrawer, WorkshopDrawerTrigger, WorkshopBottomDrawerContent,
-  WorkshopDrawerTitle, WorkshopDrawerDescription,
-  WorkshopOverlayHeader, WorkshopOverlayBody,
+  WorkshopBottomDrawerContent,
+  WorkshopBottomDrawerTitle,
+  WorkshopBottomDrawerDescription,
+  WorkshopOverlayHeader,
+  WorkshopOverlayBody,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Drawer, DrawerTrigger } from '@daoyuan/ui/drawer';
 
 // Only the remote application boundary is replaced. Connection, dismissal,
 // mobile chrome and its geometry use the same implementations as Workshop.
@@ -22,6 +26,19 @@ bridge.connect();
 function Link(props: MobileShellLinkComponentProps) {
   return <a {...props} />;
 }
+
+const closeMenuItem: MobileShellMenuItem = {
+  kind: 'action',
+  key: 'close-workshop',
+  label: 'Close Workshop',
+  icon: X,
+  onSelect: () => bridge.dismissModal(),
+};
+const closeControl = (
+  <button type="button" className="c-mobile-topbar__action" aria-label="Close Workshop" onClick={() => bridge.dismissModal()}>
+    <X aria-hidden="true" />
+  </button>
+);
 
 function ContentRows() {
   return Array.from({ length: 24 }, (_, index) => (
@@ -51,9 +68,7 @@ function ViewportClient() {
       }
     }}>
       <MobileShell title={section} tabs={tabs} linkComponent={Link}>
-        <MobileShellTopBarActions>
-          <button type="button" aria-label="Close Workshop" onClick={() => bridge.dismissModal()}>Close</button>
-        </MobileShellTopBarActions>
+        <MobileShellSession control={closeControl} menuItem={closeMenuItem} />
         <header className="c-workshop-header">
           <nav aria-label="Desktop navigation">
             {tabs.map((tab) => <a key={tab.key} href={tab.href}>{tab.label}</a>)}
@@ -67,14 +82,14 @@ function ViewportClient() {
           <button type="button" onClick={() => bridge.dismissModal()}>Return to Tavern</button>
           <p aria-live="polite">{action}</p>
           <button type="button" onClick={() => setAction('Final action completed')}>Final action</button>
-          <WorkshopBottomDrawer>
-            <WorkshopDrawerTrigger asChild>
+          <Drawer>
+            <DrawerTrigger asChild>
               <button type="button" className="verdictBar" aria-label="Open checks and adjustments">Checks and adjustments</button>
-            </WorkshopDrawerTrigger>
+            </DrawerTrigger>
             <WorkshopBottomDrawerContent aria-label="Checks and adjustments" closeLabel="Close checks and adjustments">
               <WorkshopOverlayHeader>
-                <WorkshopDrawerTitle>Checks and adjustments</WorkshopDrawerTitle>
-                <WorkshopDrawerDescription>View configuration check results.</WorkshopDrawerDescription>
+                <WorkshopBottomDrawerTitle>Checks and adjustments</WorkshopBottomDrawerTitle>
+                <WorkshopBottomDrawerDescription>View configuration check results.</WorkshopBottomDrawerDescription>
               </WorkshopOverlayHeader>
               <WorkshopOverlayBody>
                 <label>Check notes<input aria-label="Check notes" /></label>
@@ -83,7 +98,7 @@ function ViewportClient() {
                 <p aria-live="polite">{action}</p>
               </WorkshopOverlayBody>
             </WorkshopBottomDrawerContent>
-          </WorkshopBottomDrawer>
+          </Drawer>
         </main>
       </MobileShell>
     </div>

@@ -1,9 +1,7 @@
 import 'server-only';
 
-import {
-  createWorkshopBlobPlatform,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import {
   workshopPublicationWorkflowStatus,
 } from '#workshop/provider/publication-workflow-status';
@@ -23,7 +21,7 @@ function createWorkshopPublicationCleanupRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationCleanupService {
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopBlobProviderConfig(environment);
+  const blob = resolveWorkshopR2RuntimeConfig(environment);
   if (database.environment !== blob.environment) {
     throw new Error('Workshop publication cleanup environment isolation is invalid');
   }

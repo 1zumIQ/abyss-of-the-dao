@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  createSanitizedWorkshopFailure,
-  type SanitizedWorkshopFailure,
-} from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { enrichWorkshopFailureContext } from '@daoyuan/workshop-observability/server/failure-phase';
 
@@ -11,7 +9,7 @@ import { workshopDownloadRankingRuntimeHandlers } from './download-ranking-runti
 import { artifactHttpHandlers } from './materialized-artifact-runtime-handler';
 
 // Fail at the production runtime's first configuration boundary, before any IO.
-vi.mock(import('#workshop/provider/runtime-environment'), async (importOriginal) => ({
+vi.mock(import('@daoyuan/schema/workshop-runtime-environment'), async (importOriginal) => ({
   ...await importOriginal(),
   resolveWorkshopDeploymentEnvironment: () => {
     throw new Error('private bootstrap configuration');

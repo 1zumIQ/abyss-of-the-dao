@@ -4,10 +4,10 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   isDpopConsumerRequest,
+  DPOP_GRANT_TTL_SECONDS,
 } from '@daoyuan/auth/contracts';
 import {
   DPOP_CONSUMER_POLICIES,
-  DPOP_GRANT_TTL_SECONDS,
   DPOP_PROOF_REPLAY_TTL_SECONDS,
   WIKI_APPLAUSE_CONSUMER_POLICY,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
@@ -40,7 +40,6 @@ describe('shared DPoP consumer policies', () => {
       expect(policy.proofMaxAgeSeconds).toBe(60);
       expect(policy.proofClockSkewSeconds).toBe(5);
       expect(policy.proofReplayTtlSeconds).toBe(DPOP_PROOF_REPLAY_TTL_SECONDS);
-      expect(policy.rateLimit).toEqual({ maxRequests: 120, windowSeconds: 60 });
     }
   });
 

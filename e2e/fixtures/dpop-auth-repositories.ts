@@ -1,9 +1,9 @@
-import type { BoundDpopAttemptEnvelope, ConsumerPolicyId, DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
+import type { BoundDpopAttemptEnvelope, DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
+import type { DpopConsumerReplayClaim, DpopConsumerReplayPort } from '@daoyuan/auth/server/dpop-consumer';
 import type {
   DpopAttemptCompletion,
   DpopAttemptRepository,
   DpopAttemptState,
-  DpopSecurityRepository,
 } from '@daoyuan/auth/wiki/dpop-consumer';
 import type {
   ExternalEmbedAttemptCompletion,
@@ -57,24 +57,16 @@ export class RedisDpopAttemptRepository implements DpopAttemptRepository {
   }
 }
 
-export class RedisDpopSecurityRepository implements DpopSecurityRepository {
+class MemoryDpopReplayPort implements DpopConsumerReplayPort {
   private readonly proofs = new Map<string, number>();
 
-  claimProof(policyId: ConsumerPolicyId, jkt: string, proofId: string, ttlSeconds: number) {
+  claimProof({ policyId, jkt, proofId, ttlSeconds }: DpopConsumerReplayClaim) {
     const key = `${policyId}:${jkt}:${proofId}`;
     if ((this.proofs.get(key) ?? 0) > Date.now()) return Promise.resolve(false);
     this.proofs.set(key, Date.now() + ttlSeconds * 1_000);
     return Promise.resolve(true);
   }
 
-  // Rate-limit persistence is covered by repository tests, not this browser fixture.
-  consumeRequest() {
-    return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
-  }
-
-  consumeExchange() {
-    return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
-  }
 }
 
 export class RedisExternalEmbedAttemptRepository implements ExternalEmbedAttemptRepository {
@@ -124,10 +116,11 @@ export class RedisExternalEmbedAttemptRepository implements ExternalEmbedAttempt
 }
 
 const attempts = new RedisDpopAttemptRepository();
-const security = new RedisDpopSecurityRepository();
+const replay = new MemoryDpopReplayPort();
 const externalAttempts = new RedisExternalEmbedAttemptRepository();
 export const createRuntimeDpopAttemptRepository = () => attempts;
-export const createRuntimeDpopSecurityRepository = () => security;
+export const createRuntimeDpopReplayPort = () => replay;
+export const admitWikiSiteRequest = () => Promise.resolve({ allowed: true as const });
 export const createRuntimeExternalEmbedAttemptRepository = () => externalAttempts;
 
 class MemoryEmbedGrantRepository {

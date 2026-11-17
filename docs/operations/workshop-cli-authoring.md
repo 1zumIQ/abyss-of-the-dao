@@ -177,7 +177,13 @@ The status artifact retains the submission detail and the first validation
 findings page, with its total count. Review remaining evidence when that page is
 incomplete. Script Review is advisory and does not decide approval. Copy the
 mutation token from the detail actually reviewed: a changed token refuses the
-decision and requires reviewing current facts. Approval starts publication;
+decision and requires reviewing current facts. If you reviewed the Script Review
+report, copy its `scriptReview.viewToken` from `submission status --script-review`
+and pass it as `--analysis-view-token` when approving or rejecting. The explicit
+`creator submission approve` command accepts the same flag. Omit it if no report
+was reviewed; the CLI never fetches a newer token on your behalf.
+
+Approval starts publication;
 successful approval alone does not prove successful publication. Use publication
 status/wait and read the exact Registry release back to verify its new relations.
 To reject, use `submission reject` with `--reason` and the reviewed token;

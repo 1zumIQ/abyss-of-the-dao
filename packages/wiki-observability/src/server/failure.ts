@@ -61,6 +61,19 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
   return failure.failureId;
 }
 
+/**
+ * Writes one `console.warn` record: an expected or already-reported condition
+ * that operators count in Workers Logs. It opens no Workers Issue and sends
+ * nothing to Sentry.
+ */
+export function logWikiServerWarning(record: WikiServerFailureRecord): void {
+  try {
+    console.warn(JSON.stringify(record));
+  } catch {
+    // Diagnostics never replace the operation's response.
+  }
+}
+
 type WikiRequestFailureContext = Readonly<{
   method: string;
   path: string;
@@ -85,9 +98,13 @@ function requestPathname(path: string): string | undefined {
 /**
  * Uncaught render and route-handler errors. `responseStage` says whether the
  * response status had already been sent. The renderer's abort for a downstream
- * cancel of the render stream is recorded as a cancellation instead.
+ * cancel of the render stream is recorded as a cancellation instead. Returns
+ * the failure ID of the record, or undefined for a cancellation.
  */
-export function reportWikiRequestFailure(error: unknown, context: WikiRequestFailureContext): void {
+export function reportWikiRequestFailure(
+  error: unknown,
+  context: WikiRequestFailureContext,
+): string | undefined {
   const record = {
     operation: 'handle_next_request',
     method: context.method,
@@ -105,12 +122,8 @@ export function reportWikiRequestFailure(error: unknown, context: WikiRequestFai
     ...readFailurePhase(error),
   };
   if (isDownstreamRenderCancellation(error)) {
-    try {
-      console.warn(JSON.stringify({ event: 'wiki_request_canceled', ...record }));
-    } catch {
-      // Diagnostics never replace the failing operation's response.
-    }
-    return;
+    logWikiServerWarning({ event: 'wiki_request_canceled', ...record });
+    return undefined;
   }
-  logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);
+  return logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);
 }

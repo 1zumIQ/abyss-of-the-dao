@@ -9,7 +9,7 @@ import {
 import {
   and,
   eq,
-  isNull,
+  sql,
 } from 'drizzle-orm';
 
 import {
@@ -19,7 +19,6 @@ import {
 } from './drizzle-persistence-primitives';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import type {
-  PrivateImageGcClaim,
   WorkshopImageMaintenancePersistence,
 } from './persistence';
 
@@ -38,7 +37,6 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
             gcOutboxId: result.gcOutboxId,
           });
         case 'not_due':
-        case 'lease_held':
           return result;
         case 'not_found':
         case 'state_conflict':
@@ -46,170 +44,64 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
       }
     },
 
-    async claimPrivateImageGc(transaction, record) {
-      const [preliminaryObject] = await transaction
-        .select()
-        .from(workshopPrivateImageObjects)
-        .where(and(
-          eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
-          eq(workshopPrivateImageObjects.environment, record.environment),
-        ));
-      if (!preliminaryObject) return Object.freeze({ status: 'terminal' as const });
-      await lockMaintenanceLedgers(
-        transaction,
-        preliminaryObject.packageRecordId === null ? [] : [preliminaryObject.packageRecordId],
-        [],
-      );
-      const [sourceIntent] = await transaction
-        .select()
-        .from(workshopImageUploadIntents)
-        .where(and(
-          eq(
-            workshopImageUploadIntents.uploadIntentId,
-            preliminaryObject.sourceUploadIntentId,
-          ),
-          eq(workshopImageUploadIntents.environment, record.environment),
-        ))
-        .for('update');
-      if (!sourceIntent) throw new Error('Workshop private image source intent is missing');
-      const [object] = await transaction
-        .select()
-        .from(workshopPrivateImageObjects)
-        .where(and(
-          eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
-          eq(workshopPrivateImageObjects.environment, record.environment),
-        ))
-        .for('update');
-      if (!object) return Object.freeze({ status: 'terminal' as const });
-      const eligibility = classifyPrivateImageGc(object, sourceIntent, record);
-      if (eligibility.status !== 'due') return eligibility;
-
-      if (object.state !== 'pending_delete') {
-        return Object.freeze({ status: 'terminal' as const });
-      }
-      const deleteAttemptCount = object.deleteAttemptCount + 1;
-      const [claimed] = await transaction.update(workshopPrivateImageObjects).set({
-        deleteLeaseId: record.leaseId,
-        deleteLeaseAcquiredAt: record.now,
-        deleteLeaseExpiresAt: record.leaseExpiresAt,
-        deleteAttemptCount,
-        deleteFailureCode: null,
-        updatedAt: record.now,
-      }).where(and(
-        eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
-        eq(workshopPrivateImageObjects.state, object.state),
-        eq(workshopPrivateImageObjects.referenceCount, 0),
-        isNull(workshopPrivateImageObjects.quotaReleasedAt),
-      )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-      if (!claimed) throw new Error('Workshop private image GC could not claim the due object');
-      const cleanup: PrivateImageGcClaim = Object.freeze({
-        privateObjectId: object.privateObjectId,
-        leaseId: record.leaseId,
-        pathname: asServerOwnedPathname(object.pathname),
-        deleteAttemptCount,
-      });
-      return Object.freeze({ status: 'claimed' as const, cleanup });
-    },
-
-    async completePrivateImageGc(transaction, record) {
-      const [preliminaryObject] = await transaction
-        .select({
-          packageRecordId: workshopPrivateImageObjects.packageRecordId,
-          ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
-        })
-        .from(workshopPrivateImageObjects)
-        .where(eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId));
-      if (!preliminaryObject) return null;
+    async deletePrivateImage(transaction, record, deleteBlob, now) {
+      const [source] = await transaction.select({
+        packageRecordId: workshopPrivateImageObjects.packageRecordId,
+        ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+        sourceUploadIntentId: workshopPrivateImageObjects.sourceUploadIntentId,
+      }).from(workshopPrivateImageObjects).where(and(
+        eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
+        eq(workshopPrivateImageObjects.environment, record.environment),
+      ));
+      if (!source) return { status: 'terminal' };
       const ledgers = await lockMaintenanceLedgers(
         transaction,
-        preliminaryObject.packageRecordId === null ? [] : [preliminaryObject.packageRecordId],
-        [preliminaryObject.ownerProfileId],
+        source.packageRecordId === null ? [] : [source.packageRecordId],
+        [source.ownerProfileId],
       );
-      const [object] = await transaction
-        .select()
-        .from(workshopPrivateImageObjects)
-        .where(and(
-          eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
-          eq(workshopPrivateImageObjects.state, 'pending_delete'),
-          eq(workshopPrivateImageObjects.referenceCount, 0),
-          eq(workshopPrivateImageObjects.deleteLeaseId, record.leaseId),
-          isNull(workshopPrivateImageObjects.quotaReleasedAt),
-        ))
-        .for('update');
-      if (!object || object.pendingDeleteAt === null) return null;
-      const usage = ledgers.get(object.ownerProfileId);
-      if (
-        !usage
-        || usage.unpublishedPrivateBlobBytes < object.byteLength
-      ) {
-        return null;
-      }
-      const [completed] = await transaction.update(workshopPrivateImageObjects).set({
-        state: 'deleted',
-        deletedAt: object.deletedAt ?? record.completedAt,
-        deleteLeaseId: null,
-        deleteLeaseAcquiredAt: null,
-        deleteLeaseExpiresAt: null,
-        deleteFailureCode: null,
-        deleteNextAttemptAt: null,
-        quotaReleasedAt: record.completedAt,
-        updatedAt: record.completedAt,
-      }).where(and(
-        eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
-        eq(workshopPrivateImageObjects.state, object.state),
-        eq(workshopPrivateImageObjects.referenceCount, 0),
-        eq(workshopPrivateImageObjects.deleteLeaseId, record.leaseId),
-        isNull(workshopPrivateImageObjects.quotaReleasedAt),
-      )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-      if (!completed) return null;
-      await transaction.update(workshopProfileUsage).set({
-        unpublishedPrivateBlobBytes:
-          usage.unpublishedPrivateBlobBytes - object.byteLength,
-        updatedAt: record.completedAt,
-      }).where(eq(workshopProfileUsage.profileId, object.ownerProfileId));
-      return Object.freeze({ status: 'completed' as const });
-    },
+      const [intent] = await transaction.select().from(workshopImageUploadIntents).where(
+        eq(workshopImageUploadIntents.uploadIntentId, source.sourceUploadIntentId),
+      ).for('update');
+      if (!intent) throw new Error('Workshop private image source intent is missing');
 
-    async failPrivateImageGc(transaction, record) {
-      const [preliminaryObject] = await transaction
-        .select({ packageRecordId: workshopPrivateImageObjects.packageRecordId })
-        .from(workshopPrivateImageObjects)
-        .where(eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId));
-      if (!preliminaryObject) return null;
-      await lockMaintenanceLedgers(
-        transaction,
-        preliminaryObject.packageRecordId === null ? [] : [preliminaryObject.packageRecordId],
-        [],
-      );
-      const [object] = await transaction
-        .select()
-        .from(workshopPrivateImageObjects)
-        .where(and(
-          eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
-          eq(workshopPrivateImageObjects.state, 'pending_delete'),
-          eq(workshopPrivateImageObjects.referenceCount, 0),
-          eq(workshopPrivateImageObjects.deleteLeaseId, record.leaseId),
-          isNull(workshopPrivateImageObjects.quotaReleasedAt),
-        ))
-        .for('update');
-      if (!object) return null;
-      const [failed] = await transaction.update(workshopPrivateImageObjects).set({
-        deleteLeaseId: null,
-        deleteLeaseAcquiredAt: null,
-        deleteLeaseExpiresAt: null,
-        deleteFailureCode: record.failureCode,
-        deleteNextAttemptAt: record.nextAttemptAt,
-        updatedAt: record.failedAt,
-      }).where(and(
+      // Entry content can reuse its pathname after quota release. Keep the row
+      // locked through R2 deletion and confirmation so a duplicate cannot
+      // delete the next object that occupies that pathname.
+      const [object] = await transaction.select().from(workshopPrivateImageObjects).where(
         eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
-        eq(workshopPrivateImageObjects.state, object.state),
-        eq(workshopPrivateImageObjects.referenceCount, 0),
-        eq(workshopPrivateImageObjects.deleteLeaseId, record.leaseId),
-        isNull(workshopPrivateImageObjects.quotaReleasedAt),
-      )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-      return failed
-        ? Object.freeze({ status: 'retryable' as const, retryAt: record.nextAttemptAt })
-        : null;
+      ).for('update');
+      if (!object) return { status: 'terminal' };
+      const eligibility = classifyPrivateImageGc(object, intent, record);
+      if (eligibility.status !== 'due') return eligibility;
+      const usage = ledgers.get(object.ownerProfileId);
+      if (!usage || usage.unpublishedPrivateBlobBytes < object.byteLength) {
+        throw new Error('Workshop private image GC could not release its quota');
+      }
+
+      const failure = await deleteBlob(asServerOwnedPathname(object.pathname));
+      const settledAt = now();
+      const updatedAt = sql`greatest(${workshopPrivateImageObjects.updatedAt}, ${settledAt})`;
+      const target = eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId);
+      if (failure) {
+        await transaction.update(workshopPrivateImageObjects).set({
+          deleteFailureCode: 'BLOB_DELETE_FAILED',
+          updatedAt,
+        }).where(target);
+        return { status: 'retryable', failure };
+      }
+
+      await transaction.update(workshopPrivateImageObjects).set({
+        state: 'deleted',
+        deletedAt: settledAt,
+        deleteFailureCode: null,
+        quotaReleasedAt: settledAt,
+        updatedAt,
+      }).where(target);
+      await transaction.update(workshopProfileUsage).set({
+        unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes - object.byteLength,
+        updatedAt: settledAt,
+      }).where(eq(workshopProfileUsage.profileId, object.ownerProfileId));
+      return { status: 'completed' };
     },
   } satisfies WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction>);
 }

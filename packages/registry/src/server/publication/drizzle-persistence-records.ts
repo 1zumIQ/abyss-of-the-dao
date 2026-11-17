@@ -1,25 +1,27 @@
 import {
   registryOpeningDirectoryLocatorSchemaV1,
+  decodeRegistrySnapshotDescriptorWire,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
   registrySha256Schema,
   registryTrustDomainSchema,
-  decodeRegistrySnapshotDescriptorWire,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV4,
-  type RegistrySnapshotPublicationSourceEnvelopeV4,
+  type RegistrySnapshotPublicationSourceDataV5,
+  type RegistrySnapshotPublicationSourceEnvelopeV5,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
@@ -39,7 +41,6 @@ import {
   type RegistryPublicationEnvironment,
   type RegistryPublicationFailureRead,
   type RegistryPublicationHeadRead,
-  type RegistryPublicationClaim,
   type RegistryPublicationObjectRead,
   type RegistryPublicationRequestRead,
   type RegistryPublicationSnapshotRead,
@@ -47,7 +48,11 @@ import {
 
 export type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
 export type ObjectRow = typeof workshopRegistryObjects.$inferSelect;
-type SnapshotRow = typeof workshopRegistrySnapshots.$inferSelect;
+type SnapshotRow = typeof workshopRegistrySnapshots.$inferSelect & Readonly<{
+  indexPathname: string;
+  indexSha256: string;
+  indexByteLength: number;
+}>;
 type HeadRow = typeof workshopRegistryHeadProjection.$inferSelect;
 
 export const uuidV7Schema = z.uuidv7();
@@ -56,13 +61,10 @@ const sha256Schema = registrySha256Schema;
 const safeNonnegativeIntegerSchema = z.number().int().nonnegative().safe();
 /** @alias Publication request IDs are UUIDv7 values. */
 export const requestIdSchema = uuidV7Schema;
-const claimTokenSchema = uuidV7Schema;
 const idempotencyKeySchema = z.string().min(1).max(255).refine(
   (value) => value.trim() === value,
   'Registry idempotency key must not have surrounding whitespace',
 );
-const claimedBySchema = z.string().trim().min(1).max(255);
-const leaseSecondsSchema = z.number().int().min(1).max(3_600);
 const isoTimestampSchema = z.iso.datetime();
 const objectUrlSchema = z.url().max(2_048).refine(
   (value) => value.startsWith('https://'),
@@ -86,36 +88,6 @@ export const prepareInputSchema = z.strictObject({
   releaseDocumentObjectId: uuidV7Schema.nullish(),
 });
 
-const claimInputBaseShape = {
-  environment: environmentSchema,
-  trustDomain: registryTrustDomainSchema,
-  claimedBy: claimedBySchema,
-  claimToken: claimTokenSchema,
-  leaseSeconds: leaseSecondsSchema,
-} as const;
-
-export const claimInputSchema = z.discriminatedUnion('claimScope', [
-  z.strictObject({
-    ...claimInputBaseShape,
-    claimScope: z.literal('release'),
-    expectedRequestId: requestIdSchema,
-  }),
-  z.strictObject({
-    ...claimInputBaseShape,
-    claimScope: z.literal('renewal'),
-    expectedRequestId: requestIdSchema,
-  }),
-  z.strictObject({
-    ...claimInputBaseShape,
-    claimScope: z.literal('metadata'),
-  }),
-]);
-
-export const queueInspectionInputSchema = z.strictObject({
-  environment: environmentSchema,
-  trustDomain: registryTrustDomainSchema,
-});
-
 export const idempotencyReadInputSchema = z.strictObject({
   environment: environmentSchema,
   idempotencyKey: idempotencyKeySchema,
@@ -133,13 +105,8 @@ export const packageWithdrawalReservationInputSchema = z.strictObject({
   trustDomain: registryTrustDomainSchema,
 });
 
-export const fenceSchema = z.strictObject({
-  requestId: requestIdSchema,
-  claimToken: claimTokenSchema,
-});
-
 export const planInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   indexObjectId: uuidV7Schema,
   snapshotId: uuidV7Schema,
   indexSha256: sha256Schema,
@@ -148,38 +115,30 @@ export const planInputSchema = z.strictObject({
 });
 
 export const writtenInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   objectId: uuidV7Schema,
   url: objectUrlSchema,
   etag: etagSchema,
 });
 
 export const verifiedInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   objectId: uuidV7Schema,
 });
 
 export const snapshotReadyInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   snapshotId: uuidV7Schema,
   descriptorEnvelope: z.unknown(),
 });
 
 export const failureInputSchema = z.strictObject({
   requestId: requestIdSchema,
-  claimToken: claimTokenSchema,
   failureEnvelope: z.unknown(),
 });
 
-export const renewInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  claimToken: claimTokenSchema,
-  claimedBy: claimedBySchema,
-  leaseSeconds: leaseSecondsSchema,
-});
-
 export const finalizePostCasInputSchema = z.strictObject({
-  fence: fenceSchema,
+  requestId: requestIdSchema,
   snapshotId: uuidV7Schema,
   currentEtag: etagSchema,
 });
@@ -275,8 +234,8 @@ function canonicalHash(value: unknown): string {
 }
 
 export function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV4;
-  source: RegistrySnapshotPublicationSourceDataV4;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV5;
+  source: RegistrySnapshotPublicationSourceDataV5;
   hash: string;
 }> {
   try {
@@ -469,13 +428,8 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
       sourceEnvelope: source.envelope,
       source: source.source,
       sourceHash: source.hash,
-      queueOrdinal: registryGenerationSchema.parse(row.queueOrdinal.toString()),
       status: row.status,
       allocatedGeneration: generation,
-      attemptCount: safeNonnegativeIntegerSchema.parse(row.attemptCount),
-      claimToken: row.claimToken,
-      claimedBy: row.claimedBy,
-      leaseExpiresAt: exactIso(row.leaseExpiresAt),
       failure,
       completedAt: exactIso(row.completedAt),
       createdAt: row.createdAt.toISOString(),
@@ -582,6 +536,15 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
     const descriptor = row.descriptorEnvelope === null && row.descriptorHash === null
       ? null
       : decodeDescriptor(row.descriptorEnvelope, row.descriptorHash);
+    if (descriptor !== null && (
+      descriptor.descriptor.trustDomain !== trustDomain
+      || descriptor.descriptor.generation !== row.generation.toString()
+      || descriptor.descriptor.indexPath !== row.indexPathname
+      || descriptor.descriptor.indexSha256 !== row.indexSha256
+      || descriptor.descriptor.indexByteLength !== row.indexByteLength
+    )) {
+      throw persistenceError('object_conflict', 'Registry descriptor does not match its Index object');
+    }
     if ((row.descriptorEnvelope === null) !== (row.descriptorHash === null)) {
       throw new TypeError('Registry snapshot descriptor is incomplete');
     }
@@ -685,17 +648,6 @@ export function canonicalEqual(left: unknown, right: unknown): boolean {
   }
 }
 
-export async function acquireWriterLock(
-  transaction: WorkshopDatabaseTransaction,
-  trustDomain: RegistryPublicationEnvironment,
-): Promise<void> {
-  await transaction.execute(sql`
-    select pg_advisory_xact_lock(
-      hashtextextended(${'daoyuan.workshop.registry:' + trustDomain}, 0)
-    )
-  `);
-}
-
 export async function readRequestRow(
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
@@ -722,15 +674,27 @@ export async function readRequestByIdempotencyKeyRow(
   return rows[0] ?? null;
 }
 
+export function selectSnapshotRows(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    ...getTableColumns(workshopRegistrySnapshots),
+    indexPathname: workshopRegistryObjects.pathname,
+    indexSha256: workshopRegistryObjects.canonicalSha256,
+    indexByteLength: workshopRegistryObjects.canonicalByteLength,
+  }).from(workshopRegistrySnapshots).innerJoin(workshopRegistryObjects, and(
+    eq(workshopRegistryObjects.objectId, workshopRegistrySnapshots.indexObjectId),
+    eq(workshopRegistryObjects.environment, workshopRegistrySnapshots.environment),
+  ));
+}
+
 export async function readSnapshotByRequestRow(
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
   lock = false,
 ): Promise<SnapshotRow | null> {
-  const query = transaction.select().from(workshopRegistrySnapshots)
+  const query = selectSnapshotRows(transaction)
     .where(eq(workshopRegistrySnapshots.requestId, requestId))
     .limit(1);
-  const rows = lock ? await query.for('update') : await query;
+  const rows = lock ? await query.for('update', { of: workshopRegistrySnapshots }) : await query;
   return rows[0] ?? null;
 }
 
@@ -739,10 +703,10 @@ export async function readSnapshotRow(
   snapshotId: string,
   lock = false,
 ): Promise<SnapshotRow | null> {
-  const query = transaction.select().from(workshopRegistrySnapshots)
+  const query = selectSnapshotRows(transaction)
     .where(eq(workshopRegistrySnapshots.snapshotId, snapshotId))
     .limit(1);
-  const rows = lock ? await query.for('update') : await query;
+  const rows = lock ? await query.for('update', { of: workshopRegistrySnapshots }) : await query;
   return rows[0] ?? null;
 }
 
@@ -779,28 +743,6 @@ export async function readHeadRow(
     environment,
   )).limit(1);
   return row ?? null;
-}
-
-export function asClaimedRequest(
-  request: RegistryPublicationRequestRead,
-): RegistryPublicationClaim['request'] {
-  if (
-    request.status !== 'running'
-    || request.allocatedGeneration === null
-    || request.claimToken === null
-    || request.claimedBy === null
-    || request.leaseExpiresAt === null
-  ) {
-    throw persistenceError('data_integrity', 'Claimed Registry request is incomplete');
-  }
-  return Object.freeze({
-    ...request,
-    status: 'running' as const,
-    allocatedGeneration: request.allocatedGeneration,
-    claimToken: request.claimToken,
-    claimedBy: request.claimedBy,
-    leaseExpiresAt: request.leaseExpiresAt,
-  });
 }
 
 export function asNonterminalReleaseRequest(
@@ -1026,6 +968,6 @@ export function releasePackageRelationIds(
   return Object.freeze([...new Set([
     ...Object.keys(source.release.dependencies),
     ...Object.keys(source.release.conflicts),
-  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))]
+  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))]
     .sort(compareBinaryText));
 }

@@ -3,11 +3,11 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   en: {
     loadingRank: "Loading rank",
-    rankUnavailable: "Rank is currently unavailable",
+    rankUnavailable: "Rank unavailable",
     unranked: "Unranked",
     topTen: "Top 10",
     topHundred: "Top 100",
-    beyondTopHundred: "Beyond the top 100",
+    beyondTopHundred: "Beyond top 100",
     rankNumber: "Rank {p0}",
   },
   zh: {

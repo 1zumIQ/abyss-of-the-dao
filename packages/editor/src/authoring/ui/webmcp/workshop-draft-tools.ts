@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/publishing/agent-knowledge/client';
 import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import {
   deleteAsset,

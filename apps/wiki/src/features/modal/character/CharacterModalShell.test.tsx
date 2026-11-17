@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
@@ -301,8 +301,7 @@ function renderShellElement({
   const resolveRoute = resolveRootSlotModalRoute;
   const shell = (
     <CharacterModalShell
-      character={character}
-      version={version}
+      entry={{ kind: 'builtin', version, character }}
       linkableCharacters={navigationCharacters}
       loreEntriesForLinks={loreEntriesForLinks}
       availableVersions={availableVersions}
@@ -473,7 +472,7 @@ describe('CharacterModalShell', () => {
     try {
       const markup = renderToString(renderShellElement({ characterSequenceVersion: 'v51' }));
 
-      expect(markup).not.toContain("Return to the previous item");
+      expect(markup).not.toContain("Back");
       expect(getItemSpy).not.toHaveBeenCalledWith(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
     } finally {
       getItemSpy.mockRestore();
@@ -487,7 +486,7 @@ describe('CharacterModalShell', () => {
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     await user.click(within(dialog).getByRole('button', { name: "Add 林若悠 to favorites" }));
     expect(within(dialog).getByRole('button', { name: "Remove 林若悠 from favorites" })).toHaveAttribute('aria-pressed', 'true');
-    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['林若悠']));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['wiki:1']));
     await user.click(within(dialog).getByRole('button', { name: "Share" }));
     expect(await screen.findByRole('heading', { name: "Share 林若悠" })).toBeInTheDocument();
   });
@@ -677,8 +676,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v52');
 
     const dialog = screen.getByRole('dialog', { name: '韩立' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     fireEvent.click(screen.getByRole('button', { name: "Expand details" }));
     content.scrollTop = 28;
@@ -725,9 +723,10 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    const summary = dialog.querySelector<HTMLDivElement>('.c-character-modal__summary');
-    if (!content || !summary) throw new Error('Expected mobile modal content and summary');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
+    const heading = within(content).getByRole('heading', { level: 2, name: '林若悠' });
+    const summary = Array.from(content.children).find((child) => child.contains(heading));
+    if (!(summary instanceof HTMLElement)) throw new Error('Expected the details summary');
 
     Object.defineProperty(summary, 'offsetHeight', { configurable: true, value: 20 });
     Object.defineProperty(content, 'clientHeight', { configurable: true, value: 4 });
@@ -750,8 +749,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     vi.useFakeTimers();
     try {
@@ -789,8 +787,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     vi.useFakeTimers();
     try {
@@ -799,13 +796,8 @@ describe('CharacterModalShell', () => {
         vi.advanceTimersByTime(840);
       });
 
-      const highlight = document.querySelector('.c-shared-fragment-highlight');
-      if (!(highlight instanceof HTMLElement)) {
-        throw new Error('Expected shared fragment highlight');
-      }
-
-      fireEvent.click(within(highlight).getByRole('button', { name: "View share comment" }));
-      expect(document.body.querySelector('.c-shared-message-popover')).toHaveTextContent('这段很关键');
+      fireEvent.click(screen.getByRole('button', { name: "View comment" }));
+      expect(screen.getByText('这段很关键')).toBeInTheDocument();
 
       content.scrollTop = 1;
       fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
@@ -814,7 +806,7 @@ describe('CharacterModalShell', () => {
         touches: [{ clientX: 220, clientY: 246 }],
       });
 
-      expect(document.body.querySelector('.c-shared-message-popover')).not.toBeInTheDocument();
+      expect(screen.queryByText('这段很关键')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -826,8 +818,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
-    if (!content) throw new Error('Expected mobile modal content');
+    const content = within(dialog).getByRole('region', { name: 'Character details' });
 
     vi.useFakeTimers();
     try {
@@ -1218,12 +1209,12 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration('v49');
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
+      await user.click(screen.getByRole('button', { name: "Back" }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(goSpy).not.toHaveBeenCalled();
@@ -1325,7 +1316,7 @@ describe('CharacterModalShell', () => {
     try {
       const rendered = renderShell(overlapping ? {
         characterSequenceVersion: 'v51',
-        children: <CharacterModalShell character={qiao} version="v51" linkableCharacters={[lin, qiao]} surface="default" />,
+        children: <CharacterModalShell entry={{ kind: 'builtin', version: 'v51', character: qiao }} linkableCharacters={[lin, qiao]} surface="default" />,
       } : {});
       await waitForPreferenceHydration();
       scrollToSpy.mockClear();
@@ -1422,8 +1413,7 @@ describe('CharacterModalShell', () => {
             }}
           >
             <CharacterModalShell
-              character={lin}
-              version="v51"
+              entry={{ kind: 'builtin', version: 'v51', character: lin }}
               linkableCharacters={[lin, qiao]}
               availableVersions={['v49', 'v51']}
               surface="default"
@@ -1708,7 +1698,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY)).toBeNull();
@@ -1918,7 +1908,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.queryByRole('button', { name: "Return to the previous item" })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: "Back" })).not.toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
         expect(window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY)).toBeNull();
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
@@ -1951,7 +1941,7 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
         expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
@@ -1988,7 +1978,7 @@ describe('CharacterModalShell', () => {
         expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
       });
 
-      await user.click(screen.getByRole('button', { name: "Return to the previous item" }));
+      await user.click(screen.getByRole('button', { name: "Back" }));
 
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
@@ -2013,7 +2003,7 @@ describe('CharacterModalShell', () => {
     const linkedRender = renderShell({ character: qiao, navigationCharacters: [lin, qiao, huo] });
     await waitForPreferenceHydration();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Return to the previous item" })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: "Back" })).toBeInTheDocument();
       expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     });
 

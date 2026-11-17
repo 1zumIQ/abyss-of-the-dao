@@ -8,9 +8,14 @@ import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/con
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
+import { anyAbortSignal } from '@daoyuan/ui/embed/abort-signal';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, FileQuestion, LockKeyhole } from 'lucide-react';
-import { workshopExactReleasePagePath, workshopModalEntryEmbedPath } from '@daoyuan/domain/entry-index';
+import {
+  WORKSHOP_OPENING_PRESETS_EMBED_PATH,
+  workshopExactReleasePagePath,
+  workshopModalEntryEmbedPath,
+} from '@daoyuan/content/workshop-identity';
 import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
 import { workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
@@ -37,7 +42,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
   const [state, setState] = useState<PreviewState>({ kind: 'loading', revision: '', retry: -1 });
   const canonicalPath = entry
     ? workshopModalEntryEmbedPath(entry.packageId, entry.version, entry.entryId)
-    : '/workshop/embed/opening-presets';
+    : WORKSHOP_OPENING_PRESETS_EMBED_PATH;
   const revision = `${sessionRevision}:${canonicalPath}`;
 
   useEffect(() => {
@@ -47,7 +52,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     };
     const fetcher: typeof fetch = (input, init) => request(
       input,
-      { ...init, signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal },
+      { ...init, signal: init?.signal ? anyAbortSignal([controller.signal, init.signal]) : controller.signal },
     );
     if (!entry) {
       const dispose = installOpeningDirectoryBridge(window, async signal => {
@@ -92,6 +97,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     presentation={entry ? 'modal' : 'page'}
     busy={current.kind === 'loading'}
     icon={current.kind === 'loading' ? undefined : login ? <LockKeyhole strokeWidth={1.5} /> : current.kind === 'missing' ? <FileQuestion strokeWidth={1.5} /> : <CircleAlert strokeWidth={1.5} />}
+    tone={current.kind === 'error' ? 'error' : 'neutral'}
     title={current.kind === 'loading' ? t("loading_preview") : login ? current.kind === 'login' ? t("sign_in_to_continue_previewing") : t("this_account_has_no_access") : current.kind === 'missing' ? t("content_unavailable") : t("preview_temporarily_unavailable")}
     description={login ? t("sign_in_with_discord_to_continue_previewing") : t("previews_contain_only_published_content_currently_available")}
     action={login ? <LoginAction returnTo={canonicalPath}>{t("sign_in_with_discord")}</LoginAction>

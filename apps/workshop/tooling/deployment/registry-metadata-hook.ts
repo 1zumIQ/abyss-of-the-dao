@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   registryMetadataQueueMessageCodec,
   type RegistryMetadataQueueMessageDataV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/metadata-queue-message';
 import {
   pushWorkshopCloudflareQueueMessage,
   resolveWorkshopCloudflareQueueId,

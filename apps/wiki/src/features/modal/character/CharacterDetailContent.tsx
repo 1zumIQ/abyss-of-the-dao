@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import {
   type ReactNode,
@@ -8,58 +8,64 @@ import {
   useCallback,
   useMemo,
 } from 'react';
-import {
-  hasFemalePortraitVariant,
-  type CharacterRecord,
-  type PortraitAsset,
-  type PortraitVariant,
-} from '@daoyuan/content/character/domain';
+import type { PortraitVariant } from '@daoyuan/content/character/domain';
+import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
-import { InfoGrid } from '@/shared/character/InfoGrid';
 import { TextAvatar } from '@/shared/character/TextAvatar';
+import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
+import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
+import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
+import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { ModalVersionSelect } from "./ModalVersionSelect";
 import { ShareButton, SharedFragmentHighlight } from '@daoyuan/sharing/ui';
-import { buildCharacterTermLinks } from '@daoyuan/content/terms/domain';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import type { ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import {
   ModalMedia,
   type ModalMediaRenderRequest,
 } from '@daoyuan/modal/media';
-import {
-  ModalPortraitControls,
-  projectCharacterModalImageGroups,
-} from '@daoyuan/modal/portrait-controls';
+import { ModalPortraitControls } from '@daoyuan/modal/portrait-controls';
 import { prefetchWikiModalImageThumbnails, WikiModalMediaImage, WikiModalPortraitPreviewImage } from '../WikiModalImage';
+import { messages } from '../messages';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
+import {
+  characterEntryImageGroups,
+  characterEntryPortraitVariants,
+  characterEntryView,
+  type CharacterEntry,
+  type CharacterEntryView,
+} from './character-entry';
+import { CharacterEntryFacts } from './CharacterEntryFacts';
 
-const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
+const NO_CHARACTER_NAMES: string[] = [];
 
 export interface CharacterDetailContentProps {
-  character: CharacterRecord;
-  version: VersionKey;
-  linkableCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
-  navigationCharacters?: readonly Pick<CharacterRecord, 'name' | 'aliases'>[];
-  favorite: boolean;
-  onToggleFavorite?: (name: string) => void;
-  onVersionChange?: (version: VersionKey, characterName: string) => void;
-  availableVersions?: readonly VersionKey[];
-  onNavigate?: (name: string) => void;
-  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  onIntentPrefetchCharacter?: (name: string) => void;
-  onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
+  entry: CharacterEntry;
+  /** The characters and Lore entries the body links, which `characterEntryTermLinks` answers. */
+  characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
+  favorite: boolean;
+  onToggleFavorite?: (id: WikiEntryId) => void;
+  /** Switches a game version's character to another version; without it the version is a static tag. */
+  onVersionChange?: (version: VersionKey, characterName: string) => void;
+  /** The release switch of a Workshop character; without it the source is a static tag. */
+  workshopRelease?: WorkshopReleaseChoice;
+  availableVersions?: readonly VersionKey[];
+  onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
+  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
+  onIntentPrefetchCharacterLink?: (link: MarkdownTermLink, term: string) => void;
+  onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
   shareLanding?: ShareLandingPayload;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
   sharedMessageDismissSignal?: number;
   className?: string;
   showDesktopActions?: boolean;
-  showVersionSelect?: boolean;
   linkCharacters?: boolean;
   openingImage?: ModalOpeningImage;
   mediaPreviewCloseSignal?: number;
@@ -78,17 +84,17 @@ export interface CharacterDetailContentProps {
   activePortraitIndex?: number;
   onPortraitIndexChange?: (index: number) => void;
   onActivePortraitChange?: (portrait: PortraitAsset) => void;
+  /** Whether page links in the entry's info open in a new tab, as an embed's do. */
+  openLinksInNewTab?: boolean;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
-const noopVersionChange: NonNullable<CharacterDetailContentProps['onVersionChange']> = () => {};
-const noopNavigate: NonNullable<CharacterDetailContentProps['onNavigate']> = () => {};
 
 type CharacterPortraitMediaProps = Pick<
   CharacterDetailContentProps,
   | 'activePortraitIndex'
   | 'activePortraitVariant'
-  | 'character'
+  | 'entry'
   | 'excludedPortraitThemes'
   | 'isMobileViewport'
   | 'mediaAction'
@@ -97,13 +103,12 @@ type CharacterPortraitMediaProps = Pick<
   | 'onPortraitIndexChange'
   | 'onPortraitVariantChange'
   | 'openingImage'
-  | 'version'
-> & { initialPortraitVariant?: PortraitVariant };
+> & { initialPortraitVariant?: PortraitVariant; view: CharacterEntryView };
 
 function CharacterPortraitMedia({
   activePortraitIndex,
   activePortraitVariant,
-  character,
+  entry,
   excludedPortraitThemes,
   initialPortraitVariant,
   isMobileViewport = false,
@@ -113,17 +118,17 @@ function CharacterPortraitMedia({
   onPortraitIndexChange,
   onPortraitVariantChange,
   openingImage,
-  version,
+  view: { name, stateKey, images },
 }: CharacterPortraitMediaProps) {
   const { locale } = useLocale();
   const effectivePortraitVariant = activePortraitVariant ?? initialPortraitVariant ?? 'male';
-  const portraits = useMemo(() => character.images.filter((image) => (
+  const portraits = useMemo(() => images.filter((image) => (
     image.url.trim().length > 0
     && !excludedPortraitThemes?.has(image.theme)
-  )), [character.images, excludedPortraitThemes]);
+  )), [images, excludedPortraitThemes]);
   const groups = useMemo(
-    () => projectCharacterModalImageGroups(portraits, locale),
-    [portraits, locale],
+    () => characterEntryImageGroups(entry.kind, portraits, locale),
+    [entry.kind, portraits, locale],
   );
 
   const renderPortrait = useCallback((request: ModalMediaRenderRequest<PortraitAsset>) => (
@@ -144,8 +149,8 @@ function CharacterPortraitMedia({
 
   return (
     <ModalMedia
-      key={`${version}:${character.id}`}
-      label={character.name}
+      key={stateKey}
+      label={name}
       groups={groups}
       activeGroupId={activePortraitVariant}
       activeIndex={activePortraitIndex}
@@ -154,8 +159,8 @@ function CharacterPortraitMedia({
       warmImages={warmPortraits}
       fallback={(
         <TextAvatar
-          alt={character.name}
-          text={character.name.slice(0, 2)}
+          alt={name}
+          text={name.slice(0, 2)}
           className="c-character-modal__media-image c-text-avatar--large"
         />
       )}
@@ -189,26 +194,24 @@ function CharacterPortraitMedia({
 }
 
 export function CharacterDetailContent({
-  character,
-  version,
-  linkableCharacters,
-  navigationCharacters,
+  entry,
+  characterLinks,
+  loreLinks,
   favorite,
   onToggleFavorite = noopToggleFavorite,
-  onVersionChange = noopVersionChange,
+  onVersionChange,
+  workshopRelease,
   availableVersions,
-  onNavigate = noopNavigate,
+  onNavigateCharacterLink,
   onNavigateLoreLink,
-  onIntentPrefetchCharacter,
+  onIntentPrefetchCharacterLink,
   onIntentPrefetchLoreLink,
-  loreLinks,
   shareLanding,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
   sharedMessageDismissSignal,
   className,
   showDesktopActions = true,
-  showVersionSelect = true,
   linkCharacters = true,
   openingImage,
   mediaPreviewCloseSignal,
@@ -227,39 +230,22 @@ export function CharacterDetailContent({
   activePortraitIndex,
   onPortraitIndexChange,
   onActivePortraitChange,
+  openLinksInNewTab,
 }: CharacterDetailContentProps) {
-  const effectiveLinkableCharacters = linkableCharacters ?? navigationCharacters ?? EMPTY_LINKABLE_CHARACTERS;
-  const allMatchableNames = useMemo(() => {
-    const names: string[] = [];
-    for (const item of effectiveLinkableCharacters) {
-      names.push(item.name);
-      for (const alias of item.aliases) {
-        if (alias) names.push(alias);
-      }
-    }
-    return names;
-  }, [effectiveLinkableCharacters]);
-  const characterMarkdownLinks = useMemo(
-    () => buildCharacterTermLinks(version, effectiveLinkableCharacters),
-    [effectiveLinkableCharacters, version],
-  );
-  const navigateCharacterMarkdownLink = useCallback((link: MarkdownTermLink, term: string) => {
-    const targetName = link.target?.kind === 'character' ? link.target.name : term;
-    onNavigate(targetName);
-  }, [onNavigate]);
-  const prefetchCharacterMarkdownLink = useCallback((link: MarkdownTermLink, term: string) => {
-    const targetName = link.target?.kind === 'character' ? link.target.name : term;
-    onIntentPrefetchCharacter?.(targetName);
-  }, [onIntentPrefetchCharacter]);
+  const t = useTranslations(messages);
+  const tWorkshop = useTranslations(workshopMessages);
+  const view = useMemo(() => characterEntryView(entry), [entry]);
+  // Share links belong to a game version's character.
+  const version = entry.kind === 'builtin' ? entry.version : null;
 
   const currentExcludeNames = useMemo(
-    () => new Set([character.name, ...character.aliases.filter(Boolean)]),
-    [character],
+    () => new Set([view.name, ...view.aliases.filter(Boolean)]),
+    [view.name, view.aliases],
   );
-  const activeShareLanding = shareLanding?.name === character.name && shareLanding.version === version
+  const activeShareLanding = shareLanding?.name === view.name && shareLanding.version === version
     ? shareLanding
     : undefined;
-  const showFemalePortraitToggle = hasFemalePortraitVariant(character);
+  const showFemalePortraitToggle = characterEntryPortraitVariants(entry).female;
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding?.message;
 
@@ -267,9 +253,19 @@ export function CharacterDetailContent({
     <div className={['c-character-detail-content', 'c-modal-portrait__layout', className].filter(Boolean).join(' ')}>
       {showDesktopActions ? (
         <div className="c-character-detail-content__actions">
-          <ShareButton characterName={character.name} version={version} portrait={sharePortraitVariant} />
+          {version === null ? null : (
+            <ShareButton characterName={view.name} version={version} portrait={sharePortraitVariant} />
+          )}
+          {entry.kind === 'workshop' ? (
+            <WorkshopInfoButton
+              entry={entry.workshop}
+              openLinksInNewTab={openLinksInNewTab}
+              className="c-character-modal__control-btn"
+            />
+          ) : null}
           <FavoriteButton
-            characterName={character.name}
+            characterName={view.name}
+            favoriteId={view.entryId}
             favorite={favorite}
             onToggleFavorite={onToggleFavorite}
             className="c-character-modal__control-btn"
@@ -280,7 +276,8 @@ export function CharacterDetailContent({
       <CharacterPortraitMedia
         activePortraitIndex={activePortraitIndex}
         activePortraitVariant={activePortraitVariant}
-        character={character}
+        entry={entry}
+        view={view}
         excludedPortraitThemes={excludedPortraitThemes}
         initialPortraitVariant={activeShareLanding?.portrait}
         isMobileViewport={isMobileViewport}
@@ -290,11 +287,12 @@ export function CharacterDetailContent({
         onPortraitIndexChange={onPortraitIndexChange}
         onPortraitVariantChange={onPortraitVariantChange}
         openingImage={openingImage}
-        version={version}
       />
 
       <div
         ref={contentRef}
+        role="region"
+        aria-label={t('characterDetails')}
         className={['c-character-modal__content', 'c-modal-portrait__content', 'c-scroll-region', contentClassName]
           .filter(Boolean)
           .join(' ')}
@@ -303,16 +301,28 @@ export function CharacterDetailContent({
           <div className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
               <div className="c-character-modal__title-row">
-                <h2><SearchHighlightedText text={character.name} /></h2>
+                <h2><SearchHighlightedText text={view.name} /></h2>
                 <CharacterGenderSymbol
-                  gender={character.gender}
+                  gender={view.gender}
                   supportsFemalePortrait={showFemalePortraitToggle}
                 />
-                {showVersionSelect ? (
+                {version === null ? (
+                  workshopRelease ? (
+                    <WorkshopReleaseSelect
+                      release={workshopRelease}
+                      className="c-character-modal__version-tag"
+                      staticClassName="c-character-modal__version-tag--static"
+                    />
+                  ) : (
+                    <span className="c-character-modal__version-tag c-character-modal__version-tag--static">
+                      {tWorkshop('workshopSource')}
+                    </span>
+                  )
+                ) : onVersionChange ? (
                   <ModalVersionSelect
                     version={version}
                     availableVersions={availableVersions}
-                    onVersionChange={(nextVersion) => onVersionChange(nextVersion, character.name)}
+                    onVersionChange={(nextVersion) => onVersionChange(nextVersion, view.name)}
                   />
                 ) : (
                   <span className="c-character-modal__version-tag c-character-modal__version-tag--static">
@@ -323,7 +333,7 @@ export function CharacterDetailContent({
             </div>
             {mobileActionMenu}
           </div>
-          <InfoGrid character={character} />
+          <CharacterEntryFacts entry={entry} openLinksInNewTab={openLinksInNewTab} />
         </div>
         <div
           ref={bodyRef}
@@ -332,17 +342,15 @@ export function CharacterDetailContent({
           aria-hidden={isBodyHidden || undefined}
         >
           <MarkdownSection
-            value={character.rawText}
-            characterNames={allMatchableNames}
+            value={view.body}
+            characterNames={NO_CHARACTER_NAMES}
             excludeNames={currentExcludeNames}
-            onNavigate={onNavigate}
-            onNavigateCharacterLink={navigateCharacterMarkdownLink}
+            onNavigateCharacterLink={onNavigateCharacterLink}
             onNavigateLoreLink={onNavigateLoreLink}
-            onIntentPrefetchCharacter={onIntentPrefetchCharacter}
-            onIntentPrefetchCharacterLink={onIntentPrefetchCharacter ? prefetchCharacterMarkdownLink : undefined}
+            onIntentPrefetchCharacterLink={onIntentPrefetchCharacterLink}
             onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
             linkCharacters={linkCharacters}
-            characterLinks={characterMarkdownLinks}
+            characterLinks={characterLinks}
             loreLinks={loreLinks}
             onFragmentSelectionChange={onFragmentSelectionChange}
             isFragmentShareOpen={isFragmentShareOpen}

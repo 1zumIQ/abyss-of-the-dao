@@ -19,7 +19,9 @@ import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/
 import { encodeRegistryCanonicalJson, registryIndexWireSchemaV2, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
+import {
+  createPublishedWorkshopTrustedCatalogLoader,
+} from '@daoyuan/validation/resolution/server/published-catalog';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -56,9 +58,10 @@ async function createCompiledFixture() {
   const compiled = compileDymodContent({submissionContent: content, verifiedPublicBlobs: []});
   const built = await buildDymodArchive(compiled, options);
   const verified = await readDymodArchive(built.artifactBytes, {...options, expectedArtifactSha256: built.artifactSha256});
-  // The ReleaseDocument follows the signed Manifest's version, as the projector does.
+  // An imageless EC 1 release down-levels to Manifest v2; its ReleaseDocument follows the signed version, as the projector does.
+  expect(compiled.manifestVersion).toBe(2);
   const documentIdentity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, {
-    schemaVersion: 3, contentVersion: 1, package: content.package, summary: content.summary, tags: content.tags,
+    schemaVersion: compiled.manifestVersion === 4 ? 4 : 3, contentVersion: compiled.manifestVersion === 2 ? 1 : compiled.manifestPayloadSource.contentVersion, package: content.package, summary: content.summary, tags: content.tags,
     artifact: {sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip'},
     dependencies: content.dependencies, conflicts: content.conflicts, entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {},
     ordering: content.ordering, readme: null, styles: {}, assets: {},
@@ -79,7 +82,6 @@ describe('compiled character creator Workshop installation', () => {
   it('accepts the actual bundled Regex through signed archive and Tavern projection without losing its body', () => {
     const {regex, built, verified} = compiledFixture;
     const document = verified.files.find(file => file.path === `regex/${dymodTestEntryId}.json`);
-    expect(document).toBeDefined();
     expect(document!.bytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ENTRY_DOCUMENT_BYTES);
     expect(built.artifactBytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ARTIFACT_BYTES);
     const archived = regexEntrySchemaV1.parse(JSON.parse(new TextDecoder().decode(document!.bytes)));

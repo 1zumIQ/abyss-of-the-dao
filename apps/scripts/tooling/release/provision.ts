@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 
 import { blocked } from '@daoyuan/cli/operation';
 import { requireCloudflareZoneId } from '@daoyuan/cli/target';
-import type { ProvisionContext, ReleaseContext, ScriptsProvision } from '@daoyuan/ops-cli/app';
+import type { ProvisionContext, ReleaseContext, ScriptsProvision } from '@daoyuan/app-manifest/provisions';
 
 import { buildScriptAssets, getScriptOutputPaths } from '../build/build-script-assets';
 import { readWranglerAuthToken } from '../cdn/script-cloudflare-auth';

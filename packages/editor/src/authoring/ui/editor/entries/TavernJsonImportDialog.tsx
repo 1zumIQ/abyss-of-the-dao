@@ -11,9 +11,9 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, Check, FileJson, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
+import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import {
   parseTavernJsonImport,
-  WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
   type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportExistingEntry,
   type TavernJsonImportModeV1,
@@ -22,8 +22,6 @@ import {
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 import {
-  WorkshopModal,
-  WorkshopModalClose,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
@@ -31,6 +29,7 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
@@ -108,7 +107,7 @@ function TavernJsonImportSession({
     const sequence = ++fileReadSequence.current;
     setFileName(file.name);
     setSourceError(null);
-    if (file.size > WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES) {
+    if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
       setReadingFile(false);
       setSource('');
       setSourceError({ messageKey: "tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport" });
@@ -364,9 +363,9 @@ function TavernJsonImportSession({
         </FeedbackHint>
         {preview === null ? (
           <>
-            <WorkshopModalClose asChild>
+            <DialogClose asChild>
               <Button type="button" variant="outline" disabled={busy}>{translateCopy("tavernjsonimportsession.cancelImport")}</Button>
-            </WorkshopModalClose>
+            </DialogClose>
             <Button
               type="button"
               disabled={busy || readingFile || source.length === 0 || sourceError !== null}
@@ -378,9 +377,9 @@ function TavernJsonImportSession({
           </>
         ) : (
           <>
-            <WorkshopModalClose asChild>
+            <DialogClose asChild>
               <Button type="button" variant="outline" disabled={busy}>{translateCopy("tavernjsonimportsession.cancelImport")}</Button>
-            </WorkshopModalClose>
+            </DialogClose>
             {/* Entries already created stay; editing would import them again. */}
             {failures.length === 0 ? (
               <Button
@@ -446,7 +445,7 @@ export function TavernJsonImportDialog({
   onOpenChange,
 }: TavernJsonImportDialogProps) {
   return (
-    <WorkshopModal
+    <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!importing || nextOpen) onOpenChange(nextOpen);
@@ -460,6 +459,6 @@ export function TavernJsonImportDialog({
           onImport={onImport}
         />
       ) : null}
-    </WorkshopModal>
+    </Dialog>
   );
 }

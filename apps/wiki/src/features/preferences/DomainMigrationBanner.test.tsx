@@ -69,7 +69,7 @@ describe('DomainMigrationBanner', () => {
     expect(screen.getByText("Migrate favorites and version")).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "Migration actions" })).toBeInTheDocument();
 
-    await user.click(await screen.findByRole('button', { name: /Migrate favorites and visit the new site/ }));
+    await user.click(await screen.findByRole('button', { name: /Migrate and visit/ }));
 
     expect(navigate).toHaveBeenCalledTimes(1);
     const destination = navigate.mock.calls[0][0] as string;
@@ -78,7 +78,7 @@ describe('DomainMigrationBanner', () => {
     expect(decodeMigrationCode(code)).toMatchObject({
       ok: true,
       value: {
-        favorites: ['韩立', '林若悠'],
+        favorites: ['wiki:139', 'wiki:2'],
         defaultVersion: 'v49',
         returnTo: '/v49/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       },
@@ -107,7 +107,7 @@ describe('DomainMigrationBanner', () => {
     expect(decodeMigrationCode(code)).toMatchObject({
       ok: true,
       value: {
-        favorites: ['韩立'],
+        favorites: ['wiki:139'],
         returnTo: '/v52',
       },
     });
@@ -138,13 +138,16 @@ describe('DomainMigrationBanner', () => {
   });
 
   it('refuses oversized payloads before navigating', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from({ length: 51 }, (_, index) => `角色${index}`)));
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 2,
+      data: Array.from({ length: 51 }, (_, index) => `wiki:${index + 1}`),
+    }));
     const user = userEvent.setup();
     const navigate = vi.fn();
 
     renderBanner({ navigate });
 
-    await user.click(await screen.findByRole('button', { name: /Migrate favorites and visit the new site/ }));
+    await user.click(await screen.findByRole('button', { name: /Migrate and visit/ }));
 
     expect(navigate).not.toHaveBeenCalled();
     expect(await screen.findByRole('status')).toHaveTextContent(/favorites exceed the transfer limit/);
@@ -159,7 +162,7 @@ describe('DomainMigrationBanner', () => {
     renderBanner({ navigate, returnPath: '/v52/characters/%E9%9F%A9%E7%AB%8B' });
 
     expect(await screen.findByRole('button', { name: /Visit the new site/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Migrate favorites again/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Migrate again/ })).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(MIGRATION_STARTED_STORAGE_KEY) ?? 'null')).toEqual({
       schemaVersion: 1,
       data: '2026-07-02T00:00:00.000Z',

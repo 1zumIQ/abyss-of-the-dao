@@ -1,20 +1,13 @@
 import { isPlainJsonObject } from '@daoyuan/schema/canonical-json';
-import { isWellFormedUnicode } from '@daoyuan/schema/text';
+import { isWellFormedUnicode, normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import {
   workshopEntryTextSchema as entryTextSchema,
   workshopEntryLabelSchema as entryLabelSchema,
-  workshopNormalizedTextSchema as normalizedTextSchema,
 } from '@daoyuan/domain/dymod/content-text';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import {
-  IMAGE_COMMENT_MAX_LENGTH,
-  IMAGE_NAME_MAX_LENGTH,
-  imageCommentSchema,
-  imageNameSchema,
-  imageSchemaV2,
-} from '@daoyuan/content/images';
+import { imageCommentSchema, imageNameSchema, imageSchemaV2 } from '@daoyuan/content/images';
 
 const addDuplicateIssues = <Item extends string | number>(
   items: readonly Item[],
@@ -244,11 +237,6 @@ const sourceImageSchemaV1 = z.strictObject({
   comment: imageCommentSchema.optional(),
 });
 
-export { workshopDymodEntityDisplayNameSchemaV1 as worldbookEntityDisplayNameSchemaV1 };
-export {
-  IMAGE_COMMENT_MAX_LENGTH as WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
-  IMAGE_NAME_MAX_LENGTH as WORKSHOP_IMAGE_NAME_MAX_LENGTH,
-};
 
 /** Released Worldbook entity body; Character entries share it. */
 export const worldbookEntitySchemaV1 = z.strictObject({

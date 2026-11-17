@@ -1,4 +1,5 @@
 import { workshopInstallableEntries } from '@daoyuan/domain/entry-content/facts';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
@@ -237,7 +238,9 @@ function resolvePackageIntentAction(
     const candidates = pkg.releases.filter(release => release.availability === 'available' && (requestedVersion === null || release.version === requestedVersion));
     if (candidates.length > 0 && candidates.every(release => registryReleaseRuntimeEntryCount(release.counts) === 0)) throw new PresetOnlyPackageSelectionError();
   }
-  const packageType = request.packageId.startsWith('dlc:') ? 'dlc' : 'mod';
+  // The request and the pinned Index decode the same package ID.
+  const packageType = workshopPackageTypeOf(pkg.packageId);
+  if (packageType === undefined) throw new TypeError('Expected a decoded package ID');
   if (
     request.intent.operation === 'add-unlocked'
     && (

@@ -2,24 +2,17 @@
 import 'server-only';
 
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
-  generateCharacterMarkdownStaticParams as generateCharacterParams,
-  generateLoreMarkdownStaticParams as generateLoreParams,
   handleCharacterMarkdownRoute as handleCharacterRoute,
   handleLoreMarkdownRoute as handleLoreRoute,
+  handleWorkshopEntryMarkdownRoute as handleWorkshopEntryRoute,
   type CharacterMarkdownParams,
   type LoreMarkdownParams,
+  type WorkshopEntryMarkdownParams,
 } from '@/platform/publishing/server/agent-markdown-routes';
 
-export type { CharacterMarkdownParams, LoreMarkdownParams };
-
-export function generateCharacterMarkdownStaticParams() {
-  return generateCharacterParams(isAgentFriendlyEnabled(process.env));
-}
-
-export function generateLoreMarkdownStaticParams() {
-  return generateLoreParams(isAgentFriendlyEnabled(process.env));
-}
+export type { CharacterMarkdownParams, LoreMarkdownParams, WorkshopEntryMarkdownParams };
 
 export function handleCharacterMarkdownRoute(
   params: Promise<CharacterMarkdownParams>,
@@ -33,4 +26,11 @@ export function handleLoreMarkdownRoute(
   mode: 'direct' | 'negotiated',
 ) {
   return handleLoreRoute(params, mode, isAgentFriendlyEnabled(process.env));
+}
+
+export function handleWorkshopEntryMarkdownRoute(
+  params: Promise<WorkshopEntryMarkdownParams>,
+  kind: WikiEntryKind,
+) {
+  return handleWorkshopEntryRoute(params, kind, isAgentFriendlyEnabled(process.env));
 }

@@ -1,5 +1,4 @@
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
@@ -13,6 +12,9 @@ import {
   type WorkshopTavernPlanTargetPackageV2,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
@@ -62,10 +64,12 @@ import {
 import type {
   LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
-import type {
-  RegistryIndex,
-  RegistrySnapshotDescriptorWireV1,
+import {
+  assertRegistryPreviewClosureBudgetUsageV1,
+  type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 
 import type {
   LocalPreviewTavernApplyRejectionV1,
@@ -81,14 +85,12 @@ import {
 } from './tavern-apply-evidence';
 
 import {
-  workshopTavernApplyPlanWorkerResponseSchemaV1,
-  type WorkshopTavernApplyPlanWorkerResponseV1,
+  workshopTavernApplyPlanWorkerResponseSchema,
+  type WorkshopTavernApplyPlanWorkerResponse,
 } from './tavern-apply-protocol';
 
 type TavernPlanBaseInput = Readonly<{
-  requestId: string;
   snapshotId: string;
-  sessionRevision: number;
   descriptor: RegistrySnapshotDescriptorWireV1;
   index: RegistryIndex;
   snapshot: LocalSnapshotV1;
@@ -114,6 +116,14 @@ type TavernRemovalPlanInput = TavernPlanBaseInput & Readonly<{
 }>;
 
 type TavernPlanInput = TavernProposalPlanInput | TavernRemovalPlanInput;
+
+type TavernLogicalApplyPlan = Readonly<{
+  plan: WorkshopTavernApplyPlanWorkerResponse['plan'];
+  releaseDocuments: readonly Readonly<{
+    release: WorkshopTavernReleaseIdentityV1;
+    hydrated: HydratedReleaseDocumentV1;
+  }>[];
+}>;
 
 type TavernInstalledPackage = NonNullable<
   NonNullable<LocalSnapshotV1['tavern']>['installation']
@@ -1280,8 +1290,8 @@ function createSourcePackages(
 }
 
 /**
- * Reuses the complete source-package owner before advertising an apply
- * capability. The plan constructor repeats the same validation at execution.
+ * Runs the source-package checks before advertising an apply capability.
+ * The logical plan also validates source packages when it builds the draft.
  * Null means the source packages can be planned; otherwise the rejected check.
  */
 export function preflightWorkshopTavernApplySourceV1(
@@ -1754,13 +1764,12 @@ function targetCardRegexState(
 }
 
 /**
- * Creates one complete logical source/target plan. The Worker never receives
- * Tavern write capabilities or allocates host identities; signed evidence is
- * transferred only for releases that the Controller must independently prove.
+ * Creates the logical source/target plan and selects its signed evidence.
+ * Preflight can validate the plan and its transfer budget without copying bytes.
  */
 export function createWorkshopTavernApplyPlanDraft(
   input: TavernPlanInput,
-): WorkshopTavernApplyPlanWorkerResponseV1 {
+): TavernLogicalApplyPlan {
   if (
     input.snapshot.format !== 'workshop-tavern-snapshot'
     || input.snapshot.tavern?.snapshotId !== input.snapshotId
@@ -1848,10 +1857,7 @@ export function createWorkshopTavernApplyPlanDraft(
     releaseByKey.set(key, pkg.release);
   }
   const documents = hydratedReleaseLookup(input.evidenceClosure);
-  const evidence: WorkshopTavernReleaseIdentityV1[] = [];
-  const releaseDocuments: WorkshopTavernApplyPlanWorkerResponseV1[
-    'releaseDocuments'
-  ] = [];
+  const releaseDocuments: Array<TavernLogicalApplyPlan['releaseDocuments'][number]> = [];
   for (const key of [...evidenceKeys].sort()) {
     const release = releaseByKey.get(key);
     const hydrated = documents.get(key);
@@ -1867,10 +1873,9 @@ export function createWorkshopTavernApplyPlanDraft(
         ...(evidence === undefined ? {} : { evidence }),
       });
     }
-    evidence.push(requireAvailableEvidenceRelease(input, release));
     releaseDocuments.push({
       release: requireAvailableEvidenceRelease(input, release),
-      bytes: hydrated.canonicalBytes,
+      hydrated,
     });
   }
 
@@ -1883,7 +1888,7 @@ export function createWorkshopTavernApplyPlanDraft(
         generation: input.descriptor.generation,
         indexSha256: input.descriptor.indexSha256,
       },
-      evidence,
+      evidence: releaseDocuments.map(({ release }) => release),
       source: {
         componentSelection: sourceSelection,
         packages: sourcePackages,
@@ -1911,14 +1916,43 @@ export function createWorkshopTavernApplyPlanDraft(
     })
   ));
 
-  return withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanWorkerResponseSchemaV1.parse({
+  withPlanFailureReason('plan-contract-invalid', () => {
+    let releaseDocumentBytes = 0;
+    for (const { hydrated } of releaseDocuments) {
+      const size = hydrated.canonicalByteLength;
+      if (!Number.isSafeInteger(size) || size <= 0 || size > RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) {
+        throw new TypeError('Expected bounded ReleaseDocument bytes');
+      }
+      releaseDocumentBytes += size;
+    }
+    assertRegistryPreviewClosureBudgetUsageV1({
+      releases: releaseDocuments.length,
+      entries: 0,
+      releaseDocumentBytes,
+    });
+  });
+  return { plan, releaseDocuments };
+}
+
+const applyPlanResponseFieldsSchema = workshopTavernApplyPlanWorkerResponseSchema.omit({ plan: true });
+
+/** Each response owns its buffers so a transfer cannot detach cached evidence. */
+export function createWorkshopTavernApplyPlanResponse(
+  request: Pick<WorkshopTavernApplyPlanWorkerResponse, 'requestId' | 'sessionRevision'>,
+  draft: TavernLogicalApplyPlan,
+): WorkshopTavernApplyPlanWorkerResponse {
+  const releaseDocuments = draft.releaseDocuments.map(({ release, hydrated }) => ({
+    release,
+    bytes: hydrated.canonicalBytes,
+  }));
+  return {
+    ...withPlanFailureReason('plan-contract-invalid', () => applyPlanResponseFieldsSchema.parse({
       source: 'daoyuan-workshop-tavern-apply-worker',
       type: 'apply-plan',
-      requestId: input.requestId,
-      sessionRevision: input.sessionRevision,
-      plan,
+      requestId: request.requestId,
+      sessionRevision: request.sessionRevision,
       releaseDocuments,
-    })
-  ));
+    })),
+    plan: draft.plan,
+  };
 }

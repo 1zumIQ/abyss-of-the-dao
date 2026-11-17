@@ -25,6 +25,8 @@
 /* Container width determines one-row or two-row declarations independently of viewport breakpoints. */
 .c-relations-list {
   container-type: inline-size;
+  /* Its head, rows and toolbars run to the panel's edges, so it leaves out the panel's inset. */
+  padding: 0;
 }
 
 .c-relations-list__empty {
@@ -325,6 +327,8 @@
 /* Registry resolution preview. */
 .c-relations-preview {
   min-width: 0;
+  /* Its head, rows and toolbars run to the panel's edges, so it leaves out the panel's inset. */
+  padding: 0;
 }
 
 .c-relations-preview__body {

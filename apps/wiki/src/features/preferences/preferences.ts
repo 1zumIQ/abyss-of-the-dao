@@ -1,4 +1,4 @@
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   OPT_IN_CHARACTER_IMAGE_THEMES,
   normalizePortraitVariant,

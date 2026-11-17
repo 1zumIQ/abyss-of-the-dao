@@ -1,8 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "tsBuildInfoFile": "../../node_modules/.tmp/workflow-dispatch-tsconfig.test.tsbuildinfo"
-  },
-  "include": ["vitest.config.ts", "src/**/*.test.ts"],
-  "exclude": []
-}

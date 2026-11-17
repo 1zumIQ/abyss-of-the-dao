@@ -7,14 +7,14 @@ import { messages } from './messages';
 import {
   type KeyboardEvent,
   useRef,
-  useState,
 } from 'react';
 
-import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content';
+import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
   TextDiffScopeHint,
 } from '@daoyuan/review/ui/text-diff-scope-hint';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
+import { useHistoryEntryState } from '@daoyuan/workshop-client/shell/use-history-entry-state';
 import { Badge } from '@daoyuan/ui/badge';
 
 import './ReviewDiffCompact.css';
@@ -398,6 +398,10 @@ function getDiffTabs(locale: Locale = DEFAULT_LOCALE) {
 
 type DiffTabId = ReturnType<typeof getDiffTabs>[number]['id'];
 
+function decodeDiffTab(value: unknown): DiffTabId | null {
+  return getDiffTabs().find((tab) => tab.id === value)?.id ?? null;
+}
+
 export interface ReviewDiffCompactProps {
   diff: ReviewDiffDisplayData;
 }
@@ -422,8 +426,11 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
     assets: diff.summary.assetChanges,
     text: diff.summary.textFileChanges,
   };
-  const [active, setActive] = useState<DiffTabId>(
+  // The open tab is recorded on the history entry, so returning to the diff reopens it.
+  const [active, setActive] = useHistoryEntryState<DiffTabId>(
+    'review-diff-tab',
     () => getDiffTabs(locale).find((tab) => counts[tab.id] > 0)?.id ?? 'package',
+    decodeDiffTab,
   );
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 

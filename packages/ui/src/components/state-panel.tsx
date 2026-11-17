@@ -7,6 +7,8 @@ import { cn } from '@daoyuan/ui/cn';
 export type StatePanelProps = Readonly<{
   className?: string;
   icon?: ReactNode;
+  /** `error` marks a failure; `neutral` covers missing, locked and empty states. */
+  tone?: 'neutral' | 'error';
   eyebrow?: ReactNode;
   title: ReactNode;
   description: ReactNode;
@@ -22,6 +24,7 @@ export type StatePanelProps = Readonly<{
 export function StatePanel({
   className,
   icon,
+  tone = 'neutral',
   eyebrow,
   title,
   description,
@@ -29,7 +32,10 @@ export function StatePanel({
   details,
 }: StatePanelProps) {
   return (
-    <section className={cn('c-state-panel', icon ? 'c-state-panel--illustrated' : undefined, className)}>
+    <section
+      className={cn('c-state-panel', icon ? 'c-state-panel--illustrated' : undefined, className)}
+      data-tone={tone}
+    >
       <div className="c-state-panel__summary">
         {icon ? <div className="c-state-panel__icon" aria-hidden="true">{icon}</div> : null}
         {eyebrow ? <p className="c-state-panel__eyebrow">{eyebrow}</p> : null}

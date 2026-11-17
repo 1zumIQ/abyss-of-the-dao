@@ -9,9 +9,13 @@ function administration(): NotificationAdministrationBackend {
 }
 
 export const notificationAdministrationBackend: NotificationAdministrationBackend = {
-  list: (page) => administration().list(page),
+  announcements: (query) => administration().announcements(query),
+  messages: (query) => administration().messages(query),
   get: (id) => administration().get(id),
-  create: (command) => administration().create(command),
+  send: (request) => administration().send(request),
+  retract: (request) => administration().retract(request),
+  senders: () => administration().senders(),
+  pauseSender: (command) => administration().pauseSender(command),
   edit: (id, command) => administration().edit(id, command),
   remove: (id, command) => administration().remove(id, command),
 };

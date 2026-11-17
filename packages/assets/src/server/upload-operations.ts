@@ -2,13 +2,15 @@ import 'server-only';
 
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   beginImageUploadCommandCodec,
   begunImageUploadSchemaV1,
   type BegunImageUploadV1,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+} from '@daoyuan/domain/normalized-image';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 

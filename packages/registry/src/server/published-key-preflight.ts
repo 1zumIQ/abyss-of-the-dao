@@ -2,9 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import {
-  dymodKeyIdSchema,
-} from '@daoyuan/domain/dymod/manifest-wire';
+import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   type DymodTrustDomain,
 } from '@daoyuan/domain/dymod/key-registry';

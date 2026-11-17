@@ -4,13 +4,12 @@ import {
   assetIdSchema,
   assetPathSchemaV1,
   blobIdSchema,
-  draftStylePathSchemaV1,
   entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
-  packageIdentitySchemaV1,
-  semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageIdentitySchemaV1, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindSchemaAt,
@@ -88,7 +87,7 @@ const reviewTextFileDiffSchemaV1 = z.strictObject({
 const reviewRelationDiffSchemaV1 = z.strictObject({
   kind: z.enum(['added', 'removed', 'changed']),
   relation: z.enum(['dependency', 'conflict']),
-  targetId: labelSchema,
+  targetId: workshopNormalizedLabelSchema,
   beforeRange: semverRangeSchema.nullable(),
   afterRange: semverRangeSchema.nullable(),
 }).superRefine((change, context) => {
@@ -167,7 +166,7 @@ const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
 
 const projectedAssetSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
-  label: labelSchema,
+  label: workshopNormalizedLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
 });

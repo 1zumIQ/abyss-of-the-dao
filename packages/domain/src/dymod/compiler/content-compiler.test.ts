@@ -6,18 +6,21 @@ import { describe, expect, it } from 'vitest';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
 import {
-  WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
+  DYMOD_CONTENT_COMPILER_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
   DYMOD_CONTENT_COMPILER_PROFILE_V3,
+  DYMOD_CONTENT_COMPILER_PROFILE_V4,
   type DymodContentCompilerProfileV1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   submissionContentDataSchemaV1,
   submissionContentDataSchema,
@@ -77,11 +80,16 @@ function frozenSource(hash: string, sequence: number) {
   };
 }
 
-function publicBlob(hash: string, sequence: number) {
+/** Profile v4 publishes package-shared images; shipped profiles published release-keyed ones. */
+type ImageLayout = 'package' | 'release';
+
+function publicBlob(hash: string, sequence: number, layout: ImageLayout = 'package') {
   const source = frozenSource(hash, sequence);
   return {
     blobId: source.blobId,
-    url: `https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.0.0/assets/${hash}.webp`,
+    url: layout === 'package'
+      ? `https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/assets/${hash}.webp`
+      : `https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.0.0/assets/${hash}.webp`,
     sha256: source.sha256,
     mimeType: source.mimeType,
     width: source.width,
@@ -194,11 +202,72 @@ function createContent(): SubmissionContentDataV1 {
 
 function createInput(
   content: CompileDymodContentInput['submissionContent'] = createContent(),
+  layout: ImageLayout = 'package',
 ): CompileDymodContentInput {
   return {
     submissionContent: content,
-    verifiedPublicBlobs: [publicBlob(nightHash, 2), publicBlob(snowHash, 1)],
+    verifiedPublicBlobs: [publicBlob(nightHash, 2, layout), publicBlob(snowHash, 1, layout)],
   };
+}
+
+/** The fixture without any published image: no asset, entity image, or resource reference. */
+function createImagelessContent(): SubmissionContentDataV1 {
+  const content = createContent();
+  const character = content.entries[characterEntryId];
+  const lore = content.entries[worldbookEntryId];
+  if (character?.type !== 'character' || lore?.type !== 'worldbook') throw new Error('Expected entity fixtures');
+  return submissionContentDataSchemaV1.parse({
+    ...content,
+    entries: {
+      ...content.entries,
+      [characterEntryId]: {
+        ...character,
+        content: { ...character.content, worldbook: { ...character.content.worldbook, content: 'Snow.' }, images: [] },
+      },
+      [worldbookEntryId]: {
+        ...lore,
+        content: { ...lore.content, worldbook: { ...lore.content.worldbook, content: 'Night snow.' }, images: [] },
+      },
+    },
+    readme: '[Documentation](https://example.com/docs?q=snow)',
+    styles: { 'assets/theme.css': '.snow { color: white; }' },
+    assets: {},
+  });
+}
+
+function asEntryContentV2(content: SubmissionContentDataV1, scripts: Readonly<Record<string, unknown>> = {}) {
+  return submissionContentDataSchema.parse({
+    ...content,
+    contentVersion: dymodTestContentVersion,
+    openingPresets: {},
+    entries: {
+      ...content.entries,
+      ...Object.fromEntries(Object.entries(scripts).map(([id, script]) => [id, { type: 'script', content: script }])),
+    },
+    ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: Object.keys(scripts) },
+  });
+}
+
+const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
+const script = {
+  name: 'Round counter',
+  enabled: true,
+  content: "eventOn('message_received', () => {});",
+  info: '',
+  button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+  data: { rounds: 0, labels: ['a'] },
+  export_with: { data: true, button: false },
+};
+
+function compiledDigest(compiled: ReturnType<typeof compileDymodContent>): string {
+  return createHash('sha256').update(requireCanonicalJson({
+    manifestVersion: compiled.manifestVersion,
+    manifestPayloadSource: compiled.manifestPayloadSource,
+    files: compiled.files.map((file) => ({
+      path: file.path,
+      sha256: createHash('sha256').update(file.bytes).digest('hex'),
+    })),
+  })).digest('hex');
 }
 
 function createImageHeavyInput(
@@ -267,6 +336,18 @@ function fileSource(
   return decoder.decode(file.bytes);
 }
 
+/**
+ * Recorded output of the release-keyed fixture under each shipped profile:
+ * canonical payload source and file digests. Profile v4 must never move these.
+ */
+const SHIPPED_PROFILE_DIGESTS = {
+  'v1': '89dd050ae39f28ad3b57f01a0c16c4ac22f2e1b6996b778e177e94dce83d8ffa',
+  'v1-manifest-v2': '1aac0f6de480b0c58f129d72f3befa2387fc5399fa64e8a91f9b97e0ac6a9ab4',
+  'v2': '1aac0f6de480b0c58f129d72f3befa2387fc5399fa64e8a91f9b97e0ac6a9ab4',
+  'v3': '1aac0f6de480b0c58f129d72f3befa2387fc5399fa64e8a91f9b97e0ac6a9ab4',
+  'v3-manifest-v3': 'e089313645d1cd495dfed616372c79c9bf44d5b6a4ca8435429ec5e74d4e7488',
+};
+
 describe('dymod content compiler', () => {
   it.each(['worldbook', 'readme', 'css'] as const)('stops oversized %s expansion before resolving later resources', (kind) => {
     const content = createContent();
@@ -292,10 +373,11 @@ describe('dymod content compiler', () => {
 
     const first = compileDymodContent(input);
     const second = compileDymodContent(input, {
-      profile: DYMOD_CONTENT_COMPILER_PROFILE_V3,
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V4,
     });
 
     expect(first).toEqual(second);
+    expect(first.manifestVersion).toBe(4);
     expect(input).toEqual(before);
     expect(first.files.map(({ path }) => path)).toEqual([
       'README.md',
@@ -407,11 +489,23 @@ describe('dymod content compiler', () => {
       },
     } as Parameters<typeof requireSignedCompiledDymodContent>[2];
 
+    expect(compiled.manifestVersion).toBe(4);
     expect(requireSignedCompiledDymodContent(
+      input,
+      DYMOD_CONTENT_COMPILER_PROFILE_V4,
+      manifest,
+    )).toEqual(compiled);
+    // A release with images has only its v4 meaning; relabelling it v3 cannot close.
+    expect(() => requireSignedCompiledDymodContent(
+      input,
+      DYMOD_CONTENT_COMPILER_PROFILE_V4,
+      { ...manifest, schemaVersion: 3 } as Parameters<typeof requireSignedCompiledDymodContent>[2],
+    )).toThrow(DymodSignedOutputClosureError);
+    expect(() => requireSignedCompiledDymodContent(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V3,
       manifest,
-    )).toEqual(compiled);
+    )).toThrow(DymodSignedOutputClosureError);
 
     const tampered = structuredClone(manifest);
     const readme = tampered.payload.files.find(({ path }) => path === 'README.md');
@@ -419,7 +513,7 @@ describe('dymod content compiler', () => {
     readme.byteLength += 1;
     expect(() => requireSignedCompiledDymodContent(
       input,
-      DYMOD_CONTENT_COMPILER_PROFILE_V3,
+      DYMOD_CONTENT_COMPILER_PROFILE_V4,
       tampered,
     )).toThrow(DymodSignedOutputClosureError);
   });
@@ -455,16 +549,17 @@ describe('dymod content compiler', () => {
   });
 
   it('fails closed instead of dispatching an unknown frozen compiler profile', () => {
-    const unsupportedProfile = {
-      ...DYMOD_CONTENT_COMPILER_PROFILE_V3,
-      schemaVersion: 4,
-    } as unknown as DymodContentCompilerProfileV1;
-
-    expect(() => compileDymodContent(createInput(), {
-      profile: unsupportedProfile,
-    })).toThrow(expect.objectContaining({
-      code: 'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
-    }));
+    for (const unsupportedProfile of [
+      { ...DYMOD_CONTENT_COMPILER_PROFILE_V4, schemaVersion: 5 },
+      { ...DYMOD_CONTENT_COMPILER_PROFILE_V3, schemaVersion: 4 },
+      { ...DYMOD_CONTENT_COMPILER_PROFILE_V4, schemaVersion: 3 },
+    ] as unknown as DymodContentCompilerProfileV1[]) {
+      expect(() => compileDymodContent(createInput(), {
+        profile: unsupportedProfile,
+      })).toThrow(expect.objectContaining({
+        code: 'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
+      }));
+    }
   });
 
   it('preserves entry Markdown raw HTML while rewriting managed image references', () => {
@@ -707,7 +802,7 @@ describe('dymod content compiler', () => {
           ...content.assets,
           [unusedAssetId]: {
             label: 'Package cover',
-            path: WORKSHOP_COVER_ASSET_PATH,
+            path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
             blobId: source.blobId,
             source,
           },
@@ -721,7 +816,7 @@ describe('dymod content compiler', () => {
     });
 
     expect(result.manifestPayloadSource.assets[unusedAssetId]).toMatchObject({
-      path: WORKSHOP_COVER_ASSET_PATH,
+      path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
       blobId: source.blobId,
     });
   });
@@ -794,7 +889,7 @@ describe('dymod content compiler', () => {
 
   it('rechecks release image count and distinct byte quotas before payload output', () => {
     expect(() => compileDymodContent(createImageHeavyInput(
-      WORKSHOP_RELEASE_MAX_IMAGE_COUNT + 1,
+      WORKSHOP_DYMOD_LIMITS.imageCount + 1,
       1,
     ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
 
@@ -804,46 +899,86 @@ describe('dymod content compiler', () => {
     ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
   });
 
-  it('emits Manifest v2 for entry-content 1 and replays a recorded version exactly', () => {
-    const input = createInput(submissionContentDataSchema.parse({
-      ...createContent(), contentVersion: dymodTestContentVersion, openingPresets: {},
-      ordering: { ...createContent().ordering, openingPresetOrder: [], scriptOrder: [] },
-    }));
-    const lowered = compileDymodContent(input);
+  it('profile v3 emits Manifest v2 for entry-content 1, replays a recorded version exactly, and never emits v4', () => {
+    const input = createInput(asEntryContentV2(createContent()), 'release');
+    const profile = DYMOD_CONTENT_COMPILER_PROFILE_V3;
+    const lowered = compileDymodContent(input, { profile });
     expect(lowered.manifestVersion).toBe(2);
     expect(lowered.manifestPayloadSource).not.toHaveProperty('contentVersion');
     expect(lowered.manifestPayloadSource.ordering).not.toHaveProperty('scriptOrder');
 
-    const current = compileDymodContent(input, { manifestVersion: 3 });
+    const current = compileDymodContent(input, { profile, manifestVersion: 3 });
     expect(current.manifestVersion).toBe(3);
     expect(current.manifestPayloadSource).toMatchObject({ contentVersion: 1 });
     expect(current.manifestPayloadSource.ordering).not.toHaveProperty('scriptOrder');
     expect(current.files).toEqual(lowered.files);
-    expect(compileDymodContent(input, { manifestVersion: 2 })).toEqual(lowered);
+    expect(compileDymodContent(input, { profile, manifestVersion: 2 })).toEqual(lowered);
+
+    // Only profile v4 names package-shared images, so no earlier profile emits Manifest v4.
+    for (const historical of [DYMOD_CONTENT_COMPILER_PROFILE_V1, DYMOD_CONTENT_COMPILER_PROFILE_V2, DYMOD_CONTENT_COMPILER_PROFILE_V3]) {
+      expect(() => compileDymodContent(createInput(createContent(), 'release'), { profile: historical, manifestVersion: 4 }))
+        .toThrow(expect.objectContaining({ code: 'CONTENT_COMPILER_PROFILE_UNSUPPORTED' }));
+    }
+    expect(compileDymodContent(createInput(asEntryContentV2(createContent(), { [scriptEntryId]: script }), 'release'), { profile }).manifestVersion).toBe(3);
   });
 
-  it('compiles script entries verbatim into Manifest v3 and never into historical manifests', () => {
-    const content = createContent();
-    const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
-    const script = {
-      name: 'Round counter',
-      enabled: true,
-      content: "eventOn('message_received', () => {});",
-      info: '',
-      button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
-      data: { rounds: 0, labels: ['a'] },
-      export_with: { data: true, button: false },
-    };
-    const scripted = submissionContentDataSchema.parse({
-      ...content,
-      contentVersion: dymodTestContentVersion,
-      openingPresets: {},
-      entries: { ...content.entries, [scriptEntryId]: { type: 'script', content: script } },
-      ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: [scriptEntryId] },
-    });
+  it('profile v4 emits Manifest v4 whenever the release publishes an image and refuses an earlier recorded version', () => {
+    for (const content of [createContent(), asEntryContentV2(createContent()), asEntryContentV2(createContent(), { [scriptEntryId]: script })]) {
+      const input = createInput(content);
+      const compiled = compileDymodContent(input);
+      expect(compiled.manifestVersion).toBe(4);
+      expect(compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 4 })).toEqual(compiled);
+      for (const manifestVersion of [2, 3] as const) {
+        expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion }))
+          .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+      }
+      expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 1 }))
+        .toThrow(expect.objectContaining({ code: 'CONTENT_COMPILER_PROFILE_UNSUPPORTED' }));
+    }
+  });
+
+  it.each([
+    ['entry-content 1', () => createImagelessContent(), 2],
+    ['entry-content 2 with a script entry', () => asEntryContentV2(createImagelessContent(), { [scriptEntryId]: script }), 3],
+  ] as const)('profile v4 down-levels an imageless %s release to the Manifest profile v3 emits', (_name, content, expected) => {
+    const input: CompileDymodContentInput = { submissionContent: content(), verifiedPublicBlobs: [] };
+    const compiled = compileDymodContent(input);
+    expect(compiled.manifestVersion).toBe(expected);
+    expect(compiled.manifestPayloadSource.blobs).toEqual([]);
+    // Without images nothing distinguishes the layouts: the output is profile v3's exactly.
+    expect(compiled).toEqual(compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V3 }));
+
+    // Sealed replay reproduces the recorded version exactly; v4 keeps the same files.
+    expect(compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: expected })).toEqual(compiled);
+    const v4 = compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 4 });
+    expect(v4.manifestVersion).toBe(4);
+    expect(v4.files).toEqual(compiled.files);
+    if (expected === 2) {
+      const v3 = compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 3 });
+      expect(v3.manifestVersion).toBe(3);
+      expect(v3.files).toEqual(compiled.files);
+    } else {
+      expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 2 }))
+        .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+    }
+  });
+
+  it('compiles a frozen release-keyed fixture under each shipped profile to its recorded output', () => {
+    const input = createInput(createContent(), 'release');
+    expect(Object.fromEntries([
+      ['v1', compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V1 })],
+      ['v1-manifest-v2', compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V1, manifestVersion: 2 })],
+      ['v2', compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V2 })],
+      ['v3', compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V3 })],
+      ['v3-manifest-v3', compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V3, manifestVersion: 3 })],
+    ].map(([name, compiled]) => [name, compiledDigest(compiled as ReturnType<typeof compileDymodContent>)]))).toEqual(SHIPPED_PROFILE_DIGESTS);
+  });
+
+  it('compiles script entries verbatim into the current manifest and never into historical manifests', () => {
+    const scripted = asEntryContentV2(createContent(), { [scriptEntryId]: script });
 
     const compiled = compileDymodContent(createInput(scripted));
-    if (compiled.manifestVersion !== 3) throw new Error('Expected the current manifest');
+    if (compiled.manifestVersion !== 4) throw new Error('Expected the current manifest');
     expect(compiled.manifestPayloadSource.entries[scriptEntryId]).toEqual({
       type: 'script',
       path: `scripts/${scriptEntryId}.json`,
@@ -857,8 +992,10 @@ describe('dymod content compiler', () => {
     expect(() => compileDymodContent(createInput(scripted), {
       profile: DYMOD_CONTENT_COMPILER_PROFILE_V2,
     })).toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
-    expect(() => compileDymodContent(createInput(scripted), { manifestVersion: 2 }))
-      .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+    expect(() => compileDymodContent(createInput(scripted, 'release'), {
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V3,
+      manifestVersion: 2,
+    })).toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
     expect(() => compileDymodContent(createInput({
       ...scripted,
       ordering: { ...scripted.ordering, scriptOrder: [] },

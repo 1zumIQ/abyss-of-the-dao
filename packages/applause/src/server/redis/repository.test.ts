@@ -5,11 +5,9 @@ import {
   RedisApplauseRepository,
 } from './repository';
 import {
-  APPLAUSE_GLOBAL_LIMIT_FIELDS,
   createApplauseStorageKeyspace,
   getApplauseCountFields,
-  getApplauseWeekField,
-  getApplauseWriteKeysFor,
+  getApplausePeriodField,
 } from './storage-keys';
 import type { RedisHashStore, RedisScriptExecutor, RedisScriptRunner } from '@daoyuan/redis/server';
 import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
@@ -22,16 +20,15 @@ describe('RedisApplauseRepository', () => {
   const nowMs = Date.parse('2026-07-10T12:00:00.000Z');
   const resetAtMs = Date.parse('2026-07-10T16:00:00.000Z');
   const periods = getBeijingPeriods(new Date(nowMs));
-  const context = {
-    sourceIdentifier: 'source-hmac',
-    sourceUnknown: false,
-    accountIdentifier: 'account-hmac',
-  };
+  const account = 'account-hmac';
+  const quota = (appliedDelta: number, characters: Array<{ characterId: number; appliedDelta: number }> = []) => ({
+    appliedDelta, characters, redisNowMs: nowMs, resetAtMs,
+  });
+  const result = (data: unknown) => ({ schemaVersion: 1, data });
 
   function repository(
     redis: RedisHashStore,
     environment: 'production' | 'preview' | 'development' = 'development',
-    monotonicNow: () => number = () => 0,
     execute: RedisScriptExecutor['execute'] = async () => {
       throw new Error('Unexpected applause write in read-only test');
     },
@@ -49,16 +46,19 @@ describe('RedisApplauseRepository', () => {
     };
     return new RedisApplauseRepository(redisStore, {
       keyspace: createApplauseStorageKeyspace(environment),
-      monotonicNow,
     });
   }
 
-  it('reads every bulk week count with one HMGET and fills missing fields with zero', async () => {
-    const fields = [1, 2, 3].map((id) => getApplauseWeekField(id, periods.week));
+  it.each([
+    ['week', '2026-W28', 'w'],
+    ['month', '2026-07', 'm'],
+    ['year', '2026', 'y'],
+  ] as const)('reads only the %s fields and treats an absent field as zero', async (period, id, prefix) => {
+    const fields = [1, 2, 3].map((characterId) => `${prefix}:${id}:${characterId}`);
     const hmget = vi.fn(async () => ({ [fields[0]]: 12, [fields[2]]: '7' }));
     const store = repository({ hmget } as never, 'preview');
 
-    await expect(store.readWeeklyRankings([1, 2, 3], periods.week)).resolves.toEqual(new Map([
+    await expect(store.readPeriodRankings([1, 2, 3], period, id)).resolves.toEqual(new Map([
       [1, 12], [2, 0], [3, 7],
     ]));
     expect(hmget).toHaveBeenCalledWith('applause:v2:preview:counts', ...fields);
@@ -70,11 +70,11 @@ describe('RedisApplauseRepository', () => {
     const fail = async () => { throw cause; };
     const store = repository({
       hmget: fail,
-    } as never, 'preview', () => 0, fail);
+    } as never, 'preview', fail);
 
-    const result = operation === 'weekly' ? store.readWeeklyRankings([1, 2], periods.week)
+    const result = operation === 'weekly' ? store.readPeriodRankings([1, 2], 'week', periods.week)
       : operation === 'full' ? store.readRankings([1, 2], periods)
-        : store.apply([{ characterId: 1, delta: 2 }, { characterId: 2, delta: 1 }], periods, context);
+        : store.apply([{ characterId: 1, delta: 2 }, { characterId: 2, delta: 1 }], periods, account);
     await expect(result).rejects.toMatchObject({
       message: 'Applause storage operation failed', cause,
       workload: operation === 'write' ? { characterCount: 2 }
@@ -121,11 +121,10 @@ describe('RedisApplauseRepository', () => {
 
   it('reads quota with one independent script and no count access', async () => {
     const hmget = vi.fn();
-    const quotaExecute = vi.fn(async () => [1, 27, nowMs, resetAtMs]);
+    const quotaExecute = vi.fn(async () => result({ kind: 'ok', quota: quota(27) }));
     const store = repository(
       { hmget } as never,
       'preview',
-      () => 0,
       undefined,
       quotaExecute,
     );
@@ -147,7 +146,7 @@ describe('RedisApplauseRepository', () => {
     { failure: 'decode', characterId: 7, characterCount: 1 },
   ] as const)('keeps quota request scale after a $failure failure', async ({ failure, characterId, characterCount }) => {
     const cause = new Error('quota read unavailable');
-    const store = repository({} as never, 'preview', () => 0, undefined, async () => {
+    const store = repository({} as never, 'preview', undefined, async () => {
       if (failure === 'transport') throw cause;
       return { invalid: true };
     });
@@ -158,19 +157,22 @@ describe('RedisApplauseRepository', () => {
   });
 
   it('uses one atomic script execution for write admission and the complete count batch', async () => {
-    const execute = vi.fn(async () => [
-      1, 3, nowMs, resetAtMs,
-      2, 1,
-      1, 2, 3, 4, 5,
-      11, 12, 13, 14, 15,
-    ]);
-    const store = repository({} as never, 'production', () => 0, execute);
+    const counts = [
+      { day: 1, week: 2, month: 3, year: 4, total: 5 },
+      { day: 11, week: 12, month: 13, year: 14, total: 15 },
+    ];
+    const execute = vi.fn(async () => result({
+      kind: 'applied',
+      quota: quota(3, [{ characterId: 7, appliedDelta: 2 }, { characterId: 3, appliedDelta: 1 }]),
+      applied: [{ characterId: 7, counts: counts[0] }, { characterId: 3, counts: counts[1] }],
+    }));
+    const store = repository({} as never, 'production', execute);
     const increments = [
       { characterId: 7, delta: 2 },
       { characterId: 3, delta: 1 },
     ];
 
-    await expect(store.apply(increments, periods, context)).resolves.toEqual({
+    await expect(store.apply(increments, periods, account)).resolves.toEqual({
       kind: 'applied',
       applied: [
         { characterId: 7, delta: 2, counts: { day: 1, week: 2, month: 3, year: 4, total: 5 } },
@@ -187,212 +189,44 @@ describe('RedisApplauseRepository', () => {
       },
     });
     expect(execute).toHaveBeenCalledWith(
-      getApplauseWriteKeysFor(
-        createApplauseStorageKeyspace('production'),
-        'source-hmac',
-        'account-hmac',
-      ),
-      [encodeApplauseWriteCommand({
-        limits: { write10s: 24, delta10s: 300, delta10m: 3_000, delta24h: 20_000 },
-        periods,
-        increments,
-      })],
+      ['applause:v2:production:counts', 'applause:v2:production:rl:account-day:v1:account-hmac'],
+      [encodeApplauseWriteCommand({ periods, increments })],
     );
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps account and character quota state in one account-day key', () => {
-    expect(getApplauseWriteKeysFor(
-      createApplauseStorageKeyspace('production'),
-      'source-hmac',
-      'account-hmac',
-    )).toEqual([
-      'applause:v2:production:counts',
-      'applause:v2:production:rl:source:source-hmac',
-      'applause:v2:production:rl:account-day:v1:account-hmac',
-    ]);
-    expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS)).toEqual([
-      '_:rl:global:v2:state',
-      '_:rl:global:v1:bucket',
-      '_:rl:global:v1:writes',
-      '_:rl:global:v1:deltas',
-    ]);
-    expect(Object.values(APPLAUSE_GLOBAL_LIMIT_FIELDS).every((field) => field.startsWith('_:')))
-      .toBe(true);
-  });
-
-  it('uses stricter source thresholds for the shared unknown bucket', async () => {
-    const execute = vi.fn(async () => [1, 1, nowMs, resetAtMs, 1, 1, 2, 3, 4, 5]);
-    const store = repository({} as never, 'preview', () => 0, execute);
-
-    await store.apply([{ characterId: 62, delta: 1 }], periods, {
-      sourceIdentifier: 'unknown', sourceUnknown: true, accountIdentifier: 'unknown',
-    });
-
-    const call = execute.mock.calls[0] as unknown[] | undefined;
-    const command = JSON.parse(((call?.[1] as string[] | undefined)?.[0] ?? 'null')) as {
-      data?: { limits?: unknown };
-    };
-    expect(command.data?.limits).toEqual({
-      write10s: 12, delta10s: 200, delta10m: 1_000, delta24h: 5_000,
-    });
-  });
-
-  it('maps source and global denials without touching the public response layer', async () => {
-    const retryAfterMs = 10_000;
-    const execute = vi.fn()
-      .mockResolvedValueOnce([0, retryAfterMs])
-      .mockResolvedValueOnce([2, retryAfterMs]);
-    const store = repository({} as never, 'development', () => 0, execute);
+  it('rechecks the budget in Redis on each request after a global denial', async () => {
+    const denial = { kind: 'global-rate-limited', retryAfterMs: 10_000 };
+    const execute = vi.fn(async () => result(denial));
+    const store = repository({} as never, 'development', execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
-    await expect(store.apply(increments, periods, context)).resolves.toEqual({
-      kind: 'source-rate-limited', retryAfterMs,
-    });
-    await expect(store.apply(increments, periods, {
-      ...context,
-      sourceIdentifier: 'another-source',
-    })).resolves.toEqual({
-      kind: 'global-rate-limited', retryAfterMs,
-    });
-  });
-
-  it('rejects a recently denied source from the bounded instance cache without Redis', async () => {
-    let nowMono = 0;
-    const retryAfterMs = 10_000;
-    const execute = vi.fn(async () => [0, retryAfterMs]);
-    const store = repository({} as never, 'development', () => nowMono, execute);
-    const increments = [{ characterId: 62, delta: 1 }];
-
-    await store.apply(increments, periods, context);
-    nowMono = 1;
-    await expect(store.apply(increments, periods, context))
-      .resolves.toEqual({ kind: 'source-rate-limited', retryAfterMs: 9_999 });
-    expect(execute).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns complete requested character quota on every quota denial', async () => {
-    let nowMono = 100;
-    const execute = vi.fn(async () => [3, 210, nowMs, resetAtMs, 80]);
-    const store = repository({} as never, 'development', () => nowMono, execute);
-    const increments = [{ characterId: 62, delta: 1 }];
-
-    await expect(store.apply(increments, periods, context)).resolves.toEqual({
-      kind: 'quota-rate-limited',
-      quota: {
-        appliedDelta: 210,
-        characters: [{ characterId: 62, appliedDelta: 80 }],
-        redisNowMs: nowMs,
-        resetAtMs,
-      },
-    });
-    nowMono = 2_100;
-    await expect(store.apply(increments, periods, context)).resolves.toEqual({
-      kind: 'quota-rate-limited',
-      quota: {
-        appliedDelta: 210,
-        characters: [{ characterId: 62, appliedDelta: 80 }],
-        redisNowMs: nowMs,
-        resetAtMs,
-      },
-    });
+    await expect(store.apply(increments, periods, account)).resolves.toEqual(denial);
+    await expect(store.apply(increments, periods, 'other-account')).resolves.toEqual(denial);
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    ['a quota denial below both admission thresholds', [3, 199, nowMs, resetAtMs, 79]],
-    ['a successful batch whose quota total is smaller than the batch', [
-      1, 0, nowMs, resetAtMs, 1, 1, 1, 1, 1, 1,
-    ]],
-  ])('fails closed for %s', async (_caseName, result) => {
-    const store = repository(
-      {} as never,
-      'development',
-      () => 0,
-      async () => result,
-    );
-
-    await expect(store.apply([{ characterId: 62, delta: 1 }], periods, context))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
-  });
-
-  it('rejects a tripped global fuse from the instance cache without Redis', async () => {
-    let nowMono = 0;
-    const retryAfterMs = 10_000;
-    const execute = vi.fn(async () => [2, retryAfterMs]);
-    const store = repository({} as never, 'development', () => nowMono, execute);
+  it('does not retry an uncertain write or block subsequent requests', async () => {
+    const cause = new DOMException('deadline', 'TimeoutError');
+    const execute = vi.fn().mockRejectedValueOnce(cause).mockResolvedValue(result({
+      kind: 'quota-rate-limited', quota: quota(220, [{ characterId: 62, appliedDelta: 83 }]),
+    }));
+    const store = repository({} as never, 'development', execute);
     const increments = [{ characterId: 62, delta: 1 }];
-
-    await store.apply(increments, periods, context);
-    nowMono = 1;
-    await expect(store.apply(increments, periods, {
-      ...context,
-      sourceIdentifier: 'another-source',
-    })).resolves.toEqual({ kind: 'global-rate-limited', retryAfterMs: 9_999 });
-    expect(execute).toHaveBeenCalledTimes(1);
-  });
-
-  it('opens a failure circuit after repeated operational failures without logging raw upstream errors', async () => {
-    let nowMono = 0;
-    const error = new Error('secret upstream URL and response');
-    const execute = vi.fn(async () => { throw error; });
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const store = repository({} as never, 'development', () => nowMono, execute);
-
-    // Default circuit opens after 3 failures in the rolling window.
-    await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
-    await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
-    await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
-    expect(execute).toHaveBeenCalledTimes(3);
-
-    // Circuit is open: fail fast without another Redis call.
-    await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
-    expect(execute).toHaveBeenCalledTimes(3);
-    expect(log).not.toHaveBeenCalled();
-
-    nowMono = 30_000;
-    await expect(store.apply([{ characterId: 62, delta: 7 }], periods, context))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
-    expect(execute).toHaveBeenCalledTimes(4);
-    log.mockRestore();
-  });
-
-  it('does not open the failure circuit for deterministic script FAILURE results', async () => {
-    const execute = vi.fn(async () => [-1]);
-    const store = repository({} as never, 'development', () => 0, execute);
-
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      await expect(store.apply([{ characterId: 62, delta: 1 }], periods, context))
-        .rejects.toMatchObject({ name: 'ApplauseStorageError', opensCircuit: false });
-    }
-    expect(execute).toHaveBeenCalledTimes(5);
-  });
-
-  it('does not open the failure circuit for deterministic corrupt ranking fields', async () => {
-    const field = getApplauseWeekField(1, periods.week);
-    const hmget = vi.fn(async () => ({ [field]: '-1' }));
-    const store = repository({ hmget } as never, 'preview');
-
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      await expect(store.readWeeklyRankings([1], periods.week))
-        .rejects.toMatchObject({ name: 'ApplauseStorageError', opensCircuit: false });
-    }
-    // Circuit stays closed: every corrupt read still reaches Redis HMGET.
-    expect(hmget).toHaveBeenCalledTimes(5);
+    await expect(store.apply(increments, periods, account)).rejects.toMatchObject({ cause });
+    expect(execute).toHaveBeenCalledOnce();
+    await expect(store.apply(increments, periods, account)).resolves.toMatchObject({ kind: 'quota-rate-limited' });
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 
   it.each([[-1], [1.5], [Number.MAX_SAFE_INTEGER + 1], ['01'], ['bad']])(
     'fails closed for invalid stored count %p',
     async (stored) => {
-      const field = getApplauseWeekField(1, periods.week);
+      const field = getApplausePeriodField(1, 'week', periods.week);
       const store = repository({
         hmget: async () => ({ [field]: stored }),
       } as never, 'preview');
-      await expect(store.readWeeklyRankings([1], periods.week))
+      await expect(store.readPeriodRankings([1], 'week', periods.week))
         .rejects.toBeInstanceOf(ApplauseStorageError);
     },
   );
@@ -409,6 +243,4 @@ describe('RedisApplauseRepository', () => {
       .rejects.toBeInstanceOf(ApplauseStorageError);
     expect(hmget).toHaveBeenCalledTimes(1);
   });
-
-
 });

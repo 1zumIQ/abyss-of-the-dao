@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import {
-  createSanitizedWorkshopFailure,
-  type WorkshopFailureContext,
-} from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { enrichWorkshopFailureContext, readWorkshopFailurePhase } from './failure-phase';
 
@@ -92,10 +91,12 @@ describe('Workshop failure phase diagnostics', () => {
     expect(readWorkshopFailurePhase(error)).not.toHaveProperty('code');
     expect(readSensitive).not.toHaveBeenCalled();
 
-    let tooDeep: unknown = Object.assign(new Error('deep private value'), { code: '23505' });
-    for (let depth = 0; depth < 5; depth += 1) {
-      tooDeep = new Error('wrapper', { cause: tooDeep });
+    let deepest: unknown = Object.assign(new Error('deep private value'), { code: '23505' });
+    for (let depth = 0; depth < REPORTED_FAILURE_LIMITS.causes; depth += 1) {
+      deepest = new Error('wrapper', { cause: deepest });
     }
+    expect(readWorkshopFailurePhase(deepest)).toEqual({ classification: 'database_constraint', code: '23505' });
+    const tooDeep = new Error('wrapper', { cause: deepest });
     expect(readWorkshopFailurePhase(tooDeep)).toEqual({ classification: 'unknown' });
   });
 

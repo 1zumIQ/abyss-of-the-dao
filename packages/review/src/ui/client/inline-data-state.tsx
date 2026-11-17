@@ -6,7 +6,7 @@ import { messages } from './messages';
 import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
-import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
+import { ReviewSection, ReviewSkeleton } from '@daoyuan/review/ui/display/ReviewSection';
 
 export function ReviewInlineDataState({
   error,
@@ -41,7 +41,7 @@ export function ReviewInlineDataState({
             onClick={onRetry}
           />
         </div>
-      ) : null}
+      ) : <ReviewSkeleton />}
     </ReviewSection>
   );
 }

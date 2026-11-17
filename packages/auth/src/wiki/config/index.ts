@@ -13,11 +13,6 @@ import {
   type DiscordOAuthRuntimeEnvVariable,
 } from './discord-oauth';
 
-export {
-  parseAuthSessionRuntimeConfigSchema,
-  type AuthEnvironment,
-  type AuthSessionRuntimeConfig,
-} from '@daoyuan/auth/session/config';
 export type { DiscordOAuthRuntimeConfig } from './discord-oauth';
 
 export type AuthRuntimeEnvVariable = AuthSessionRuntimeEnvVariable | DiscordOAuthRuntimeEnvVariable;

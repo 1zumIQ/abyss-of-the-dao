@@ -1,12 +1,12 @@
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { describe, expect, it } from 'vitest';
 
+import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {
-  deepFreezeLocalPreviewValue,
   localPreviewResolutionReasonSchemaV1,
   type LocalPreviewResolutionReasonV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/resolution-reason';
+import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import {
   localPreviewViewModelNodeLabel,

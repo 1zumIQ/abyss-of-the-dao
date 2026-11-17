@@ -1,3 +1,4 @@
+export * from './configuration-overview';
 export * from './contracts';
 export * from './diagnostic-overlay';
 export {

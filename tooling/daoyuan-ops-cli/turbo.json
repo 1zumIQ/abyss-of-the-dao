@@ -8,7 +8,9 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/apps/*/daoyuan.config.ts",
-        "$TURBO_ROOT$/apps/*/package.json"
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
+        "$TURBO_ROOT$/packages/*/daoyuan.config.ts"
       ]
     }
   }

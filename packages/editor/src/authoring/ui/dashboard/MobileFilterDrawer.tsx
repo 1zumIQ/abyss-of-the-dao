@@ -21,6 +21,7 @@ import {
   type DashboardStageFilter,
 } from './FilterMenu';
 import { DASHBOARD_STAGE_OPTIONS, getDashboardStageCopy } from './StatusProgress';
+import { AUTHORING_DASHBOARD_TYPE_FILTERS } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { messages } from './messages';
 
 interface MobileFilterDrawerProps extends DashboardFilterMenuProps {
@@ -68,7 +69,7 @@ export function MobileFilterDrawer({
     >
       <FilterSheetSection label={t('dashboardfiltermenu.packageType')} icon={<Layers3 aria-hidden="true" />}>
         <div className="c-segmented c-segmented--fill">
-          {(['all', 'mod', 'dlc'] as const).map((value) => (
+          {AUTHORING_DASHBOARD_TYPE_FILTERS.map((value) => (
             <button
               key={value}
               type="button"

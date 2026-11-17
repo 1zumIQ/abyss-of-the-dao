@@ -127,7 +127,7 @@ describe('OAuth callback response', () => {
     expect(view.getByRole('heading', { level: 1, name: '登录失败' })).toBeVisible();
     const language = view.getByRole('combobox', { name: '语言' });
     fireEvent.change(language, { target: { value: 'en' } });
-    expect(view.getByRole('button', { name: 'Return to the original page' })).toBeVisible();
+    expect(view.getByRole('button', { name: 'Return' })).toBeVisible();
     fireEvent.change(language, { target: { value: 'zh' } });
 
     const [encoded, origin] = opener.postMessage.mock.calls[0]!;
@@ -139,7 +139,7 @@ describe('OAuth callback response', () => {
     expect(browser.location.replace).not.toHaveBeenCalled();
     expect(view.getByText(/重新登录/)).toBeVisible();
 
-    view.getByRole('button', { name: '返回原页面' }).click();
+    view.getByRole('button', { name: '返回' }).click();
     expect(opener.focus).toHaveBeenCalledOnce();
     expect(browser.close).toHaveBeenCalledOnce();
     runTimers();
@@ -167,7 +167,7 @@ describe('OAuth callback response', () => {
     const { page, browser, runTimers } = await openCallbackPage(response);
 
     expect(response.status).toBe(400);
-    expect(page.querySelector('p')?.textContent).toContain('sign-in again');
+    expect(page.querySelector('p')?.textContent).toContain('sign in again');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.location.replace).not.toHaveBeenCalled();
     page.querySelector('button')!.click();

@@ -1,0 +1,10 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node", "@cloudflare/workers-types"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/agent-runtime-tsconfig.tsbuildinfo"
+  },
+  "include": ["src", "testing"],
+  "exclude": ["src/**/*.test.ts"]
+}

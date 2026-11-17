@@ -1,8 +1,14 @@
 import 'server-only';
 
-import { buildWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+  workshopDymodReleaseAssetDerivedPathnames,
+  workshopDymodReleaseAssetOgPathname,
+  workshopReleaseVersionSchema,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
-import { valid as validSemver } from 'semver';
+import { REGISTRY_CURRENT_PATHNAME_V1 } from '@daoyuan/domain/registry/authority';
 import { z } from 'zod';
 
 declare const serverOwnedBlobPathnameBrand: unique symbol;
@@ -13,11 +19,6 @@ export type ServerOwnedBlobPathname = string & {
 };
 
 const storageIdentitySchema = z.uuidv7();
-const releaseVersionSchema = z.string().regex(
-  /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u,
-).refine((value) => validSemver(value) === value, {
-  message: 'Release version must be a canonical stable SemVer',
-});
 
 const privateImagePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
@@ -31,9 +32,14 @@ const privateEntryContentPathInputSchema = z.strictObject({
   sha256: sha256Schema,
 });
 
+const packageImagePathInputSchema = z.strictObject({
+  packageRecordId: storageIdentitySchema,
+  sha256: sha256Schema,
+});
+
 const releasePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
-  version: releaseVersionSchema,
+  version: workshopReleaseVersionSchema,
 });
 
 const scriptReviewReportPathInputSchema = z.strictObject({
@@ -100,7 +106,7 @@ export function isAuthenticPrivateImageBlobPathname(
 
 /** Stable mutable pointer for the current signed Registry snapshot. */
 export function buildRegistryCurrentBlobPathname(): ServerOwnedBlobPathname {
-  return asServerOwnedPathname('workshop-static/registry/v1/current.json');
+  return asServerOwnedPathname(REGISTRY_CURRENT_PATHNAME_V1);
 }
 
 /** Immutable Registry projection for one planned package release. */
@@ -140,13 +146,41 @@ export function buildPrivateEntryContentBlobPathname(
   return asServerOwnedPathname(`packages/${packageRecordId}/entry-content/${sha256}.json`);
 }
 
-/** Published image path required by the signed release manifest contract. */
+/**
+ * Release-keyed published image path (pathname V1) of the releases whose
+ * signed manifest names it. New publications use the package image path.
+ */
 export function buildReleaseImageBlobPathname(
   input: ReleaseImagePathInput,
 ): ServerOwnedBlobPathname {
   return asServerOwnedPathname(
     buildWorkshopDymodReleaseAssetPathnameV1(input),
   );
+}
+
+/**
+ * Published image path shared by every release of one package (pathname V2):
+ * content-addressed within the package, so equal bytes are stored once per
+ * package and environment and changed bytes get a new object.
+ */
+export function buildPackageImageBlobPathname(
+  input: z.input<typeof packageImagePathInputSchema>,
+): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(
+    buildWorkshopDymodReleaseAssetPathnameV2(packageImagePathInputSchema.parse(input)),
+  );
+}
+
+/** The OG derivative beside a published image. */
+export function buildReleaseImageOgBlobPathname(assetPathname: string): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(workshopDymodReleaseAssetOgPathname(assetPathname));
+}
+
+/** Every derived object of a published image; they are deleted with it. */
+export function buildReleaseImageDerivedBlobPathnames(
+  assetPathname: string,
+): readonly ServerOwnedBlobPathname[] {
+  return workshopDymodReleaseAssetDerivedPathnames(assetPathname).map(asServerOwnedPathname);
 }
 
 /** Private formal report of one Script Review attempt; each retry writes its own object. */
@@ -178,6 +212,18 @@ export function buildScriptReviewReferencePrefix(revision: string): ServerOwnedB
   return asServerOwnedPathname(
     `${SCRIPT_REVIEW_REFERENCES_PREFIX}${z.string().regex(/^[0-9a-f]{40}$/u).parse(revision)}/`,
   );
+}
+
+/** Private prefix of every published Wiki SDK commit; publications never expire. */
+export const WIKI_SDK_PREFIX = 'wiki/sdk/';
+
+/**
+ * Private prefix of one published Wiki SDK commit: its archive, trusted files
+ * and manifest. Other commits sit beside it, so publishing never rewrites one
+ * in use.
+ */
+export function buildWikiSdkPrefix(revision: string): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(`${WIKI_SDK_PREFIX}${z.string().regex(/^[0-9a-f]{40}$/u).parse(revision)}/`);
 }
 
 /** Published artifact path required by the immutable release contract. */

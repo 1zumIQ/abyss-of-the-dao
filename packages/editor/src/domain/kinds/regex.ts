@@ -1,5 +1,5 @@
 import { draftRegexEntrySchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
-import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 
 import type { EditorEntryKind } from './behavior';
 
@@ -8,7 +8,7 @@ const FALLBACK_REGEX_ID = '00000000-0000-4000-8000-000000000000';
 
 export const regexEditorKind: EditorEntryKind<'regex'> = {
   requiresScriptEditing: false,
-  labelMaxLength: WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
+  labelMaxLength: WORKSHOP_CONTENT_NAME_MAX_LENGTH,
   importedEntry: (candidate) => ({
     type: 'regex',
     content: {

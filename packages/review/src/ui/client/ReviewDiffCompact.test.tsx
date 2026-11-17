@@ -1,9 +1,17 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+import { reviewMessages } from '@daoyuan/review/testing/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
+
+import { messages } from './messages';
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from './ReviewDiffCompact';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const tabName = (key: keyof typeof messages.en) => new RegExp(t(key), 'u');
 
 const currentPackage = {
   type: 'mod' as const,
@@ -94,6 +102,10 @@ function baseDiff(overrides?: Partial<ReviewDiffCompactProps['diff']>): ReviewDi
   };
 }
 
+
+// Each test renders a fresh diff; the open tab is recorded per history entry.
+afterEach(() => window.history.replaceState(null, '', window.location.href));
+
 describe('ReviewDiffCompact', () => {
   beforeAll(() => {
     vi.stubGlobal('ResizeObserver', class {
@@ -108,9 +120,9 @@ describe('ReviewDiffCompact', () => {
   it('implements automatic APG tab activation with roving focus', () => {
     render(<ReviewDiffCompact diff={baseDiff()} />);
 
-    const packageTab = screen.getByRole('tab', { name: /Work information/ui });
-    const relationsTab = screen.getByRole('tab', { name: /Dependency/ui });
-    const textTab = screen.getByRole('tab', { name: /Text/ui });
+    const packageTab = screen.getByRole('tab', { name: tabName('diffTabs.workInformation') });
+    const relationsTab = screen.getByRole('tab', { name: tabName('relationchangerow.dependency') });
+    const textTab = screen.getByRole('tab', { name: tabName('diffTabs.text') });
     expect(packageTab).toHaveAttribute('tabindex', '0');
     expect(relationsTab).toHaveAttribute('tabindex', '-1');
 
@@ -119,7 +131,7 @@ describe('ReviewDiffCompact', () => {
     expect(relationsTab).toHaveFocus();
     expect(relationsTab).toHaveAttribute('aria-selected', 'true');
     expect(packageTab).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(/Dependency/ui);
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(tabName('relationchangerow.dependency'));
     expect(screen.getByText('daoyuan.core')).toBeInTheDocument();
 
     fireEvent.keyDown(relationsTab, { key: 'End' });
@@ -133,7 +145,7 @@ describe('ReviewDiffCompact', () => {
 
   it('activates the first non-empty section and preserves readable field values', () => {
     render(<ReviewDiffCompact diff={baseDiff()} />);
-    const panel = within(screen.getByRole('tabpanel', { name: /Work information/i }));
+    const panel = within(screen.getByRole('tabpanel', { name: tabName('diffTabs.workInformation') }));
     expect(panel.getByText('/displayName')).toBeInTheDocument();
     expect(panel.getByText('Old snow')).toBeInTheDocument();
     expect(panel.getByText('Snow')).toBeInTheDocument();
@@ -151,12 +163,12 @@ describe('ReviewDiffCompact', () => {
         valueChanges: visibility(0, 0), assetChanges: visibility(0, 0), styleChanges: visibility(0, 0),
       },
     })} />);
-    const text = within(screen.getByRole('tabpanel', { name: /Text/i }));
+    const text = within(screen.getByRole('tabpanel', { name: tabName('diffTabs.text') }));
     expect(text.getByText('README.md')).toBeInTheDocument();
     expect(text.getByText('+2')).toBeInTheDocument();
     expect(text.getByText('−1')).toBeInTheDocument();
-    fireEvent.focus(text.getByRole('button', { name: 'View help for Text diff' }));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/file sizes/);
+    fireEvent.focus(text.getByRole('button', { name: translate(uiMessages, 'en', 'viewHelpFor', { label: t('reviewdiffcompact.textDiff') }) }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(translate(reviewMessages, 'en', 'textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly'));
   });
 
   it('shows the empty state when a release has no changes at all', () => {
@@ -184,6 +196,6 @@ describe('ReviewDiffCompact', () => {
       },
     });
     render(<ReviewDiffCompact diff={diff} />);
-    expect(screen.getByText(/No specific field changes/u)).toBeInTheDocument();
+    expect(screen.getByText(t('reviewdiffcompact.noSpecificFieldChanges'))).toBeInTheDocument();
   });
 });

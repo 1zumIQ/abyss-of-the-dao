@@ -25,14 +25,12 @@
   --portrait-switch-gap: 0.125rem;
   --portrait-switch-position-motion: 260ms cubic-bezier(0.2, 0.8, 0.26, 1);
   --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 38%, transparent);
-  --portrait-switch-bg: color-mix(in srgb, var(--panel) 68%, transparent);
-  --portrait-switch-highlight: rgba(255, 246, 204, 0.12);
-  --portrait-switch-glow: color-mix(in srgb, var(--gold) 12%, transparent);
+  --portrait-switch-bg: var(--panel-strong);
   --portrait-switch-text: color-mix(in srgb, var(--text) 84%, transparent);
   --portrait-switch-text-hover: var(--gold-bright);
   --portrait-switch-text-active: var(--primary-foreground);
-  --portrait-switch-thumb-bg: linear-gradient(180deg, var(--gold), var(--gold-bright));
-  --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.24);
+  /* Flat gold thumb: no gradient, no inner sheen. */
+  --portrait-switch-thumb-bg: var(--gold-bright);
   position: absolute;
   z-index: var(--z-modal-absolute, 2);
   display: inline-flex;
@@ -42,13 +40,7 @@
   border: 0.0625rem solid var(--portrait-switch-border-color);
   border-radius: var(--radius-full);
   background: var(--portrait-switch-bg);
-  box-shadow:
-    inset 0 0.0625rem 0.0625rem var(--portrait-switch-highlight),
-    inset 0 -0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
-    0 0.3125rem 1rem color-mix(in srgb, var(--shadow-color) 32%, transparent),
-    0 0 0.625rem var(--portrait-switch-glow);
-  backdrop-filter: blur(0.75rem);
-  -webkit-backdrop-filter: blur(0.75rem);
+  box-shadow: 0 0.25rem 0.75rem -0.25rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   appearance: none;
   font: inherit;
   white-space: nowrap;
@@ -93,9 +85,7 @@
   height: var(--portrait-switch-button-size);
   border-radius: var(--radius-full);
   background: var(--portrait-switch-thumb-bg);
-  box-shadow:
-    inset 0 0 0 0.0625rem var(--portrait-switch-thumb-inset),
-    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
   transition: transform var(--portrait-switch-position-motion);
   will-change: transform;
   pointer-events: none;
@@ -277,6 +267,18 @@
   pointer-events: none;
   transform: translateX(-50%);
   transform-origin: center bottom;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.c-modal-portrait-preview.is-visible {
+  opacity: 1;
+}
+
+@starting-style {
+  .c-modal-portrait-preview.is-visible {
+    opacity: 0;
+  }
 }
 
 .c-modal-portrait-preview__track {
@@ -439,7 +441,8 @@
   inset: 0;
   z-index: var(--z-local-fg, 1);
   border-radius: inherit;
-  background: linear-gradient(145deg, color-mix(in srgb, white 11%, transparent), transparent 36%);
+  /* Flat: a hairline edge instead of a glossy sheen. */
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--text) 10%, transparent);
   pointer-events: none;
 }
 
@@ -759,63 +762,10 @@
   }
 }
 
-[data-theme='light'] .c-modal-portrait-switch {
-  --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
-}
-
-/* Concurrent media/layout updates can retain the root capture. Keep that root
-   live instead of crossfading the shell, backdrop and modal controls with it. */
-:root:active-view-transition-type(modal-portrait-preview)::view-transition-group(root) {
-  animation: none;
-}
-
-:root:active-view-transition-type(modal-portrait-preview)::view-transition-old(root) {
-  display: none;
-}
-
-:root:active-view-transition-type(modal-portrait-preview)::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-group(.modal-portrait-preview) {
-  animation: none;
-}
-
-::view-transition-old(.modal-portrait-preview),
-::view-transition-new(.modal-portrait-preview) {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-  mix-blend-mode: plus-lighter;
-}
-
-::view-transition-old(.modal-portrait-preview) {
-  animation: modal-portrait-preview-out 120ms ease-out both;
-}
-
-::view-transition-new(.modal-portrait-preview) {
-  animation: modal-portrait-preview-in 120ms ease-out both;
-}
-
-@keyframes modal-portrait-preview-out {
-  to { opacity: 0; }
-}
-
-@keyframes modal-portrait-preview-in {
-  from { opacity: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .c-modal-portrait-preview,
   .c-modal-portrait-preview__rail,
   .c-modal-portrait-preview__item {
     transition: none;
-  }
-
-  ::view-transition-group(.modal-portrait-preview),
-  ::view-transition-old(.modal-portrait-preview),
-  ::view-transition-new(.modal-portrait-preview) {
-    animation-duration: 0s !important;
-    animation-delay: 0s !important;
   }
 }

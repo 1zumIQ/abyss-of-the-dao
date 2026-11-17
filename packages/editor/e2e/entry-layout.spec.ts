@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from '@pla
 
 import { startEntryLayoutFixture } from './fixtures/entry-layout/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
 import {
   LONG_REGEX_SCRIPT_NAME as regexFixtureScriptName,
   LONG_REGEX_EXPRESSION as regexFixtureExpression,
@@ -18,7 +19,7 @@ async function openRegexFixture(context: BrowserContext) {
   const regexFixture = await startEntryLayoutFixture('long-regex');
   const page = await context.newPage();
   await page.goto(`${regexFixture.origin}/workshop/drafts/layout/entries`);
-  await expect(page.getByRole('heading', { name: 'Content entries', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Entries', exact: true })).toBeVisible();
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(regexFixtureScriptName);
   await page.evaluate(() => document.fonts.ready);
   return { page, close: regexFixture.close, origin: regexFixture.origin };
@@ -39,9 +40,29 @@ async function panelContainment(control: Locator) {
 
 async function openWorkspace(page: Page, listOnly = false) {
   await page.goto(`${fixture.origin}/workshop/drafts/layout/entries${listOnly ? '?list' : ''}`);
-  await expect(page.getByRole('heading', { name: 'Content entries', exact: true })).toBeVisible();
-  if (!listOnly) await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue('条目 1');
+  await expect(page.getByRole('heading', { name: 'Entries', exact: true })).toBeVisible();
+  if (!listOnly) await expect(page.getByLabel("Name", { exact: true })).toHaveValue('条目 1');
   await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * The tablet toolbar either pins to the top once the global header scrolls away, above where the header's
+ * label sits at rest, or rides below the shown header.
+ */
+async function toolbarStates(page: Page, section: Locator, header: Locator) {
+  const rest = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const headerBox = await header.boundingBox();
+  if (!headerBox) throw new Error('The global header is not rendered');
+  const restLine = headerBox.y + headerBox.height;
+  await page.evaluate((top) => window.scrollTo(0, top), rest);
+  return {
+    pinned: () => expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(restLine),
+    belowHeader: () => expect.poll(async () => {
+      const [sectionBox, shownHeader] = await Promise.all([section.boundingBox(), header.boundingBox()]);
+      return Boolean(sectionBox && shownHeader && shownHeader.y >= 0 && sectionBox.y >= shownHeader.y + shownHeader.height);
+    }).toBe(true),
+  };
 }
 
 test.describe('tablet editor toolbar', () => {
@@ -49,45 +70,45 @@ test.describe('tablet editor toolbar', () => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(`${fixture.origin}/workshop/drafts/layout/entries?topbar`);
-    const section = page.getByRole('combobox', { name: 'Switch editor section' });
+    const section = page.getByRole('combobox', { name: 'Switch section' });
     const header = page.getByText('Workshop', { exact: true });
     await expect(section).toBeVisible();
+    const { pinned, belowHeader } = await toolbarStates(page, section, header);
     await page.evaluate(() => window.scrollTo(0, 500));
     await expect.poll(async () => (await header.boundingBox())?.y).toBeLessThan(0);
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await pinned();
     await expect(page.getByRole('button', { name: 'No issues' })).toBeVisible();
     await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
 
     await page.evaluate(() => window.scrollBy(0, -100));
     await expect.poll(async () => (await header.boundingBox())?.y).toBeGreaterThanOrEqual(0);
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
-    const headerBox = await header.boundingBox();
-    const sectionBox = await section.boundingBox();
-    expect(sectionBox!.y).toBeGreaterThan(headerBox!.y + headerBox!.height);
+    await belowHeader();
 
     await page.evaluate(() => window.scrollBy(0, 100));
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await pinned();
     await page.setViewportSize({ width: 1024, height: 700 });
     await expect(section).toBeHidden();
     await page.setViewportSize({ width: 800, height: 700 });
     await expect(section).toBeVisible();
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    await belowHeader();
     await page.setViewportSize({ width: 640, height: 700 });
     await expect(section).toBeHidden();
     await page.setViewportSize({ width: 641, height: 700 });
     await expect(section).toBeVisible();
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    await belowHeader();
   });
 
   test('tablet header and editor toolbar move without overlapping', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.goto(`${fixture.origin}/workshop/drafts/layout/entries?topbar`);
     const header = page.getByText('Workshop', { exact: true });
-    const section = page.getByRole('combobox', { name: 'Switch editor section' });
+    const section = page.getByRole('combobox', { name: 'Switch section' });
+    await expect(section).toBeVisible();
+    const { pinned, belowHeader } = await toolbarStates(page, section, header);
     await page.evaluate(() => window.scrollTo(0, 500));
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await pinned();
     await page.evaluate(() => window.scrollBy(0, -100));
-    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    await belowHeader();
 
     for (const delta of [100, -100]) {
       const gaps = await page.evaluate(async ({ delta }) => {
@@ -105,9 +126,9 @@ test.describe('tablet editor toolbar', () => {
       expect(gaps.length).toBeGreaterThan(0);
       expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
       if (delta > 0) {
-        await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+        await pinned();
       } else {
-        await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+        await belowHeader();
       }
     }
     await expect(header).toBeVisible();
@@ -128,7 +149,7 @@ test.describe('script resource entries', () => {
     const controls = [
       page.getByRole('textbox', { name: 'Name', exact: true }),
       page.getByRole('switch', { name: 'Enabled by default', exact: true }),
-      page.getByRole('button', { name: 'Choose replacement file', exact: true }),
+      page.getByRole('button', { name: 'Choose file', exact: true }),
     ];
     for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
@@ -149,7 +170,7 @@ test.describe('script resource entries', () => {
     page.on('request', (request) => {
       if (request.url().endsWith('/source')) sourceReads.push(request.url());
     });
-    const disclosure = page.getByText('View source (read-only)', { exact: true });
+    const disclosure = page.getByText('View source', { exact: true });
     await expect(disclosure).toBeVisible();
     expect(sourceReads).toEqual([]);
     await disclosure.click();
@@ -161,7 +182,7 @@ test.describe('script resource entries', () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 700 }]) {
       await page.setViewportSize(viewport);
       if (viewport.width < 640) await page.getByRole('button', { name: 'Back', exact: true }).click();
-      const type = page.getByRole('combobox', { name: 'New entry type', exact: true });
+      const type = page.getByRole('combobox', { name: 'Type', exact: true });
       await type.selectOption('character');
       const [typeBox, nameBox, createBox, paneBox] = await Promise.all([
         type.boundingBox(),
@@ -285,7 +306,7 @@ async function inspectFinalEntryGeometry(page: Page) {
     bounds: await page.getByRole('button', { name, exact: true }).boundingBox(),
   })));
   const header = await page.getByRole('banner', { name: 'Workshop navigation', exact: true }).boundingBox();
-  const title = await page.getByRole('heading', { name: 'Content entries', exact: true }).boundingBox();
+  const title = await page.getByRole('heading', { name: 'Entries', exact: true }).boundingBox();
   return { ...detail, row, controls, header, title };
 }
 
@@ -320,8 +341,8 @@ async function interceptEntryReads(page: Page) {
 }
 
 async function expectHeaderAlignment(page: Page) {
-  const workspace = page.getByRole('region', { name: 'Content entries', exact: true });
-  const title = page.getByRole('heading', { name: 'Content entries', exact: true });
+  const workspace = page.getByRole('region', { name: 'Entries', exact: true });
+  const title = page.getByRole('heading', { name: 'Entries', exact: true });
   const action = page.getByRole('button', { name: "Import Tavern JSON", exact: true });
   const [workspaceBox, titleBox, actionBox] = await Promise.all([
     workspace.boundingBox(), title.boundingBox(), action.boundingBox(),
@@ -337,9 +358,9 @@ test('entry header keeps the import action at the right edge and centered with t
   await openWorkspace(page);
   await expectHeaderAlignment(page);
   await page.screenshot({ path: test.info().outputPath('desktop-header.png') });
-  await page.getByRole('button', { name: "Bulk selection", exact: true }).click();
+  await page.getByRole('button', { name: "Select", exact: true }).click();
   await expect(page.getByRole('button', { name: "Import Tavern JSON", exact: true })).toBeHidden();
-  await page.getByRole('button', { name: "Exit bulk selection", exact: true }).click();
+  await page.getByRole('button', { name: "Exit selection", exact: true }).click();
   await expectHeaderAlignment(page);
 });
 
@@ -359,11 +380,11 @@ test('the final entry remains reachable with long details, loading skeletons, sc
     await expectFinalEntryVisible(page);
     await page.screenshot({ path: test.info().outputPath(index === 0 ? 'desktop-initial.png' : 'desktop-sticky.png') });
     await entryButton(page, number).click();
-    await expect(page.getByRole('status').filter({ hasText: "Loading entry…" })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: "Loading…" })).toBeVisible();
     await scrollEntryListToEnd(page);
     await expectFinalEntryVisible(page);
     await finishRead();
-    await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue(`条目 ${number}`);
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue(`条目 ${number}`);
     await scrollEntryListToEnd(page);
     await expectFinalEntryVisible(page);
   }
@@ -381,7 +402,7 @@ test.describe('long regex expressions', () => {
   test('the readonly source keeps the expression inside the panel and scrolls to its end', async ({ context }) => {
     const { page, close } = await openRegexFixture(context);
     try {
-      await page.getByText('View source (read-only)', { exact: true }).click();
+      await page.getByText('View source', { exact: true }).click();
       const source = page.getByRole('article', { name: regexFixtureScriptName, exact: true }).locator('details pre');
       await expect(source).toBeVisible();
 
@@ -410,7 +431,7 @@ test.describe('long regex expressions', () => {
   test('the readonly source preserves the exact expression bytes', async ({ context }) => {
     const { page, close } = await openRegexFixture(context);
     try {
-      await page.getByText('View source (read-only)', { exact: true }).click();
+      await page.getByText('View source', { exact: true }).click();
       const text = await page.getByRole('article', { name: regexFixtureScriptName, exact: true }).locator('details pre').textContent();
       const source = JSON.parse(text ?? '') as { content: { findRegex: string } };
       expect(source.content.findRegex).toBe(regexFixtureExpression);
@@ -428,17 +449,17 @@ test('narrow screens can reach the final entry and return from its detail to the
   await last.scrollIntoViewIfNeeded();
   const lastBox = await last.boundingBox();
   expect(lastBox).not.toBeNull();
-  expect(lastBox!.height).toBe(36);
+  expect(Math.abs(lastBox!.height - await tokenLength(page, '--control-block-size-mobile'))).toBeLessThanOrEqual(0.5);
   await expectFullyReachable(last);
   await page.screenshot({ path: test.info().outputPath('mobile-list-end.png') });
   await last.click();
-  await expect(page.getByRole('status').filter({ hasText: "Loading entry…" })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: "Loading…" })).toBeVisible();
   await finishRead();
-  await expect(page.getByLabel("Worldbook name", { exact: true })).toHaveValue('条目 36');
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue('条目 36');
   await expect(last).toBeHidden();
   await page.screenshot({ path: test.info().outputPath('mobile-detail.png') });
   await page.getByRole('button', { name: "Back", exact: true }).click();
   await last.scrollIntoViewIfNeeded();
   await expectFullyReachable(last);
-  await expect(page.getByLabel("Worldbook name", { exact: true })).toBeHidden();
+  await expect(page.getByLabel("Name", { exact: true })).toBeHidden();
 });

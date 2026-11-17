@@ -280,12 +280,18 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+/** Captures the console line a failure test expects; each test asserts its own. */
+function captureConsoleErrors() {
+  return vi.spyOn(console, 'error').mockImplementation(() => undefined);
+}
+
 describe('Workshop Tavern capture read scope', () => {
   it.each([
     ['managed update', false, false],
     ['primary switch', true, false],
     ['acknowledged but unsaved', false, true],
   ] as const)('reads each Worldbook and settings once before and once after an apply: %s', async (_label, switchPrimary, ignoreWrite) => {
+    const errors = captureConsoleErrors();
     const tavern = createTavern();
     const channelId = 'io_count_channel_012345';
     const sessionNonce = 'io_count_session_012345';
@@ -371,6 +377,9 @@ describe('Workshop Tavern capture read scope', () => {
     if (outcome?.type === 'result') {
       expect(decodeWorkshopTavernSnapshotBytes(outcome.snapshotBytes).installation).toMatchObject({ revision: 2, packages: [] });
     }
+    if (ignoreWrite) {
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
+    } else expect(errors).not.toHaveBeenCalled();
   });
 
   it.each([

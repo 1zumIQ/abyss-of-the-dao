@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { blocked, failed } from '@daoyuan/cli/operation';
-import type { ImagesProvision } from '@daoyuan/ops-cli/app';
+import type { ImagesProvision } from '@daoyuan/app-manifest/provisions';
 
 import {
   cleanUnusedImageAssets,
@@ -14,7 +14,6 @@ import {
 import { readImageAssetManifest, writeImageAssetManifest, type ImageAssetManifest } from './image-manifest';
 import {
   IMAGE_ASSET_MANIFEST_PATH,
-  readImageAssetManifestForSync,
   readSourceImageEntries,
   resolveImageSyncVersions,
   syncImageAssetsWithSummary,
@@ -53,9 +52,9 @@ export function selectImageSyncVersions(
 export const catalogImages = {
   manifestPath: IMAGE_ASSET_MANIFEST_PATH,
   selectVersions: selectImageSyncVersions,
-  readCatalog: (versions, all) => ({
+  readCatalog: (versions) => ({
     entries: readSourceImageEntries(versions as readonly ConcreteVersionKey[]),
-    current: readImageAssetManifestForSync(IMAGE_ASSET_MANIFEST_PATH, all),
+    current: readImageAssetManifest(IMAGE_ASSET_MANIFEST_PATH),
   }),
   sync: ({ entries, current, ...options }, context) => syncImageAssetsWithSummary({
     ...options,

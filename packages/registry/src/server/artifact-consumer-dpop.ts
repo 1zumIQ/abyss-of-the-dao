@@ -1,84 +1,20 @@
 import 'server-only';
 
-import { Redis } from '@upstash/redis';
 import {
   SYSTEM_DPOP_CONSUMER_CLOCK,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
   authenticateDpopConsumerRequest,
-  createDpopProofReplayKey,
   type DpopConsumerClockPort,
-  type DpopConsumerReplayClaim,
   type DpopConsumerReplayPort,
 } from '@daoyuan/auth/server/dpop-consumer';
 import {
   parseAuthOriginRuntimeConfigSchema,
   parseAuthSessionRuntimeConfigSchema,
-  type AuthEnvironment,
 } from '@daoyuan/auth/session/config';
-import { z } from 'zod';
 
 import type {
   ArtifactConsumerDpopVerifier,
 } from './artifact-consumer-auth';
-import {
-  ARTIFACT_REDIS_DEADLINE_MS,
-  withArtifactRedisDeadline,
-} from './artifact-redis-deadline';
-
-const replayWriteResultSchema = z.union([z.literal('OK'), z.null()]);
-
-type ArtifactDpopReplayStore = Readonly<{
-  setIfAbsent(
-    key: string,
-    value: string,
-    ttlSeconds: number,
-  ): Promise<unknown>;
-}>;
-
-export function createArtifactDpopReplayPort(options: Readonly<{
-  environment: AuthEnvironment;
-  store: ArtifactDpopReplayStore;
-}>): DpopConsumerReplayPort {
-  return Object.freeze({
-    async claimProof(claim: DpopConsumerReplayClaim) {
-      if (
-        !Number.isSafeInteger(claim.ttlSeconds)
-        || claim.ttlSeconds < 1
-        || claim.ttlSeconds > 300
-      ) {
-        throw new TypeError('Artifact DPoP replay claim is invalid');
-      }
-      const result = replayWriteResultSchema.parse(await withArtifactRedisDeadline(
-        options.store.setIfAbsent(
-          createDpopProofReplayKey(options.environment, claim),
-          '1',
-          claim.ttlSeconds,
-        ),
-      ));
-      return result === 'OK';
-    },
-  });
-}
-
-export function createUpstashArtifactDpopReplayStore(config: Readonly<{
-  url: string;
-  token: string;
-}>): ArtifactDpopReplayStore {
-  const redis = new Redis({
-    url: z.url().startsWith('https://').parse(config.url),
-    token: z.string().min(1).max(4_096).regex(/^\S+$/u).parse(config.token),
-    retry: { retries: 0 },
-    enableAutoPipelining: false,
-    enableTelemetry: false,
-    signal: () => AbortSignal.timeout(ARTIFACT_REDIS_DEADLINE_MS),
-  });
-  return Object.freeze({
-    setIfAbsent(key, value, ttlSeconds) {
-      return redis.set(key, value, { nx: true, ex: ttlSeconds });
-    },
-  });
-}
-
 export function createArtifactConsumerDpopVerifier(options: Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   replay: DpopConsumerReplayPort;

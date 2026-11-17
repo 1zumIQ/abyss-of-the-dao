@@ -59,13 +59,15 @@ export type WorkshopDeploymentProvider = Readonly<{
 
 const deploymentConfigurationSha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
 
+/**
+ * The build writes this manifest and the same deployment run reads it back, so
+ * it carries no Envelope; any mismatch rejects the artifact and the next build
+ * regenerates it.
+ */
 const deploymentManifestSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  data: z.strictObject({
-    provider: workshopPlatformProviderSchema,
-    target: workshopDeploymentTargetSchema,
-    buildConfigurationSha256: deploymentConfigurationSha256Schema.nullable(),
-  }),
+  provider: workshopPlatformProviderSchema,
+  target: workshopDeploymentTargetSchema,
+  buildConfigurationSha256: deploymentConfigurationSha256Schema.nullable(),
 });
 
 function invalidSelection(variableName: string): never {
@@ -114,8 +116,9 @@ export async function writeWorkshopDeploymentManifest(
   buildConfigurationSha256: string | null = null,
 ): Promise<void> {
   const data = deploymentManifestSchema.parse({
-    schemaVersion: 1,
-    data: { provider, target, buildConfigurationSha256 },
+    provider,
+    target,
+    buildConfigurationSha256,
   });
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
@@ -138,9 +141,9 @@ export async function assertWorkshopDeploymentManifest(
     throw new Error('Workshop deployment artifact does not match the selection');
   }
   if (
-    manifest.data.data.provider !== provider
-    || manifest.data.data.target !== target
-    || manifest.data.data.buildConfigurationSha256
+    manifest.data.provider !== provider
+    || manifest.data.target !== target
+    || manifest.data.buildConfigurationSha256
       !== buildConfigurationSha256
   ) {
     throw new Error('Workshop deployment artifact does not match the selection');

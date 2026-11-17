@@ -6,8 +6,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ApplauseStore, type ApplauseClientEnvironment } from './client-store';
-import type { ApplauseGlobalSnapshot, ApplauseStorePort, ApplauseWeeklyRankingSnapshot } from './client-store-contract';
+import { ApplauseStore } from './client-store';
+import type {
+  ApplauseClientEnvironment,
+  ApplauseGlobalSnapshot,
+  ApplauseStorePort,
+  ApplauseWeeklyRankingSnapshot,
+} from './client-store-contract';
 import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
@@ -69,14 +74,16 @@ function ToggleMount({ children }: { children: ReactNode }) {
 function weeklyBody(asOf: string) {
   const weekId = getBeijingPeriods(new Date(asOf)).week;
   return {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods: { week: weekId },
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
-      characterId: character.characterId,
-      week: index === 0 ? 10 : 0,
-    })),
+    schemaVersion: 3,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods: { week: weekId },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+        characterId: character.characterId,
+        week: index === 0 ? 10 : 0,
+      })),
+    },
   };
 }
 
@@ -116,7 +123,7 @@ function weeklyFetchCount(fetchMock: Mock): number {
 describe('ApplauseProvider core boundary', () => {
   it.each([
     { kind: 'keyed', messageKey: 'weeklyRankingsFailed', text: '周榜加载失败' },
-    { kind: 'unkeyed', messageKey: undefined, text: '有一条点赞更新' },
+    { kind: 'unkeyed', messageKey: undefined, text: '点赞有更新' },
   ] as const)('localizes a $kind notice without exposing raw diagnostics', async ({ messageKey, text }) => {
     const snapshot: ApplauseGlobalSnapshot = {
       writeDisabled: false,

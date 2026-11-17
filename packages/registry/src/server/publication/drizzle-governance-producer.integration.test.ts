@@ -3,17 +3,19 @@ import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
-import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
@@ -206,14 +208,14 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
         object_inventory_hash, package_record_id, version, kind, environment,
         store, store_identity, public_origin, pathname, sha256, byte_length,
         mime_type, status, url, download_url, etag, content_type,
-        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        updated_by_attempt_id,
         written_at, verified_at
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
         'workshop-preview-blob-private', 'https://preview.example', $7, $8, 1024,
         $10, 'verified', $9, null,
-        'artifact-etag', $10, $11, 1,
-        'authority-fixture-workflow', statement_timestamp(), statement_timestamp()
+        'artifact-etag', $10, $11,
+        statement_timestamp(), statement_timestamp()
       )
     `, [
       ids.artifactObject,
@@ -303,21 +305,18 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
     await testDatabase.database.query(`
       insert into workshop_registry_snapshots (
         snapshot_id, request_id, environment, trust_domain, generation,
-        source_hash, index_object_id, index_pathname, index_sha256,
-        index_byte_length, status, descriptor_envelope, descriptor_hash,
+        source_hash, index_object_id, status, descriptor_envelope, descriptor_hash,
         published_pointer_etag, objects_verified_at, published_at, recorded_at,
         updated_at
       ) values (
-        $1, $2, 'preview', 'preview', 1, $3, $4, $5, $6, 512,
-        'published', $7::jsonb, $8, 'current-etag', $9, $9, $10, $9
+        $1, $2, 'preview', 'preview', 1, $3, $4,
+        'published', $5::jsonb, $6, 'current-etag', $7, $7, $8, $7
       )
     `, [
       ids.snapshot,
       ids.request,
       releaseSourceHash,
       ids.indexObject,
-      descriptorEnvelope.indexPath,
-      indexSha256,
       JSON.stringify(descriptorEnvelope),
       'a'.repeat(64),
       descriptorEnvelope.createdAt,

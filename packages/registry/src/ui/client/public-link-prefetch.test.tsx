@@ -2,16 +2,20 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Route } from 'next';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { translate } from '@daoyuan/i18n/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
+import { registryMessages } from '@daoyuan/registry/messages';
 
 import { ReleaseHistory } from '@daoyuan/registry/ui/ReleaseHistory';
 
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { PackageCard } from './PackageCard';
+
+const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
 
 const prefetchPolicy = vi.hoisted(() => new Map<string, boolean | null | undefined>());
 
@@ -20,13 +24,28 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ href, prefetch, ...props }: {
+  default: ({ href, prefetch, replace, onClick, ...props }: {
     href: string;
     children?: ReactNode;
     prefetch?: boolean | null;
+    replace?: boolean;
+    onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   }) => {
     prefetchPolicy.set(href, prefetch);
-    return <a href={href} {...props} />;
+    return (
+      <a
+        href={href}
+        {...props}
+        onClick={(event) => {
+          onClick?.(event);
+          if (event.defaultPrevented) return;
+          // Client navigation writes one history entry, or rewrites the current one for replace links.
+          event.preventDefault();
+          if (replace) window.history.replaceState(null, '', href);
+          else window.history.pushState(null, '', href);
+        }}
+      />
+    );
   },
 }));
 
@@ -65,17 +84,17 @@ function expectIntentOnlyPrefetch(name: RegExp | string) {
 describe('public Registry link prefetch', () => {
   beforeEach(() => prefetchPolicy.clear());
 
-  it('fully prefetches package and publisher card targets only on intent', () => {
+  it.each([
+    ['package', 'Snow', PACKAGE_HREF],
+    ['publisher', /Snow Author/u, `/workshop/publishers/${PUBLISHER_ID}`],
+  ])('fully prefetches the card\'s %s target only on intent', (_target, name, href) => {
     render(<PackageCard item={item} downloadCount={null} />);
 
-    expect(screen.getByRole('link', { name: 'Snow' })).toHaveAttribute('href', PACKAGE_HREF);
-    expectIntentOnlyPrefetch('Snow');
-    expect(screen.getByRole('link', { name: /Snow Author/u }))
-      .toHaveAttribute('href', `/workshop/publishers/${PUBLISHER_ID}`);
-    expectIntentOnlyPrefetch(/Snow Author/u);
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+    expectIntentOnlyPrefetch(name);
   });
 
-  it('fully prefetches release history targets only on intent', () => {
+  function renderHistory(selectedVersion: string) {
     render(
       <ReleaseHistory
         history={{
@@ -85,15 +104,37 @@ describe('public Registry link prefetch', () => {
             { version: '1.1.0', displayName: 'Snow', publishedAt: '2026-07-18T02:00:00.000Z', availability: 'available' },
           ],
         }}
-        selectedVersion="1.1.0"
+        selectedVersion={selectedVersion}
         latestAvailableVersion="1.2.0"
       />,
     );
+  }
+
+  it('links the latest release to the package page and fully prefetches it only on intent', () => {
+    renderHistory('1.1.0');
 
     expect(screen.getByRole('link', { name: /v1\.2\.0/u })).toHaveAttribute('href', PACKAGE_HREF);
     expectIntentOnlyPrefetch(/v1\.2\.0/u);
+  });
+
+  it('marks the selected release current and fully prefetches it only on intent', () => {
+    renderHistory('1.1.0');
+
     expect(screen.getByRole('link', { name: /v1\.1\.0/u })).toHaveAttribute('aria-current', 'page');
     expectIntentOnlyPrefetch(/v1\.1\.0/u);
+  });
+
+  it('switches versions in place so Back leaves the package instead of revisiting versions', () => {
+    window.history.replaceState(null, '', PACKAGE_HREF);
+    renderHistory('1.2.0');
+    const entries = window.history.length;
+
+    fireEvent.click(screen.getByRole('link', { name: /v1\.1\.0/u }));
+    expect(window.location.pathname).toBe(`${PACKAGE_HREF}/releases/1.1.0`);
+    fireEvent.click(screen.getByRole('link', { name: /v1\.2\.0/u }));
+
+    expect(window.location.pathname).toBe(PACKAGE_HREF);
+    expect(window.history.length).toBe(entries);
   });
 
   it('fully prefetches the back link fallback only on intent', () => {
@@ -105,6 +146,6 @@ describe('public Registry link prefetch', () => {
   it('prefetches the missing-content directory link only on intent', () => {
     render(<ConsumerMissingContent />);
 
-    expectIntentOnlyPrefetch('Back to public directory');
+    expectIntentOnlyPrefetch(t('back_to_public_directory'));
   });
 });

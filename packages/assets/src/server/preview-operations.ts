@@ -3,16 +3,15 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
+  type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
-} from '@daoyuan/workshop-governance/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import {
   readWorkshopBlobWithinLimit,
   sameWorkshopBlobEtag,
@@ -34,11 +33,12 @@ type WorkshopImagePreviewRead = Readonly<{
   metadata: Readonly<{ size: number; etag: string }>;
 }>;
 
+/** Persistence decoded the image identity with the Domain image schema. */
 type ImagePreviewDescriptor = Readonly<{
   pathname: ServerOwnedBlobPathname;
   blobId: string;
   sha256: string;
-  mimeType: 'image/webp';
+  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
   byteLength: number;
   etag: string;
 }>;
@@ -90,15 +90,6 @@ async function openVerifiedImagePreview(
     ? 'The requested Workshop asset is not available'
     : 'The requested private image is not available';
   const unavailable = () => new WorkshopImageError(failureCode, unavailableMessage);
-  if (
-    descriptor.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-    || !/^[0-9a-f]{64}$/u.test(descriptor.sha256)
-    || descriptor.blobId !== `sha256:${descriptor.sha256}`
-    || !Number.isSafeInteger(descriptor.byteLength)
-    || descriptor.byteLength <= 0
-    || descriptor.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-  ) throw unavailable();
-
   const image = await store.get(descriptor.pathname, operationOptions);
   if (!image) throw unavailable();
   if (
@@ -186,6 +177,10 @@ export function createWorkshopImagePreviewOperations<Transaction>(
         ),
         'ASSET_NOT_FOUND',
       );
+      // The URL names one image; other bytes must never be cached under it.
+      if (descriptor.sha256 !== command.data.contentVersion) {
+        throw new WorkshopImageError('ASSET_NOT_FOUND', 'The requested Workshop asset is not available');
+      }
       const store = descriptor.store === 'private'
         ? blobPlatform.privateStore
         : blobPlatform.publicStore;

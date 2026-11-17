@@ -1,4 +1,5 @@
 type PublisherListIdentity = Readonly<{
+  search: string;
   status: string;
   role: string;
   cursor: string | null;
@@ -10,16 +11,16 @@ type HistoryIdentity = Readonly<{
   limit: number;
 }>;
 
-type PublisherReleaseIdentity = Readonly<{
+type PublisherWorksIdentity = Readonly<{
   cursor: Readonly<{
-    publishedAt: string;
+    lastPublishedAt: string;
     packageId: string;
-    version: string;
   }> | null;
   limit: number;
 }>;
 
 type PackageGovernanceIdentity = Readonly<{
+  search: string;
   packageType: string;
   deletion: string;
   cursor: Readonly<{ firstPublishedAt: string; packageId: string }> | null;
@@ -65,11 +66,13 @@ function historySegments(query: HistoryIdentity) {
  * never be added to these tuples.
  */
 export const administrationDataKeys = Object.freeze({
+  navigation: () => ['workshop-data', 'administration', 'navigation'] as const,
   publishers: (query: PublisherListIdentity) => (
     [
       'workshop-data',
       'administration',
       'publishers',
+      query.search,
       query.status,
       query.role,
       query.cursor,
@@ -80,8 +83,8 @@ export const administrationDataKeys = Object.freeze({
     publisherId: string,
     queries: Readonly<{
       punishments: HistoryIdentity;
-      releases: PublisherReleaseIdentity;
       roles: HistoryIdentity;
+      works: PublisherWorksIdentity;
     }>,
   ) => (
     [
@@ -90,10 +93,9 @@ export const administrationDataKeys = Object.freeze({
       'publisher',
       publisherId,
       ...historySegments(queries.punishments),
-      queries.releases.cursor?.publishedAt ?? null,
-      queries.releases.cursor?.packageId ?? null,
-      queries.releases.cursor?.version ?? null,
-      queries.releases.limit,
+      queries.works.cursor?.lastPublishedAt ?? null,
+      queries.works.cursor?.packageId ?? null,
+      queries.works.limit,
       ...historySegments(queries.roles),
     ] as const
   ),
@@ -102,6 +104,7 @@ export const administrationDataKeys = Object.freeze({
       'workshop-data',
       'administration',
       'packages',
+      query.search,
       query.packageType,
       query.deletion,
       query.cursor?.firstPublishedAt ?? null,

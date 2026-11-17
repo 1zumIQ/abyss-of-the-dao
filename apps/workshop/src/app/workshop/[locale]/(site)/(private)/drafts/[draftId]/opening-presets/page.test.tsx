@@ -56,8 +56,8 @@ describe('Opening preset editor page', () => {
 
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Create complete opening' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete preset' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New complete opening' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
   it('returns the existing not-found behavior when the identity-scoped bundle is unavailable', async () => {

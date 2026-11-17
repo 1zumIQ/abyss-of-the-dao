@@ -30,6 +30,7 @@ export default function EmbedError({
     <EmbedStatus
       canonicalPath="/embed/error"
       icon={<CircleAlert strokeWidth={1.5} />}
+      tone="error"
       title={t('embedUnavailable')}
       description={t('hostPageAvailable')}
       action={<Button type="button" onClick={unstable_retry}>{t('retry')}</Button>}

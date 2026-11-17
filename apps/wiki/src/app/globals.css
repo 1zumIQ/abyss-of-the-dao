@@ -10,6 +10,7 @@
 @import "@daoyuan/ui/segmented.css";
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
+@import "@daoyuan/ui/motion.css";
 @import "@daoyuan/ui/app-entrance.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/modal/styles.css";
@@ -18,6 +19,7 @@
 @import "@daoyuan/applause/embed/applause-embed.css";
 @import "../shared/styles/base.css";
 @import "../shared/shell/icon-button.css";
+@import "../shared/shell/catalog-results-state.css";
 @import "@daoyuan/ui/scrollbars.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";
@@ -43,7 +45,6 @@
 @import "../shared/styles/layout.css";
 @import "./[locale]/[version]/characters/[name]/_components/character-detail.css";
 @import "../features/gallery/components/responsive.css";
-@import "../features/modal/mobile-backdrop.css";
 @import "../features/gallery/components/mobile.css";
 @import "../features/modal/responsive.css";
 @import "../features/modal/modal-navigation.css";
@@ -53,6 +54,8 @@
 @import "../features/lore/lore.css";
 @import "../shared/search/catalog-search-controls.css";
 @import "../features/lore/lore-directory.css";
+@import "@daoyuan/modal/lore.css";
+@import "../features/modal/lore/lore-modal.css";
 @import "./[locale]/[version]/fortunes/_components/fortune.css";
 @import "./[locale]/(route-modal)/changelog/_components/changelog.css";
 @import "@daoyuan/ui/dialog.css";
@@ -66,4 +69,5 @@
 @import "@daoyuan/ui/mobile-shell.css";
 @import "./composition/wiki-mobile-shell.css";
 @import "./composition/catalog-route-loading.css";
+@import "../shared/shell/region-pending.css";
 @import "../shared/styles/topbar.css";

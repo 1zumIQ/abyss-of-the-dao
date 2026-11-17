@@ -22,7 +22,8 @@ import {
   type AuthoringDraftData,
   type AuthoringDraftEntry,
 } from './draft';
-import { entryIdSchema, normalizedTextSchema } from './primitives';
+import { entryIdSchema } from './primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 export const AuthoringDraftSliceSchemaVersion = 4 as const;
 export type AuthoringDraftSlicePersistedSchemaVersion = 1 | 2 | 3 | 4;
@@ -69,7 +70,7 @@ const authoringDraftSliceEnvelopeSchemaV1 = createEnvelopeSchema(
 export const authoringDraftSliceCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSliceSchemaVersion,
   dataSchema: authoringDraftSliceDataSchemaV1,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
     authoringDraftSliceEnvelopeSchemaV1,
     createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1),
     createEnvelopeSchema(3, authoringDraftSliceDataSchemaV1),

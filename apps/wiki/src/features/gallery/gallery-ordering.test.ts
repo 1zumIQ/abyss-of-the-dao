@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/protocol';
-import type { RealmTier } from '@daoyuan/content/character/domain';
-import type { GalleryCharacter } from '@/features/gallery/gallery';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
+import type { RealmTier } from '@daoyuan/content/character/domain/contracts';
+import type { BuiltinGalleryCharacter } from '@/features/gallery/gallery';
 import {
   orderGalleryCharacters,
   type GalleryOrderingOptions,
@@ -12,10 +12,11 @@ function character(
   id: number,
   name: string,
   realmTier: RealmTier = '金丹期',
-  overrides: Partial<GalleryCharacter> = {},
-): GalleryCharacter {
+  overrides: Partial<BuiltinGalleryCharacter> = {},
+): BuiltinGalleryCharacter {
   return {
     id,
+    entryId: `wiki:${id}`,
     name,
     aliases: [],
     affiliation: '散修',

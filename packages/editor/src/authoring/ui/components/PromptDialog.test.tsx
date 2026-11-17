@@ -1,59 +1,78 @@
 /** @vitest-environment jsdom */
 
+import { translate } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { messages } from '../messages';
 import { PromptDialog } from './PromptDialog';
+
+const label = 'File path';
+const pathError = '路径需要以 .css 结尾。';
+const confirmButton = () => screen.getByRole('button', { name: translate(messages, 'en', 'promptdialogcontent.confirm') });
+const pathInput = () => screen.getByRole('textbox', { name: label });
+const errorTone = translate(uiMessages, 'en', 'error');
+const viewError = { name: translate(uiMessages, 'en', 'viewFeedback', { label, tone: errorTone }) };
+
+function renderPrompt(onConfirm = vi.fn(), validate?: (value: string) => string | null) {
+  render(
+    <PromptDialog
+      open
+      onOpenChange={() => undefined}
+      title="新建样式文件"
+      description="输入草稿内的新样式文件路径。"
+      label={label}
+      initialValue="assets/"
+      validate={validate}
+      onConfirm={onConfirm}
+    />,
+  );
+  return onConfirm;
+}
+
+const cssOnly = (value: string) => (value.endsWith('.css') ? null : pathError);
+
+function confirmInvalidPath() {
+  const onConfirm = renderPrompt(vi.fn(), cssOnly);
+  fireEvent.change(pathInput(), { target: { value: 'assets/theme' } });
+  fireEvent.click(confirmButton());
+  return onConfirm;
+}
 
 describe('PromptDialog', () => {
   it('passes the input value to onConfirm', () => {
-    const onConfirm = vi.fn();
-    render(
-      <PromptDialog
-        open
-        onOpenChange={() => undefined}
-        title="新建样式文件"
-        description="输入草稿内的新样式文件路径。"
-        label="File path"
-        initialValue="assets/"
-        onConfirm={onConfirm}
-      />,
-    );
+    const onConfirm = renderPrompt();
 
-    const input = screen.getByRole('textbox', { name: "File path" });
-    fireEvent.change(input, { target: { value: 'assets/theme.css' } });
-    fireEvent.click(screen.getByRole('button', { name: "Confirm" }));
+    fireEvent.change(pathInput(), { target: { value: 'assets/theme.css' } });
+    fireEvent.click(confirmButton());
 
     expect(onConfirm).toHaveBeenCalledWith('assets/theme.css');
   });
 
-  it('exposes associated validation details and blocks confirmation', () => {
-    const onConfirm = vi.fn();
-    render(
-      <PromptDialog
-        open
-        onOpenChange={() => undefined}
-        title="新建样式文件"
-        description="输入草稿内的新样式文件路径。"
-        label="File path"
-        validate={(value) => (value.endsWith('.css') ? null : '路径需要以 .css 结尾。')}
-        onConfirm={onConfirm}
-      />,
-    );
+  it('blocks confirmation and describes the input with its validation error', () => {
+    const onConfirm = confirmInvalidPath();
 
-    fireEvent.change(screen.getByRole('textbox', { name: "File path" }), {
-      target: { value: 'assets/theme' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: "Confirm" }));
-
-    expect(screen.getByRole('alert')).toHaveTextContent('路径需要以 .css 结尾。');
     expect(onConfirm).not.toHaveBeenCalled();
-    const input = screen.getByRole('textbox', { name: "File path" });
-    expect(input).toHaveAccessibleDescription('路径需要以 .css 结尾。');
-    fireEvent.click(screen.getByRole('button', { name: "View File path error" }));
-    expect(screen.getByRole('dialog', { name: "File path error" })).toHaveTextContent('路径需要以 .css 结尾。');
-    fireEvent.change(input, { target: { value: 'assets/theme.css' } });
-    expect(input).not.toHaveAttribute('aria-invalid', 'true');
-    expect(screen.queryByRole('button', { name: "View File path error" })).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(pathError);
+    expect(pathInput()).toHaveAccessibleDescription(pathError);
+  });
+
+  it('opens the validation error details from the input', () => {
+    confirmInvalidPath();
+
+    fireEvent.click(screen.getByRole('button', viewError));
+
+    expect(screen.getByRole('dialog', { name: translate(uiMessages, 'en', 'feedbackDetails', { label, tone: errorTone }) }))
+      .toHaveTextContent(pathError);
+  });
+
+  it('clears the validation error once the input is valid', () => {
+    confirmInvalidPath();
+
+    fireEvent.change(pathInput(), { target: { value: 'assets/theme.css' } });
+
+    expect(pathInput()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('button', viewError)).not.toBeInTheDocument();
   });
 });

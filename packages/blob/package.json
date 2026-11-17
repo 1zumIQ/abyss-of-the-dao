@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     "./workshop": "./src/workshop/index.ts",
-    "./workshop/server": "./src/workshop/server/index.ts",
     "./workshop/server/errors": "./src/workshop/server/errors.ts",
     "./workshop/server/r2-presigner": "./src/workshop/server/r2-presigner.ts",
     "./workshop/server/r2-runtime-config": "./src/workshop/server/r2-runtime-config.ts"
@@ -16,17 +15,16 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "aws4fetch": "catalog:",
-    "semver": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
-    "@types/semver": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",

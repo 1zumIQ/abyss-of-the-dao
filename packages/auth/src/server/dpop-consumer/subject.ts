@@ -2,10 +2,8 @@ import 'server-only';
 
 import { createHmac } from 'node:crypto';
 
-import {
-  authEnvironmentSchema,
-  type AuthEnvironment,
-} from '@daoyuan/auth/session/config';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
 const consumerSubjectSourceSchema = z.string().min(1).max(512);
@@ -24,7 +22,7 @@ export function derivePseudonymousConsumerSubject(
   }>,
 ): string {
   const subject = consumerSubjectSourceSchema.parse(sourceSubject);
-  const environment = authEnvironmentSchema.parse(config.environment);
+  const environment = runtimeEnvironmentSchema.parse(config.environment);
   const hmacSecret = consumerSubjectKeySchema.parse(config.hmacSecret);
   return createHmac('sha256', hmacSecret)
     .update(

@@ -36,6 +36,15 @@ function decodeCatalogImageFilename(filename: string): string | null {
   }
 }
 
+/**
+ * A published Workshop image: its immutable pathname, keyed by its release or,
+ * for newer releases, shared by its package. The image endpoint validates the
+ * complete identity before any I/O; this only decides whether a URL is worth
+ * sending there. OG derivatives are JPEGs for crawlers and are served from the
+ * Workshop origin as they are.
+ */
+const WORKSHOP_RELEASE_IMAGE_PATH_PATTERN = /^\/packages\/[0-9a-f-]{36}\/(?:releases\/[0-9]+\.[0-9]+\.[0-9]+\/)?assets\/[0-9a-f]{64}\.webp$/u;
+
 export function resolveCloudflareWikiImageSource(src: string): string | null {
   let source: URL;
   try {
@@ -43,19 +52,24 @@ export function resolveCloudflareWikiImageSource(src: string): string | null {
   } catch {
     return null;
   }
+  if (source.username || source.password || source.search || source.hash) return null;
+  if (source.protocol === 'https:' && WORKSHOP_RELEASE_IMAGE_PATH_PATTERN.test(source.pathname)) {
+    return `${CLOUDFLARE_IMAGE_SOURCE_PREFIX}${source.pathname.slice(1)}`;
+  }
   const filename = source.pathname.slice(WIKI_CATALOG_IMAGE_PATH_PREFIX.length);
   if (
-    source.username
-    || source.password
-    || source.search
-    || source.hash
-    || !source.pathname.startsWith(WIKI_CATALOG_IMAGE_PATH_PREFIX)
+    !source.pathname.startsWith(WIKI_CATALOG_IMAGE_PATH_PREFIX)
     || decodeCatalogImageFilename(filename) === null
   ) {
     return null;
   }
 
   return `${CLOUDFLARE_IMAGE_SOURCE_PREFIX}${source.pathname.slice(1)}`;
+}
+
+function isWorkshopImageSource(source: string): boolean {
+  return source.startsWith(CLOUDFLARE_IMAGE_SOURCE_PREFIX)
+    && WORKSHOP_RELEASE_IMAGE_PATH_PATTERN.test(`/${source.slice(CLOUDFLARE_IMAGE_SOURCE_PREFIX.length)}`);
 }
 
 export function catalogImagePathFromCloudflareSource(source: string): string | null {
@@ -74,6 +88,6 @@ export function catalogImagePathFromCloudflareSource(source: string): string | n
 }
 
 export function buildCloudflareWikiImageUrl(source: string, requestedWidth: number): string | null {
-  if (catalogImagePathFromCloudflareSource(source) === null) return null;
+  if (catalogImagePathFromCloudflareSource(source) === null && !isWorkshopImageSource(source)) return null;
   return buildCloudflareImageUrl(source, requestedWidth);
 }

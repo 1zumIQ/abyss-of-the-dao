@@ -1,6 +1,6 @@
 import {
   AUTH_FAILURE_ID_HEADER,
-  decodeAuthErrorResponse,
+  encodeAuthErrorResponse,
   encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeRequest,
   readAuthFailureId,
@@ -45,7 +45,7 @@ describe('Auth service failure response correlation', () => {
     expect(readAuthFailureId(response.headers)).toBe(record.failureId);
     expect(response.headers.get(AUTH_FAILURE_ID_HEADER)).toBe(record.failureId);
     expect(response.headers.get('Cache-Control')).toContain('no-store');
-    expect(decodeAuthErrorResponse(await response.json())).toEqual({ error: 'AUTH_UNAVAILABLE' });
+    expect(await response.json()).toEqual(encodeAuthErrorResponse('AUTH_UNAVAILABLE'));
     expect(JSON.stringify(output.mock.calls)).not.toContain('invalid-secret-value');
   });
 });

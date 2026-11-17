@@ -49,7 +49,7 @@ import {
   requireWorkshopAuthoringStyleSize,
 } from '@daoyuan/editor/domain/section-size';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,
@@ -64,8 +64,6 @@ import {
 import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
 import {
   entryContentAttachmentFingerprint,
-  lockAttachableEntryContents,
-  markEntryContentsAttached,
   readEntryContentAttachmentReplay,
 } from '@daoyuan/assets/server/drizzle-entry-content-attachment';
 import { attachCreatedResourceEntry } from '@daoyuan/editor/domain/entry-resource-mutations';
@@ -74,9 +72,9 @@ import { eq } from 'drizzle-orm';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import { loadAuthoringDraftContext } from './draft-read-context';
+import { applyPreparedEntryContentUploads } from './prepared-entry-content';
 
 import {
-  applyDraftUpdate,
   persistWorkshopDraftMutation,
   type DraftUpdateProfileRecorder,
 } from './drizzle-draft-write';
@@ -377,26 +375,16 @@ export async function importWorkshopDraftEntries(
     uploadIntentIds: attachments.map((attachment) => attachment.uploadIntentId),
     attachmentFingerprint: entryContentAttachmentFingerprint(command.data),
   };
-  const replayed = await readImportReplay(transaction, replayRecord);
-  if (replayed) return replayed;
-
-  let mutation: Awaited<ReturnType<typeof applyDraftUpdate<null>>>;
   try {
-    mutation = await applyDraftUpdate(transaction, {
+    const outcome = await applyPreparedEntryContentUploads(transaction, {
+      ...replayRecord,
       actor,
-      draftId,
       expectedRevision,
       requiredPrivateUsageProfileIds: [owner.ownerProfileId],
-    }, async ({ transaction: readTransaction, lockedDraft }) => {
-      const uploads = await lockAttachableEntryContents(readTransaction, {
-        ...owner,
-        draftId,
-        packageRecordId: lockedDraft.packageRecordId,
-        uploadIntentIds: replayRecord.uploadIntentIds,
-        attachedAt,
-        scriptAuthoringEnabled: entryContent.scriptAuthoringEnabled,
-      });
-      const imported = reduceDraftImport(lockedDraft.draft, command.data, identities);
+      attachedAt,
+      scriptAuthoringEnabled: entryContent.scriptAuthoringEnabled,
+    }, () => readImportReplay(transaction, replayRecord), (currentDraft, uploads) => {
+      const imported = reduceDraftImport(currentDraft, command.data, identities);
       let draft = imported.draft;
       const attached = uploads.map((upload, index) => {
         const { name, enabled, localId } = attachments[index]!;
@@ -418,23 +406,15 @@ export async function importWorkshopDraftEntries(
           deletedEntryIds: imported.deletedEntryIds,
         },
         result: null,
-        afterWrite: ({ transaction: writeTransaction, savedDraft }) => markEntryContentsAttached(writeTransaction, {
-          attachments: attached,
-          attachmentFingerprint: replayRecord.attachmentFingerprint,
-          draftRevision: savedDraft.revision,
-          attachedAt,
-        }),
+        attachments: attached,
       };
     }, options.profile);
+    return outcome.kind === 'replay'
+      ? outcome.value
+      : unwrapWorkshopAuthoringPersistenceResult(outcome.value).savedDraft;
   } catch (error) {
     throw asAuthoringAttachmentFailure(error);
   }
-  if (!mutation.ok) {
-    // A concurrent copy of this command may have committed while this one waited.
-    const committed = await readImportReplay(transaction, replayRecord);
-    if (committed) return committed;
-  }
-  return unwrapWorkshopAuthoringPersistenceResult(mutation).savedDraft;
 }
 
 /** The saved revision of an import that already attached these uploads, while it is current. */

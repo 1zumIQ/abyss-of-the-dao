@@ -7,9 +7,11 @@
   align-items: center;
   gap: 0.75rem;
   width: min(70rem, calc(100% - 2rem));
-  min-height: 3.5rem;
+  min-height: 3.75rem;
   margin-inline: auto;
-  padding: 0.375rem 1rem;
+  /* The edge controls are 2.375rem tall. Equal padding on every side keeps the round button at the start and
+     the pill at the end concentric with the bar's own rounded border. */
+  padding: 0.625rem;
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius-full);
   color: var(--foreground);
@@ -252,6 +254,53 @@
   margin-inline-start: auto;
 }
 
+/* Back: the one control every page with a way back uses. A round button with the section pill's hairline
+   ring and a left arrow, first in the desktop bar and in the upper-left corner of the mobile top bar. */
+.c-back-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--back-button-size, 2.375rem);
+  block-size: var(--back-button-size, 2.375rem);
+  padding: 0;
+  border: 0.0625rem solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.c-back-button svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.c-back-button:hover {
+  background: var(--muted);
+}
+
+.c-back-button:active {
+  transform: scale(0.92);
+}
+
+.c-back-button:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--ring) 50%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-back-button {
+    transition: none;
+  }
+
+  .c-back-button:active {
+    transform: none;
+  }
+}
+
 .c-topbar__icon, .c-topbar .c-theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -275,6 +324,36 @@
 
 .c-topbar__icon:hover, .c-topbar .c-theme-toggle:hover, .c-topbar__section:hover {
   background: var(--muted);
+}
+
+/* Icon actions and the exit link spring back from a press. */
+.c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+.c-topbar__icon, .c-topbar__exit {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+.c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit {
+    transition: none;
+  }
+
+  .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
+    transform: none;
+  }
 }
 
 .c-topbar-menu nav {
@@ -308,7 +387,6 @@
 @media (max-width: 64rem) {
   .c-topbar {
     gap: 0.5rem;
-    padding-inline: 0.75rem;
   }
 
   .c-topbar__brand {

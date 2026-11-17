@@ -4,13 +4,16 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-} from '@daoyuan/domain/assets';
-import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { dymodManifestPayloadSourceSchemaV3 } from '@daoyuan/domain/dymod/manifest-wire';
-import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 
-import { DymodArchiveError, inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
+import {
+  DymodArchiveError,
+  inspectDymodRawZipProfile,
+} from '@daoyuan/domain/dymod/archive-profile';
 
 import { buildDymodArchive, rebuildSignedDymodArchive } from './builder';
 import { readDymodArchive } from './reader';
@@ -49,7 +52,7 @@ describe('deterministic Dymod archive builder', () => {
   });
 
   it('reconstructs the historical V1 golden ZIP from the pre-upgrade implementation', async () => {
-    const fixture = createDymodTestBuild({ assetCount: 2 });
+    const fixture = createDymodTestBuild({ assetCount: 2, manifestVersion: 3 });
     const { contentVersion, openingPresets, ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
     const { openingPresetOrder, scriptOrder, ...historicalOrdering } = ordering;
     void contentVersion; void openingPresets; void openingPresetOrder; void scriptOrder;
@@ -74,7 +77,7 @@ describe('deterministic Dymod archive builder', () => {
   });
 
   it('reconstructs the historical V2 golden ZIP from the pre-script implementation', async () => {
-    const fixture = createDymodTestBuild({ assetCount: 2 });
+    const fixture = createDymodTestBuild({ assetCount: 2, manifestVersion: 3 });
     const { contentVersion, ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
     const { scriptOrder, ...historicalOrdering } = ordering;
     void contentVersion; void scriptOrder;
@@ -97,6 +100,24 @@ describe('deterministic Dymod archive builder', () => {
     expect(replayed.manifest.schemaVersion).toBe(2);
   });
 
+  it('reconstructs the historical V3 golden ZIP with release-keyed images', async () => {
+    const fixture = createDymodTestBuild({ assetCount: 2, manifestVersion: 3 });
+    const historical = await buildDymodArchive(fixture.input, fixture.options);
+    const replayed = await rebuildSignedDymodArchive({
+      manifest: historical.manifest,
+      files: fixture.input.files,
+    }, {
+      expectedSigningKeyId: fixture.options.expectedSigningKeyId,
+      signatureVerifier: fixture.options.signatureVerifier,
+      verificationContext: fixture.options.verificationContext,
+    });
+    // Frozen golden of the V3 writer before package-shared images; it was the
+    // current-output golden until Manifest v4.
+    expect(replayed.artifactSha256).toBe('0651bad2ee27c1c02ee44843ef7820bc05896da5c57d23178f776dff9f5ddd05');
+    expect(replayed.artifactBytes).toEqual(historical.artifactBytes);
+    expect(replayed.manifest.schemaVersion).toBe(3);
+  });
+
   it('produces a byte-identical golden artifact from equivalent insertion order', async () => {
     const firstFixture = createDymodTestBuild({ assetCount: 2 });
     const first = await buildDymodArchive(firstFixture.input, firstFixture.options);
@@ -115,9 +136,9 @@ describe('deterministic Dymod archive builder', () => {
 
     expect(second.artifactBytes).toEqual(first.artifactBytes);
     expect(second.artifactSha256).toBe(first.artifactSha256);
-    expect(first.manifest.schemaVersion).toBe(3);
+    expect(first.manifest.schemaVersion).toBe(4);
     expect(first.artifactSha256).toBe(
-      '0651bad2ee27c1c02ee44843ef7820bc05896da5c57d23178f776dff9f5ddd05',
+      '5f077de9b90122797e1249d568847dec33e7536cb1cb13b96da52460fa97345b',
     );
     expect(inspectDymodRawZipProfile(first.artifactBytes).entries.map(({ path }) => path)).toEqual([
       'manifest.json',
@@ -183,7 +204,7 @@ describe('deterministic Dymod archive builder', () => {
         keyId: fixture.options.manifestSigner.keyId,
         async sign(input) {
           const signed = await fixture.options.manifestSigner.sign(input);
-          if (signed.schemaVersion !== 3) throw new Error('Expected current manifest');
+          if (signed.schemaVersion !== 4) throw new Error('Expected current manifest');
           return {
             ...signed,
             payload: {
@@ -539,13 +560,14 @@ describe('deterministic Dymod archive builder', () => {
     const fixture = createDymodTestBuild();
     const controller = new AbortController();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
-    controller.abort(new Error('stop'));
+    const reason = new Error('stop');
+    controller.abort(reason);
 
     await expect(buildDymodArchive(fixture.input, {
       ...fixture.options,
       manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
       signal: controller.signal,
-    })).rejects.toThrow('stop');
+    })).rejects.toBe(reason);
     expect(sign).not.toHaveBeenCalled();
   });
 
@@ -561,6 +583,26 @@ describe('deterministic Dymod archive builder', () => {
         },
       },
     })).rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
+  });
+
+  it('signs the current Manifest v4 by default and the shipped v3 only when asked', async () => {
+    const current = createDymodTestBuild({ assetCount: 1 });
+    const historical = createDymodTestBuild({ assetCount: 1, manifestVersion: 3 });
+    expect((await buildDymodArchive(current.input, current.options)).manifest.schemaVersion).toBe(4);
+    expect((await buildDymodArchive(historical.input, historical.options)).manifest.schemaVersion).toBe(3);
+  });
+
+  it.each([
+    ['Manifest v4 over release-keyed image URLs', 3, 4],
+    ['Manifest v3 over package-shared image URLs', 4, 3],
+  ] as const)('refuses to sign %s', async (_name, layoutOf, manifestVersion) => {
+    const fixture = createDymodTestBuild({ assetCount: 1, manifestVersion: layoutOf });
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
+    await expect(buildDymodArchive({ ...fixture.input, manifestVersion }, {
+      ...fixture.options,
+      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+    })).rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
+    expect(sign).not.toHaveBeenCalled();
   });
 });
 

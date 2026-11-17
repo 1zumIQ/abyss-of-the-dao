@@ -45,13 +45,6 @@ import {
   subscribeErrorReportingPreference,
 } from '@daoyuan/monitoring/error-reporting-preference';
 
-export {
-  WorkshopTavernBridgeActionError,
-  WorkshopTavernBridgeTransportError,
-  type WorkshopTavernBridgeOperation,
-  type WorkshopTavernBridgeTransportFailure,
-} from './errors';
-
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
   | Readonly<{

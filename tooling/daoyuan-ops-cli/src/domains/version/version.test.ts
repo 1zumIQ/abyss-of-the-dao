@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CardVersionsProvision, CatalogVersionsProvision, CardExtraction, VersionArtifact } from '@daoyuan/ops-cli/app';
+import type { CardVersionsProvision, CatalogVersionsProvision, CardExtraction, VersionArtifact } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import type { StepEnvelope, StepFlags } from './steps';
 

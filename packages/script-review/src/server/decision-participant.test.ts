@@ -99,25 +99,25 @@ describe('Script Review decision participant', () => {
     submissionId,
     packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac34202',
     snapshotHash: 'b'.repeat(64),
+    containsScript: true,
     viewToken: null,
   });
 
   function participant(options: Readonly<{
-    attempts?: readonly Partial<ScriptReviewAttempt>[] | 'data_integrity';
-    scripts?: readonly string[] | 'data_integrity';
+    attempts?: readonly Partial<ScriptReviewAttempt>[] | 'data_integrity' | 'not_found';
   }> = {}) {
-    const listSubmissionAttempts = vi.fn(async () => options.attempts === 'data_integrity'
-      ? { ok: false as const, code: 'data_integrity' as const }
-      : { ok: true as const, value: (options.attempts ?? []) as readonly ScriptReviewAttempt[] });
-    const readSubmissionScriptEntryIds = vi.fn(async () => options.scripts === 'data_integrity'
-      ? { ok: false as const, code: 'data_integrity' as const }
-      : { ok: true as const, value: options.scripts ?? ['entry_019b1022-8a8e-7a86-96e8-3d458ac34301'] });
+    const listSubmissionAttempts = vi.fn(async () => {
+      if (options.attempts === 'data_integrity' || options.attempts === 'not_found') {
+        return { ok: false as const, code: options.attempts };
+      }
+      return { ok: true as const, value: (options.attempts ?? []) as readonly ScriptReviewAttempt[] };
+    });
     const insertDecisionEvidence = vi.fn(async () => ({ ok: true as const, value: {} as never }));
     const join = createScriptReviewDecisionParticipant<string>({
-      attempts: { listSubmissionAttempts, readSubmissionScriptEntryIds },
+      attempts: { listSubmissionAttempts },
       evidence: { insertDecisionEvidence },
     });
-    return { join, insertDecisionEvidence, readSubmissionScriptEntryIds };
+    return { join, insertDecisionEvidence };
   }
 
   it('records the evidence in the decision transaction', async () => {
@@ -132,21 +132,25 @@ describe('Script Review decision participant', () => {
     });
   });
 
-  it('checks scripts against the decided snapshot only when no attempt exists', async () => {
-    const scriptless = participant({ scripts: [] });
-    await expect(scriptless.join('transaction', subject)).resolves.toBe('accepted');
+  it('takes script applicability from the decided snapshot only when no attempt exists', async () => {
+    const scriptless = participant();
+    const scriptlessSubject = { ...subject, containsScript: false };
+    await expect(scriptless.join('transaction', scriptlessSubject)).resolves.toBe('accepted');
     expect(scriptless.insertDecisionEvidence).not.toHaveBeenCalled();
-    expect(scriptless.readSubmissionScriptEntryIds).toHaveBeenCalledWith('transaction', {
-      submissionId,
-      expectedSnapshotHash: subject.snapshotHash,
-    });
-    await expect(scriptless.join('transaction', { ...subject, viewToken: token({ kind: 'no_attempt' }) }))
+    await expect(scriptless.join('transaction', { ...scriptlessSubject, viewToken: token({ kind: 'no_attempt' }) }))
       .resolves.toBe('rejected');
 
     const unadmitted = participant();
     await expect(unadmitted.join('transaction', subject)).resolves.toBe('accepted');
     expect(unadmitted.insertDecisionEvidence).toHaveBeenCalledWith('transaction', expect.objectContaining({
       atDecision: { kind: 'no_attempt' },
+    }));
+
+    // Recorded attempts outrank the content fact.
+    const attempted = participant({ attempts: [failedInitial] });
+    await expect(attempted.join('transaction', scriptlessSubject)).resolves.toBe('accepted');
+    expect(attempted.insertDecisionEvidence).toHaveBeenCalledWith('transaction', expect.objectContaining({
+      atDecision: { kind: 'attempt', attemptId: initialId, status: 'failed' },
     }));
   });
 
@@ -164,7 +168,7 @@ describe('Script Review decision participant', () => {
       atDecision: { kind: 'unavailable' },
     }));
 
-    await expect(participant({ scripts: 'data_integrity' }).join('transaction', subject))
+    await expect(participant({ attempts: 'not_found' }).join('transaction', subject))
       .rejects.toBeInstanceOf(ScriptReviewDecisionEvidenceError);
     const failingInsert = participant({ attempts: [failedInitial] });
     failingInsert.insertDecisionEvidence.mockResolvedValueOnce({ ok: false, code: 'data_integrity' } as never);

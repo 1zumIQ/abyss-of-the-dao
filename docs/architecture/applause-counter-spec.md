@@ -8,9 +8,9 @@
 
 Authenticated users can add one applause or hold to add repeatedly from cards, modals, details, and character embeds. Public counts/rankings remain anonymous. There is no unlike state or personal event history. Each environment stores permanent character aggregates and pseudonymous daily account/character quota, expiring around midnight in Asia/Shanghai.
 
-Account admission threshold is 200 and per-character threshold 80. One legal batch enters only while account and every included character are below their thresholds. Never split a mixed batch or clip an admitted batch: 199+100=299 and 79+100=179 are legal; the next batch rejects. Current batch total/per-character delta is at most 100. Historical account totals 300–399 remain readable but exhausted; 400+ or character 180+ is corrupt. Counts, source limits, account quota, and all character quotas commit in one Lua transaction. Rejections/failures consume nothing. Redis TIME alone determines day/reset/TTL.
+Account admission threshold is 200 and per-character threshold 80. One legal batch enters only while account and every included character are below their thresholds. Never split a mixed batch or clip an admitted batch: 199+100=299 and 79+100=179 are legal; the next batch rejects. Current batch total/per-character delta is at most 100. Historical account totals 300–399 remain readable but exhausted; 400+ or character 180+ is corrupt. Counts, the environment write budget, and account/character quotas commit in one Lua transaction. Business admission denials change none of those values. Redis TIME determines quota day, reset, and TTL.
 
-Raw Discord ID is request-local input to domain-separated HMAC using the environment's APPLAUSE_IP_HMAC_SECRET. IP source HMAC has a separate message/purpose. Environment namespace/secrets isolate identifiers; no identifier/raw ID/IP/JA4 enters client response, logs, analytics, or broadcasts.
+Auth uses the environment's CONSUMER_SUBJECT_HMAC_SECRET to derive the account subject used by Applause and the site request quota. The Worker uses the client address only for local network admission. Redis does not store a source-IP limiter key. No identifier, raw ID, or client address enters client responses, logs, analytics, or broadcasts.
 
 ## Interaction
 
@@ -24,11 +24,16 @@ Short presses batch after 1 s idle, at most 3 s across characters. Holds/fallbac
 
 `POST /api/v1/characters/applause` requires verified session, same-origin evidence before body read, JSON Content-Type, at most 4 KiB, 1–50 unique active numeric character IDs, integer deltas 1–100, total 1–100. Reject unknown query. Error codes/status are INVALID_REQUEST 400, UNAUTHORIZED 401, FORBIDDEN 403, METHOD_NOT_ALLOWED 405, PAYLOAD_TOO_LARGE 413, UNSUPPORTED_MEDIA_TYPE 415, RATE_LIMITED 429, SERVICE_UNAVAILABLE 503. Encode current version; decode registered historical versions before semantics.
 
-`GET|HEAD /api/v1/characters/applause/quota` accepts only optional single active characterId. It executes one read-only Lua TIME+GET, never creates/renews/migrates keys or consumes quota/counts. Success is 204 with no body/Content-Type, Redis-derived Date, private/no-store and provider no-store. RateLimit uses `"applause-day";r=<0..200>;t=<1..86400>` and optional `"applause-character-day";id=<id>;r=<0..80>;t=<same reset>`. These are admission hints, not hard per-batch clipping. POST success and quota 429 carry all requested quota dimensions; short source 429 need not. Quota 429 Retry-After uses the same midnight; no RateLimit-Policy/pk/identifier/quota JSON.
+`GET|HEAD /api/v1/characters/applause/quota` accepts only optional single active characterId. It executes one read-only Lua TIME+GET for business state, never creates/renews/migrates quota keys or updates counts, and consumes one authenticated site request. Success is 204 with no body/Content-Type, Redis-derived Date, private/no-store and provider no-store. RateLimit uses `"applause-day";r=<0..200>;t=<1..86400>` and optional `"applause-character-day";id=<id>;r=<0..80>;t=<same reset>`. These are admission hints, not hard per-batch clipping. POST success and quota 429 carry all requested quota dimensions; the site request or edge 429 does not. Quota 429 Retry-After uses the same midnight; no RateLimit-Policy/pk/identifier/quota JSON.
 
 Anonymous GET/HEAD weekly/full ranking endpoints return permanent character IDs and aggregate counts, with equal HEAD validation/cache/limits and no body. Weekly no longer carries featured Top or the retired JSON header; Gallery SSR resolves featured by version. Public `/applause-character-registry.json` is a Data projection of Content's permanent character identities, restricted by Applause eligibility, and rejects duplicate names/IDs; retired identities remain internal.
 
-The single counts Hash is `applause:v2:{environment}:counts`, with d/w/m/y/t character fields and existing global limiter fields. Source/account keys retain namespaces. Account Envelope v2 stores named dayBucket/accountAppliedDelta/characterAppliedDeltas; strict bounds and character sum≤account are enforced. Historical tuple v1 decodes read-only and migrates only during successful POST. Old fingerprint-day keys naturally expire without scan/delete. A reader-only migration cannot make old binaries accept new v2; after writes begin, rollback must retain v2 support or stop writes and roll forward. Existing old deployment URLs retaining Redis credentials remain an accepted legacy write exposure.
+The write touches two keys: `applause:v2:{environment}:counts`, with d/w/m/y/t
+fields plus the applied-write budget, and the existing account-day key. Account
+Envelope v2 stores named dayBucket/accountAppliedDelta/characterAppliedDeltas.
+The historical tuple v1 is still reachable until the old writers are fenced and
+its TTL drains; readonly quota never migrates it, and successful POST writes v2.
+See the [rollout and deletion plan](../decisions/2026-11-11-unify-request-rate-limiting.md#rollout-and-deletion).
 
 ## Abuse, cache, and privacy
 
@@ -40,9 +45,17 @@ download rankings. Storage uses the Cache API in the current data center;
 cache failures and invalid/stale entries fall through to Redis. Background writes
 retain the original snapshot timestamp, so cache hits never extend its freshness.
 
-Known source limits: 24 requests/10 s, 300 delta/10 s, 3,000 delta/10 min, 20,000 delta/day; unknown source 12/200/1,000/5,000. Global cost breaker returns 503. Redis deadline is 2 s, failure circuit 30 s with recovery probe. Warm POST uses one EVALSHA REST call; only NOSCRIPT adds EVAL. Quota denial always returns fresh complete involved dimensions rather than cached account/character denial.
+Cloudflare Workers ingress applies a local 24/10 s limit to POST and a
+60/10 s limit to quota and ranking reads. WAF retains method filtering and
+emergency stops. A verified Cookie or DPoP request to POST or quota consumes
+one request from the same [site quota](../decisions/2026-11-11-unify-request-rate-limiting.md#authenticated-requests-one-site-wide-quota-per-user)
+used by Workshop. Public ranking reads never consume that quota.
 
-WAF uses approved Cloudflare network fingerprint rules and emergency stop; JA4 requires actual entitlement/independent review and is never account identity. Origin/host/Sec-Fetch-Site validation has no CORS; allowed-origin migration list is explicit, not arbitrary host wildcard.
+The write transaction allows up to 2,000 applied batches and 100,000 applied
+increments per environment per Redis minute. Budget exhaustion returns 503.
+Warm POST uses one EVALSHA for the business write; only NOSCRIPT adds EVAL.
+Account/character quota denial returns all requested dimensions. Origin/host/
+Sec-Fetch-Site validation has no CORS; its allowed-origin list is explicit.
 
 Bind client quota to random Auth sessionKey and clear on login/logout/account change/reset. Broadcast only touched character IDs/remaining/reset hints, never account identifiers, sessionKey, events, pending, IP, or full inventory. Hints cannot hard-disable an unverified first click. Rankings/counts are not broadcast; no SSE/WebSocket/polling. Weekly is reused within a week, refreshed by explicit sorting/visible week change; hidden week change waits for visibility. Full rankings load once per opening and update weekly authority.
 

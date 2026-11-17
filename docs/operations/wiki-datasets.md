@@ -1,0 +1,320 @@
+# Wiki Dataset operations
+
+Use this runbook to publish Wiki Datasets, check that a publication arrived,
+read its signals, rebuild a namespace, and remove content. The
+[design](../architecture/wiki-datasets-and-workshop-publishing.md) owns the
+contracts and the reasons; the
+[game version guide](./maintenance.md#wiki-dataset-publication) owns when a
+builtin publication is due.
+
+## What runs where
+
+PostgreSQL and Git hold the content. The Wiki Dataset KV namespace is a
+projection of it that the Wiki reads; nothing in it is an original.
+
+| Part | Owner | Notes |
+| --- | --- | --- |
+| Selections | Workshop database | `workshop_wiki_builtin_datasets`, `workshop_wiki_entries`, `workshop_wiki_entry_revisions` |
+| Publication Workflow | Workshop Worker, `daoyuan-workshop[-preview]-wiki-publication` | The only writer of the catalog pointer and its `wiki:current` copy. Wrangler limits it to one running instance. Tasks: `publish`, `retain`, `takedown` |
+| Generation Workflow | Workshop Worker, `daoyuan-workshop[-preview]-wiki-generation` | One instance per lane of a run; selects documents and requests publication |
+| Scheduled runs | Workshop cron `10 */2 * * *` | One `publish` run as reconciliation, one `retain` run |
+| Catalog pointer | Wiki Worker, `WikiCatalogPointer` Durable Object | The catalog the Wiki serves. Workshop reads and advances it over the `WIKI_CATALOG_POINTER` service binding; each advance refreshes the pages it changes. `wiki:current` in the namespace is a copy for this runbook's commands |
+| Reader | Wiki Worker | Reads the pointer and the namespace where `DAOYUAN_WIKI_DATASET_SOURCE=kv`; see [source switch](#source-switch) |
+
+Commands (`pnpm -s daoyuan schema wiki <command>` lists flags). Each plans
+without `--apply`. `publish`, `status` and `takedown` need the target's
+database environment (`apps/workshop/.env.database.<target>`) and Cloudflare
+credentials (`apps/workshop/.env.cloudflare.<target>` or
+`CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`) with Workers KV Storage Edit
+and Workers Scripts Edit for the Workflows API. `images` and `generate` call
+the target's Workshop as the operator (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN` or
+`daoyuan auth login`).
+
+| Command | Does |
+| --- | --- |
+| `wiki publish --target <t> [--apply]` | Uploads the checkout's builtin Datasets, selects them and starts a publish run |
+| `wiki status --target <t>` | Compares produced, selected and published state; read-only |
+| `wiki takedown --target <t> --package <id> --entry <uuid> [--apply]` | Starts the run that deletes an unpublished entry's retained bytes |
+| `wiki images --target <t> --package <id> --version <v> [--apply]` | Prepares a release's OG image derivatives |
+| `wiki generate --target <t> --package <id> [--entry <uuid>] [--apply]` | Starts WikiSummaryAgent runs for a package |
+| `wiki export-references [--out <checkout>]` | Writes the builtin reference tree into a Wiki SDK checkout |
+| `storage wiki-sdk publish --target <t> --commit <sha> [--apply]` | Publishes a Wiki SDK commit to the private bucket |
+
+A target whose Wrangler environment binds no namespace ID blocks `publish`,
+`status` and `takedown`. Production does until its namespace exists.
+
+## Publication
+
+Every committed change requests its own publish run: an editor's save,
+restore, unpublish or republish; each group a generation lane selects; a
+release publication, yank, withdrawal or restoration the Registry applied;
+and `wiki publish --apply`. A run carries no selection. It reads the current
+selections, and finishes without writing when the public catalog already
+carries their fingerprint, so a burst of requests costs one projection.
+
+A request that fails to start loses nothing. The selection is committed, the
+failure is reported (`start_wiki_publication`), and the two-hour scheduled run
+publishes whatever is selected. To publish sooner, run
+`wiki publish --target <t> --apply`: it starts a run whenever the catalog does
+not carry the fingerprint of the current selections, builtin or Workshop,
+also with nothing to upload or select.
+
+**Builtin Datasets.** Publish after the generated catalog changes, from a
+full-history checkout with the changes committed: each entry names the last
+commit that changed its version's card or images snapshot.
+
+```bash
+pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed
+pnpm -s daoyuan wiki publish --target preview --apply    # Upload, select, start publication
+pnpm -s daoyuan wiki status --target preview             # Produced, selected and published
+```
+
+`--apply` uploads the immutable resources first, then selects each new or
+changed Dataset conditionally, then starts one publish run unless the catalog
+is already current. A rerun of identical work changes nothing. A conflict means another selection changed
+since the run read it: run `status` and publish again. Apply the Workshop
+migrations to the target first (`daoyuan db migrate --target <target>
+--apply`).
+
+**Check a publication.** `wiki status` reports each builtin Dataset as
+`in-sync`, `unselected`, `unpublished` or `not-produced`, and under
+`publication` whether the catalog was projected from the selections the
+database holds now, Workshop entries included. `pending: true` means a run
+has not published them yet. It is also `true` when this checkout's projection
+formats differ from the deployed Workshop's, so read it from a checkout of the
+deployed commit. For one Workshop entry, its editor page shows whether the
+catalog serves the selected revision.
+
+**When readers see it.** Pages are stored for a year. When a run advances the
+pointer, the Wiki purges the pages the change makes stale within seconds, and
+the next request renders them; it repeats the purge 30 seconds later for a
+render that was in flight. Pages the change cannot affect keep their stored
+copies. Sitemaps are cached at the CDN for up to one hour as well. See
+[page refresh](../architecture/wiki-datasets-and-workshop-publishing.md#page-refresh)
+for which pages a change refreshes.
+
+**A projection format change.** A deployment that changes the shape of
+Workshop summaries, documents or search republishes on its next run without a
+new selection. Until that run, a Wiki that already requires the new shape
+answers 503 on the two Workshop lists. Start a run with the deployment
+(`wiki publish --target <t> --apply`) rather than wait for the schedule.
+
+## Signals
+
+All three are in the existing destinations: Workers Logs and Issues for
+records, Sentry for error-level failures. Warnings stay in Workers Logs.
+
+| Signal | Record | Read it as |
+| --- | --- | --- |
+| Publication lag | Workshop `wiki.publication_run` (info), one per finished run: `task`, `origin`, `status`, `lagMs`, and the run's counts | `lagMs` runs from the request (instance creation) to the end of the run: queueing behind the single slot, retries and the work. Seconds is normal |
+| | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_lag"` | `error.kind = "WikiPublicationReconciled"`: the scheduled run had to publish, so a request was lost or a deployment changed the projection format. The delay was up to two hours. `WikiPublicationLagged`: a requested run took longer than 360 seconds; `error.durationMs` is its lag |
+| | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_without_search"` | The Workshop entries of one kind exceed what one search index admits. The lists work without a search box. Split indexes are due (design, "Workshop gallery resources") |
+| Workflow failure | Workshop `workshop.failure` error with `executionId`, `operation = "publish_wiki_catalog"`, `"retain_wiki_datasets"`, `"take_down_wiki_entry"` or `"run_wiki_publication_workflow"` (an input this version cannot read) | The run ended after its retries, or at once for a selected document that cannot be projected or a takedown of a still published entry. The instance is `Errored` in the Workflows dashboard |
+| | Workshop `workshop.failure`, `operation = "start_wiki_publication"` or `"start_wiki_retention"` | A run could not be created. A warning for a requested run, which the scheduled run repairs; an error for the scheduled run itself |
+| | Workshop `workshop.failure` error, `operation = "run_wiki_generation_workflow"`; warning `"observe_wiki_generation_lane"` | A lane failed; or it ended without running (`error.reason`: `settings_missing`, `sdk_unavailable`, `sandbox_unavailable`) or left entries unwritten (`error.counters`). `wiki.generation_lane` (info) has each lane's outcome counts, token usage and wall time |
+| Page refresh | Wiki `wiki_page_refresh_failure` (error): `stage` (`refresh` or `settle`), `scope` (`transitions` or `all`), `attempt` | A purge after a pointer advance failed. The pointer object retries it with backoff from 5 seconds to 10 minutes until it succeeds; until then the changed pages keep their old copies. A rising `attempt` means the Response Store purge keeps failing |
+| | Wiki `wiki_catalog_pointer_state_unreadable` (error) | The pointer object could not decode its stored state, took the pointer from the `wiki:current` copy and refreshed every page. A publication since the copy's last write is repaired by the next run |
+| | Wiki `wiki_page_refresh_fallback` (warning) | A refresh could not read one of its catalogs and purged every stored page instead. Harmless; repeated ones after a namespace was emptied are expected |
+| 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId` | Count them against the Worker's requests. `resource = "pointer"`: the pointer names no catalog yet, cannot be read, or its binding or the namespace is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId` |
+
+Useful Workers Logs filters:
+
+- Runs of one day by origin: `event = "wiki.publication_run"`, grouped by
+  `origin` and `status`; chart `lagMs`.
+- Everything about one run: `executionId = "<instance ID>"`.
+- 503s by cause: `event = "wiki_dataset_unavailable"`, grouped by `resource`.
+
+503s after an emptied namespace last until the next run has published again.
+A steady rate with `resource = "pointer"` means nothing was ever published to
+this Wiki: check the bindings and run `wiki status`. A steady rate for one `key` means a
+referenced value is gone: `wiki publish --apply` uploads a missing builtin
+key again, and a publish run after any Workshop selection rewrites a missing
+Workshop document.
+
+## Failed runs
+
+A run is one step with five retries, starting two seconds apart. A failed
+run changes no selection, and a later run starts from current state.
+
+| Failure | Cause | Do |
+| --- | --- | --- |
+| `publish_wiki_catalog`, "holds an invalid document" or "does not describe its entry" | A selected revision cannot be projected. Every publish run fails until it is replaced | Open the entry in the editor, restore an earlier revision or save a corrected one |
+| `publish_wiki_catalog`, a KV or database error | Throttling or an outage outlasted the retries | Nothing is lost. The next requested or scheduled run publishes |
+| `retain_wiki_datasets` or `take_down_wiki_entry`, "cannot read `<key>`" | A retained catalog or manifest is unreadable, and deleting around it could remove bytes it references | Read the key. If no deployed reader can decode it either, delete that key with `wrangler kv key delete` and run again |
+| `take_down_wiki_entry`, "still published" | The selections still publish the entry | Unpublish it or withdraw its source first; see [takedown](#takedown) |
+| "The Wiki Dataset namespace is not bound" | A run was started in an environment without the namespace | Bind the namespace; the scheduled start already skips such environments |
+
+## Rebuild an emptied namespace
+
+KV holds nothing that cannot be rebuilt.
+
+```bash
+pnpm -s daoyuan wiki publish --target <t> --apply   # Uploads every builtin resource again and starts one run
+pnpm -s daoyuan wiki status --target <t>            # Repeat until inSync and publication.pending is false
+```
+
+The run writes the Workshop Datasets, their indexes and search and the catalog
+from PostgreSQL, then advances the pointer and writes its copy. The catalog
+revision equals the one published before when no selection changed. The
+pointer lives in the Wiki, not in the namespace, so it still names the catalog
+that was deleted: the Wiki answers 503 from the moment the namespace is emptied
+until the run has advanced it, and refreshes every page after that run, since
+it cannot read the deleted catalog to compare.
+
+## Retention
+
+The scheduled `retain` run deletes keys that no retained catalog reaches and
+that were written more than seven days ago. Retained catalogs are the current
+one and every catalog superseded inside those seven days, so a browser session
+pinned to an older catalog keeps working for a week. A run deletes at most
+1,000 keys and reports the rest as `remaining` in its `wiki.publication_run`
+record. It deletes nothing while no catalog is published.
+
+No operator step is needed. To see what it did, filter
+`event = "wiki.publication_run" AND task = "retain"`.
+
+## Takedown
+
+Removing an entry from publication (unpublishing it, withdrawing its package,
+yanking its release) takes it out of the catalog at the next run. Its bytes
+stay in KV for the retention window, where sessions pinned to an older catalog
+can still read them. A takedown deletes them now.
+
+1. Remove the entry from publication: "Unpublish" on
+   `/workshop/admin/wiki/entries/<entryId>`, or the moderation action on its
+   package or release.
+2. Plan: `pnpm -s daoyuan wiki takedown --target <t> --package <packageId>
+   --entry <entryId>`. `listed` says whether the public catalog lists the
+   entry right now.
+3. Apply with `--apply`. The run publishes current selections first, so step 1
+   need not have been published yet. Then it deletes every superseded catalog
+   that listed the entry, the manifest that listed it, its documents and
+   editions, and those catalogs' Workshop indexes and search. Keys that a
+   catalog without the entry references are kept.
+4. Read the result from the instance's output in the Workflows dashboard, or
+   from its `wiki.publication_run` record: `status: "taken_down"` with
+   `catalogs`, `deleted` and `remaining`. Run again while `remaining` is above
+   zero. A run that finds nothing reports `deleted: 0`.
+
+The run fails, deleting nothing, while the selections still publish the
+entry.
+
+A takedown does not reach:
+
+- Copies already cached. The publication that removed the entry refreshed the
+  stored pages that showed it, but the Wiki caches a referenced KV value for up
+  to one hour at each location, and the CDN a sitemap for one hour.
+- Editorial history. Revision rows stay in PostgreSQL, readable by editors.
+- The release's own objects. Its images and their OG derivatives belong to
+  the Workshop release and leave with it.
+
+Sessions pinned to a deleted catalog resolve the current one again, once, as
+they do after retention.
+
+## Source switch
+
+`DAOYUAN_WIKI_DATASET_SOURCE` on the Wiki Worker selects `kv` or `assets`
+(the default: the catalog compiled into the deployment). Preview reads `kv`.
+Production and local development read `assets`. The switch exists for one
+Production release and is removed, with the asset loaders, after it.
+
+Set or remove the variable on the Worker (dashboard: Settings, Variables and
+Secrets), not in `wrangler.jsonc`, which local development also runs. Through
+the API, a settings update of the Worker must repeat the `exports` block of
+`apps/wiki/wrangler.jsonc` and inherit every existing binding. Removing the
+variable returns that Wiki to its compiled catalog.
+
+First release to an environment, each step with its own authorization:
+
+1. Create the namespace and bind its ID as `WIKI_DATASETS` in the environment
+   of both `apps/workshop/wrangler.jsonc` and `apps/wiki/wrangler.jsonc`.
+   Deploy.
+2. `daoyuan db migrate --target <t> --apply`.
+3. `daoyuan wiki publish --target <t> --apply`, then `wiki status` until
+   `inSync`.
+4. Read back `concurrency.limit: 1` on the deployed publication Workflow.
+5. Set `DAOYUAN_WIKI_DATASET_SOURCE=kv` on the Wiki Worker. To roll back,
+   remove it.
+
+## Workshop content
+
+**Images.** A Wiki document shows a Workshop image through the shared complete
+image type, whose OG resource is a derived object beside the published image.
+Prepare a release's derivatives before a view or a selected Dataset reads
+them:
+
+```bash
+pnpm -s daoyuan wiki images --target preview --package <packageId> --version <version>          # Plan: images and missing derivatives
+pnpm -s daoyuan wiki images --target preview --package <packageId> --version <version> --apply  # Derive and store the missing ones
+```
+
+The Workshop derives with its `IMAGES` binding, in batches, until none is
+pending. The command reports each character and Worldbook entry's complete
+images, and how many images are hosted outside the release and therefore left
+out. A rerun reuses every derivative. Only a currently available release can
+be prepared; publication cleanup removes a derivative with its image.
+
+**Hand-written pages.** Moderators and administrators write the Wiki page of a
+released character or Worldbook entry in the Workshop:
+`/workshop/admin/packages`, "Wiki entries" on a package, then an entry. Saving
+selects a new revision and requests a publication; the page shows whether the
+public catalog already serves the selected revision. A save made against a
+head that another editor has replaced is rejected with the text kept;
+"Unpublish" and "Republish" change only visibility, and "Restore" selects an
+earlier revision's content again. If the page reports that publication could
+not be started, nothing is lost. The same operations are available to the
+operator credential under `/workshop/api/admin/wiki/entries/<entryId>`.
+
+**Generated pages.** The WikiSummaryAgent writes the Wiki pages of a package's
+characters and Worldbook entries from its released source
+([design](../architecture/wiki-datasets-and-workshop-publishing.md#parallel-summarization-and-automatic-publication)).
+It runs only for a package the target's `workshop-wiki-generation` flag
+admits (Flagship, evaluated with `packageId`; off by default), and only once
+the target has all of:
+
+1. A published Wiki SDK commit. The SDK is its own repository, cloned to
+   `third-party/daoyuan-wiki-sdk`; the commit must be on its `main`.
+2. `providers` rows and one `agent` row in the `WorkshopWikiAgentSettings`
+   object (Cloudflare's Durable Object data studio), the `agent` row naming
+   the provider, the model and the published commit as `sdk_revision`.
+3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
+   AI Gateway for `ai-gateway` access.
+
+```bash
+pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit>          # Plan the upload
+pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit> --apply  # Archive, trusted files, manifest last
+pnpm -s daoyuan wiki generate --target preview --package <packageId>                 # Plan: runs, lanes, entries kept
+pnpm -s daoyuan wiki generate --target preview --package <packageId> --apply         # Start the runs
+pnpm -s daoyuan wiki generate --target preview --package <packageId> --entry <entryId> --apply
+```
+
+`GET /workshop/api/admin/wiki/agent-settings` shows the decoded settings and
+whether the key is set. `wiki generate` reports why generation is unavailable
+(flag off, no settings, invalid settings, missing key, unpublished SDK commit)
+or one run per release: the package's highest available release, and each
+older release a yank fallback writes from. A run writes only the entries the
+automatic rule would select a result for (no document yet, or an Agent-written
+one whose source is older or yanked); `kept` counts the rest by reason
+(`human`, `hidden`, `newer_source`). Accepted documents are selected and
+published as they arrive, so a rerun after a partial failure writes only what
+is still missing. With the flag on, a release publication, a yank, a
+withdrawal and their restorations start the same runs automatically.
+Selecting another SDK commit or model changes later runs only and needs no
+deployment; publications are never replaced, so moving back means naming the
+earlier commit.
+
+For the SDK's writing evaluation, use the Preview generation command above
+with the package and entries bound to each case. Check the planned release
+against the case before starting. Compare the selected documents with their
+source entries in the Workshop editor, and record the lane outcomes and
+measurements with the evaluation results.
+
+**Builtin references in the Wiki SDK.** The Agent reads builtin content from
+`references/builtin/` in the SDK, not from the Wiki. After the generated
+catalog changes, write the tree into the SDK checkout, commit it there,
+publish that commit and select it:
+
+```bash
+pnpm -s daoyuan wiki export-references                    # into third-party/daoyuan-wiki-sdk
+pnpm -s daoyuan wiki export-references --out <checkout>
+```

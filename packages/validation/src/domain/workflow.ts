@@ -4,10 +4,6 @@ import { z } from 'zod';
 import { validationRunIdSchema } from './contracts';
 
 const ValidationExecutionWorkflowSchemaVersion = 1 as const;
-export const validationWorkflowRunIdSchema = z.string()
-  .min(1)
-  .max(512)
-  .refine((value) => value === value.trim(), 'Workflow run ID must be canonical');
 
 const validationExecutionWorkflowInputDataSchemaV1 = z.strictObject({
   validationRunId: validationRunIdSchema,

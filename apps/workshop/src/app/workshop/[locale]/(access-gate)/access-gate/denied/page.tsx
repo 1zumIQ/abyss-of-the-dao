@@ -1,6 +1,8 @@
 import { AccessGateState } from '@daoyuan/workshop-governance/access/ui';
-import { resolveWorkshopPublicSiteOrigin } from '@daoyuan/schema/workshop-runtime-environment';
-import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import {
+  readWorkshopRuntimeEnvironment,
+  resolveWorkshopPublicSiteOrigin,
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 export default async function WorkshopAccessGateDeniedPage({ searchParams }: {
   searchParams: Promise<{ returnTo?: string | string[] }>;

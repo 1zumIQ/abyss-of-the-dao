@@ -6,12 +6,9 @@ import type { Client, Envelope, ErrorEvent, EventHint, Scope, Transport } from '
 
 import type { BrowserFailureDelivery, BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
-import {
-  readBrowserDiagnosticContext,
-  SENTRY_MAX_VALUE_LENGTH,
-  SENTRY_NORMALIZE_DEPTH,
-} from '@daoyuan/monitoring/sentry';
+import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
 
 /**
  * The app's framework SDK (`@sentry/nextjs`). Apps pass their own module so one
@@ -190,8 +187,8 @@ export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, optio
       dsn: options.dsn,
       environment: options.environment,
       ...(options.release ? { release: options.release } : {}),
-      normalizeDepth: SENTRY_NORMALIZE_DEPTH,
-      maxValueLength: SENTRY_MAX_VALUE_LENGTH,
+      normalizeDepth: REPORTED_FAILURE_LIMITS.depth,
+      maxValueLength: REPORTED_FAILURE_LIMITS.textLength,
       maxBreadcrumbs: 30,
       sendDefaultPii: false,
       sendClientReports: false,
@@ -205,7 +202,7 @@ export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, optio
         Sentry.inboundFiltersIntegration(),
         Sentry.functionToStringIntegration(),
         Sentry.globalHandlersIntegration(),
-        Sentry.linkedErrorsIntegration(),
+        Sentry.linkedErrorsIntegration({ limit: REPORTED_FAILURE_LIMITS.causes }),
         linkedErrorDataIntegration(),
         Sentry.httpContextIntegration(),
         Sentry.breadcrumbsIntegration({ console: false, dom: false, fetch: true, history: true, xhr: true, sentry: false }),

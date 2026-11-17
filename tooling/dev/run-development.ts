@@ -25,6 +25,32 @@ const developmentDirectories = [
   'apps/check-ip/.next/dev',
 ];
 
+/** The App each zone runs; `daoyuan dev start --zone` selects from these. */
+const developmentZonePackages = {
+  wiki: '@daoyuan/wiki',
+  workshop: '@daoyuan/workshop',
+  scripts: '@daoyuan/scripts',
+  'check-ip': '@daoyuan/check-ip',
+  notifications: '@daoyuan/notification-worker',
+} as const satisfies Record<DevelopmentZone, string>;
+
+function isDevelopmentZone(value: string): value is DevelopmentZone {
+  return Object.hasOwn(developmentZonePackages, value);
+}
+
+/** One Turbo `--filter` per `--zone=<zone>`; none means every zone. */
+function zoneFilters(arguments_: readonly string[]): string[] {
+  return arguments_
+    .filter((argument) => argument.startsWith('--zone='))
+    .map((argument) => {
+      const zone = argument.slice('--zone='.length);
+      if (!isDevelopmentZone(zone)) {
+        throw new Error(`Unknown development zone: ${zone}`);
+      }
+      return `--filter=${developmentZonePackages[zone]}`;
+    });
+}
+
 type DevelopmentProvider = 'cloudflare' | 'vercel';
 
 function parseProvider(arguments_: readonly string[]): DevelopmentProvider {
@@ -137,18 +163,21 @@ async function main(): Promise<void> {
   const provider = parseProvider(launcherArguments);
   const clean = launcherArguments.includes('--clean');
   const forwardedArguments = [
-    ...launcherArguments.filter((argument) => argument !== '--clean' && argument !== '--vercel'),
+    ...launcherArguments.filter(
+      (argument) => argument !== '--clean' && argument !== '--vercel' && !argument.startsWith('--zone='),
+    ),
     ...(separator === -1 ? [] : arguments_.slice(separator)),
   ];
-  // Resolve (and validate) the provider environment before any destructive
-  // cleanup so an unsupported combination fails without killing ports or
-  // deleting caches.
+  // Resolve (and validate) the zones and the provider environment before any
+  // destructive cleanup so an unsupported combination fails without killing
+  // ports or deleting caches.
+  const filters = zoneFilters(launcherArguments);
   const environment = developmentEnvironment(provider);
   if (clean) {
     releaseZonePorts();
     await removeDevelopmentArtifacts();
   }
-  runDevelopmentServer(provider, environment, forwardedArguments);
+  runDevelopmentServer(provider, environment, [...filters, ...forwardedArguments]);
 }
 
 void main().catch((error: unknown) => {

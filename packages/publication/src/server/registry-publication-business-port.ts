@@ -2,12 +2,13 @@ import 'server-only';
 
 import {
   publicationExecutionFenceSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
   publicationFailureDataSchemaV1,
   privateStoreIdentityForEnvironment,
+} from '@daoyuan/publication/domain/shared';
+import {
   publicationObjectLedgerSchema,
-  publicationWorkflowRecoveredRegistryResultSchema,
-  publicationWorkflowFailureRecordSchemaV1,
-  publicationWorkflowPublishRegistryResultSchema,
 } from '@daoyuan/publication/domain';
 
 import {
@@ -25,15 +26,6 @@ export const workshopRegistryPublicationBusinessPort = Object.freeze({
   },
   parseFailure(input: unknown) {
     return publicationFailureDataSchemaV1.parse(input);
-  },
-  parseRecoveredRegistryResult(input: unknown) {
-    return publicationWorkflowRecoveredRegistryResultSchema.parse(input);
-  },
-  parseFailureRecord(input: unknown) {
-    return publicationWorkflowFailureRecordSchemaV1.parse(input);
-  },
-  parsePublishRegistryResult(input: unknown) {
-    return publicationWorkflowPublishRegistryResultSchema.parse(input);
   },
   decodeBuild(input: unknown, expectedHash: string) {
     return decodePersistedPublicationBuild(input, expectedHash).data;

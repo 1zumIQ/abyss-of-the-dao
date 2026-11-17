@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 
 export type WorkshopCloudflareQueueSendOptions = Readonly<{
   delaySeconds?: number;

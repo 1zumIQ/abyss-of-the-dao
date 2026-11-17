@@ -1,10 +1,15 @@
 import 'server-only';
 
 import { reviewEntryContent } from '@daoyuan/review/content-diff';
+import {
+  WORKSHOP_PACKAGE_TYPES,
+  workshopPublisherIdOf,
+  type WorkshopPackageType,
+} from '@daoyuan/content/workshop-identity';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { publisherIdFromModPackageId, publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   isWorkshopEntityEntry,
   workshopEntryDefaultEnabled,
@@ -16,7 +21,8 @@ import {
   type ReviewDiffDataTransport,
   type ReviewDiffDataV1,
 } from '@daoyuan/domain/content-diff';
-import { ResolverVersion } from '@daoyuan/domain/resolution';
+import { ResolverVersion } from '@daoyuan/domain/resolution/contracts';
+import { createReadmePreview } from '@daoyuan/registry/domain/readme-preview';
 import {
   hasWorkshopReviewCapability,
   type WorkshopActor,
@@ -35,7 +41,6 @@ import {
   reviewSubmissionSectionQuerySchemaV2,
   reviewSubmissionSectionTransportSchemaV3,
   WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS,
-  WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SECTION_PAGE_SIZE,
   WorkshopReviewError,
@@ -60,6 +65,10 @@ import {
   type AuthorSubmissionRejectionTransportV1,
   type RejectedRevisionReadModelV1,
   type SubmissionRejectionReadModelV1,
+  reviewDecisionsReadModelSchemaV1,
+  reviewDecisionsTransportSchemaV1,
+  type ReviewDecisionsReadModelV1,
+  type ReviewDecisionsTransportV1,
 } from '@daoyuan/review/domain';
 
 import { reviewEntryKindLabel } from '../ui/kinds/labels';
@@ -132,7 +141,7 @@ export function projectAuthorRejectedRevisionTransport(
 function projectOwner(item: ReviewQueueItemV1): ReviewSubmissionOwnerTransportV1 {
   if (item.packageType === 'dlc') return Object.freeze({ kind: 'official' });
   const publisherId = publisherIdSchema.parse(
-    publisherIdFromModPackageId(item.packageId),
+    workshopPublisherIdOf(item.packageId),
   );
   return Object.freeze({ kind: 'community', publisherId });
 }
@@ -152,20 +161,44 @@ function projectReviewQueueItemTransport(
   });
 }
 
+/** The package types the viewer reviews, in canonical order. */
+function reviewablePackageTypes(viewer: WorkshopActor) {
+  return WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
+    hasWorkshopReviewCapability(viewer, packageType)
+  ));
+}
+
 export function projectReviewQueueTransport(
   rawQueue: ReviewQueueReadModelV1,
   viewer: WorkshopActor,
 ): ReviewQueueTransportV1 {
   const queue = reviewQueueReadModelSchemaV1.parse(rawQueue);
   return reviewQueueTransportSchemaV1.parse({
-    allowedPackageTypes: [
-      ...(hasWorkshopReviewCapability(viewer, 'mod') ? ['mod' as const] : []),
-      ...(hasWorkshopReviewCapability(viewer, 'dlc') ? ['dlc' as const] : []),
-    ],
-    items: queue.items.map((item) => (
-      projectReviewQueueItemTransport(item)
-    )),
+    allowedPackageTypes: reviewablePackageTypes(viewer),
+    lanes: queue.lanes,
+    items: queue.items.map((row) => ({
+      submission: projectReviewQueueItemTransport(row.submission),
+      publisher: row.publisher,
+      baseVersion: row.baseVersion,
+      checks: row.checks,
+      contents: row.contents,
+      reviewers: row.reviewers.map((reviewer) => ({
+        ...reviewer,
+        viewer: reviewer.publisherId === viewer.publisherId,
+      })),
+    })),
     nextCursor: queue.nextCursor,
+  });
+}
+
+export function projectReviewDecisionsTransport(
+  rawDecisions: ReviewDecisionsReadModelV1,
+  allowedPackageTypes: readonly WorkshopPackageType[],
+): ReviewDecisionsTransportV1 {
+  const decisions = reviewDecisionsReadModelSchemaV1.parse(rawDecisions);
+  return reviewDecisionsTransportSchemaV1.parse({
+    allowedPackageTypes: WORKSHOP_PACKAGE_TYPES.filter((type) => allowedPackageTypes.includes(type)),
+    ...decisions,
   });
 }
 
@@ -281,11 +314,13 @@ export function projectReviewSubmissionDetailTransport(
   detail: Omit<ReviewSubmissionDetailReadModelV2, 'diff'> & Readonly<{
     diff: Parameters<typeof projectReviewDiffMetadataTransport>[0];
     initialSections?: ReviewSubmissionSectionTransport[];
+    publisher: ReviewSubmissionDetailTransport['publisher'];
   }>,
 ): ReviewSubmissionDetailTransport {
   const content = detail.content.data;
   const projected = reviewSubmissionDetailTransportSchemaV4.parse({
     submission: projectReviewQueueItemTransport(detail.submission),
+    publisher: detail.publisher,
     ...(detail.initialSections ? { initialSections: detail.initialSections } : {}),
     mutationToken: projectReviewMutationToken(detail.submission),
     contentSummary: {
@@ -338,23 +373,13 @@ function paginate<Value>(items: readonly Value[], offset: number) {
   } as const;
 }
 
+/** The README preview a reviewer sees is the one the public release page will show. */
 export function projectReviewMarkdownPreview(source: string | null) {
-  if (source === null) {
-    return { preview: null, sourceByteLength: 0, truncated: false } as const;
-  }
-  const sourceByteLength = Buffer.byteLength(source, 'utf8');
-  if (sourceByteLength <= WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES) {
-    return { preview: source, sourceByteLength, truncated: false } as const;
-  }
-
-  const boundedPrefix = utf8Prefix(source, WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES);
-  const blockBoundary = boundedPrefix.lastIndexOf('\n\n');
+  const { preview, previewTruncated } = createReadmePreview(source);
   return {
-    // An oversized first Markdown block is intentionally omitted rather than
-    // returning a partial block that can misrepresent fenced or nested syntax.
-    preview: blockBoundary === -1 ? '' : boundedPrefix.slice(0, blockBoundary + 2),
-    sourceByteLength,
-    truncated: true,
+    preview,
+    sourceByteLength: source === null ? 0 : Buffer.byteLength(source, 'utf8'),
+    truncated: previewTruncated,
   } as const;
 }
 

@@ -24,7 +24,7 @@ import {
 
 import {
   CreateAction,
-  CreateTopbarAction,
+  CreateDockAction,
 } from './CreateAction';
 import { PlusIcon } from './Icons';
 import { Overview, type DashboardStatFilter } from './Overview';
@@ -146,9 +146,6 @@ export function AuthoringDashboard({
   const toggleStat = useCallback((stat: DashboardStatFilter) => {
     updateQuery({ stat: query.stat === stat ? 'all' : stat });
   }, [query.stat, updateQuery]);
-  const mobileLeadingActions = useMemo(() => (
-    <CreateTopbarAction canCreateDlc={canCreateDlc} canCreateMod={canCreateMod} disabled={actionsDisabled} />
-  ), [actionsDisabled, canCreateDlc, canCreateMod]);
   const mobileSearch = useMemo(() => hasPackages ? {
     label: translateCopy("authoringdashboard.searchWorks"),
     value: searchInput,
@@ -181,10 +178,10 @@ export function AuthoringDashboard({
     <div className="c-dashboard l-container l-page" data-workshop-surface="workspace">
       <MobileShellChrome
         title={translateCopy("authoringdashboard.creationCenter")}
-        leadingActions={mobileLeadingActions}
         search={mobileSearch}
         menu={mobileMenu}
       />
+      <CreateDockAction canCreateDlc={canCreateDlc} canCreateMod={canCreateMod} disabled={actionsDisabled} />
       <MobileFilterDrawer
         open={mobileFiltersOpen}
         onOpenChange={setMobileFiltersOpen}

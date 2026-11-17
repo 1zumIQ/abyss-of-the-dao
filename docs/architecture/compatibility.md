@@ -11,8 +11,7 @@ A single version covers both named browsers; `/` separates differing versions.
 | Capability / use | Chrome / Edge | Firefox | Safari / iOS | When unavailable |
 | --- | --- | --- | --- | --- |
 | [Ed25519][crypto-ed25519] · Registry / `.dymod` verification | 137+ | 129+ | 17+ | Strict `@noble/curves` verification loads on demand. A fallback load failure or native execution fault stays a visible crypto failure, never an invalid signature. |
-| [`details[name]`][dependency-graph] · graph disclosures | 120+ | 130+ | 17.2+ | Legend and minimap can remain open together. |
-| [`AbortSignal.any()`][consumer-preview] · opening-directory preview | 116+ | 124+ | 17.4+ | Preview request errors; no fallback. |
+| [`AbortSignal.any()`][abort-signal] · opening-directory preview, [ReleaseDocument loading][release-document-fetch] | 116+ | 124+ | 17.4+ | `anyAbortSignal()` composes the signals itself. |
 | [`AbortSignal.timeout()`][authoring-api] · Authoring / [Term Widget][term-runtime] requests | 103+ [1] | 100+ | 16+ | No alternate timer on the widget path. |
 | [CSS `:has()`][directory-styles] · layout states | 105+ | 121+ | 15.4+ | Affected layout rules do not apply. |
 | [CSS `oklch()`][ui-styles] · theme colors | 111+ | 113+ | 15.4+ | Affected color declarations do not apply. |
@@ -42,6 +41,25 @@ JavaScript needs syntax newer than ES2022, the newest syntax all three parse;
 older browsers, such as Safari 16.3 with RegExp lookbehind, are unsupported.
 Feature-specific requirements above remain additional;
 no fully accepted whole-site browser minimum is recorded.
+
+## Startup capability checks
+
+[`@daoyuan/ui/embed/capabilities`][embed-capabilities] is the one probe for
+engine features and their public API names. A surface declares the features it
+uses without a fallback, checks them with `listMissingEmbedCapabilities()` when
+it starts, and names the missing ones in its notice and diagnostics. A feature
+with a fallback is not a requirement. Add a feature to the probe and to the
+requirement list in the same change that starts using it without a fallback.
+
+| Surface | Required features | Checked when | When unavailable |
+| --- | --- | --- | --- |
+| [Tavern Workshop host][tavern-requirements] | `structuredClone`, `signal.reason`, `MessageChannel`, `crypto.getRandomValues` | Tavern loads the bootstrap script | A Tavern notice names the missing features; the controller does not load. Connection failures list the ones still missing. |
+| [Workshop preview][preview-requirements] | `Worker`, `WebAssembly`, `fetch`, `AbortController`, `signal.reason`, `signal.throwIfAborted`, `crypto.getRandomValues` | The preview panel starts, before session modules load | A non-retryable notice names the missing features; the copyable diagnostic and the report carry them as `BROWSER_CAPABILITIES_MISSING`. |
+| [Term Widget][term-requirements] | `customElements`, `ShadowRoot`, `attachShadow`, `MutationObserver` | Before installation | The Widget does not install; preview diagnostics name the missing features. |
+
+`crypto.randomUUID()` needs a secure context, which an HTTPS frame beneath an
+HTTP Tavern host does not have. Code that can run in that frame uses
+[`createEmbedRandomId()`][random-id] for identifiers that need only uniqueness.
 
 ## Host and context capabilities
 
@@ -110,8 +128,13 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [crypto-p256]: ../../packages/crypto/src/p256.ts
 [crypto-ed25519-keys]: ../../packages/crypto/src/ed25519-keys.ts
 [crypto-test-boundary]: ../../packages/crypto/testing/native-subtle.ts
-[dependency-graph]: ../../packages/previewer/src/ui/components/dependency-graph/DependencyGraph.tsx
-[consumer-preview]: ../../packages/registry/src/ui/client/WorkshopConsumerPreview.tsx
+[abort-signal]: ../../packages/ui/src/embed/abort-signal.ts
+[release-document-fetch]: ../../packages/previewer/src/workshop/client/release-document-fetch.ts
+[embed-capabilities]: ../../packages/ui/src/embed/capabilities.ts
+[random-id]: ../../packages/ui/src/embed/random-id.ts
+[tavern-requirements]: ../../packages/tavern-runtime/src/runtime/browser-requirements.ts
+[preview-requirements]: ../../packages/previewer/src/workshop/session/load-session.ts
+[term-requirements]: ../../packages/terms-widget/src/entrypoint/browser-requirements.ts
 [authoring-api]: ../../packages/editor/src/authoring/ui/api
 [term-runtime]: ../../packages/terms-widget/src/entrypoint/runtime.ts
 [directory-styles]: ../../packages/registry/src/ui/directory.css

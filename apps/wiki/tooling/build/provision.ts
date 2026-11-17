@@ -1,5 +1,5 @@
 import { runCommand } from '@daoyuan/cli/command';
-import type { DeployProvision, ProvisionContext } from '@daoyuan/ops-cli/app';
+import type { DeployProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 import { runWikiWrangler } from './run-wrangler';
 

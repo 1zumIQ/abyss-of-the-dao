@@ -1,15 +1,15 @@
 import 'server-only';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { WorkshopPublicationPersistence } from './persistence';
 import {
   claimAttempt,
   listOperations,
+  readRegistryHandoffFence,
   readStatus,
   recordFailure,
-  registerManualRetry,
-  renewLease,
+  assertCurrentAttempt,
 } from './drizzle-persistence/attempt-lifecycle';
 import {
   readSealedBuild,
@@ -20,17 +20,14 @@ import {
   listUnverifiedAssetObjectIds,
   readPlanning,
   recordPublishedObject,
+  reuseVerifiedSharedAssets,
 } from './drizzle-persistence/object-planning';
 import {
   lockCurrentEligibility,
   lockFinalization,
   readFinalization,
 } from './drizzle-persistence/finalization-read';
-import {
-  completeFinalization,
-  finalizeReleasePostCas,
-  materializeRelease,
-} from './drizzle-persistence/release-finalization';
+import { finalizeReleasePostCas } from './drizzle-persistence/release-finalization';
 import { readStatementTimestamp } from './drizzle-persistence/shared';
 
 export function createDrizzleWorkshopPublicationPersistence():
@@ -39,20 +36,19 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     readStatementTimestamp,
     readStatus,
     listOperations,
-    registerManualRetry,
     claimAttempt,
-    renewLease,
+    readRegistryHandoffFence,
+    assertCurrentAttempt,
     readPlanning,
     readSealedBuild,
     sealBuild,
+    reuseVerifiedSharedAssets,
     listUnverifiedAssetObjectIds,
     listAssetTasks,
     recordPublishedObject,
     readFinalization,
     lockCurrentEligibility,
     lockFinalization,
-    materializeRelease,
-    completeFinalization,
     finalizeReleasePostCas,
     recordFailure,
   });

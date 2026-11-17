@@ -1,8 +1,8 @@
-import {
-  entryIdSchema,
-  type AuthoringDraftEntry,
-  type ReadonlyAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import type {
+  AuthoringDraftEntry,
+  ReadonlyAuthoringDraftData,
+} from '@daoyuan/domain/mod-content/draft';
 import { workshopEntryLocalId, workshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,

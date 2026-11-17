@@ -11,6 +11,11 @@ import {
 } from '@daoyuan/domain/entry-content';
 import { regexEntrySchemaV1, scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
+  WORKSHOP_ENTRY_KIND_FACTS,
+  WORKSHOP_ENTRY_KINDS,
+  type WorkshopEntryKind,
+} from '@daoyuan/domain/entry-content/kinds';
+import {
   draftRegexEntrySchemaV1,
   draftScriptEntrySchemaV1,
   type DraftRegexEntryV1,
@@ -25,8 +30,14 @@ import {
  * applies the reference metadata to it, so a metadata change never reads or
  * rewrites the resource.
  */
-export const WORKSHOP_ENTRY_RESOURCE_KINDS = Object.freeze(['regex', 'script'] as const);
-export type WorkshopEntryResourceKind = typeof WORKSHOP_ENTRY_RESOURCE_KINDS[number];
+export type WorkshopEntryResourceKind = {
+  [Kind in WorkshopEntryKind]: typeof WORKSHOP_ENTRY_KIND_FACTS[Kind]['resource'] extends true ? Kind : never
+}[WorkshopEntryKind];
+
+/** The resource kinds, Regex and script, in vocabulary order. */
+export const WORKSHOP_ENTRY_RESOURCE_KINDS: readonly WorkshopEntryResourceKind[] = Object.freeze(
+  WORKSHOP_ENTRY_KINDS.filter((kind): kind is WorkshopEntryResourceKind => WORKSHOP_ENTRY_KIND_FACTS[kind].resource),
+);
 
 export function isWorkshopEntryResourceKind(kind: string): kind is WorkshopEntryResourceKind {
   return (WORKSHOP_ENTRY_RESOURCE_KINDS as readonly string[]).includes(kind);

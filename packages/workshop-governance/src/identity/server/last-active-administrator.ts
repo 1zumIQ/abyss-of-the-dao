@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
-import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 type WorkshopAdministratorState = Readonly<{
   status: 'active' | 'banned';

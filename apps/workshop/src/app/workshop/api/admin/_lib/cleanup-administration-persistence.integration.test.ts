@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import {
   WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE,
@@ -7,7 +7,7 @@ import {
   scriptReviewReportCleanupReprocessAuditCodec,
 } from '@daoyuan/workshop-governance/administration/domain';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { publicationFailureCodec } from '@daoyuan/publication/domain';
+import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
@@ -25,12 +25,15 @@ import {
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 
-import { createDrizzleCleanupAdministrationPersistence } from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
+import {
+  countStalledCleanupIssues,
+  createDrizzleCleanupAdministrationPersistence,
+} from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac39701',
@@ -126,15 +129,14 @@ async function seedExpiredUploadIntent(
   });
 }
 
-/** A report row the deletion copied; replica writes place its retry state at exact times. */
+/** A report row the deletion copied; replica writes place its handoff at exact times. */
 async function seedReportCleanup(
   database: WorkshopDatabase,
   row: Readonly<{
     attemptId: string;
     packageRecordId: string;
     state: 'pending' | 'deleted';
-    nextAttemptAt: Date | null;
-    failureCount: number;
+    createdAt: Date;
     failureCode: string | null;
     updatedAt: Date;
   }>,
@@ -148,11 +150,9 @@ async function seedReportCleanup(
     reportByteLength: 256,
     reportEtag: '"report-etag"',
     state: row.state,
-    failureCount: row.failureCount,
     failureCode: row.failureCode,
-    nextAttemptAt: row.nextAttemptAt,
     settledAt: row.state === 'pending' ? null : row.updatedAt,
-    createdAt: new Date('2029-12-31T22:00:00.000Z'),
+    createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
 }
@@ -185,8 +185,6 @@ describe('Drizzle Workshop cleanup administration', () => {
         sourcePublicationCount: 1,
         itemCount: 1,
         deletedItemCount: 0,
-        runCount: 0,
-        terminatedRunCount: 0,
         failureEnvelope,
         failureHash: '0'.repeat(64),
         requestedAt: dueAt,
@@ -290,6 +288,51 @@ describe('Drizzle Workshop cleanup administration', () => {
     ))).resolves.toEqual([]);
   });
 
+  it('counts the stalled items of every lane for the navigation rail, up to its limit', async () => {
+    const dueAt = new Date('2030-01-01T00:00:00.000Z');
+    const now = new Date('2030-01-01T02:00:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'reserved',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024 + 128,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt: dueAt,
+        createdAt: new Date(dueAt.getTime() - 3 * 60 * 1_000),
+        updatedAt: dueAt,
+      });
+      for (const [attemptId, packageRecordId] of [
+        [ids.reportAttempt, ids.reportPackage],
+        [ids.otherReportAttempt, ids.otherReportPackage],
+      ] as const) {
+        await seedReportCleanup(database, {
+          attemptId,
+          packageRecordId,
+          state: 'pending',
+          createdAt: dueAt,
+          failureCode: null,
+          updatedAt: dueAt,
+        });
+      }
+    });
+
+    const count = (limit: number, at = now) => inTransaction((transaction) => (
+      countStalledCleanupIssues(collaborators, transaction, 'preview', at, limit)
+    ));
+    await expect(count(100)).resolves.toBe(3);
+    await expect(count(2)).resolves.toBe(2);
+    // Before the reports' reconciliation window ends only the overdue upload counts.
+    await expect(count(100, new Date(now.getTime() - 1))).resolves.toBe(1);
+    await expect(inTransaction((transaction) => (
+      countStalledCleanupIssues(collaborators, transaction, 'production', now, 100)
+    ))).resolves.toBe(2);
+  });
+
   it('projects reserved upload expiry at the single upload deadline', async () => {
     const createdAt = new Date('2030-01-01T07:30:00.000Z');
     const uploadDeadlineAt = new Date('2030-01-01T07:33:00.000Z');
@@ -334,6 +377,89 @@ describe('Drizzle Workshop cleanup administration', () => {
     });
   });
 
+  it('names an item by its work\'s latest release and its publisher, and replies to a retry as shipped', async () => {
+    const createdAt = new Date('2030-01-01T07:30:00.000Z');
+    const uploadDeadlineAt = new Date('2030-01-01T07:33:00.000Z');
+    const packageId = `mod:${actor.publisherId}.thunder`;
+    await seedPersistedRows(async (database) => {
+      await database.execute(sql`
+        insert into workshop_packages (
+          package_record_id, type, slug, owner_profile_id, publisher_id,
+          created_by_profile_id, first_published_at, availability_updated_at,
+          created_at, updated_at
+        ) values (
+          ${ids.sourcePackage}, 'mod', 'thunder', ${ids.profile}, ${actor.publisherId},
+          ${ids.profile}, ${createdAt}, ${createdAt}, ${createdAt}, ${createdAt}
+        )
+      `);
+      for (const [index, version, title] of [[1, '1.0.0', '雷劫'], [2, '1.1.0', '雷劫重制']] as const) {
+        const id = (suffix: number) => `019b1022-8a8e-7a86-96e8-3d458ac3a${index}${suffix.toString(16).padStart(2, '0')}`;
+        await database.execute(sql`
+          insert into workshop_package_releases (
+            release_id, release_publication_id, build_id, package_record_id,
+            content_hash, version, display_name, summary, tags, environment,
+            manifest_envelope, manifest_hash, manifest_byte_length,
+            signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+            published_at
+          ) values (
+            ${id(1)}, ${id(2)}, ${id(3)}, ${ids.sourcePackage},
+            ${String(index).repeat(64)}, ${version}, ${title}, 'Thunder', array[]::text[], 'preview',
+            '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+            ${String(index).repeat(64)}, 1, 'Ed25519', 'preview-key', 'preview', ${id(4)},
+            ${new Date(createdAt.getTime() + index * 60_000)}
+          )
+        `);
+      }
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        packageRecordId: ids.sourcePackage,
+        draftId: ids.sourceObject,
+        environment: 'preview',
+        state: 'reserved',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024 + 128,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt,
+        createdAt,
+        updatedAt: createdAt,
+      });
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
+    const listed = await inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      uploadDeadlineAt,
+      { cursor: null, limit: 30 },
+    ));
+    expect(listed.items).toEqual([expect.objectContaining({
+      uploadIntentId: ids.uploadIntent,
+      work: { packageRecordId: ids.sourcePackage, packageId, title: '雷劫重制' },
+      publisher: {
+        publisherId: actor.publisherId,
+        displayName: 'Cleanup Admin',
+        username: 'cleanup-admin',
+      },
+    })]);
+    expect(listed.items[0]).not.toHaveProperty('title');
+
+    const reply = await inTransaction((transaction) => persistence.reprocessUploadCleanup(
+      transaction,
+      ids.uploadIntent,
+      reprocessRecord(uploadDeadlineAt),
+    ));
+    expect(reply.data.view).toMatchObject({
+      uploadIntentId: ids.uploadIntent,
+      title: `Image upload for ${packageId}`,
+      packageLabel: packageId,
+      publisherLabel: 'Cleanup Admin',
+    });
+    expect(reply.data.view).not.toHaveProperty('work');
+  });
+
   it('projects processing upload expiry at the single upload deadline', async () => {
     const createdAt = new Date('2030-01-01T07:40:00.000Z');
     const uploadDeadlineAt = new Date('2030-01-01T07:43:00.000Z');
@@ -348,9 +474,6 @@ describe('Drizzle Workshop cleanup administration', () => {
         declaredMediaType: 'image/png',
         reservedBytes: 8 * 1024 * 1024,
         privateObjectId: ids.privateObject,
-        leaseId: ids.cleanupItem,
-        leaseAcquiredAt: new Date('2030-01-01T07:42:00.000Z'),
-        attemptCount: 1,
         uploadDeadlineAt,
         createdAt,
         updatedAt: new Date('2030-01-01T07:42:00.000Z'),
@@ -425,7 +548,6 @@ describe('Drizzle Workshop cleanup administration', () => {
       overdueMilliseconds: 0,
       scheduling: false,
     });
-    expect(result.items[0]).not.toHaveProperty('attemptCount');
   });
 
   it('projects an attached zero-reference canonical object as immediately due', async () => {
@@ -506,7 +628,6 @@ describe('Drizzle Workshop cleanup administration', () => {
       privateObjectId: ids.privateObject,
       plannedAt: unreferencedAt.toISOString(),
       overdueMilliseconds: 0,
-      attemptCount: 0,
       scheduling: false,
     });
   });
@@ -662,7 +783,7 @@ describe('Drizzle Workshop cleanup administration', () => {
     }).from(workshopCleanupOutbox))).resolves.toEqual([]);
   });
 
-  it('surfaces a pending-delete provider failure at its persisted retry time', async () => {
+  it('surfaces a pending-delete failure without changing the original handoff time', async () => {
     const createdAt = new Date('2030-01-01T08:20:00.000Z');
     const plannedAt = new Date('2030-01-01T08:21:00.000Z');
     const retryAt = new Date('2030-01-01T08:22:00.000Z');
@@ -684,9 +805,7 @@ describe('Drizzle Workshop cleanup administration', () => {
         byteLength: 96,
         blurDataUrl: 'data:image/webp;base64,AAAA',
         pendingDeleteAt: plannedAt,
-        deleteAttemptCount: 1,
         deleteFailureCode: 'BLOB_DELETE_FAILED',
-        deleteNextAttemptAt: retryAt,
         createdAt: plannedAt,
         updatedAt: retryAt,
       });
@@ -704,13 +823,14 @@ describe('Drizzle Workshop cleanup administration', () => {
     expect(result.items[0]).toMatchObject({
       privateObjectId: ids.privateObject,
       state: 'pending_delete',
-      plannedAt: retryAt.toISOString(),
-      overdueMilliseconds: 0,
+      plannedAt: plannedAt.toISOString(),
+      overdueMilliseconds: 60_000,
+      latestFailureAt: retryAt.toISOString(),
       failureSummary: 'BLOB_DELETE_FAILED',
     });
   });
 
-  it('projects Workflow continuation after one minute without a two-hour domain wait', async () => {
+  it('measures a Workflow wait from the original handoff', async () => {
     const updatedAt = new Date('2030-01-01T09:00:00.000Z');
     await seedPersistedRows(async (database) => {
       await database.insert(workshopBlobCleanupBatches).values({
@@ -723,8 +843,7 @@ describe('Drizzle Workshop cleanup administration', () => {
         sourcePublicationCount: 1,
         itemCount: 0,
         deletedItemCount: 0,
-        runCount: 1,
-        terminatedRunCount: 0,
+        pendingWorkflowRunIds: ['waiting-run'],
         requestedAt: updatedAt,
         updatedAt,
       });
@@ -743,20 +862,19 @@ describe('Drizzle Workshop cleanup administration', () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
       cleanupBatchId: ids.cleanupBatch,
-      plannedAt: '2030-01-01T09:01:00.000Z',
+      plannedAt: '2030-01-01T09:00:00.000Z',
     });
   });
 
   it('schedules one audited recovery for overdue Script Review reports of a deleted package', async () => {
     const dueAt = new Date('2030-01-01T00:00:00.000Z');
-    const failedAt = new Date('2029-12-31T23:59:00.000Z');
+    const failedAt = new Date('2030-01-01T00:01:00.000Z');
     await seedPersistedRows(async (database) => {
       await seedReportCleanup(database, {
         attemptId: ids.reportAttempt,
         packageRecordId: ids.reportPackage,
         state: 'pending',
-        nextAttemptAt: dueAt,
-        failureCount: 3,
+        createdAt: dueAt,
         failureCode: 'REPORT_DELETE_FAILED',
         updatedAt: failedAt,
       });
@@ -764,16 +882,15 @@ describe('Drizzle Workshop cleanup administration', () => {
         attemptId: ids.otherReportAttempt,
         packageRecordId: ids.otherReportPackage,
         state: 'pending',
-        nextAttemptAt: dueAt,
-        failureCount: 0,
+        createdAt: dueAt,
         failureCode: null,
-        updatedAt: new Date('2029-12-31T22:00:00.000Z'),
+        updatedAt: dueAt,
       });
     });
     const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     const now = new Date('2030-01-01T02:00:00.000Z');
 
-    // Ordinary backoff within the reconciliation window is not an issue.
+    // A recent committed handoff is not an issue.
     await expect(inTransaction((transaction) => persistence.listScriptReviewReportCleanup(
       transaction,
       'preview',
@@ -789,14 +906,12 @@ describe('Drizzle Workshop cleanup administration', () => {
     expect(page).toEqual({
       items: [{
         packageRecordId: ids.reportPackage,
-        title: 'Script analysis reports of deleted content',
-        packageLabel: null,
-        publisherLabel: null,
+        work: null,
+        publisher: null,
         state: 'pending',
         plannedAt: dueAt.toISOString(),
         overdueMilliseconds: 2 * 60 * 60 * 1_000,
-        latestAttemptAt: failedAt.toISOString(),
-        attemptCount: 3,
+        latestFailureAt: failedAt.toISOString(),
         failureSummary: 'REPORT_DELETE_FAILED',
         pendingReportCount: 1,
         scheduling: false,
@@ -877,14 +992,14 @@ describe('Drizzle Workshop cleanup administration', () => {
       .from(workshopCleanupOutbox))).resolves.toEqual([]);
     await expect(testDatabase.execute((database) => database.select({ eventId: workshopSecurityAuditEvents.eventId })
       .from(workshopSecurityAuditEvents))).resolves.toHaveLength(1);
-    // Recovery never rewrites the ledger's attempts or retry time.
+    // Recovery preserves the handoff and the last failure.
     await expect(testDatabase.execute((database) => database.select({
-      failureCount: workshopScriptReviewReportCleanups.failureCount,
-      nextAttemptAt: workshopScriptReviewReportCleanups.nextAttemptAt,
+      createdAt: workshopScriptReviewReportCleanups.createdAt,
+      failureCode: workshopScriptReviewReportCleanups.failureCode,
     }).from(workshopScriptReviewReportCleanups).where(eq(
       workshopScriptReviewReportCleanups.attemptId,
       ids.reportAttempt,
-    )))).resolves.toEqual([{ failureCount: 3, nextAttemptAt: dueAt }]);
+    )))).resolves.toEqual([{ createdAt: dueAt, failureCode: 'REPORT_DELETE_FAILED' }]);
   });
 
   it('refuses Script Review report recovery that is settled, unknown or not yet overdue', async () => {
@@ -894,8 +1009,7 @@ describe('Drizzle Workshop cleanup administration', () => {
         attemptId: ids.reportAttempt,
         packageRecordId: ids.reportPackage,
         state: 'deleted',
-        nextAttemptAt: null,
-        failureCount: 1,
+        createdAt: new Date('2029-12-31T22:00:00.000Z'),
         failureCode: null,
         updatedAt: new Date('2029-12-31T23:00:00.000Z'),
       });
@@ -903,8 +1017,7 @@ describe('Drizzle Workshop cleanup administration', () => {
         attemptId: ids.otherReportAttempt,
         packageRecordId: ids.otherReportPackage,
         state: 'pending',
-        nextAttemptAt: new Date('2030-01-01T01:30:00.000Z'),
-        failureCount: 1,
+        createdAt: new Date('2030-01-01T01:28:00.000Z'),
         failureCode: 'REPORT_DELETE_FAILED',
         updatedAt: new Date('2030-01-01T01:29:00.000Z'),
       });

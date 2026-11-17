@@ -1,43 +1,38 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
+import { packageDownloadCountsCodec } from '@daoyuan/registry/domain';
+import { registryMessages } from '@daoyuan/registry/messages';
+import {
+  WorkshopConsumerRegistryContext,
+  type WorkshopConsumerRegistryContextValue,
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
-import { usePackageDownloadCounts } from '../use-package-download-counts';
+
+const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) =>
+  translate(registryMessages, 'en', key, parameters);
 
 const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
 
-// useSyncExternalStore snapshot semantics own the seed transition from null to uint32.
-// Pin this boundary to drive both pending hydration and ready-seed states.
-vi.mock('@daoyuan/ui/use-document-shuffle-seed', () => ({
-  useDocumentShuffleSeed: vi.fn<() => number | null>(),
-}));
-// Download counts have pending, ready and failed states with distinct blocking/recovery paths.
-// Pin that boundary rather than depend on live request results.
-vi.mock('../use-package-download-counts', () => ({
-  usePackageDownloadCounts: vi.fn(),
-}));
+// The seed is null only in the hydration frame (useSyncExternalStore's server snapshot), which jsdom cannot
+// hold open. Use the real document seed and pin null only for that frame.
+vi.mock('@daoyuan/ui/use-document-shuffle-seed', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@daoyuan/ui/use-document-shuffle-seed')>();
+  return { useDocumentShuffleSeed: vi.fn(actual.useDocumentShuffleSeed) };
+});
 
-function mockSeed(seed: number | null) {
-  vi.mocked(useDocumentShuffleSeed).mockReturnValue(seed);
-}
-
-function mockCounts(
-  state: Readonly<{ ready?: number; failed?: boolean }> = {},
-  retry: () => void = () => undefined,
-) {
-  vi.mocked(usePackageDownloadCounts).mockReturnValue({
-    counts: state.ready === undefined ? null : new Map([[items[0].packageId, state.ready]]),
-    failed: state.failed ?? false,
-    retry,
-  });
+function hydrationFrame() {
+  vi.mocked(useDocumentShuffleSeed).mockReturnValue(null);
 }
 
 const items: PublicPackageListItemV1[] = [{
@@ -53,17 +48,57 @@ const items: PublicPackageListItemV1[] = [{
     publishedAt: '2026-09-18T00:00:00.000Z',
   },
 } as PublicPackageListItemV1];
+const cardTitle = '分支选择测试内容';
+
+/**
+ * The Workshop download-count API. `hold` keeps requests pending until `answerHeldRequests`, `fail` answers
+ * 404 (no automatic retry), and `serve` answers with `counts`, omitting packages it has no count for.
+ */
+const countApi = {
+  mode: 'serve' as 'hold' | 'serve' | 'fail',
+  counts: new Map<string, number>(),
+  held: [] as (() => void)[],
+};
+
+function countResponse(input: Parameters<typeof globalThis.fetch>[0]): Response {
+  if (countApi.mode === 'fail') return new Response(null, { status: 404 });
+  const ids = new URL(String(input), 'http://localhost').searchParams.getAll('packageId');
+  return Response.json(packageDownloadCountsCodec.encode({
+    asOf: new Date().toISOString(),
+    items: ids.flatMap((packageId) => {
+      const downloadCount = countApi.counts.get(packageId);
+      return downloadCount === undefined ? [] : [{ packageId, downloadCount }];
+    }),
+  }));
+}
+
+function serveCounts(mode: typeof countApi.mode, counts: Readonly<Record<string, number>> = {}) {
+  countApi.mode = mode;
+  countApi.counts = new Map(Object.entries(counts));
+}
+
+async function answerHeldRequests(counts: Readonly<Record<string, number>>) {
+  serveCounts('serve', counts);
+  await act(async () => { countApi.held.splice(0).forEach((answer) => answer()); });
+  await flushPendingUpdates();
+}
+
+let registry: WorkshopConsumerRegistryContextValue;
+
+function Providers({ children }: Readonly<{ children: ReactNode }>) {
+  return <WorkshopConsumerRegistryContext.Provider value={registry}>{children}</WorkshopConsumerRegistryContext.Provider>;
+}
 
 type CollectionState = Readonly<{ loading?: boolean; failed?: boolean }>;
 
-function directory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}) {
+function directory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}, list = items) {
   return <ConsumerPackageDirectory
-    items={items}
+    items={list}
     sort={sort}
     onSortChange={() => undefined}
     collectionLoading={collection.loading ?? false}
     collectionFailed={collection.failed ?? false}
-    title="Directory content"
+    title={t('directory_content')}
     titleId="workshop-directory-title"
   />;
 }
@@ -75,35 +110,56 @@ function startDocumentEntrance() {
   render(<AppEntranceOverlay brand="Daoyuan" label="Loading Daoyuan Workshop" stages={STAGES} />);
 }
 
-/** App stylesheets select on this <html> attribute, so its values are a cross-package contract. */
+/**
+ * The preloader's state has no accessible hook: the overlay's visibility is CSS on this <html> attribute, and
+ * app stylesheets select on its values, so they are a cross-package contract.
+ */
 function entranceState() {
   return document.documentElement.getAttribute('data-app-entrance');
 }
 
-async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}) {
-  const view = render(directory(sort, collection));
+async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}, list = items) {
+  const view = render(directory(sort, collection, list), { wrapper: Providers });
   await flushPendingUpdates();
   return view;
 }
 
-describe('consumer package directory branch selection', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.mocked(useDocumentShuffleSeed).mockReset();
-    vi.mocked(usePackageDownloadCounts).mockReset();
-    window.sessionStorage.clear();
-    document.documentElement.removeAttribute('data-app-entrance');
-    document.documentElement.removeAttribute('style');
-  });
+beforeEach(() => {
+  registry = {
+    status: 'ready',
+    failureReason: null,
+    registrySnapshotSource: 'current',
+    readOnly: false,
+    consumerRegistry: { query: vi.fn() },
+    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+    retry: vi.fn(),
+    copyPinnedBytesForPreview: vi.fn(),
+  };
+  serveCounts('serve', { [items[0].packageId]: 12 });
+  countApi.held = [];
+  vi.stubGlobal('fetch', vi.fn((input: Parameters<typeof globalThis.fetch>[0]) => new Promise<Response>((resolve) => {
+    const answer = () => resolve(countResponse(input));
+    if (countApi.mode === 'hold') countApi.held.push(answer);
+    else answer();
+  })));
+});
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.mocked(useDocumentShuffleSeed).mockReset();
+  window.sessionStorage.clear();
+  document.documentElement.removeAttribute('data-app-entrance');
+  document.documentElement.removeAttribute('style');
+});
+
+describe('consumer package directory site preloader', () => {
   it('holds the site preloader until the arranged grid has a measured virtual window', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       return new DOMRect(0, 0, this.closest('[hidden]') ? 0 : 900, 400);
     });
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
     startDocumentEntrance();
-    mockSeed(0x0bad_c0de);
-    mockCounts({ ready: 12 });
     const view = await renderDirectory('random', { loading: true });
     expect(entranceState()).toBe('pending');
 
@@ -113,35 +169,32 @@ describe('consumer package directory branch selection', () => {
     // jsdom has no ResizeObserver layout delivery when hidden is removed.
     fireEvent(window, new Event('resize'));
     await flushPendingUpdates();
+
     expect(entranceState()).toBe('entering');
-    expect(screen.getByText('分支选择测试内容')).toBeVisible();
+    expect(screen.getByText(cardTitle)).toBeVisible();
   });
 
   it('releases an empty gallery directory without waiting for a virtual window', async () => {
     startDocumentEntrance();
-    mockSeed(0x0bad_c0de);
-    mockCounts({ ready: 0 });
-    render(<ConsumerPackageDirectory items={[]} sort="latest"
-      onSortChange={() => undefined} title="Directory content" titleId="directory-title" />);
-    await flushPendingUpdates();
+
+    await renderDirectory('latest', {}, []);
+
     expect(entranceState()).toBe('entering');
-    expect(screen.getByText('The public directory is empty')).toBeVisible();
+    expect(screen.getByText(t('the_public_directory_is_empty'))).toBeVisible();
   });
 
   it('releases the site preloader so a download-count failure keeps its retry reachable', async () => {
     startDocumentEntrance();
-    mockSeed(0x0bad_c0de);
-    mockCounts({ failed: true });
+    serveCounts('fail');
+
     await renderDirectory('downloads');
 
     expect(entranceState()).toBe('dismissed');
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('download_counts_failed_to_load'));
   });
 
   it('releases the site preloader when collecting a nonempty download-sorted directory fails', async () => {
     startDocumentEntrance();
-    mockSeed(0x0bad_c0de);
-    mockCounts({ ready: 12 });
     const view = await renderDirectory('downloads', { loading: true });
     expect(entranceState()).toBe('pending');
 
@@ -150,65 +203,87 @@ describe('consumer package directory branch selection', () => {
 
     expect(entranceState()).toBe('dismissed');
     // An incomplete collection still cannot claim to be ranked by download count.
-    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
+    expect(screen.getByText(cardTitle)).not.toBeVisible();
   });
+});
 
+describe('consumer package directory order reveal', () => {
   it.each([
-    ['downloads', null, {}, {}],
-    ['downloads', 0x0bad_c0de, {}, {}],
-    ['random', null, { ready: 12 }, {}],
-    ['random', 0x0bad_c0de, { ready: 12 }, { loading: true }],
-    ['random', 0x0bad_c0de, { failed: true }, { loading: true }],
-  ] as const)('withholds %s order until both seed and required resources are ready: %s %j %j', async (sort, seed, counts, collection) => {
-    mockSeed(seed);
-    mockCounts(counts);
+    ['downloads', 'in the hydration frame with counts pending', true, 'hold', {}, 'arranging_directory_content'],
+    ['downloads', 'with counts pending', false, 'hold', {}, 'loading_download_counts'],
+    ['random', 'in the hydration frame', true, 'serve', {}, 'arranging_directory_content'],
+    ['random', 'while the collection loads', false, 'serve', { loading: true }, 'arranging_directory_content'],
+    ['random', 'while the collection loads after counts fail', false, 'fail', { loading: true }, 'arranging_directory_content'],
+  ] as const)('withholds %s order %s', async (sort, _, hydrating, counts, collection, status) => {
+    if (hydrating) hydrationFrame();
+    serveCounts(counts, { [items[0].packageId]: 12 });
+
     await renderDirectory(sort, collection);
+
     expect(screen.getByRole('status')).toBeVisible();
-    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
-    if (seed === null) expect(screen.getByRole('status')).toHaveTextContent(/Arranging directory/i);
+    expect(screen.getByRole('status')).toHaveTextContent(t(status));
+    expect(screen.getByText(cardTitle)).not.toBeVisible();
   });
 
-  it.each(['downloads', 'random'] as const)('reveals %s once its required resources arrive', async (sort) => {
-    mockSeed(0x0bad_c0de);
-    mockCounts();
-    const view = await renderDirectory(sort, { loading: sort === 'random' });
-    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
-    mockCounts({ ready: 12 });
-    view.rerender(directory(sort));
-    await flushPendingUpdates();
-    expect(screen.getByText('分支选择测试内容')).toBeVisible();
-  });
-
-  it('keeps a visible retry instead of the skeleton when the counts fail', async () => {
-    mockSeed(0x0bad_c0de);
-    const retry = vi.fn();
-    mockCounts({ failed: true }, retry);
+  it('reveals downloads order once its counts arrive', async () => {
+    serveCounts('hold');
     await renderDirectory('downloads');
+    expect(screen.getByText(cardTitle)).not.toBeVisible();
 
-    // Failure displays an alert and retry action, not a loading animation.
-    expect(screen.getByRole('alert')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: "Retry download counts" }));
-    expect(retry).toHaveBeenCalledOnce();
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
+    await answerHeldRequests({ [items[0].packageId]: 12 });
+
+    expect(screen.getByText(cardTitle)).toBeVisible();
+  });
+
+  it('reveals random order once the collection completes', async () => {
+    const view = await renderDirectory('random', { loading: true });
+    expect(screen.getByText(cardTitle)).not.toBeVisible();
+
+    view.rerender(directory('random'));
+    await flushPendingUpdates();
+
+    expect(screen.getByText(cardTitle)).toBeVisible();
   });
 
   it('reveals the random collection it has when the walk fails', async () => {
-    mockSeed(0x0bad_c0de);
-    mockCounts({ ready: 12 });
     await renderDirectory('random', { failed: true });
 
     // Failure can reveal the available random subset while retaining the retry action below.
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
-    expect(screen.getByText('分支选择测试内容')).toBeVisible();
+    expect(screen.queryByText(t('arranging_directory_content'))).not.toBeInTheDocument();
+    expect(screen.getByText(cardTitle)).toBeVisible();
   });
 
   it('reveals the latest order as soon as the seed is ready, collection or not', async () => {
-    mockSeed(0x0bad_c0de);
-    mockCounts({ ready: 12 });
     await renderDirectory('latest', { loading: true });
 
     // Registry ordering only appends, so the initial page need not wait for the complete collection.
-    expect(screen.queryByText("Arranging directory content")).not.toBeInTheDocument();
-    expect(screen.getByText('分支选择测试内容')).toBeVisible();
+    expect(screen.queryByText(t('arranging_directory_content'))).not.toBeInTheDocument();
+    expect(screen.getByText(cardTitle)).toBeVisible();
+  });
+});
+
+describe('consumer package directory partial download ranking', () => {
+  const unknownCount = { ...items[0], packageId: 'dlc:daoyuan.unknown_count' };
+
+  it('shows a retry instead of a ranking when part of the counts is unknown', async () => {
+    serveCounts('serve', { [items[0].packageId]: 0 });
+
+    await renderDirectory('downloads', {}, [...items, unknownCount]);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(t('download_counts_failed_to_load'));
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(screen.queryByText(t('arranging_directory_content'))).not.toBeInTheDocument();
+  });
+
+  it('ranks the directory once a retry fills the unknown counts', async () => {
+    serveCounts('serve', { [items[0].packageId]: 0 });
+    await renderDirectory('downloads', {}, [...items, unknownCount]);
+    serveCounts('serve', { [items[0].packageId]: 0, [unknownCount.packageId]: 3 });
+
+    fireEvent.click(screen.getByRole('button', { name: t('retry_download_counts') }));
+    await flushPendingUpdates();
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 });

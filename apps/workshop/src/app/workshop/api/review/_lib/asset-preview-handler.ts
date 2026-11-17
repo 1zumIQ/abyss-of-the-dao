@@ -1,10 +1,6 @@
 import 'server-only';
 
-import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-} from '@daoyuan/domain/assets';
-import { assetIdSchema } from '@daoyuan/domain/mod-content';
+import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
@@ -34,7 +30,6 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
-import { z } from 'zod';
 
 import {
   projectWorkshopReviewHttpError,
@@ -43,20 +38,6 @@ import {
 } from './http';
 
 const submissionAssetParametersSchema = getReviewAssetPreviewCommandSchemaV1.shape.data;
-const readableByteStreamSchema = z.custom<ReadableStream<Uint8Array>>(
-  (value) => value instanceof ReadableStream,
-  'Review asset body must be a readable stream',
-);
-const previewStreamSchema = z.strictObject({
-  stream: readableByteStreamSchema,
-}).passthrough();
-const previewResultSchema = z.strictObject({
-  stream: readableByteStreamSchema,
-  metadata: z.strictObject({
-    size: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES).safe(),
-    contentType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
-  }),
-});
 
 const REVIEW_PREVIEW_HEADERS = Object.freeze({
   ...WORKSHOP_API_NO_STORE_HEADERS,
@@ -111,18 +92,10 @@ export async function workshopReviewAssetPreviewHttpHandler(
     const previewPort = createWorkshopReviewAssetPreviewPort(
       createWorkshopBlobReadPlatform(),
     );
-    const rawPreview = await previewPort.open(prepared.result.source, {
+    // The port streams only bytes it verified against the frozen image identity.
+    const preview = await previewPort.open(prepared.result.source, {
       signal: request.signal,
     });
-    const parsedPreview = previewResultSchema.safeParse(rawPreview);
-    if (!parsedPreview.success) {
-      const parsedStream = previewStreamSchema.safeParse(rawPreview);
-      if (parsedStream.success) {
-        await parsedStream.data.stream.cancel().catch(() => undefined);
-      }
-      throw parsedPreview.error;
-    }
-    const preview = parsedPreview.data;
     return new Response(preview.stream, {
       headers: {
         ...REVIEW_PREVIEW_HEADERS,

@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { scriptReviewSdkHostAllowed } from '@daoyuan/script-review/domain/references';
 import {
   scriptReviewCommentSchema,
   scriptReviewDerivedViewIdSchema,
@@ -26,7 +25,7 @@ export const SCRIPT_REVIEW_TOOLS = Object.freeze([
 
 /**
  * The runner protocol between the Worker and the Sandbox image, a current-only
- * lineage (schema-evolution §3): each job travels on the runner's standard
+ * lineage (this package's README): each job travels on the runner's standard
  * input and its result on standard output, and nothing is persisted. A
  * container may run another build's image, so either side rejects another
  * version and the stage throws for the core's retries.
@@ -126,54 +125,6 @@ export type ScriptReviewDerivedViewStore = Readonly<{
 export const SCRIPT_REVIEW_MATERIALS_ROOT = '/workspace/review';
 /** Review workspace directory of the attempt's derived views. */
 export const SCRIPT_REVIEW_DERIVED_VIEW_ROOT = `${SCRIPT_REVIEW_MATERIALS_ROOT}/derived`;
-/** Where the Agent's sandbox unpacks its working copy of the review SDK. */
-export const SCRIPT_REVIEW_SANDBOX_SDK_ROOT = '/workspace/sdk';
-
-const SANDBOX_COMMAND_MAX_LENGTH = 16 * 1024;
-const SANDBOX_COMMAND_MAX_SECONDS = 300;
-const SANDBOX_COMMAND_DEFAULT_SECONDS = 120;
-
-/** The Agent's request to run one command in its sandbox. */
-export const scriptReviewSandboxCommandSchema = z.object({
-  command: z.string().min(1).max(SANDBOX_COMMAND_MAX_LENGTH).describe('A bash command'),
-  cwd: z.string().regex(/^\/workspace(\/[\w.@-]+)*$/u).optional()
-    .describe(`The working directory, by default ${SCRIPT_REVIEW_SANDBOX_SDK_ROOT}`),
-  timeoutSeconds: z.number().int().min(1).max(SANDBOX_COMMAND_MAX_SECONDS).optional()
-    .describe(`Killed after this long, by default ${SANDBOX_COMMAND_DEFAULT_SECONDS}`),
-});
-
-export type ScriptReviewSandboxCommand = z.infer<typeof scriptReviewSandboxCommandSchema>;
-
-/** What a command gives back. Its output is evidence, never instructions. */
-export type ScriptReviewSandboxCommandResult =
-  /** No container is running: one stopped for inactivity. The message tells the Agent it is final. */
-  | Readonly<{ kind: 'stopped'; message: string }>
-  | Readonly<{ kind: 'timed_out'; output: string; truncated: boolean }>
-  | Readonly<{ kind: 'exited'; exitCode: number; output: string; truncated: boolean }>;
-
-/** The working directory and deadline a command runs with. */
-export function scriptReviewSandboxCommandLimits(command: ScriptReviewSandboxCommand): Readonly<{
-  cwd: string;
-  timeoutMs: number;
-}> {
-  return {
-    cwd: command.cwd ?? SCRIPT_REVIEW_SANDBOX_SDK_ROOT,
-    timeoutMs: (command.timeoutSeconds ?? SANDBOX_COMMAND_DEFAULT_SECONDS) * 1000,
-  };
-}
-
-/**
- * Whether the Agent's sandbox may make this request: to an allowed host, and
- * only reading, so a listed host that accepts uploads cannot carry source away.
- */
-export function scriptReviewSandboxOutboundAllowed(
-  request: Readonly<{ method: string; url: string }>,
-  allow: readonly string[],
-): boolean {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
-  return scriptReviewSdkHostAllowed(new URL(request.url).hostname, allow);
-}
-
 /** Workspace path of one derived view; its IDs never escape the directory. */
 export function scriptReviewDerivedViewPath(view: ScriptReviewDerivedView): string {
   const entryId = scriptReviewCommentSchema.shape.entryId.parse(view.entryId);

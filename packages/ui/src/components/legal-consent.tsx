@@ -9,12 +9,12 @@ const legalConsentMessages = defineMessages({
   en: {
     accept: 'I have read and agree to ',
     disclosure: '.',
-    version: 'Current version: {version}',
+    version: 'Version {version}',
   },
   zh: {
     accept: '我已阅读并同意',
     disclosure: '。',
-    version: '当前版本：{version}',
+    version: '版本：{version}',
   },
 });
 

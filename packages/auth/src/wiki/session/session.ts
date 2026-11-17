@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { AuthSessionResponse } from '@daoyuan/auth/contracts';
-import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
   AUTH_SESSION_PRIMARY_ONLY,
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
@@ -12,16 +12,6 @@ import {
   type RequestSessionInspection,
 } from '@daoyuan/auth/session/server';
 
-export {
-  AUTH_SESSION_TTL_SECONDS,
-  createDiscordSessionToken,
-  decryptDiscordSessionToken,
-} from '@daoyuan/auth/session/server';
-export type {
-  DiscordSession,
-  RequestSession,
-  RequestSessionInspection,
-} from '@daoyuan/auth/session/server';
 
 export function inspectRequestSession(
   request: Request,

@@ -1,19 +1,18 @@
 import 'server-only';
 
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
-  TERM_SUMMARY_GENERATED_BY_LLM,
-  TERM_SUMMARY_GENERATED_BY_MANUAL,
   termSummaryFileCodec,
   type TermSummaryFile,
 } from '../term-summaries/contracts';
 import { termSummaryLoaders } from '../../generated/catalog/manifest';
 
+// The generated files are compiled into the deployment and never change
+// within it, so their decoded form can live for the process lifetime.
 const decodedFiles = new Map<ConcreteVersionKey, Promise<TermSummaryFile>>();
 
-async function loadTermSummaryFile(version: ConcreteVersionKey): Promise<TermSummaryFile> {
+/** The generated term summary file of one version. */
+export async function loadGeneratedTermSummaryFile(version: ConcreteVersionKey): Promise<TermSummaryFile> {
   const cached = decodedFiles.get(version);
   if (cached) return cached;
 
@@ -37,63 +36,4 @@ async function loadTermSummaryFile(version: ConcreteVersionKey): Promise<TermSum
 
   decodedFiles.set(version, pending);
   return pending;
-}
-
-export async function loadCharacterTermSummary(
-  version: ConcreteVersionKey,
-  character: CharacterRecord,
-): Promise<string> {
-  const name = character.name.trim();
-  if (!name) throw new TypeError('Character name is required');
-
-  const summary = await findValidatedTermSummary(
-    version,
-    `character:${name}`,
-    'character',
-    name,
-  );
-  if (!summary) {
-    throw new Error(`Missing validated character summary for ${version} ${name}`);
-  }
-  return summary;
-}
-
-export async function findLoreTermSummary(
-  version: ConcreteVersionKey,
-  entry: LoreRecord,
-): Promise<string | null> {
-  const normalizedTitle = entry.title.trim();
-  if (!normalizedTitle) throw new TypeError('Lore title is required');
-  if (!Number.isSafeInteger(entry.id) || entry.id < 0) throw new TypeError('Lore id is invalid');
-
-  return findValidatedTermSummary(
-    version,
-    `lore:${entry.category}:${entry.id}`,
-    'lore',
-    normalizedTitle,
-  );
-}
-
-async function findValidatedTermSummary(
-  version: ConcreteVersionKey,
-  recordId: string,
-  kind: 'character' | 'lore',
-  title: string,
-): Promise<string | null> {
-  const file = await loadTermSummaryFile(version);
-  const record = file.records[recordId];
-  if (!record) return null;
-  if (
-    record.kind !== kind
-    || record.title !== title
-    || (
-      record.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
-      && record.generatedBy !== TERM_SUMMARY_GENERATED_BY_MANUAL
-    )
-    || record.qualityIssues.length > 0
-    || !record.summary
-  ) {
-    throw new Error(`Invalid ${kind} summary for ${version} ${title}`);
-  }
-  return record.summary;
 }

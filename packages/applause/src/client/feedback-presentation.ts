@@ -1,7 +1,7 @@
 'use client';
 
 import type { ApplauseQuotaState } from './quota';
-import type { ApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
+import type { ApplauseBadgeTier } from '@daoyuan/applause/domain';
 
 type ApplauseFeedbackBadge =
   | { state: 'ranked'; tier: ApplauseBadgeTier; rank: number }

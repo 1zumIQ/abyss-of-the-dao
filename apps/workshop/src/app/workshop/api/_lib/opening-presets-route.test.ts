@@ -13,11 +13,17 @@ vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
 vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   createWorkshopRegistryBackedRequestIdentity: () => ({ withMutationActor: dependencies.withMutationActor }),
 }));
-vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({ readAuthoringOpeningPresets: dependencies.read }));
-vi.mock('@daoyuan/editor/authoring/server/section-mutations', () => ({ updateWorkshopDraftOpeningPresets: dependencies.update }));
+vi.mock('@daoyuan/editor/authoring/server/section-read-query', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/section-read-query')>(),
+  readAuthoringOpeningPresets: dependencies.read,
+}));
+vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/section-mutations')>(),
+  updateWorkshopDraftOpeningPresets: dependencies.update,
+}));
 
 import { GET, PUT } from '../drafts/[draftId]/opening-presets/route';
-import { WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES } from '../authoring/_lib/mutation-http';
+import { workshopDraftSectionCommands } from '../authoring/_lib/section-commands';
 
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
@@ -81,7 +87,7 @@ describe('Opening preset GET and PUT routes', () => {
   });
 
   it('rejects oversized wire input before consuming the body', async () => {
-    const request = putRequest({ schemaVersion: 2, data: { expectedRevision: 3, ...collection } }, { 'Content-Length': String(WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES + 1) });
+    const request = putRequest({ schemaVersion: 2, data: { expectedRevision: 3, ...collection } }, { 'Content-Length': String(workshopDraftSectionCommands.updateOpeningPresets.maxBytes + 1) });
     const response = await PUT(request, context());
     expect(response.status).toBe(413);
     expect(request.bodyUsed).toBe(false);

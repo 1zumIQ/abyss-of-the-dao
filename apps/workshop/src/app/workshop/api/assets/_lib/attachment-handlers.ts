@@ -12,8 +12,8 @@ import {
 } from '@daoyuan/assets/server/drizzle-attachment-persistence';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob-config';
+  resolveWorkshopR2RuntimeConfig,
+} from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -29,7 +29,7 @@ export const workshopAssetAttachmentHttpHandlers =
         ),
       }),
       requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
-      environment: resolveWorkshopBlobProviderConfig(process.env).environment,
+      environment: resolveWorkshopR2RuntimeConfig(process.env).environment,
       deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
     }),
     environment: process.env,

@@ -6,7 +6,6 @@ import {
 import {
   getBeijingPeriods,
   getPreviousBeijingWeekId,
-  type ApplausePeriods,
 } from '@daoyuan/applause/domain';
 import type {
   ApplauseBoardPeriodKind,
@@ -14,6 +13,9 @@ import type {
   ApplauseRankingsBoardEntry,
   ApplauseRankingsBoardData,
 } from '@daoyuan/applause/application';
+
+import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
+import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
 
 export type {
   ApplauseBoardPeriodKind,
@@ -55,19 +57,22 @@ export function isBoardPeriodId(kind: ApplauseBoardPeriodKind, value: string): b
 export async function tryResolveRankingsBoard(
   kind: ApplauseBoardPeriodKind,
   periodId: string,
-  openRepository: () => Pick<ApplauseRepository, 'readWeeklyRankings' | 'readRankings'>,
+  openReads: () => {
+    repository: Pick<ApplauseRepository, 'readPeriodRankings'>;
+    rankingSnapshots: Pick<ApplauseRankingSnapshots, 'readWeekly'>;
+  },
 ): Promise<ApplauseRankingsBoardData | undefined> {
   try {
-    const repository = openRepository();
+    const { repository, rankingSnapshots } = openReads();
     switch (kind) {
       case 'weekly':
-        return await resolveWeeklyRankingsBoard(periodId, repository);
+        return await resolveWeeklyRankingsBoard(periodId, rankingSnapshots);
       case 'monthly':
-        return await resolveMonthlyRankingsBoard(periodId, repository);
       case 'yearly':
-        return await resolveYearlyRankingsBoard(periodId, repository);
+        return await resolvePeriodBoard(kind, periodId, repository);
     }
   } catch {
+    withholdFromResponseCache();
     return undefined;
   }
 }
@@ -98,67 +103,33 @@ function projectEntries(
   })));
 }
 
-/**
- * Reads one closed week's counts for every active applause character and
- * sorts the board (count desc, character id asc). Closed weeks are immutable,
- * so the result is cacheable until re-render decides otherwise.
- */
 export async function resolveWeeklyRankingsBoard(
   weekId: string,
-  repository: Pick<ApplauseRepository, 'readWeeklyRankings'>,
+  rankingSnapshots: Pick<ApplauseRankingSnapshots, 'readWeekly'>,
 ): Promise<ApplauseRankingsBoardData> {
-  const counts = await repository.readWeeklyRankings(ACTIVE_CHARACTER_IDS, weekId);
+  const snapshot = await rankingSnapshots.readWeekly(new Date(), weekId);
+  const counts = new Map(snapshot.characters.map(({ characterId, week }) => [characterId, week]));
   return {
     period: 'weekly',
     periodId: weekId,
-    generatedAt: new Date().toISOString(),
+    generatedAt: snapshot.asOf,
     entries: projectEntries((characterId) => counts.get(characterId)),
   };
 }
 
-/**
- * Reads one month's counts. The day/week fields of the persisted periods are
- * opaque placeholders: only the month dimension is consumed by the board.
- */
-export async function resolveMonthlyRankingsBoard(
-  monthId: string,
-  repository: Pick<ApplauseRepository, 'readRankings'>,
+async function resolvePeriodBoard(
+  kind: 'monthly' | 'yearly',
+  periodId: string,
+  repository: Pick<ApplauseRepository, 'readPeriodRankings'>,
 ): Promise<ApplauseRankingsBoardData> {
-  const [year, month] = monthId.split('-');
-  const periods: ApplausePeriods = {
-    day: `${monthId}-01`,
-    week: getBeijingPeriods(new Date(Date.UTC(Number(year), Number(month) - 1, 1))).week,
-    month: monthId,
-    year,
-  };
-  const counts = await repository.readRankings(ACTIVE_CHARACTER_IDS, periods);
+  const counts = await repository.readPeriodRankings(
+    ACTIVE_CHARACTER_IDS, kind === 'monthly' ? 'month' : 'year', periodId,
+  );
   return {
-    period: 'monthly',
-    periodId: monthId,
+    period: kind,
+    periodId,
     generatedAt: new Date().toISOString(),
-    entries: projectEntries((characterId) => counts.get(characterId)?.month),
-  };
-}
-
-/**
- * Reads one year's counts (year-to-date while the year is still open).
- */
-export async function resolveYearlyRankingsBoard(
-  yearId: string,
-  repository: Pick<ApplauseRepository, 'readRankings'>,
-): Promise<ApplauseRankingsBoardData> {
-  const periods: ApplausePeriods = {
-    day: `${yearId}-01-01`,
-    week: getBeijingPeriods(new Date(Date.UTC(Number(yearId), 0, 1))).week,
-    month: `${yearId}-01`,
-    year: yearId,
-  };
-  const counts = await repository.readRankings(ACTIVE_CHARACTER_IDS, periods);
-  return {
-    period: 'yearly',
-    periodId: yearId,
-    generatedAt: new Date().toISOString(),
-    entries: projectEntries((characterId) => counts.get(characterId)?.year),
+    entries: projectEntries((characterId) => counts.get(characterId)),
   };
 }
 

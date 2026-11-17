@@ -22,9 +22,11 @@ import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { LoreCatalogShell } from "./LoreCatalogShell";
+import { builtinLoreSource } from "./lore-source";
 
 const pathname = vi.hoisted(() => vi.fn(() => '/v51/lore'));
 const routerReplace = vi.hoisted(() => vi.fn());
+const routerPush = vi.hoisted(() => vi.fn());
 
 const searchMocks = vi.hoisted(() => ({
   state: { status: 'idle' } as CatalogSearchState,
@@ -34,7 +36,7 @@ const searchMocks = vi.hoisted(() => ({
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   usePathname: () => pathname(),
-  useRouter: () => ({ replace: routerReplace }),
+  useRouter: () => ({ push: routerPush, replace: routerReplace }),
 }); });
 
 vi.mock("@/features/lore/useLoreSearchIndex", () => ({
@@ -91,7 +93,7 @@ function shell() {
   return (
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
-        <LoreCatalogShell version="v51" groups={groups}>
+        <LoreCatalogShell source={builtinLoreSource('v51')} groups={groups}>
           <div>原始设定内容</div>
         </LoreCatalogShell>
       </MobileShell>
@@ -112,6 +114,7 @@ afterEach(async () => {
   await act(async () => cleanup());
   vi.unstubAllGlobals();
   routerReplace.mockReset();
+  routerPush.mockReset();
   pathname.mockReturnValue('/v51/lore');
   window.history.replaceState(null, '', '/v51/lore');
 });
@@ -141,7 +144,7 @@ describe('LoreCatalogShell search presentation', () => {
     searchMocks.state = { status: 'loading' };
     renderShell();
     searchFor('淬体');
-    expect((await screen.findAllByText(/Preparing lore search/u)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Preparing search/u)).length).toBeGreaterThan(0);
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
     const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0]!;
     expect(within(directory).getByRole('link', { name: '境界' })).toHaveAttribute(
@@ -166,7 +169,7 @@ describe('LoreCatalogShell search presentation', () => {
     renderShell();
     searchFor('淬体');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Full-text search is currently unavailable");
+    expect(alert).toHaveTextContent("Full-text search unavailable");
     expect(screen.getAllByRole('link', { name: '境界' }).length).toBeGreaterThan(0);
     if (recoverable) {
       fireEvent.click(within(alert).getByRole('button', { name: "Reload" }));
@@ -182,5 +185,35 @@ describe('LoreCatalogShell search presentation', () => {
     renderShell();
     searchFor('不存在的设定');
     expect(await within(screen.getByLabelText("Lore content")).findByRole('heading', { name: "No matching lore entries" })).toBeInTheDocument();
+  });
+});
+
+describe('LoreCatalogShell navigation', () => {
+  it('follows directory links as client navigations of the shell', () => {
+    renderShell();
+    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0]!;
+    const link = within(directory).getByRole('link', { name: '炼气期' });
+
+    expect(fireEvent.click(link)).toBe(false);
+    expect(routerPush).toHaveBeenCalledWith(link.getAttribute('href'));
+  });
+
+  it('keeps the search query on the navigated link', async () => {
+    searchMocks.state = ready([98]);
+    renderShell();
+    searchFor('淬体');
+    const reader = screen.getByLabelText("Lore content");
+    const link = await within(reader).findByRole('link', { name: '炼气期' });
+
+    fireEvent.click(link);
+    expect(routerPush).toHaveBeenCalledWith(expect.stringContaining('?q=%E6%B7%AC%E4%BD%93'));
+  });
+
+  it('leaves modified clicks to the browser', () => {
+    renderShell();
+    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0]!;
+
+    fireEvent.click(within(directory).getByRole('link', { name: '炼气期' }), { metaKey: true });
+    expect(routerPush).not.toHaveBeenCalled();
   });
 });

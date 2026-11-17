@@ -70,7 +70,8 @@ describe('opening draft application', () => {
     const realm = applyOpeningAtom(current, 'companions.realm', '金丹', { target: 'protagonist' });
     expect(realm.draft.protagonist.realm).toBe('金丹');
     expect(realm.draft.companions).toEqual(current.companions);
-    expect(() => applyOpeningAtom(current, 'protagonist.spiritRoot', '火灵根', { target: 'companion', companionIndex: 0 })).toThrow();
+    expect(() => applyOpeningAtom(current, 'protagonist.spiritRoot', '火灵根', { target: 'companion', companionIndex: 0 }))
+      .toThrow(expect.objectContaining({ code: 'fieldTargetMismatch' }));
   });
   it('replaces opening semantics without retaining an invisible second body', () => {
     const current = createOpeningDraft();

@@ -14,7 +14,8 @@ import {
 } from '@daoyuan/rules/tavern-apply';
 import { z } from 'zod';
 
-import { entryIdSchema, packageIdSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { entryIdSchema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindSchemaAt,

@@ -32,6 +32,7 @@ function actor(
 }
 
 const query: ListWorkshopPackageGovernanceQueryV1 = {
+  search: '',
   packageType: 'all',
   deletion: 'all',
   cursor: null,
@@ -44,18 +45,14 @@ beforeEach(() => {
       packageRecordId,
       packageId: 'dlc:daoyuan.snow',
       packageType: 'dlc',
-      ownerPublisherId: null,
+      title: 'Snow',
+      publisherDisplayName: null,
       firstPublishedAt: '2026-07-19T00:00:00.000Z',
+      latestVersion: '1.0.0',
+      releaseCount: 1,
       availability: 'available',
       availabilityRevision: 0,
       availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
-      deletedAt: null,
-      updatedAt: '2026-07-19T00:00:00.000Z',
-      latestRelease: {
-        version: '1.0.0',
-        publishedAt: '2026-07-19T00:00:00.000Z',
-      },
-      releaseCount: 1,
     }],
     nextCursor: null,
   });
@@ -74,7 +71,7 @@ describe('Workshop package governance reads', () => {
   ])('allows current roles %j to list MOD and ownerless DLC governance rows', async (roles) => {
     await expect(listWorkshopPublishedPackages(actor(roles), transaction, query, adapter))
       .resolves.toMatchObject({
-        items: [{ packageType: 'dlc', ownerPublisherId: null }],
+        items: [{ packageType: 'dlc', publisherDisplayName: null }],
       });
     expect(adapter.listPublishedPackages).toHaveBeenCalledWith(transaction, query);
   });

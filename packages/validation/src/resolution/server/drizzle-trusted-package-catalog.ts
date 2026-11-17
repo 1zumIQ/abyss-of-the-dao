@@ -2,7 +2,7 @@ import 'server-only';
 
 import { sql, type SQL } from 'drizzle-orm';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssetLineage,
   workshopPackageReleaseEntries,

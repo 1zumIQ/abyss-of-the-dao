@@ -2,9 +2,11 @@
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { translate } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import {
   MobileShell,
@@ -13,8 +15,9 @@ import {
 
 import {
   CreateAction,
-  CreateTopbarAction,
+  CreateDockAction,
 } from './CreateAction';
+import { messages } from './messages';
 
 const mockPush = vi.hoisted(() => vi.fn());
 
@@ -27,90 +30,121 @@ vi.mock('next/link', () => ({
   useLinkStatus: () => ({ pending: false }),
 }));
 
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const newWork = { name: t('dashboardcreateaction.newWork') };
+const pageActions = { name: translate(uiMessages, 'en', 'pageActions') };
+
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
+function renderDock(permissions: Readonly<{ canCreateDlc: boolean; canCreateMod: boolean }>) {
+  return render(
+    <MobileShell tabs={[]} title="Creation center" linkComponent={TestLink}>
+      <CreateDockAction {...permissions} />
+    </MobileShell>,
+  );
+}
+
+async function openMenu() {
+  fireEvent.pointerDown(screen.getByRole('button', newWork), { button: 0, ctrlKey: false });
+  await flushPendingUpdates();
+}
+
+beforeEach(() => {
+  mockPush.mockReset();
+});
+
 describe('CreateAction', () => {
-  it('merges both creation destinations into one menu button when both permissions exist', async () => {
+  it('merges both creation destinations into one menu when both permissions exist', async () => {
     render(<CreateAction canCreateDlc canCreateMod />);
 
-    const trigger = screen.getByRole('button', { name: "New work" });
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    await flushPendingUpdates();
-    const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: "Create MOD" })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: "Create official DLC" })).toBeInTheDocument();
+    await openMenu();
 
-    mockPush.mockClear();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: "Create official DLC" }));
-    await flushPendingUpdates();
-    expect(mockPush).toHaveBeenCalledWith('/workshop/create/dlc');
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: t('createOptions.createMod') })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: t('createOptions.createOfficialDlc') })).toBeInTheDocument();
   });
 
-  it('closes creation choices when stale and does not reopen them after recovery', async () => {
-    const view = render(<CreateAction canCreateDlc canCreateMod />);
-    fireEvent.pointerDown(screen.getByRole('button', { name: "New work" }), { button: 0, ctrlKey: false });
+  it.each([
+    ['createOptions.createOfficialDlc', true, '/workshop/create/dlc'],
+    ['createOptions.quickCharacterUpload', false, '/workshop/create/character'],
+  ] as const)('navigates to the %s destination', async (label, canCreateDlc, href) => {
+    render(<CreateAction canCreateDlc={canCreateDlc} canCreateMod />);
+    await openMenu();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: t(label) }));
     await flushPendingUpdates();
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    expect(mockPush).toHaveBeenCalledWith(href);
+  });
+
+  it('offers quick character and full MOD creation, but not DLC, with only MOD permission', async () => {
+    render(<CreateAction canCreateDlc={false} canCreateMod />);
+
+    await openMenu();
+
+    expect(screen.getByRole('menuitem', { name: t('createOptions.quickCharacterUpload') })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: t('createOptions.createMod') })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: t('createOptions.createOfficialDlc') })).not.toBeInTheDocument();
+  });
+
+  it('closes creation choices and disables the trigger when stale', async () => {
+    const view = render(<CreateAction canCreateDlc canCreateMod />);
+    await openMenu();
+
     view.rerender(<CreateAction canCreateDlc canCreateMod disabled />);
     await flushPendingUpdates();
+
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "New work" })).toBeDisabled();
-    view.rerender(<CreateAction canCreateDlc canCreateMod />);
-    await flushPendingUpdates();
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', newWork)).toBeDisabled();
   });
 
-  it('offers quick character and full MOD creation with MOD permission', async () => {
-    render(<CreateAction canCreateDlc={false} canCreateMod />);
-    fireEvent.pointerDown(screen.getByRole('button', { name: "New work" }), { button: 0, ctrlKey: false });
+  it('does not reopen creation choices after recovering from stale', async () => {
+    const view = render(<CreateAction canCreateDlc canCreateMod />);
+    await openMenu();
+    view.rerender(<CreateAction canCreateDlc canCreateMod disabled />);
     await flushPendingUpdates();
-    expect(screen.queryByRole('menuitem', { name: "Create official DLC" })).not.toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: "Create MOD" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: "Quick character upload" }));
+
+    view.rerender(<CreateAction canCreateDlc canCreateMod />);
     await flushPendingUpdates();
-    expect(mockPush).toHaveBeenCalledWith('/workshop/create/character');
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('renders nothing without any creation permission', () => {
-    const { container } = render(
-      <CreateAction canCreateDlc={false} canCreateMod={false} />,
-    );
-    expect(container).toBeEmptyDOMElement();
+    render(<CreateAction canCreateDlc={false} canCreateMod={false} />);
+
+    expect(screen.queryByRole('button', newWork)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
+});
 
-  it('registers a standalone topbar action that opens the same menu', async () => {
-    render(
-      <MobileShell tabs={[]} title="Creation center" linkComponent={TestLink}>
-        <CreateTopbarAction canCreateDlc canCreateMod />
-      </MobileShell>,
-    );
+describe('CreateDockAction', () => {
+  it('puts a labelled New work action in the dock that opens the creation menu', async () => {
+    renderDock({ canCreateDlc: true, canCreateMod: true });
 
-    const trigger = screen.getByRole('button', { name: "New work" });
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(within(screen.getByRole('toolbar', pageActions)).getByRole('button', newWork), {
+      button: 0,
+      ctrlKey: false,
+    });
     await flushPendingUpdates();
-    expect(screen.getByRole('menuitem', { name: "Quick character upload" })).toBeInTheDocument();
+
+    expect(screen.getByRole('menuitem', { name: t('createOptions.quickCharacterUpload') })).toBeInTheDocument();
   });
 
-  it('links straight to the single permitted destination from the topbar', () => {
-    render(
-      <MobileShell tabs={[]} title="Creation center" linkComponent={TestLink}>
-        <CreateTopbarAction canCreateDlc canCreateMod={false} />
-      </MobileShell>,
-    );
+  it('links straight to the single permitted destination from the dock', () => {
+    renderDock({ canCreateDlc: true, canCreateMod: false });
 
-    const link = screen.getByRole('link', { name: "Create official DLC" });
-    expect(link).toHaveAttribute('href', '/workshop/create/dlc');
+    expect(within(screen.getByRole('toolbar', pageActions)).getByRole('link', { name: t('createOptions.createOfficialDlc') }))
+      .toHaveAttribute('href', '/workshop/create/dlc');
   });
 
-  it('renders no topbar action without any creation permission', () => {
-    render(
-      <MobileShell tabs={[]} title="Creation center" linkComponent={TestLink}>
-        <CreateTopbarAction canCreateDlc={false} canCreateMod={false} />
-      </MobileShell>,
-    );
-    expect(screen.queryByRole('button', { name: "New work" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: "Create MOD" })).not.toBeInTheDocument();
+  it('leaves the dock out without any creation permission', () => {
+    renderDock({ canCreateDlc: false, canCreateMod: false });
+
+    expect(screen.queryByRole('toolbar', pageActions)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', newWork)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: t('createOptions.createMod') })).not.toBeInTheDocument();
   });
 });

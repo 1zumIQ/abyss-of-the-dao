@@ -1,20 +1,25 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate } from '@daoyuan/i18n/core';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { messages as modalMessages } from '@/features/modal/messages';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
+
 import ModalCharacterPage from './page';
 
-const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
-  throw new Error(`NEXT_REDIRECT:${path}`);
-}));
+// Alias redirects and not-found names are shared with the standalone and embed routes: see character-detail-routes.test.tsx.
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
+// An unregistered version keeps its 404 out of the response cache.
+vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
+
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
-  redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
@@ -24,64 +29,46 @@ vi.mock('next/headers', () => ({
   headers: vi.fn(async () => new Headers()),
 }));
 
+function renderModalRoute(route: ReactNode) {
+  return render(
+    <NuqsAdapter>
+      <UserPreferencesProvider initialVersion="v51">
+        <ModalInteractionProvider>{route}</ModalInteractionProvider>
+      </UserPreferencesProvider>
+    </NuqsAdapter>,
+  );
+}
+
 describe('intercepted character modal route', () => {
   beforeEach(() => {
-    redirectMock.mockClear();
     notFoundMock.mockClear();
     window.localStorage.clear();
   });
 
-
-  it('renders a route-level modal for a canonical character', async () => {
-    const route = await ModalCharacterPage({
-      params: Promise.resolve({ version: 'v51', name: '林若悠' }),
-    });
-
-    expect(route).toMatchObject({
-      props: {
-        version: 'v51',
-        data: {
-          kind: 'found',
-          canonicalName: '林若悠',
-          characterAsset: {
-            pathname: expect.stringMatching(/^\/_daoyuan\/catalog-modal\/v51\/characters\//u),
-          },
-          linksAsset: {
-            pathname: expect.stringMatching(/^\/_daoyuan\/catalog-modal\/v51\/links\./u),
-          },
-        },
-      },
-    });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('redirects alias modal URLs to canonical character paths', async () => {
-    await expect(ModalCharacterPage({
-      params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }),
-    })).rejects.toThrow('NEXT_REDIRECT:/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-  });
+  it('opens a canonical character as a Modal that loads its catalog assets', async () => {
+    // The network is the boundary: the assets stay in flight, so the Modal shows its loading state.
+    const fetchMock = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', fetchMock);
+    renderModalRoute(await ModalCharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
 
-  it('returns not found for invalid versions', async () => {
-    await expect(ModalCharacterPage({
-      params: Promise.resolve({ version: 'latest', name: '林若悠' }),
-    })).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveAttribute('aria-busy', 'true');
+    const requested = fetchMock.mock.calls.map(([pathname]) => String(pathname));
+    expect(requested).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^\/_daoyuan\/catalog-modal\/v51\/characters\//u),
+      expect.stringMatching(/^\/_daoyuan\/catalog-modal\/v51\/links\./u),
+    ]));
   });
 
   it('renders a missing-in-version modal instead of 404 when the character exists in other versions', async () => {
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          <ModalInteractionProvider>
-            {await ModalCharacterPage({
-              params: Promise.resolve({ version: 'v49', name: '璃宫花火' }),
-            })}
-          </ModalInteractionProvider>
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
-    );
+    renderModalRoute(await ModalCharacterPage({ params: Promise.resolve({ version: 'v49', name: '璃宫花火' }) }));
 
     expect(notFoundMock).not.toHaveBeenCalled();
     expect(await screen.findByRole('dialog', { name: '璃宫花火' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Detail version" })).toHaveTextContent('4.9');
+    expect(screen.getByRole('button', { name: translate(modalMessages, 'en', 'detailVersion') })).toHaveTextContent('4.9');
   });
 });

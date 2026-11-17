@@ -1,6 +1,12 @@
 'use client';
 
 import {
+  listMissingEmbedCapabilities,
+  readEmbedCapabilities,
+  type EmbedCapabilities,
+  type EmbedCapability,
+} from '@daoyuan/ui/embed/capabilities';
+import {
   WorkshopPreviewBootstrapError,
 } from '@daoyuan/previewer/workshop/client/errors';
 import type {
@@ -22,12 +28,38 @@ type WorkshopPreviewSessionModule = Readonly<{
   ): WorkshopPreviewSession;
 }>;
 
+/**
+ * Engine features the preview uses without a fallback: the resolver Worker and
+ * its WebAssembly, Registry reads with their cancellation, and the Tavern
+ * bridge's random channel identity. Checked before any module loads, so an
+ * unsupported browser is reported when preview starts, not midway through an
+ * action. A feature with a fallback, such as `AbortSignal.any`, is not listed.
+ */
+const WORKSHOP_PREVIEW_REQUIRED_CAPABILITIES = Object.freeze([
+  'worker',
+  'webAssembly',
+  'fetch',
+  'abortController',
+  'abortSignalReason',
+  'abortSignalThrowIfAborted',
+  'cryptoRandomValues',
+] as const satisfies readonly EmbedCapability[]);
+
 export async function loadBrowserWorkshopPreviewSession(input: Readonly<{
+  capabilities: EmbedCapabilities;
   loadModule(): Promise<WorkshopPreviewSessionModule>;
   loadWorkerFactory(): Promise<WorkshopPreviewWorkerFactory>;
   loadRegistryResourceReader(): Promise<WorkshopPreviewRegistryResourceReader>;
   registryBytes: WorkshopPreviewRegistryBytesPort;
 }>): Promise<WorkshopPreviewSession> {
+  const missingCapabilities = listMissingEmbedCapabilities(
+    input.capabilities,
+    WORKSHOP_PREVIEW_REQUIRED_CAPABILITIES,
+  );
+  if (missingCapabilities.length > 0) {
+    throw new WorkshopPreviewBootstrapError('browser-capabilities', { missingCapabilities });
+  }
+
   let sessionModule: WorkshopPreviewSessionModule;
   let workerFactory: WorkshopPreviewWorkerFactory;
   let registryResourceReader: WorkshopPreviewRegistryResourceReader;
@@ -64,6 +96,7 @@ export function createBrowserWorkshopPreviewSessionFactory(input: Readonly<{
   registryBytes: WorkshopPreviewRegistryBytesPort;
 }>): () => Promise<WorkshopPreviewSession> {
   return () => loadBrowserWorkshopPreviewSession({
+    capabilities: readEmbedCapabilities(globalThis.window),
     loadModule: () => import('./create-session'),
     loadWorkerFactory: input.loadWorkerFactory,
     registryBytes: input.registryBytes,

@@ -1,13 +1,20 @@
 :root {
+  --grid-sidebar-gutter: var(--space-4);
   --grid-sidebar-motion: 300ms var(--ease-standard);
   --grid-sidebar-duration: 300ms;
 }
 
+.c-grid-sidebar {
+  top: var(--topbar-sidebar-top, var(--grid-sidebar-top));
+  bottom: var(--grid-sidebar-gutter);
+  inset-inline-start: var(--grid-sidebar-gutter);
+}
+
+/* Only live sidebars participate in named snapshots; loading rails share the insets. */
 .c-grid-reflow-sidebar {
   --grid-sidebar-transition:
     top var(--topbar-scroll-motion),
-    height var(--topbar-scroll-motion),
     clip-path var(--grid-sidebar-motion),
     visibility 0s;
-  --grid-sidebar-hide-delay: 0s, 0s, 0s, var(--grid-sidebar-duration);
+  --grid-sidebar-hide-delay: 0s, 0s, var(--grid-sidebar-duration);
 }

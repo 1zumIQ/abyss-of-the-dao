@@ -5,6 +5,7 @@ import type {
   WorkshopTavernWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
 import type { RegexEntryV1, WorldbookEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
 import type { WorkshopDymodTavernIncompatibilityFinding } from './support';
 
@@ -13,7 +14,7 @@ export type RulesTavernKind = 'worldbook' | 'character' | 'regex';
 
 export type WorkshopDymodTavernInstallabilityInput =
   | Readonly<{
-      kind: 'worldbook' | 'character';
+      kind: WorkshopEntityEntryKind;
       content: WorldbookEntryV1;
     }>
   | Readonly<{
@@ -30,7 +31,7 @@ export type RegexProjectionTarget = Omit<
   'id' | 'scriptName' | 'enabled'
 >;
 export type WorldbookProjectionFacts = Readonly<{
-  kind: 'worldbook' | 'character';
+  kind: WorkshopEntityEntryKind;
   source: WorldbookEntryV1;
   target: z.ZodSafeParseResult<WorldbookProjectionTarget>;
 }>;
@@ -47,7 +48,7 @@ export type WorkshopDymodTavernProjectionFacts =
 /** The installability input and facts of one kind. */
 type RulesTavernInput<Kind extends RulesTavernKind> =
   Kind extends 'regex' ? Extract<WorkshopDymodTavernInstallabilityInput, { kind: 'regex' }>
-    : Extract<WorkshopDymodTavernInstallabilityInput, { kind: 'worldbook' | 'character' }>;
+    : Extract<WorkshopDymodTavernInstallabilityInput, { kind: WorkshopEntityEntryKind }>;
 type RulesTavernFacts<Kind extends RulesTavernKind> =
   Kind extends 'regex' ? RegexProjectionFacts : WorldbookProjectionFacts;
 

@@ -1,0 +1,252 @@
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
+import { messages as workshopMessages } from '@/shared/workshop/messages';
+import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import type { CatalogSearchSession } from '@/shared/search/search-session';
+import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid } from '@/shared/testing/workshop-datasets';
+import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from './lore-source';
+import { messages } from './messages';
+import { WorkshopLoreCatalog } from './WorkshopLoreCatalog';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
+
+const searchMocks = vi.hoisted(() => ({ get: vi.fn(), reset: vi.fn(), search: vi.fn(), preload: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn(), back: vi.fn() }));
+
+// The provider's resources and index are tested with the Dataset reader; pages control only its outcomes.
+vi.mock('@/shared/search/search-provider', () => ({
+  getWikiCatalogSearchProvider: searchMocks.get,
+  resetWikiCatalogSearchProvider: searchMocks.reset,
+}));
+vi.mock('next/navigation', async () => {
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
+  return createNextNavigationMock({
+    usePathname: () => window.location.pathname,
+    useRouter: () => router,
+  });
+});
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: ({ href, prefetch: _prefetch, children, ...props }: { href: string; prefetch?: boolean | null; children?: ReactNode }) => (
+      React.createElement('a', { href, ...props }, children)
+    ),
+    useLinkStatus: () => ({ pending: false }),
+  };
+});
+
+const TEMPLATE = { packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' };
+const SKY = { packageId: MOD_PACKAGE_ID, title: 'Sky City' };
+const city: WorkshopLoreEntry = { id: `workshop:${workshopEntryUuid(3)}`, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Cities', title: 'Sky City', keys: ['Cloud City'] };
+const sect: WorkshopLoreEntry = { id: `workshop:${workshopEntryUuid(2)}`, packageId: TEMPLATE_PACKAGE_ID, category: 'Factions', title: 'Sky Sect', keys: [] };
+const guild: WorkshopLoreEntry = { id: `workshop:${workshopEntryUuid(8)}`, packageId: MOD_PACKAGE_ID, category: 'Factions', title: 'Merchant Guild', keys: [] };
+const source: WorkshopLoreSource = { kind: 'workshop', packages: [TEMPLATE, SKY] };
+const groups: LoreListGroup<WorkshopLoreEntry>[] = [
+  { category: 'Places / Cities', count: 1, entries: [city] },
+  { category: 'Factions', count: 2, entries: [sect, guild] },
+];
+
+const searchSession: CatalogSearchSession = {
+  sourceVersion: 'workshop',
+  searchRevision: `sha256:${'a'.repeat(64)}`,
+  token: 'b'.repeat(64),
+};
+
+function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
+
+function renderCatalog(
+  list: Readonly<{ source: WorkshopLoreSource; groups: LoreListGroup<WorkshopLoreEntry>[] }> = { source, groups },
+  session: CatalogSearchSession | null = null,
+  entry?: ReactNode,
+) {
+  return render(
+    <CatalogSearchSessionProvider session={session}>
+      <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
+        <WorkshopLoreCatalog source={list.source} groups={list.groups}>{entry}</WorkshopLoreCatalog>
+      </MobileShell>
+    </CatalogSearchSessionProvider>,
+  );
+}
+
+function reader() {
+  return screen.getByLabelText(t('loreContent'));
+}
+
+/** The overview's category cards: each category, which the card's first link names, and how many sample entries it links. */
+function categoryCards() {
+  return within(within(reader()).getByLabelText(t('loreCategories'))).getAllByRole('article').map((card) => {
+    const category = within(card).getAllByRole('link')[0]!.textContent!;
+    return [category, within(within(card).getByLabelText(t('categoryExamples', { p0: category }))).getAllByRole('link').length];
+  });
+}
+
+/** The entry card an entry's title links from. */
+function entryCard(list: HTMLElement, title: string) {
+  return within(list).getAllByRole('article').find((card) => within(card).queryByRole('link', { name: title }))!;
+}
+
+function directory() {
+  return screen.getAllByRole('navigation', { name: t('loreDirectory') })[0]!;
+}
+
+function searchHits(...keys: string[]) {
+  return {
+    status: 'success' as const,
+    provider: 'orama' as const,
+    hits: keys.map((key, index) => ({ key, matchTier: 1 as const, score: keys.length - index, provider: 'orama' as const })),
+  };
+}
+
+beforeEach(() => {
+  for (const mock of Object.values(searchMocks)) mock.mockReset();
+  for (const mock of Object.values(router)) mock.mockReset();
+  searchMocks.get.mockReturnValue({ search: searchMocks.search, preload: searchMocks.preload });
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  window.history.replaceState(null, '', '/lore/workshop');
+});
+
+afterEach(async () => {
+  await act(async () => cleanup());
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
+});
+
+describe('Workshop Lore on the builtin Lore pages', () => {
+  it('shows the builtin overview with the Workshop as its source and entry links to Workshop routes', () => {
+    renderCatalog();
+
+    expect(within(reader()).getByRole('heading', { level: 1, name: t('lore') })).toBeInTheDocument();
+    const properties = within(reader()).getByLabelText(t('pageProperties'));
+    expect(within(properties).getByText(translate(workshopMessages, 'en', 'workshopSource'))).toBeInTheDocument();
+    expect(within(properties).getByText(t('entryCount', { count: 3 }))).toBeInTheDocument();
+    expect(categoryCards()).toEqual([['Places / Cities', 1], ['Factions', 2]]);
+    expect(within(reader()).getByRole('link', { name: 'Places / Cities' }))
+      .toHaveAttribute('href', '/lore/workshop?category=Places+%2F+Cities');
+    expect(within(reader()).getByRole('link', { name: 'Merchant Guild' }))
+      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(8)}`);
+    // "Sky City" is an entry and a package: the directory links both.
+    expect(within(directory()).getAllByRole('link', { name: 'Sky City' }).map((link) => link.getAttribute('href')))
+      .toEqual([`/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`, `/lore/workshop/${workshopEntryUuid(3)}`]);
+    // The catalog publishes no Workshop search: no search box, here or in the mobile chrome.
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('searchLore') })).not.toBeInTheDocument();
+  });
+
+  it('shows a category on the same page, named in the query, and returns to the overview on Back', async () => {
+    renderCatalog();
+
+    fireEvent.click(within(reader()).getByRole('link', { name: 'Factions' }));
+    expect(window.location.pathname).toBe('/lore/workshop');
+    expect(new URLSearchParams(window.location.search).get('category')).toBe('Factions');
+    expect(within(reader()).getByRole('heading', { level: 1, name: 'Factions' })).toBeInTheDocument();
+    const entries = within(reader()).getByLabelText(t('categoryEntries', { p0: 'Factions' }));
+    expect(within(entries).getAllByRole('link').map((link) => link.textContent)).toEqual(['Sky Sect', 'Merchant Guild']);
+    // Each card names its package where a builtin card names its number.
+    expect(within(entryCard(entries, 'Merchant Guild')).getByText('Sky City')).toBeInTheDocument();
+    expect(within(directory()).getByRole('link', { name: /^Factions\s*2$/u })).toHaveAttribute('aria-current', 'page');
+
+    act(() => window.history.back());
+    await waitFor(() => expect(within(reader()).getByRole('heading', { level: 1, name: t('lore') })).toBeInTheDocument());
+    expect(window.location.search).toBe('');
+  });
+
+  it('narrows to the package a link names, and offers every package in the directory', () => {
+    window.history.replaceState(null, '', `/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
+    renderCatalog();
+
+    expect(categoryCards()).toEqual([['Factions', 1]]);
+    const packages = within(directory()).getByRole('region', { name: t('package') });
+    expect(within(packages).getByRole('link', { name: 'Sky City' })).toHaveAttribute('aria-current', 'page');
+    // A category link keeps the package.
+    expect(within(reader()).getByRole('link', { name: 'Factions' }))
+      .toHaveAttribute('href', `/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}&category=Factions`);
+
+    fireEvent.click(within(packages).getByRole('link', { name: t('allPackages') }));
+    expect(window.location.search).toBe('');
+    expect(categoryCards()).toEqual([['Places / Cities', 1], ['Factions', 2]]);
+  });
+
+  it('ignores a package and a category the list does not name', () => {
+    window.history.replaceState(null, '', '/lore/workshop?package=dlc%3Aunknown.package&category=Moons');
+    renderCatalog();
+
+    expect(within(reader()).getByRole('heading', { level: 1, name: t('lore') })).toBeInTheDocument();
+    expect(categoryCards()).toEqual([['Places / Cities', 1], ['Factions', 2]]);
+  });
+
+  it('offers no package choice for a list of one package', () => {
+    renderCatalog({ source: { kind: 'workshop', packages: [TEMPLATE] }, groups: [{ category: 'Factions', count: 1, entries: [sect] }] });
+
+    expect(within(directory()).queryByRole('region', { name: t('package') })).not.toBeInTheDocument();
+  });
+
+  it('shows the builtin empty state for a catalog without Workshop Lore', () => {
+    renderCatalog({ source: { kind: 'workshop', packages: [] }, groups: [] });
+
+    expect(within(reader()).getByRole('status')).toHaveTextContent(t('noWorkshopLore'));
+  });
+
+  it('answers a search with the builtin result cards over every Workshop entry, narrowed to the package', async () => {
+    searchMocks.search.mockResolvedValue(searchHits(`lore:${guild.id}`, `lore:${city.id}`));
+    renderCatalog({ source, groups }, searchSession);
+
+    fireEvent.change(screen.getAllByRole('searchbox', { name: t('searchLore') })[0]!, { target: { value: 'Sky' } });
+    const results = await within(reader()).findByLabelText(t('loreSearchResults'));
+    expect(within(results).getAllByRole('link').map((link) => link.textContent)).toEqual(['Merchant Guild', 'Sky City']);
+    expect(within(results).getByRole('link', { name: 'Sky City' })).toHaveAttribute(
+      'href',
+      `/lore/workshop/${workshopEntryUuid(3)}?q=Sky`,
+    );
+    // A result card names the category, then the package.
+    expect(within(entryCard(results, 'Merchant Guild')).getByText('Factions Sky City')).toBeInTheDocument();
+    expect(searchMocks.get).toHaveBeenCalledWith(
+      { sourceVersion: 'workshop', scope: 'lore' },
+      expect.anything(),
+      [`lore:${city.id}`, `lore:${sect.id}`, `lore:${guild.id}`],
+    );
+
+    // The package narrows the hits; the search still holds every entry.
+    fireEvent.click(within(within(directory()).getByRole('region', { name: t('package') })).getByRole('link', { name: 'Template Characters' }));
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('Sky');
+    expect(within(within(reader()).getByLabelText(t('loreSearchResults'))).getAllByRole('link').map((link) => link.textContent))
+      .toEqual(['Sky City']);
+    expect(searchMocks.get).toHaveBeenLastCalledWith(
+      { sourceVersion: 'workshop', scope: 'lore' },
+      expect.anything(),
+      [`lore:${city.id}`, `lore:${sect.id}`, `lore:${guild.id}`],
+    );
+  });
+});
+
+describe('a Workshop Lore entry page', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', `/lore/workshop/${workshopEntryUuid(2)}`);
+  });
+
+  it('renders the entry beside the Workshop Lore directory, the entry and its category marked current', () => {
+    renderCatalog(undefined, null, <p>The sect floats.</p>);
+
+    expect(within(reader()).getByText('The sect floats.')).toBeInTheDocument();
+    expect(within(reader()).queryByRole('heading', { level: 1, name: t('lore') })).not.toBeInTheDocument();
+    const current = within(directory()).getByRole('link', { name: 'Sky Sect' });
+    expect(current).toHaveAttribute('aria-current', 'page');
+    const category = within(directory()).getAllByRole('group').find((group) => within(group).queryByRole('link', { name: 'Sky Sect' }));
+    expect(category).toHaveAttribute('open');
+    expect(within(directory()).getByRole('link', { name: /^Factions/u })).not.toHaveAttribute('aria-current');
+    expect(within(directory()).getByRole('link', { name: 'Merchant Guild' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('opens the list\'s category from the directory as a route change, not in place', () => {
+    renderCatalog(undefined, null, <p>The sect floats.</p>);
+
+    fireEvent.click(within(directory()).getByRole('link', { name: /^Places \/ Cities/u }));
+    expect(router.push).toHaveBeenCalledWith('/lore/workshop?category=Places+%2F+Cities');
+    expect(window.location.pathname).toBe(`/lore/workshop/${workshopEntryUuid(2)}`);
+  });
+});

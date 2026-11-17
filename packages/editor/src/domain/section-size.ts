@@ -4,9 +4,9 @@ import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/r
 
 import type {
   AuthoringDraftEntry,
-  AuthoringDraftSliceAddressV2,
   ReadonlyAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
+import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 
 import { WorkshopAuthoringError } from './contracts';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
@@ -27,6 +27,12 @@ export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = WORKSHOP_ENTRY_SOURCE_M
 export const WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * JSON budget of an ordinary authoring command. A command carrying a section's
+ * source adds this to that source budget for its envelope and other fields.
+ */
+export const WORKSHOP_AUTHORING_COMMAND_MAX_BYTES = 64 * 1024;
 
 export function workshopAuthoringTextByteLength(value: string): number {
   return utf8Encoder.encode(value).byteLength;

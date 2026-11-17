@@ -1,9 +1,8 @@
-import {
-  workshopAuthoringRelationsMutationHandlers,
-} from '../../../authoring/_lib/relations-mutation-handler';
-import {
-  workshopAuthoringSectionReadHandlers,
-} from '../../../authoring/_lib/section-read-handlers';
+import { workshopDraftSectionReads } from '@daoyuan/editor/authoring/server/section-reads';
+import { workshopDraftRelationsCommand } from '@daoyuan/editor/authoring/server/relation-command';
+
+import { runWorkshopDraftSectionCommand } from '../../../authoring/_lib/section-mutation-executor';
+import { readWorkshopDraftSection } from '../../../authoring/_lib/section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,9 +12,9 @@ type DraftRelationsRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: DraftRelationsRouteContext): Promise<Response> {
-  return workshopAuthoringSectionReadHandlers.getRelations(request, context.params);
+  return readWorkshopDraftSection(request, context.params, workshopDraftSectionReads.relations);
 }
 
 export function PUT(request: Request, context: DraftRelationsRouteContext): Promise<Response> {
-  return workshopAuthoringRelationsMutationHandlers.updateRelations(request, context.params);
+  return runWorkshopDraftSectionCommand(request, context.params, 'PUT', workshopDraftRelationsCommand);
 }

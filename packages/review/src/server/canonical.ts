@@ -12,7 +12,7 @@ import {
 import {
   publicationBuildPlanCodec,
   type FrozenPublicationPlan,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/build-plan';
 import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 

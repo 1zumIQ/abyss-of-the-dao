@@ -17,7 +17,7 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import { withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryLabel, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
@@ -424,7 +424,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
     }
   }
 
-  async function convert(targetType: 'worldbook' | 'character') {
+  async function convert(targetType: WorkshopEntityEntryKind) {
     if (pending) return;
     setPending('convert');
     onEntryCollectionMutationPendingChange?.(true);

@@ -1,4 +1,4 @@
-import type { RuntimeEnvironmentProvision } from '@daoyuan/ops-cli/app';
+import type { RuntimeEnvironmentProvision } from '@daoyuan/app-manifest/provisions';
 
 import { readProjectRuntimeEnv } from './runtime-env-loader';
 import { validateRuntimeEnvironment } from './validate-runtime-env';

@@ -18,8 +18,8 @@ const SKELETON_ROW_KEYS = [
 /**
  * Board-body skeleton built on the live podium and row classes, so the
  * incoming content lands exactly where the placeholder stood (no reflow).
- * The hero and period toolbar live in the persistent rankings layout and
- * never suspend.
+ * The hero and period toolbar are the page's frame, outside the loading
+ * boundary, and never suspend.
  */
 export function RankingsBoardLoading() {
   const t = useTranslations(messages);

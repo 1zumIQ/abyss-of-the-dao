@@ -10,7 +10,9 @@ import {
   WorkshopIdentityError,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {

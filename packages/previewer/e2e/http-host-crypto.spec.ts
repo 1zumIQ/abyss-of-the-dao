@@ -12,12 +12,14 @@ import { expect, test, type Page } from '@playwright/test';
 import type { CardManifestDataV1 } from '@daoyuan/domain/card-manifest';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/authority';
 import {
   encodeWorkshopTavernSnapshotBytesV1,
   projectWorkshopTavernRegexObservableV1,

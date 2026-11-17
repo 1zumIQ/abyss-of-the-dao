@@ -158,15 +158,16 @@ export function ShareButton({
     }
   }, [isOpen]);
 
-  // The surface owns focus while open and hands it back to its trigger.
+  // The surface owns focus while open and hands it back to its trigger. Sharing a
+  // selected passage focuses the dialog itself, so the passage stays selected.
   useEffect(() => {
-    if (isOpen) {
-      textareaRef.current?.focus({ preventScroll: true });
-    } else if (wasOpenRef.current) {
+    if (isOpen && !wasOpenRef.current) {
+      (fragmentText ? dialogRef.current : textareaRef.current)?.focus({ preventScroll: true });
+    } else if (!isOpen && wasOpenRef.current) {
       triggerRef.current?.focus({ preventScroll: true });
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen]);
+  }, [fragmentText, isOpen]);
 
   // Inside a ModalFrame, the surface is the frame's active overlay: Tab stays
   // here and Escape closes only Share, keeping the parent detail open.
@@ -231,6 +232,7 @@ export function ShareButton({
           <div
             ref={dialogRef}
             className="c-share-dialog"
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}

@@ -22,6 +22,8 @@ Preserve component/member/entry order and stable identity, never substitute arra
 
 Keep hashes/lengths/counts/relations/tombstones/source and observable hashes/dimensions/LQIP. Thumbnail byteLength remains because removing would need separate publication/typed-contract change; never invent it. Keep publisher summary per package rather than speculative dictionary requiring copied-model synchronization. Shared Scripts transport extends existing membership projection without duplicating full Index semantics.
 
+Later versions keep this compact layout. v5 adds each release's entry-content tag and counts. v6 adds `pathnameVersion: 2` to a thumbnail that is a package-shared image; v4 and v5 store no thumbnail path and their readers rebuild the release-keyed one, so they represent an Index only while every thumbnail is release-keyed. [Schema lifecycle](./schema-evolution.md) owns the current versions and down-level emission.
+
 Unused synchronous Brotli-Q11 publication/budget computation and result fields were removed; R2 stores raw JSON and CDN negotiates compression. Real canonical object/count/edge caps remain. Verified same-process readonly data passes directly; removed WeakSet capability/typed-object hostile-getter/duplicate renewal validation is not a new public bypass. External Blob readback retains path/bytes/hash/length; Preview closure budgets remain.
 
 ## Lifecycle and deployment

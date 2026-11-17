@@ -2,10 +2,10 @@ import 'server-only';
 
 import {
   UnsupportedRegistryWireSchemaVersionError,
-  registryContentBaseUrlSchema,
   registryOpeningDirectoryLocatorSchemaV1,
   assertRegistrySnapshotDescriptorFreshAtV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import {
   verifyOpeningDirectoryCanonicalBytes,
   selectOpeningDirectoryReleases,

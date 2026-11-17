@@ -1,9 +1,13 @@
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WORKSHOP_ENTRY_KIND_FACTS,
+  WORKSHOP_ENTRY_KINDS,
+  type WorkshopEntityEntryKind,
   type WorkshopEntryKind,
   type WorkshopEntryOrderGroup,
   type WorkshopEntryOrderingKey,
   type WorkshopInstallableEntryKind,
+  type WorkshopWikiDocumentedEntryKind,
 } from '@daoyuan/domain/entry-content/kinds';
 
 /**
@@ -11,7 +15,13 @@ import {
  * the kind themselves; per-kind behavior belongs to the capability that
  * implements it.
  */
-export type { WorkshopEntryOrderGroup, WorkshopEntryOrderingKey, WorkshopInstallableEntryKind };
+export type {
+  WorkshopEntityEntryKind,
+  WorkshopEntryOrderGroup,
+  WorkshopEntryOrderingKey,
+  WorkshopInstallableEntryKind,
+  WorkshopWikiDocumentedEntryKind,
+};
 
 export function workshopEntryOrderingKey<Kind extends WorkshopEntryKind>(
   kind: Kind,
@@ -35,6 +45,23 @@ export function workshopEntryArchiveDirectory(kind: WorkshopEntryKind): string {
 export function workshopEntryArchivePath(kind: WorkshopEntryKind, entryId: string): string {
   return `${WORKSHOP_ENTRY_KIND_FACTS[kind].archiveDirectory}/${entryId}.json`;
 }
+
+/**
+ * The Wiki document kind of a kind's entries: a Character entry is a
+ * character, a Worldbook entry Lore; null for a kind the Wiki does not
+ * document. Wiki document kinds belong to Content's Wiki Dataset; this is the
+ * one mapping from Workshop entry kinds to them.
+ */
+export function workshopEntryWikiKind<Kind extends WorkshopEntryKind>(
+  kind: Kind,
+): typeof WORKSHOP_ENTRY_KIND_FACTS[Kind]['wikiKind'] & (WikiEntryKind | null) {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].wikiKind;
+}
+
+/** The kinds the Wiki documents, in vocabulary order. */
+export const WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS: readonly WorkshopWikiDocumentedEntryKind[] = Object.freeze(
+  WORKSHOP_ENTRY_KINDS.filter((kind): kind is WorkshopWikiDocumentedEntryKind => workshopEntryWikiKind(kind) !== null),
+);
 
 /** Release order groups, in signed inventory order. */
 export const WORKSHOP_ENTRY_ORDER_GROUPS: readonly WorkshopEntryOrderGroup[] = Object.freeze(
@@ -60,14 +87,14 @@ type ResourceReferenceFacts =
   | Readonly<{ type: 'script'; name: string; enabled: boolean; source: object }>;
 
 export type WorkshopEntryFactSource =
-  | Readonly<{ type: 'worldbook' | 'character'; content: EntityContent }>
+  | Readonly<{ type: WorkshopEntityEntryKind; content: EntityContent }>
   | Readonly<{ type: 'regex'; content: Readonly<{ id: string; scriptName: string; disabled: boolean }> }>
   | Readonly<{ type: 'script'; content: Readonly<{ name: string; enabled: boolean }> }>
   | ResourceReferenceFacts;
 
 /** The fields the default switch reads. */
 export type WorkshopEntryDefaultSource =
-  | Readonly<{ type: 'worldbook' | 'character'; content: Readonly<{ worldbook: Readonly<{ enabled: boolean }> }> }>
+  | Readonly<{ type: WorkshopEntityEntryKind; content: Readonly<{ worldbook: Readonly<{ enabled: boolean }> }> }>
   | Readonly<{ type: 'regex'; content: Readonly<{ disabled: boolean }> }>
   | Readonly<{ type: 'script'; content: Readonly<{ enabled: boolean }> }>
   | ResourceReferenceFacts;
@@ -108,10 +135,15 @@ export function workshopEntryLocalId(entry: WorkshopEntryFactSource): number | s
  * Worldbook and Character entries share the entity body that owns Markdown
  * content and images. Regex and script bodies reference no package resources.
  */
+export function isWorkshopEntityEntryKind(kind: string): kind is WorkshopEntityEntryKind {
+  return Object.hasOwn(WORKSHOP_ENTRY_KIND_FACTS, kind)
+    && WORKSHOP_ENTRY_KIND_FACTS[kind as WorkshopEntryKind].entity;
+}
+
 export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
   entry: Entry,
-): entry is Extract<Entry, Readonly<{ type: 'worldbook' | 'character' }>> {
-  return entry.type === 'worldbook' || entry.type === 'character';
+): entry is Extract<Entry, Readonly<{ type: WorkshopEntityEntryKind }>> {
+  return isWorkshopEntityEntryKind(entry.type);
 }
 
 /**

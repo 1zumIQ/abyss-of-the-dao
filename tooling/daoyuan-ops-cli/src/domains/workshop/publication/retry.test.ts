@@ -25,7 +25,6 @@ function server(corruption?: 'receipt' | 'readback' | 'conflict') {
         releasePublicationId: publicationId, packageId, version: '1.2.3',
         status: state.registered ? 'pending' : 'failed', releaseId: null,
         attemptCount: state.registered ? 2 : 1, canRetry: state.canRetry,
-        retryAvailableAt: null,
         attempts: [
           { attemptId: initialAttemptId, reason: 'initial', status: 'failed', failure: {
             code: 'ARTIFACT_UPLOAD_FAILED', classification: 'object_write', retryable: true, safeMessage: 'Upload failed',

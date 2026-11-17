@@ -11,8 +11,6 @@ import rawSnapshot from './builtin-data.json';
 import rawCardIdentities from './card-identities.json';
 import { openingBuiltinSnapshotSchema, openingCoreVersionSchema, type OpeningSourceData } from '@daoyuan/card-data/opening/contracts';
 
-export { openingCoreVersionSchema } from '@daoyuan/card-data/opening/contracts';
-export type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 const snapshot = openingBuiltinSnapshotSchema.parse(rawSnapshot);
 const cardIdentities = z.array(z.object({
   coreVersion: openingCoreVersionSchema,
@@ -62,5 +60,3 @@ export function validateOpeningRandomState(coreVersion: string, draft: OpeningDr
   if (state.spiritRootResult !== null && !spiritRootValues.includes(state.spiritRootResult)) add('random.spiritRootResult', 'spiritRootNotOriginal');
   return issues;
 }
-
-export { OPENING_POOL_NAMES, openingSourceDataSchema, type OpeningSourceData } from '@daoyuan/card-data/opening/contracts';

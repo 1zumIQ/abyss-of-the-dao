@@ -1,0 +1,139 @@
+/*
+ * Enter and exit motion for the shared Radix floating surfaces (Popover, DropdownMenu, Select, Tooltip) and the
+ * Checkbox mark. Only opacity and transform animate, so every animation stays on the compositor in
+ * Android WebView and iOS WKWebView. Radix Presence keeps a closing surface mounted until its exit
+ * animation ends.
+ *
+ * Each selector carries one attribute of specificity, so a consumer class with its own state animation
+ * (for example `.c-pub-card-utility-menu[data-state]`) keeps it. A surface moves in from the side it opens
+ * on (`data-side`). The item-aligned Select has no side and only fades: Radix measures its items on mount,
+ * and a scale would skew that measurement.
+ */
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="open"]) {
+  animation: c-floating-fade-in var(--duration-base) var(--ease-out);
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="open"][data-side="bottom"]) {
+  animation-name: c-floating-in-bottom;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="open"][data-side="top"]) {
+  animation-name: c-floating-in-top;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="open"][data-side="left"]) {
+  animation-name: c-floating-in-left;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="open"][data-side="right"]) {
+  animation-name: c-floating-in-right;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="closed"]) {
+  animation: c-floating-fade-out var(--duration-fast) var(--ease-in-out) forwards;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="closed"][data-side="bottom"]) {
+  animation-name: c-floating-out-bottom;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="closed"][data-side="top"]) {
+  animation-name: c-floating-out-top;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="closed"][data-side="left"]) {
+  animation-name: c-floating-out-left;
+}
+
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="closed"][data-side="right"]) {
+  animation-name: c-floating-out-right;
+}
+
+/* Tooltips: quicker and smaller than the panels above (tw-animate's own keyframes also animate a blur, which does not
+   composite). A tooltip shown while another was open (instant-open) only fades. */
+[data-slot="tooltip-content"]:where([data-state="delayed-open"]) {
+  animation: c-floating-fade-in var(--duration-fast) var(--ease-out);
+}
+
+[data-slot="tooltip-content"]:where([data-state="delayed-open"][data-side="bottom"]) { animation-name: c-floating-in-bottom; }
+[data-slot="tooltip-content"]:where([data-state="delayed-open"][data-side="top"]) { animation-name: c-floating-in-top; }
+[data-slot="tooltip-content"]:where([data-state="delayed-open"][data-side="left"]) { animation-name: c-floating-in-left; }
+[data-slot="tooltip-content"]:where([data-state="delayed-open"][data-side="right"]) { animation-name: c-floating-in-right; }
+
+[data-slot="tooltip-content"]:where([data-state="instant-open"]) {
+  animation: c-floating-fade-in 100ms var(--ease-out);
+}
+
+[data-slot="tooltip-content"]:where([data-state="closed"]) {
+  animation: c-floating-fade-out 100ms var(--ease-in-out) forwards;
+}
+
+/* The check mark enters only on the reader's check (Checkbox sets data-mark-entering on the click and clears it when
+   this animation ends); unchecking removes it with the box's colour change. */
+[data-slot="checkbox"][data-mark-entering] > [data-slot="checkbox-indicator"][data-state="checked"] {
+  animation: c-checkbox-mark-in var(--duration-fast) var(--ease-out);
+}
+
+@keyframes c-floating-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes c-floating-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes c-floating-in-bottom {
+  from { opacity: 0; transform: translateY(-0.25rem) scale(0.97); }
+}
+
+@keyframes c-floating-in-top {
+  from { opacity: 0; transform: translateY(0.25rem) scale(0.97); }
+}
+
+@keyframes c-floating-in-left {
+  from { opacity: 0; transform: translateX(0.25rem) scale(0.97); }
+}
+
+@keyframes c-floating-in-right {
+  from { opacity: 0; transform: translateX(-0.25rem) scale(0.97); }
+}
+
+@keyframes c-floating-out-bottom {
+  to { opacity: 0; transform: translateY(-0.25rem) scale(0.97); }
+}
+
+@keyframes c-floating-out-top {
+  to { opacity: 0; transform: translateY(0.25rem) scale(0.97); }
+}
+
+@keyframes c-floating-out-left {
+  to { opacity: 0; transform: translateX(0.25rem) scale(0.97); }
+}
+
+@keyframes c-floating-out-right {
+  to { opacity: 0; transform: translateX(-0.25rem) scale(0.97); }
+}
+
+@keyframes c-checkbox-mark-in {
+  from { opacity: 0; transform: scale(0.96); }
+}
+
+/* Reduced motion keeps the fades and drops every movement. */
+@media (prefers-reduced-motion: reduce) {
+  :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="open"]) {
+    animation-name: c-floating-fade-in;
+  }
+
+  :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="closed"]) {
+    animation-name: c-floating-fade-out;
+  }
+
+  [data-slot="tooltip-content"]:where([data-state="delayed-open"]) {
+    animation-name: c-floating-fade-in;
+  }
+
+  [data-slot="checkbox"][data-mark-entering] > [data-slot="checkbox-indicator"][data-state="checked"] {
+    animation: none;
+  }
+}

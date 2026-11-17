@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { DIRECTORY_TYPE_OPTIONS } from '@daoyuan/registry/ui/DirectoryFilters';
 
 import { Layers3, Tags, RotateCcw } from 'lucide-react';
 import { Button } from '@daoyuan/ui/button';
@@ -28,12 +29,6 @@ import { useDirectorySortMenuTarget } from './DirectorySortMenuSlot';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { DirectoryScopeFilters, type DirectoryScopeControls } from './DirectoryScopeFilters';
 import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode } from './use-directory-search-mode';
-
-const DIRECTORY_TYPE_OPTIONS = [
-  { value: 'all', label: "all_types" },
-  { value: 'dlc', label: "official_dlc" },
-  { value: 'mod', label: "community_mod" },
-] as const;
 
 /**
  * Mobile directory chrome moves debounced search into the topbar and type/theme filters into a sheet. The URL

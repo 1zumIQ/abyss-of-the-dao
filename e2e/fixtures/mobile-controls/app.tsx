@@ -27,7 +27,7 @@ function Link({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 function Sample() {
-  const [scope, setScope] = useState<'all' | 'installed'>('all');
+  const [scope, setScope] = useState<'all' | 'installed' | 'favorited'>('all');
   const [installedScope, setInstalledScope] = useState<'all' | 'updatable'>('all');
   const [sort, setSort] = useState<PublicDirectorySort>('random');
   const [light, setLight] = useState(false);

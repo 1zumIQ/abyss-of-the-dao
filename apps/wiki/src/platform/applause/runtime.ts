@@ -2,78 +2,31 @@ import 'server-only';
 
 import { after } from 'next/server';
 import { readAuthPrincipal } from '@/platform/auth/server/principal';
-import { AuthConfigError, readDpopConsumerRuntimeConfig } from '@/platform/auth/server';
-import {
-  RedisDpopSecurityRepository,
-  authenticateDpopConsumerRequest,
-} from '@daoyuan/auth/wiki/dpop-consumer';
+import { AuthConfigError, readConsumerSubjectRuntimeConfig, readDpopConsumerRuntimeConfig } from '@/platform/auth/server';
+import { createRedisDpopReplayPort, derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
+import { authenticateDpopConsumerRequest } from '@daoyuan/auth/wiki/dpop-consumer';
+import { admitWikiSiteRequest } from '@/platform/auth/site-rate-limit';
 import type { ApplauseRuntimeServices } from '@daoyuan/applause/server/http';
 import { createWikiRedisStore, readRedisRestConfig } from '@/platform/redis/server';
-import {
-  createWikiProviderRankingCache,
-} from '#wiki/provider/ranking-cache';
-import {
-  getApplauseAccountIdentifier,
-  getApplauseSourceIdentifier,
-  readTrustedClientIpHeader,
-  readApplauseRuntimeConfig,
-  type ApplauseRuntimeConfig,
-} from './config';
+import { createWikiProviderRankingCache } from '#wiki/provider/ranking-cache';
+import { readApplauseRankingEnvironment } from './config';
 import { createApplauseRankingSnapshotService } from '@daoyuan/applause/server/ranking-snapshots';
 import { createApplauseStorageKeyspace, RedisApplauseRepository } from '@daoyuan/applause/server/redis';
-import type { FeaturedTopDatasetLoader } from '@daoyuan/applause/server/featured-top';
+import type { ApplauseEnvironment, ApplauseRepository } from '@daoyuan/applause/application';
 
-export type ApplauseCatalogRuntime = {
-  publishedVersionKeys: readonly string[];
-  featuredTopDatasetFingerprint: string;
-  loadFeaturedTopDataset: FeaturedTopDatasetLoader;
-};
-
-/** The services Wiki composes for Applause, with its full runtime configuration. */
-export type WikiApplauseRuntimeServices = ApplauseRuntimeServices & {
-  config: ApplauseRuntimeConfig;
-};
-
-let cachedServices: WikiApplauseRuntimeServices | undefined;
+let cachedStorage: ReturnType<typeof createStorageRuntime> | undefined;
 let cachedSignature = '';
 const REDIS_OPERATION_DEADLINE_MS = 2_000;
 
-function configSignature(
-  config: ApplauseRuntimeConfig,
-  redis: { url: string; token: string },
-  catalog: ApplauseCatalogRuntime,
-): string {
-  return [
-    config.environment,
-    redis.url,
-    redis.token,
-    Buffer.from(config.ipHmacSecret).toString('base64'),
-    catalog.featuredTopDatasetFingerprint,
-    catalog.publishedVersionKeys.join(','),
-  ].join('\u0000');
-}
-
-export function getApplauseRuntimeServices(
-  catalog: ApplauseCatalogRuntime,
-): WikiApplauseRuntimeServices {
-  const config = readApplauseRuntimeConfig();
-  const redis = readRedisRestConfig();
-  const signature = configSignature(config, redis, catalog);
-  if (cachedServices && cachedSignature === signature) return cachedServices;
-
+function createStorageRuntime(environment: ApplauseEnvironment, redis: ReturnType<typeof readRedisRestConfig>) {
   const redisStore = createWikiRedisStore(redis, REDIS_OPERATION_DEADLINE_MS);
   const repository = new RedisApplauseRepository(redisStore, {
-    keyspace: createApplauseStorageKeyspace(config.environment),
+    keyspace: createApplauseStorageKeyspace(environment),
   });
-  const dpopSecurityRepository = new RedisDpopSecurityRepository(redisStore, {
-    environment: config.environment,
-  });
-  const rankingCache = createWikiProviderRankingCache({
-    environment: config.environment,
-  });
-
-  cachedServices = {
-    config,
+  const rankingCache = createWikiProviderRankingCache({ environment });
+  return {
+    redisStore,
+    config: { environment },
     repository,
     rankingSnapshots: createApplauseRankingSnapshotService(
       repository,
@@ -84,11 +37,32 @@ export function getApplauseRuntimeServices(
         },
       },
     ),
-    identifySource(request) {
-      return getApplauseSourceIdentifier(
-        readTrustedClientIpHeader(request),
-        config.ipHmacSecret,
-      );
+  };
+}
+
+function getStorageRuntime(environment: ApplauseEnvironment) {
+  const redis = readRedisRestConfig();
+  const signature = [environment, redis.url, redis.token].join('\u0000');
+  if (!cachedStorage || cachedSignature !== signature) {
+    cachedStorage = createStorageRuntime(environment, redis);
+    cachedSignature = signature;
+  }
+  return cachedStorage;
+}
+
+export function getApplauseRankingServices(): Pick<ApplauseRuntimeServices, 'config' | 'rankingSnapshots'> & {
+  repository: Pick<ApplauseRepository, 'readPeriodRankings'>;
+} {
+  return getStorageRuntime(readApplauseRankingEnvironment());
+}
+
+export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
+  const config = readConsumerSubjectRuntimeConfig();
+  const { redisStore, ...storage } = getStorageRuntime(config.environment);
+  return {
+    ...storage,
+    admitSiteRequest(subject) {
+      return admitWikiSiteRequest(subject, config.environment);
     },
     async authenticateAccount(request) {
       const hasDpopCredential = request.headers.has('authorization')
@@ -103,18 +77,13 @@ export function getApplauseRuntimeServices(
         const authentication = await authenticateDpopConsumerRequest(
           request,
           authConfig,
-          dpopSecurityRepository,
+          createRedisDpopReplayPort(redisStore, config.environment),
         );
         switch (authentication.kind) {
           case 'authenticated':
             return { identifier: authentication.subject };
           case 'unauthorized':
             return null;
-          case 'rate-limited':
-            return {
-              rateLimited: true,
-              retryAfterSeconds: authentication.retryAfterSeconds,
-            };
           case 'unavailable':
             return { unavailable: true, stage: authentication.stage, reason: authentication.reason, cause: authentication.cause };
         }
@@ -122,7 +91,7 @@ export function getApplauseRuntimeServices(
       try {
         const principal = await readAuthPrincipal(request);
         return principal
-          ? { identifier: getApplauseAccountIdentifier(principal.subject, config) }
+          ? { identifier: derivePseudonymousConsumerSubject(principal.subject, config) }
           : null;
       } catch (error) {
         if (error instanceof AuthConfigError) {
@@ -132,11 +101,9 @@ export function getApplauseRuntimeServices(
       }
     },
   };
-  cachedSignature = signature;
-  return cachedServices;
 }
 
 export function resetApplauseRuntimeForTests(): void {
-  cachedServices = undefined;
+  cachedStorage = undefined;
   cachedSignature = '';
 }

@@ -7,16 +7,17 @@ import { z } from 'zod';
 import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import {
-  DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
+  dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   dymodManifestSchemaV1,
   dymodManifestSchemaV2,
   dymodManifestWireSchema,
+  dymodManifestWireSchemaV1V3,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   dymodTrustDomainSchema,
@@ -25,6 +26,8 @@ import {
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildPlanWireSchema,
   publicationBuildPlanWireSchemaV1V2,
+  publicationBuildPlanWireSchemaV1V3,
+  publicationImagePathnameVersion,
 } from './build-plan';
 import { releasePublicationIdSchema } from './release-publication';
 import {
@@ -33,7 +36,7 @@ import {
   publicationObjectIdSchema,
 } from './shared';
 
-const PublicationBuildSchemaVersion = 4 as const;
+const PublicationBuildSchemaVersion = 5 as const;
 
 const publicationSignedManifestSchemaV1 = z.strictObject({
   manifest: dymodManifestSchemaV1,
@@ -50,11 +53,13 @@ const publicationSignedManifestSchemaV1 = z.strictObject({
 const publicationSignedManifestSchemaV2 = publicationSignedManifestSchemaV1.extend({
   manifest: z.union([dymodManifestSchemaV1, dymodManifestSchemaV2]),
 });
-const publicationSignedManifestSchemaV4 = publicationSignedManifestSchemaV1.extend({ manifest: dymodManifestWireSchema });
+const publicationSignedManifestSchemaV4 = publicationSignedManifestSchemaV1.extend({ manifest: dymodManifestWireSchemaV1V3 });
+/** Manifest v4, whose images are package-keyed, first appears in Build v5. */
+const publicationSignedManifestSchemaV5 = publicationSignedManifestSchemaV1.extend({ manifest: dymodManifestWireSchema });
 
 export const publicationArtifactIdentitySchemaV1 = z.strictObject({
   sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  byteLength: dymodArtifactByteLengthSchema,
 });
 
 const publicationBuildDataSchemaV1Base = z.object({
@@ -87,10 +92,15 @@ const publicationBuildDataSchemaV3Base = publicationBuildDataSchemaV2Base.extend
   buildPlan: publicationBuildPlanWireSchemaV1V2,
 });
 const publicationBuildDataSchemaV4Base = publicationBuildDataSchemaV3Base.extend({
-  buildPlan: publicationBuildPlanWireSchema,
+  buildPlan: publicationBuildPlanWireSchemaV1V3,
   signedManifest: publicationSignedManifestSchemaV4,
 });
-function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBuildDataSchemaV1Base> | z.infer<typeof publicationBuildDataSchemaV2Base> | z.infer<typeof publicationBuildDataSchemaV3Base> | z.infer<typeof publicationBuildDataSchemaV4Base>, context: z.RefinementCtx): void {
+/** Build v5 records Plan v4 and Manifest v4; every other field keeps its v4 meaning. */
+const publicationBuildDataSchemaV5Base = publicationBuildDataSchemaV4Base.extend({
+  buildPlan: publicationBuildPlanWireSchema,
+  signedManifest: publicationSignedManifestSchemaV5,
+});
+function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBuildDataSchemaV1Base> | z.infer<typeof publicationBuildDataSchemaV2Base> | z.infer<typeof publicationBuildDataSchemaV3Base> | z.infer<typeof publicationBuildDataSchemaV4Base> | z.infer<typeof publicationBuildDataSchemaV5Base>, context: z.RefinementCtx): void {
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
   if (build.releasePublicationId !== lineage.releasePublicationId) {
@@ -123,6 +133,17 @@ function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBui
       message: 'Signed manifest package identity must match the frozen publication lineage',
     });
   }
+  // Only a plan that publishes package-keyed images may sign Manifest v4.
+  if (
+    build.signedManifest.manifest.schemaVersion >= 4
+    && publicationImagePathnameVersion(plan.buildProfile) !== 2
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['signedManifest', 'manifest', 'schemaVersion'],
+      message: 'Signed manifest version must follow the frozen content compiler profile',
+    });
+  }
   if (build.assetObjectIds.includes(build.artifactObjectId)) {
     context.addIssue({
       code: 'custom',
@@ -151,22 +172,32 @@ export const publicationBuildEnvelopeSchemaV2 = createEnvelopeSchema(2, publicat
 const publicationBuildDataSchemaV3 = publicationBuildDataSchemaV3Base.superRefine(refinePublicationBuildDataSchemaV1);
 const publicationBuildEnvelopeSchemaV3 = createEnvelopeSchema(3, publicationBuildDataSchemaV3);
 /** Shipped Build versions frozen inside PackageRelease v3. */
-export const publicationBuildWireSchemaV1V3 = z.union([
+export const publicationBuildWireSchemaV1V3 = z.discriminatedUnion('schemaVersion', [
   publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildEnvelopeSchemaV3,
 ]);
-export const publicationBuildDataSchemaV4 = publicationBuildDataSchemaV4Base.superRefine(refinePublicationBuildDataSchemaV1);
+const publicationBuildDataSchemaV4 = publicationBuildDataSchemaV4Base.superRefine(refinePublicationBuildDataSchemaV1);
 const publicationBuildEnvelopeSchemaV4 = createEnvelopeSchema(4, publicationBuildDataSchemaV4);
-export const publicationBuildWireSchema = z.union([
+/** Shipped Build versions frozen inside PackageRelease v5. */
+export const publicationBuildWireSchemaV1V4 = z.discriminatedUnion('schemaVersion', [
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
   publicationBuildEnvelopeSchemaV3,
   publicationBuildEnvelopeSchemaV4,
 ]);
-export type PublicationBuildData = z.infer<typeof publicationBuildDataSchemaV4>;
+export const publicationBuildDataSchemaV5 = publicationBuildDataSchemaV5Base.superRefine(refinePublicationBuildDataSchemaV1);
+const publicationBuildEnvelopeSchemaV5 = createEnvelopeSchema(5, publicationBuildDataSchemaV5);
+export const publicationBuildWireSchema = z.discriminatedUnion('schemaVersion', [
+  publicationBuildEnvelopeSchemaV1,
+  publicationBuildEnvelopeSchemaV2,
+  publicationBuildEnvelopeSchemaV3,
+  publicationBuildEnvelopeSchemaV4,
+  publicationBuildEnvelopeSchemaV5,
+]);
+export type PublicationBuildData = z.infer<typeof publicationBuildDataSchemaV5>;
 
 export const publicationBuildCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildSchemaVersion,
-  dataSchema: publicationBuildDataSchemaV4,
+  dataSchema: publicationBuildDataSchemaV5,
   persistedSchema: publicationBuildWireSchema,
   migrate: (persisted) => persisted.data,
 });

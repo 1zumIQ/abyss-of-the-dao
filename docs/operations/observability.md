@@ -97,7 +97,10 @@ to causes.
 Failed Tavern entry/regex projections retain that specific input;
 failed applies include their scope and relevant environment settings. Do not
 traverse all chats, characters, worldbooks, local storage or unrelated settings.
-SDK normalization depth is 8 and exception message length is 16 KiB. The browser
+SDK normalization depth is 8, exception message length is 16 KiB and LinkedErrors
+keeps five causes. These are `REPORTED_FAILURE_LIMITS` from
+`@daoyuan/monitoring/failure-limits`, which every Sentry client passes explicitly
+and every other reporter of a failure chain uses too. The browser
 keeps at most 30 request/navigation breadcrumbs; DOM and console breadcrumb
 collection are disabled. Default automatic PII collection remains disabled.
 
@@ -245,16 +248,12 @@ rejections as results, which are not failures, and throws everything else after
 writing its own `notification_failure` record; correlate the two by operation and
 time, and by notification ID on an edit or delete.
 
-Workflow dispatch records provider-start/timeouts and invalid provider results
-before projecting them into durable failure data, with the actual dispatch attempt
-and target identity. These records carry `outcome: unknown`: a create that threw,
-timed out or answered unreadably may still have started the instance, which a
-later dispatch resolves through the same instance ID. Validation and Publication
-Workflow payloads or step inputs that fail decoding keep the Zod issues as the
-boundary error's `cause`; the persisted value itself is not copied. Publication cleanup reports one representative original error
-at the first failed wave, with claimed/attempted/completed/failed counts. Retryable
-failures are warnings and terminal failures are errors; neither reporter changes
-dispatch acknowledgement, Queue ACK/retry or settlement behavior.
+Workflow start uses the committed business execution ID. A lost start response
+is uncertain until the existing instance is read; maintenance redrives the
+same ID for a pending execution. Validation and Publication Workflow input
+decode failures retain the Zod issues as the error cause without copying the
+persisted value. Cleanup reports its operation and original failure; Queue
+owns redelivery and dead letters.
 
 Caught browser network and response-decoding errors use the existing consented
 reporters, including their transport Error or Zod validation issues. Expected
@@ -312,8 +311,9 @@ failure, release and resource identities are never fingerprint components.
 Publication status failures reuse
 the release publication ID as `workshop.work_item_id`, matching Workflow reports.
 
-Artifact download failures retain package/version and phase; limiter failures
-include Redis policy, failure reason, count and TTL without the consumer identifier.
+Artifact download failures retain package/version and phase. A site quota
+failure retains the provider cause and the `limiter` phase without the consumer
+identifier. Exhausted quota is an expected 429 rather than a provider failure.
 Registry read failures retain the verified-cache state and decoded snapshot
 identity (generation, index hash, expiry), trust domain and content base URL.
 Provider errors reach the failing span unchanged, with their original type,
@@ -450,9 +450,10 @@ diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
 transfer through an owner's error mapping. It preserves the originating error for
 application classifiers while exposing only phase/time through `readFailurePhase`.
 The synchronous helper records diagnostics without creating spans for small
-synchronous operations. `readRuntimeFailureFacts` reports the original failure's
-error type, the documented Workers/Durable Object exception flags `retryable`,
-`overloaded` and `remote`, and the serialized `exception`; `serializeFailure`
+synchronous operations. The phase and the facts below are read from the error
+and the five causes its report covers. `readRuntimeFailureFacts` reports the
+original failure's error type, the documented Workers/Durable Object exception
+flags `retryable`, `overloaded` and `remote`, and the serialized `exception`; `serializeFailure`
 produces that exception on its own.
 Workshop uses the flags as the fallback classification (`cancelled`, `network_timeout`,
 `provider_capacity`, `provider_transient`) when no allowlisted code matches. Workshop retains its allowlisted error classification and
@@ -757,12 +758,15 @@ Publication step attempts report the original exception inside the attempt that
 observed it (`retry_<phase>` warning, `fail_<phase>` or `classify_<phase>`
 error), because only the classified failure survives the durable step boundary.
 The workflow-level `run_publication_workflow` record for a classified terminal
-outcome is therefore a warning; unclassified runtime failures remain errors.
-Workflows hands `run()` a serialized copy of a step's final error, so identity
-deduplication cannot recognize it there. The Validation and Publication Workflow
-entrypoints therefore also write the run-level record of a failure with the same
-name and message as an already-reported terminal step failure as a warning; a
-later, distinct failure remains an error. The Script Review analysis Workflow
+outcome is therefore a warning. Every other failure is reported once, at error,
+by the code that observes it, and never again by the run: the step attempt that
+caught it with its original exception, the Workflow step whose invocation
+failed or returned an invalid result, the Queue handoff step, or the run itself
+for an invalid payload, instance or durable boundary. A step reports only when
+its attempt is final, that is its context attempt exceeds the step's retry
+limit, or when the failure cannot be retried. The Validation Workflow reports a
+step failure the same way inside the step, and its run reports only an invalid
+payload or instance. The Script Review analysis Workflow
 settles every stage failure itself, so its run-level record is reserved for a
 run that ends with its attempt unsettled. A
 `fail_<phase>` error remains when later failure recording reconciles the run to
@@ -799,6 +803,28 @@ entrypoint run under `withSentry`, so uncaught exceptions are captured. The
 errors that the framework turns into 500 responses, with the method and route
 pattern (never the concrete path, whose query can carry OAuth codes) as context.
 On Vercel no server Sentry client is initialized, so capture is a no-op there.
+
+`logWikiServerWarning` writes each `console.warn` record. One of them is a
+count rather than a failure: every 503 the Wiki answers for unusable published
+Datasets writes one `wiki_dataset_unavailable` warning with the kind of value
+that was unusable, while the failure itself is the `wiki_request_failure`
+record with the same `failureId`.
+
+### Wiki Dataset publication signals
+
+Publication lag, Workflow failure and the Wiki's 503 rate use the records
+above and no further destination. The Workshop publication Workflow writes one
+`wiki.publication_run` info record per finished run, with the time from the
+run's request to its end as `lagMs`, and `workshop.failure` warnings for a run
+an operator should look at: `observe_wiki_publication_lag` when the scheduled
+reconciliation had to publish or a requested run took longer than the Wiki's
+360-second freshness bound, and `observe_wiki_publication_without_search`. A
+failed run is a `workshop.failure` error named after its task; a run that
+could not be created is `start_wiki_publication`. The Wiki counts its 503s
+with `wiki_dataset_unavailable`. The
+[Wiki Dataset runbook](./wiki-datasets.md#signals) lists each record's fields,
+the filters to read them with and what to do, and the
+[coverage inventory](./observability-coverage.md) their owners.
 
 ### Notification Worker failures
 
@@ -923,7 +949,7 @@ event back from Sentry. Old events cannot acquire context from a later code chan
 | Expected Artifact outcomes followed by 503 | 401/403/404/429 produce no error events; the subsequent 503 still produces one event in the same SDK client, with its server failure ID. |
 | Aggregate failure | Every retained candidate's Error attributes, including crypto reason/algorithm/operation/code, survive the final serialized event, alongside exception messages and stacks. |
 | Publication status decode failure | Decoder cause/validation issues plus `workshop.work_item_id`; compare the same ID with publication Workflow events and the persisted publication. |
-| Artifact limiter failure | Package/version, `limiter` phase, Redis failure reason and observed count/TTL; no consumer credential or identifier. |
+| Artifact site quota failure | Package/version, `limiter` phase and provider cause; no consumer credential or identifier. |
 | Registry read failure | Original provider error in the failed span and owner exception chain; trust domain/content base URL, cache facts and snapshot identity when decoding reached that stage. |
 | Profile callback and rollback both fail | Captured rollback exception plus original callback message/code/stack in `extra.failureOrigin`; phase and classification follow the original callback failure. |
 | Registry durable/pointer mismatch | `registryState` contains both observed generations/hashes/ETags and the relevant durable status/Index metadata; no Index read is implied after the comparison failed. |

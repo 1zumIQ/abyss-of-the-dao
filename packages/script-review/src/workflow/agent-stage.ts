@@ -1,10 +1,12 @@
 import 'server-only';
 
 import {
-  decodeScriptReviewAgentSettings,
-  type ScriptReviewAgentProvider,
-  type ScriptReviewAgentSettingsRows,
-} from '@daoyuan/script-review/domain/agent-settings';
+  agentPromptTimedOut,
+  runAgentConversation,
+  type AgentAnswerVerdict,
+} from '@daoyuan/agent-runtime/conversation';
+import type { AgentProvider, AgentSettingsRows } from '@daoyuan/agent-runtime/settings';
+import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
 import {
   scriptReviewAgentAnswerSchema,
@@ -19,7 +21,6 @@ import {
   type ScriptReviewAgentPreparation,
   type ScriptReviewAgentViewReader,
 } from './agent-review';
-import { runAgentConversation, type AgentAnswerVerdict } from './agent-conversation';
 import type { ScriptReviewDerivedViewStore } from './sandbox';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
@@ -37,9 +38,9 @@ import {
  * credentials, the published review SDK and the attempt's Agent.
  */
 export type ScriptReviewAgentRuntime = Readonly<{
-  readSettings(): Promise<ScriptReviewAgentSettingsRows>;
+  readSettings(): Promise<AgentSettingsRows>;
   /** Whether the provider's credential is set: its named key secret, or the AI binding for AI Gateway. */
-  credentialAvailable(provider: ScriptReviewAgentProvider): Promise<boolean>;
+  credentialAvailable(provider: AgentProvider): Promise<boolean>;
   /** The manifest of a complete publication of that SDK commit under this Worker's contract, or `null`. */
   readSdkManifest(revision: string): Promise<ScriptReviewSdkManifestV1 | null>;
   /**
@@ -85,11 +86,6 @@ function locationInvalid(comment: number, entryId: string): Failed {
     true,
     `The review Agent cited code that does not exist in script ${entryId} (comment ${comment})`,
   );
-}
-
-/** Whether a turn ended because `step.prompt()` stopped waiting, which cancels the turn. */
-function promptTimedOut(error: unknown): boolean {
-  return error instanceof Error && error.name === 'ThinkPromptTimeoutError';
 }
 
 /**
@@ -158,7 +154,7 @@ export function createScriptReviewAgentStage<Transaction>(
 
   return Object.freeze({
     async configureAgent(): Promise<ScriptReviewAgentConfiguration> {
-      const decoded = decodeScriptReviewAgentSettings(await runtime.readSettings());
+      const decoded = scriptReviewAgentSettingsPolicy.decode(await runtime.readSettings());
       if (decoded.kind === 'unconfigured') return unavailable(FAILURES.unconfigured);
       if (decoded.kind === 'invalid') return unavailable(settingsInvalid(decoded.problems));
       const { settings } = decoded;
@@ -212,7 +208,7 @@ export function createScriptReviewAgentStage<Transaction>(
           clearConversation: () => runtime.clearTurn(),
         });
       } catch (error) {
-        if (promptTimedOut(error)) return FAILURES.timeout;
+        if (agentPromptTimedOut(error)) return FAILURES.timeout;
         throw error;
       }
     },

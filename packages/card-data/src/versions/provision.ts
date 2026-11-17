@@ -6,7 +6,7 @@ import { VERSION_DEFINITIONS } from '@daoyuan/content/versioning/cards';
 import { readReferencedCardSource } from '@daoyuan/data/card-file';
 import { validateCatalogVersions } from '@daoyuan/data/catalog-version-validation';
 import { assertVersionDefinitionsValid } from '@daoyuan/data/version-definitions';
-import type { CardVersionsProvision, VersionCheck } from '@daoyuan/ops-cli/app';
+import type { CardVersionsProvision, VersionCheck } from '@daoyuan/app-manifest/provisions';
 
 import { checkCardCompatibility, reviewDigest } from './compatibility';
 import { planVersionArtifacts, writeVersionArtifacts } from './generate-version-data';

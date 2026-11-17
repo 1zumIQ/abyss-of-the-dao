@@ -9,9 +9,6 @@ import semver from 'semver';
 
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   parseRegistryReleaseLocatorPathnameV1,
   assertRegistrySnapshotDescriptorFreshAtV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
@@ -19,11 +16,16 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { registrySnapshotPublicationSourceCodec, type RegistryReleasePublishedMutationV4 } from '@daoyuan/registry/domain';
+import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
+import {
+  registrySnapshotPublicationSourceCodec,
+  type RegistryReleasePublishedMutationV5,
+} from '@daoyuan/registry/domain/snapshot-publication';
 import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
+import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 
-const CURRENT_URL = 'https://daoyuan.mayuworld.com/workshop-static/registry/v1/current.json';
+const CURRENT_URL = `https://daoyuan.mayuworld.com${REGISTRY_DISCOVERY_PATH_V1}`;
 const CONTENT_BASE_URL = 'https://workshop-objects.daoyuan.mayuworld.com/';
 const READ_TIMEOUT_MS = 30_000;
 const SAMPLE_COUNT = 3;
@@ -85,7 +87,7 @@ function localHash(label: string): string {
 function localReleaseMutation(
   index: RegistryIndex,
   publishedAt: string,
-): RegistryReleasePublishedMutationV4 {
+): RegistryReleasePublishedMutationV5 {
   const pkg = index.packages.find((candidate) => (
     candidate.availability === 'available'
     && candidate.type === 'mod'

@@ -24,7 +24,6 @@
     "@daoyuan/sharing": "workspace:*",
     "@daoyuan/tavern-runtime": "workspace:*",
     "@daoyuan/ui": "workspace:*",
-    "@daoyuan/verification": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@types/node": "catalog:",

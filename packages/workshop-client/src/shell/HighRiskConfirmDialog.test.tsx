@@ -1,13 +1,19 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { translate } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HighRiskConfirmDialog,
   type HighRiskConfirmationPolicy,
 } from './HighRiskConfirmDialog';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 
 const policy = {
   title: 'Ban publisher?',
@@ -31,6 +37,10 @@ function Harness({ onConfirm }: Readonly<{ onConfirm: () => void }>) {
 }
 
 describe('HighRiskConfirmDialog', () => {
+  afterEach(async () => {
+    await act(async () => { setClientLocale('en'); });
+  });
+
   it('presents the target, consequence, irreversibility, and self-action warning', () => {
     render(<Harness onConfirm={() => undefined} />);
 
@@ -43,24 +53,39 @@ describe('HighRiskConfirmDialog', () => {
     ]) {
       expect(dialog).toHaveAccessibleDescription(expect.stringContaining(detail));
     }
-    // English sentences are separated; Chinese ones run together.
-    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('. Consequence:'));
   });
 
-  it('requires the explicit confirmation action and reports cancellation separately', () => {
+  // Wording is the behaviour: English sentences are separated; Chinese ones run together.
+  it.each([
+    ['en', ' '],
+    ['zh', ''],
+  ] as const)('joins the description sentences for %s', async (locale, separator) => {
+    render(<LocaleProvider><Harness onConfirm={() => undefined} /></LocaleProvider>);
+
+    await act(async () => { setClientLocale(locale); });
+
+    const target = translate(messages, locale, 'highriskconfirmationdescription.target', { value1: policy.targetLabel });
+    const consequence = translate(messages, locale, 'highriskconfirmationdescription.consequence', { value1: policy.consequence });
+    expect(screen.getByRole('dialog'))
+      .toHaveAccessibleDescription(expect.stringContaining(`${target}${separator}${consequence}`));
+  });
+
+  it('closes on cancel without running the operation', () => {
     const onConfirm = vi.fn();
     render(<Harness onConfirm={onConfirm} />);
 
-    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
+    fireEvent.click(screen.getByRole('button', { name: t('confirmdialog.cancel') }));
+
     expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('runs the operation only from the confirmation button', () => {
+  it('runs the operation from the confirmation button', () => {
     const onConfirm = vi.fn();
     render(<Harness onConfirm={onConfirm} />);
 
-    fireEvent.click(screen.getByRole('button', { name: "Confirm ban" }));
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: policy.confirmLabel }));
+
+    expect(onConfirm).toHaveBeenCalledOnce();
   });
 });

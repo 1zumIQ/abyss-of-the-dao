@@ -2,9 +2,8 @@
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets/contracts';
-import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
-import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   editorPath,
@@ -62,13 +61,13 @@ async function manageAssets(
     );
   }
   throwIfAborted(signal);
-  if (input.action !== 'delete_cover' && target.path === WORKSHOP_COVER_ASSET_PATH) {
+  if (input.action !== 'delete_cover' && target.path === WORKSHOP_DYMOD_COVER_ASSET_PATH) {
     throw new WorkshopWebMcpError(
       'USE_DELETE_COVER_ACTION',
       "Use delete_cover to remove a cover. Covers cannot be renamed.",
     );
   }
-  if (input.action === 'delete_cover' && target.path !== WORKSHOP_COVER_ASSET_PATH) {
+  if (input.action === 'delete_cover' && target.path !== WORKSHOP_DYMOD_COVER_ASSET_PATH) {
     throw new WorkshopWebMcpError(
       'ASSET_IS_NOT_COVER',
       "The selected image is not the current cover. Use delete for regular images.",

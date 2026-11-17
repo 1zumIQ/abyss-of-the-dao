@@ -1,5 +1,11 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import {
+  WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
+  workshopDlcPackageId,
+  workshopModPackageId,
+  type WorkshopPackageType,
+} from '@daoyuan/content/workshop-identity';
 import { messages } from '../messages';
 
 
@@ -15,14 +21,11 @@ import { InputGroupInput } from '@daoyuan/ui/input-group';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { useRef, useState, type FormEvent } from 'react';
 
+import { newPackageLocalNameSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   packageTitleSchema,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@daoyuan/domain/mod-content/primitives';
-import {
-  WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
-  workshopPackageSlugSchema,
-} from '@daoyuan/editor/authoring/domain/contracts';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, type WorkshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
 import { createWorkshopPackage } from '../api/create-package';
@@ -34,7 +37,7 @@ import { useOpenCreatedDraft } from '../open-created-draft';
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 export interface PackageCreateFormProps {
-  type: 'mod' | 'dlc';
+  type: WorkshopPackageType;
 }
 
 export function PackageCreateForm({ type }: PackageCreateFormProps) {
@@ -53,13 +56,13 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
   const displayNameResult = packageTitleSchema.safeParse(displayName);
-  const slugResult = workshopPackageSlugSchema.safeParse(slug);
-  // Public ID structure matches server creation: DLC uses the official namespace.
-  // The server creates the MOD publisher segment; this is only a format preview.
+  const slugResult = newPackageLocalNameSchema.safeParse(slug);
+  // The created package's ID derives the same way. This format preview elides
+  // the MOD's publisher ID, which only the server knows.
   const publicIdPreview = slugResult.success
     ? type === 'dlc'
-      ? `dlc:daoyuan.${slugResult.data}`
-      : `mod:….${slugResult.data}`
+      ? workshopDlcPackageId(slugResult.data)
+      : workshopModPackageId('…', slugResult.data)
     : null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -165,7 +168,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
               aria-describedby={slugError ? 'package-slug-conflict' : undefined}
               aria-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}
               placeholder="snowpack"
-              maxLength={WORKSHOP_PACKAGE_SLUG_MAX_LENGTH}
+              maxLength={WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH}
               required
             />
           </InputFeedback>

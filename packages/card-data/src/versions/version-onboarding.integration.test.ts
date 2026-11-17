@@ -9,7 +9,8 @@ import { z } from 'zod';
 
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
 import { renderStagedDefinitions, stagedDefinitions, unregisteredVersions } from '@daoyuan/data/testing/staged-definitions';
-import { CARD_MANIFEST_CORE_VERSIONS, loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 // Generation reads registration through Content and Domain, so every workspace
 // on that path is copied and linked to the other copies.
@@ -104,7 +105,8 @@ console.log('generated');
       fs.writeFileSync(path.join(cardDataRoot, inspectScript), `
 import assert from 'node:assert/strict';
 import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
-import { loadPublishedCardManifestSnapshot, publishedCardCoreVersions } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { getOpeningBuiltinData, getOpeningCardIdentity } from '@daoyuan/card-data/opening';
 for (const core of ${literal([patch.coreVersion, series.coreVersion])}) {
@@ -118,7 +120,7 @@ assert.deepEqual(getOpeningBuiltinData(${literal(series.coreVersion)}), getOpeni
 assert.equal(getOpeningCardIdentity(${literal(`《道渊》v${series.coreVersion}`)})?.coreVersion, ${literal(series.coreVersion)});
 assert.equal(PUBLISHED_VERSION_KEYS.includes(${literal(series.key)}), false);
 assert.equal(DEFAULT_VERSION_KEY, ${literal(definitions.catalogPolicy.default)});
-const hashes = Object.fromEntries(await Promise.all(publishedCardCoreVersions.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
+const hashes = Object.fromEntries(await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
 console.log(JSON.stringify({ hashes, wikiCore: getCatalogVersionRegistration(${literal(patch.series)}).coreVersion }));
 `);
       const reportSchema = z.object({ hashes: z.record(z.string(), z.string()), wikiCore: z.string() });

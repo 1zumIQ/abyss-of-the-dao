@@ -15,7 +15,7 @@ import { CatalogClientComposition } from '../composition/CatalogClientCompositio
 import { WikiLocaleProvider } from '../composition/WikiLocaleProvider';
 import { WikiMobileShell } from '../composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from '../composition/WikiScrollbarCompatibility';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { WikiAgentKnowledgeWebMcp } from '@daoyuan/publishing/agent-knowledge/ui';

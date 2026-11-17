@@ -1,23 +1,8 @@
 export type {
-  SanitizedWorkshopError,
-  SanitizedWorkshopFailure,
-  WorkshopFailureBoundary,
-  WorkshopFailureContext,
-  WorkshopFailureEnvironment,
-  WorkshopFailureOutcome,
-  WorkshopFailureRuntime,
-  WorkshopFailureSubsystem,
-} from './contract';
-export {
-  sanitizedWorkshopErrorSchema,
-  sanitizedWorkshopFailureSchema,
-  WORKSHOP_FAILURE_SCHEMA_VERSION,
-} from './contract';
-export type {
   WorkshopHttpFailureOutcome,
   WorkshopHttpFailureReporter,
 } from './http';
-export { reportWorkshopHttpFailure } from './http';
+export { reportWorkshopHttpFailure, WorkshopHttpRejection } from './http';
 export {
   createSanitizedWorkshopFailure,
   createWorkshopFailureId,

@@ -1,25 +1,19 @@
 import 'server-only';
 
-import {
-  workshopDraftIdSchema,
-  type SavedAuthoringDraft,
-} from '@daoyuan/editor/domain/contracts';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
+import type { WorkshopAuthoringCommand } from '@daoyuan/editor/authoring/server/section-commands';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { z } from 'zod';
 
 import {
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   projectWorkshopAuthoringHttpError,
+  workshopAuthoringDataResponse,
   workshopAuthoringHttpError,
-  workshopSavedAuthoringDraftHttpResponseSchemaV1,
 } from './http';
 import {
   assembleAuthoringCommand,
@@ -28,75 +22,63 @@ import {
   type DynamicParameters,
   type WorkshopEnvironment,
 } from './mutation-http';
-import {
-  WORKSHOP_API_JSON_MAX_BYTES,
-  WORKSHOP_API_NO_STORE_HEADERS,
-  readWorkshopRouteParameters,
-} from '../../_lib/http';
-
-export const workshopDraftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
+import { readWorkshopRouteParameters } from '../../_lib/http';
 
 export type WorkshopSectionMutationHandlerDependencies = Readonly<{
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
   environment: WorkshopEnvironment;
 }>;
 
-type WorkshopSectionMutationSpec<Body, Locator, Command, Result> = Readonly<{
-  method: 'DELETE' | 'PATCH' | 'POST' | 'PUT';
-  bodySchema: z.ZodType<Body>;
-  parametersSchema: z.ZodType<Locator>;
-  commandSchema: z.ZodType<Command>;
-  operation: string;
-  maxBytes?: number;
-  invoke: (
-    actor: WorkshopActor,
-    transaction: WorkshopDatabaseTransaction,
-    command: Command,
-  ) => Promise<Result>;
-}>;
+type WorkshopMutationMethod = 'DELETE' | 'PATCH' | 'POST' | 'PUT';
 
 /*
  * Named so exported declarations never serialize a `typeof` query on the local functions;
  * that inference overflows TypeScript's declaration signature builder.
  */
 export type WorkshopSectionMutationExecutor = Readonly<{
+  /** Runs `command` for the route's `method` and answers with `respond`. */
   execute: <Body extends AuthoringMutationBody, Locator, Command, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
-    options: WorkshopSectionMutationSpec<Body, Locator, Command, Result>,
+    method: WorkshopMutationMethod,
+    command: Omit<WorkshopAuthoringCommand<Body, Locator, Command, Result>, 'resultSchema'>,
     respond: (result: Result) => Response,
   ) => Promise<Response>;
-  saved: <Body extends AuthoringMutationBody, Locator, Command>(
+  /** Runs `command` for the route's `method` and answers with its committed result. */
+  run: <Body extends AuthoringMutationBody, Locator, Command, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
-    options: WorkshopSectionMutationSpec<Body, Locator, Command, SavedAuthoringDraft>,
+    method: WorkshopMutationMethod,
+    command: WorkshopAuthoringCommand<Body, Locator, Command, Result>,
+    status?: 200 | 201,
   ) => Promise<Response>;
 }>;
 
-/** Runs one Draft section mutation under the mutation actor and commits its Profile change. */
+/** Runs one authoring command under the mutation actor and commits its Profile change. */
 export function createWorkshopSectionMutationExecutor(
   dependencies: WorkshopSectionMutationHandlerDependencies,
 ): WorkshopSectionMutationExecutor {
   async function execute<Body extends AuthoringMutationBody, Locator, Command, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
-    options: WorkshopSectionMutationSpec<Body, Locator, Command, Result>,
+    method: WorkshopMutationMethod,
+    command: Omit<WorkshopAuthoringCommand<Body, Locator, Command, Result>, 'resultSchema'>,
     respond: (result: Result) => Response,
   ): Promise<Response> {
     try {
       const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
         request,
-        options.method,
-        options.bodySchema,
+        method,
+        command.bodySchema,
         dependencies.environment,
-        options.operation,
-        options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES,
+        command.operation,
+        command.maxBytes,
       ));
       if (!parsed.ok) return parsed.response;
-      const parameters = await readWorkshopRouteParameters(params, options.parametersSchema);
+      const parameters = await readWorkshopRouteParameters(params, command.parametersSchema);
       if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
-        options.commandSchema,
+      const assembled = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+        command.commandSchema,
         parsed.command,
         parameters as object,
       ));
@@ -104,7 +86,7 @@ export function createWorkshopSectionMutationExecutor(
         dependencies.requestIdentity,
         request,
         (actor, transaction) => runFailurePhase('draft_persistence', () => (
-          options.invoke(actor, transaction, command)
+          command.invoke(actor, transaction, assembled)
         )),
         dependencies.environment,
       );
@@ -113,24 +95,30 @@ export function createWorkshopSectionMutationExecutor(
       return mapAndReportWorkshopHttpFailure(
         error,
         'authoring',
-        options.operation,
+        command.operation,
         projectWorkshopAuthoringHttpError,
         request,
       );
     }
   }
 
-  async function saved<Body extends AuthoringMutationBody, Locator, Command>(
+  async function run<Body extends AuthoringMutationBody, Locator, Command, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
-    options: WorkshopSectionMutationSpec<Body, Locator, Command, SavedAuthoringDraft>,
+    method: WorkshopMutationMethod,
+    command: WorkshopAuthoringCommand<Body, Locator, Command, Result>,
+    status: 200 | 201 = 200,
   ): Promise<Response> {
-    return execute(request, params, options, result => workshopBrowserJsonResponse(
-      workshopSavedAuthoringDraftHttpResponseSchemaV1,
-      { schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION, data: result },
-      { headers: WORKSHOP_API_NO_STORE_HEADERS },
+    return execute(request, params, method, command, result => (
+      workshopAuthoringDataResponse(command.resultSchema, result, status)
     ));
   }
 
-  return Object.freeze({ execute, saved });
+  return Object.freeze({ execute, run });
 }
+
+/** Runs a Draft section command under the Registry-backed request identity. */
+export const runWorkshopDraftSectionCommand = createWorkshopSectionMutationExecutor({
+  requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
+  environment: process.env,
+}).run;

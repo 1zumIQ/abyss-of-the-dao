@@ -1,17 +1,19 @@
 import { z } from 'zod';
 import {
   CHARACTER_DATA_SCHEMA_VERSION,
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
   AFFILIATIONS,
   normalizeRealmTier,
   type CharacterData,
+} from '@daoyuan/content/character/domain';
+import {
+  GENDERS,
+  REALM_TIERS,
+  WORLDS,
   type CharacterRecord,
   type Gender,
   type RealmTier,
   type World,
-} from '@daoyuan/content/character/domain';
+} from '@daoyuan/content/character/domain/contracts';
 import {
   REGISTERED_VERSION_KEYS,
   type ConcreteVersionKey,
@@ -26,7 +28,7 @@ import {
   deriveLoreTitleFromConfig,
   loreCategoryFromBucket,
   type CompiledExtractionConfig,
-} from './extraction-config';
+} from '@daoyuan/data/extraction-config';
 import {
   PORTRAIT_TYPES,
   parsePortraitUrlArray,

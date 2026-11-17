@@ -6,7 +6,7 @@ import {
   workshopAuthoringAssetDescriptorSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { validationRunIdSchema } from '@daoyuan/validation/domain';
 

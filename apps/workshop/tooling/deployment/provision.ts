@@ -1,5 +1,5 @@
 import { runCommand } from '@daoyuan/cli/command';
-import type { DeployProvision, ProvisionContext } from '@daoyuan/ops-cli/app';
+import type { DeployProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 import { readCloudflareDeploymentInput } from '../environment/cloudflare-environment';
 import type { WorkshopDeploymentContext } from './contracts';

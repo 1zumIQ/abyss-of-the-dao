@@ -1,5 +1,6 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
@@ -10,18 +11,20 @@ import { PublicationStatus } from '@daoyuan/review/ui/display/PublicationStatus'
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { PublicationRetry } from '@daoyuan/review/ui/client/publication-retry';
 import {
-  ReviewDataFailure,
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
-import { StatePanel } from '@daoyuan/ui/state-panel';
+import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 
 import { useReviewPublication } from './hooks';
+import { ReviewFrameFailure, reviewDeskCrumbs } from './review-frame';
 import { reviewPublicationPagePath } from '@daoyuan/review/ui/routes';
 
 export function PublicationData({
   releasePublicationId,
 }: Readonly<{ releasePublicationId: string }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  const crumbs = reviewDeskCrumbs(locale);
   const {
     data,
     error,
@@ -30,20 +33,32 @@ export function PublicationData({
   } = useReviewPublication(releasePublicationId);
 
   if (error && (shouldWithdrawWorkshopData(error) || !data)) {
-    return <ReviewDataFailure
-      error={error}
-      notFoundWhenMissing
-      onRetry={mutate}
-      returnTo={reviewPublicationPagePath(releasePublicationId)}
-    />;
+    return (
+      <ReviewPage
+        crumbs={crumbs}
+        lead={translateCopy("reviewpublicationdata.approvalCreatesASeparatePublicationTaskViewItsProgress")}
+        title={translateCopy("publicationRecord2")}
+      >
+        <ReviewFrameFailure
+          error={error}
+          missing={{
+            title: translateCopy("reviewpublicationdata.thisPublicationRecordCouldNotBeFound"),
+            description: translateCopy("reviewpublicationdata.itMayHaveBeenRemovedWithItsWorkOr"),
+          }}
+          onRetry={mutate}
+          returnTo={reviewPublicationPagePath(releasePublicationId)}
+        />
+      </ReviewPage>
+    );
   }
 
   return (
     <ReviewPage
       busy={isLoading}
+      crumbs={crumbs}
       lead={translateCopy("reviewpublicationdata.approvalCreatesASeparatePublicationTaskViewItsProgress")}
       title={data
-        ? translateCopy("reviewpublicationdata.publicationRecord", { value1: String(data.packageId), value2: String(data.version) })
+        ? translateCopy("reviewpublicationdata.publicationRecord", { value1: workshopPackageLocalNameOf(data.packageId), value2: String(data.version) })
         : translateCopy("publicationRecord2")}
     >
       {data ? (
@@ -54,16 +69,16 @@ export function PublicationData({
                 disabled={Boolean(error)}
                 key={data.attempts.at(-1)?.attemptId ?? 'unattempted'}
                 releasePublicationId={data.releasePublicationId}
-                targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(data.packageId), value2: String(data.version), value3: String(data.releasePublicationId) })}
+                targetLabel={translateCopy("reviewpublicationdata.publication", { value1: workshopPackageLocalNameOf(data.packageId), value2: String(data.version), value3: String(data.releasePublicationId) })}
               />
             ) : null}
           </PublicationStatus>
         </ReviewStaleData>
       ) : (
-        <StatePanel
-          eyebrow={translateCopy("publicationRecord2")}
-          title={translateCopy("reviewpublicationdata.loadingPublicationStatus")}
+        <ManagementLoading
           description={translateCopy("reviewpublicationdata.loadingPublicationStatusAndExecutionRecords")}
+          shape="record"
+          title={translateCopy("reviewpublicationdata.loadingPublicationStatus")}
         />
       )}
     </ReviewPage>

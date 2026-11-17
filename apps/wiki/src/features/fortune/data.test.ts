@@ -20,7 +20,6 @@ describe('fortune query', () => {
     expect(data.fortunes[0]).toEqual({
       id: expect.any(Number),
       category: expect.any(String),
-      categoryLabel: expect.any(String),
       name: expect.any(String),
     });
     expect(data.fortunes[0]).not.toHaveProperty('description');

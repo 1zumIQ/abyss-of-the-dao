@@ -3,7 +3,10 @@
  * @media (max-width: <app-breakpoint>) {
  *   .c-mobile-topbar { display: flex; }
  *   .c-mobile-navigation { display: flex; }
+ *   .c-mobile-float { display: grid; }
  * }
+ * Page content reserves var(--mobile-shell-float-clearance) below the tab bar's clearance while the floating
+ * dock or Back to top shows.
  * Colors use the host app's existing tokens such as --bg, --panel, --text and --gold.
  */
 
@@ -14,17 +17,28 @@
   --mobile-shell-topbar-size: 4rem;
   /* Distance from the floating navigation's top edge to the viewport bottom, excluding the safe area. */
   --mobile-shell-tabbar-size: 4.125rem;
-  --mobile-shell-topbar-surface: color-mix(
-    in srgb,
-    var(--panel, #15180f) 88%,
-    transparent
-  );
-  --mobile-shell-topbar-blur: blur(1.5rem);
   --mobile-shell-glass: color-mix(in oklab, var(--bg, #0d100c) 76%, transparent);
   --mobile-shell-field: color-mix(in oklab, var(--panel, #15180f) 68%, transparent);
   --mobile-shell-line: color-mix(in oklab, var(--gold, #c8a45a) 20%, transparent);
   --mobile-shell-hairline: color-mix(in oklab, var(--gold, #c8a45a) 10%, transparent);
   --mobile-shell-blur: blur(1.25rem) saturate(1.5);
+  /* Each side of the top bar holds two controls, so the title column never changes width. */
+  --mobile-shell-side-size: calc(var(--navigation-control-size-mobile) * 2 + 0.5rem);
+  /* The floating dock and Back to top match the top bar's controls, so the row reads at one size. */
+  --mobile-shell-float-size: var(--navigation-control-size-mobile);
+  --mobile-shell-float-gap: 0.625rem;
+  --mobile-shell-dock-primary: var(--gold-bright, #e4c878);
+  /* Extra bottom room pages reserve while the floating layer shows; 0 when it is empty. */
+  --mobile-shell-float-clearance: 0rem;
+}
+
+/* Light gold is too pale under light text, so the dock's filled action uses a deeper gold for 4.5:1. */
+:root[data-theme='light'] {
+  --mobile-shell-dock-primary: color-mix(in srgb, var(--gold-bright, #a07c2c) 75%, var(--text, #2b2a26));
+}
+
+:root:has(.c-mobile-float > *) {
+  --mobile-shell-float-clearance: calc(var(--mobile-shell-float-size) + var(--mobile-shell-float-gap));
 }
 
 .c-mobile-topbar,
@@ -50,33 +64,57 @@
 
 .c-mobile-topbar::before {
   position: absolute;
+  /* The surface runs 1rem past the bar's foot and fades out there, so content passes under the bar softened
+     rather than cut at a line. It is the page's own background, so the bar and the page read as one colour. */
   inset: 0 0 -1rem;
   z-index: -1;
   pointer-events: none;
   content: "";
-  background: var(--mobile-shell-topbar-surface);
-  -webkit-backdrop-filter: var(--mobile-shell-topbar-blur);
-  backdrop-filter: var(--mobile-shell-topbar-blur);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    #000 58%,
-    rgba(0, 0, 0, 0.82) 72%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    #000 58%,
-    rgba(0, 0, 0, 0.82) 72%,
-    transparent 100%
-  );
+  background: color-mix(in srgb, var(--bg, #0a0a0a) 88%, transparent);
+  -webkit-backdrop-filter: blur(1.5rem);
+  backdrop-filter: blur(1.5rem);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgb(0 0 0 / 0.82) 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgb(0 0 0 / 0.82) 72%, transparent 100%);
+}
+
+/* Three slots with a fixed budget: one leading control (back, a host session's close, or the brand mark), the
+   centred title with its status line, and two trailing tools. Both sides keep the same width, so the title stays
+   on the bar's centre. A side that ever holds more grows instead of clipping. */
+.c-mobile-topbar__start {
+  display: flex;
+  flex: 0 0 auto;
+  min-inline-size: var(--mobile-shell-side-size);
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+
+.c-mobile-topbar__mark {
+  display: inline-flex;
+  flex: none;
+  inline-size: var(--navigation-control-size-mobile);
+  block-size: var(--navigation-control-size-mobile);
+  align-items: center;
+  justify-content: center;
+}
+
+.c-mobile-topbar__mark img {
+  display: block;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  object-fit: contain;
+}
+
+/* A page's back button takes the brand mark's place. */
+.c-mobile-topbar__back {
+  display: contents;
 }
 
 .c-mobile-topbar__heading {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
   min-inline-size: 0;
 }
@@ -85,99 +123,137 @@
   overflow: hidden;
   margin: 0;
   font-family: var(--font-serif, inherit);
-  font-size: clamp(1.375rem, 6vw, 1.625rem);
+  font-size: 1.1875rem;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.3;
+  max-inline-size: 100%;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.c-mobile-shell-title {
-  position: relative;
-  display: inline-flex;
-  max-inline-size: 100%;
-  min-inline-size: 0;
-  align-items: center;
+.c-mobile-topbar__heading:has(.c-mobile-topbar__status) .c-mobile-topbar__title {
+  font-size: clamp(1rem, 4.4vw, 1.0625rem);
+  line-height: 1.25;
 }
 
-.c-mobile-shell-title__mark {
-  position: absolute;
-  display: inline-flex;
-  flex: none;
-  inline-size: 1.5rem;
+/* One line of state under the title: the page's own first, then the host session's. */
+.c-mobile-topbar__status {
+  display: flex;
+  max-inline-size: 100%;
+  overflow: hidden;
   align-items: center;
   justify-content: center;
-  margin-inline-end: 0.5rem;
-  overflow: clip;
-  opacity: 0;
-  scale: 0.68;
-  transition:
-    opacity 180ms ease-out,
-    scale 360ms var(--ease-standard);
+  gap: 0.3125rem;
+  font-size: 0.71875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
-.c-mobile-shell-title__mark img {
-  display: block;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  max-inline-size: none;
-  object-fit: contain;
-}
-
-.c-mobile-shell-title__context {
+.c-mobile-topbar__status-item {
   display: inline-flex;
-  flex: none;
+  min-inline-size: 0;
   align-items: center;
-  inline-size: max-content;
-  overflow: clip;
-  opacity: 1;
-  translate: 0 0;
-  transition:
-    opacity 180ms ease-out,
-    translate 360ms var(--ease-standard);
+  gap: 0.3125rem;
+  color: var(--text-muted, #a3a3a3);
 }
 
-.c-mobile-shell-title[data-brand-collapsed="true"] .c-mobile-shell-title__context {
-  position: absolute;
-  opacity: 0;
-  translate: -0.5rem 0;
-}
-
-.c-mobile-shell-title[data-brand-collapsed="true"] .c-mobile-shell-title__mark {
-  position: static;
-  opacity: 1;
-  scale: 1;
-}
-
-.c-mobile-shell-title__brand {
-  flex: none;
+.c-mobile-topbar__status-item[data-tone="accent"] {
   color: var(--gold-bright, #e4c878);
-  font-family: var(--font-sans, inherit);
-  font-size: 0.6875rem;
-  font-weight: 750;
-  line-height: 1;
-  letter-spacing: 0.08em;
 }
 
-.c-mobile-shell-title__divider {
+.c-mobile-topbar__status-item[data-tone="warning"] {
+  color: var(--warning, #d9a35f);
+}
+
+.c-mobile-topbar__status-item[data-tone="danger"] {
+  color: var(--error, #d06b61);
+}
+
+.c-mobile-topbar__status-separator {
+  color: var(--text-faint, #939393);
+}
+
+.c-mobile-topbar__status-dot {
   flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  background: currentcolor;
+  border-radius: 50%;
+}
+
+.c-mobile-topbar__status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The inline command keeps a 2.5rem hit area while reading as a link in the status line. */
+.c-mobile-topbar__status-action {
+  position: relative;
+  flex: none;
+  padding: 0;
+  color: var(--gold-bright, #e4c878);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--gold, #c8a45a) 48%, transparent);
+  text-underline-offset: 0.125rem;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.c-mobile-topbar__status-action::after {
+  position: absolute;
+  inset: 50% -0.5rem auto;
+  block-size: var(--navigation-control-size-mobile);
+  content: "";
+  transform: translateY(-50%);
+}
+
+.c-mobile-topbar__status-action:focus-visible {
+  outline: 0.125rem solid var(--ring, var(--gold-bright));
+  outline-offset: 0.125rem;
+  border-radius: 0.25rem;
+}
+
+/* The brand stays in the heading's accessible name; the mark and the tab bar carry it visually. */
+.c-mobile-topbar__brand {
+  position: absolute;
   inline-size: 0.0625rem;
-  block-size: 1.125rem;
-  margin-inline: 0.625rem;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    color-mix(in oklab, var(--gold, #c8a45a) 48%, transparent) 24% 76%,
-    transparent
-  );
+  block-size: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .c-mobile-shell-title__page {
-  min-inline-size: 0;
-  overflow: hidden;
   color: var(--text, #f2ead8);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* Open search keeps the field and its actions on one row. */
+.c-mobile-topbar:has(> .c-mobile-topbar__search) .c-mobile-topbar__start {
+  display: none;
+}
+
+.c-mobile-topbar:not(:has(> .c-mobile-topbar__search)) .c-mobile-topbar__actions {
+  min-inline-size: var(--mobile-shell-side-size);
+  justify-content: flex-end;
+}
+
+.c-mobile-topbar .c-back-button {
+  --back-button-size: var(--navigation-control-size-mobile);
+  background: color-mix(in srgb, var(--bg, #0d100c) 95%, transparent);
+  border-color: var(--button-border, var(--mobile-shell-line));
+  color: var(--text, #f2ead8);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.c-mobile-topbar .c-back-button svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
 }
 
 .c-mobile-topbar__actions {
@@ -187,7 +263,7 @@
   gap: 0.5rem;
 }
 
-.c-mobile-topbar__leading-actions {
+.c-mobile-topbar__tool {
   display: contents;
 }
 
@@ -217,30 +293,6 @@
   border-color: color-mix(in oklab, var(--gold, #c8a45a) 45%, transparent);
 }
 
-/* Primary topbar actions, such as create or dependency preview, use a solid gold fill distinct from ordinary icon actions. */
-.c-mobile-topbar__action--highlight {
-  color: var(--primary-foreground);
-  border-color: color-mix(in srgb, var(--gold-bright) 72%, var(--gold));
-  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
-  box-shadow: 0 0.2rem 0.65rem color-mix(in srgb, var(--gold) 34%, transparent);
-}
-
-.c-mobile-topbar__action--highlight:hover,
-.c-mobile-topbar__action--highlight:focus-visible {
-  color: var(--primary-foreground);
-  border-color: var(--gold-bright);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gold-bright) 90%, white),
-    var(--gold-bright)
-  );
-}
-
-.c-mobile-topbar__action--highlight[data-state="open"] {
-  color: var(--primary-foreground);
-  border-color: var(--gold-bright);
-}
-
 .c-mobile-topbar__action svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;
@@ -251,17 +303,6 @@
   pointer-events: none;
 }
 
-.c-mobile-topbar__scroll-top {
-  animation: mobile-shell-scroll-top-enter 280ms var(--ease-standard);
-  transform-origin: center;
-}
-
-@keyframes mobile-shell-scroll-top-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.72);
-  }
-}
 
 .c-mobile-topbar__action-badge {
   position: absolute;
@@ -384,8 +425,17 @@
     padding-inline: 0.5rem;
   }
 
-  .c-mobile-topbar__actions {
+  .c-mobile-float {
+    inset-inline: 0.5rem;
+  }
+
+  .c-mobile-topbar__actions,
+  .c-mobile-topbar__start {
     gap: 0.25rem;
+  }
+
+  .c-mobile-topbar {
+    --mobile-shell-side-size: calc(var(--navigation-control-size-mobile) * 2 + 0.25rem);
   }
 
   .c-mobile-topbar__search-field {
@@ -396,6 +446,153 @@
   .c-mobile-topbar__search-icon {
     inline-size: 0.875rem;
     block-size: 0.875rem;
+  }
+}
+
+/* Floating layer above the tab bar: the page's dock, centred, and Back to top at the end. They share the top bar
+   controls' height, one surface, ring and shadow, and one centre line. Back to top keeps the top bar's inline
+   padding, so it shares the axis of the top bar's last control. */
+
+.c-mobile-float {
+  position: fixed;
+  inset-inline: 0.75rem;
+  inset-block-end: calc(
+    var(--mobile-shell-tabbar-size) + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
+    + var(--mobile-shell-float-gap)
+  );
+  z-index: var(--mobile-shell-z, 40);
+  display: none;
+  grid-template-columns: var(--mobile-shell-float-size) minmax(0, 1fr) var(--mobile-shell-float-size);
+  column-gap: 0.5rem;
+  align-items: center;
+  pointer-events: none;
+}
+
+.c-mobile-float > * {
+  pointer-events: auto;
+}
+
+.c-mobile-dock,
+.c-mobile-float__top {
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  -webkit-backdrop-filter: var(--mobile-shell-blur);
+  backdrop-filter: var(--mobile-shell-blur);
+  border: 0.0625rem solid color-mix(in srgb, var(--foreground) 9%, transparent);
+  border-radius: var(--radius-full);
+  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
+}
+
+.c-mobile-dock {
+  grid-column: 2;
+  justify-self: center;
+  display: flex;
+  max-inline-size: 100%;
+  block-size: var(--mobile-shell-float-size);
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+}
+
+.c-mobile-dock:empty {
+  display: none;
+}
+
+.c-mobile-dock__action {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  /* Fills the dock inside its padding and ring. */
+  block-size: calc(var(--mobile-shell-float-size) - 0.625rem);
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  padding-inline: 1rem;
+  color: var(--text, #f2ead8);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  transition: background-color 160ms ease, transform 100ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.c-mobile-dock__action:hover {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.c-mobile-dock__action:active {
+  transform: scale(0.96);
+}
+
+.c-mobile-dock__action:focus-visible,
+.c-mobile-float__top:focus-visible {
+  outline: 0.125rem solid var(--ring, var(--gold-bright));
+  outline-offset: 0.125rem;
+}
+
+.c-mobile-dock__action--primary {
+  color: var(--primary-foreground, #15110a);
+  background: var(--mobile-shell-dock-primary);
+}
+
+.c-mobile-dock__action--primary:hover {
+  background: color-mix(in srgb, var(--mobile-shell-dock-primary) 88%, var(--text));
+}
+
+.c-mobile-dock__action:disabled,
+.c-mobile-dock__action[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.c-mobile-dock__action[aria-busy="true"] {
+  opacity: 0.85;
+}
+
+.c-mobile-dock__action svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.c-mobile-dock__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-mobile-float__top {
+  grid-column: 3;
+  display: inline-flex;
+  inline-size: var(--mobile-shell-float-size);
+  block-size: var(--mobile-shell-float-size);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--text, #f2ead8);
+  cursor: pointer;
+  transition: transform 100ms ease;
+  animation: mobile-shell-float-top-enter 280ms var(--ease-standard);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.c-mobile-float__top:active {
+  transform: scale(0.92);
+}
+
+.c-mobile-float__top svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+@keyframes mobile-shell-float-top-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
   }
 }
 
@@ -505,6 +702,13 @@
 /* Collapsible menu (iOS-style local popover) */
 
 .c-mobile-menu {
+  --menu-item-gap: 0.625rem;
+  --menu-item-padding-inline: 0.625rem;
+  --menu-item-padding-block: 0.5rem;
+  --menu-item-font-size: var(--text-md);
+  --menu-item-line-height: 1.3;
+  --menu-item-icon-size: 1.125rem;
+  --menu-item-min-height: var(--navigation-control-size-mobile);
   z-index: calc(var(--mobile-shell-z, 40) + 10);
   inline-size: 14rem;
   max-inline-size: calc(100vw - 1.5rem);
@@ -561,21 +765,11 @@
 /* Menu rows shared by actions and toggles */
 
 .c-mobile-menu__item {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
   inline-size: 100%;
-  min-block-size: var(--navigation-control-size-mobile);
-  padding: 0.5rem 0.625rem;
   overflow: hidden;
-  font-size: 0.9375rem;
-  line-height: 1.3;
   color: var(--text, #f2ead8);
   text-align: start;
-  border-radius: 0.625rem;
-  outline: none;
   cursor: pointer;
-  user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -585,13 +779,9 @@
 
 .c-mobile-menu__item[data-disabled] {
   cursor: default;
-  opacity: 0.4;
 }
 
 .c-mobile-menu__item-icon {
-  flex: none;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
   color: var(--gold-bright, #e4c878);
 }
 
@@ -676,7 +866,7 @@
 /* Custom content blocks, including segmented controls */
 
 .c-mobile-menu__custom {
-  padding: 0.125rem 0.25rem;
+  padding-block: 0.125rem;
 }
 
 /* Gallery-style filter row: full-width filter entry + independent reset action. */
@@ -690,8 +880,6 @@
 
 .c-mobile-menu__filter-trigger {
   min-inline-size: 0;
-  min-block-size: var(--navigation-control-size-mobile);
-  padding-inline: 0.375rem;
   font-family: inherit;
   background: transparent;
   border: 0;
@@ -740,6 +928,315 @@
   block-size: 1.125rem;
 }
 
+/*
+ * Slot bar (appearance="bar"): the Workshop's bars as the MobileBar board draws them. A flat 62px tab bar 12px above
+ * the screen's foot whose current tab turns gold, the dock and float slot 12px above it on one 40px line, 40px top bar
+ * controls, an 18px badge, and a 262px menu of 44px rows whose toggles say On or Off.
+ */
+
+:root:has(.c-mobile-navigation[data-appearance="bar"]) {
+  --mobile-shell-tabbar-size: 4.625rem;
+  --mobile-shell-float-gap: 0.75rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__title {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__heading:has(.c-mobile-topbar__status) .c-mobile-topbar__title {
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__status {
+  margin-block-start: 0.0625rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__status-separator {
+  opacity: 0.7;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action,
+.c-mobile-topbar[data-appearance="bar"] .c-back-button {
+  color: var(--text, #dedede);
+  background: var(--bg, #0a0a0a);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold, #c8a45a) 22%, transparent);
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action[data-state="open"] {
+  color: var(--gold-bright, #e4c878);
+  border-color: color-mix(in srgb, var(--gold, #c8a45a) 48%, transparent);
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action:disabled {
+  color: var(--text-faint, #939393);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action:disabled svg {
+  opacity: 0.55;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__action-badge {
+  inset-block-start: -0.375rem;
+  inset-inline-end: -0.375rem;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  padding: 0 0.3125rem;
+  color: var(--primary-foreground, #15110a);
+  font-size: 0.65625rem;
+  font-weight: 700;
+  line-height: 0.9375rem;
+  text-align: center;
+  background: var(--gold-bright, #e4c878);
+  border: 0.09375rem solid var(--bg, #0a0a0a);
+  border-radius: var(--radius-full);
+  box-shadow: none;
+}
+
+/* An open search takes the whole bar: the field, then Cancel. The page tool and ⋯ stay mounted, out of sight. */
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__actions[data-search-open] > :not(.c-mobile-topbar__search-action-slot) {
+  display: none;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-field {
+  gap: 0.375rem;
+  padding: 0 0.25rem;
+  background: color-mix(in srgb, var(--panel, #151515) 50%, var(--bg, #0a0a0a));
+  border-color: color-mix(in srgb, var(--gold, #c8a45a) 48%, transparent);
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-icon {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-inline-start: 0.5rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-input {
+  min-block-size: 2.25rem;
+  block-size: 2.25rem;
+  align-self: center;
+  padding: 0 0.125rem;
+  font-size: 0.875rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-input:focus-visible {
+  outline: none;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-reset {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-action-slot {
+  inline-size: auto;
+}
+
+.c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__search-cancel {
+  inline-size: auto;
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+/* The dock and the float slot share one flat surface, ring and shadow, 64px in from each side. */
+.c-mobile-float[data-appearance="bar"] {
+  column-gap: 0.75rem;
+}
+
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock,
+.c-mobile-float[data-appearance="bar"] .c-mobile-float__top {
+  background: var(--popover, var(--panel));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0.0625rem solid var(--line-strong);
+  box-shadow: 0 0.625rem 1.75rem rgb(0 0 0 / 0.32);
+}
+
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock__action:disabled,
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock__action[aria-disabled="true"],
+.c-mobile-float[data-appearance="bar"] .c-mobile-dock__action[aria-busy="true"] {
+  opacity: 0.78;
+}
+
+.c-mobile-dock__action--destructive {
+  color: var(--error, #d06b61);
+}
+
+/* The page's own float control, such as Fit view, draws its 18px icon. */
+.c-mobile-float[data-appearance="bar"] .c-mobile-float__action svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.c-mobile-navigation[data-appearance="bar"] {
+  inset-block-end: calc(0.75rem + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)));
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar {
+  block-size: 3.875rem;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 0.375rem;
+  background: var(--popover, var(--panel));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0.0625rem solid var(--line-strong);
+  box-shadow: 0 0.625rem 1.75rem rgb(0 0 0 / 0.3);
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item {
+  flex: 0 0 auto;
+  gap: 0.1875rem;
+  min-inline-size: 3.5rem;
+  min-block-size: 0;
+  padding: 0;
+  color: var(--text-muted, #a3a3a3);
+  background: none;
+  border-radius: 0.375rem;
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item[aria-current="page"] {
+  color: var(--gold-bright, #e4c878);
+  background: none;
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item-icon {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item-label,
+.c-mobile-navigation[data-appearance="bar"] .c-mobile-tabbar .c-mobile-tabbar__item[aria-current="page"] .c-mobile-tabbar__item-label {
+  font-size: 0.65625rem;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+.c-mobile-menu[data-appearance="bar"] {
+  --menu-item-gap: 0.75rem;
+  --menu-item-padding-inline: 0.75rem;
+  --menu-item-padding-block: 0;
+  --menu-item-font-size: 0.875rem;
+  --menu-item-icon-size: 1.125rem;
+  --menu-item-min-height: 2.75rem;
+  inline-size: 16.375rem;
+  padding: 0.375rem;
+  color: var(--text, #dedede);
+  background: var(--popover, var(--panel));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 1.125rem;
+  box-shadow: 0 1.125rem 2.75rem rgb(0 0 0 / 0.45);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item {
+  min-block-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: 0.75rem;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-highlighted] {
+  background: var(--accent);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item-icon {
+  color: var(--text-muted, #a3a3a3);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-disabled] {
+  color: var(--text-faint, #939393);
+  opacity: 1;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-disabled] .c-mobile-menu__item-icon {
+  opacity: 0.55;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__trailing {
+  margin-inline-start: auto;
+  gap: 0.3125rem;
+  color: var(--text-muted, #a3a3a3);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"],
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"] .c-mobile-menu__item-icon {
+  color: var(--gold-bright, #e4c878);
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"]:first-child {
+  background: var(--gold-soft);
+}
+
+/* A destructive command reads in the error colour, its icon too. */
+.c-mobile-menu .c-mobile-menu__item[data-tone="danger"],
+.c-mobile-menu .c-mobile-menu__item[data-tone="danger"] .c-mobile-menu__item-icon {
+  color: var(--error);
+}
+
+/* The admin pages' menu: as tall as its destinations (the room above the tab bar still bounds it), its group
+   labels plain 12px captions and its trailing text quiet. */
+.c-mobile-menu[data-appearance="bar"][data-variant="administration"] {
+  max-block-size: calc(
+    var(--radix-dropdown-menu-content-available-height, 64dvh)
+    - var(--mobile-shell-tabbar-size)
+    - var(--mobile-shell-safe-area-bottom)
+  );
+}
+
+.c-mobile-menu[data-appearance="bar"][data-variant="administration"] .c-mobile-menu__label {
+  padding: 0.5rem 0.75rem 0.25rem;
+  font-weight: 400;
+  line-height: 1.125rem;
+  letter-spacing: 0;
+}
+
+.c-mobile-menu[data-appearance="bar"][data-variant="administration"] .c-mobile-menu__trailing {
+  color: var(--text-faint, #939393);
+}
+
+/* A status at a row's end, such as the session's: a 6px dot in its tone, then its word. */
+.c-mobile-menu__trailing-dot {
+  flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  background: var(--gold-bright, #e4c878);
+  border-radius: 50%;
+}
+
+.c-mobile-menu__trailing-dot[data-tone="neutral"] {
+  background: var(--text-muted, #a3a3a3);
+}
+
+.c-mobile-menu__trailing-dot[data-tone="warning"] {
+  background: var(--warning, #d9a35f);
+}
+
+.c-mobile-menu__trailing-dot[data-tone="danger"] {
+  background: var(--error, #d06b61);
+}
+
+/* The filter row carries no count of its own: the ⋯ badge already counts the active filters. */
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__filter-trigger [data-slot="badge"] {
+  display: none;
+}
+
+/* A separate destination beside the tab bar, such as WIKI, keeps its round gold surface, centred on the bar. */
+.c-mobile-navigation[data-appearance="bar"] {
+  align-items: center;
+}
+
+.c-mobile-menu[data-appearance="bar"] .c-mobile-menu__separator {
+  margin: 0.375rem 0.5rem;
+  background: var(--line-strong);
+}
+
 @media (forced-colors: active) {
   .c-mobile-tabbar__item[aria-current="page"],
   .c-mobile-tabbar__item--destination {
@@ -778,9 +1275,9 @@
     --mobile-navigation-motion: 0s;
   }
 
-  .c-mobile-shell-title__mark,
-  .c-mobile-shell-title__context,
   .c-mobile-topbar__action,
+  .c-mobile-dock__action,
+  .c-mobile-float__top,
   .c-mobile-navigation .c-mobile-tabbar__item,
   .c-mobile-menu__switch,
   .c-mobile-menu__switch::after,
@@ -788,12 +1285,14 @@
     transition: none;
   }
 
-  .c-mobile-topbar__scroll-top,
+  .c-mobile-float__top,
   .c-mobile-menu {
     animation: none;
   }
 
   .c-mobile-topbar__action:active,
+  .c-mobile-dock__action:active,
+  .c-mobile-float__top:active,
   .c-mobile-tabbar__item:active {
     transform: none;
   }

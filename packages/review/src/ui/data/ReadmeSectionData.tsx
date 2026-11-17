@@ -13,7 +13,7 @@ import {
 
 import { useReviewSubmissionSection } from './hooks';
 
-/** README Markdown preview reads directly. Complete source still uses its separate review README route because submissions may exceed 32 KiB. */
+/** README Markdown preview reads directly. Complete source still uses its separate review README route because submissions may exceed the README preview budget. */
 export function ReadmeSectionData({
   submissionId,
 }: Readonly<{ submissionId: string }>) {

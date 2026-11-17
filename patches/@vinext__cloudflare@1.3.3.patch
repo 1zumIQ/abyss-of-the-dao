@@ -1,8 +1,8 @@
 diff --git a/dist/cache/response-store-adapter.worker.js b/dist/cache/response-store-adapter.worker.js
-index da5b637..1b42810 100644
+index da5b637a662833da2292d95bbbdeeabdf40ab15f..0d9a4da9b5bdc553aecba2de2cc5bd921098b0a3 100644
 --- a/dist/cache/response-store-adapter.worker.js
 +++ b/dist/cache/response-store-adapter.worker.js
-@@ -7,13 +7,14 @@ import { hasSharedCacheCredentials, isNonCacheableCacheControl } from "vinext/sh
+@@ -7,13 +7,16 @@ import { hasSharedCacheCredentials, isNonCacheableCacheControl } from "vinext/sh
  import { loadVinextRequestStage } from "vinext/server/request-stage";
  import { loadVinextResponseStage } from "vinext/server/response-stage";
  import { traceCachedResponseStart } from "vinext/internal/server/response-start-tracing";
@@ -14,20 +14,30 @@ index da5b637..1b42810 100644
  const PAGE_PARTS_REVALIDATOR_ARG = "vinext:page-parts";
  const RESPONSE_STORE_KEY_PARAM = "__workers_response_store";
  const AGE_BASIS_HEADER = "X-Workers-Response-Store-Age-Basis";
++const GENERATED_AT_HEADER = "X-Workers-Response-Store-Generated-At";
++const HEAD_CONTENT_LENGTH_HEADER = "X-Vinext-Response-Store-Head-Content-Length";
 +const GENERATED_ETAG_HEADER = "X-Vinext-Response-Store-Generated-ETag";
  const WARMUP_USER_AGENT = "vinext-cloudflare-cdn-warm";
  const REPLAY_REQUEST_HEADERS = VINEXT_RSC_VARY_HEADER$1.split(",").map((name) => name.trim().toLowerCase());
  const CACHE_REQUEST_VARY_HEADERS = REPLAY_REQUEST_HEADERS.map((name) => [name, "vinext-keyed"]);
-@@ -123,7 +124,7 @@ function createVinextResponseStoreOptions(configuration) {
+@@ -113,6 +116,7 @@ function createVinextResponseStoreOptions(configuration) {
+ 				const request = restoreRequest(invocation);
+ 				const otherPart = input.args.length > 1 && input.args[0] === PAGE_PARTS_REVALIDATOR_ARG ? otherPagePart(request, invocation.props) : void 0;
+ 				const capture = otherPagePartCapture(otherPart);
++				const renderStartedAt = Date.now();
+ 				const response = await invokeResponseStage(request, invocation.props, env, ctx, {
+ 					cache: "shared",
+ 					regeneratesStoredEntry: true,
+@@ -123,7 +127,7 @@ function createVinextResponseStoreOptions(configuration) {
  					capture.rscData?.catch(() => {});
  					throw new Error("Vinext response-stage regeneration was not cacheable");
  				}
 -				const stored = withoutRequestScopedHeaders(response, invocation.props);
-+				const stored = prepareStoredResponse(response, invocation.props);
++				const stored = prepareStoredResponse(response, invocation.props, request.method, renderStartedAt);
  				try {
  					await putOtherPagePart(otherPart, capture, stored);
  				} catch (error) {
-@@ -170,7 +171,8 @@ async function cacheRequest(invocation) {
+@@ -170,7 +174,8 @@ async function cacheRequest(invocation) {
  	});
  }
  /**
@@ -37,16 +47,21 @@ index da5b637..1b42810 100644
  * RSC response, HITs included, so such an entry shared across queries must not
  * carry the values of the request that filled it. Every other response kind
  * (route handlers, metadata routes, HTML, Pages) keeps its headers as rendered.
-@@ -178,11 +180,14 @@ async function cacheRequest(invocation) {
+@@ -178,11 +183,19 @@ async function cacheRequest(invocation) {
  * include its target's, which the request stage doesn't match, and the key
  * holds the context.
  */
 -function withoutRequestScopedHeaders(response, responseStageProps) {
 -	if (responseStageProps === null || typeof responseStageProps !== "object" || Reflect.get(responseStageProps, "kind") !== "app-page" || Reflect.get(responseStageProps, "isRscRequest") !== true) return response;
-+function prepareStoredResponse(response, responseStageProps) {
++function prepareStoredResponse(response, responseStageProps, method, renderStartedAt) {
  	const headers = new Headers(response.headers);
 -	if (Reflect.get(responseStageProps, "interceptionContext") == null) headers.delete(VINEXT_PARAMS_HEADER);
 -	headers.delete(VINEXT_RENDERED_PATH_AND_SEARCH_HEADER);
++	// Fence late fills against tag invalidations that land during rendering.
++	headers.set(GENERATED_AT_HEADER, String(renderStartedAt));
++	headers.delete(HEAD_CONTENT_LENGTH_HEADER);
++	const contentLength = headers.get("Content-Length");
++	if (method === "HEAD" && response.status === 200 && contentLength !== null) headers.set(HEAD_CONTENT_LENGTH_HEADER, contentLength);
 +	if (headers.has("ETag")) headers.delete(GENERATED_ETAG_HEADER);
 +	else headers.set(GENERATED_ETAG_HEADER, "true");
 +	if (responseStageProps !== null && typeof responseStageProps === "object" && Reflect.get(responseStageProps, "kind") === "app-page" && Reflect.get(responseStageProps, "isRscRequest") === true) {
@@ -56,7 +71,7 @@ index da5b637..1b42810 100644
  	return new Response(response.body, {
  		headers,
  		status: response.status,
-@@ -304,7 +309,7 @@ function isStoredErrorStatus(status) {
+@@ -304,7 +317,7 @@ function isStoredErrorStatus(status) {
  }
  function isCacheable(response) {
  	const policy = response.headers.get("Cloudflare-CDN-Cache-Control") ?? response.headers.get("CDN-Cache-Control") ?? response.headers.get("Cache-Control");
@@ -65,7 +80,7 @@ index da5b637..1b42810 100644
  }
  /**
  * A page's 304 headers. Next.js sends the 304 before it sets the payload's
-@@ -320,7 +325,7 @@ function notModifiedHeaders(source) {
+@@ -320,7 +333,7 @@ function notModifiedHeaders(source) {
  	]) headers.delete(name);
  	return headers;
  }
@@ -74,7 +89,7 @@ index da5b637..1b42810 100644
  function notModifiedResponse(response) {
  	response.body?.cancel().catch(() => {});
  	return new Response(null, {
-@@ -358,6 +363,55 @@ function storedForRequest(stored, request, responseStageProps) {
+@@ -358,6 +371,55 @@ function storedForRequest(stored, request, responseStageProps) {
  		ifNoneMatch: request.headers.get("If-None-Match") ?? void 0
  	}, etag) ? notModifiedResponse(stored) : stored;
  }
@@ -130,15 +145,28 @@ index da5b637..1b42810 100644
  async function readStoredResponse(key) {
  	try {
  		const response = await responseStore.fetch(key);
-@@ -388,6 +442,7 @@ function publicResponse(response, cacheStatus, responseStageProps, pendingAdmiss
+@@ -376,6 +438,10 @@ async function readStoredResponse(key) {
+ }
+ function publicResponse(response, cacheStatus, responseStageProps, pendingAdmission = false) {
+ 	const headers = new Headers(response.headers);
++	// HEAD has its own storage key. Its length describes the corresponding GET,
++	// not the empty body the store writes.
++	const headLength = headers.get(HEAD_CONTENT_LENGTH_HEADER);
++	if (cacheStatus === "HIT" && response.status === 200 && headLength !== null) headers.set("Content-Length", headLength);
+ 	const publicCacheStatus = cacheStatus === "HIT" && headers.get("CF-Cache-Status") === "UPDATING" ? "UPDATING" : cacheStatus;
+ 	const ageBasis = /^(\d+):(\d+)$/.exec(headers.get(AGE_BASIS_HEADER) ?? "");
+ 	if (cacheStatus === "HIT" && ageBasis) {
+@@ -388,6 +454,9 @@ function publicResponse(response, cacheStatus, responseStageProps, pendingAdmiss
  		"CF-Cache-Status",
  		"Cloudflare-CDN-Cache-Control",
  		"X-Workers-Response-Store",
 +		GENERATED_ETAG_HEADER,
++		GENERATED_AT_HEADER,
++		HEAD_CONTENT_LENGTH_HEADER,
  		AGE_BASIS_HEADER,
  		"X-Workers-Response-Store-Binding-Invocation",
  		"X-Workers-Response-Store-Revision"
-@@ -413,7 +468,7 @@ function createVinextResponseStoreHandler(store) {
+@@ -413,7 +482,7 @@ function createVinextResponseStoreHandler(store) {
  const handler = { async fetch(request, env, ctx) {
  	const context = stageContext(ctx, env);
  	const dispatchResponseStage = async (stageRequest, props, options) => {
@@ -147,7 +175,7 @@ index da5b637..1b42810 100644
  		const identityRequest = options.cacheIdentity?.request ?? stageRequest;
  		const identityProps = options.cacheIdentity?.props ?? props;
  		const isWarmup = request.headers.get("user-agent") === WARMUP_USER_AGENT;
-@@ -422,12 +477,24 @@ const handler = { async fetch(request, env, ctx) {
+@@ -422,12 +491,24 @@ const handler = { async fetch(request, env, ctx) {
  		const invocation = prepareInvocation(identityRequest, identityProps);
  		const key = await cacheRequest(invocation);
  		const stored = await readStoredResponse(key);
@@ -174,7 +202,15 @@ index da5b637..1b42810 100644
  			}
  			stored.body?.cancel().catch(() => {});
  		}
-@@ -444,7 +511,8 @@ const handler = { async fetch(request, env, ctx) {
+@@ -437,6 +518,7 @@ const handler = { async fetch(request, env, ctx) {
+ 		};
+ 		const serializedInvocation = JSON.stringify(invocation);
+ 		const revalidatorInvocation = !options.cacheIdentity ? serializeDispatchInvocation(invocation) : options.cacheIdentity.regenerateFromDispatch ? serializeDispatchInvocation(prepareInvocation(stageRequest, props)) : serializedInvocation;
++		const renderStartedAt = Date.now();
+ 		const rendered = await invokeResponseStage(stageRequest, props, env, ctx, isWarmup ? {
+ 			cache: "shared",
+ 			renderWholeDocument: true
+@@ -444,7 +526,8 @@ const handler = { async fetch(request, env, ctx) {
  			replayable: isReplayableInvocation(stageRequest, props),
  			serialized: options.cacheIdentity ? serializeInvocation(stageRequest, props) : serializedInvocation
  		});
@@ -184,16 +220,16 @@ index da5b637..1b42810 100644
  		if (capture.admittedResponse) {
  			ctx.waitUntil(capture.admittedResponse.then(async (admitted) => {
  				if (!isCacheable(admitted)) {
-@@ -452,7 +520,7 @@ const handler = { async fetch(request, env, ctx) {
+@@ -452,7 +535,7 @@ const handler = { async fetch(request, env, ctx) {
  					capture.rscData?.catch(() => {});
  					return;
  				}
 -				const stored = withoutRequestScopedHeaders(admitted, props);
-+				const stored = prepareStoredResponse(admitted, props);
++				const stored = prepareStoredResponse(admitted, props, stageRequest.method, renderStartedAt);
  				try {
  					await putOtherPagePart(otherPart, capture, stored);
  				} catch (error) {
-@@ -469,6 +537,7 @@ const handler = { async fetch(request, env, ctx) {
+@@ -469,6 +552,7 @@ const handler = { async fetch(request, env, ctx) {
  					error: error instanceof Error ? error.message : String(error)
  				}));
  			}));
@@ -201,17 +237,17 @@ index da5b637..1b42810 100644
  			if (!capture.notModified) return publicResponse(rendered, "MISS", props, true);
  			const notModified = notModifiedResponse(rendered);
  			const admitted = await capture.admittedResponse.catch(() => null);
-@@ -486,7 +555,7 @@ const handler = { async fetch(request, env, ctx) {
+@@ -486,7 +570,7 @@ const handler = { async fetch(request, env, ctx) {
  			throw new Error("Vinext response-store warmup did not capture the App page RSC payload");
  		}
  		const [foregroundBody, cacheBody] = rendered.body ? rendered.body.tee() : [null, null];
 -		const cacheResponse = withoutRequestScopedHeaders(new Response(cacheBody, rendered), props);
-+		const cacheResponse = prepareStoredResponse(new Response(cacheBody, rendered), props);
++		const cacheResponse = prepareStoredResponse(new Response(cacheBody, rendered), props, stageRequest.method, renderStartedAt);
  		try {
  			await putOtherPagePart(otherPart, capture, cacheResponse);
  			await responseStore.put(key, cacheResponse, {
 diff --git a/dist/cache/response-store-data.runtime.js b/dist/cache/response-store-data.runtime.js
-index f7533cd..09a94cb 100644
+index f7533cd4ebe011091470355be8bdb17aecad27a2..09a94cb945dcbff45535352688e6d20bd47bba21 100644
 --- a/dist/cache/response-store-data.runtime.js
 +++ b/dist/cache/response-store-data.runtime.js
 @@ -366,11 +366,11 @@ var WorkersResponseStoreCacheHandler = class {

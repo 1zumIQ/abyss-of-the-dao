@@ -1,6 +1,6 @@
 import { draftWorldbookEntitySchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
-import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import type { EditorEntryCreation } from './behavior';

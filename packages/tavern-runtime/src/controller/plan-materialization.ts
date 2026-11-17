@@ -10,6 +10,7 @@ import {
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
+import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type {
   WorkshopDymodVerifiedRegistryRelease,
@@ -357,7 +358,7 @@ export function materializeApplySource(
     entryKey(identity.packageId, identity.entryId)
   )));
   const createdWorldbookKeys = new Set(plan.target.packages.flatMap((pkg) => pkg.entries
-    .filter(({ kind }) => kind === 'worldbook' || kind === 'character')
+    .filter(({ kind }) => isWorkshopEntityEntryKind(kind))
     .map(({ entryId }) => entryKey(pkg.release.packageId, entryId))
     .filter((key) => !sourceWorldbookKeys.has(key))));
   const managedName = capture.managedWorldbook?.name;

@@ -10,10 +10,7 @@ import {
   type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
-import {
-  DEFAULT_VERSION_KEY,
-  PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/content/versioning/policy';
+import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
 import {
   WikiAgentKnowledgeSearchInvalidCursorError,

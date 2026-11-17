@@ -2,9 +2,6 @@
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
-import {
-  publicationAttemptLeaseExpiredFailureV1,
-} from '@daoyuan/publication/domain/attempt';
 import type {
   PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
@@ -19,25 +16,11 @@ const statusPresentations = {
 
 type PublicationPresentationStatus = keyof typeof statusPresentations;
 
-export function getPublicationExecutionAttention(publication: Readonly<{
-  status: PublicationPresentationStatus;
-  canRetry: boolean;
-  retryAvailableAt: string | null;
-}>): PublicationFailureV1 | null {
-  return publication.status === 'running'
-    && (publication.canRetry || publication.retryAvailableAt !== null)
-    ? publicationAttemptLeaseExpiredFailureV1
-    : null;
-}
-
 export function getPublicationStatusPresentation(
   status: PublicationPresentationStatus,
-  attention: PublicationFailureV1 | null,
   locale: Locale = DEFAULT_LOCALE,
 ) {
-  const { labelKey, variant } = attention === null
-    ? statusPresentations[status]
-    : { labelKey: 'interruptedpresentation.awaitingRetry', variant: 'warning' } as const;
+  const { labelKey, variant } = statusPresentations[status];
   return { label: translate(messages, locale, labelKey), variant };
 }
 

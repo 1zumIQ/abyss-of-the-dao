@@ -4,9 +4,7 @@ import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASES,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-} from '@daoyuan/previewer/domain';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
 
 import {
   localPreviewDiagnosticCodeUniverseV1,

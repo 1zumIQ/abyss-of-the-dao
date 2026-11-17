@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import {
   WorkshopHistoryTracker,
-} from '@daoyuan/editor/authoring/ui/state/workshop-history-tracker';
+} from '@daoyuan/workshop-client/shell/WorkshopHistoryTracker';
 import {
   WorkshopTavernConnectionBadgeSlot,
 } from '@daoyuan/previewer/workshop/session/WorkshopTavernConnectionBadgeSlot';

@@ -9,10 +9,6 @@ import {
   EXTERNAL_AUTH_SCHEMA_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   DPOP_CONSUMER_SCHEMA_VERSION,
-  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
-  LEGACY_AUTH_RESULT_CHANNEL_NAME,
-  LEGACY_AUTH_SESSION_CHANNEL_NAME,
-  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
   decodeAuthResultChannelMessage,
   decodeAuthSessionBroadcast,
   authSessionResponseCodec,
@@ -77,14 +73,6 @@ import type {
   StorageAccessResult,
 } from './ports';
 
-const AUTH_RESULT_STORAGE_KEYS = [
-  AUTH_SESSION_STORAGE_RESULT_KEY,
-  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
-] as const;
-const AUTH_PENDING_REDIRECT_STORAGE_KEYS = [
-  AUTH_PENDING_REDIRECT_STORAGE_KEY,
-  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
-] as const;
 const envelopeVersionSchema = z.object({
   schemaVersion: z.number().int().positive(),
 });
@@ -541,45 +529,37 @@ function storePendingRedirect(pending: PendingAuthRedirect): void {
       AUTH_PENDING_REDIRECT_STORAGE_KEY,
       JSON.stringify(encodePendingAuthRedirect(pending)),
     );
-    window.sessionStorage.removeItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY);
   } catch {
     // The validated server state still handles the normal redirect flow.
   }
 }
 
 function readPendingRedirect(): PendingAuthRedirect | undefined {
-  for (const storageKey of AUTH_PENDING_REDIRECT_STORAGE_KEYS) {
-    try {
-      const raw = window.sessionStorage.getItem(storageKey);
-      if (!raw) continue;
-      const value: unknown = JSON.parse(raw);
-      const decoded = decodePendingAuthRedirect(value);
-      if (decoded) return decoded;
-    } catch {
-      // A corrupt current record must not hide a readable legacy record.
-    }
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY);
+    if (!raw) return undefined;
+    return decodePendingAuthRedirect(JSON.parse(raw) as unknown) ?? undefined;
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 function readStoredRedirectResult(): ResolvedAuthResultMessage | null {
   try {
     const pending = readPendingRedirect();
-    for (const storageKey of AUTH_RESULT_STORAGE_KEYS) {
-      const raw = window.sessionStorage.getItem(storageKey);
-      if (!raw) continue;
-      let value: unknown;
-      try {
-        value = JSON.parse(raw);
-      } catch {
-        continue;
-      }
-      const result = resolveAuthResultMessage(value, pending?.surface);
-      if (!result) continue;
-      for (const key of AUTH_RESULT_STORAGE_KEYS) window.sessionStorage.removeItem(key);
-      for (const key of AUTH_PENDING_REDIRECT_STORAGE_KEYS) window.sessionStorage.removeItem(key);
-      return result;
+    const raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY);
+    if (!raw) return null;
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return null;
     }
+    const result = resolveAuthResultMessage(value, pending?.surface);
+    if (!result) return null;
+    window.sessionStorage.removeItem(AUTH_SESSION_STORAGE_RESULT_KEY);
+    window.sessionStorage.removeItem(AUTH_PENDING_REDIRECT_STORAGE_KEY);
+    return result;
   } catch {
     // The HttpOnly session remains available to a later explicit session read.
   }
@@ -684,25 +664,21 @@ function createNavigationPort(): AuthNavigationPort {
       return () => window.removeEventListener('message', onMessage);
     },
     subscribeResultChannel(listener) {
-      const channels: BroadcastChannel[] = [];
       const onMessage = (event: MessageEvent<unknown>) => {
         const decoded = decodeAuthResultChannelMessage(event.data);
         if (decoded) listener(decoded);
       };
-      for (const channelName of [AUTH_RESULT_CHANNEL_NAME, LEGACY_AUTH_RESULT_CHANNEL_NAME]) {
-        try {
-          const channel = new BroadcastChannel(channelName);
-          channel.addEventListener('message', onMessage);
-          channels.push(channel);
-        } catch {
-          // The opener transport can still deliver the callback result.
-        }
+      let channel: BroadcastChannel;
+      try {
+        channel = new BroadcastChannel(AUTH_RESULT_CHANNEL_NAME);
+      } catch {
+        // The opener transport can still deliver the callback result.
+        return () => undefined;
       }
+      channel.addEventListener('message', onMessage);
       return () => {
-        for (const channel of channels) {
-          channel.removeEventListener('message', onMessage);
-          channel.close();
-        }
+        channel.removeEventListener('message', onMessage);
+        channel.close();
       };
     },
   });
@@ -873,26 +849,22 @@ function createSessionBroadcastPort(): AuthSessionBroadcastPort {
       }
     },
     subscribe(listener) {
-      const channels: BroadcastChannel[] = [];
       const onMessage = (event: MessageEvent<unknown>) => {
         if (decodeAuthSessionBroadcast(event.data)) listener();
       };
-      for (const channelName of [AUTH_SESSION_CHANNEL_NAME, LEGACY_AUTH_SESSION_CHANNEL_NAME]) {
-        try {
-          const channel = new BroadcastChannel(channelName);
-          channel.addEventListener('message', onMessage);
-          channels.push(channel);
-          if (channelName === AUTH_SESSION_CHANNEL_NAME) activeChannel = channel;
-        } catch {
-          // An explicit session read still works without cross-document refresh.
-        }
+      let channel: BroadcastChannel;
+      try {
+        channel = new BroadcastChannel(AUTH_SESSION_CHANNEL_NAME);
+      } catch {
+        // An explicit session read still works without cross-document refresh.
+        return () => undefined;
       }
+      channel.addEventListener('message', onMessage);
+      activeChannel = channel;
       return () => {
-        if (activeChannel && channels.includes(activeChannel)) activeChannel = undefined;
-        for (const channel of channels) {
-          channel.removeEventListener('message', onMessage);
-          channel.close();
-        }
+        if (activeChannel === channel) activeChannel = undefined;
+        channel.removeEventListener('message', onMessage);
+        channel.close();
       };
     },
   });

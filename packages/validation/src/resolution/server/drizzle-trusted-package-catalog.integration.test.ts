@@ -21,16 +21,22 @@ import {
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
   packageReleaseCodec,
   publicationBuildCodec,
-  publicationBuildPlanCodec,
-  releaseArtifactPathname,
-  type FrozenPublicationPlanV1,
   type PackageReleasePrivateData,
 } from '@daoyuan/publication/domain';
+import {
+  publicationBuildPlanCodec,
+  type FrozenPublicationPlanV1,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  releaseArtifactPathname,
+} from '@daoyuan/publication/domain/shared';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
 import { createPublishedWorkshopValidationCatalogPort } from '@daoyuan/validation/server/published-catalog';
@@ -42,8 +48,8 @@ import { workshopDatabaseCatalogManifestSha256 } from '@daoyuan/database/tooling
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from './drizzle-trusted-package-catalog';
 
@@ -297,12 +303,11 @@ async function insertRelease(release: PackageReleasePrivateData): Promise<void> 
       object_inventory_hash, package_record_id, version, kind, environment,
       store, store_identity, public_origin, pathname, sha256, byte_length,
       mime_type, status, url, download_url, etag, content_type,
-      updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
-      created_at, written_at, verified_at, updated_at
+      updated_by_attempt_id, created_at, written_at, verified_at, updated_at
     ) values (
       $1, $2, 0, $3, $4, $5, $6, 'artifact', $7, 'private', $8, $9,
       $10, $11, $12, $13, 'verified', $14, null, $15, $13,
-      $16, $17, $18, $19, $19, $19, $19
+      $16, $17, $17, $17, $17
     )
   `, [
     release.artifact.objectId,
@@ -321,26 +326,22 @@ async function insertRelease(release: PackageReleasePrivateData): Promise<void> 
     `https://private-workshop-store.example/${release.artifact.pathname}`,
     release.artifact.etag,
     lineage.approvalDecisionId,
-    1,
-    `trusted-catalog-fixture:${release.releaseId}`,
     builtAt,
   ]);
   await testDatabase.database.query(`
     insert into workshop_publication_builds (
       build_id, release_publication_id, planned_release_id, attempt_id,
-      generation, workflow_run_id, artifact_object_id, build_plan_hash,
+      artifact_object_id, build_plan_hash,
       build_profile_hash, object_inventory_hash, build_envelope, build_hash,
       built_at, created_at
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14
+      $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12
     )
   `, [
     build.buildId,
     release.releasePublicationId,
     release.releaseId,
     lineage.approvalDecisionId,
-    1,
-    `trusted-catalog-fixture:${release.releaseId}`,
     release.artifact.objectId,
     build.buildPlanHash,
     build.buildProfileHash,
@@ -794,7 +795,7 @@ describe('current trusted catalog identity and reuse', () => {
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
     const initial = await readCatalog(port);
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
-      update workshop_release_publication_objects set updated_by_generation = 2
+      update workshop_release_publication_objects set updated_at = statement_timestamp()
       where object_id = $1
     `, [availableRelease.artifact.objectId]));
     expect(await readCatalog(port)).toBe(initial);
@@ -821,16 +822,14 @@ describe('current trusted catalog identity and reuse', () => {
           package_record_id, version, kind, asset_id, environment, store, store_identity,
           public_origin, pathname, blob_id, sha256, byte_length, normalizer_version,
           mime_type, width, height, blur_data_url, status, url, download_url, etag, content_type,
-          updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
-          created_at, written_at, verified_at, updated_at
+          updated_by_attempt_id, created_at, written_at, verified_at, updated_at
         ) select $1, release_publication_id, 1, build_plan_hash, object_inventory_hash,
           package_record_id, version, 'asset', $2, environment, 'public',
           'workshop-preview-blob-public', public_origin,
           'packages/' || package_record_id::text || '/releases/' || version || '/assets/' || $3 || '.webp',
           'sha256:' || $3, $3, 128, 'static-lossless-webp-v3', 'image/webp', 2, 2,
           'data:image/webp;base64,AAAA', status, url, url, 'asset-etag', 'image/webp',
-          updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
-          created_at, written_at, verified_at, updated_at
+          updated_by_attempt_id, created_at, written_at, verified_at, updated_at
         from workshop_release_publication_objects where object_id = $4
       `, [assetObjectId, assetId, hash, availableRelease.artifact.objectId]);
       await testDatabase.database.query(`insert into workshop_package_release_assets
@@ -883,13 +882,14 @@ describe('current trusted catalog identity and reuse', () => {
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
     const initial = await readCatalog(port);
     let rolledBackHash: string | undefined;
+    const rollback = new Error('rollback fixture');
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await expect(inTransaction(async (transaction) => {
         await transaction.execute(sql`update workshop_package_release_entries
           set default_enabled = false where release_id = ${availableRelease.releaseId}`);
         rolledBackHash = (await port.readCurrent(transaction)).catalogHash;
-        throw new Error('rollback fixture');
-      })).rejects.toThrow('rollback fixture');
+        throw rollback;
+      })).rejects.toBe(rollback);
     });
     expect(rolledBackHash).not.toBe(initial.catalogHash);
     expect((await readCatalog(port)).catalogHash).toBe(initial.catalogHash);

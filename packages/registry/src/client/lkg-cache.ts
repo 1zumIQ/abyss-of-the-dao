@@ -3,13 +3,13 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import type { RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   registrySha256Schema,
   registryTrustDomainSchema,
-  type RegistryTrustDomain,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
 
 import { readRegistryResponseBytesWithinLimit } from './bounded-response';
 

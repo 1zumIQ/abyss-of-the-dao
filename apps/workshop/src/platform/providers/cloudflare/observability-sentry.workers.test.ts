@@ -7,11 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import {
+  onWorkshopRequestError,
   registerWorkshopObservability,
   runObservedWorkshopRequest,
   workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
-import { onWorkshopRequestError } from './observability-server';
+} from './observability-server';
 
 import { recordWorkflowSentryEvents } from '../../../../tooling/testing/workflow-sentry-transport';
 

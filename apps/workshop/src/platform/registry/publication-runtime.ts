@@ -4,17 +4,13 @@ import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
-  WorkshopRegistryPublicationRecoveryService,
-  WorkshopRegistryPublicationWorkflowStepService,
-} from '@daoyuan/publication/domain';
-import type {
   WorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/persistence';
 import {
   createWorkshopBlobPlatform,
   createWorkshopRegistryCurrentPointerStore,
-  type resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
+import type { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 
 import {
@@ -22,7 +18,7 @@ import {
   loadPublishedWorkshopRegistryReviewedCardCatalog,
 } from '@daoyuan/registry/server/card-catalog';
 import { createDrizzleRegistryPublicationPersistence } from '@daoyuan/registry/server/publication/drizzle-persistence';
-import type { WorkshopRegistryMetadataQueueDrainer } from '@daoyuan/registry/server/publication/metadata-queue';
+import type { WorkshopRegistryQueueWriter } from '@daoyuan/registry/server/publication/metadata-queue';
 import {
   createWorkshopRegistryMaintenanceService,
   type WorkshopRegistryMaintenanceService,
@@ -32,9 +28,9 @@ import { createWorkshopRegistryPublicationService } from '@daoyuan/registry/serv
 import type { WorkshopRegistryConsumerCacheInvalidationService } from '@daoyuan/registry/server/publication/consumer-cache-invalidation';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
-  stepService: WorkshopRegistryPublicationWorkflowStepService;
-  recoveryService: WorkshopRegistryPublicationRecoveryService;
-  metadataQueueDrainer: WorkshopRegistryMetadataQueueDrainer;
+  stepService: Pick<ReturnType<typeof createWorkshopRegistryPublicationService>,
+    'prepareRegistryPublication' | 'classifyFailure'>;
+  queueWriter: WorkshopRegistryQueueWriter;
   maintenanceService: WorkshopRegistryMaintenanceService;
   cacheInvalidationService: WorkshopRegistryConsumerCacheInvalidationService;
 }>;
@@ -45,7 +41,7 @@ export type WorkshopRegistryPublicationRuntime = Readonly<{
  */
 type WorkshopRegistryPublicationCompositionPort = Readonly<{
   publicOrigin: string;
-  blob: ReturnType<typeof resolveWorkshopBlobProviderConfig>;
+  blob: ReturnType<typeof resolveWorkshopR2RuntimeConfig>;
   signing: WorkshopDymodSigningConfiguration;
   publicationPersistence: WorkshopPublicationPersistence<
     WorkshopDatabaseTransaction
@@ -87,9 +83,11 @@ export function createWorkshopRegistryPublicationRuntime(
   });
 
   return Object.freeze({
-    stepService: service,
-    recoveryService: service,
-    metadataQueueDrainer: service,
+    stepService: Object.freeze({
+      prepareRegistryPublication: service.prepareRegistryPublication,
+      classifyFailure: service.classifyFailure,
+    }),
+    queueWriter: service,
     maintenanceService,
     cacheInvalidationService: service,
   });

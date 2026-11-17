@@ -109,10 +109,11 @@ describe('Workshop cleanup Outbox publisher', () => {
 
   it('retains the row when Queue handoff fails', async () => {
     mocks.read.mockResolvedValue(expiryRow());
-    mocks.send.mockRejectedValue(new Error('Queue unavailable'));
+    const queueError = new Error('Queue unavailable');
+    mocks.send.mockRejectedValue(queueError);
 
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toThrow('Queue unavailable');
+      .rejects.toBe(queueError);
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
@@ -157,12 +158,13 @@ describe('Workshop cleanup Outbox publisher', () => {
 
   it('safely sends a duplicate when Queue accepted the first handoff but deletion failed', async () => {
     mocks.read.mockResolvedValue(expiryRow());
+    const removeError = new Error('database unavailable after send');
     mocks.remove
-      .mockRejectedValueOnce(new Error('database unavailable after send'))
+      .mockRejectedValueOnce(removeError)
       .mockResolvedValueOnce(true);
 
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toThrow('database unavailable after send');
+      .rejects.toBe(removeError);
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
       status: 'sent',
       outboxId,
@@ -243,13 +245,74 @@ describe('Workshop cleanup Outbox publisher', () => {
     }));
   });
 
+  it('reads past a page of rows that keep failing in the same run', async () => {
+    const rowAt = (index: number) => {
+      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
+      return expiryRow({
+        outboxId: id,
+        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
+        availableAt: now,
+        createdAt: new Date(now.getTime() - 60_000 + index),
+      });
+    };
+    const rows = Array.from({ length: 101 }, (_, index) => rowAt(index));
+    const last = rows[100]!;
+    mocks.readPage
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce([last]);
+    mocks.send.mockImplementation(async (_topic: string, payload: { data: { outboxId: string } }) => {
+      if (payload.data.outboxId !== last.outboxId) throw new Error('Queue rejected the row');
+    });
+
+    await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now))
+      .resolves.toMatchObject({ attemptedCount: 101, sentCount: 1, failedCount: 100, hasMore: false });
+    expect(mocks.readPage).toHaveBeenCalledTimes(2);
+    expect(mocks.readPage.mock.calls[1]![3]).toEqual(rows.slice(0, 100).map(row => row.outboxId));
+    expect(mocks.remove).toHaveBeenCalledWith({}, last.outboxId);
+  });
+
+  it('stops after five full pages of rows that keep failing and reports more pending', async () => {
+    const rows = Array.from({ length: 6 * 100 + 1 }, (_, index) => {
+      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
+      return expiryRow({
+        outboxId: id,
+        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
+        availableAt: now,
+        createdAt: new Date(now.getTime() - 60_000 + index),
+      });
+    });
+    mocks.readPage.mockImplementation(async (
+      _transaction: unknown,
+      _topic: string,
+      limit: number,
+      excludedOutboxIds: readonly string[],
+    ) => {
+      const excluded = new Set(excludedOutboxIds);
+      return rows.filter(row => !excluded.has(row.outboxId)).slice(0, limit);
+    });
+    mocks.send.mockRejectedValue(new Error('Queue rejected the row'));
+
+    await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now))
+      .resolves.toMatchObject({ attemptedCount: 500, sentCount: 0, failedCount: 500, hasMore: true });
+    expect(mocks.readPage).toHaveBeenCalledTimes(5);
+    expect(mocks.send).toHaveBeenCalledTimes(500);
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      operation: 'cleanup_outbox_overdue',
+      errorProjection: expect.objectContaining({
+        counters: expect.objectContaining({ attemptedItems: 500, failedItems: 500, morePending: 1 }),
+      }),
+    }));
+  });
+
   it('fails closed on an inconsistent persisted identity', async () => {
     mocks.read.mockResolvedValue(expiryRow({
       aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',
     }));
 
+    // The identity guard throws a plain Error; its message is its only identity.
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toThrow(/identity is inconsistent/u);
+      .rejects.toThrow('identity is inconsistent');
     expect(mocks.send).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
   });

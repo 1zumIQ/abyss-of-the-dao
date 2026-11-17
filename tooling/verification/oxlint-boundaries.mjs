@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { createModuleBoundaryPlugin } from './module-boundaries/eslint-plugin.mjs';
-import { createProjectModuleResolver } from './module-boundaries/resolver.ts';
+import { createProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 import { loadScopedModuleBoundaryConfig } from './module-boundaries/workspaces.ts';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));

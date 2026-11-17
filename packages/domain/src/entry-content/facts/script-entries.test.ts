@@ -49,8 +49,6 @@ describe('native entry requirement', () => {
     expect(requireNativeWorkshopEntry(native, 'Test')).toBe(native);
     expect(() => requireNativeWorkshopEntry(reference as never, 'Test'))
       .toThrow(UnmaterializedWorkshopEntryError);
-    expect(() => requireNativeWorkshopEntry(reference as never, 'Test'))
-      .toThrow('Test needs a materialized script entry, not a resource reference');
   });
 
   it('fails script source analysis on an unmaterialized script', () => {

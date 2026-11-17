@@ -6,8 +6,8 @@ export default {
   packageEntries: {
     // Attempt and report contracts and the report view model are browser-safe;
     // the report panel, analysis section and its data hooks are client code
-    // over them; attempt persistence, private report storage and the analysis
-    // Workflow core run on the server.
+    // over them; attempt persistence, private report storage, the analysis
+    // Workflow core and the attempt Agent with its Workflow wiring run on the server.
     runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe'
       : key.startsWith('./ui/') ? 'client'
         : 'server',
@@ -15,13 +15,18 @@ export default {
     // The script and report fixtures are test-support entries, which only unit tests may import.
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
-    areaRoots: [`${root}/domain`, `${root}/server`, `${root}/ui`, `${root}/workflow`],
+    areaRoots: [`${root}/agent`, `${root}/domain`, `${root}/server`, `${root}/ui`, `${root}/workflow`],
   },
   privateAreas: [
     // The Sandbox image's Node runner, which runs the analysis tools; Workers never import it.
     { id: 'script-review.sandbox', sourceRoot: `${root}/sandbox`, runtimeKind: 'build' },
   ],
   testSupportEntries: [
+    {
+      id: 'script-review.test.messages',
+      entryFile: 'packages/script-review/testing/messages.ts',
+      importPath: '@daoyuan/script-review/testing/messages',
+    },
     {
       id: 'script-review.test.report-fixtures',
       entryFile: 'packages/script-review/testing/report-fixtures.ts',
@@ -34,7 +39,22 @@ export default {
     },
   ],
   allowedEdges: {
-    'script-review.domain': ['domain.mod-content'],
+    // The attempt Agent runs the Workflow's review turn on the shared attempt
+    // Agent base, with the Agent stage's materials, tools and answer checks;
+    // its analysis wiring composes the Workflow core's stages over the App's
+    // attempt persistence and report store.
+    'script-review.agent': [
+      'agent-runtime.attempt-agent',
+      'agent-runtime.model',
+      'agent-runtime.sandbox',
+      'agent-runtime.workspace',
+      'script-review.domain',
+      'script-review.server',
+      'script-review.workflow',
+    ],
+    // Agent settings and the review SDK manifest are Script Review's own policy
+    // and contract over the shared Agent settings and SDK mechanics.
+    'script-review.domain': ['agent-runtime.sdk', 'agent-runtime.settings', 'domain.mod-content', 'domain.dymod'],
     'script-review.server': [
       'domain.entry-content.resource',
       'blob.workshop',
@@ -46,7 +66,6 @@ export default {
       'domain.entry-content.facts',
       'domain.submission',
       'script-review.domain',
-      'workflow-dispatch',
       // Analysis views and retries are gated by the actor's Script Review capability.
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
@@ -55,6 +74,8 @@ export default {
     // The analysis section loads through the Workshop data plane and sends
     // retries through its mutation client and high-risk confirmation.
     'script-review.ui': [
+      // The report names the Agent model by the shared model identity.
+      'agent-runtime.settings',
       'i18n.core',
       'i18n.react',
       'registry.ui',
@@ -73,6 +94,13 @@ export default {
       'workshop-client.shell',
     ],
     'script-review.workflow': [
+      // The Agent stage holds its gated conversation through the shared runner and retry schedule,
+      // and names the shared sandbox command tool and workspace file tools.
+      'agent-runtime.conversation',
+      'agent-runtime.model-retry',
+      'agent-runtime.sandbox',
+      'agent-runtime.settings',
+      'agent-runtime.workspace',
       // Each stage step opens a Cloudflare span correlated by the attempt's identities.
       'monitoring.tracing',
       // The Tavern Helper module text that scans examine, as publishing validation reads it.

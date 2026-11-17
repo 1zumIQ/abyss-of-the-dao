@@ -15,12 +15,4 @@ export {
   loadPublishedCardManifest,
   loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
 } from './published';
-export {
-  CARD_MANIFEST_CORE_VERSIONS,
-  CARD_MANIFEST_REGISTRY,
-  getCardManifestRegistration,
-  getCardManifestCoreVersionLineage,
-  type CardManifestCoreVersion,
-} from './version-policy';

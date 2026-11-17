@@ -7,6 +7,7 @@ import {
   WorkshopAuthoringEntryCommandSchemaVersion,
 } from '@daoyuan/editor/domain/entry-mutations';
 import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
   type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
@@ -18,7 +19,7 @@ import {
   type WorkshopAuthoringEntrySource,
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
@@ -59,7 +60,7 @@ export function createEntry(input: Readonly<{
   draftId: string;
   expectedRevision: number;
   /** Regex/script entries are created from an uploaded resource instead. */
-  type: 'worldbook' | 'character';
+  type: WorkshopEntityEntryKind;
   label: string;
 }>) {
   const { draftId, ...data } = input;
@@ -145,7 +146,7 @@ export function convertEntry(input: Readonly<{
   draftId: string;
   entryId: string;
   expectedRevision: number;
-  targetType: 'worldbook' | 'character';
+  targetType: WorkshopEntityEntryKind;
 }>): Promise<DraftSectionSaveResult> {
   const { draftId, entryId, ...data } = input;
   return requestData(

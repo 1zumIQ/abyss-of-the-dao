@@ -35,8 +35,17 @@ describe('session history markers', () => {
     },
   );
 
-  it.each([null, 'state', ['state']])(
-    'does not change native non-object history state: %p',
+  it.each([null, undefined])(
+    'marks an absent history state written by shallow URL updates: %p',
+    (state) => {
+      const marked = withSessionHistoryMarker(state, { sessionId: 'session-a', position: 1 });
+
+      expect(sessionHistoryMarker(marked)).toEqual({ sessionId: 'session-a', position: 1 });
+    },
+  );
+
+  it.each(['state', ['state']])(
+    'does not change native primitive or array history state: %p',
     (state) => {
       expect(withSessionHistoryMarker(state, { sessionId: 'session-a', position: 1 })).toBe(state);
     },

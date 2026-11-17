@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
-import {
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-} from '@daoyuan/domain/registry/snapshot';
+import { REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 
 const MiB = 1024 * 1024;

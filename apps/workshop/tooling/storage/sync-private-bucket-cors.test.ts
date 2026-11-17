@@ -18,6 +18,7 @@ function dependencies(
   };
 }
 
+// The DRIFT/CURRENT/VERIFIED log prefixes are this operator CLI's report format.
 describe('Workshop private bucket CORS synchronization', () => {
   it('maps explicit targets to their private bucket and trusted browser origins', () => {
     expect(privateBucketCorsTarget('preview')).toEqual({

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { SENTRY_MAX_VALUE_LENGTH, SENTRY_NORMALIZE_DEPTH } from '@daoyuan/monitoring/sentry';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { linkedErrorsIntegration } from '@sentry/core';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
@@ -25,13 +25,13 @@ export function cloudflareServerSentryOptions(
     : {
         dsn,
         environment: options.environment,
-        normalizeDepth: SENTRY_NORMALIZE_DEPTH,
-        maxValueLength: SENTRY_MAX_VALUE_LENGTH,
+        normalizeDepth: REPORTED_FAILURE_LIMITS.depth,
+        maxValueLength: REPORTED_FAILURE_LIMITS.textLength,
         sendDefaultPii: false,
         sendClientReports: false,
         enableLogs: false,
         defaultIntegrations: false,
-        integrations: [linkedErrorsIntegration(), linkedErrorDataIntegration()],
+        integrations: [linkedErrorsIntegration({ limit: REPORTED_FAILURE_LIMITS.causes }), linkedErrorDataIntegration()],
         skipOpenTelemetrySetup: true,
         enableRpcTracePropagation: false,
         tracePropagationTargets: [],

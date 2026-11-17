@@ -5,7 +5,7 @@ import {
   encodeExternalAuthAttemptResultRequest,
 } from '@daoyuan/auth/contracts';
 import { readAuthSessionRuntimeConfig } from '@/platform/auth/server';
-import { createDiscordSessionToken } from '@daoyuan/auth/wiki/session';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 
 import { digestExternalAuthPollSecret } from '@daoyuan/auth/wiki/external-embed';
 

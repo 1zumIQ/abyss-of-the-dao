@@ -29,9 +29,10 @@ describe('Workshop database executor', () => {
       close,
     }));
 
+    const failure = new Error('operation failed');
     await expect(execute(async () => {
-      throw new Error('operation failed');
-    }, environment)).rejects.toThrow('operation failed');
+      throw failure;
+    }, environment)).rejects.toBe(failure);
     expect(close).toHaveBeenCalledTimes(1);
   });
 

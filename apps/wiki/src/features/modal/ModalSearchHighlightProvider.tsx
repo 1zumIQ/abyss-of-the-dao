@@ -2,14 +2,15 @@
 
 import type { ReactNode } from 'react';
 
-import { useModalInteractionContext } from '@/features/modal/navigation/ModalInteractionProvider';
+import { useOptionalModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { SearchHighlightLocationProvider } from '@/shared/search/SearchHighlight';
 
+function selectGalleryBackgroundSearch(state: ModalInteractionState | null): string | undefined {
+  return state?.variant === 'gallery' ? state.backgroundSearch : undefined;
+}
+
 export function ModalSearchHighlightProvider({ children }: { children: ReactNode }) {
-  const modalInteraction = useModalInteractionContext();
-  const fallbackSearch = modalInteraction?.variant === 'gallery'
-    ? modalInteraction.backgroundSearch
-    : undefined;
+  const fallbackSearch = useOptionalModalInteractionSelector(selectGalleryBackgroundSearch);
 
   return (
     <SearchHighlightLocationProvider fallbackSearch={fallbackSearch}>

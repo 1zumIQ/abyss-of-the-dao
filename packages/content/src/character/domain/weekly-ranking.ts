@@ -1,4 +1,5 @@
-import { realmSortWeight, type CharacterRecord } from './character';
+import { realmSortWeight } from './character';
+import type { CharacterRecord } from './contracts';
 
 export type WeeklySortableCharacter = Pick<CharacterRecord, 'id' | 'name' | 'realmTier'>;
 

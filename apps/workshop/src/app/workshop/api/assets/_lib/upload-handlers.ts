@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/assets/server/drizzle-upload-persistence';
 import { createWorkshopImageUploadOperations } from '@daoyuan/assets/server/upload-operations';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
+import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   createWorkshopAssetUploadHttpHandlers,

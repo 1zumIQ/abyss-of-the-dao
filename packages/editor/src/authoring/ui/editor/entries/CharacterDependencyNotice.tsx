@@ -8,7 +8,7 @@ import { messages } from './messages';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import useSWR from 'swr';
 
-import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';

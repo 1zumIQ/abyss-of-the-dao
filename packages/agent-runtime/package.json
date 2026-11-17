@@ -1,0 +1,44 @@
+{
+  "name": "@daoyuan/agent-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./attempt-agent": "./src/attempt-agent.ts",
+    "./conversation": "./src/conversation.ts",
+    "./model": "./src/model.ts",
+    "./model-retry": "./src/model-retry.ts",
+    "./published-sdk": "./src/published-sdk.ts",
+    "./sandbox": "./src/sandbox.ts",
+    "./sdk": "./src/sdk.ts",
+    "./sdk-publication": "./src/sdk-publication.ts",
+    "./settings": "./src/settings.ts",
+    "./workspace": "./src/workspace.ts",
+    "./testing/agents-sdk": "./testing/agents-sdk.ts",
+    "./testing/cloudflare-workflows": "./testing/cloudflare-workflows.ts",
+    "./testing/attempt-agent": "./testing/attempt-agent.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/openai": "catalog:",
+    "@cloudflare/think": "catalog:",
+    "agents": "catalog:",
+    "ai": "catalog:",
+    "server-only": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

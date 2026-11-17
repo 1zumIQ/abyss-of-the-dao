@@ -6,7 +6,7 @@ import type { Target } from '@daoyuan/cli/target';
 
 import { contentDigest, sameContent, type LocalRegexArtifact } from '../creator/artifact';
 import {
-  approveSubmission,
+  submitReviewDecision,
   readDraftEntry,
   readPublication,
   readSubmission,
@@ -200,7 +200,9 @@ export async function approve(
   const detail = await readSubmission(client, submissionId);
   const existing = approvedPublication(detail);
   if (existing !== null) return { releasePublicationId: existing, changed: false };
-  const { changed, decision } = await approveSubmission(client, { submissionId, mutationToken: detail.mutationToken, note });
+  const { changed, decision } = await submitReviewDecision(client, {
+    submissionId, mutationToken: detail.mutationToken, action: 'approve', note,
+  });
   if (decision.outcome !== 'approved') throw failed(`Submission ${submissionId} is ${decision.outcome}, not approved`);
   return { releasePublicationId: decision.releasePublication.releasePublicationId, changed };
 }

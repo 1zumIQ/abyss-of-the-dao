@@ -62,6 +62,16 @@ async function installWorkshopBootstrapInDocument({
   nativeCharacterRefresh?: boolean;
 }>): Promise<void> {
   type Subscription = Readonly<{ stop(): void }>;
+  // Workshop subscribes to chat and Worldbook changes, and character-pool
+  // preparation follows generation and World Info activation.
+  const SUBSCRIBED_HOST_EVENTS = new Set([
+    'chat_id_changed',
+    'worldinfo_updated',
+    'GENERATION_AFTER_COMMANDS',
+    'generation_ended',
+    'generation_stopped',
+    'world_info_activated',
+  ]);
   type FixtureState = TavernFixture & {
     cardName: string;
     bindings: { primary: string | null; additional: string[] };
@@ -193,11 +203,7 @@ async function installWorkshopBootstrapInDocument({
         && fixture.buttons.some((button) => (
           `button-event:${button.name}` === event
         ));
-      if (
-        event !== 'chat_id_changed'
-        && event !== 'worldinfo_updated'
-        && !isConfiguredButtonEvent
-      ) {
+      if (!SUBSCRIBED_HOST_EVENTS.has(event) && !isConfiguredButtonEvent) {
         throw new Error('Unexpected fixture event');
       }
       const listeners = fixture.listeners.get(event) ?? new Set();

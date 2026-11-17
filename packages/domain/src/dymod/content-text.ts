@@ -32,15 +32,13 @@ export const workshopContentKeywordsSchema = z.array(
   z.string().max(WORKSHOP_CONTENT_LIMITS.keyword),
 ).max(WORKSHOP_CONTENT_LIMITS.keywords);
 
-export const workshopNormalizedTextSchema = normalizedTextSchema;
-
-export const workshopNormalizedLabelSchema = workshopNormalizedTextSchema
+export const workshopNormalizedLabelSchema = normalizedTextSchema
   .min(1)
   .refine((value) => value === value.trim(), {
     message: 'Label must not have surrounding whitespace',
   });
 
-export const workshopEntryTextSchema = workshopNormalizedTextSchema
+export const workshopEntryTextSchema = normalizedTextSchema
   .max(WORKSHOP_CONTENT_NAME_MAX_LENGTH);
 
 export const workshopEntryLabelSchema = workshopNormalizedLabelSchema

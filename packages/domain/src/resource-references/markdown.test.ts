@@ -15,11 +15,12 @@ const renameSnow = (source: string) => rewriteMarkdownResourceReferences({
 describe('Markdown resource references', () => {
   it('counts a definition shared by links and images once, not every citation', () => {
     const source = `${'[snow][portrait] ![snow][portrait]\n\n'.repeat(20)}[portrait]: ./assets/snow.webp\n`;
-    const transformDestination = () => `https://public.example/${'x'.repeat(100)}`;
-    const expected = transformMarkdownResourceReferences({ source, transformDestination });
+    const destination = `https://public.example/${'x'.repeat(100)}`;
+    // Only the one definition is rewritten, so the output fits a budget of exactly its own size.
+    const expectedSource = `${'[snow][portrait] ![snow][portrait]\n\n'.repeat(20)}[portrait]: ${destination}\n`;
     expect(transformMarkdownResourceReferences({
-      source, transformDestination, maxBytes: Buffer.byteLength(expected.source),
-    })).toEqual(expected);
+      source, transformDestination: () => destination, maxBytes: Buffer.byteLength(expectedSource),
+    })).toEqual({ source: expectedSource, changed: true });
   });
 
   it('does not count synthetic URL prefixes of unchanged GFM autolinks', () => {

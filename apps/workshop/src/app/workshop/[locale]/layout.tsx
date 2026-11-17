@@ -17,7 +17,7 @@ import { WorkshopImageAdapterProvider } from '@/platform/image/client/provider';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 import '../../globals.css';
 

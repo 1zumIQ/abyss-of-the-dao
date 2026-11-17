@@ -1,6 +1,6 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
-import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/identity-contracts';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -555,7 +555,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('preserves boundary-sized release titles through inventory and interaction projections', () => {
-    const worldbookTitle = '界'.repeat(WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH);
+    const worldbookTitle = '界'.repeat(IMAGE_NAME_MAX_LENGTH);
     const regexTitle = `${'界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2)}🌌`;
     const release = hydratedRelease(releaseDocument({
       worldbook: worldbookTitle,

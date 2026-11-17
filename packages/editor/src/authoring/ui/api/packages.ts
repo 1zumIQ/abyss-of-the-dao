@@ -2,7 +2,7 @@
 import {
   createdNextVersionDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
-} from '@daoyuan/editor/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain';
 import {
   authorRejectedRevisionTransportResponseSchemaV1,
   authorSubmissionRejectionTransportResponseSchemaV1,

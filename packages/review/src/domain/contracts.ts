@@ -6,21 +6,25 @@ import { z } from 'zod';
 
 import {
   assetIdSchema,
-  dlcPackageSchemaV1,
-  labelSchema,
-  modPackageSchemaV1,
-  normalizedTextSchema,
-  packageVersionSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   reviewFeedbackSchemaV1,
 } from './feedback';
+import { reviewPresenceReviewersSchemaV1 } from './presence';
 import {
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';
 import { reviewDiffDataSchemaV1 } from '@daoyuan/domain/content-diff';
-import { workshopRoleSchema } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  workshopPublisherReferenceSchemaV1,
+  workshopRoleSchema,
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
@@ -48,15 +52,6 @@ export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
 export const reviewSubmissionIdSchema = z.uuidv7();
 const reviewDecisionIdSchema = z.uuidv7();
 
-export {
-  releasePublicationStatusSchema,
-};
-
-const packageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
-
 export const reviewSubmissionLineageSchemaV1 = z.strictObject({
   submissionId: reviewSubmissionIdSchema,
   packageRecordId: z.uuidv7(),
@@ -72,7 +67,7 @@ export const reviewSubmissionLineageSchemaV1 = z.strictObject({
 });
 
 const reviewFeedbackInputSchemaV1 = z.strictObject({
-  message: labelSchema.max(1_000),
+  message: workshopNormalizedLabelSchema.max(1_000),
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
 });
@@ -85,7 +80,7 @@ export const reviewFeedbackCodec = createSingleVersionEnvelopeCodec({
 });
 
 const reviewRejectionReadShapeV1 = {
-  reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+  reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
   feedback: z.array(reviewFeedbackSchemaV1).max(MAX_REVIEW_FEEDBACK_ITEMS),
 } as const;
 
@@ -96,7 +91,7 @@ export const reviewDecisionActionSchemaV1 = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('reject'),
-    reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+    reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
     feedback: z.array(reviewFeedbackInputSchemaV1)
       .max(MAX_REVIEW_FEEDBACK_ITEMS)
       .default([]),
@@ -182,8 +177,20 @@ export const reviewQueueCursorSchemaV1 = z.strictObject({
   submissionId: reviewSubmissionIdSchema,
 });
 
+/** Waiting longer than this is past the review target and joins the overdue lane. */
+export const REVIEW_QUEUE_OVERDUE_HOURS = 48;
+
+/**
+ * The desk's triage lanes over waiting submissions: all of them, those waiting past the review
+ * target, those whose checks changed since submission (they are rechecked at approval), and those
+ * that carry Tavern Helper scripts, whose advisory analysis a reviewer reads first.
+ */
+export const reviewQueueLaneSchemaV1 = z.enum(['all', 'overdue', 'stale', 'scripts']);
+
 const listReviewQueueDataSchemaV1 = z.object({
-  packageType: z.enum(['all', 'dlc', 'mod']).default('all'),
+  packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
+  lane: reviewQueueLaneSchemaV1.default('all'),
+  /** Queue pages run oldest first; the cursor is the last row shown. */
   cursor: reviewQueueCursorSchemaV1.nullable().default(null),
   limit: z.number().int().min(1).max(MAX_REVIEW_QUEUE_PAGE_SIZE).default(30),
 });
@@ -195,12 +202,12 @@ export const listReviewQueueQuerySchemaV1 = createEnvelopeSchema(
 
 export const reviewQueueItemSchemaV1 = z.strictObject({
   ...reviewSubmissionLineageSchemaV1.shape,
-  packageType: z.enum(['dlc', 'mod']),
-  displayName: labelSchema,
+  packageType: packageTypeSchemaV1,
+  displayName: workshopNormalizedLabelSchema,
   ownerProfileId: z.uuidv7().nullable(),
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType }, context) => {
-  if (!packageId.startsWith(`${packageType}:`)) {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -220,15 +227,58 @@ export const reviewQueueItemSchemaV1 = z.strictObject({
   }
 });
 
-export const reviewQueueReadModelSchemaV1 = z.object({
-  items: z.array(reviewQueueItemSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
-  nextCursor: reviewQueueCursorSchemaV1.nullable(),
-});
-
 export const reviewValidationStaleReasonSchemaV1 = z.enum([
   'ruleset_changed',
   'catalog_changed',
 ]);
+
+const reviewCountSchema = z.number().int().nonnegative().safe();
+
+/**
+ * What a queue row shows beside the submission, all read in the queue's one query: the work's
+ * publisher (official DLC has none), the released version an update builds on (null for a new
+ * work), the submission-time validation counts and why they no longer hold, how many images,
+ * Tavern Helper scripts and regex scripts the submission carries, and the reviewers who have it
+ * open. A passing report gates every submission, so it carries no errors.
+ */
+export const reviewQueueRowSchemaV1 = z.strictObject({
+  submission: reviewQueueItemSchemaV1,
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
+  baseVersion: packageVersionSchema.nullable(),
+  checks: z.strictObject({
+    warningCount: reviewCountSchema,
+    infoCount: reviewCountSchema,
+    staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
+  }),
+  contents: z.strictObject({
+    imageCount: reviewCountSchema,
+    scriptCount: reviewCountSchema,
+    regexCount: reviewCountSchema,
+  }),
+  reviewers: reviewPresenceReviewersSchemaV1,
+}).superRefine(({ submission, publisher }, context) => {
+  if ((submission.packageType === 'dlc') !== (publisher === null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publisher'],
+      message: 'Official DLC has no publisher while a MOD names its own',
+    });
+  }
+});
+
+/** How many waiting submissions each triage lane holds under the current type filter. */
+export const reviewQueueLaneCountsSchemaV1 = z.strictObject({
+  waiting: reviewCountSchema,
+  overdue: reviewCountSchema,
+  stale: reviewCountSchema,
+  scripts: reviewCountSchema,
+});
+
+export const reviewQueueReadModelSchemaV1 = z.object({
+  lanes: reviewQueueLaneCountsSchemaV1,
+  items: z.array(reviewQueueRowSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
+  nextCursor: reviewQueueCursorSchemaV1.nullable(),
+});
 
 const reviewValidationEvidenceSchemaV1 = z.strictObject({
   isStale: z.boolean(),
@@ -383,3 +433,6 @@ export type SubmissionRejectionReadModelV1 = z.infer<
 >;
 export type RejectedRevisionReadModelV1 = z.infer<typeof rejectedRevisionReadModelSchemaV1>;
 export type WorkshopReviewErrorCode = z.infer<typeof workshopReviewErrorCodeSchema>;
+
+export type ReviewQueueLaneV1 = z.infer<typeof reviewQueueLaneSchemaV1>;
+export type ReviewQueueRowV1 = z.infer<typeof reviewQueueRowSchemaV1>;

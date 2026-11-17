@@ -2,9 +2,8 @@ import 'server-only';
 
 import type { WorkshopImageProviderFailureReason } from '@daoyuan/domain/assets';
 
-export type PublicationImageVerificationSite = 'source' | 'readback';
 export type PublicationImageProviderPhase =
-  `${PublicationImageVerificationSite}_${'main' | 'lqip'}_${'info' | 'output' | 'stream'}`;
+  `${'main' | 'lqip'}_${'info' | 'output' | 'stream'}`;
 export type PublicationImageProviderReason = WorkshopImageProviderFailureReason
   | 'provider_decode_mismatch'
   | 'provider_output_mismatch'

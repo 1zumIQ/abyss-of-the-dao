@@ -11,7 +11,7 @@ import { z } from 'zod';
 import type { WorkshopDeploymentTarget } from '../deployment/contracts';
 
 const sharedRuntimeVariableNames = Object.freeze([
-  'APPLAUSE_IP_HMAC_SECRET',
+  'CONSUMER_SUBJECT_HMAC_SECRET',
   'DAOYUAN_AUTH_ORIGIN',
   'DAOYUAN_AUTH_SESSION_SECRET',
   'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',

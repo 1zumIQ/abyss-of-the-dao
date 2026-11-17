@@ -78,6 +78,7 @@ export function RouteErrorScreen({
     <div role="alert" aria-live="assertive" aria-atomic="true">
       <StatePanel
         icon={<CircleAlert strokeWidth={1.5} />}
+        tone="error"
         title={title}
         description={description}
         action={<Button type="button" onClick={retry}>{actionLabel}</Button>}

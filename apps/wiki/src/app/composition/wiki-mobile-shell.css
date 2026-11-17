@@ -10,6 +10,10 @@
     display: flex;
   }
 
+  .c-mobile-float {
+    display: grid;
+  }
+
   .c-mobile-tabbar__item.c-wiki-main-navigation-link {
     opacity: 1;
   }
@@ -71,6 +75,7 @@
     );
     padding-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.125rem) + env(safe-area-inset-bottom, 0rem) + 1rem
+      + var(--mobile-shell-float-clearance, 0rem)
     );
   }
 
@@ -127,29 +132,25 @@
   }
 
 
-  /* Character and lore properties form a continuous list with thin dividers. */
-  .c-character-detail__reader-panel .c-info-grid,
-  .c-lore-info-grid {
+  /* Character properties form a continuous list with thin dividers. */
+  .c-character-detail__reader-panel .c-info-grid {
     grid-template-columns: 1fr;
     gap: 0;
   }
 
-  .c-character-detail__reader-panel .c-info-grid div,
-  .c-lore-info-grid div {
+  .c-character-detail__reader-panel .c-info-grid div {
     border: none;
     border-radius: 0;
     background: none;
     padding: 0.625rem 0;
   }
 
-  .c-character-detail__reader-panel .c-info-grid .c-info-grid__alias,
-  .c-lore-info-grid .c-info-grid__alias {
+  .c-character-detail__reader-panel .c-info-grid .c-info-grid__alias {
     background: none;
     border-color: transparent;
   }
 
-  .c-character-detail__reader-panel .c-info-grid div + div,
-  .c-lore-info-grid div + div {
+  .c-character-detail__reader-panel .c-info-grid div + div {
     border-block-start: 0.0625rem solid var(--mobile-shell-hairline);
   }
 }

@@ -2,69 +2,33 @@ import 'server-only';
 
 import type { RegistryPublicationRequestKind } from './persistence';
 
+export const REGISTRY_REDRIVE_PAGE_SIZE = 32;
+
 export type RegistryMetadataPublicationRequestKind = Exclude<
   RegistryPublicationRequestKind,
   'release_published'
 >;
 
-export type RegistryMetadataQueueDrainResult =
-  | Readonly<{ status: 'empty' }>
-  | Readonly<{
-      status: 'blocked';
-      requestId: string;
-      kind: RegistryPublicationRequestKind;
-      reason: 'release_workflow' | 'active_writer';
-      leaseExpiresAt: string | null;
-    }>
+export type RegistryQueueWriteResult =
+  | Readonly<{ status: 'unchanged'; refreshRequestId?: string }>
   | Readonly<{
       status: 'succeeded';
       requestId: string;
-      kind: RegistryMetadataPublicationRequestKind;
+      kind: RegistryPublicationRequestKind;
       generation: string;
-      changed: boolean;
       recovery: 'committed' | 'recovered';
-      /** Exact serialized-queue observation after this request finalized. */
-      hasMore: boolean;
     }>
   | Readonly<{
-      status: 'failed' | 'reconciliation_required';
-      /** In-memory diagnostic only; never part of the durable Queue message or ledger. */
-      cause?: unknown;
+      status: 'failed';
       requestId: string;
-      kind: RegistryMetadataPublicationRequestKind;
-      failure: Readonly<{
-        code: string;
-        phase: 'prepare' | 'compose' | 'publish_objects' | 'sign' | 'switch_pointer' | 'reconcile';
-        retryable: boolean;
-      }>;
+      kind: RegistryPublicationRequestKind;
+      cause: unknown;
+      failure: Readonly<{ code: string; phase: string; retryable: boolean }>;
     }>;
 
-export type RegistryMetadataQueueBlockedResult = Extract<
-  RegistryMetadataQueueDrainResult,
-  { status: 'blocked' }
->;
-
-/** Names the serialized-queue head that blocked a multi-step drain. */
-export class RegistryMetadataQueueBlockedError extends Error {
-  constructor(
-    readonly blocked: RegistryMetadataQueueBlockedResult,
-    options?: ErrorOptions,
-  ) {
-    super(
-      `Registry metadata queue is blocked by ${blocked.kind} request `
-      + `${blocked.requestId} (${blocked.reason}, lease `
-      + `${blocked.leaseExpiresAt ?? 'none'})`,
-      options,
-    );
-    this.name = 'RegistryMetadataQueueBlockedError';
-  }
-}
-
-/**
- * The owner-aligned consumer for public Registry metadata mutations. Release
- * requests remain owned by their Workflow because its core and Registry
- * ledgers must finalize in one transaction.
- */
-export interface WorkshopRegistryMetadataQueueDrainer {
-  drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult>;
+export interface WorkshopRegistryQueueWriter {
+  /** Resolve a possibly committed pointer before selecting another request or reading the head. */
+  recoverReadySnapshot(): Promise<RegistryQueueWriteResult>;
+  publishRequest(requestId: string): Promise<RegistryQueueWriteResult>;
+  readPendingRequestIds(afterRequestId?: string): Promise<readonly string[]>;
 }

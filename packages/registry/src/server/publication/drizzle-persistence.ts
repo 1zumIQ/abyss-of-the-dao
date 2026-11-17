@@ -1,24 +1,33 @@
 import 'server-only';
 
+import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-
 import {
-  claimNextRequest,
+  workshopPackageReleases,
+  workshopPackages,
+  workshopPublisherProfiles,
+  workshopRegistryPublicationRequests,
+  workshopRegistrySnapshots,
+} from '@daoyuan/database/workshop/schema';
+import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
+
+import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
+import { REGISTRY_REDRIVE_PAGE_SIZE } from './metadata-queue';
+import {
   lockNonterminalReleaseRequest,
   prepareRequest,
   readReleaseDocumentObject,
-  renewClaim,
+  startRequest,
 } from './drizzle-persistence-requests';
 import {
   hasPublishedReleases,
-  hasQueuedRequests,
   lockPackageWithdrawalReservation,
   readReleasePackageProjection,
 } from './drizzle-persistence-metadata';
 import {
+  completeWithoutPublishing,
   finalizePostCas,
   planIndexSnapshot,
-  readFinalizedPostCasReconciliationState,
   readPostCasReconciliationState,
   recordObjectVerified,
   recordObjectWritten,
@@ -33,6 +42,7 @@ import {
   environmentSchema,
   idempotencyReadInputSchema,
   parseInput,
+  persistenceError,
   protect,
   readHeadRow,
   readObjectRow,
@@ -43,7 +53,35 @@ import {
   requestIdSchema,
   uuidV7Schema,
 } from './drizzle-persistence-records';
-import type { RegistryPublicationPersistence } from './persistence';
+import type { RegistryPublicationPersistence, RegistryPublicationRequestRead } from './persistence';
+
+async function isSuperseded(
+  transaction: WorkshopDatabaseTransaction,
+  request: RegistryPublicationRequestRead,
+): Promise<boolean> {
+  const source = request.source;
+  switch (source.kind) {
+    case 'package_withdrawn':
+    case 'package_restored': {
+      const [row] = await transaction.select({ revision: workshopPackages.availabilityRevision })
+        .from(workshopPackages).where(eq(workshopPackages.packageRecordId, source.packageRecordId));
+      return row !== undefined && row.revision > source.availabilityRevision;
+    }
+    case 'release_yanked':
+    case 'release_restored': {
+      const [row] = await transaction.select({ revision: workshopPackageReleases.availabilityRevision })
+        .from(workshopPackageReleases).where(eq(workshopPackageReleases.releaseId, source.releaseId));
+      return row !== undefined && row.revision > source.availabilityRevision;
+    }
+    case 'publisher_profile_changed': {
+      const [row] = await transaction.select({ revision: workshopPublisherProfiles.publicProjectionRevision })
+        .from(workshopPublisherProfiles).where(eq(workshopPublisherProfiles.publisherId, source.publisherId));
+      return row !== undefined && row.revision > source.publicProjectionRevision;
+    }
+    default:
+      return false;
+  }
+}
 
 export function createDrizzleRegistryPublicationPersistence():
 RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
@@ -54,15 +92,47 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
     prepareRequest: (transaction, input) => protect(
       () => prepareRequest(transaction, input, persistence),
     ),
-    claimNextRequest: (transaction, input) => protect(
-      () => claimNextRequest(transaction, input),
+    startRequest: (transaction, requestId) => protect(() => startRequest(transaction, requestId)),
+    completeWithoutPublishing: (transaction, requestId) => protect(
+      () => completeWithoutPublishing(transaction, requestId),
     ),
-    hasQueuedRequests: (transaction, input) => protect(
-      () => hasQueuedRequests(transaction, input),
-    ),
-    renewClaim: (transaction, input) => protect(
-      () => renewClaim(transaction, input),
-    ),
+    isSuperseded: (transaction, request) => protect(() => isSuperseded(transaction, request)),
+    readCurrentPackageSource: (transaction, request) => protect(async () => {
+      if (
+        request.source.kind !== 'package_restored'
+        && request.source.kind !== 'package_withdrawn'
+      ) throw persistenceError('invalid_input', 'Registry request has no package availability source');
+      const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(request.environment, persistence);
+      const current = await authority.readCurrentPackageAvailabilityTarget(transaction, request.source.packageRecordId);
+      if (current.source.availabilityRevision !== request.source.availabilityRevision) return null;
+      return registrySnapshotPublicationSourceCodec.encode(current.source);
+    }),
+    readPendingRequestIds: (transaction, environment, afterRequestId) => protect(async () => {
+      const request = workshopRegistryPublicationRequests;
+      const rows = await transaction.select({ requestId: request.requestId })
+        .from(request)
+        .where(and(
+          eq(request.environment, parseInput(environmentSchema, environment)),
+          inArray(request.status, ['pending', 'running']),
+          afterRequestId === undefined ? undefined : gt(request.requestId, parseInput(requestIdSchema, afterRequestId)),
+        ))
+        // This order is a scan cursor only. Delivery always addresses one request.
+        .orderBy(asc(request.requestId))
+        .limit(REGISTRY_REDRIVE_PAGE_SIZE + 1);
+      return rows.map(({ requestId }) => requestId);
+    }),
+    readReadySnapshotRequestId: (transaction, environment) => protect(async () => {
+      const snapshot = workshopRegistrySnapshots;
+      const rows = await transaction.select({ requestId: snapshot.requestId })
+        .from(snapshot).where(and(
+          eq(snapshot.environment, parseInput(environmentSchema, environment)),
+          eq(snapshot.status, 'ready'),
+        )).limit(2);
+      if (rows.length > 1) {
+        throw persistenceError('data_integrity', 'Registry has more than one ready snapshot');
+      }
+      return rows[0]?.requestId ?? null;
+    }),
     readRequest: (transaction, requestIdInput) => protect(async () => {
       const requestId = parseInput(requestIdSchema, requestIdInput);
       const row = await readRequestRow(transaction, requestId);
@@ -117,9 +187,6 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
     ),
     readPostCasReconciliationState: (transaction, fence) => protect(
       () => readPostCasReconciliationState(transaction, fence),
-    ),
-    readFinalizedPostCasReconciliationState: (transaction, requestId) => protect(
-      () => readFinalizedPostCasReconciliationState(transaction, requestId),
     ),
     readReleasePackageProjection: (transaction, input) => protect(
       () => readReleasePackageProjection(transaction, input, persistence),

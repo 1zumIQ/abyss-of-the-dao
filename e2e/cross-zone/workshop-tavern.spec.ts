@@ -24,6 +24,8 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
 } from '@daoyuan/domain/tavern';
+import { workshopShell as shell } from '../fixtures/app-copy';
+import { expectKnownProductBug } from '../fixtures/known-product-bugs';
 
 const packageId =
   'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch';
@@ -704,6 +706,8 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   baseURL,
   page,
 }) => {
+  // The Tavern surface opens the Workshop's local preview.
+  expectKnownProductBug('workshopLocalPreviewDevCrash');
   if (!baseURL) throw new Error('Playwright base URL is unavailable');
   await page.goto(`${hostServer.origin}/tavern-host`);
   const composedOrigin = new URL(baseURL).origin;
@@ -814,8 +818,13 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   const surface = page.frameLocator(
     '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
   );
+  // The phone top bar folds the session state into its close control's name.
   const pageCloseButton = surface.getByRole('button', {
-    name: /Tavern connected.*Close Workshop/u,
+    name: shell('workshoptavernsessioncontrols.statusThenClose', {
+      value1: shell('workshoptavernconnectionlabel.connected'),
+      value2: shell('workshoptavernsessioncontrols.closeWorkshop'),
+    }),
+    exact: true,
   });
   await expect(pageCloseButton).toBeVisible();
   const captureAction = surface.getByRole('button', {

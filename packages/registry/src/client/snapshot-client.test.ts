@@ -1,19 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   RegistrySnapshotFreshnessError,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   registryIndexWireSchemaV4,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/authority';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
 
 import {
   workshopRegistryLkgPointerCodec,
@@ -21,7 +25,6 @@ import {
   type WorkshopRegistryCacheStorage,
 } from './lkg-cache';
 import {
-  WorkshopRegistrySnapshotUnavailableError,
   NETWORK_DEADLINE_MS,
   acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesCapability,
@@ -146,14 +149,6 @@ class BlockingRegistryCacheStorage implements WorkshopRegistryCacheStorage {
       },
     };
   }
-}
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {

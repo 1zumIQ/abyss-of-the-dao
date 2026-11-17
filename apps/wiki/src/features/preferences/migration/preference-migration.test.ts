@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   MIGRATION_MAX_FAVORITES,
-  MIGRATION_MAX_FAVORITE_NAME_LENGTH,
   buildMigrationCode,
   buildMigrationImportUrl,
   createMigrationPayload,
@@ -14,6 +14,7 @@ import {
   validateMigrationFavorites,
   type MigrationPayload,
 } from "./preference-migration";
+import { encodeFavoriteListPreference, favoriteListStorageCodec } from '../preference-storage-codecs';
 
 function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string }): T {
   if (!result.ok) {
@@ -23,27 +24,23 @@ function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string
 }
 
 function encodeUnknownPayload(value: unknown): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(value));
-  let binary = '';
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
+  return encodeBase64Url(new TextEncoder().encode(JSON.stringify(value)));
+}
 
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+function workshopEntryId(index: number): string {
+  return `workshop:0198c0de-0000-7000-8000-${String(index).padStart(12, '0')}`;
 }
 
 function decodeUnknownPayload(code: string): unknown {
-  const base64 = code.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(base64);
-  return JSON.parse(new TextDecoder().decode(
-    Uint8Array.from(binary, (character) => character.charCodeAt(0)),
-  )) as unknown;
+  const bytes = decodeCanonicalBase64Url(code);
+  if (bytes === null) throw new TypeError('Expected a canonical migration code');
+  return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
 }
 
 describe('preference migration helpers', () => {
-  it('encodes current envelopes and decodes normalized payloads with Chinese favorite names', () => {
+  it('encodes current envelopes and decodes normalized payloads with favorite entry IDs', () => {
     const code = expectOk(buildMigrationCode({
-      favorites: ['韩立', '林若悠'],
+      favorites: ['wiki:139', 'wiki:2'],
       defaultVersion: 'v52',
       returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       exportedAt: '2026-07-02T00:00:00.000Z',
@@ -51,36 +48,57 @@ describe('preference migration helpers', () => {
 
     expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(decodeUnknownPayload(code)).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
-        favorites: ['韩立', '林若悠'],
+        favorites: ['wiki:139', 'wiki:2'],
         defaultVersion: 'v52',
         returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
         exportedAt: '2026-07-02T00:00:00.000Z',
       },
     });
     expect(expectOk(decodeMigrationCode(code))).toEqual({
-      favorites: ['韩立', '林若悠'],
+      favorites: ['wiki:139', 'wiki:2'],
       defaultVersion: 'v52',
       returnTo: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
       exportedAt: '2026-07-02T00:00:00.000Z',
     });
   });
 
-  it('normalizes legacy v1 and strips unknown current fields', () => {
-    const expected = {
-      favorites: ['韩立'],
+  it('keeps Workshop favorites through export, import and merge', () => {
+    const workshop = [workshopEntryId(1), workshopEntryId(2)];
+    const code = expectOk(buildMigrationCode({
+      favorites: [workshop[0], 'wiki:139', workshop[1]],
+      returnTo: '/packages/dlc%3Adaoyuan.template_character',
+      exportedAt: '2026-11-10T00:00:00.000Z',
+    }));
+
+    const { favorites } = expectOk(decodeMigrationCode(code));
+    expect(favorites).toEqual([workshop[0], 'wiki:139', workshop[1]]);
+    expect(mergeImportedFavoriteLists(favorites, [workshop[1]!, 'wiki:2']))
+      .toEqual([workshop[0], 'wiki:139', workshop[1], 'wiki:2']);
+    expect(favoriteListStorageCodec.decodeJson(encodeFavoriteListPreference(favorites)).data).toEqual(favorites);
+  });
+
+  it('converts v1 and v2 favorite names to entry IDs and strips unknown fields', () => {
+    const fields = {
       defaultVersion: 'v51' as const,
       returnTo: '/v51',
       exportedAt: '2026-07-02T00:00:00.000Z',
     };
+    const expected = { favorites: ['wiki:139'], ...fields };
     expect(expectOk(decodeMigrationCode(encodeUnknownPayload({
       schemaVersion: 1,
-      ...expected,
+      favorites: ['韩立'],
+      ...fields,
       ignored: true,
     })))).toEqual(expected);
     expect(expectOk(decodeMigrationCode(encodeUnknownPayload({
       schemaVersion: 2,
+      data: { favorites: ['韩立'], ...fields, ignored: true },
+      ignoredEnvelopeField: true,
+    })))).toEqual(expected);
+    expect(expectOk(decodeMigrationCode(encodeUnknownPayload({
+      schemaVersion: 3,
       data: { ...expected, ignored: true },
       ignoredEnvelopeField: true,
     })))).toEqual(expected);
@@ -93,21 +111,37 @@ describe('preference migration helpers', () => {
       'eyJzY2hlbWFWZXJzaW9uIjoxLCJmYXZvcml0ZXMiOlsi6Z-p56uLIiwi5p6X6Iul5oKgIl0sImRlZmF1bHRWZXJzaW9uIjoidjUxIiwicmV0dXJuVG8iOiIvdjUxIiwiZXhwb3J0ZWRBdCI6IjIwMjYtMDctMDJUMDA6MDA6MDAuMDAwWiJ9';
 
     expect(expectOk(decodeMigrationCode(frozenMigrationPayloadV1Code))).toEqual({
-      favorites: ['韩立', '林若悠'],
+      favorites: ['wiki:139', 'wiki:2'],
       defaultVersion: 'v51',
       returnTo: '/v51',
       exportedAt: '2026-07-02T00:00:00.000Z',
     });
   });
 
+  it('decodes a v2 migration code as frozen bytes, dropping names the registry does not know', () => {
+    // Base64url of {"schemaVersion":2,"data":{"favorites":["林若悠","云无羁","宫银叶","林若悠"],
+    // "defaultVersion":"v54","returnTo":"/v54","exportedAt":"2026-10-01T00:00:00.000Z"}}.
+    const frozenMigrationPayloadV2Code =
+      'eyJzY2hlbWFWZXJzaW9uIjoyLCJkYXRhIjp7ImZhdm9yaXRlcyI6WyLmnpfoi6XmgqAiLCLkupHml6DnvoEiLCLlrqvpk7blj7YiLCLmnpfoi6XmgqAiXSwiZGVmYXVsdFZlcnNpb24iOiJ2NTQiLCJyZXR1cm5UbyI6Ii92NTQiLCJleHBvcnRlZEF0IjoiMjAyNi0xMC0wMVQwMDowMDowMC4wMDBaIn19';
+
+    expect(expectOk(decodeMigrationCode(frozenMigrationPayloadV2Code))).toEqual({
+      favorites: ['wiki:2', 'wiki:3'],
+      defaultVersion: 'v54',
+      returnTo: '/v54',
+      exportedAt: '2026-10-01T00:00:00.000Z',
+    });
+  });
+
   it('rejects malformed base64url, malformed JSON, and unknown schema versions', () => {
     expect(decodeMigrationCode('not valid+code')).toMatchObject({ ok: false, code: 'invalid_migration_code_format' });
 
-    const malformedJson = btoa('not-json').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    const malformedJson = encodeBase64Url(new TextEncoder().encode('not-json'));
     expect(decodeMigrationCode(malformedJson)).toMatchObject({ ok: false, code: 'invalid_migration_code_content' });
+    // 'bm90LWpzb24' with nonzero unused bits in its final character.
+    expect(decodeMigrationCode('bm90LWpzb25')).toMatchObject({ ok: false, code: 'invalid_migration_code_format' });
 
     const unsupportedPayload = {
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: {
         favorites: [],
         returnTo: '/v52',
@@ -123,14 +157,29 @@ describe('preference migration helpers', () => {
     });
   });
 
-  it('enforces favorite count and favorite name length limits', () => {
-    expect(validateMigrationFavorites(Array.from({ length: MIGRATION_MAX_FAVORITES + 1 }, (_, index) => `角色${index}`))).toMatchObject({ ok: false, code: 'migration_favorite_limit_exceeded' });
-    expect(validateMigrationFavorites(['a'.repeat(MIGRATION_MAX_FAVORITE_NAME_LENGTH + 1)])).toMatchObject({ ok: false, code: 'migration_favorite_name_too_long' });
+  it('enforces the favorite count limit and requires entry IDs', () => {
+    expect(validateMigrationFavorites(Array.from({ length: MIGRATION_MAX_FAVORITES + 1 }, (_, index) => `wiki:${index + 1}`))).toMatchObject({ ok: false, code: 'migration_favorite_limit_exceeded' });
+    expect(validateMigrationFavorites(['韩立'])).toMatchObject({ ok: false, code: 'invalid_migration_favorites' });
+  });
+
+  it('keeps the v1 and v2 favorite name limits in their readers', () => {
+    const fields = { returnTo: '/v52', exportedAt: '2026-07-02T00:00:00.000Z' };
+    for (const favorites of [['a'.repeat(81)], Array.from({ length: 51 }, () => '韩立')]) {
+      expect(decodeMigrationCode(encodeUnknownPayload({ schemaVersion: 1, favorites, ...fields })))
+        .toMatchObject({ ok: false, code: 'invalid_migration_code_content' });
+      expect(decodeMigrationCode(encodeUnknownPayload({ schemaVersion: 2, data: { favorites, ...fields } })))
+        .toMatchObject({ ok: false, code: 'invalid_migration_code_content' });
+    }
+    expect(expectOk(decodeMigrationCode(encodeUnknownPayload({
+      schemaVersion: 1,
+      favorites: ['a'.repeat(80), '韩立'],
+      ...fields,
+    }))).favorites).toEqual(['wiki:139']);
   });
 
   it('rejects oversized encoded payloads', () => {
     const payload: MigrationPayload = {
-      favorites: Array.from({ length: MIGRATION_MAX_FAVORITES }, (_, index) => `角色${String(index).padStart(2, '0')}${'很长'.repeat(8)}`),
+      favorites: Array.from({ length: MIGRATION_MAX_FAVORITES }, (_, index) => workshopEntryId(index)),
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
     };
@@ -146,24 +195,31 @@ describe('preference migration helpers', () => {
   });
 
   it('merges imported favorites idempotently with imported order first', () => {
-    expect(mergeImportedFavoriteLists(['韩立', '林若悠'], ['林若悠', '乔梦玉'])).toEqual(['韩立', '林若悠', '乔梦玉']);
-    expect(mergeImportedFavoriteLists(['韩立'], ['韩立'])).toEqual(['韩立']);
+    expect(mergeImportedFavoriteLists(['wiki:139', 'wiki:2'], ['wiki:2', 'wiki:251'])).toEqual(['wiki:139', 'wiki:2', 'wiki:251']);
+    expect(mergeImportedFavoriteLists(['wiki:139'], ['wiki:139'])).toEqual(['wiki:139']);
   });
 
   it('filters corrupt export favorites but rejects corrupt import favorites', () => {
     expect(expectOk(createMigrationPayload({
-      favorites: ['韩立', 1, null, '林若悠'],
+      favorites: ['wiki:139', 1, null, 'wiki:2'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
-    })).favorites).toEqual(['韩立', '林若悠']);
+    })).favorites).toEqual(['wiki:139', 'wiki:2']);
 
     const validCode = expectOk(encodeMigrationPayload({
-      favorites: ['韩立'] as string[],
+      favorites: ['wiki:139'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
     }));
     const decoded = expectOk(decodeMigrationCode(validCode));
-    expect(decoded.favorites).toEqual(['韩立']);
+    expect(decoded.favorites).toEqual(['wiki:139']);
+
+    for (const favorites of [['wiki:139', 1], ['韩立']]) {
+      expect(decodeMigrationCode(encodeUnknownPayload({
+        schemaVersion: 3,
+        data: { favorites, returnTo: '/v52', exportedAt: '2026-07-02T00:00:00.000Z' },
+      }))).toMatchObject({ ok: false, code: 'invalid_migration_code_content' });
+    }
 
     const corruptCode = encodeUnknownPayload({
       schemaVersion: 1,
@@ -186,7 +242,7 @@ describe('preference migration helpers', () => {
     const code = encodeUnknownPayload(invalidVersionPayload);
 
     expect(expectOk(decodeMigrationCode(code))).toEqual({
-      favorites: ['韩立'],
+      favorites: ['wiki:139'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
     });

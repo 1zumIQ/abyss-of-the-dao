@@ -66,7 +66,8 @@ describe('Cloudflare release identity', () => {
     { type: 'version-upload', version_id: '0d83acf4-bdf1-4ade-8d68-c93527df7c4e' },
     { type: 'deploy', version_id: 'invalid' },
   ])('does not record an upload or invalid version as a deployment', (record) => {
-    expect(() => parseCloudflareDeployedVersion(JSON.stringify(record))).toThrow();
+    // Operator-facing message; the parser has no error code.
+    expect(() => parseCloudflareDeployedVersion(JSON.stringify(record))).toThrow('does not identify a deployed Worker version');
   });
 });
 
@@ -222,6 +223,7 @@ async function writeDevelopmentArtifactFixture(
     variables?: Readonly<Record<string, unknown>>;
   }> = {},
 ): Promise<void> {
+  await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local' }));
   await mkdir(join(projectRoot, 'dist/client'), { recursive: true });
   await mkdir(join(projectRoot, 'dist/server'), { recursive: true });
   await mkdir(join(projectRoot, 'containers/script-review'), { recursive: true });
@@ -243,6 +245,9 @@ async function writeDevelopmentArtifactFixture(
   }));
 }
 
+// Deployment guards throw plain errors whose message is the operator's only signal of
+// which check refused the artifact or input (no code field), so these tests pin the
+// phrase naming that check, or the variable name the message reports.
 describe('Cloudflare Workshop deployment input', () => {
   it('validates cached compilation and records the current commit outside the cached task', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cached-compilation-'));
@@ -251,7 +256,7 @@ describe('Cloudflare Workshop deployment input', () => {
     try {
       await writeDevelopmentArtifactFixture(projectRoot, true);
       await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local', env: { preview: { name: 'daoyuan-workshop-preview', queues }, production: { name: 'daoyuan-workshop', queues } } }));
       await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
         name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
         assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
@@ -319,7 +324,7 @@ describe('Cloudflare Workshop deployment input', () => {
           DAOYUAN_ENVIRONMENT: 'production',
           DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: PRODUCTION_FLAGSHIP_APP_ID,
         },
-      }, 'production')).rejects.toThrow();
+      }, 'production')).rejects.toThrow('Flagship binding does not match the selected environment');
       const productionCompile = compileCommand();
       expect(productionCompile.args).toContain('--cache=local:rw,remote:rw');
       expect(productionCompile.environment).toHaveProperty('TURBO_TOKEN', 'test-token');
@@ -339,7 +344,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeDevelopmentArtifactFixture(projectRoot, true);
       await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
       const queues = { producers: [], consumers: [] };
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local', env: { preview: { name: 'daoyuan-workshop-preview', queues }, production: { name: 'daoyuan-workshop', queues } } }));
       await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
         name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
         assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
@@ -420,7 +425,8 @@ describe('Cloudflare Workshop deployment input', () => {
     config.queues = { producers: [], consumers: [] };
     config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: PRODUCTION_FLAGSHIP_APP_ID }];
     await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
-      env: { preview: { queues: config.queues }, production: { queues: config.queues } },
+      name: 'daoyuan-workshop-local',
+      env: { preview: { name: 'daoyuan-workshop-preview', queues: config.queues }, production: { name: 'daoyuan-workshop', queues: config.queues } },
     }));
     await writeFile(configPath, JSON.stringify(config));
     return { configPath, config };
@@ -496,12 +502,13 @@ describe('Cloudflare Workshop deployment input', () => {
     expect(prepare).not.toHaveBeenCalled();
     expect(upload).toHaveBeenCalledOnce();
 
+    const deploymentFailure = new Error('deployment failed');
     await expect(runCloudflareDeploymentWithRegistryHook(
       true,
       prepare,
-      async () => { throw new Error('deployment failed'); },
+      async () => { throw deploymentFailure; },
       recordRelease,
-    )).rejects.toThrow('deployment failed');
+    )).rejects.toBe(deploymentFailure);
     expect(prepare).toHaveBeenCalledOnce();
     expect(publish).not.toHaveBeenCalled();
     expect(recordRelease).not.toHaveBeenCalled();
@@ -908,6 +915,26 @@ describe('Cloudflare Workshop deployment input', () => {
     }]);
   });
 
+  it('leaves a published container image as its pinned reference', () => {
+    const image = `registry.cloudflare.com/${ACCOUNT_ID}/daoyuan-workshop-script-review@sha256:${'a'.repeat(64)}`;
+    const container = { ...sandboxContainer('daoyuan-workshop'), images: { 'script-review': { image } } };
+    const config = materializeCloudflareDeploymentConfig(
+      '/workspace/apps/workshop',
+      {
+        name: 'daoyuan-workshop',
+        keep_vars: true,
+        main: 'index.js',
+        assets: { directory: '../client' },
+        images: { binding: 'IMAGES' },
+        containers: [container],
+        vars: {},
+      },
+      parseCloudflareDeploymentInput('production', deploymentEnvironment('production')),
+    );
+
+    expect(config.containers).toEqual([container]);
+  });
+
   it('rejects cross-account R2 credentials and mismatched runtime identity', () => {
     expect(() => parseCloudflareDeploymentInput('production', {
       ...deploymentEnvironment('production'),
@@ -1014,8 +1041,9 @@ describe('Cloudflare Workshop deployment input', () => {
         ].join('\n'),
         'utf8',
       );
-      await expect(cloudflareDevelopmentEnvironment(projectRoot, process.env))
-        .rejects.toThrow();
+      await expect(cloudflareDevelopmentEnvironment(projectRoot, process.env)).rejects.toMatchObject({
+        name: 'ZodError', issues: [expect.objectContaining({ code: 'unrecognized_keys', keys: ['CRON_SECRET'] })],
+      });
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }

@@ -9,7 +9,7 @@ import {
   encodeBoundDpopAttempt,
   isDpopConsumerRequest,
   normalizeAuthReturnTo,
-  resolveAuthResultMessage,
+  resolveAuthResultSurface,
   type AuthSessionResponse,
   type BoundDpopAttempt,
   type BoundDpopAttemptEnvelope,
@@ -441,7 +441,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           || !attempt.navigationStarted
           || message.requestId !== attempt.requestId
         ) return;
-        const result = resolveAuthResultMessage(
+        const result = resolveAuthResultSurface(
           message.message,
           attempt.meta.protocolSurface,
         );

@@ -1,5 +1,5 @@
 import { translateDiagnosticCode, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
-import type { ResolverIssueV1 } from '@daoyuan/domain/resolution';
+import type { ResolverIssueV1 } from '@daoyuan/domain/resolution/contracts';
 
 import { messages } from './messages';
 

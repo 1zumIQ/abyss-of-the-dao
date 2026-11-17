@@ -6,7 +6,7 @@ import {
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
   restoreWorkshopWorkerException,
-  workshopWorkerExceptionSchemaV1,
+  workshopWorkerExceptionSchema,
   WorkshopWorkerUncaughtError,
 } from './worker-exception';
 
@@ -19,7 +19,7 @@ class LocalFailure extends Error {
 
 /** What the receiving realm decodes after `postMessage`. */
 function delivered(error: Error) {
-  return workshopWorkerExceptionSchemaV1.parse(structuredClone(projectWorkshopWorkerException(error)));
+  return workshopWorkerExceptionSchema.parse(structuredClone(projectWorkshopWorkerException(error)));
 }
 
 describe('Local Preview Worker exception text', () => {

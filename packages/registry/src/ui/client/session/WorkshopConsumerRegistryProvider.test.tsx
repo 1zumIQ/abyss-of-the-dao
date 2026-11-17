@@ -1,317 +1,325 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { LocaleProvider } from '@daoyuan/i18n/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { Activity, StrictMode, useEffect, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { translate } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { ToastProvider } from '@daoyuan/ui/toast';
+import { Activity, StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopConsumerRegistrySessionPort,
   WorkshopConsumerRegistrySessionSnapshot,
 } from '@daoyuan/registry/client';
+import { registryMessages } from '@daoyuan/registry/messages';
 
-import {
-  WorkshopConsumerRegistrySessionBoundary,
-} from './WorkshopConsumerRegistryProvider';
-import {
-  useWorkshopConsumerRegistry,
-} from './WorkshopConsumerRegistryContext';
+import { WorkshopConsumerRegistrySessionBoundary } from './WorkshopConsumerRegistryProvider';
+import { useWorkshopConsumerRegistry } from './WorkshopConsumerRegistryContext';
 
-import { ToastProvider } from '@daoyuan/ui/toast';
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
+const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
 
-function Probe() {
-  const registry = useWorkshopConsumerRegistry();
-  return (
-    <output
-      data-testid="registry"
-      data-read-only={String(registry.readOnly)}
-      data-source={registry.registrySnapshotSource ?? 'none'}
-    >
-      {registry.status}
-    </output>
-  );
-}
+const LOADING: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
+  status: 'loading',
+  failureReason: null,
+  registrySnapshotSource: null,
+  readOnly: true,
+});
+const CURRENT: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
+  status: 'ready',
+  failureReason: null,
+  registrySnapshotSource: 'current',
+  readOnly: false,
+});
+const LAST_KNOWN_GOOD: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
+  ...CURRENT,
+  registrySnapshotSource: 'last-known-good',
+});
 
-function PreservedConsumerProbe({
-  onIdentity,
-}: Readonly<{
-  onIdentity(
-    consumerRegistry: ReturnType<
-      typeof useWorkshopConsumerRegistry
-    >['consumerRegistry'],
-    releaseContent: ReturnType<
-      typeof useWorkshopConsumerRegistry
-    >['releaseContent'],
-  ): void;
-}>) {
-  const registry = useWorkshopConsumerRegistry();
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    onIdentity(registry.consumerRegistry, registry.releaseContent);
-  }, [onIdentity, registry.consumerRegistry, registry.releaseContent]);
-  return (
-    <button type="button" onClick={() => setDirty(true)}>
-      {dirty ? 'dirty' : 'fresh'}
-    </button>
-  );
-}
-
-describe('WorkshopConsumerRegistrySessionBoundary', () => {
-  it('eagerly connects one persistent session and publishes its read-only state', async () => {
-    const listeners = new Set<() => void>();
-    let snapshot: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
-      status: 'loading',
-      failureReason: null,
-      registrySnapshotSource: null,
-      readOnly: true,
-    });
-    const cleanup = vi.fn();
-    const connect = vi.fn(() => cleanup);
-    const session = {
+/** An in-memory Registry session that publishes snapshots and counts its connections. */
+function fakeSession(initial: WorkshopConsumerRegistrySessionSnapshot) {
+  const listeners = new Set<() => void>();
+  let snapshot = initial;
+  const fake = {
+    connects: 0,
+    disconnects: 0,
+    get connected() { return fake.connects > fake.disconnects; },
+    publish(next: WorkshopConsumerRegistrySessionSnapshot) {
+      snapshot = next;
+      act(() => listeners.forEach((listener) => listener()));
+    },
+    port: {
       consumerRegistry: { query: vi.fn() },
       releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
       getSnapshot: () => snapshot,
       getServerSnapshot: () => snapshot,
       subscribe(listener: () => void) {
         listeners.add(listener);
-        return () => listeners.delete(listener);
+        return () => { listeners.delete(listener); };
       },
-      connect,
-      retry: vi.fn(async () => true),
+      connect() {
+        fake.connects += 1;
+        return () => { fake.disconnects += 1; };
+      },
+      retry: async () => true,
       copyPinnedBytesForPreview: vi.fn(),
-    } satisfies WorkshopConsumerRegistrySessionPort;
-    const view = renderWithNotices(
-      <LocaleProvider>
-        <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
-          <Probe />
-        </WorkshopConsumerRegistrySessionBoundary>
-      </LocaleProvider>,
-    );
+    } satisfies WorkshopConsumerRegistrySessionPort,
+  };
+  return fake;
+}
 
-    expect(connect).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('registry')).toHaveTextContent('loading');
-    expect(screen.getByTestId('registry')).toHaveAttribute(
-      'data-read-only',
-      'true',
-    );
+/** A session factory that keeps every session it created, in order. */
+function sessionFactory(initial: WorkshopConsumerRegistrySessionSnapshot = LOADING) {
+  const sessions: Array<ReturnType<typeof fakeSession>> = [];
+  return {
+    sessions,
+    createSession: () => {
+      const session = fakeSession(initial);
+      sessions.push(session);
+      return session.port;
+    },
+  };
+}
 
-    act(() => {
-      snapshot = Object.freeze({
-        status: 'ready',
-        failureReason: null,
-        registrySnapshotSource: 'current',
-        readOnly: false,
-      });
-      listeners.forEach((listener) => listener());
-    });
-    expect(screen.getByTestId('registry')).toHaveTextContent('ready');
-    expect(screen.getByTestId('registry')).toHaveAttribute(
-      'data-source',
-      'current',
-    );
-    expect(screen.getByTestId('registry')).toHaveAttribute(
-      'data-read-only',
-      'false',
-    );
-    expect(screen.queryByText(
-      /directory could not be updated/u,
-    )).not.toBeInTheDocument();
+type BoundaryProps = Omit<Parameters<typeof WorkshopConsumerRegistrySessionBoundary>[0], 'children'>;
 
-    act(() => {
-      snapshot = Object.freeze({
-        status: 'ready',
-        failureReason: null,
-        registrySnapshotSource: 'last-known-good',
-        readOnly: false,
-      });
-      listeners.forEach((listener) => listener());
-    });
-    expect(screen.getByRole('alert')).toHaveTextContent("Showing previously loaded content");
-    expect(screen.getByRole('alert')).toHaveTextContent(/directory could not be updated/);
+function renderRegistry(props: BoundaryProps, { strict = false } = {}) {
+  return renderHook(() => useWorkshopConsumerRegistry(), {
+    wrapper: ({ children }: Readonly<{ children: ReactNode }>) => {
+      const boundary = (
+        <ToastProvider>
+          <LocaleProvider>
+            <WorkshopConsumerRegistrySessionBoundary {...props}>{children}</WorkshopConsumerRegistrySessionBoundary>
+          </LocaleProvider>
+        </ToastProvider>
+      );
+      return strict ? <StrictMode>{boundary}</StrictMode> : boundary;
+    },
+  });
+}
 
-    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
-    try {
-      act(() => setClientLocale('zh'));
-      expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
-    } finally {
-      act(() => setClientLocale('en'));
-    }
-    act(() => {
-      snapshot = { ...snapshot, registrySnapshotSource: 'current' };
-      listeners.forEach((listener) => listener());
-    });
-    act(() => {
-      snapshot = { ...snapshot, registrySnapshotSource: 'last-known-good' };
-      listeners.forEach((listener) => listener());
-    });
-    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent('Showing previously loaded content');
+const settle = () => act(async () => Promise.resolve());
 
-    view.unmount();
-    await act(async () => Promise.resolve());
-    expect(cleanup).toHaveBeenCalledTimes(1);
+const staleWarning = () => screen.queryByRole('alertdialog', { hidden: true });
+
+function dismissStaleWarning() {
+  // The toast's close control is aria-hidden in jsdom, so it is found by its label rather than its role.
+  fireEvent.click(within(staleWarning()!).getByLabelText(translate(uiMessages, 'en', 'close')));
+}
+
+describe('WorkshopConsumerRegistrySessionBoundary', () => {
+  afterEach(() => {
+    act(() => setClientLocale('en'));
   });
 
-  it('creates and connects once across StrictMode replay, then cleans up once', async () => {
-    const cleanup = vi.fn();
-    const connect = vi.fn(() => cleanup);
-    const snapshot = Object.freeze({
-      status: 'loading' as const,
-      failureReason: null,
+  it('connects one session on mount and releases it on unmount', async () => {
+    const factory = sessionFactory();
+    const view = renderRegistry({ createSession: factory.createSession });
+
+    expect(factory.sessions).toHaveLength(1);
+    expect(factory.sessions[0]?.connected).toBe(true);
+
+    view.unmount();
+    await settle();
+    expect(factory.sessions[0]?.connected).toBe(false);
+  });
+
+  it('publishes the session status, snapshot source and read-only state', () => {
+    const factory = sessionFactory();
+    const view = renderRegistry({ createSession: factory.createSession });
+    expect(view.result.current).toMatchObject({ status: 'loading', readOnly: true, registrySnapshotSource: null });
+
+    factory.sessions[0]?.publish(CURRENT);
+
+    expect(view.result.current).toMatchObject({ status: 'ready', readOnly: false, registrySnapshotSource: 'current' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('warns while it shows last-known-good content', () => {
+    const factory = sessionFactory(CURRENT);
+    renderRegistry({ createSession: factory.createSession });
+
+    factory.sessions[0]?.publish(LAST_KNOWN_GOOD);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(t('using_the_last_successfully_loaded_content'));
+    expect(alert).toHaveTextContent(t('directory_updates_cannot_be_checked_right_now_the_last_successfully_lo'));
+  });
+
+  it('keeps a dismissed stale warning closed when the locale changes', () => {
+    const factory = sessionFactory(LAST_KNOWN_GOOD);
+    renderRegistry({ createSession: factory.createSession });
+
+    dismissStaleWarning();
+    act(() => setClientLocale('zh'));
+
+    expect(staleWarning()).not.toBeInTheDocument();
+  });
+
+  it('warns again when the directory goes stale after recovering', () => {
+    const factory = sessionFactory(LAST_KNOWN_GOOD);
+    renderRegistry({ createSession: factory.createSession });
+    dismissStaleWarning();
+
+    factory.sessions[0]?.publish(CURRENT);
+    factory.sessions[0]?.publish(LAST_KNOWN_GOOD);
+
+    expect(staleWarning()).toHaveTextContent(t('using_the_last_successfully_loaded_content'));
+  });
+
+  it('creates and connects one session across a StrictMode replay, then releases it once', async () => {
+    const factory = sessionFactory();
+    const view = renderRegistry({ createSession: factory.createSession }, { strict: true });
+    await settle();
+
+    expect(factory.sessions).toHaveLength(1);
+    expect(factory.sessions[0]).toMatchObject({ connects: 1, disconnects: 0 });
+
+    view.unmount();
+    await settle();
+    expect(factory.sessions[0]).toMatchObject({ connects: 1, disconnects: 1 });
+  });
+
+  it('publishes a changed failure identity even when the failure status and reason are unchanged', () => {
+    const firstId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
+    const nextId = 'cd8d11b8-32c3-4834-9d40-dbb828695e0b';
+    const failed: WorkshopConsumerRegistrySessionSnapshot = {
+      status: 'failed',
+      failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
+      failureId: firstId,
       registrySnapshotSource: null,
       readOnly: true,
-    });
-    const session = {
-      consumerRegistry: { query: vi.fn() },
-      releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
-      getSnapshot: () => snapshot,
-      getServerSnapshot: () => snapshot,
-      subscribe: () => () => undefined,
-      connect,
-      retry: vi.fn(async () => true),
-      copyPinnedBytesForPreview: vi.fn(),
-    } satisfies WorkshopConsumerRegistrySessionPort;
-    const createSession = vi.fn(() => session);
-    const view = renderWithNotices(
-      <StrictMode>
-        <WorkshopConsumerRegistrySessionBoundary
-          createSession={createSession}
-        >
-          <Probe />
-        </WorkshopConsumerRegistrySessionBoundary>
-      </StrictMode>,
-    );
-
-    await act(async () => Promise.resolve());
-    expect(createSession).toHaveBeenCalledTimes(1);
-    expect(connect).toHaveBeenCalledTimes(1);
-    expect(cleanup).not.toHaveBeenCalled();
-
-    view.unmount();
-    await act(async () => Promise.resolve());
-    expect(cleanup).toHaveBeenCalledTimes(1);
-  });
-
-  it('creates a fresh session after a completed preserved-tree cleanup', async () => {
-    const snapshots = [
-      Object.freeze({
-        status: 'loading' as const,
-        failureReason: null,
-        registrySnapshotSource: null,
-        readOnly: true,
-      }),
-      Object.freeze({
-        status: 'loading' as const,
-        failureReason: null,
-        registrySnapshotSource: null,
-        readOnly: true,
-      }),
-    ];
-    const cleanups = [vi.fn(), vi.fn()];
-    const connects = [
-      vi.fn(() => cleanups[0]),
-      vi.fn(() => cleanups[1]),
-    ];
-    const createSession = vi.fn(() => {
-      const index = createSession.mock.calls.length - 1;
-      const snapshot = snapshots[index] ?? snapshots[1];
-      const connect = connects[index] ?? connects[1];
-      return {
-        consumerRegistry: { query: vi.fn() },
-        releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
-        getSnapshot: () => snapshot,
-        getServerSnapshot: () => snapshot,
-        subscribe: () => () => undefined,
-        connect,
-        retry: vi.fn(async () => true),
-        copyPinnedBytesForPreview: vi.fn(),
-      } satisfies WorkshopConsumerRegistrySessionPort;
-    });
-    const identities: Array<Readonly<{
-      consumerRegistry: object;
-      releaseContent: object;
-    }>> = [];
-    const recordIdentity = (
-      consumerRegistry: object,
-      releaseContent: object,
-    ) => {
-      identities.push({ consumerRegistry, releaseContent });
     };
-    const content = (
-      <WorkshopConsumerRegistrySessionBoundary createSession={createSession}>
-        <PreservedConsumerProbe onIdentity={recordIdentity} />
-      </WorkshopConsumerRegistrySessionBoundary>
-    );
-    const view = renderWithNotices(<Activity mode="visible">{content}</Activity>);
-    await act(async () => Promise.resolve());
-    expect(createSession).toHaveBeenCalledTimes(1);
-    expect(connects[0]).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'fresh' }));
-    expect(screen.getByRole('button', { name: 'dirty' })).toBeInTheDocument();
+    const factory = sessionFactory(failed);
+    const view = renderRegistry({ createSession: factory.createSession });
+    expect(view.result.current.failureId).toBe(firstId);
 
-    view.rerender(<Activity mode="hidden">{content}</Activity>);
-    await act(async () => Promise.resolve());
-    expect(cleanups[0]).toHaveBeenCalledTimes(1);
+    factory.sessions[0]?.publish({ ...failed, failureId: nextId });
 
-    view.rerender(<Activity mode="visible">{content}</Activity>);
-    await act(async () => Promise.resolve());
-    expect(createSession).toHaveBeenCalledTimes(2);
-    expect(connects[1]).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'fresh' })).toBeInTheDocument();
-    expect(identities.length).toBeGreaterThanOrEqual(2);
-    expect(identities.at(-1)?.consumerRegistry)
-      .not.toBe(identities[0]?.consumerRegistry);
-    expect(identities.at(-1)?.releaseContent)
-      .not.toBe(identities[0]?.releaseContent);
-
-    view.unmount();
-    await act(async () => Promise.resolve());
-    expect(cleanups[1]).toHaveBeenCalledTimes(1);
+    expect(view.result.current.failureId).toBe(nextId);
   });
 
   it('fails clearly outside the consumer Registry boundary', () => {
-    expect(() => renderWithNotices(<Probe />)).toThrow(
-      'useWorkshopConsumerRegistry must be used within',
-    );
+    // The hook throws a plain Error with no code; its name is the stable part of the message.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => renderHook(() => useWorkshopConsumerRegistry())).toThrow(/useWorkshopConsumerRegistry/u);
   });
 });
 
+describe('WorkshopConsumerRegistrySessionBoundary under a preserved tree', () => {
+  type Clients = Pick<ReturnType<typeof useWorkshopConsumerRegistry>, 'consumerRegistry' | 'releaseContent'>;
 
-it('publishes a changed failure identity even when the failure status and reason are unchanged', () => {
-  const firstId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
-  const nextId = 'cd8d11b8-32c3-4834-9d40-dbb828695e0b';
-  let snapshot: WorkshopConsumerRegistrySessionSnapshot = {
-    status: 'failed', failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
-    failureId: firstId, registrySnapshotSource: null, readOnly: true,
-  };
-  const listeners = new Set<() => void>();
-  const session: WorkshopConsumerRegistrySessionPort = {
-    consumerRegistry: { query: vi.fn() },
-    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
-    getSnapshot: () => snapshot,
-    getServerSnapshot: () => snapshot,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-    connect: () => () => undefined,
-    retry: vi.fn(),
-    copyPinnedBytesForPreview: vi.fn(),
-  };
-  function FailureIdentity() {
-    return <output>{useWorkshopConsumerRegistry().failureId}</output>;
+  /** Holds local state and reports the clients it was handed, so a remount is observable. */
+  function PreservedConsumer({ onClients }: Readonly<{ onClients(clients: Clients): void }>) {
+    const { consumerRegistry, releaseContent } = useWorkshopConsumerRegistry();
+    const [edited, setEdited] = useState(false);
+    useEffect(() => {
+      onClients({ consumerRegistry, releaseContent });
+    }, [onClients, consumerRegistry, releaseContent]);
+    return (
+      <button type="button" onClick={() => setEdited(true)}>
+        {edited ? 'edited' : 'untouched'}
+      </button>
+    );
   }
-  renderWithNotices(
-    <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
-      <FailureIdentity />
-    </WorkshopConsumerRegistrySessionBoundary>,
-  );
-  expect(screen.getByText(firstId)).toBeInTheDocument();
-  act(() => {
-    snapshot = { ...snapshot, failureId: nextId };
-    listeners.forEach((listener) => listener());
+
+  /** Mounts the boundary inside an Activity, edits local state, then hides and shows the tree again. */
+  async function hideAndShow() {
+    const factory = sessionFactory();
+    const clients: Clients[] = [];
+    const recordClients = (next: Clients) => { clients.push(next); };
+    const content = (
+      <WorkshopConsumerRegistrySessionBoundary createSession={factory.createSession}>
+        <PreservedConsumer onClients={recordClients} />
+      </WorkshopConsumerRegistrySessionBoundary>
+    );
+    const view = render(<Activity mode="visible">{content}</Activity>, { wrapper: ToastProvider });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'untouched' }));
+
+    view.rerender(<Activity mode="hidden">{content}</Activity>);
+    await settle();
+    const hiddenConnected = factory.sessions[0]?.connected;
+    view.rerender(<Activity mode="visible">{content}</Activity>);
+    await settle();
+    return { clients, factory, hiddenConnected, view };
+  }
+
+  it('connects a fresh session after the hidden tree released the first', async () => {
+    const { factory, hiddenConnected } = await hideAndShow();
+
+    expect(hiddenConnected).toBe(false);
+    expect(factory.sessions).toHaveLength(2);
+    expect(factory.sessions[1]?.connected).toBe(true);
   });
-  expect(screen.getByText(nextId)).toBeInTheDocument();
-  expect(screen.queryByText(firstId)).not.toBeInTheDocument();
+
+  it('remounts the subtree with new client identities for the fresh session', async () => {
+    const { clients } = await hideAndShow();
+
+    expect(screen.getByRole('button', { name: 'untouched' })).toBeInTheDocument();
+    expect(clients.at(-1)?.consumerRegistry).not.toBe(clients[0]?.consumerRegistry);
+    expect(clients.at(-1)?.releaseContent).not.toBe(clients[0]?.releaseContent);
+  });
+
+  it('releases the fresh session when the tree unmounts', async () => {
+    const { factory, view } = await hideAndShow();
+
+    view.unmount();
+    await settle();
+
+    expect(factory.sessions[1]?.connected).toBe(false);
+  });
+});
+
+describe('WorkshopConsumerRegistrySessionBoundary retention', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  function retainedBoundary() {
+    vi.useFakeTimers();
+    const factory = sessionFactory(CURRENT);
+    const mount = (scopeKey: string | null) => renderRegistry({
+      createSession: factory.createSession,
+      retainMilliseconds: 1_000,
+      scopeKey,
+    });
+    return { factory, mount };
+  }
+
+  it('keeps the connected session when the same identity returns within the grace period', async () => {
+    const { factory, mount } = retainedBoundary();
+    mount('account-a').unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(999));
+
+    const returned = mount('account-a');
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(returned.result.current.status).toBe('ready');
+    expect(factory.sessions).toHaveLength(1);
+    expect(factory.sessions[0]?.connected).toBe(true);
+  });
+
+  it('releases the session once the grace period ends, so the next boundary starts another', async () => {
+    const { factory, mount } = retainedBoundary();
+    mount('account-a').unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(factory.sessions[0]?.connected).toBe(false);
+    mount('account-a');
+    expect(factory.sessions).toHaveLength(2);
+  });
+
+  it('never hands a retained session to a different identity and releases it at once', () => {
+    const { factory, mount } = retainedBoundary();
+    mount('account-a').unmount();
+
+    mount('account-b');
+
+    expect(factory.sessions).toHaveLength(2);
+    expect(factory.sessions[0]?.connected).toBe(false);
+    expect(factory.sessions[1]?.connected).toBe(true);
+  });
 });

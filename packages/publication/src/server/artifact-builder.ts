@@ -27,15 +27,20 @@ import {
 import {
   trustedCatalogSnapshotCodec,
   type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 import {
+  publicationImagePathnameVersion,
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationObjectUrl,
   releaseAssetPathname,
-  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/shared';
+import {
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import {
@@ -161,6 +166,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
         asset === undefined
         || !matchesSourceMetadata(submissionContent, assetId, asset.metadata)
         || asset.pathname !== releaseAssetPathname(
+          publicationImagePathnameVersion(buildPlan.buildProfile),
           lineage.packageRecordId,
           lineage.version,
           asset.metadata.sha256,
@@ -218,7 +224,7 @@ export async function buildPublicationArtifact(
   };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;
   // Profile v1 followed its frozen source envelope and profile v2 has one
-  // output; profile v3 emits its lowest representable Manifest.
+  // output; profiles v3 and v4 emit their lowest representable Manifest.
   const manifestVersion = profile.schemaVersion === 1
     ? z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
       .parse(input.submissionContent.envelope).schemaVersion

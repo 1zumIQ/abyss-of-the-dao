@@ -5,10 +5,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useMemo } from 'react';
 
-import {
-  packagePageRoute,
-  workshopDirectoryPath,
-} from '@daoyuan/registry/domain/presentation';
+import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ReleaseView } from './release/ReleaseView';
@@ -73,15 +70,11 @@ export function ConsumerExactReleasePage({
         release={page.release}
         history={page.history}
         isLatest={isLatest}
-        back={isLatest
-          ? {
-            fallbackHref: workshopDirectoryPath({ query: null, type: 'all', tag: null }),
-            label: t("back_to_directory"),
-          }
-          : {
-            fallbackHref: packagePageRoute(page.release.packageId),
-            label: t("back_to_package"),
-          }}
+        // Version switches replace the package page's entry, so every version returns to the same place.
+        back={{
+          fallbackHref: workshopDirectoryPath({ query: null, type: 'all', tag: null }),
+          label: t("back_to_directory"),
+        }}
         actions={(
           <ExactReleaseAction
             packageId={page.release.packageId}

@@ -15,7 +15,7 @@ import {
   type WorkshopTavernApplyRegexObservationV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
-import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
 import {
   formatWorkshopFailureDetails,
   type WorkshopFailureDetailsData,

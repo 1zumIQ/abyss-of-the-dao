@@ -1,8 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  defer: vi.fn(),
-  dispatch: vi.fn(),
+  defer: vi.fn<(task: () => Promise<void>) => void>(),
+  start: vi.fn(),
+  isPending: vi.fn(),
   readSubmissionScriptEntryIds: vi.fn(),
   admitInitialAttempt: vi.fn(),
   report: vi.fn(),
@@ -27,11 +28,12 @@ vi.mock('@/platform/database', () => ({
   }),
 }));
 
-vi.mock('@/platform/workflow-dispatch/runtime', () => ({
-  getWorkshopWorkflowDispatchService: () => ({ dispatch: mocks.dispatch }),
+vi.mock('#workshop/provider/workflow-start', () => ({
+  startWorkshopWorkflow: mocks.start,
 }));
 
 vi.mock('@daoyuan/script-review/server/drizzle-persistence', () => ({
+  isScriptReviewAttemptPending: mocks.isPending,
   createDrizzleScriptReviewAttemptPersistence: () => ({
     readSubmissionScriptEntryIds: mocks.readSubmissionScriptEntryIds,
     admitInitialAttempt: mocks.admitInitialAttempt,
@@ -50,13 +52,12 @@ const submission = Object.freeze({
 });
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32102';
 
-let deferredTask: (() => Promise<void>) | undefined;
+const runDeferredTask = () => mocks.defer.mock.lastCall![0]();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  deferredTask = undefined;
-  mocks.defer.mockImplementation((task: () => Promise<void>) => { deferredTask = task; });
   mocks.available.mockResolvedValue(true);
+  mocks.isPending.mockResolvedValue(true);
   mocks.readSubmissionScriptEntryIds.mockResolvedValue({ ok: true, value: ['script'] });
   mocks.admitInitialAttempt.mockResolvedValue({
     ok: true,
@@ -64,27 +65,35 @@ beforeEach(() => {
   });
 });
 
-it('admits and dispatches a committed script submission after the response', async () => {
+it('admits and starts a committed script submission after the response', async () => {
   deferWorkshopScriptReviewAdmission(submission, {});
   expect(mocks.admitInitialAttempt).not.toHaveBeenCalled();
 
-  await deferredTask?.();
+  await runDeferredTask();
   expect(mocks.admitInitialAttempt).toHaveBeenCalledOnce();
-  expect(mocks.dispatch).toHaveBeenCalledWith({ kind: 'script_review', attemptId });
+  expect(mocks.start.mock.calls.map(([work]) => work)).toEqual([{ kind: 'script_review', attemptId }]);
   expect(mocks.report).not.toHaveBeenCalled();
+});
+
+it('skips startup if the admitted attempt is no longer pending', async () => {
+  mocks.isPending.mockResolvedValue(false);
+  deferWorkshopScriptReviewAdmission(submission, {});
+  await runDeferredTask();
+
+  expect(mocks.start).not.toHaveBeenCalled();
 });
 
 it('reports each failed phase with its known outcome instead of throwing', async () => {
   mocks.readSubmissionScriptEntryIds.mockResolvedValueOnce({ ok: false, code: 'data_integrity' });
   deferWorkshopScriptReviewAdmission(submission, {});
-  await deferredTask?.();
-  expect(mocks.dispatch).not.toHaveBeenCalled();
+  await runDeferredTask();
+  expect(mocks.start).not.toHaveBeenCalled();
 
-  mocks.dispatch.mockRejectedValueOnce(new Error('Dispatch claim unavailable'));
+  mocks.start.mockRejectedValueOnce(new Error('Workflow startup unavailable'));
   deferWorkshopScriptReviewAdmission(submission, {});
-  await deferredTask?.();
+  await runDeferredTask();
 
-  mocks.defer.mockImplementation(() => {
+  mocks.defer.mockImplementationOnce(() => {
     throw new Error('Request lifetime unavailable');
   });
   expect(() => deferWorkshopScriptReviewAdmission(submission, {})).not.toThrow();
@@ -92,24 +101,24 @@ it('reports each failed phase with its known outcome instead of throwing', async
   expect(mocks.report.mock.calls.map(([, context]) => [context.outcome, context.errorProjection]))
     .toEqual([
       ['not_submitted', { kind: 'ScriptReviewAdmissionError', code: 'data_integrity', phase: 'admission' }],
-      ['committed', { kind: 'UnknownFailure', phase: 'dispatch' }],
+      ['committed', { kind: 'UnknownFailure', phase: 'start' }],
       ['not_submitted', { kind: 'UnknownFailure', phase: 'handoff' }],
     ]);
   expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
     subsystem: 'script_review',
     workItemId: submission.submissionId,
   }));
-  // A failed dispatch follows a committed attempt, which its record names.
+  // A failed start follows a committed attempt, which its record names.
   expect(mocks.report.mock.calls[1]?.[1]).toMatchObject({ actionId: attemptId });
 });
 
 it('admits nothing while Script Review is unavailable', async () => {
   mocks.available.mockResolvedValue(false);
   deferWorkshopScriptReviewAdmission(submission, {});
-  await deferredTask?.();
+  await runDeferredTask();
 
   expect(mocks.readSubmissionScriptEntryIds).not.toHaveBeenCalled();
   expect(mocks.admitInitialAttempt).not.toHaveBeenCalled();
-  expect(mocks.dispatch).not.toHaveBeenCalled();
+  expect(mocks.start).not.toHaveBeenCalled();
   expect(mocks.report).not.toHaveBeenCalled();
 });

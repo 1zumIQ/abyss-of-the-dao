@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { WORKSHOP_TAVERN_BINDING_ENTRY_NAME, WORKSHOP_TAVERN_LEDGER_ENTRY_NAME } from '../domain';

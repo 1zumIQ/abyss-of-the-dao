@@ -1,7 +1,7 @@
 'use client';
 
 import type { Ref } from 'react';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';

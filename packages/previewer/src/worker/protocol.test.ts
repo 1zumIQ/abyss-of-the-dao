@@ -1,35 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import {
-  encodeWorkshopTavernSnapshotBytesV1,
-  WORKSHOP_TAVERN_READ_LIMITS,
-} from '@daoyuan/domain/tavern';
-import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
-import {
-  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-} from '@daoyuan/previewer/domain';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
+import { REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import {
-  WorkshopPreviewWorkerMessageSchemaVersion,
   decodeWorkshopPreviewWorkerRequest,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
 } from './protocol';
 import {
   projectWorkshopWorkerException,
   restoreWorkshopWorkerException,
 } from './worker-exception';
 
-const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+const emptyState = workshopPreviewWorkerViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -43,7 +37,7 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
 });
 
 describe('Workshop preview Worker message protocol', () => {
-  it('writes only the current request and response Envelopes', () => {
+  it('writes plain request and response messages', () => {
     const request = encodeWorkshopPreviewWorkerRequest({
       kind: 'import-card',
       sessionRevision: 4,
@@ -57,9 +51,7 @@ describe('Workshop preview Worker message protocol', () => {
       state: emptyState,
     });
 
-    expect(request.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
-    expect(response.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
-    expect(response.data).toMatchObject({
+    expect(response).toMatchObject({
       kind: 'state',
       state: {
         projection: {
@@ -68,12 +60,12 @@ describe('Workshop preview Worker message protocol', () => {
         },
       },
     });
-    expect(JSON.stringify(response.data)).not.toMatch(
+    expect(JSON.stringify(response)).not.toMatch(
       /installedReleases|packageIntents|locks|exclusions/u,
     );
-    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
-    expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response.data);
-    expect(() => workshopPreviewWorkerCurrentViewStateSchema.parse({
+    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request);
+    expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response);
+    expect(() => workshopPreviewWorkerViewStateSchema.parse({
       ...emptyState,
       analysis: {
         status: 'no-verdict',
@@ -91,43 +83,33 @@ describe('Workshop preview Worker message protocol', () => {
       componentId: 'daoyuan.worldbook.optional.encounter',
     });
 
-    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
+    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request);
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: {
-        kind: 'install-component',
-        sessionRevision: 4,
-        actionId: 'install_component',
-        componentId: 'daoyuan.worldbook.optional.encounter',
-      },
+      kind: 'install-component',
+      sessionRevision: 4,
+      actionId: 'install_component',
+      componentId: 'daoyuan.worldbook.optional.encounter',
     })).toThrow();
   });
 
   it('preserves action codes with an optional bounded preset-only reason', () => {
     const baseline = {
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: {
-        kind: 'error',
-        sessionRevision: 7,
-        actionId: 'package_selection_failure',
-        failure: { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
-      },
+      kind: 'error',
+      sessionRevision: 7,
+      actionId: 'package_selection_failure',
+      failure: { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
     } as const;
-    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline.data);
+    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline);
     const current = encodeWorkshopPreviewWorkerResponse({
-      ...baseline.data,
-      failure: { ...baseline.data.failure, reason: 'preset-only-package' },
+      ...baseline,
+      failure: { ...baseline.failure, reason: 'preset-only-package' },
     });
-    expect(current.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
-    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current);
     for (const failure of [
-      { ...baseline.data.failure, code: 'PACKAGE_PRESETS_ONLY' },
-      { ...baseline.data.failure, reason: 'unknown-reason' },
+      { ...baseline.failure, code: 'PACKAGE_PRESETS_ONLY' },
+      { ...baseline.failure, reason: 'unknown-reason' },
     ]) {
-      expect(() => decodeWorkshopPreviewWorkerResponse({
-        ...baseline,
-        data: { ...baseline.data, failure },
-      })).toThrow();
+      expect(() => decodeWorkshopPreviewWorkerResponse({ ...baseline, failure })).toThrow();
     }
   });
 
@@ -151,76 +133,32 @@ describe('Workshop preview Worker message protocol', () => {
       cause: { name: 'SyntaxError', message: cause.message, stack: cause.stack },
     });
 
-    // v3 carried a cloned Error, whose name and (in WebKit) cause did not survive.
-    const clonedErrorData = { ...encoded.data, failure: { ...failure, exception } };
-    expect(() => decodeWorkshopPreviewWorkerResponse({ schemaVersion: 3, data: clonedErrorData }))
-      .toThrow();
-    expect(() => decodeWorkshopPreviewWorkerResponse({ ...encoded, data: clonedErrorData }))
+    // A cloned Error loses its name and, in WebKit, its cause.
+    expect(() => decodeWorkshopPreviewWorkerResponse({ ...encoded, failure: { ...failure, exception } }))
       .toThrow();
   });
 
   it('accepts input failures with optional bounded resource diagnostics', () => {
-    const baseline = { schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data: {
+    const baseline = {
       kind: 'error', sessionRevision: 1, actionId: 'invalid_input',
       failure: { category: 'input', code: 'CARD_INVALID', stage: null },
-    } } as const;
-    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline.data);
-    const failure = { ...baseline.data.failure, reason: 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED',
+    } as const;
+    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline);
+    const failure = { ...baseline.failure, reason: 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED',
       resourceViolation: { resource: 'json-depth', limit: 32, actual: 33, stage: 'json-structure' },
     } as const;
-    const current = encodeWorkshopPreviewWorkerResponse({ ...baseline.data, failure });
-    expect(current.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
-    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
+    const current = encodeWorkshopPreviewWorkerResponse({ ...baseline, failure });
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current);
     for (const resourceViolation of [
       { ...failure.resourceViolation, actual: Infinity },
       { ...failure.resourceViolation, actual: -1 },
       { ...failure.resourceViolation, resource: 'private-path' },
     ]) {
-      expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, data: { ...current.data, failure: { ...failure, resourceViolation } } })).toThrow();
+      expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, failure: { ...failure, resourceViolation } })).toThrow();
     }
-    expect(decodeWorkshopPreviewWorkerRequest({ schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data: {
+    expect(decodeWorkshopPreviewWorkerRequest({
       kind: 'import-card', sessionRevision: 1, actionId: 'import_card', cardBytes: new Uint8Array([1]),
-    } })).toMatchObject({ kind: 'import-card' });
-  });
-
-  it('rejects frozen v1 projection bytes from another Worker build', () => {
-    // Frozen bytes of the released Worker (revision e693288). They cannot enter
-    // a new same-build session and fail closed if explicitly submitted.
-    const shippedV1StateMessage = `{
-      "schemaVersion": 1,
-      "data": {
-        "kind": "state",
-        "sessionRevision": 4,
-        "actionId": "action_4",
-        "state": {
-          "analysis": { "status": "no-verdict", "verdict": null, "reason": "pending-card-context" },
-          "readOnly": false,
-          "card": null,
-          "undoDepth": 0,
-          "packageIntentDirection": null,
-          "projection": {
-            "kind": "empty",
-            "packages": [],
-            "capabilities": { "repair": false, "tavernApply": null },
-            "graph": {
-              "nodes": [],
-              "edges": [],
-              "unresolvedRelations": [],
-              "componentChoices": [],
-              "verdict": { "status": "no-verdict", "verdict": null, "reason": "pending-card-context", "diagnosticCodes": [] },
-              "summary": { "nodeCount": 0, "edgeCount": 0, "addedNodes": 0, "removedNodes": 0, "changedNodes": 0, "conflictNodes": 0, "blockedNodes": 0, "unresolvedRelations": 0, "accessibleText": "依赖图共 0 个节点、0 条关系；准备激活组件 0 项，准备切换角色池方案 0 项，准备安装扩展 0 项，将停用组件 0 项，将卸载扩展 0 项，已调整 0 项，需要处理 0 项" }
-            },
-            "diff": { "groups": [], "summary": { "hasChanges": false, "changedNodes": 0, "changedEntries": 0, "unchangedNodes": 0, "accessibleText": "当前没有准备中的调整" } },
-            "overlay": { "state": "no-verdict", "title": "请选择角色卡", "description": "选择后即可检查已安装扩展和已激活组件。", "ariaLive": "polite", "items": [], "minimumConflict": null, "highlightedNodeIds": [], "highlightedEdgeIds": [], "highlightedUnresolvedRelationIds": [], "accessibleText": "请选择角色卡。选择后即可检查已安装扩展和已激活组件。" }
-          }
-        }
-      }
-    }`;
-
-    expect(() => decodeFrozenBytes(
-      { decode: decodeWorkshopPreviewWorkerResponse },
-      shippedV1StateMessage,
-    )).toThrow();
+    })).toMatchObject({ kind: 'import-card' });
   });
 
   it('materializes closure observability in current state responses', () => {
@@ -230,33 +168,32 @@ describe('Workshop preview Worker message protocol', () => {
       actionId: 'action_4',
       state: emptyState,
     });
-    if (response.data.kind !== 'state') throw new Error('Expected state response');
-    expect(response.data.state.projection).toHaveProperty('closure', null);
+    if (response.kind !== 'state') throw new Error('Expected state response');
+    expect(response.state.projection).toHaveProperty('closure', null);
   });
 
   it('accepts failures with optional bounded import diagnostics', () => {
-    const baseline = { schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data: {
+    const baseline = {
       kind: 'error', sessionRevision: 1, actionId: 'import_failure',
       failure: { category: 'internal', code: 'INTERNAL', stage: null },
-    } } as const;
-    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline.data);
+    } as const;
+    expect(decodeWorkshopPreviewWorkerResponse(baseline)).toEqual(baseline);
     const current = encodeWorkshopPreviewWorkerResponse({
-      ...baseline.data,
-      failure: { ...baseline.data.failure, diagnostic: {
+      ...baseline,
+      failure: { ...baseline.failure, diagnostic: {
         stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID',
       } },
     });
-    expect(current.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
-    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
-    if (current.data.kind !== 'error') throw new Error('Expected error response');
-    const errorData = current.data;
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current);
+    if (current.kind !== 'error') throw new Error('Expected error response');
+    const errorData = current;
     for (const diagnostic of [
       { stage: 'private snapshot contents', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' },
       { stage: 'snapshot-import', code: 'https://private.example/secret' },
     ]) {
-      expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, data: {
+      expect(() => decodeWorkshopPreviewWorkerResponse({
         ...errorData, failure: { ...errorData.failure, diagnostic },
-      } })).toThrow();
+      })).toThrow();
     }
   });
 
@@ -271,7 +208,7 @@ describe('Workshop preview Worker message protocol', () => {
         stage: 'wasm-initialization',
       },
     });
-    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current);
   });
 
   it('carries a bounded Tavern snapshot without reverse character-card bytes', () => {
@@ -320,53 +257,34 @@ describe('Workshop preview Worker message protocol', () => {
       snapshotId: 'snapshot_0123456789',
       snapshotBytes,
     });
-    expect(encoded.data).not.toHaveProperty('cardBytes');
+    expect(encoded).not.toHaveProperty('cardBytes');
   });
 
-  it('strips same-version additions and fails closed for old or unknown versions', () => {
-    const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      ignoredEnvelopeMember: 'ignored',
-      data: {
-        kind: 'bootstrap-registry',
-        sessionRevision: 1,
-        actionId: 'bootstrap',
-        descriptorBytes: new Uint8Array([1]),
-        indexBytes: new Uint8Array([2]),
-        trustRoot: {
-          keys: [{ keyId: 'runtime-key-must-not-expand-trust' }],
-        },
-      },
-    });
-
-    expect(decoded).toEqual({
+  it('strips unknown members and rejects Envelope-wrapped messages', () => {
+    const request = {
       kind: 'bootstrap-registry',
       sessionRevision: 1,
       actionId: 'bootstrap',
       descriptorBytes: new Uint8Array([1]),
       indexBytes: new Uint8Array([2]),
+    } as const;
+    const decoded = decodeWorkshopPreviewWorkerRequest({
+      ...request,
+      trustRoot: {
+        keys: [{ keyId: 'runtime-key-must-not-expand-trust' }],
+      },
     });
+    expect(decoded).toEqual(request);
     expect('trustRoot' in decoded).toBe(false);
-    const responseData = {
+    const response = {
       kind: 'snapshot-expired',
       sessionRevision: 1,
       actionId: 'expired',
       state: emptyState,
     } as const;
-    expect(decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: responseData,
-    })).toEqual(responseData);
-    for (const schemaVersion of [1, 2, 0, -1, '3', null, undefined, 12, 99]) {
-      expect(() => decodeWorkshopPreviewWorkerRequest({
-        schemaVersion,
-        data: decoded,
-      })).toThrow();
-      expect(() => decodeWorkshopPreviewWorkerResponse({
-        schemaVersion,
-        data: responseData,
-      })).toThrow();
-    }
+    expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response);
+    expect(() => decodeWorkshopPreviewWorkerRequest({ schemaVersion: 4, data: request })).toThrow();
+    expect(() => decodeWorkshopPreviewWorkerResponse({ schemaVersion: 4, data: response })).toThrow();
   });
 
   it('accepts Tavern transfers through the installation cap and rejects cap + 1', () => {
@@ -377,17 +295,13 @@ describe('Workshop preview Worker message protocol', () => {
       snapshotId: 'snapshot_0123456789',
       snapshotBytes: new Uint8Array(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes),
     } as const;
-    const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: request,
-    });
+    const decoded = decodeWorkshopPreviewWorkerRequest(request);
     if (decoded.kind !== 'import-tavern-snapshot') {
       throw new TypeError('Expected Tavern snapshot request');
     }
     expect(decoded.snapshotBytes).toBe(request.snapshotBytes);
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: { ...request, snapshotBytes: new Uint8Array(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes + 1) },
+      ...request, snapshotBytes: new Uint8Array(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes + 1),
     })).toThrow();
   });
 
@@ -433,10 +347,7 @@ describe('Workshop preview Worker message protocol', () => {
       },
     ] as const;
 
-    const decoded = actions.map((data) => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data,
-    }));
+    const decoded = actions.map((data) => decodeWorkshopPreviewWorkerRequest(data));
 
     expect(decoded.map(({ kind }) => kind)).toEqual([
       'prepare-actual-release-documents',
@@ -453,7 +364,7 @@ describe('Workshop preview Worker message protocol', () => {
       sessionRevision: 10,
       actionId: 'repair_dependencies',
     });
-    const state = workshopPreviewWorkerCurrentViewStateSchema.parse({
+    const state = workshopPreviewWorkerViewStateSchema.parse({
       ...emptyState,
       analysis: {
         status: 'verdict',
@@ -485,20 +396,17 @@ describe('Workshop preview Worker message protocol', () => {
       state,
     });
 
-    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
-    expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response.data);
+    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request);
+    expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response);
   });
 
   it('retains transferred byte ownership and enforces every cap before domain work', () => {
     const original = new Uint8Array([1, 2, 3]);
     const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: {
-        kind: 'import-card',
-        sessionRevision: 1,
-        actionId: 'copy',
-        cardBytes: original,
-      },
+      kind: 'import-card',
+      sessionRevision: 1,
+      actionId: 'copy',
+      cardBytes: original,
     });
     if (decoded.kind !== 'import-card') throw new TypeError('Expected card request');
     expect(decoded.cardBytes).toBe(original);
@@ -525,28 +433,22 @@ describe('Workshop preview Worker message protocol', () => {
     ] as const;
     for (const [index, value] of oversizedCases.entries()) {
       expect(() => decodeWorkshopPreviewWorkerRequest({
-        schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-        data: {
-          ...value,
-          sessionRevision: index + 1,
-          actionId: `oversized_${index}`,
-        },
+        ...value,
+        sessionRevision: index + 1,
+        actionId: `oversized_${index}`,
       })).toThrow();
     }
   });
 
   it('accepts the ReleaseDocument aggregate cap and rejects individual or aggregate excess', () => {
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: {
-        kind: 'complete-release-documents',
-        sessionRevision: 1,
-        actionId: 'rd_individual',
-        requestId: 'ticket_1',
-        documents: [{
-          bytes: new Uint8Array(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES + 1),
-        }],
-      },
+      kind: 'complete-release-documents',
+      sessionRevision: 1,
+      actionId: 'rd_individual',
+      requestId: 'ticket_1',
+      documents: [{
+        bytes: new Uint8Array(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES + 1),
+      }],
     })).toThrow();
 
     // Every document stays inside the per-document cap; only their sum grows.
@@ -563,40 +465,32 @@ describe('Workshop preview Worker message protocol', () => {
       kind: 'complete-release-documents', sessionRevision: 2,
       actionId: 'rd_aggregate', requestId: 'ticket_2', documents,
     };
-    expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data,
-    })).not.toThrow();
+    expect(() => decodeWorkshopPreviewWorkerRequest(data)).not.toThrow();
     documents[documents.length - 1] = { bytes: new Uint8Array(aggregateLengths.at(-1)! + 1) };
-    expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data,
-    })).toThrow();
+    expect(() => decodeWorkshopPreviewWorkerRequest(data)).toThrow();
   });
 
   it('allowlists the React DTO and strips private-shaped additions recursively', () => {
     const decoded = decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: {
-        kind: 'state',
-        sessionRevision: 3,
-        actionId: 'privacy',
-        raw: { content: 'PRIVATE_ROOT' },
-        state: {
-          ...emptyState,
-          cardName: 'PRIVATE_CARD_NAME',
-          localHash: 'PRIVATE_HASH',
-          card: {
-            status: 'generic',
-            coreVersion: null,
-            sourceName: 'PRIVATE_SOURCE_NAME',
-          },
-          projection: {
-            ...emptyState.projection,
-            privateCandidate: 'PRIVATE_CANDIDATE',
-            graph: {
-              ...emptyState.projection.graph,
-              privateBody: 'PRIVATE_BODY',
-            },
+      kind: 'state',
+      sessionRevision: 3,
+      actionId: 'privacy',
+      raw: { content: 'PRIVATE_ROOT' },
+      state: {
+        ...emptyState,
+        cardName: 'PRIVATE_CARD_NAME',
+        localHash: 'PRIVATE_HASH',
+        card: {
+          status: 'generic',
+          coreVersion: null,
+          sourceName: 'PRIVATE_SOURCE_NAME',
+        },
+        projection: {
+          ...emptyState.projection,
+          privateCandidate: 'PRIVATE_CANDIDATE',
+          graph: {
+            ...emptyState.projection.graph,
+            privateBody: 'PRIVATE_BODY',
           },
         },
       },

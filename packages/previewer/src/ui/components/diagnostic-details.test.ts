@@ -118,13 +118,16 @@ describe('local preview diagnostic evidence', () => {
     const regexText = detailText(regex.details, locale);
     for (const value of [
       'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
-      'dlc:publisher.package',
+      ' package',
       'entry_regex',
       'Regex ID',
     ]) expect(regexText).toContain(value);
+    // The extension by its own name, not its whole package ID.
+    expect(regexText).not.toContain('dlc:publisher.package');
     const bodyText = detailText(rejected('package-body-state-unavailable').details, locale);
     expect(bodyText).toContain('WORKSHOP_TAVERN_APPLY_PLAN_PACKAGE_BODY_STATE_UNAVAILABLE');
-    expect(bodyText).toContain('dlc:publisher.package');
+    expect(bodyText).toMatch(/(?:Extension|扩展) package[.。]/u);
+    expect(bodyText).not.toContain('dlc:publisher.package');
     expect(bodyText).not.toContain('entry_regex');
   });
 

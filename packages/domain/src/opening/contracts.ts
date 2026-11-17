@@ -1,11 +1,8 @@
 import { z } from 'zod';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec, createUnversionedLegacySchema } from '@daoyuan/schema/versioned-envelope';
-import {
-  WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH,
-  workshopDymodEntityDisplayNameSchemaV1,
-  workshopDymodEntryIdSchemaV1,
-} from '@daoyuan/domain/dymod/identity-contracts';
+import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { openingIssueParams, type OpeningIssueCode } from './issues';
 
 export const OPENING_PRESET_MAX_BYTES = 256 * 1024;
@@ -14,7 +11,6 @@ export const OPENING_NAME_MAX_LENGTH = 256;
 export const OPENING_LINE_MAX_LENGTH = 2_048;
 export const OPENING_PARAGRAPH_MAX_LENGTH = 32_768;
 export const OPENING_TEXT_MAX_LENGTH = 65_536;
-export const OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH = WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH;
 export const modeSchema = z.enum(['simple', 'normal', 'hard']);
 export type Mode = z.infer<typeof modeSchema>;
 
@@ -123,13 +119,13 @@ function fitsPresetSize(value: unknown): boolean {
 export const openingPresetContentSchema = z.discriminatedUnion('scope', [
   completeContentSchema, partialContentSchema,
 ]).refine(fitsPresetSize, presetSizeError);
-export const openingPresetContentMapSchema = z.record(workshopDymodEntryIdSchemaV1, openingPresetContentSchema)
+export const openingPresetContentMapSchema = z.record(entryIdSchema, openingPresetContentSchema)
   .refine((presets) => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Each mod may contain at most 64 opening presets');
 
 /** Directory / hand-export body; does not contain chat identity or random proof. */
 export const openingPresetDataSchema = z.discriminatedUnion('scope', [
-  completeContentSchema.extend({ entryId: workshopDymodEntryIdSchemaV1 }).strip(),
-  partialContentSchema.extend({ entryId: workshopDymodEntryIdSchemaV1 }).strip(),
+  completeContentSchema.extend({ entryId: entryIdSchema }).strip(),
+  partialContentSchema.extend({ entryId: entryIdSchema }).strip(),
 ]).refine(fitsPresetSize, presetSizeError);
 
 // New hand-export lineages have no historical Envelope versions. Legacy card files

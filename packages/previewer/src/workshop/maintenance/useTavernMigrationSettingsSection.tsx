@@ -3,6 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { ArrowRightLeft } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import { useMemo } from 'react';
 
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
@@ -32,13 +33,12 @@ export function useTavernMigrationSettingsSection(
 ): AccountSettingsSection | null {
   const t = useTranslations(tavernMigrationMessages);
   const embedMode = useEmbedMode();
-  if (embedMode !== 'embed') return null;
-  return {
+  return useMemo(() => (embedMode !== 'embed' ? null : {
     id: 'tavern-migration',
     label: t('label'),
     icon: <ArrowRightLeft aria-hidden="true" />,
     eyebrow: t('eyebrow'),
     title: t('title'),
     content: <LazyTavernMigrationSettingsContent reportingAvailable={reportingAvailable} />,
-  };
+  }), [embedMode, reportingAvailable, t]);
 }

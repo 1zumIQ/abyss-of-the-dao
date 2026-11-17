@@ -1,4 +1,5 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/rules/tavern-projection';
 
@@ -10,13 +11,15 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   encodeWorkshopTavernSnapshotBytesV1,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   canonicalizeJson,
 } from '@daoyuan/schema/canonical-json';
@@ -28,7 +31,7 @@ import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
   type LocalPreviewSolverKernelV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   localPreviewViewModelProfileV1,
 } from '@daoyuan/previewer/view-model';
@@ -36,14 +39,16 @@ import {
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistrySnapshotDescriptorWireV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
 import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
@@ -62,9 +67,9 @@ import {
   type WorkshopPreviewWorkerResponse,
 } from '@daoyuan/previewer/worker/protocol';
 import {
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerResponseV3,
+  decodeWorkshopTavernApplyWorkerResponse,
+  encodeWorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -168,14 +173,6 @@ function fixtureEntryId(packageIndex: number): string {
 
 function fixturePackageRecordId(packageIndex: number): string {
   return `018f0000-0000-7000-8000-${(packageIndex + 2).toString().padStart(12, '0')}`;
-}
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
@@ -1044,7 +1041,7 @@ function createHarness(options: Readonly<{
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
-  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV3[] = [];
+  const tavernApplyResponses: WorkshopTavernApplyWorkerResponse[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     reportFailure: recordFailure,
     postMessage(message, transfer = []) {
@@ -1059,7 +1056,7 @@ function createHarness(options: Readonly<{
       }
       try {
         tavernApplyResponses.push(
-          workshopTavernApplyWorkerResponseCodec.decode(delivered).data,
+          decodeWorkshopTavernApplyWorkerResponse(delivered),
         );
       } catch {
         detailResponses.push(decodeWorkshopLocalPreviewDetailResponse(delivered));
@@ -1113,9 +1110,9 @@ function createHarness(options: Readonly<{
     currentRevision: () => revision,
     async createTavernApplyPlan(
       snapshotId: string,
-    ): Promise<readonly WorkshopTavernApplyWorkerResponseV3[]> {
+    ): Promise<readonly WorkshopTavernApplyWorkerResponse[]> {
       tavernApplyResponses.length = 0;
-      await runtime.handleMessage(workshopTavernApplyWorkerRequestCodec.encode({
+      await runtime.handleMessage(encodeWorkshopTavernApplyWorkerRequest({
         source: 'daoyuan-workshop-tavern-apply-worker',
         type: 'create-apply-plan',
         requestId: `tavern_apply_${revision}`,

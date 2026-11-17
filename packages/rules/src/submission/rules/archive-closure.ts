@@ -7,7 +7,7 @@ import {
   workshopEntryOrderGroup,
   workshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';

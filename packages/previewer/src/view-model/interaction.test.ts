@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
-  deepFreezeLocalPreviewValue,
   rebaseLocalPreviewExactReleaseV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
+  deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
+} from '@daoyuan/previewer/domain/actual-state';
+import {
   type LocalPreviewPackageContentInventoryV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/package-release-content';
 
 import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { createLocalPreviewInteractionProjectionV1 } from './interaction';
@@ -78,6 +82,7 @@ function graph(
       packageType: 'dlc',
       componentRole: null,
       label: { kind: 'named', name: '交互测试包' },
+      publisherName: null,
       required: false,
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
@@ -260,6 +265,7 @@ function componentGraph(
         ? 'ordinary'
         : 'role-pool',
       label: { kind: 'named', name: "Workshop Character Pool Injection" },
+      publisherName: null,
       canChangeMembership: ownerId === 'daoyuan.ordinary_component',
       membership: {
         actual: runtimeStatus.actual !== null,

@@ -1,26 +1,33 @@
 import type {
-  LocalPreviewActualDiagnosticV1,
-  LocalPreviewActualPackageV1,
-  LocalPreviewAvailableComponentV1,
   LocalPreviewDiffV1,
   LocalPreviewHistoricalRelationAnalysisV1,
   LocalPreviewHistoricalRelationDiagnosticCodeV1,
   LocalPreviewHistoricalRelationSatisfactionV1,
   LocalPreviewHistoricalRelationV1,
   LocalPreviewNodeDiffV1,
+} from '@daoyuan/previewer/domain';
+import type {
+  LocalPreviewActualDiagnosticV1,
+  LocalPreviewActualPackageV1,
+  LocalPreviewAvailableComponentV1,
+  LocalPreviewRuntimeStatusV1,
+} from '@daoyuan/previewer/domain/actual-state';
+import type {
   LocalPreviewPackageContentInventoryV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import type {
   LocalPreviewProposalStateV1,
   LocalPreviewProposedPackageV1,
-  LocalPreviewRuntimeStatusV1,
+} from '@daoyuan/previewer/domain/proposal';
+import type {
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewVerdictResultV1,
-  VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
-import {
-  analyzeLocalPreviewHistoricalRelationsV1,
-  localPreviewPackageContentKeyV1,
-  localPreviewRuntimeStatusV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/verdict';
+import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { analyzeLocalPreviewHistoricalRelationsV1 } from '@daoyuan/previewer/domain';
+import { localPreviewPackageContentKeyV1 } from '@daoyuan/previewer/domain/package-release-content';
+import { localPreviewRuntimeStatusV1 } from '@daoyuan/previewer/domain/actual-state';
 
 import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
 import {
@@ -129,9 +136,14 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   nodeId: string;
   kind: LocalPreviewViewModelNodeKindV1;
   ownerId: string;
-  packageType: 'dlc' | 'mod' | null;
+  packageType: WorkshopPackageType | null;
   componentRole: 'ordinary' | 'role-pool' | null;
   label: LocalPreviewViewModelNodeLabelV1;
+  /**
+   * A MOD publisher's name as the Registry publishes it, from their Discord account; null for DLC, components and
+   * a MOD the Registry does not list.
+   */
+  publisherName: string | null;
   required: boolean;
   canChangeMembership: boolean;
   membership: Readonly<{
@@ -263,7 +275,7 @@ type GraphSideNode = Readonly<{
   ownerId: string;
   version: string | null;
   runtimeStatus: LocalPreviewRuntimeStatusV1;
-  packageType: 'dlc' | 'mod' | null;
+  packageType: WorkshopPackageType | null;
   availability: string | null;
   required: boolean;
   componentRole: 'ordinary' | 'role-pool' | null;
@@ -1135,6 +1147,7 @@ export function createLocalPreviewGraphViewModelV1(
       packageType: representative.packageType,
       componentRole: representative.componentRole,
       label: nodeLabel(representative, input.registryIndex),
+      publisherName: registryPackage?.availability === 'available' ? registryPackage.publisher?.currentDisplayName ?? null : null,
       required: representative.required,
       canChangeMembership: canChangeNodeMembership(input, representative, proposed),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },

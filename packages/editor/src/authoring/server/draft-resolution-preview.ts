@@ -11,7 +11,7 @@ import {
   type WorkshopDraftResolutionPreviewV1,
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@daoyuan/editor/authoring/domain';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
@@ -19,8 +19,8 @@ import {
   resolvePrePublicationCandidate,
   type PrePublicationPackageCandidateV1,
   type PrePublicationCandidateResolutionV1,
-  type ResolverIssueV1,
 } from '@daoyuan/domain/resolution';
+import type { ResolverIssueV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';

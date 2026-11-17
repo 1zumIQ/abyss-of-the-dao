@@ -6,24 +6,41 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
+import {
+  isWorkshopPackageIdOfPublisher,
+  WORKSHOP_PACKAGE_TYPES,
+  workshopPackageTypeOf,
+  type WorkshopPackageType,
+} from '@daoyuan/content/workshop-identity';
 
-import { workshopImageBlurDataUrlSchema } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
+  normalizedPrivateImageMetadataSchemaV1,
+} from '@daoyuan/domain/assets';
+import {
+  refineNormalizedImageBlobId,
+  workshopImageBlurDataUrlSchema,
+} from '@daoyuan/domain/normalized-image';
 import {
   assetIdSchema,
   blobIdSchema,
   displayLabelSchema,
   entryIdSchema,
-  normalizedTextSchema,
   packageSummarySchema,
   packageTitleSchema,
   sha256Schema,
   assetPathSchemaV1,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindsAt,
@@ -42,17 +59,15 @@ import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
 import {
-  DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_README_BYTES,
+  dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  cardComponentIdSchemaV1,
   dependencyDeclarationSchemaV1,
-  packageIdSchemaV1,
-  packageTypeSchemaV1,
   resolutionNodeIdSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
@@ -77,8 +92,17 @@ export const MAX_REGISTRY_SEARCH_QUERY_CHARS = 256;
 export const MAX_REGISTRY_CURSOR_CHARS = 1_024;
 export const MAX_PUBLIC_RELEASE_ASSET_ITEMS = 100;
 export const MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS = 50;
-export const MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES = 64 * 1024;
-export const MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES = 2_000;
+/**
+ * UTF-8 byte budget of a README Markdown preview rendered by `SafeReadme`: the
+ * public release preview and Review's submission preview. Public previews of
+ * published releases have used 64 KiB since launch; less would cut them.
+ */
+export const MAX_README_PREVIEW_BYTES = 64 * 1024;
+/**
+ * Node budget of the parsed tree of untrusted Markdown that `SafeMarkdown`
+ * renders; README previews are cut at whole blocks within it.
+ */
+export const MAX_SAFE_MARKDOWN_AST_NODES = 2_000;
 
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/u;
 const REGISTRY_SEARCH_WHITESPACE_PATTERN = /\s+/gu;
@@ -141,10 +165,10 @@ function compareIsoInstants(left: string, right: string): number {
 }
 
 const validatePackageType = (
-  value: Readonly<{ packageId: string; type: z.infer<typeof packageTypeSchemaV1> }>,
+  value: Readonly<{ packageId: string; type: WorkshopPackageType }>,
   context: z.RefinementCtx,
 ) => {
-  if (!value.packageId.startsWith(`${value.type}:`)) {
+  if (workshopPackageTypeOf(value.packageId) !== value.type) {
     context.addIssue({
       code: 'custom',
       path: ['type'],
@@ -156,7 +180,7 @@ const validatePackageType = (
 const validatePublisherProjection = (
   value: Readonly<{
     packageId: string;
-    type: z.infer<typeof packageTypeSchemaV1>;
+    type: WorkshopPackageType;
     publisher: PublicPublisherSummaryV1 | null;
   }>,
   context: z.RefinementCtx,
@@ -174,7 +198,7 @@ const validatePublisherProjection = (
 
   if (
     value.publisher === null
-    || !value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)
+    || !isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)
   ) {
     context.addIssue({
       code: 'custom',
@@ -206,7 +230,7 @@ export const registryTargetSearchQuerySchemaV1 = z.string()
     .min(2)
     .max(MAX_REGISTRY_SEARCH_QUERY_CHARS));
 
-export const packageListTypeFilterSchemaV1 = z.enum(['all', 'dlc', 'mod']);
+export const packageListTypeFilterSchemaV1 = z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]);
 
 export const opaqueRegistryCursorSchemaV1 = z.string()
   .min(1)
@@ -292,10 +316,13 @@ const publicModPackageListItemBaseSchema = z.object({
   publisher: publicPublisherSummarySchemaV1,
 }).superRefine(validatePublisherProjection);
 
+const publicImageUrlSchemaV1 = z.url().startsWith('https://')
+  .max(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES);
+
 const publicThumbnailSchemaV1 = z.object({
-  url: z.url().startsWith('https://').max(2_048),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
+  url: publicImageUrlSchemaV1,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
   blurDataURL: workshopImageBlurDataUrlSchema,
 });
 
@@ -445,24 +472,16 @@ export const publicReleaseAssetSchemaV1 = z.object({
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
   sha256: sha256Schema,
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
-  byteLength: z.number().int().positive().safe(),
-  url: z.url().startsWith('https://').max(2_048),
-}).superRefine((asset, context) => {
-  if (asset.blobId !== `sha256:${asset.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'Public asset blob ID must match its SHA-256',
-    });
-  }
-});
+  mimeType: normalizedPrivateImageMetadataSchemaV1.shape.mimeType,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+  byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
+  url: publicImageUrlSchemaV1,
+}).superRefine(refineNormalizedImageBlobId);
 
 const publicReleaseArtifactSchemaV1 = z.object({
   sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  byteLength: dymodArtifactByteLengthSchema,
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   downloadUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 });
@@ -594,7 +613,7 @@ const boundedPublicReadmePreviewSchemaV1 = normalizedTextSchema.nullable().refin
   (readme) => (
     readme === null
     || new TextEncoder().encode(readme).byteLength
-      <= MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES
+      <= MAX_README_PREVIEW_BYTES
   ),
   'Public release README preview exceeds its UTF-8 byte limit',
 );
@@ -604,7 +623,7 @@ export const publicReleaseReadmeSchemaV1 = z.object({
   preview: boundedPublicReadmePreviewSchemaV1,
   previewTruncated: z.boolean(),
   rawUrl: registryReleaseReadmeRawPathSchemaV1,
-  allowedImageUrls: z.array(z.url().startsWith('https://').max(2_048))
+  allowedImageUrls: z.array(publicImageUrlSchemaV1)
     .max(MAX_PUBLIC_RELEASE_ASSET_ITEMS)
     .superRefine((urls, context) => {
       addDuplicateIssues(
@@ -841,7 +860,7 @@ const validateRegistryTargetProjection = (
 
 const cardComponentRegistryTargetSchemaV1 = z.object({
   kind: z.literal('component'),
-  targetId: cardComponentIdSchemaV1,
+  targetId: cardComponentIdSchema,
   displayName: displayLabelSchema,
   ...registryTargetVersionProjectionShapeV1,
   knownCoreDependencyPath: registryTargetCoreDependencyPathSchemaV1,

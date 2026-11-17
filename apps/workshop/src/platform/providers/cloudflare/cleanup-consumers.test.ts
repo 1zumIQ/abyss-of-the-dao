@@ -5,13 +5,16 @@ import {
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
   scriptReviewReportCleanupMessageCodec,
+  WORKSHOP_CLEANUP_OUTBOX_TOPICS,
 } from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type {
   WorkshopImageAssetMaintenanceOperations,
 } from '@daoyuan/assets/server/maintenance-operations';
-import type { WorkshopPublicationCleanupService } from '@daoyuan/publication/server';
+import type {
+  WorkshopPublicationCleanupService,
+} from '@daoyuan/publication/server/cleanup-service';
 import type { ScriptReviewReportCleanupService } from '@daoyuan/script-review/server/report-cleanup';
-import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -21,6 +24,7 @@ import {
   handleScriptReviewReportCleanupBatch,
   routeWorkshopCleanupQueueBatch,
 } from './cleanup-consumers';
+import { workshopCleanupQueueNames } from './cleanup-queue-topology';
 import {
   retryWorkshopQueueUntil,
   type WorkshopCloudflareQueueBatch,
@@ -117,17 +121,18 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       outboxId: ids.outbox,
       privateObjectId: ids.privateObject,
     }), 2);
+    const send = vi.fn(async () => undefined);
 
     await handleAssetGcBatch(queueBatch('gc', [delivered.message]), () => assetService({
       runGcCleanup: async () => ({
         status: 'retryable',
-        retryAt: new Date(now + 60_000),
-        failure: { cause: providerError, phase: 'blob_delete_verify', deleteAttempt: 4 },
+        failure: { cause: providerError, phase: 'blob_delete_verify' },
       }),
-    }), () => now);
+    }), () => now, send);
 
-    // The service already settled the retry; the consumer only reports and keeps that decision.
+    // Without a domain due time, a later delivery still uses the fixed fallback.
     expect(delivered.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+    expect(send).not.toHaveBeenCalled();
     expect(reports).toEqual([{
       error: providerError,
       context: {
@@ -143,7 +148,6 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
           code: 'BLOB_DELETE_FAILED',
           phase: 'blob_delete_verify',
           retryable: true,
-          counters: { deleteAttempt: 4 },
         },
       },
     }]);
@@ -171,6 +175,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       [undefined, 'decode_message'],
       [ids.uploadIntent, 'queue_handoff'],
     ]);
+    expect(notDue.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
   });
 
   it('rounds and clamps authoritative retry times to the Queue delay range', () => {
@@ -227,55 +232,28 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     expect(poison.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
   });
 
-  it('uses the GC lease expiry without sharing the expiry message contract', async () => {
-    const message = queueMessage(assetGcMessageCodec.encode({
+  it('waits for the source upload deadline without spending GC retries', async () => {
+    const payload = assetGcMessageCodec.encode({
       outboxId: ids.outbox,
       privateObjectId: ids.privateObject,
-    }));
+    });
+    const message = queueMessage(payload);
+    const send = vi.fn(async () => undefined);
 
     await handleAssetGcBatch(
       queueBatch('gc', [message.message]),
       () => assetService({
         runGcCleanup: async () => ({
-          status: 'lease_held',
+          status: 'not_due',
           retryAt: new Date(now + 2_001),
-        }),
-      }),
-      () => now,
-      vi.fn(async (topic, payload, options) => {
-        expect(topic).toBe('asset_gc');
-        expect(payload).toEqual(assetGcMessageCodec.encode({
-          outboxId: ids.outbox,
-          privateObjectId: ids.privateObject,
-        }));
-        expect(options).toEqual({ delaySeconds: 3 });
-      }),
-    );
-
-    expect(message.decisions).toEqual([{ kind: 'ack' }]);
-  });
-
-  it('retries the current Asset GC message on provider failure', async () => {
-    const failed = queueMessage(assetGcMessageCodec.encode({
-      outboxId: ids.outbox,
-      privateObjectId: ids.privateObject,
-    }));
-    const send = vi.fn(async () => undefined);
-
-    await handleAssetGcBatch(
-      queueBatch('asset', [failed.message]),
-      () => assetService({
-        runGcCleanup: async () => ({
-          status: 'retryable',
-          retryAt: new Date(now + 1_001),
         }),
       }),
       () => now,
       send,
     );
 
-    expect(send).not.toHaveBeenCalled();
-    expect(failed.decisions).toEqual([{ kind: 'retry', delaySeconds: 2 }]);
+    expect(send.mock.calls).toEqual([['asset_gc', payload, { delaySeconds: 3 }]]);
+    expect(message.decisions).toEqual([{ kind: 'ack' }]);
   });
 
   it('keeps publication continuation immediate and Workflow waiting delayed', async () => {
@@ -342,48 +320,11 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     },
   );
 
-  it.each([
-    [
-      'not_due' as const,
-      { status: 'not_due' as const, nextAttemptAt: new Date(now + 1_001).toISOString() },
-    ],
-    [
-      'lease_held' as const,
-      { status: 'lease_held' as const, retryAt: new Date(now + 1_001).toISOString() },
-    ],
-  ])('reschedules the DB-authoritative %s result without spending Queue retries', async (
-    _status,
-    result,
-  ) => {
-    const delayed = queueMessage(publicationCleanupMessageCodec.encode({
-      outboxId: ids.outbox,
-      cleanupBatchId: ids.cleanupBatch,
-    }));
-    const send = vi.fn(async () => undefined);
-
-    await handlePublicationCleanupBatch(
-      queueBatch('publication', [delayed.message]),
-      () => ({ runCleanupById: async () => result }),
-      () => now,
-      send,
-    );
-
-    expect(send).toHaveBeenCalledWith(
-      'publication_cleanup',
-      publicationCleanupMessageCodec.encode({
-        outboxId: ids.outbox,
-        cleanupBatchId: ids.cleanupBatch,
-      }),
-      { delaySeconds: 2 },
-    );
-    expect(delayed.decisions).toEqual([{ kind: 'ack' }]);
-  });
-
-  it('retries the current publication message for a retryable failure', async () => {
+  it('retries the current publication message at its domain due time', async () => {
     const failed = queueMessage(publicationCleanupMessageCodec.encode({
       outboxId: ids.outbox,
       cleanupBatchId: ids.cleanupBatch,
-    }));
+    }), 5);
     const send = vi.fn(async () => undefined);
 
     await handlePublicationCleanupBatch(
@@ -391,36 +332,16 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       () => ({
         runCleanupById: async () => ({
           status: 'retryable',
-          nextAttemptAt: new Date(now + 1_001).toISOString(),
+          retryAfterMs: 4_001,
         }),
       }),
       () => now,
       send,
     );
 
+    // The due time wins over both the fallback and the delivery count.
     expect(send).not.toHaveBeenCalled();
-    expect(failed.decisions).toEqual([{ kind: 'retry', delaySeconds: 2 }]);
-  });
-
-  it('retries the current message when a continuation self-send fails', async () => {
-    const continuation = queueMessage(publicationCleanupMessageCodec.encode({
-      outboxId: ids.outbox,
-      cleanupBatchId: ids.cleanupBatch,
-    }));
-
-    await handlePublicationCleanupBatch(
-      queueBatch('publication', [continuation.message]),
-      () => ({ runCleanupById: async () => ({ status: 'continue' }) }),
-      () => now,
-      async () => {
-        throw new Error('Queue send unavailable');
-      },
-    );
-
-    expect(continuation.decisions).toEqual([{
-      kind: 'retry',
-      delaySeconds: 60,
-    }]);
+    expect(failed.decisions).toEqual([{ kind: 'retry', delaySeconds: 5 }]);
   });
 
   it('uses the short retry when publication settlement is uncertain', async () => {
@@ -494,43 +415,37 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       outboxId: ids.outbox,
       packageRecordId: ids.packageRecord,
     }), 3);
-    const retryAt = new Date(now + 90_000);
     const results = [
       { status: 'completed' },
       { status: 'continue' },
-      { status: 'not_due', retryAt },
       {
         status: 'retryable',
-        retryAt,
-        failure: { cause: new Error('R2 unavailable'), code: 'REPORT_DELETE_FAILED', failureCount: 2 },
+        failure: { cause: new Error('R2 unavailable'), code: 'REPORT_DELETE_FAILED' },
       },
     ] as const;
     const deliveries = results.map(message);
     const reports: WorkshopFailureContext[] = [];
     installWorkshopFailureReporter((_error, context) => reports.push(context));
-    const service: ScriptReviewReportCleanupService = {
-      runCleanup: vi.fn(async () => results[deliveries.findIndex(({ decisions }) => decisions.length === 0)]!),
-    };
-    const send = vi.fn(async (_topic: string, _payload: unknown, _options?: unknown) => undefined);
-
-    for (const delivery of deliveries) {
+    const send = vi.fn(async () => undefined);
+    const runCleanup = vi.fn<ScriptReviewReportCleanupService['runCleanup']>();
+    for (const [index, result] of results.entries()) {
+      runCleanup.mockResolvedValueOnce(result);
       await handleScriptReviewReportCleanupBatch(
-        queueBatch('script-review-report-cleanup', [delivery.message]),
-        () => service,
+        queueBatch('script-review-report-cleanup', [deliveries[index]!.message]),
+        () => ({ runCleanup }),
         () => now,
         send,
       );
     }
 
-    expect(service.runCleanup).toHaveBeenCalledWith(ids.packageRecord);
+    expect(runCleanup.mock.calls).toEqual(results.map(() => [ids.packageRecord]));
     expect(deliveries.map(({ decisions }) => decisions)).toEqual([
       [{ kind: 'ack' }],
       [{ kind: 'ack' }],
-      [{ kind: 'ack' }],
-      [{ kind: 'retry', delaySeconds: 90 }],
+      [{ kind: 'retry', delaySeconds: 60 }],
     ]);
-    // Continuation and waiting hand off a fresh copy instead of spending Queue retries.
-    expect(send.mock.calls.map(([, , options]) => options)).toEqual([{}, { delaySeconds: 90 }]);
+    // Continuation hands off a fresh copy instead of spending Queue retries.
+    expect(send.mock.calls).toEqual([['script_review_report_cleanup', deliveries[1]!.message.body, {}]]);
     expect(reports).toEqual([expect.objectContaining({
       level: 'warning',
       subsystem: 'script_review',
@@ -541,7 +456,6 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
         kind: 'ScriptReviewReportCleanupFailure',
         code: 'REPORT_DELETE_FAILED',
         retryable: true,
-        counters: { failureCount: 2 },
       },
     })]);
   });
@@ -583,5 +497,27 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       { DAOYUAN_ENVIRONMENT: 'production' },
       dependencies,
     )).rejects.toThrow('Workshop cleanup Queue source is invalid');
+  });
+
+  it('routes the physical Queue of every cleanup topic in both environments', async () => {
+    const dependencies = {
+      getAssetService: () => assetService({}),
+      getPublicationService: (): WorkshopPublicationCleanupService => ({
+        runCleanupById: async () => ({ status: 'completed' }),
+      }),
+      getScriptReviewReportCleanupService: (): ScriptReviewReportCleanupService => ({
+        runCleanup: async () => ({ status: 'completed' }),
+      }),
+      now: () => now,
+    };
+    for (const environment of ['preview', 'production'] as const) {
+      for (const topic of WORKSHOP_CLEANUP_OUTBOX_TOPICS) {
+        await expect(routeWorkshopCleanupQueueBatch(
+          queueBatch(workshopCleanupQueueNames[environment][topic], []),
+          { DAOYUAN_ENVIRONMENT: environment },
+          dependencies,
+        ), `${environment} ${topic}`).resolves.toBeUndefined();
+      }
+    }
   });
 });

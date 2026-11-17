@@ -1,0 +1,7 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/app-manifest-tsconfig.tsbuildinfo"
+  },
+  "include": ["src"]
+}

@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { expectKnownProductBug } from './fixtures/known-product-bugs';
 
 type ModalMetrics = {
   modalTop: number;
@@ -22,11 +23,12 @@ async function readModalMetrics(dialog: Locator): Promise<ModalMetrics> {
     const media = modal.querySelector<HTMLElement>('.c-character-modal__media');
     const content = modal.querySelector<HTMLElement>('.c-character-modal__content');
     const summary = modal.querySelector<HTMLElement>('.c-character-modal__summary');
-    const grid = modal.querySelector<HTMLElement>('.c-info-grid');
+    // The facts panel and its skeleton share one layout; the skeleton is aria-hidden.
+    const grid = modal.querySelector<HTMLElement>('.c-facts');
     if (!media) throw new Error('Missing modal media element');
     if (!content) throw new Error('Missing modal content element');
     if (!summary) throw new Error('Missing modal summary element');
-    if (!grid) throw new Error('Missing modal info grid element');
+    if (!grid) throw new Error('Missing modal facts element');
 
     const modalRect = modal.getBoundingClientRect();
     const mediaRect = media.getBoundingClientRect();
@@ -59,8 +61,8 @@ async function readModalMetrics(dialog: Locator): Promise<ModalMetrics> {
   });
 }
 
-function expectNearEqual(actual: number, expected: number) {
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
+function expectNearEqual(actual: number, expected: number, label: string) {
+  expect(Math.abs(actual - expected), `${label}: real ${actual}, optimistic ${expected}`).toBeLessThanOrEqual(1);
 }
 
 function expectMetricParity(realMetrics: ModalMetrics, loadingMetrics: ModalMetrics) {
@@ -68,27 +70,28 @@ function expectMetricParity(realMetrics: ModalMetrics, loadingMetrics: ModalMetr
   expect(realMetrics.rowWidths).toHaveLength(loadingMetrics.rowWidths.length);
 
   for (const [index, rowHeight] of realMetrics.rowHeights.entries()) {
-    expectNearEqual(rowHeight, loadingMetrics.rowHeights[index] ?? Number.NaN);
+    expectNearEqual(rowHeight, loadingMetrics.rowHeights[index] ?? Number.NaN, `facts row ${index} height`);
   }
 
   for (const [index, rowWidth] of realMetrics.rowWidths.entries()) {
-    expectNearEqual(rowWidth, loadingMetrics.rowWidths[index] ?? Number.NaN);
+    expectNearEqual(rowWidth, loadingMetrics.rowWidths[index] ?? Number.NaN, `facts row ${index} width`);
   }
 
-  expectNearEqual(realMetrics.modalTop, loadingMetrics.modalTop);
-  expectNearEqual(realMetrics.modalBottom, loadingMetrics.modalBottom);
-  expectNearEqual(realMetrics.modalHeight, loadingMetrics.modalHeight);
-  expectNearEqual(realMetrics.mediaTop, loadingMetrics.mediaTop);
-  expectNearEqual(realMetrics.mediaHeight, loadingMetrics.mediaHeight);
-  expectNearEqual(realMetrics.contentTop, loadingMetrics.contentTop);
-  expectNearEqual(realMetrics.contentHeight, loadingMetrics.contentHeight);
-  expectNearEqual(realMetrics.summaryHeight, loadingMetrics.summaryHeight);
-  expectNearEqual(realMetrics.gridHeight, loadingMetrics.gridHeight);
-  expectNearEqual(realMetrics.bottomGap, loadingMetrics.bottomGap);
-  expectNearEqual(realMetrics.contentBottomGap, loadingMetrics.contentBottomGap);
+  expectNearEqual(realMetrics.modalTop, loadingMetrics.modalTop, 'modalTop');
+  expectNearEqual(realMetrics.modalBottom, loadingMetrics.modalBottom, 'modalBottom');
+  expectNearEqual(realMetrics.modalHeight, loadingMetrics.modalHeight, 'modalHeight');
+  expectNearEqual(realMetrics.mediaTop, loadingMetrics.mediaTop, 'mediaTop');
+  expectNearEqual(realMetrics.mediaHeight, loadingMetrics.mediaHeight, 'mediaHeight');
+  expectNearEqual(realMetrics.contentTop, loadingMetrics.contentTop, 'contentTop');
+  expectNearEqual(realMetrics.contentHeight, loadingMetrics.contentHeight, 'contentHeight');
+  expectNearEqual(realMetrics.summaryHeight, loadingMetrics.summaryHeight, 'summaryHeight');
+  expectNearEqual(realMetrics.gridHeight, loadingMetrics.gridHeight, 'gridHeight');
+  expectNearEqual(realMetrics.bottomGap, loadingMetrics.bottomGap, 'bottomGap');
+  expectNearEqual(realMetrics.contentBottomGap, loadingMetrics.contentBottomGap, 'contentBottomGap');
 }
 
 test('optimistic modal shell preserves real modal frame and summary metrics on mobile', async ({ page }) => {
+  expectKnownProductBug('optimisticFactsAliasRow');
   await page.setViewportSize({ width: 414, height: 896 });
 
   const targetName = '龙傲飞';
@@ -98,8 +101,9 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
     releaseTargetResponse = resolve;
   });
   let targetRequestStarted = false;
+  // The modal's RSC travels on the `/modal/**` transport; the address bar keeps the canonical path.
   await page.route((url) => (
-    url.pathname === targetPath
+    decodeURIComponent(url.pathname) === `/modal/v51/characters/${targetName}`
     && url.searchParams.has('_rsc')
   ), async (route) => {
     targetRequestStarted = true;

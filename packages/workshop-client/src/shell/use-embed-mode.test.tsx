@@ -122,13 +122,14 @@ describe('Workshop safe-area ownership', () => {
     container.innerHTML = renderToString(<Ownership />);
     expect(container.textContent).toBe('system');
     document.body.append(container);
-    const { getByLabelText, rerender } = render(<Ownership />, { container, hydrate: true });
-    expect(getByLabelText('Safe-area owner').textContent).toBe('host');
+    const { getByRole, rerender } = render(<Ownership />, { container, hydrate: true });
+    const owner = () => getByRole('status', { name: 'Safe-area owner' });
+    expect(owner()).toHaveTextContent('host');
     window.history.pushState(null, '', '/workshop/library');
     rerender(<Ownership />);
-    expect(getByLabelText('Safe-area owner').textContent).toBe('host');
+    expect(owner()).toHaveTextContent('host');
     window.history.replaceState(null, '', '/workshop/configurations?tavernSafeArea=unknown');
     rerender(<Ownership />);
-    expect(getByLabelText('Safe-area owner').textContent).toBe('host');
+    expect(owner()).toHaveTextContent('host');
   });
 });

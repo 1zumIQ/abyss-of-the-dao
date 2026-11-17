@@ -7,6 +7,11 @@ import {
   injectWindowModule,
 } from '@daoyuan/ui/embed/window-module';
 import {
+  listMissingEmbedCapabilities,
+  readEmbedCapabilities,
+} from '@daoyuan/ui/embed/capabilities';
+import { WORKSHOP_TAVERN_REQUIRED_CAPABILITIES } from '../runtime/browser-requirements';
+import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
@@ -213,6 +218,19 @@ export async function bootstrapWorkshopTavern(
   const registration = normalizeWorkshopTavernRegistration(options.registration);
   const targetWindow = findParent(options.sourceWindow);
   if (!targetWindow) throw new WorkshopBootstrapError('host-unavailable', 'Accessible SillyTavern parent window was not found');
+  // Report an unsupported engine when Tavern loads the script, before the user
+  // opens Workshop and before a controller that would fail midway is loaded.
+  const missingCapabilities = listMissingEmbedCapabilities(
+    readEmbedCapabilities(targetWindow),
+    WORKSHOP_TAVERN_REQUIRED_CAPABILITIES,
+  ).join(', ');
+  if (missingCapabilities !== '') {
+    throw new WorkshopBootstrapError(
+      'browser-capabilities-missing',
+      `Browser lacks features required by Workshop: ${missingCapabilities}`,
+      missingCapabilities,
+    );
+  }
 
   const loading = pendingLoad(targetWindow);
   if (loading && !sameWorkshopTavernRegistration(loading.registration, registration)) {

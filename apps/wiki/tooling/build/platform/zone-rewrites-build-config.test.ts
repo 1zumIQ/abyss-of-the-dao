@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -37,10 +38,13 @@ function runWithProvider(
   });
 }
 
+// next.config.mjs imports no TypeScript, so its rewrite sources stay
+// literal; these expectations take them from the zone URL space.
+const { basePath, assetPrefix } = ZONE_PATHS.workshop;
 const workshopRewritesFor = (origin: string) => [
-  { source: '/workshop', destination: `${origin}/workshop` },
-  { source: '/workshop/:path+', destination: `${origin}/workshop/:path+` },
-  { source: '/workshop-static/:path+', destination: `${origin}/workshop-static/:path+` },
+  { source: basePath, destination: `${origin}${basePath}` },
+  { source: `${basePath}/:path+`, destination: `${origin}${basePath}/:path+` },
+  { source: `${assetPrefix}/:path+`, destination: `${origin}${assetPrefix}/:path+` },
 ];
 
 describe('Cloudflare Workshop zone rewrites', () => {

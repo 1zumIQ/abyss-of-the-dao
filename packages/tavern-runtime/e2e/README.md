@@ -144,6 +144,7 @@ unfinished response, that the latest public content and a concurrent foreground
 capture finish, and that uninstall releases an unfinished read. Responses continuously progress and
 finish in about 3.3 seconds if left alone. The test does not inject a permanently
 pending host function or a lost response.
+`pnpm verify:local` runs it through `pnpm test:e2e:tavern-transport`.
 
 ### Reproduced failure and evidence limits
 

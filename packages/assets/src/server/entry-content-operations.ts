@@ -46,8 +46,11 @@ import {
   type WorkshopImageTransactionRunner,
 } from './operation-primitives';
 import type {
+  AttachEntryContentRecord,
   EntryContentClaim,
+  PersistedAttachedEntryContent,
   WorkshopEntryContentPersistence,
+  WorkshopImagePersistenceResult,
 } from './persistence';
 
 /** One uploaded native object prepared as canonical resource bytes. */
@@ -100,6 +103,11 @@ export type WorkshopEntryContentOperations = Readonly<{
 
 type CreateWorkshopEntryContentOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopEntryContentPersistence<Transaction>;
+  /** Editor applies the ready upload in the mutation actor's transaction. */
+  applyPreparedContent: (
+    transaction: Transaction,
+    record: AttachEntryContentRecord,
+  ) => Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent>>;
   requestIdentity: WorkshopRequestIdentity<Transaction>;
   blobPlatform: Readonly<{
     environment: 'preview' | 'production';
@@ -141,6 +149,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
 ): WorkshopEntryContentOperations {
   const {
     persistence,
+    applyPreparedContent,
     requestIdentity,
     blobPlatform,
     runTransaction,
@@ -338,7 +347,6 @@ export function createWorkshopEntryContentOperations<Transaction>(
             environment,
             uploadIntentId,
             resourceKind: admission.resourceKind,
-            leaseId: generateId(),
             claimedAt: now(),
             receivedByteLength: bytes.byteLength,
           }))
@@ -380,27 +388,24 @@ export function createWorkshopEntryContentOperations<Transaction>(
         requestIdentity,
         request,
         requestEnvironment,
-        async (actor, transaction) => {
-          const persisted = unwrap(await persistence.attachContent(transaction, {
-            actor,
-            environment,
-            draftId: command.data.draftId,
-            uploadIntentId: command.data.uploadIntentId,
-            expectedRevision: command.data.expectedRevision,
-            operation: operation.kind === 'create'
-              ? {
-                  kind: 'create',
-                  entryId: `entry_${generateId()}`,
-                  regexId: generateRegexId(),
-                  metadata: { name: operation.name, enabled: operation.enabled, localId: operation.localId },
-                }
-              : operation,
-            mutationFingerprint: attachMutationFingerprint(command.data),
-            attachedAt: now(),
-            scriptAuthoringEnabled,
-          }));
-          return persisted;
-        },
+        async (actor, transaction) => unwrap(await applyPreparedContent(transaction, {
+          actor,
+          environment,
+          draftId: command.data.draftId,
+          uploadIntentId: command.data.uploadIntentId,
+          expectedRevision: command.data.expectedRevision,
+          operation: operation.kind === 'create'
+            ? {
+                kind: 'create',
+                entryId: `entry_${generateId()}`,
+                regexId: generateRegexId(),
+                metadata: { name: operation.name, enabled: operation.enabled, localId: operation.localId },
+              }
+            : operation,
+          mutationFingerprint: attachMutationFingerprint(command.data),
+          attachedAt: now(),
+          scriptAuthoringEnabled,
+        })),
       );
       return attachedEntryContentSchemaV1.parse({ schemaVersion: 1, data: attached });
     },

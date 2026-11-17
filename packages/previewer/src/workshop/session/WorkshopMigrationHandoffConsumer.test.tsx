@@ -36,30 +36,39 @@ const handoff = {
   bridgeGeneration: 1,
 };
 
+// The consumer's catalog is private to it, so its toast is read by the copy that interpolates the source and counts.
 describe('Workshop migration handoff consumer', () => {
-  it('takes a handoff once and reports what it added', async () => {
-    const migratePackages = vi.fn<WorkshopPreviewMigration['migratePackages']>(async () => ({
-      status: 'completed',
-      added: ['One'],
-      failed: ['Two'],
-    }));
+  const partly = () => vi.fn<WorkshopPreviewMigration['migratePackages']>(async () => ({
+    status: 'completed',
+    added: ['One'],
+    failed: ['Two'],
+  }));
+
+  it('reports which extensions it added and which it did not', async () => {
     publishWorkshopMigrationHandoff(handoff);
-    const view = renderConsumer({ migratePackages });
+    renderConsumer({ migratePackages: partly() });
 
     const toast = await screen.findByRole('alertdialog', { hidden: true });
-    await waitFor(() => expect(toast).toHaveTextContent('Some extensions from Bob could not be added'));
-    expect(toast).toHaveTextContent(/1 of 2 extensions are ready in the preview\. Not added: Two\./);
+    await waitFor(() => expect(toast).toHaveTextContent('Some extensions from Bob weren’t added'));
+    expect(toast).toHaveTextContent('1 of 2 added. Not added: Two.');
+  });
+
+  it('takes a handoff once, so a remount never repeats it', async () => {
+    const migratePackages = partly();
+    publishWorkshopMigrationHandoff(handoff);
+    const view = renderConsumer({ migratePackages });
+    await screen.findByRole('alertdialog', { hidden: true });
     view.unmount();
     renderConsumer({ migratePackages });
     expect(migratePackages).toHaveBeenCalledExactlyOnceWith(handoff);
   });
 
-  it('explains a blocked migration', async () => {
+  it('explains a blocked migration instead of reporting copies', async () => {
     publishWorkshopMigrationHandoff(handoff);
     renderConsumer({ migratePackages: async () => ({ status: 'blocked', reason: 'session-changed' }) });
 
     const toast = await screen.findByRole('alertdialog', { hidden: true });
-    await waitFor(() => expect(toast).toHaveTextContent('Extensions were not copied'));
-    expect(toast).toHaveTextContent(/character or session changed/);
+    await waitFor(() => expect(toast).toHaveTextContent('Extensions not copied'));
+    expect(toast).toHaveTextContent(/character or session changed/u);
   });
 });

@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/crypto/ed25519-keys';
 import { signP256, verifyP256 } from '@daoyuan/crypto/p256';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { z } from 'zod';
 
 import type { AuthDpopKeyHandle } from './ports';
@@ -29,28 +30,12 @@ export type PublicDpopJwk =
   | z.infer<typeof publicP256JwkSchema>
   | z.infer<typeof publicEd25519JwkSchema>;
 
-export function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
-
-function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(
-    atob(value.replace(/-/gu, '+').replace(/_/gu, '/')),
-    (character) => character.charCodeAt(0),
-  );
-}
-
 /** RFC 7638: exactly the required members, in lexicographic order. */
 export async function dpopJwkThumbprint(jwk: PublicDpopJwk): Promise<string> {
   const canonical = jwk.kty === 'EC'
     ? JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y })
     : JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x });
-  return bytesToBase64Url(new Uint8Array(await digestSha256(new TextEncoder().encode(canonical))));
+  return encodeBase64Url(new Uint8Array(await digestSha256(new TextEncoder().encode(canonical))));
 }
 
 /** The fully specified RFC 9864 identifier; the server accepts no other name for this key. */
@@ -69,7 +54,7 @@ export async function createFallbackDpopKeyMaterial(): Promise<Readonly<{
   const { privateKey, publicKey } = await generateEd25519KeyPair();
   return {
     privateKeySeed: privateKey,
-    publicJwk: publicEd25519JwkSchema.parse({ crv: 'Ed25519', kty: 'OKP', x: bytesToBase64Url(publicKey) }),
+    publicJwk: publicEd25519JwkSchema.parse({ crv: 'Ed25519', kty: 'OKP', x: encodeBase64Url(publicKey) }),
   };
 }
 
@@ -83,8 +68,9 @@ export async function verifyFallbackDpopKeyPairing(
   privateKeySeed: Uint8Array,
   publicJwk: z.infer<typeof publicEd25519JwkSchema>,
 ): Promise<boolean> {
-  const publicKeyBytes = base64UrlToBytes(publicJwk.x);
-  if (bytesToBase64Url(await deriveEd25519PublicKey(privateKeySeed)) !== publicJwk.x) return false;
+  // The stored key is the derived key exactly when their canonical encodings match.
+  const publicKeyBytes = await deriveEd25519PublicKey(privateKeySeed);
+  if (encodeBase64Url(publicKeyBytes) !== publicJwk.x) return false;
   return verifyEd25519Signature({
     publicKeyBytes,
     signatureBytes: await signEd25519(privateKeySeed, PAIRING_CHALLENGE),

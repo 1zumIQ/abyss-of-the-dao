@@ -1,5 +1,6 @@
 import { openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
+import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 
 import {
@@ -22,7 +23,7 @@ export async function identifyOpeningDirectory(input: unknown): Promise<Verified
 }
 
 export function openingDirectoryLocator(directory: VerifiedOpeningDirectoryV1) {
-  return registryOpeningDirectoryLocatorSchemaV1.parse({ pathname: `workshop-static/registry/v1/opening-directories/${directory.identity.sha256}.json`, sha256: directory.identity.sha256, byteLength: directory.identity.byteLength });
+  return registryOpeningDirectoryLocatorSchemaV1.parse({ pathname: registryOpeningDirectoryPathnameV1(directory.identity.sha256), sha256: directory.identity.sha256, byteLength: directory.identity.byteLength });
 }
 
 /** Visibility is selected before content, so an empty latest release removes old presets. */

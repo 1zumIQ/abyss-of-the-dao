@@ -34,10 +34,14 @@ export function WorkshopSiteShell({
   const reportingAvailable = isWorkshopBrowserReportingAvailable();
   // Tavern embeds manage Workshop installations from Settings; elsewhere there is no section.
   const migrationSection = useTavernMigrationSettingsSection(reportingAvailable);
+  const accountSettingsSections = useMemo(
+    () => (migrationSection === null ? undefined : [migrationSection]),
+    [migrationSection],
+  );
   return (
     <WorkshopShell
       reportingAvailable={reportingAvailable}
-      accountSettingsSections={migrationSection === null ? undefined : [migrationSection]}
+      accountSettingsSections={accountSettingsSections}
       navigation={navigation}
       headerAccessory={headerAccessory}
       search={<HeaderSearch action={pathname as Route} directory={isDirectoryListing(pathname)} />}

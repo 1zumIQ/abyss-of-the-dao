@@ -1,8 +1,11 @@
 import 'server-only';
 
-import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
+
 
 import type {
+  WorkshopAuthoringMode,
+  WorkshopDraftEditorSection,
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEditorBasicV1,
   WorkshopAuthoringEditorReadModelV1,
@@ -13,9 +16,13 @@ import type {
   WorkshopAuthoringOpeningPresetsReadModelV1,
   WorkshopAuthoringStyleListV1,
   WorkshopAuthoringStyleReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
-import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
-import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
+} from '@daoyuan/editor/authoring/domain';
+import {
+  encodeValidatedWorkshopBrowserJson,
+  MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
+  WorkshopBrowserJsonResponseTooLargeError,
+  type EncodedWorkshopBrowserJson,
+} from '@daoyuan/workshop-client/server/browser-json';
 
 // Every authoring read projection shares the browser/RSC response ceiling.
 export const WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES =
@@ -39,6 +46,27 @@ export class WorkshopAuthoringReadModelError extends Error {
     this.name = 'WorkshopAuthoringReadModelError';
     this.releasePublicationId = options?.releasePublicationId;
     workshopAuthoringReadModelErrorIdentities.add(this);
+  }
+}
+
+/**
+ * Serializes one validated authoring read once and bounds those exact bytes.
+ * Read projections are not measured separately: each transport bounds the
+ * bytes it emits, HTTP here and RSC pages at their props.
+ */
+export function encodeAuthoringReadResponse<Envelope>(
+  section: string,
+  envelope: Envelope,
+): EncodedWorkshopBrowserJson<Envelope> {
+  try {
+    return encodeValidatedWorkshopBrowserJson(envelope, WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES);
+  } catch (error) {
+    if (!(error instanceof WorkshopBrowserJsonResponseTooLargeError)) throw error;
+    throw new WorkshopAuthoringReadModelError(
+      'AUTHORING_SECTION_TOO_LARGE',
+      `Workshop editor ${section} response exceeds its safe response limit`,
+      { cause: error },
+    );
   }
 }
 
@@ -85,10 +113,25 @@ export type WorkshopAuthoringEditorPageRequest<
   [Key in Section]: Readonly<{ section: Key }> & EditorPageSelection[Key];
 }[Section];
 
-type EditorLeafContext = Readonly<{ packageId: string; editable: boolean }>;
+/** The request for `section`, selecting the entry (`entries`) or style path (`assets`) `selection` names. */
+export function workshopAuthoringEditorPageRequest(
+  section: WorkshopAuthoringEditorPageSection,
+  selection?: string,
+): WorkshopAuthoringEditorPageRequest {
+  if (section === 'entries') return { section, entryId: selection };
+  if (section === 'assets') return { section, path: selection };
+  return { section };
+}
+
+type EditorLeafContext = Readonly<{
+  packageId: string;
+  editable: boolean;
+  /** The section the draft's authoring mode shows instead, when it does not show this one. */
+  redirectSection: WorkshopDraftEditorSection | null;
+}>;
 
 type EditorPageContent = {
-  shell: Readonly<{ editor: WorkshopAuthoringEditorReadModelV1 }>;
+  shell: Readonly<{ editor: WorkshopAuthoringEditorReadModelV1; canManageRelations: boolean }>;
   basic: Readonly<{
     basic: WorkshopAuthoringEditorBasicV1;
     assets: WorkshopAuthoringAssetsReadModelV1;
@@ -122,6 +165,5 @@ export type WorkshopAuthoringEditorPageBundle<
   [Key in Section]: Readonly<{
     section: Key;
     authoringMode: WorkshopAuthoringMode;
-    canManageRelations: boolean;
   }> & EditorPageContent[Key];
 }[Section];

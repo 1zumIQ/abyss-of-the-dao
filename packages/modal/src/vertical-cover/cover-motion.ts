@@ -26,7 +26,7 @@ export function captureCoverLayout(dialog: HTMLElement): CoverLayout {
 /** Resize the frame on the compositor while keeping text and portrait pixels undistorted. */
 export function animateCoverMotion(dialog: HTMLElement, before: CoverLayout, duration: number) {
   const after = captureCoverLayout(dialog);
-  const media = dialog.querySelector<HTMLElement>('.c-modal-cover__media, .c-modal-portrait__media');
+  const media = dialog.querySelector<HTMLElement>('.c-modal-cover__media, .c-modal-portrait__media, .c-lore__media');
   const stage = media?.querySelector<HTMLElement>('.c-modal-media__stage');
   const style = getComputedStyle(dialog);
   const imageAspect = Number.parseFloat(style.getPropertyValue('--modal-image-aspect'));

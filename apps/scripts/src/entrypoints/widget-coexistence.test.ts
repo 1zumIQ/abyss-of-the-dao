@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '@daoyuan/terms-widget/widget';
 import {
   configureDaoyuanApplauseVersionPolicy,
@@ -22,6 +22,8 @@ registerDaoyuanApplauseElement();
 
 describe('term and applause widget coexistence', () => {
   it('keeps public globals, custom elements, and scan ownership disjoint', () => {
+    // jsdom has no top layer, so the applause runtime reports it unsupported.
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     document.body.innerHTML = `
       <main id="chat">
         <div class="mes" is_user="false" is_system="false">
@@ -48,5 +50,9 @@ describe('term and applause widget coexistence', () => {
     expect(customElements.get(DAOYUAN_APPLAUSE_TAG)).toBeDefined();
     expect(customElements.get('daoyuan-applause-count')).toBeUndefined();
     expect(rules.shouldSkipClosestAncestor(visual, document.body)).toBe(true);
+    expect(warnings).toHaveBeenCalledWith(
+      expect.stringContaining('top-layer capabilities'),
+      expect.objectContaining({ code: 'unsupported-top-layer' }),
+    );
   });
 });

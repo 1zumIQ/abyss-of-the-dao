@@ -56,6 +56,8 @@ The current Cloudflare/vinext adapter keeps rejected RSC page rewrites on a succ
 
 API rejections use the existing v1 `{schemaVersion, data: {code, message}}` error envelope: `AUTHENTICATION_REQUIRED`, `WORKSHOP_ACCESS_DENIED`, or `WORKSHOP_ACCESS_UNAVAILABLE`. These occur before business execution, so an unavailable admission check does not report an uncertain mutation outcome. Existing status-based clients remain supported; no archived body is consumed. Rejections are private/no-store, provider-CDN no-store, zone-tagged and noindex/nofollow/noarchive. Only unavailable checks emit the existing sanitized failure report (`identity/check_workshop_access`, controlled reason); expected denial/unauthenticated results are not incidents. Reports contain no raw targeting subject, request URL/query, Cookie, or provider exception text. Policy results are never forwarded as trusted authority headers.
 
+On admission, Proxy only adds zone and indexing headers. Each route owns its browser and shared-cache policy. Protected pages are dynamic; protected API handlers explicitly prohibit shared caching. The immutable image previews allow private browser reuse, and the signing-key GET/HEAD allow private browser revalidation. A shared `no-store` header on the Proxy pass-through would also overwrite those browser policies in vinext.
+
 ## 3. Exact public route classification
 
 After zone check, anonymous GET/HEAD applies to directory/package/release/publisher pages, exact configurations shell, exact entry embed and opening-presets shell, and explicit Registry list/history/details/README/raw/entries/assets/relations/publisher/targets/download-statistics APIs. Shells use shared one-year ISR and load personal/Tavern state in browser, not SSR. Unknown suffixes/methods/subpaths retain policy by default; never bypass all Registry or .md paths.
@@ -64,7 +66,7 @@ Exact `/workshop/authoring-guide.md` and `/workshop/mvu-fields.md` GET/HEAD are 
 
 Artifact exact GET/HEAD is registry-artifact-consumer. Its private-artifact fact lookup uses PostgreSQL, including HEAD, so Production checks Flagship before reaching the original Cookie/DPoP/current-Registry/replay/subject-limit/download-capability owner. Preview retains the original consumer admission behavior. Anonymous/invalid/replay still rejects; neighboring methods/suffixes do not inherit capability. Authorization-header presence alone never bypasses policy.
 
-Exact no-query entry-preview/opening-directory GET/HEAD uses consumer-preview class. Production returns only current available published public projections with credentials omitted and existing Registry cache tags; nonproduction retains unified Cookie/DPoP consumer auth/private-no-store. Denied Cookie cannot use extra DPoP to bypass flag. HEAD verifies authority/content and limits without body; preview creates no Blob URL/download count/actor/write permission. Verify descriptor freshness, current package/release admission, exact RD/entry identity, then freshness again. Old yanked SSR visibility grants no new preview permission.
+Exact no-query entry-preview/opening-directory GET/HEAD uses consumer-preview class. Production returns only current available published public projections with credentials omitted and existing Registry cache tags; nonproduction retains unified Cookie/DPoP consumer auth/private-no-store. The flag check verifies the Cookie once and consumer auth reuses that session. Denied Cookie cannot use extra DPoP to bypass flag. HEAD verifies authority/content and limits without body; preview creates no Blob URL/download count/actor/write permission. Verify descriptor freshness, current package/release admission, exact RD/entry identity, then freshness again. Old yanked SSR visibility grants no new preview permission.
 
 The public-read exemption is based on its complete data path: directory/package/release/publisher pages and Registry list/detail/history/README/raw/entries/assets/relations/targets read R2 materialized pointers and immutable documents, including cold misses. Counts/rankings add Redis only. Entry previews/opening-directory read materialized R2 projections. None falls back to PostgreSQL. The `dymod-keys` GET/HEAD endpoint does query PostgreSQL and remains protected; its OPTIONS preflight does not. A future database dependency must remove the corresponding exemption before delivery.
 
@@ -79,3 +81,27 @@ Flag evaluation is per new protected request; no application user-boolean cache.
 Verify actual Next/vinext matchers, disabled-zone no-I/O behavior, environment/session/false/true/provider-error matrix, artifact Cookie/DPoP/replay behavior, exact public cache policy, strict target privacy and provider-exclusive bundles. Main-site synthetic checks are distinct from read-only control-plane snapshots.
 
 The gate supports maintenance admission after public launch/full-on flag. Retirement requires an explicit route-login/indexing decision and cohesive code/control-plane cleanup, without moving/deleting Workshop identity, roles, Registry/R2/database facts.
+
+## 5. Open decisions
+
+Recorded from the 2026-10-20 simplification log when it was removed on
+2026-11-13. Each changes externally visible behavior and needs an owner
+decision; neither is implemented.
+
+- **Admin gate order.** Workshop administration route families
+  (`apps/workshop/src/app/workshop/api/admin/`: `_lib` publisher and
+  cleanup handlers, `packages`, `notifications`, `card-manifests`) were
+  found on 2026-10-20 to run the zone, primary-session and mutation-boundary
+  (Origin) checks in different orders, so a cross-origin unauthenticated
+  mutation receives 401 from some families and 404 from others. One shared
+  gate would remove the copies; choosing its order changes response codes.
+  Boundary-before-session keeps cross-origin probes from learning session
+  state.
+- **Access-paused reads.** A paused Workshop answers 403
+  `WORKSHOP_ACCESS_DENIED` (§2). Mutation clients present it as temporarily
+  unavailable (`packages/workshop-client/src/shell/client-http.ts`), but the
+  shared read client maps every 403 to `forbidden`
+  (`packages/workshop-client/src/data/http.ts`), so an open page whose
+  refetch meets the pause shows "no permission" copy without a reload action
+  and clears cached data. Aligning reads with mutations changes
+  user-visible copy and cache behavior.

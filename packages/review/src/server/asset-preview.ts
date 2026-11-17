@@ -2,7 +2,6 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
 import { WorkshopReviewError } from '@daoyuan/review/domain';
 import {
   readWorkshopBlobWithinLimit,
@@ -37,23 +36,19 @@ function streamVerifiedBytes(
 }
 
 /**
- * Opens only server-resolved immutable sources. Provider metadata, byte length,
- * and SHA-256 are verified before any response stream is returned. Inherited
- * public assets intentionally use the same path instead of redirecting to an
- * object whose frozen content identity has not been proven in this request.
+ * Opens only server-resolved immutable sources. Their image identity was
+ * decoded with the Domain image schema when the frozen submission and its
+ * storage rows were read. Provider metadata, byte length, and SHA-256 are
+ * verified before any response stream is returned. Inherited public assets
+ * intentionally use the same path instead of redirecting to an object whose
+ * frozen content identity has not been proven in this request.
  */
 export function createWorkshopReviewAssetPreviewPort(
   blobPlatform: WorkshopBlobReadPlatformPort,
 ): ReviewAssetPreviewPort {
   return Object.freeze({
     async open(source, options) {
-      if (
-        source.environment !== blobPlatform.environment
-        || source.blobId !== `sha256:${source.sha256}`
-        || !Number.isSafeInteger(source.byteLength)
-        || source.byteLength <= 0
-        || source.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-      ) {
+      if (source.environment !== blobPlatform.environment) {
         throw new WorkshopReviewError(
           'REVIEW_DATA_INTEGRITY_FAILED',
           'The frozen Workshop review asset source is unavailable',

@@ -1,8 +1,9 @@
 import 'server-only';
 
 import { and, eq, isNull } from 'drizzle-orm';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
-import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
   readMaterializedAuthoringDraft,
 } from '@daoyuan/editor/drafts/drizzle-draft-slices';
@@ -22,7 +23,7 @@ export type CurrentDraftSource = Readonly<{
   revision: number;
   packageRecordId: string;
   packageId: string;
-  packageType: 'dlc' | 'mod';
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
   baseReleaseId: string | null;
   draft: AuthoringDraftData;

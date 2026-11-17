@@ -1,0 +1,56 @@
+{
+  "name": "@daoyuan/wiki-authoring",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./agent/generation": "./src/agent/generation.ts",
+    "./agent/references": "./src/agent/references.ts",
+    "./agent/sdk": "./src/agent/sdk.ts",
+    "./agent/settings": "./src/agent/settings.ts",
+    "./agent/source": "./src/agent/source.ts",
+    "./agent/summary": "./src/agent/summary.ts",
+    "./agent/summary-agent": "./src/agent/summary-agent.ts",
+    "./publication": "./src/publication/index.ts",
+    "./server/builtin-selection": "./src/server/builtin-selection.ts",
+    "./server/entry-editor": "./src/server/entry-editor.ts",
+    "./server/entry-revisions": "./src/server/entry-revisions.ts",
+    "./server/generation-runs": "./src/server/generation-runs.ts",
+    "./server/generation-source": "./src/server/generation-source.ts",
+    "./server/publication-source": "./src/server/publication-source.ts",
+    "./server/release-images": "./src/server/release-images.ts",
+    "./server/wiki-queue": "./src/server/wiki-queue.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@cloudflare/think": "catalog:",
+    "@daoyuan/agent-runtime": "workspace:*",
+    "@daoyuan/assets": "workspace:*",
+    "@daoyuan/blob": "workspace:*",
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/database": "workspace:*",
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@daoyuan/search": "workspace:*",
+    "ai": "catalog:",
+    "drizzle-orm": "catalog:",
+    "semver": "catalog:",
+    "server-only": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@daoyuan/config": "workspace:*",
+    "@electric-sql/pglite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

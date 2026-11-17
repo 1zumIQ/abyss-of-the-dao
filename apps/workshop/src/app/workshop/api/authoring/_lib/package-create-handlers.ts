@@ -1,9 +1,8 @@
 import 'server-only';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
-import {
-  createPackageDraftCommandSchemaV1,
-} from '@daoyuan/editor/authoring/domain/contracts';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { createPackageDraftCommandSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import {
   WorkshopAuthoringError,
 } from '@daoyuan/editor/domain/contracts';
@@ -58,7 +57,7 @@ export function createWorkshopPackageCreateHttpHandlers(
 ) {
   async function createPackage(
     request: Request,
-    type: 'dlc' | 'mod',
+    type: WorkshopPackageType,
   ): Promise<Response> {
     const parsed = await readAuthoringCommand(
       request,

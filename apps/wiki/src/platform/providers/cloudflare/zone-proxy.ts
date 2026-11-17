@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { zoneOfPathname } from '@daoyuan/content/zones';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
@@ -48,20 +49,6 @@ function badGateway(): Response {
       'X-Robots-Tag': 'noindex',
     },
   });
-}
-
-function isWorkshopZonePath(pathname: string): boolean {
-  return pathname === '/workshop'
-    || pathname.startsWith('/workshop/')
-    || pathname === '/workshop-static'
-    || pathname.startsWith('/workshop-static/');
-}
-
-function isScriptsZonePath(pathname: string): boolean {
-  return pathname === '/scripts'
-    || pathname.startsWith('/scripts/')
-    || pathname === '/scripts-static'
-    || pathname.startsWith('/scripts-static/');
 }
 
 function isScriptsZoneMethod(method: string): boolean {
@@ -124,14 +111,13 @@ async function proxyScriptsZoneRequest(
 export function handleWikiProviderZoneRequest(
   request: NextRequest,
 ): Response | Promise<Response> {
+  const zone = zoneOfPathname(request.nextUrl.pathname);
   // The Workshop zone composes through next.config external rewrites on
   // both providers (loopback-only on Cloudflare); pass it through to the
   // framework so the rewrite, or the app router 404 when unconfigured,
   // handles it.
-  if (isWorkshopZonePath(request.nextUrl.pathname)) {
-    return NextResponse.next();
-  }
-  if (!isScriptsZonePath(request.nextUrl.pathname)) return zoneNotFound();
+  if (zone === 'workshop') return NextResponse.next();
+  if (zone !== 'scripts') return zoneNotFound();
   if (!isScriptsZoneMethod(request.method)) return zoneNotFound();
   const origin = readScriptsZoneOrigin();
   if (!origin) return zoneNotFound();

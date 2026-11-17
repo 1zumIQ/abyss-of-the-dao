@@ -33,10 +33,14 @@ export function withSessionHistoryMarker(
   state: unknown,
   marker: SessionHistoryMarker,
 ): unknown {
-  // History accepts arbitrary structured-cloneable values. Only augment object
-  // states (including Next's __NA/router tree) so instrumentation never changes
-  // the native meaning of null, primitive, or array state.
-  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  // History accepts arbitrary structured-cloneable values. Object states
+  // (including the router's own metadata) are augmented. An absent state, as
+  // written by shallow URL updates such as nuqs, has no meaning of its own and
+  // carries only the marker; routers already replace it with their own object,
+  // which would otherwise drop the session position. Primitive and array states
+  // stay unchanged so instrumentation never alters their native meaning.
+  if (state === null || state === undefined) return { [SESSION_HISTORY_STATE_KEY]: marker };
+  if (typeof state !== 'object' || Array.isArray(state)) return state;
   return {
     ...(state as Record<string, unknown>),
     [SESSION_HISTORY_STATE_KEY]: marker,

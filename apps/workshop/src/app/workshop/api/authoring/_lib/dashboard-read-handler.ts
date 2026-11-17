@@ -2,21 +2,18 @@ import 'server-only';
 
 import {
   createUnprovisionedAuthoringDashboardPage,
-  workshopAuthoringDashboardPageSchemaV1,
   workshopAuthoringDashboardQuerySchemaV1,
   type WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
-import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 
-import {
-  workshopAuthoringDataResponse,
-  workshopAuthoringHttpError,
-} from './http';
+import { workshopAuthoringHttpError } from './http';
 import {
   preflightAuthoringRead,
   reportAuthoringReadError,
+  workshopAuthoringReadResponse,
 } from './read-http';
 
 function readDashboardQuery(request: Request): WorkshopAuthoringDashboardQueryV1 | null {
@@ -44,15 +41,9 @@ export async function getWorkshopAuthoringDashboardPage(request: Request): Promi
       if (query.ownership === 'others') {
         return workshopAuthoringHttpError('FORBIDDEN', 403);
       }
-      return workshopAuthoringDataResponse(
-        workshopAuthoringDashboardPageSchemaV1,
-        createUnprovisionedAuthoringDashboardPage(query),
-      );
+      return workshopAuthoringReadResponse('Dashboard page', createUnprovisionedAuthoringDashboardPage(query));
     }
-    return workshopAuthoringDataResponse(
-      workshopAuthoringDashboardPageSchemaV1,
-      outcome.result,
-    );
+    return workshopAuthoringReadResponse('Dashboard page', outcome.result);
   } catch (error) {
     return reportAuthoringReadError(error, 'get_dashboard_page', request);
   }

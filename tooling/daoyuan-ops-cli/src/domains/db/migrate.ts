@@ -1,7 +1,7 @@
 import { failed } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';
 
-import type { MigrationJournal } from '@daoyuan/ops-cli/app';
+import type { MigrationJournal } from '@daoyuan/app-manifest/provisions';
 import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { dbMigrateContract } from './contract';

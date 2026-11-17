@@ -11,8 +11,8 @@ import {
   deleteWorkshopCleanupOutbox,
   readWorkshopCleanupOutbox,
   type WorkshopCleanupOutboxRow,
-  type WorkshopCleanupOutboxTopic,
 } from './outbox';
+import type { WorkshopCleanupOutboxTopic } from './messages';
 
 export type WorkshopCleanupOutboxDelivery = Readonly<{
   withDatabase: WorkshopDatabaseExecutor;

@@ -1,10 +1,7 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
-import {
-  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
@@ -25,10 +22,10 @@ export const resourceReferencesRule = defineRule<ValidationSnapshotDataV3, Valid
     const referenced = [...analysis.referencedAssetIds]
       .filter((assetId) => assetId in snapshot.assetSources);
 
-    if (referenced.length > WORKSHOP_RELEASE_MAX_IMAGE_COUNT) {
+    if (referenced.length > WORKSHOP_DYMOD_LIMITS.imageCount) {
       findings.push(ruleFinding(
         'resource_count_exceeded',
-        `A release can reference at most ${WORKSHOP_RELEASE_MAX_IMAGE_COUNT} managed images`,
+        `A release can reference at most ${WORKSHOP_DYMOD_LIMITS.imageCount} managed images`,
         packageLocator('/assets'),
       ));
     }
@@ -39,7 +36,7 @@ export const resourceReferencesRule = defineRule<ValidationSnapshotDataV3, Valid
       if (source) distinctBlobs.set(source.blobId, source.byteLength);
     });
     const totalBytes = [...distinctBlobs.values()].reduce((sum, bytes) => sum + bytes, 0);
-    if (totalBytes > WORKSHOP_RELEASE_MAX_IMAGE_BYTES) {
+    if (totalBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes) {
       findings.push(ruleFinding(
         'resource_bytes_exceeded',
         'Distinct referenced image content cannot exceed 100 MiB',

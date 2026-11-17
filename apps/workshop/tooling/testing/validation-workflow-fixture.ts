@@ -10,18 +10,7 @@ export const validationWorkflowTestRunId =
 
 export const validationWorkflowTestTerminalRun = Object.freeze({
   validationRunId: validationWorkflowTestRunId,
-  snapshotId: '01890d57-02d8-7cc1-98a1-123456789abf',
-  draftId: '01890d57-02d8-7cc1-98a1-123456789abc',
-  revision: 7,
-  snapshotHash: 'a'.repeat(64),
-  catalogHash: 'b'.repeat(64),
-  rulesetVersion: 'test-v1',
-  staleReasons: [],
-  isStale: false,
   status: 'failed' as const,
-  queuedAt: '2026-07-18T00:00:00.000Z',
-  startedAt: '2026-07-18T00:00:01.000Z',
-  failedAt: '2026-07-18T00:00:02.000Z',
   report: {
     validationRunId: validationWorkflowTestRunId,
     snapshotId: '01890d57-02d8-7cc1-98a1-123456789abf',
@@ -38,7 +27,6 @@ export const validationWorkflowTestTerminalRun = Object.freeze({
       retryable: false,
     },
   },
-  canSubmit: false as const,
 });
 
 export type ValidationWorkflowTestPhase = 'execute' | 'settle';

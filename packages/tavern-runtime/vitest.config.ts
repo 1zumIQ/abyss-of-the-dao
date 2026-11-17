@@ -9,5 +9,4 @@ export default defineDaoyuanVitestConfig({
   },
 }, {
   heavy: true,
-  allowUnexpectedConsole: 'Tavern controller and host failure tests still log their failures without capturing them.',
 });

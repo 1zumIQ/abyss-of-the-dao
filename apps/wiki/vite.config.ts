@@ -5,11 +5,11 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
-import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { defineConfig } from 'vite';
 import vinext from 'vinext';
 
 import { cloudflareProviderAliases } from './tooling/build/platform/cloudflare-provider-aliases';
+import { wikiResponseStoreAdapter } from './tooling/build/response-store-adapter';
 import { workshopDevelopmentProxy } from './tooling/build/platform/workshop-development-proxy';
 import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/build/platform/notification-development-proxy';
 import { wikiCloudflareBuildBoundaries } from './tooling/build/performance/cloudflare-build-boundaries';
@@ -73,7 +73,7 @@ export default defineConfig({
     wikiCloudflareBuildBoundaries(),
     vinext({
       react: { compiler: true },
-      cache: responseStoreAdapter({ mode: 'self-contained' }),
+      cache: wikiResponseStoreAdapter,
     }),
     cloudflare({
       ...(localCloudflareVariables

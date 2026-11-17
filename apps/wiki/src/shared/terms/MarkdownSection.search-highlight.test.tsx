@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import { SearchHighlightProvider } from '@/shared/search/SearchHighlight';
@@ -10,7 +10,7 @@ function TestSharedHighlight({
   children: ReactNode;
   withCommentButton: boolean;
 }) {
-  return <mark className="c-shared-fragment-highlight">{children}</mark>;
+  return <mark title="Shared fragment">{children}</mark>;
 }
 
 const baseProps = {
@@ -20,7 +20,7 @@ const baseProps = {
 
 describe('MarkdownSection search highlights', () => {
   it('highlights literal query matches without replacing generated term links', () => {
-    const { container } = render(
+    render(
       <SearchHighlightProvider query="林若悠 灵石">
         <MarkdownSection
           {...baseProps}
@@ -34,13 +34,13 @@ describe('MarkdownSection search highlights', () => {
     );
 
     const characterLink = screen.getByRole('link', { name: '林若悠' });
-    expect(characterLink.querySelector('mark')).toHaveTextContent('林若悠');
-    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
+    expect(within(characterLink).getByRole('mark')).toHaveTextContent('林若悠');
+    expect(screen.getAllByRole('mark').map((node) => node.textContent))
       .toEqual(['林若悠', '灵石']);
   });
 
   it('keeps a partially matched indexed term as one highlighted link', () => {
-    const { container } = render(
+    render(
       <SearchHighlightProvider query="合欢 灵石">
         <MarkdownSection
           {...baseProps}
@@ -54,13 +54,13 @@ describe('MarkdownSection search highlights', () => {
     );
 
     const loreLink = screen.getByRole('link', { name: '合欢宗' });
-    expect(loreLink.querySelector('mark')).toHaveTextContent('合欢');
-    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
+    expect(within(loreLink).getByRole('mark')).toHaveTextContent('合欢');
+    expect(screen.getAllByRole('mark').map((node) => node.textContent))
       .toEqual(['合欢', '灵石']);
   });
 
   it('keeps share highlights authoritative while highlighting other query matches', () => {
-    const { container } = render(
+    render(
       <SearchHighlightProvider query="玉灵宫 灵石">
         <MarkdownSection
           {...baseProps}
@@ -71,8 +71,8 @@ describe('MarkdownSection search highlights', () => {
       </SearchHighlightProvider>,
     );
 
-    expect(container.querySelector('.c-shared-fragment-highlight')).toHaveTextContent('身份：玉灵宫圣女');
-    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
+    expect(screen.getByTitle('Shared fragment')).toHaveTextContent('身份：玉灵宫圣女');
+    expect(screen.getAllByRole('mark').map((node) => node.textContent))
       .toEqual(['身份：玉灵宫圣女', '灵石']);
   });
 });

@@ -5,8 +5,6 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { SafeMarkdown } from './SafeMarkdown';
 
-export { isAllowedReadmeImageUrl } from './SafeMarkdown';
-
 interface SafeReadmeProps {
   source: string;
   allowedImageUrls: readonly string[];

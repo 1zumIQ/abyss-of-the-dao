@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
-import { PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
+import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from "./GalleryClient";
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
@@ -16,7 +17,7 @@ import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesP
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
-import { getBeijingPeriods } from '@daoyuan/applause/domain/periods';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import type { GalleryCharacter, GalleryData, GalleryOrderMode } from '@/features/gallery/gallery';
@@ -126,7 +127,7 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
       >
         特
       </button>
-      <div role="group" aria-label="Character sort order">
+      <div role="group" aria-label="Sort order">
         <button
           type="button"
           aria-label="Traditional"
@@ -179,14 +180,14 @@ vi.mock('@/features/gallery/components/VirtualizedCharacterGrid', () => ({
     characters,
     onColumnCountChange,
     onOpen,
-    favoriteNames,
+    favoriteIds,
     onToggleFavorite,
   }: {
     characters: GalleryCharacter[];
     onColumnCountChange?: (columns: number) => void;
     onOpen: (character: GalleryCharacter) => void;
-    favoriteNames: Set<string>;
-    onToggleFavorite: (name: string) => void;
+    favoriteIds: Set<string>;
+    onToggleFavorite: (id: string) => void;
   }) => (
     <section aria-label="Character results">
         <button type="button" onClick={() => onColumnCountChange?.(2)}>
@@ -194,7 +195,7 @@ vi.mock('@/features/gallery/components/VirtualizedCharacterGrid', () => ({
         </button>
       <ul>
       {characters.map((character) => (
-        <li key={character.id}>
+        <li key={character.entryId}>
           <button
             type="button"
             onClick={() => onOpen(character)}
@@ -204,8 +205,8 @@ vi.mock('@/features/gallery/components/VirtualizedCharacterGrid', () => ({
           <button
             type="button"
             aria-label={`Favorite ${character.name}`}
-            aria-pressed={favoriteNames.has(character.name)}
-            onClick={() => onToggleFavorite(character.name)}
+            aria-pressed={favoriteIds.has(character.entryId)}
+            onClick={() => onToggleFavorite(character.entryId)}
           />
         </li>
       ))}
@@ -223,6 +224,7 @@ function sortButton(name: string) {
 
 const lin = {
   id: 2,
+  entryId: 'wiki:2',
   name: '林若悠',
   aliases: ['玉灵宫圣女'],
   affiliation: '玉灵宫',
@@ -242,6 +244,7 @@ const lin = {
 const qiao = {
   ...lin,
   id: 251,
+  entryId: 'wiki:251',
   name: '乔梦玉',
   aliases: ['阵天宗宗主'],
   affiliation: '阵天宗',
@@ -267,6 +270,7 @@ const qiao = {
 const han = {
   ...qiao,
   id: 139,
+  entryId: 'wiki:139',
   name: '韩立',
   aliases: [],
   gender: '男',
@@ -293,6 +297,8 @@ const han = {
 } satisfies GalleryCharacter;
 
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
+// The page's search session, which a version gallery always has; the index itself is mocked below.
+const BUILTIN_SEARCH_SESSION = { sourceVersion: 'v51', searchRevision: `sha256:${'a'.repeat(64)}`, token: 'a'.repeat(64) } as const;
 
 vi.mock("./use-gallery-search-index", () => ({
   useGallerySearchIndex: ({ query, enabled }: { query: string; enabled: boolean }) => ({
@@ -303,7 +309,7 @@ vi.mock("./use-gallery-search-index", () => ({
   }),
 }));
 const data = {
-  sourceVersion: 'v51',
+  source: { kind: 'builtin', version: 'v51' },
   generatedAt: GALLERY_GENERATED_AT,
   characters: [lin, qiao, han],
 } satisfies GalleryData;
@@ -311,7 +317,7 @@ const data = {
 function ModalSequenceProbe() {
   const { state } = useModalInteraction();
   return (
-    <output aria-label="modal character sequence">{state.characterSequenceEntries.map((entry) => entry.name).join('|')}</output>
+    <output aria-label="modal character sequence">{state.characterSequenceEntries.map((entry) => ('name' in entry ? entry.name : entry.workshopEntryId)).join('|')}</output>
   );
 }
 
@@ -340,7 +346,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 
 async function resetGalleryFilters(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Search characters', exact: true }));
-  await user.click(screen.getByRole('button', { name: 'Reset conditions', exact: true }));
+  await user.click(screen.getByRole('button', { name: 'Reset', exact: true }));
   await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
 }
 
@@ -361,11 +367,12 @@ function renderGallery(
           }}
         >
           <RouteModalCoordinatorProvider>
-            <GalleryClient
-              initialData={initialData}
-              initialVersion="v51"
-              rankingsHref={LATEST_RANKINGS_HREF}
-            />
+            <CatalogSearchSessionProvider session={BUILTIN_SEARCH_SESSION}>
+              <GalleryClient
+                initialData={initialData}
+                rankingsHref={LATEST_RANKINGS_HREF}
+              />
+            </CatalogSearchSessionProvider>
             <ModalSequenceProbe />
           </RouteModalCoordinatorProvider>
         </ModalInteractionProvider>
@@ -408,14 +415,16 @@ function createWeeklyRankingStore(
   const asOf = now + authorityOffsetMs;
   const weekId = getBeijingPeriods(new Date(asOf)).week;
   const body = {
-    schemaVersion: 1,
-    asOf: new Date(asOf).toISOString(),
-    timezone: 'Asia/Shanghai',
-    periods: { week: weekId },
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-      characterId: character.characterId,
-      week: counts.get(character.characterId) ?? 0,
-    })),
+    schemaVersion: 3,
+    data: {
+      asOf: new Date(asOf).toISOString(),
+      timezone: 'Asia/Shanghai',
+      periods: { week: weekId },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+        characterId: character.characterId,
+        week: counts.get(character.characterId) ?? 0,
+      })),
+    },
   };
   return createTestApplauseStore(vi.fn(async () => new Response(JSON.stringify(body), {
     status: 200,
@@ -483,16 +492,29 @@ describe('GalleryClient', () => {
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('favorites')).toBe('true'));
   });
 
+  it('shows favorites stored by name as the same characters', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, '{"schemaVersion":1,"data":["林若悠"]}');
+    const user = userEvent.setup();
+    renderGallery();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Favorite 林若悠' })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByRole('button', { name: 'Favorite 韩立' })).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
+  });
+
   it('filters production results from the mobile sheet and restores them on reset', async () => {
     const user = userEvent.setup();
     renderGallery();
     const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
     await user.click(trigger);
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Reset conditions', exact: true })).toBeDisabled();
+    expect(within(menu).getByRole('menuitem', { name: 'Reset', exact: true })).toBeDisabled();
     await user.click(within(menu).getByRole('menuitem', { name: 'Filters', exact: true }));
     const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    expect(within(sheet).getByRole('button', { name: 'Reset conditions', exact: true })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
     await user.click(within(sheet).getByRole('button', { name: '男', exact: true }));
     await user.click(within(sheet).getByRole('button', { name: 'Done', exact: true }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -502,7 +524,7 @@ describe('GalleryClient', () => {
     await user.click(trigger);
     await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
     const reopenedSheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset conditions', exact: true });
+    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset', exact: true });
     expect(reset).toBeEnabled();
     await user.click(reset);
     await waitFor(() => expect(reset).toBeDisabled());
@@ -570,7 +592,7 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByText("Updating character search results")).toBeInTheDocument();
+      expect(screen.getByText("Updating results")).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: '乔梦玉' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '林若悠' })).not.toBeInTheDocument();
@@ -722,6 +744,7 @@ describe('GalleryClient', () => {
       .map((entry, index) => ({
         ...qiao,
         id: entry.characterId,
+        entryId: `wiki:${entry.characterId}`,
         name: entry.name,
         aliases: [],
         portrait: {
@@ -733,7 +756,7 @@ describe('GalleryClient', () => {
         cardSummary: '',
       } satisfies GalleryCharacter));
     const stableData = {
-      sourceVersion: data.sourceVersion,
+      source: data.source,
       generatedAt: data.generatedAt,
       characters: [...data.characters, ...extraCharacters],
     } satisfies GalleryData;
@@ -838,28 +861,32 @@ describe('GalleryClient', () => {
       [qiao.id, 20],
     ]);
     const weekly = {
-      schemaVersion: 1,
-      asOf: new Date(APPLAUSE_TEST_NOW - 1_000).toISOString(),
-      timezone: 'Asia/Shanghai',
-      periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
-        characterId,
-        week: initialCounts.get(characterId) ?? 0,
-      })),
+      schemaVersion: 3,
+      data: {
+        asOf: new Date(APPLAUSE_TEST_NOW - 1_000).toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: { week: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week },
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({
+          characterId,
+          week: initialCounts.get(characterId) ?? 0,
+        })),
+      },
     };
     const fullAsOf = new Date(APPLAUSE_TEST_NOW).toISOString();
     const full = {
-      schemaVersion: 1,
-      asOf: fullAsOf,
-      timezone: 'Asia/Shanghai',
-      periods: getBeijingPeriods(new Date(fullAsOf)),
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => {
-        const week = latestCounts.get(characterId) ?? 0;
-        return {
-          characterId,
-          counts: { day: week, week, month: week, year: week, total: week },
-        };
-      }),
+      schemaVersion: 3,
+      data: {
+        asOf: fullAsOf,
+        timezone: 'Asia/Shanghai',
+        periods: getBeijingPeriods(new Date(fullAsOf)),
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => {
+          const week = latestCounts.get(characterId) ?? 0;
+          return {
+            characterId,
+            counts: { day: week, week, month: week, year: week, total: week },
+          };
+        }),
+      },
     };
     const store = createTestApplauseStore(vi.fn(async (input) => new Response(
       JSON.stringify(String(input).endsWith('/rankings/weekly') ? weekly : full),
@@ -882,7 +909,7 @@ describe('GalleryClient', () => {
     expect(readNames()).toEqual(['乔梦玉', '林若悠', '韩立']);
     expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '乔梦玉|林若悠|韩立');
 
-    await user.click(screen.getByRole('button', { name: "Cancel opening details" }));
+    await user.click(screen.getByRole('button', { name: "Cancel" }));
     await waitFor(() => {
       expect(readNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
       expect(screen.getByRole('status', { name: 'modal character sequence' })).toHaveTextContent( '林若悠|韩立|乔梦玉');
@@ -922,12 +949,12 @@ describe('GalleryClient', () => {
   it('keeps the topbar and sidebar expansion controls synchronized', async () => {
     const user = userEvent.setup();
     renderGallery();
-    const topbar = screen.getByRole('button', { name: "Collapse character filters" });
+    const topbar = screen.getByRole('button', { name: "Collapse filters" });
     await user.click(topbar);
-    expect(screen.getByRole('button', { name: "Expand character filters" })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: "Expand filters" })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: "Expand filter panel" })).toHaveAttribute('aria-expanded', 'false');
     await user.click(screen.getByRole('button', { name: "Expand filter panel" }));
-    expect(screen.getByRole('button', { name: "Collapse character filters" })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: "Collapse filters" })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('opens topbar navigation while retaining direct settings and ranking actions', async () => {
@@ -964,7 +991,7 @@ describe('GalleryClient', () => {
 
     }
 
-    expect(within(screen.getByRole('navigation', { name: "Daoyuan WIKI main navigation" }))
+    expect(within(screen.getByRole('navigation', { name: "Main navigation" }))
       .queryByRole('link', { name: "Daoyuan Workshop" })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Settings" })).toBeInTheDocument();
   });

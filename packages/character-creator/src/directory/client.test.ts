@@ -3,7 +3,14 @@ import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessage
 import { decodeExternalAuthHostCapability, encodeExternalAuthOpenRequest, EXTERNAL_AUTH_FRAME_SOURCE } from '@daoyuan/auth/contracts';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
+import { ccText, type CreatorMessageKey } from '../i18n';
 import { createOpeningDirectoryClient, type OpeningDirectoryClient } from './client';
+
+/** A directory failure is identified by its catalog key; `evidence` is the copyable fact its diagnostic message must carry. */
+const directoryFailure = (key: CreatorMessageKey, evidence?: string) => (
+  evidence === undefined ? { key } : { key, message: expect.stringContaining(evidence) });
+const UNAVAILABLE: CreatorMessageKey = 'The preset directory is temporarily unavailable. Try again later.';
+const CLOSED = directoryFailure('The preset directory reader is closed.');
 
 const workshopOrigin = 'https://workshop.example';
 const clients: OpeningDirectoryClient[] = [];
@@ -111,7 +118,7 @@ describe('Opening directory client', () => {
     const second = harness.client.load();
     const refreshWhileLoading = harness.client.refresh();
     expect(harness.sent).toHaveLength(0);
-    expect(harness.iframe.title).toBe('Workshop preset access');
+    expect(harness.iframe.title).toBe(ccText('Workshop preset access'));
     expect(harness.iframe.hidden).toBe(true);
     harness.ready();
     expect(harness.sent).toHaveLength(1);
@@ -151,7 +158,7 @@ describe('Opening directory client', () => {
     const initial = harness.client.load();
     harness.ready(); harness.result(directory()); await initial;
     const refresh = harness.client.refresh();
-    const rejection = expect(refresh).rejects.toThrow(/validation failed/u);
+    const rejection = expect(refresh).rejects.toMatchObject(directoryFailure('Preset directory validation failed. Current content is unchanged.'));
     const request = harness.latestLoad();
     const invalid = directory('损坏目录');
     invalid.data.atoms.protagonist = [99];
@@ -171,7 +178,7 @@ describe('Opening directory client', () => {
     harness.result(directory('更新后的开局'));
     await expect(refreshed).resolves.toEqual(directory('更新后的开局'));
     const failed = harness.client.refresh();
-    const rejection = expect(failed).rejects.toThrow(/unavailable/u);
+    const rejection = expect(failed).rejects.toMatchObject(directoryFailure(UNAVAILABLE));
     harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable' });
     await rejection;
     expect(harness.client.getSnapshot().directory).toEqual(directory('更新后的开局'));
@@ -181,7 +188,7 @@ describe('Opening directory client', () => {
   it('reveals the existing gate frame and resumes with a new nonce after login readiness', async () => {
     const harness = createHarness();
     const initial = harness.client.load();
-    const rejected = expect(initial).rejects.toThrow(/Sign in to Workshop/u);
+    const rejected = expect(initial).rejects.toMatchObject(directoryFailure('Sign in to Workshop to browse presets. Current content is preserved.'));
     harness.ready();
     const beforeLogin = harness.latestLoad();
     harness.message({ ...beforeLogin, type: 'error', code: 'unauthenticated' });
@@ -204,7 +211,7 @@ describe('Opening directory client', () => {
   it('navigates the gate again on explicit refresh after an unavailable response', async () => {
     const harness = createHarness();
     const initial = harness.client.load();
-    const rejected = expect(initial).rejects.toThrow();
+    const rejected = expect(initial).rejects.toMatchObject(directoryFailure(UNAVAILABLE));
     harness.ready();
     harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable' });
     await rejected;
@@ -221,7 +228,7 @@ describe('Opening directory client', () => {
     const harness = createHarness();
     harness.ready();
     const loading = harness.client.load();
-    const rejected = expect(loading).rejects.toThrow('Workshop failure ID 0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10');
+    const rejected = expect(loading).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'Workshop failure ID 0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10'));
     const { nonce, requestId } = harness.latestLoad();
     harness.message({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'http-status', httpStatus: 503, failureId: '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10' });
     await rejected;
@@ -233,7 +240,7 @@ describe('Opening directory client', () => {
   it('separates a bridge that never became ready from an unanswered request', async () => {
     const harness = createHarness();
     const loading = harness.client.load();
-    const rejected = expect(loading).rejects.toThrow('handshake not-ready');
+    const rejected = expect(loading).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'handshake not-ready'));
     await vi.advanceTimersByTimeAsync(45_000);
     await rejected;
   });
@@ -242,7 +249,7 @@ describe('Opening directory client', () => {
     const harness = createHarness();
     harness.ready();
     const loading = harness.client.load();
-    const rejected = expect(loading).rejects.toThrow('bridge reason unavailable');
+    const rejected = expect(loading).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'bridge reason unavailable'));
     const { nonce, requestId } = harness.latestLoad();
     harness.message({ type: 'error', nonce, requestId, code: 'unavailable' });
     await rejected;
@@ -262,7 +269,7 @@ describe('Opening directory client', () => {
   it('times out an unanswered request and releases its timer', async () => {
     const harness = createHarness();
     const request = harness.client.load();
-    const rejected = expect(request).rejects.toThrow(/unavailable/u);
+    const rejected = expect(request).rejects.toMatchObject(directoryFailure(UNAVAILABLE));
     await vi.advanceTimersByTimeAsync(45_000);
     await rejected;
     expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', error: { code: 'unavailable' } });
@@ -274,7 +281,7 @@ describe('Opening directory client', () => {
     const updates = vi.fn();
     const unsubscribe = harness.client.subscribe(updates);
     const request = harness.client.load();
-    const rejected = expect(request).rejects.toThrow(/reader is closed/u);
+    const rejected = expect(request).rejects.toMatchObject(CLOSED);
     harness.ready();
     const correlation = harness.latestLoad();
     const source = harness.iframe.contentWindow;
@@ -289,6 +296,6 @@ describe('Opening directory client', () => {
     expect(updates.mock.calls).toHaveLength(count);
     expect(harness.client.getSnapshot().directory).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
-    await expect(harness.client.load()).rejects.toThrow(/reader is closed/u);
+    await expect(harness.client.load()).rejects.toMatchObject(CLOSED);
   });
 });

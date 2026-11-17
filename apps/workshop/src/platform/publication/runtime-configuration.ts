@@ -3,7 +3,7 @@ import 'server-only';
 import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/signing';
 import { readWorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
 import {
-  PUBLICATION_BUILD_PROFILE_V3,
+  PUBLICATION_BUILD_PROFILE_V4,
   type PublicationBuildProfile,
 } from '@daoyuan/publication/domain/build-plan';
 import {
@@ -12,8 +12,8 @@ import {
   type PublicationPublicStoreIdentity,
 } from '@daoyuan/publication/domain/shared';
 import {
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob-config';
+  resolveWorkshopR2RuntimeConfig,
+} from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
 import type { WorkshopRuntimeDatabaseConfig } from '@daoyuan/database/workshop/contract';
 
@@ -35,7 +35,7 @@ type WorkshopPublicationPlanSelection = Readonly<{
 type WorkshopResolvedPublicationRuntimeComponents = Readonly<{
   publication: WorkshopPublicationRuntimeConfiguration;
   database: WorkshopRuntimeDatabaseConfig;
-  blob: ReturnType<typeof resolveWorkshopBlobProviderConfig>;
+  blob: ReturnType<typeof resolveWorkshopR2RuntimeConfig>;
   signing: WorkshopDymodSigningConfiguration;
   planSelection: WorkshopPublicationPlanSelection;
 }>;
@@ -45,7 +45,7 @@ export function resolveWorkshopPublicationRuntimeComponents(
 ): WorkshopResolvedPublicationRuntimeComponents {
   const publication = resolveWorkshopPublicationRuntimeConfiguration(environment);
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopBlobProviderConfig(environment);
+  const blob = resolveWorkshopR2RuntimeConfig(environment);
   const signing = readWorkshopDymodSigningConfiguration(environment);
 
   if (
@@ -69,7 +69,7 @@ export function resolveWorkshopPublicationRuntimeComponents(
       activeKeyId: signing.signingKeys.activeKeyId,
       publicStoreIdentity: publicStoreIdentityForEnvironment(publication.environment),
       publicOrigin: publication.publicOrigin,
-      buildProfile: PUBLICATION_BUILD_PROFILE_V3,
+      buildProfile: PUBLICATION_BUILD_PROFILE_V4,
     }),
   });
 }

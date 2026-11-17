@@ -136,7 +136,7 @@ const statusTables = Object.freeze([
   'workshop_validation_runs',
   'workshop_blob_cleanup_batches',
   'workshop_blob_cleanup_items',
-  'workshop_blob_cleanup_runs',
+  'workshop_script_review_attempts',
 ] as const);
 
 function parseSingleRow<Schema extends z.ZodType>(

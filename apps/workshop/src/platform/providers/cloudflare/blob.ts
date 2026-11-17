@@ -9,12 +9,6 @@ import {
 } from './r2-blob-adapter';
 import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
-export {
-  isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
-  resolveWorkshopBlobProviderConfig,
-  WorkshopBlobProviderRuntimeConfigurationError,
-} from './blob-config';
-
 function buckets() {
   return Object.freeze({
     public: env.WORKSHOP_PUBLIC_OBJECTS,

@@ -34,6 +34,7 @@ function actor(roles: WorkshopActor['roles']): WorkshopActor {
 
 function identity(
   currentActor: WorkshopActor,
+  commit?: () => void,
 ): WorkshopRequestIdentity<Transaction> & WorkshopCallerLockedRequestIdentity<Transaction> {
   return {
     readActor: vi.fn(async () => currentActor),
@@ -49,6 +50,7 @@ function identity(
     withCallerLockedMutationActor: vi.fn(async (_request, mutation) => {
       const decision = await mutation(currentActor, transaction);
       if (decision.status === 'rollback') throw decision.error;
+      commit?.();
       return {
         actor: currentActor,
         created: false,
@@ -106,19 +108,28 @@ describe('Workshop cleanup administration request service', () => {
   it('publishes only the exact newly-created Outbox after commit', async () => {
     const deferOutbox = vi.fn();
     const storage = persistence();
+    const commitError = new Error('reprocess commit failed');
+    let commitFails = true;
     const service = createWorkshopCleanupAdministration({
-      identity: identity(actor(['admin'])),
+      identity: identity(actor(['admin']), () => {
+        expect(deferOutbox).not.toHaveBeenCalled();
+        if (commitFails) throw commitError;
+      }),
       persistence: storage,
       generateOutboxId: () => outboxId,
       now: () => new Date('2026-08-16T04:00:00.000Z'),
       deferOutbox,
     });
-    const outcome = await service.reprocessUploadCleanup(
+    const reprocess = () => service.reprocessUploadCleanup(
       new Request('https://daoyuan.example/workshop/api/admin/uploads'),
       uploadIntentId,
       { schemaVersion: 1, data: { clientRequestId } },
       environment,
     );
+    await expect(reprocess()).rejects.toBe(commitError);
+    expect(deferOutbox).not.toHaveBeenCalled();
+    commitFails = false;
+    const outcome = await reprocess();
     expect(outcome).toEqual({
       created: true,
       data: { result: 'reprocessing_scheduled', view: null },
@@ -162,7 +173,7 @@ describe('Workshop cleanup administration request service', () => {
     expect(deferOutbox).toHaveBeenCalledWith(outboxId, environment);
   });
 
-  it('does not publish replayed or no-op results', async () => {
+  it('does not publish a new handoff for an already scheduled item', async () => {
     const deferOutbox = vi.fn();
     const storage = persistence();
     const service = createWorkshopCleanupAdministration({

@@ -6,37 +6,36 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import type {
-  LoreCategory,
-  LoreCategoryGroup,
-  LoreIndexEntry,
-  LoreRecord,
-} from '@daoyuan/content/lore/domain';
-import { markdownPlainTextSummary } from '@daoyuan/content/terms/index';
-import {
-  loreCategoryPath,
-  loreEntryPath,
-  withLoreSearchQuery,
-} from '@daoyuan/content/lore/routes';
+import type { LoreEntryCard } from '@daoyuan/content/lore/domain';
+import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { LorePageSeparator } from "./LorePageSeparator";
+import {
+  isWorkshopLoreEntry,
+  loreCategoryHref,
+  loreEntryHref,
+  useLoreSourceLabel,
+  workshopLorePackageTitle,
+  type LoreListEntry,
+  type LoreListGroup,
+  type LoreSource,
+} from './lore-source';
 
 type LoreIndexPageProps = {
-  version: VersionKey;
-  groups: LoreCategoryGroup[];
+  source: LoreSource;
+  groups: readonly LoreListGroup[];
 };
 
 type LoreCategoryPageProps = {
-  version: VersionKey;
-  category: LoreCategory;
-  entries: LoreRecord[];
+  source: LoreSource;
+  category: string;
+  entries: readonly LoreEntryCardEntry[];
 };
 
 type LoreSearchResultsPageProps = {
-  version: VersionKey;
-  entries: LoreIndexEntry[];
+  source: LoreSource;
+  entries: readonly LoreListEntry[];
   totalCount: number;
   query: string;
   state: 'error' | 'ready';
@@ -47,20 +46,21 @@ type LoreSearchResultsPageProps = {
   onReload: () => void;
 };
 
-type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
+/** A listed entry, with the summary a category page's card shows of its body. */
+type LoreEntryCardEntry = LoreListEntry & Pick<LoreEntryCard, 'summary'>;
 
 function visibleLoreKeys(keys: readonly string[], noInformation: string): string[] {
   return keys.length > 0 ? [...new Set(keys)] : [noInformation];
 }
 
 function LoreEntryCardList({
-  version,
+  source,
   entries,
   label,
   showCategory = false,
   searchQuery = '',
 }: {
-  version: VersionKey;
+  source: LoreSource;
   entries: readonly LoreEntryCardEntry[];
   label: string;
   showCategory?: boolean;
@@ -72,18 +72,24 @@ function LoreEntryCardList({
       {entries.map((entry) => (
         <article className="c-lore-entry-card" key={entry.id}>
           <div className="c-lore-entry-card__header">
-            <a
-              href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery)}
+            <IntentPrefetchLink
+              href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery) as Route}
+              prefetchMode="full"
               className="c-lore-entry-card__title"
             >
               {entry.title}
-            </a>
-            <span className="c-lore-entry-card__id">
-              {showCategory ? `${entry.category} ` : null}
-              #{entry.id}
-            </span>
+            </IntentPrefetchLink>
+            {/* A card names its category in search results and a Workshop entry its package; never an entry number. */}
+            {showCategory || isWorkshopLoreEntry(entry) ? (
+              <span className="c-lore-entry-card__id">
+                {[
+                  showCategory ? entry.category : null,
+                  isWorkshopLoreEntry(entry) ? workshopLorePackageTitle(source, entry) : null,
+                ].filter(Boolean).join(' ')}
+              </span>
+            ) : null}
           </div>
-          <p>{entry.rawText ? markdownPlainTextSummary(entry.rawText) : t('categoryLoreEntry', { p0: entry.category })}</p>
+          <p>{entry.summary ?? t('categoryLoreEntry', { p0: entry.category })}</p>
           <div className="c-lore-entry-card__keys" aria-label={t('entryKeywords', { p0: entry.title })}>
             {visibleLoreKeys(entry.keys, t('noInformation')).map((key) => (
               <span key={key}>{key}</span>
@@ -95,8 +101,9 @@ function LoreEntryCardList({
   );
 }
 
-export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
+export function LoreIndexPage({ source, groups }: LoreIndexPageProps) {
   const t = useTranslations(messages);
+  const sourceLabel = useLoreSourceLabel(source);
   const totalEntries = groups.reduce((sum, group) => sum + group.count, 0);
 
   return (
@@ -106,21 +113,21 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
           <div className="c-character-detail__title-row">
             <h1 id="lore-title">{t('lore')}</h1>
           </div>
-          <p className="c-lore-page__intro">{t('loreIntroduction')}</p>
+          <p className="c-lore-page__intro">{t(source.kind === 'builtin' ? 'loreIntroduction' : 'workshopLoreIntroduction')}</p>
         </div>
         <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('pageProperties')}>
-          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="secondary">{sourceLabel}</Badge>
           <Badge variant="outline">{t('entryCount', { count: totalEntries })}</Badge>
         </div>
       </div>
 
       <LorePageSeparator />
 
-      <div className="c-lore-category-grid" aria-label={t('loreCategories')}>
+      {groups.length > 0 ? <div className="c-lore-category-grid" aria-label={t('loreCategories')}>
         {groups.map((group) => (
           <article className="c-lore-category-card" key={group.category}>
             <IntentPrefetchLink
-              href={loreCategoryPath(version, group.category) as Route}
+              href={loreCategoryHref(source, group.category) as Route}
               prefetchMode="full"
               className="c-lore-category-card__title"
             >
@@ -129,23 +136,33 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
             <p>{t('entryCount', { count: group.count })}</p>
             <div className="c-lore-category-card__samples" aria-label={t('categoryExamples', { p0: group.category })}>
               {group.entries.slice(0, 5).map((entry) => (
-                <a
+                <IntentPrefetchLink
                   key={entry.id}
-                  href={loreEntryPath(version, entry)}
+                  href={loreEntryHref(source, entry) as Route}
+                  prefetchMode="full"
                 >
                   {entry.title}
-                </a>
+                </IntentPrefetchLink>
               ))}
             </div>
           </article>
         ))}
-      </div>
+      </div> : (
+        // Only the Workshop list can be empty: every builtin version has Lore.
+        <CatalogResultsState
+          role="status"
+          titleId="lore-empty-title"
+          title={t('noWorkshopLore')}
+          description={t('workshopLoreEmpty')}
+        />
+      )}
     </>
   );
 }
 
-export function LoreCategoryPage({ version, category, entries }: LoreCategoryPageProps) {
+export function LoreCategoryPage({ source, category, entries }: LoreCategoryPageProps) {
   const t = useTranslations(messages);
+  const sourceLabel = useLoreSourceLabel(source);
   return (
     <>
       <div className="c-character-detail__hero">
@@ -156,20 +173,20 @@ export function LoreCategoryPage({ version, category, entries }: LoreCategoryPag
           <p>{t('categoryIntroduction')}</p>
         </div>
         <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('categoryProperties')}>
-          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="secondary">{sourceLabel}</Badge>
           <Badge variant="outline">{t('entryCount', { count: entries.length })}</Badge>
         </div>
       </div>
 
       <LorePageSeparator />
 
-      <LoreEntryCardList version={version} entries={entries} label={t('categoryEntries', { p0: category })} />
+      <LoreEntryCardList source={source} entries={entries} label={t('categoryEntries', { p0: category })} />
     </>
   );
 }
 
 export function LoreSearchResultsPage({
-  version,
+  source,
   entries,
   totalCount,
   query,
@@ -181,6 +198,7 @@ export function LoreSearchResultsPage({
   onReload,
 }: LoreSearchResultsPageProps) {
   const t = useTranslations(messages);
+  const sourceLabel = useLoreSourceLabel(source);
   const trimmedQuery = query.trim();
   const resultCountLabel = state === 'error'
     ? t('searchUnavailable')
@@ -198,7 +216,7 @@ export function LoreSearchResultsPage({
           {trimmedQuery ? <p>{t('queryResultsDescription', { query: trimmedQuery })}</p> : null}
         </div>
         <div className="c-character-detail__meta-badges c-character-detail__hero-badges" aria-label={t('searchProperties')}>
-          <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+          <Badge variant="secondary">{sourceLabel}</Badge>
           <Badge variant="outline">{resultCountLabel}</Badge>
         </div>
       </div>
@@ -207,7 +225,6 @@ export function LoreSearchResultsPage({
 
       {state === 'error' ? (
         <CatalogResultsState
-          className="c-empty-state"
           role="alert"
           ariaLive="polite"
           titleId="lore-search-error-title"
@@ -231,7 +248,7 @@ export function LoreSearchResultsPage({
         />
       ) : entries.length > 0 ? (
         <LoreEntryCardList
-          version={version}
+          source={source}
           entries={entries}
           label={t('loreSearchResults')}
           showCategory
@@ -239,7 +256,6 @@ export function LoreSearchResultsPage({
         />
       ) : (
         <CatalogResultsState
-          className="c-empty-state"
           role="status"
           titleId="lore-search-empty-title"
           title={t('noMatchingLore')}

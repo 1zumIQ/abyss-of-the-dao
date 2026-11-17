@@ -41,8 +41,6 @@ import {
   unwrapMutationDecision,
 } from './profile-transaction';
 
-export type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-
 const PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT =
   'workshop_publisher_profiles_discord_subject_key_unique';
 const PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT =

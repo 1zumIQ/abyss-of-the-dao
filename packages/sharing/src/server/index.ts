@@ -6,8 +6,8 @@ export {
 } from './create-share';
 export {
   createRedisShareStore,
-  readStoredSharePayload,
   type SharePayload,
   type ShareReader,
   type ShareStore,
 } from './share-repository';
+export { resolveStoredShare } from './stored-share';

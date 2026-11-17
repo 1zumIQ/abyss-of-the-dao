@@ -11,6 +11,7 @@ import { createRedisScriptExecutor } from './script-executor';
 export type UpstashRedisStoreConfig = RedisRestConfig & UpstashRedisClientOptions & {
   operationDeadlineMs?: number;
   retry?: RedisConfigNodejs['retry'];
+  automaticDeserialization?: boolean;
   enableAutoPipelining?: boolean;
   enableTelemetry?: boolean;
 };
@@ -63,8 +64,13 @@ export function createUpstashRedisStoreFromClient(
     },
     async setIfAbsentWithExpiry(key: string, value: unknown, expiry: RedisExpiry) {
       const options = toUpstashSetOptions(expiry);
-      const result = await runFailurePhase(`${phase}.set`, () => runOperation(() => redis.set(key, value, options)));
-      return result === 'OK';
+      return runFailurePhase(`${phase}.set`, () => runOperation(async () => {
+        const result = await redis.set(key, value, options);
+        if (result !== 'OK' && result !== null) {
+          throw new TypeError('Redis SET NX returned an invalid result');
+        }
+        return result === 'OK';
+      }));
     },
     getAndDelete(key: string) {
       return runFailurePhase(`${phase}.getdel`, () => runOperation(() => redis.getdel<unknown>(key)));
@@ -83,7 +89,7 @@ export function createUpstashRedisStoreFromClient(
   };
 }
 
-function createUpstashRedisRuntime(config: UpstashRedisStoreConfig): Readonly<{
+export function createUpstashRedisRuntime(config: UpstashRedisStoreConfig): Readonly<{
   redis: Redis;
   runOperation: RunRedisOperation;
 }> {
@@ -96,6 +102,9 @@ function createUpstashRedisRuntime(config: UpstashRedisStoreConfig): Readonly<{
   };
 
   if (config.retry !== undefined) redisConfig.retry = config.retry;
+  if (config.automaticDeserialization !== undefined) {
+    redisConfig.automaticDeserialization = config.automaticDeserialization;
+  }
   if (config.enableAutoPipelining !== undefined) {
     redisConfig.enableAutoPipelining = config.enableAutoPipelining;
   }

@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  authoringDraftCodec,
-  authoringDraftDataSchema,
-} from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
 import { projectSubmissionContentToAuthoringDraft } from './rejected-revision';
 

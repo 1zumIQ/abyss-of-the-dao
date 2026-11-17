@@ -11,12 +11,13 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/re
 import { evaluateWorkshopScriptReviewAvailability } from '#workshop/provider/production-access';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import { withWorkshopDb } from '@/platform/database';
-import { getWorkshopWorkflowDispatchService } from '@/platform/workflow-dispatch/runtime';
+
+import { startWorkshopScriptReview } from './workflow-start';
 
 function reportAdmissionFailure(
   error: unknown,
   submission: ScriptReviewCommittedSubmission,
-  phase: 'handoff' | 'admission' | 'dispatch',
+  phase: 'handoff' | 'admission' | 'start',
   attemptId?: string,
 ): void {
   const rejected = error instanceof ScriptReviewAdmissionError;
@@ -26,11 +27,11 @@ function reportAdmissionFailure(
     operation: 'admit_script_review',
     workItemId: submission.submissionId,
     ...(attemptId === undefined ? {} : { actionId: attemptId }),
-    // A replay of the committed submission admits and dispatches again.
+    // A replay of the committed submission retries admission and startup.
     retryable: true,
     // A rejected admission rolled back and a failed handoff wrote nothing; a
-    // failed dispatch follows a committed attempt.
-    outcome: phase === 'dispatch'
+    // failed start follows a committed attempt.
+    outcome: phase === 'start'
       ? 'committed'
       : rejected || phase === 'handoff' ? 'not_submitted' : 'unknown',
     errorProjection: rejected
@@ -40,7 +41,7 @@ function reportAdmissionFailure(
 }
 
 /**
- * Configured after-submit handoff: Script Review admits and dispatches its own
+ * Configured after-submit handoff: Script Review admits and starts its own
  * attempt after the response, while its Flagship availability is on. It never
  * throws, so analysis never changes the committed submission's response.
  */
@@ -53,11 +54,11 @@ export function deferWorkshopScriptReviewAdmission(
     runTransaction: <Result>(
       operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
     ) => withWorkshopDb((database) => database.transaction(operation), environment),
-    async dispatch(attemptId) {
+    async start(attemptId) {
       try {
-        await getWorkshopWorkflowDispatchService().dispatch({ kind: 'script_review', attemptId });
+        await startWorkshopScriptReview(attemptId, environment);
       } catch (error) {
-        reportAdmissionFailure(error, submission, 'dispatch', attemptId);
+        reportAdmissionFailure(error, submission, 'start', attemptId);
       }
     },
   });

@@ -1,5 +1,7 @@
-/* Bottom-sheet drawer (vaul) and Base UI side drawer. Motion and swipe transforms
-   are owned by the respective primitives; this file owns shared visual surfaces. */
+/* Bottom-sheet drawer (vaul) and Base UI side drawer. Vaul owns the bottom sheet's motion
+   and drag transforms; Base UI sets the side drawer's swipe transform, and its open and close
+   transitions below run on data-starting-style and data-ending-style. This file owns the
+   shared visual surfaces. */
 
 .c-drawer__overlay {
   position: fixed;
@@ -79,6 +81,47 @@
 
 .c-side-drawer__content {
   min-height: 0;
+  outline: none;
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+}
+
+/* Side drawer motion: opacity and transform only. The panel has no resting transform, so fixed
+   descendants keep the viewport as their containing block. A swipe-dismissed panel leaves from where
+   the finger released it (--drawer-swipe-movement-x). */
+.c-side-drawer__overlay {
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.c-side-drawer__overlay[data-starting-style],
+.c-side-drawer__overlay[data-ending-style] {
+  opacity: 0;
+}
+
+.c-side-drawer__content[data-starting-style] {
+  opacity: 0;
+  transform: translateX(0.375rem);
+}
+
+.c-side-drawer__content[data-swipe-dismiss] {
+  transform: translateX(var(--drawer-swipe-movement-x, 0px));
+}
+
+.c-side-drawer__content[data-ending-style] {
+  opacity: 0;
+  transform: translateX(calc(var(--drawer-swipe-movement-x, 0px) + 0.375rem));
+}
+
+.c-side-drawer__overlay[data-ending-style],
+.c-side-drawer__content[data-ending-style] {
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-in-out);
+}
+
+/* The drawer takes focus itself when it opens from a deep link; the panel never draws the apps' focus ring,
+   which would otherwise outweigh the rule above. Its controls keep theirs. */
+.c-side-drawer__viewport > .c-side-drawer__content:focus-visible {
   outline: none;
 }
 
@@ -244,4 +287,15 @@
 
 @media (max-height: 24rem) {
   .c-drawer__content.c-filter-sheet { max-block-size: 100dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-side-drawer__overlay,
+  .c-side-drawer__content {
+    transition: none;
+  }
+
+  .c-side-drawer__content:is([data-starting-style], [data-swipe-dismiss], [data-ending-style]) {
+    transform: none;
+  }
 }

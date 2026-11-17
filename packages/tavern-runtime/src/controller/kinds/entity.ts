@@ -3,6 +3,8 @@ import {
   workshopTavernWorldbookEntrySchemaV2,
 } from '@daoyuan/domain/tavern';
 import type { ImageV2 } from '@daoyuan/content/images';
+import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import { projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import { resolveWorkshopTavernMarkerSourceEntryV1 } from '@daoyuan/rules/tavern-apply';
 
@@ -42,18 +44,19 @@ function assertWritableWorldbookTarget(
  */
 function exactReusableEntityMetadata(
   entry: LedgerInventoryEntry,
-): entry is Extract<typeof entry, { kind: 'worldbook' | 'character' }>
+): entry is Extract<typeof entry, { kind: WorkshopEntityEntryKind }>
     & Readonly<{ displayName: string; images: readonly ImageV2[] }> {
-  return (entry.kind === 'worldbook' || entry.kind === 'character')
-    && entry.displayName !== null
-    && entry.images !== null;
+  const entity = ledgerWorldbookEntry(entry);
+  return entity !== null
+    && entity.displayName !== null
+    && entity.images !== null;
 }
 
 /**
  * Worldbook and character entries are managed Worldbook entries, located by
  * their identity metadata or marker, that carry the entity metadata.
  */
-export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<'worldbook' | 'character'> {
+export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntityEntryKind> {
   return {
     scope: 'worldbook',
     ledgerSource({ capture, managedEntries, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
@@ -211,8 +214,8 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<'worldbook' | 
 /** The Ledger inventory entry when it records a Worldbook or Character entry, both installed in the managed Worldbook. */
 export function ledgerWorldbookEntry<Entry extends Readonly<{ kind: TavernRuntimeKind }>>(
   entry: Entry | null | undefined,
-): Extract<Entry, Readonly<{ kind: 'worldbook' | 'character' }>> | null {
-  return entry !== null && entry !== undefined && (entry.kind === 'worldbook' || entry.kind === 'character')
-    ? entry as Extract<Entry, Readonly<{ kind: 'worldbook' | 'character' }>>
+): Extract<Entry, Readonly<{ kind: WorkshopEntityEntryKind }>> | null {
+  return entry !== null && entry !== undefined && isWorkshopEntityEntryKind(entry.kind)
+    ? entry as Extract<Entry, Readonly<{ kind: WorkshopEntityEntryKind }>>
     : null;
 }

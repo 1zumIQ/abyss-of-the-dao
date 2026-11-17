@@ -6,16 +6,16 @@ import type { ShareLandingResult } from '@/platform/sharing/landing';
 
 const messages = defineMessages({
   en: {
-    characterLoreExcerpt: '{name} character lore excerpt',
+    characterLoreExcerpt: '{name} lore excerpt',
     expiredTitle: 'Share expired',
-    expiredDescription: 'This share link has expired. Visit the {siteName} home page.',
-    expiredToast: 'This share link has expired',
+    expiredDescription: 'This link has expired. Visit the {siteName} home page.',
+    expiredToast: 'Share link expired',
   },
   zh: {
-    characterLoreExcerpt: '{name} 的角色设定片段',
+    characterLoreExcerpt: '{name} 设定片段',
     expiredTitle: '分享已过期',
-    expiredDescription: '这个分享链接已过期，请访问 {siteName} 首页。',
-    expiredToast: '这个分享链接已过期',
+    expiredDescription: '链接已过期，请访问 {siteName} 首页。',
+    expiredToast: '分享链接已过期',
   },
 });
 

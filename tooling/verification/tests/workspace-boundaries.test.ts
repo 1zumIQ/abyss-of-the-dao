@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { buildWorkspaceGraph } from '../change-surface/invalidation.ts';
 import type { ModuleBoundaryConfig } from '../module-boundaries/config.ts';
 import {
   listWorkspaceDirs,
@@ -10,6 +11,7 @@ import {
   loadScopedModuleBoundaryConfig,
   workspaceBoundaryFile,
 } from '../module-boundaries/workspaces.ts';
+import { appImportPath, deriveAppEntries } from '../module-boundaries/app-entries.ts';
 import { derivePackageEntries } from '../module-boundaries/package-entries.ts';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -85,10 +87,62 @@ describe('workspace boundary registries', async () => {
     expect(full.entryClosures).toContainEqual({
       entryId: 'tavern-runtime.host-operations',
       entryFiles: ['packages/tavern-runtime/src/host-operations/index.ts'],
-      allowedRoots: ['packages/tavern-runtime/src/host-operations'],
+      allowedRoots: ['packages/tavern-runtime/src/host-operations', 'packages/monitoring/src/failure-limits.ts'],
       forbiddenPackages: ['zod'],
       declaredBy: 'packages/tavern-runtime',
     });
+  });
+});
+
+/**
+ * Workspaces outside Wiki's dependency closure, transitively over every
+ * package.json dependency kind, so that their changes never rerun Wiki's
+ * tasks ("Change surface" in docs/architecture/capability-package-boundaries.md).
+ */
+const WIKI_EXCLUDED_WORKSPACES = [
+  '@daoyuan/domain',
+  '@daoyuan/rules',
+  '@daoyuan/card-data',
+  '@daoyuan/publication',
+  '@daoyuan/script-review',
+] as const;
+
+describe('workspace dependency closures', () => {
+  const manifests = listWorkspaceDirs(repoRoot).map((dir) => ({
+    dir,
+    manifest: readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8'),
+    turbo: null,
+  }));
+  // Only the dependency edges matter here, not which files are transit inputs.
+  const graph = buildWorkspaceGraph({ rootTurbo: '{}', workspaces: manifests, files: [] });
+
+  it('keeps Domain, Rules, Card Data, Publication and Script Review out of the Wiki closure', () => {
+    const dirsByName = new Map(manifests.map(({ dir, manifest }) => [
+      (JSON.parse(manifest) as { name?: string }).name,
+      dir,
+    ]));
+    const excludedDirs = WIKI_EXCLUDED_WORKSPACES.map((name) => {
+      const dir = dirsByName.get(name);
+      expect(dir, `${name} is not a workspace`).toBeDefined();
+      return dir!;
+    });
+
+    // Breadth first, so each reached workspace keeps a shortest path from the Wiki.
+    const paths = new Map([['apps/wiki', ['apps/wiki']]]);
+    const pending = ['apps/wiki'];
+    for (const dir of pending) {
+      for (const dependency of [...graph.dependencies.get(dir)!].sort()) {
+        if (paths.has(dependency)) continue;
+        paths.set(dependency, [...paths.get(dir)!, dependency]);
+        pending.push(dependency);
+      }
+    }
+    const reached = excludedDirs.flatMap((dir) => paths.get(dir)?.join(' -> ') ?? []);
+    expect(reached, 'Wiki reaches excluded workspaces through these dependency paths').toEqual([]);
+  });
+
+  it('gives Verification no dependents, so its changes rerun no App or E2E suite', () => {
+    expect([...graph.dependents.get('tooling/verification')!]).toEqual([]);
   });
 });
 
@@ -191,5 +245,91 @@ describe('package entry derivation', () => {
         importPath: '@fixture/a/kernel',
       }),
     ]);
+  });
+});
+
+describe('App entry derivation', () => {
+  let fixtureRoot: string | undefined;
+  afterEach(() => {
+    if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true });
+    fixtureRoot = undefined;
+  });
+
+  const writeApp = (imports: Record<string, unknown>) => {
+    fixtureRoot = mkdtempSync(path.join(tmpdir(), 'daoyuan-app-entries-'));
+    mkdirSync(path.join(fixtureRoot, 'apps/app'), { recursive: true });
+    writeFileSync(path.join(fixtureRoot, 'apps/app/package.json'), JSON.stringify({ name: '@fixture/app', imports }));
+    return fixtureRoot;
+  };
+  const providers = 'apps/app/src/platform/providers';
+
+  it('takes an area\'s entries from the imports keys that target it under the deployed conditions', () => {
+    const root = writeApp({
+      '#app/provider/*': './src/platform/providers/cloudflare/*.ts',
+      '#app/provider/queue': {
+        'cloudflare-development': './src/platform/providers/cloudflare/development/queue.ts',
+        default: './src/platform/providers/cloudflare/queue.ts',
+      },
+      '#app/provider/database': {
+        'app-node': './tooling/database.ts',
+        default: './src/platform/providers/cloudflare/database.ts',
+      },
+      '#app/provider/image': './src/platform/providers/client/image.ts',
+      '#app/provider/legacy/*': null,
+    });
+
+    const entries = deriveAppEntries(root, [
+      { id: 'app.providers.server', sourceRoot: providers, runtimeKind: 'server', entriesFromImports: true },
+      { id: 'app.providers.client', sourceRoot: `${providers}/client`, runtimeKind: 'client', entriesFromImports: true },
+      { id: 'app.notices', entryFile: `${providers}/cloudflare/notices.ts`, runtimeKind: 'server', singleFile: true },
+    ], []);
+
+    expect(entries).toEqual([
+      {
+        id: 'app.providers.server',
+        sourceRoot: providers,
+        entryFile: `${providers}/cloudflare/*.ts`,
+        importPath: '#app/provider/*',
+        additionalEntries: [
+          { entryFile: `${providers}/cloudflare/queue.ts`, importPath: '#app/provider/queue' },
+          { entryFile: `${providers}/cloudflare/database.ts`, importPath: '#app/provider/database' },
+        ],
+        runtimeKind: 'server',
+      },
+      {
+        id: 'app.providers.client',
+        sourceRoot: `${providers}/client`,
+        entryFile: `${providers}/client/image.ts`,
+        importPath: '#app/provider/image',
+        runtimeKind: 'client',
+      },
+      {
+        id: 'app.notices',
+        sourceRoot: `${providers}/cloudflare/notices.ts`,
+        entryFile: `${providers}/cloudflare/notices.ts`,
+        importPath: '#app/provider/notices',
+        runtimeKind: 'server',
+      },
+    ]);
+    expect(appImportPath(root, `${providers}/cloudflare/workflows/run.ts`)).toBe('#app/provider/workflows/run');
+    expect(appImportPath(root, `${providers}/cloudflare/queue.ts`)).toBe('#app/provider/queue');
+    expect(appImportPath(root, `${providers}/cloudflare/development/queue.ts`))
+      .toBe('#app/provider/development/queue');
+    // A more specific null pattern excludes what the wider pattern would expose.
+    expect(appImportPath(root, `${providers}/cloudflare/legacy/old.ts`))
+      .toBe('@/platform/providers/cloudflare/legacy/old');
+  });
+
+  it('rejects an imports-derived area that no key targets and a file several keys reach', () => {
+    const root = writeApp({
+      '#app/first': './src/platform/shared.ts',
+      '#app/second': './src/platform/shared.ts',
+    });
+    expect(() => deriveAppEntries(root, [
+      { id: 'app.providers', sourceRoot: providers, runtimeKind: 'server', entriesFromImports: true },
+    ], [])).toThrow(`No imports key of apps/app targets app.providers (${providers}).`);
+    expect(() => appImportPath(root, 'apps/app/src/platform/shared.ts')).toThrow(
+      'apps/app/src/platform/shared.ts is the target of several imports keys: #app/first, #app/second.',
+    );
   });
 });

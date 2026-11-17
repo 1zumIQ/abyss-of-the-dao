@@ -1,6 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernObservableV2ToV1,
   workshopTavernObservableHashPayloadV1,
@@ -10,6 +9,7 @@ import {
 import {
   upgradeWorkshopCharacterPoolSupersededRegex,
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   projectWorkshopDymodRegexObservableV2,
@@ -21,6 +21,7 @@ import {
   type BuiltinEntryId,
   type CardCoreVersion,
   type CardManifestDataV1,
+  type CardSourceType,
   type ManagedEntryDefinitionV1,
   type SourceContentHash,
 } from '@daoyuan/domain/card-manifest';
@@ -67,7 +68,7 @@ type LocalCardManifestBindingDiagnosticCode =
 
 export type LocalCardManifestLocatorEvidenceV1 = Readonly<{
   entryId: string;
-  sourceType: 'worldbook' | 'regex' | 'script';
+  sourceType: CardSourceType;
   expected: Readonly<{ sourceId: string | number; sourceName: string }>;
   candidates: readonly Readonly<{
     sourceIndex: number;

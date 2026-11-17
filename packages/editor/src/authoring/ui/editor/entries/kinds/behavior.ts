@@ -2,6 +2,7 @@ import type { ComponentType, RefObject } from 'react';
 import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type {
   EditorTextPosition,
   WorkshopAuthoringAssetsReadModelV1,
@@ -11,13 +12,11 @@ import type {
 import type { WorldbookFieldsHandle } from './EntryFields';
 import type { messages } from '../messages';
 
-/** Entry kinds the Editor edits field by field; Regex/script entries are resources. */
-export type EditorEntityKind = 'worldbook' | 'character';
-
-type EditorEntryOf<Kind extends EditorEntityKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
+/** An entry of a kind the Editor edits field by field; Regex/script entries are resources. */
+type EditorEntryOf<Kind extends WorkshopEntityEntryKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
 
 /** A Worldbook or Character entry with its inline body. */
-export type EditorEntityEntry = EditorEntryOf<EditorEntityKind>;
+export type EditorEntityEntry = EditorEntryOf<WorkshopEntityEntryKind>;
 
 type EntryMessageKey = keyof typeof messages['en'];
 
@@ -25,7 +24,7 @@ type EntryMessageKey = keyof typeof messages['en'];
 export type EditorEntityImages = DraftWorldbookEntityV1['images'];
 
 /** What every entry form receives from the entry editor. */
-export type EditorEntryFormProps<Kind extends EditorEntityKind> = Readonly<{
+export type EditorEntryFormProps<Kind extends WorkshopEntityEntryKind> = Readonly<{
   entry: EditorEntryOf<Kind>;
   update: (entry: EditorEntityEntry) => void;
   flush: () => Promise<void>;
@@ -44,7 +43,7 @@ export type EditorEntryFormProps<Kind extends EditorEntityKind> = Readonly<{
 type EditorEntryActionProps = Readonly<{
   editable: boolean;
   pending: 'delete' | 'convert' | null;
-  convert: (targetType: 'worldbook' | 'character') => Promise<void>;
+  convert: (targetType: WorkshopEntityEntryKind) => Promise<void>;
 }>;
 
 /** What the workspace shows of every entry kind. */
@@ -61,7 +60,7 @@ export type EditorResourceEntryForm = EditorEntryKindPresentation & Readonly<{
 }>;
 
 /** What the entry editor and workspace show differently per edited entry kind. */
-export type EditorEntryForm<Kind extends EditorEntityKind> = EditorEntryKindPresentation & Readonly<{
+export type EditorEntryForm<Kind extends WorkshopEntityEntryKind> = EditorEntryKindPresentation & Readonly<{
   /** Example name in the new-entry field. */
   namePlaceholder: EntryMessageKey;
   Action: ComponentType<EditorEntryActionProps>;

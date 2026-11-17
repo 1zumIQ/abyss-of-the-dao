@@ -1,0 +1,550 @@
+'use client';
+
+import { useTranslations } from '@daoyuan/i18n/react';
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
+
+import { Button } from '@daoyuan/ui/button';
+import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+
+import {
+  localPreviewInteractionNodeSchemaV1,
+  type LocalPreviewGraphNodeViewModelV1,
+  type LocalPreviewInteractionEntryContentDetailV1,
+  type LocalPreviewInteractionEntryV1,
+  type LocalPreviewInteractionNodeV1,
+  type LocalPreviewInteractionPackageContentActionV1,
+  type LocalPreviewInteractionSwitchActionV1,
+} from '@daoyuan/previewer/view-model';
+
+import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentDetailRequestV1 } from '../LocalPreviewEntryContentDiff';
+import { enabledLabel, entryFacts, entryKindLabel, entryTitle } from '../entry-presentation';
+import { localPreviewNodeLabelText } from '../node-label-text';
+import styles from './configuration.module.css';
+
+/** Entries per page in the inspector's compact list. */
+const ENTRY_PAGE_SIZE = 6;
+
+type DetailState =
+  | Readonly<{ requestKey: string; status: 'loading' }>
+  | Readonly<{ requestKey: string; status: 'ready'; node: LocalPreviewInteractionNodeV1 }>
+  | Readonly<{ requestKey: string; status: 'failed' }>;
+
+/** A package adjustment an item's actions set: add it, pin a version, remove it, or clear the adjustment. */
+type ConfigurationPackageIntent =
+  | Readonly<{ operation: 'add-unlocked' }>
+  | Readonly<{ operation: 'pin'; version: string }>
+  | Readonly<{ operation: 'remove' | 'clear' }>;
+
+/** What an item's details load and change through the preview session. */
+export interface ConfigurationDetailActions {
+  revision: number;
+  checking?: boolean;
+  applySwitchAction(action: LocalPreviewInteractionSwitchActionV1): Promise<boolean>;
+  applyPackageContentAction(
+    packageId: string,
+    version: string,
+    action: LocalPreviewInteractionPackageContentActionV1,
+  ): Promise<boolean>;
+  loadNodeDetail(
+    request: Readonly<{ nodeKind: 'component' | 'package'; ownerId: string }>,
+    options: Readonly<{ signal: AbortSignal }>,
+  ): Promise<LocalPreviewInteractionNodeV1>;
+  loadEntryContentDetail(
+    request: LocalPreviewEntryContentDetailRequestV1,
+    options: Readonly<{ signal: AbortSignal }>,
+  ): Promise<LocalPreviewInteractionEntryContentDetailV1>;
+  setPackageIntent(packageId: string, intent: ConfigurationPackageIntent): Promise<boolean>;
+}
+
+type ConfigurationItemDetailProps = ConfigurationDetailActions & Readonly<{
+  node: LocalPreviewGraphNodeViewModelV1;
+  /** Relations, drawn between the item's actions and its entries. */
+  relations: ReactNode;
+  /** A phone sheet shows Relations or Entries under one segmented control, seven entries to a page. */
+  variant?: 'inspector' | 'sheet';
+}>;
+
+function runtimeLabel(status: LocalPreviewInteractionNodeV1['runtimeStatus']['next'], t: ReturnType<typeof useTranslations<keyof typeof localPreviewExplorerMessages.en>>) {
+  if (status === 'enabled') return t('all_enabled');
+  if (status === 'mixed') return t('partly_enabled');
+  if (status === 'disabled') return t('all_disabled');
+  return t('unconfirmed');
+}
+
+/** Whether an entry differs from what is installed or its original, which the Adjusted filter keeps. */
+function entryAdjusted(entry: LocalPreviewInteractionEntryV1): boolean {
+  const facts = entryFacts(entry);
+  return !(facts.length === 1 && facts[0]?.summary === true);
+}
+
+/**
+ * An entry's state in the boards' words: "Off → On", "Enabled → Disabled", "Absent → Enabled", "Enabled → Remove",
+ * "Local → Original" and "Enabled, not running: character scripts are off"; other facts as the shipped inspector words
+ * them, and an unchanged entry's switch state.
+ */
+function entryLine(
+  entry: LocalPreviewInteractionEntryV1,
+  adjusted: boolean,
+  t: ReturnType<typeof useTranslations<keyof typeof configurationWorkbenchMessages.en>>,
+  explorerT: ReturnType<typeof useTranslations<keyof typeof localPreviewExplorerMessages.en>>,
+): string {
+  const { installed, next } = entry.enabled;
+  const parts: string[] = [];
+  if (installed !== next) {
+    if (installed === false && next === true) parts.push(t('entry.offOn'));
+    else if (installed === null) parts.push(`${t('adjustments.absent')} → ${enabledLabel(next, explorerT)}`);
+    else if (next === null) parts.push(`${enabledLabel(installed, explorerT)} → ${t('adjustments.remove')}`);
+    else parts.push(`${enabledLabel(installed, explorerT)} → ${enabledLabel(next, explorerT)}`);
+  }
+  const content = entry.content;
+  if (!entry.replacesLocalContent && content.installedStatus !== content.nextStatus && content.nextStatus === 'exact') {
+    parts.push(t('adjustments.localToOriginal'));
+  }
+  if (entry.notRunning) parts.push(t('entry.notRunning'));
+  if (parts.length > 0) return parts.join(' · ');
+  return adjusted
+    ? entryFacts(entry, explorerT).map(({ value }) => value).join(' · ')
+    : enabledLabel(next, explorerT);
+}
+
+/**
+ * The selected item's actions and entries in the configuration inspector: the runtime switch and the package's own
+ * actions in one row, then its entries as a compact list with their switches. It loads the item's detail as the
+ * shipped inspector does, and runs the same adjustments.
+ */
+export function ConfigurationItemDetail({
+  node: graphNode,
+  relations,
+  revision,
+  checking = false,
+  loadNodeDetail,
+  loadEntryContentDetail,
+  applySwitchAction,
+  applyPackageContentAction,
+  setPackageIntent,
+  variant = 'inspector',
+}: ConfigurationItemDetailProps) {
+  const t = useTranslations(configurationWorkbenchMessages);
+  const sheet = variant === 'sheet';
+  const [sheetTab, setSheetTab] = useState<'relations' | 'entries'>('relations');
+  const entryPageSize = sheet ? 7 : ENTRY_PAGE_SIZE;
+  const explorerT = useTranslations(localPreviewExplorerMessages);
+  const requestKey = `${revision}\u0000${graphNode.nodeId}`;
+  const [state, setState] = useState<DetailState>({ requestKey, status: 'loading' });
+  const [pending, setPending] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [filter, setFilter] = useState<{ nodeId: string; adjusted: boolean; page: number }>({ nodeId: '', adjusted: false, page: 0 });
+  const [openDiff, setOpenDiff] = useState<{ nodeId: string; entryId: string } | null>(null);
+  const filterId = useId();
+
+  // A new revision keeps the loaded detail of the same item on screen while it reloads.
+  const visible: DetailState = state.requestKey === requestKey
+    ? state
+    : state.status === 'ready' && state.node.nodeId === graphNode.nodeId
+      ? state
+      : { requestKey, status: 'loading' };
+  const refreshing = visible.status === 'ready' && visible.requestKey !== requestKey;
+
+  useEffect(() => {
+    if (checking) return;
+    const controller = new AbortController();
+    void loadNodeDetail({ nodeKind: graphNode.kind, ownerId: graphNode.ownerId }, { signal: controller.signal }).then(
+      (loaded) => {
+        if (controller.signal.aborted) return;
+        const parsed = localPreviewInteractionNodeSchemaV1.safeParse(loaded);
+        setState(parsed.success ? { requestKey, status: 'ready', node: parsed.data } : { requestKey, status: 'failed' });
+      },
+      () => {
+        if (!controller.signal.aborted) setState({ requestKey, status: 'failed' });
+      },
+    );
+    return () => controller.abort();
+  }, [checking, graphNode.kind, graphNode.ownerId, loadNodeDetail, requestKey]);
+
+  if (visible.status !== 'ready') {
+    return (
+      <>
+        {relations}
+        {visible.status === 'loading' ? (
+          <p className={styles.muted} role="status">{explorerT('loading_details')}</p>
+        ) : (
+          <p className={styles.muted} role="alert">
+            {explorerT('details_temporarily_unavailable')} {explorerT('select_it_again_and_retry')}
+          </p>
+        )}
+      </>
+    );
+  }
+
+  const { node } = visible;
+  const title = localPreviewNodeLabelText(node.label, explorerT);
+  const disabled = checking || refreshing || pending !== null;
+  const installedVersion = node.kind === 'package' ? node.versions.installed : null;
+  async function run(operationId: string, operation: () => Promise<boolean>, success: string): Promise<void> {
+    if (pending !== null || checking) return;
+    setPending(operationId);
+    setMessage(null);
+    try {
+      const applied = await operation();
+      if (applied) setOpenDiff(null);
+      setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
+    } catch {
+      setMessage(explorerT('the_adjustment_was_not_applied'));
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const membershipAction = node.kind === 'component' && node.canChangeMembership;
+  const switchable = !membershipAction && node.editable && node.runtimeStatus.next !== null && node.runtimeStatus.next !== 'unknown';
+  const runtime = node.runtimeStatus.next;
+  const checked = runtime === 'enabled' ? 'true' : runtime === 'mixed' ? 'mixed' : 'false';
+
+  const sameNode = filter.nodeId === node.nodeId;
+  const adjustedOnly = sameNode && filter.adjusted;
+  const adjustedCount = node.entries.filter(entryAdjusted).length;
+  const listed = adjustedOnly ? node.entries.filter(entryAdjusted) : node.entries;
+  const pageCount = Math.max(1, Math.ceil(listed.length / entryPageSize));
+  const page = Math.min(sameNode ? filter.page : 0, pageCount - 1);
+  const shown = listed.slice(page * entryPageSize, (page + 1) * entryPageSize);
+  const setPage = (next: number) => setFilter({ nodeId: node.nodeId, adjusted: adjustedOnly, page: next });
+  const diffEntryId = openDiff?.nodeId === node.nodeId ? openDiff.entryId : null;
+
+  return (
+    <>
+      <div className={styles.iacts}>
+        {membershipAction ? (
+          <Button
+            aria-label={`${node.membership.next ? explorerT('deactivate') : explorerT('activate')} ${title}`}
+            disabled={disabled}
+            onClick={() => {
+              const selected = !node.membership.next;
+              void run(
+                `component-selection:${node.nodeId}`,
+                () => applySwitchAction({ kind: 'set-owner-activation', target: { kind: 'component', id: node.ownerId }, enabled: selected }),
+                selected ? explorerT('component_activated') : explorerT('component_deactivated'),
+              );
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {node.membership.next ? explorerT('deactivate_component') : explorerT('activate_component')}
+          </Button>
+        ) : (
+          <button
+            aria-checked={checked}
+            aria-label={explorerT('value_toggle', { value1: title })}
+            className={styles.switch}
+            disabled={!switchable || disabled}
+            onClick={() => {
+              const enable = runtime === 'disabled';
+              void run(
+                `node-switch:${node.nodeId}`,
+                () => applySwitchAction({ kind: 'set-owner-activation', target: { kind: node.kind, id: node.ownerId }, enabled: enable }),
+                enable ? explorerT('enabled') : explorerT('disabled'),
+              );
+            }}
+            role="switch"
+            type="button"
+          >
+            <i aria-hidden="true" />
+            {runtimeLabel(runtime, explorerT)}
+          </button>
+        )}
+        {node.canResetSwitchDefaults ? (
+          <Button
+            aria-label={explorerT('restore_value_default_toggle', { value1: title })}
+            disabled={disabled}
+            onClick={() => {
+              void run(
+                `reset-node:${node.nodeId}`,
+                () => applySwitchAction({ kind: 'reset-node-switch-defaults', target: { kind: node.kind, id: node.ownerId } }),
+                explorerT('default_toggle_restored'),
+              );
+            }}
+            size="icon-sm"
+            title={explorerT('restore_default_toggle')}
+            type="button"
+            variant="ghost"
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
+        ) : null}
+        {/* The package's own steps, worded as the design does: update, lock, then remove or keep. */}
+        {node.kind === 'package' && graphNode.availableUpdateVersion !== null ? (
+          <Button
+            className={styles.goldAction}
+            disabled={disabled || !node.canChangeMembership}
+            onClick={() => {
+              const version = graphNode.availableUpdateVersion!;
+              void run(
+                `update-node:${node.nodeId}`,
+                () => setPackageIntent(node.ownerId, { operation: 'pin', version }),
+                explorerT('update_to_vvalue_prepared', { value1: version }),
+              );
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {explorerT('update_to_v')}{graphNode.availableUpdateVersion}
+          </Button>
+        ) : null}
+        {node.kind === 'package' && node.membership.next && node.versions.next !== null && (node.hardPinned || node.canPinVersion) ? (
+          <Button
+            aria-label={node.hardPinned
+              ? explorerT('unpin_vvalue', { value1: node.versions.next })
+              : explorerT('pin_vvalue', { value1: node.versions.next })}
+            disabled={disabled}
+            onClick={() => {
+              const version = node.versions.next!;
+              void run(
+                `pin-node:${node.nodeId}`,
+                () => setPackageIntent(node.ownerId, node.hardPinned ? { operation: 'add-unlocked' } : { operation: 'pin', version }),
+                node.hardPinned ? explorerT('unlocked') : explorerT('vvalue_pinned', { value1: version }),
+              );
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {node.hardPinned ? explorerT('unlock') : t('inspector.lockVersion')}
+          </Button>
+        ) : null}
+        {node.kind === 'package' && node.canChangeMembership ? (
+          node.hardExcluded ? (
+            <Button
+              disabled={disabled}
+              onClick={() => {
+                void run(
+                  `membership-node:${node.nodeId}`,
+                  () => setPackageIntent(node.ownerId, { operation: 'clear' }),
+                  explorerT('current_installation_retained'),
+                );
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {explorerT('keep')}
+            </Button>
+          ) : (
+            <Button
+              aria-label={node.membership.installed ? explorerT('remove_value', { value1: title }) : explorerT('cancel_pending_installation')}
+              disabled={disabled}
+              onClick={() => {
+                const installed = node.membership.installed;
+                void run(
+                  `membership-node:${node.nodeId}`,
+                  () => setPackageIntent(node.ownerId, installed ? { operation: 'remove' } : { operation: 'clear' }),
+                  installed ? explorerT('removal_of_this_extension_prepared') : explorerT('installation_cancelled'),
+                );
+              }}
+              size="sm"
+              type="button"
+              variant="destructive"
+            >
+              {node.membership.installed ? t('inspector.remove') : explorerT('cancel_pending_installation')}
+            </Button>
+          )
+        ) : null}
+        {node.kind === 'package' && node.canRestoreAllOriginal ? (
+          <Button
+            disabled={disabled}
+            onClick={() => {
+              void run(
+                `restore-node:${node.nodeId}`,
+                () => installedVersion === null
+                  ? Promise.resolve(false)
+                  : applyPackageContentAction(node.ownerId, installedVersion, { kind: 'restore-package-original' }),
+                explorerT('all_content_restored'),
+              );
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {explorerT('restore_all')}
+          </Button>
+        ) : null}
+      </div>
+      <p aria-live="polite" className={styles.iacts__message}>
+        {pending !== null ? explorerT('applying_adjustments') : checking ? explorerT('updating_preview') : message}
+      </p>
+      {node.notice ? (
+        <div className={styles.note} data-tone="muted">
+          <p>
+            {[
+              node.notice.unusedAutomaticPackage ? explorerT('node.notice.unusedAutomaticPackage', { name: title }) : null,
+              node.notice.openingPresetCount > 0 ? explorerT('node.notice.openingPresets', { count: node.notice.openingPresetCount }) : null,
+            ].filter(Boolean).join(explorerT('node.notice.separator'))}
+          </p>
+        </div>
+      ) : null}
+      {sheet ? (
+        <div aria-label={title} className={styles.sheetTabs} role="tablist">
+          {(['relations', 'entries'] as const).map((candidate) => (
+            <button
+              aria-selected={sheetTab === candidate}
+              key={candidate}
+              onClick={() => setSheetTab(candidate)}
+              role="tab"
+              type="button"
+            >
+              {candidate === 'relations' ? t('inspector.relations') : t('inspector.entries', { count: node.entries.length })}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {!sheet || sheetTab === 'relations' ? relations : null}
+      <section aria-labelledby={filterId} className={styles.section} data-variant={variant} hidden={sheet && sheetTab !== 'entries'}>
+        <div className={styles.section__head}>
+          <h4 id={filterId}>{t('inspector.entries', { count: node.entries.length })}</h4>
+          <span className={styles.spacer} />
+          {node.entries.length > 0 ? (
+            <div aria-label={t('inspector.entriesShown')} className={styles.seg} role="group">
+              <button
+                aria-pressed={!adjustedOnly}
+                onClick={() => setFilter({ nodeId: node.nodeId, adjusted: false, page: 0 })}
+                type="button"
+              >
+                {t('inspector.entriesAll')}
+              </button>
+              <button
+                aria-pressed={adjustedOnly}
+                onClick={() => setFilter({ nodeId: node.nodeId, adjusted: true, page: 0 })}
+                type="button"
+              >
+                {t('inspector.entriesAdjusted', { count: adjustedCount })}
+              </button>
+            </div>
+          ) : null}
+        </div>
+        {listed.length === 0 ? (
+          <p className={styles.muted}>{explorerT('no_entries_to_adjust')}</p>
+        ) : (
+          <ul aria-labelledby={filterId} className={styles.ents}>
+            {shown.map((entry) => {
+              const name = entryTitle(entry);
+              const adjusted = entryAdjusted(entry);
+              const switchAvailable = entry.editable && entry.enabled.next !== null;
+              const sub = entryLine(entry, adjusted, t, explorerT);
+              const restorable = node.kind === 'package' && entry.content.canRestoreOriginal;
+              const diffOpen = diffEntryId === entry.entryId && installedVersion !== null;
+              return (
+                <li className={styles.ent} key={entry.entryId}>
+                  <span className={styles.ent__kind}>{entryKindLabel(entry.kind, explorerT)}</span>
+                  <span className={styles.ent__main}>
+                    <span className={styles.ent__name} title={entry.entryId}>{name}</span>
+                    <span className={styles.ent__sub} data-tone={entry.notRunning ? 'warn' : adjusted ? 'gold' : 'muted'}>{sub}</span>
+                    {entry.canResetSwitchDefault || restorable || entry.content.detailAvailable ? (
+                      <span className={styles.ent__acts}>
+                        {entry.canResetSwitchDefault ? (
+                          <button
+                            disabled={disabled}
+                            onClick={() => {
+                              void run(
+                                `reset-entry:${node.nodeId}:${entry.entryId}`,
+                                () => applySwitchAction({ kind: 'reset-entry-switch-default', owner: { kind: node.kind, id: node.ownerId }, entryId: entry.entryId }),
+                                explorerT('default_toggle_restored'),
+                              );
+                            }}
+                            type="button"
+                          >
+                            {explorerT('restore_default_toggle')}
+                          </button>
+                        ) : null}
+                        {restorable ? (
+                          <button
+                            disabled={disabled}
+                            onClick={() => {
+                              void run(
+                                `restore-entry:${node.nodeId}:${entry.entryId}`,
+                                () => installedVersion === null
+                                  ? Promise.resolve(false)
+                                  : applyPackageContentAction(node.ownerId, installedVersion, { kind: 'restore-entry-original', entryId: entry.entryId }),
+                                explorerT('content_restored'),
+                              );
+                            }}
+                            type="button"
+                          >
+                            {explorerT('restore_original')}
+                          </button>
+                        ) : null}
+                        {entry.content.detailAvailable && installedVersion !== null ? (
+                          <button
+                            aria-expanded={diffOpen}
+                            onClick={() => setOpenDiff(diffOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId })}
+                            type="button"
+                          >
+                            {explorerT('view_content_changes')}
+                          </button>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </span>
+                  <button
+                    aria-checked={entry.enabled.next === true}
+                    aria-label={explorerT('value_toggle', { value1: name })}
+                    className={styles.miniSwitch}
+                    disabled={!switchAvailable || disabled}
+                    onClick={() => {
+                      const enable = entry.enabled.next !== true;
+                      void run(
+                        `entry-switch:${node.nodeId}:${entry.entryId}`,
+                        () => applySwitchAction({ kind: 'set-entry-enabled', owner: { kind: node.kind, id: node.ownerId }, entryId: entry.entryId, enabled: enable }),
+                        enable ? explorerT('entry_enabled') : explorerT('entry_disabled'),
+                      );
+                    }}
+                    role="switch"
+                    type="button"
+                  />
+                  {diffOpen && installedVersion !== null ? (
+                    <div className={styles.ent__diff}>
+                      <LocalPreviewEntryContentDiff
+                        loadDetail={loadEntryContentDetail}
+                        onClose={() => setOpenDiff(null)}
+                        request={{ packageId: node.ownerId, version: installedVersion, entryId: entry.entryId }}
+                        title={name}
+                      />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {listed.length > entryPageSize ? (
+          <div className={styles.pager}>
+            <span>{t('list.range', {
+              start: page * entryPageSize + 1,
+              end: Math.min(listed.length, (page + 1) * entryPageSize),
+              total: listed.length,
+            })}</span>
+            <button
+              aria-label={t('inspector.previousPage')}
+              className={styles.ibtn}
+              disabled={page === 0}
+              onClick={() => setPage(page - 1)}
+              type="button"
+            >
+              <ChevronLeft aria-hidden="true" />
+            </button>
+            <button
+              aria-label={t('inspector.nextPage')}
+              className={styles.ibtn}
+              disabled={page >= pageCount - 1}
+              onClick={() => setPage(page + 1)}
+              type="button"
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </section>
+    </>
+  );
+}

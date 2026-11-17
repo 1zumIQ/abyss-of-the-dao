@@ -13,10 +13,8 @@ import {
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
 } from '@daoyuan/domain/dymod/build-profile';
-import {
-  dymodKeyIdSchema,
-  type DymodManifestWire,
-} from '@daoyuan/domain/dymod/manifest-wire';
+import type { DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
+import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   dymodManifestCodec,
   migrateVerifiedDymodManifest,
@@ -27,7 +25,7 @@ import {
   inspectDymodRawZipProfile,
   isDymodArchiveError,
   type DymodRawZipEntry,
-} from '@daoyuan/domain/dymod/archive';
+} from '@daoyuan/domain/dymod/archive-profile';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 
 import {

@@ -6,6 +6,7 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 
 import { useEffect } from 'react';
 
+import { WORKSHOP_EMBED_ERROR_PATH } from '@daoyuan/content/workshop-identity';
 import { postEmbedError } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
@@ -28,13 +29,14 @@ export default function WorkshopModalEntryEmbedError({
     useWorkshopRouteFailureReporting('registry', 'render_embed_entry', isWorkshopBrowserReportingAvailable()),
   );
   useEffect(() => {
-    postEmbedError('Workshop embed failed', '/workshop/embed/error');
+    postEmbedError('Workshop embed failed', WORKSHOP_EMBED_ERROR_PATH);
   }, [error]);
 
   return (
     <EmbedStatus
-      canonicalPath="/workshop/embed/error"
+      canonicalPath={WORKSHOP_EMBED_ERROR_PATH}
       icon={<CircleAlert strokeWidth={1.5} />}
+      tone="error"
       title={translateCopy("workshopmodalentryembederror.thisWorkshopEntryCouldNotBeOpened")}
       description={translateCopy("workshopmodalentryembederror.youCanContinueBrowsingTheOriginalPage")}
       action={(

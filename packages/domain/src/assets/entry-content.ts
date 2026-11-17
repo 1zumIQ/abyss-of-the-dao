@@ -8,7 +8,7 @@ import {
   entryContentByteLengthSchema,
   regexLocalIdSchema,
 } from '@daoyuan/domain/entry-content/resource';
-import { blobIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content';
+import { blobIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   workshopImageUploadClientRequestIdSchema,

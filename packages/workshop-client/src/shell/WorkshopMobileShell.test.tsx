@@ -1,21 +1,22 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ComponentProps, ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps, ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopShellTestNavigation } from './__fixtures__/navigation';
+import { messages } from './messages';
+import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
 import type { EmbedMode } from './use-embed-mode';
-
-const mockUsePathname = vi.hoisted(() => vi.fn(() => '/workshop'));
-const mockEmbedMode = vi.hoisted(() => vi.fn(() => 'independent'));
-const mockOpenSettings = vi.hoisted(() => vi.fn());
+import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => mockUsePathname(),
+  usePathname: () => '/workshop',
+  useRouter: () => ({ refresh: () => undefined }),
 }));
 
 vi.mock('next/link', async () => {
@@ -39,33 +40,70 @@ vi.mock('next/link', async () => {
   };
 });
 
-vi.mock('./use-embed-mode', () => ({
-  useEmbedMode: () => mockEmbedMode(),
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
 
-vi.mock('./useWorkshopBrowserAuth', () => ({
-  useWorkshopBrowserAuth: () => ({ openSettings: mockOpenSettings }),
-}));
+/** The account settings dialog's title, owned by @daoyuan/ui's unexported account settings catalog. */
+const SETTINGS_DIALOG = 'Settings';
+const SEARCH_LABEL = 'Search public content';
 
-/** The mobile shell with navigation for the mocked route and embed mode. */
-function TestMobileShell(props: Omit<ComponentProps<typeof WorkshopMobileShell>, 'navigation'>) {
+/** Renders the shared account dialog the way the Workshop header does. */
+function AccountDialog() {
+  const auth = useWorkshopBrowserAuth();
+  return auth.dialog ? (
+    <WorkshopAccountSettingsDialog reportingAvailable={false} open
+      onOpenChange={(open) => { if (!open) auth.closeDialog(); }}
+      returnTo={auth.dialog.returnTo} />
+  ) : null;
+}
+
+/** The mobile shell with the fixture navigation for `/workshop`. */
+function renderShell(
+  props: Omit<ComponentProps<typeof WorkshopMobileShell>, 'navigation'> = {},
+  embedMode: EmbedMode = 'independent',
+) {
+  const shell = (next: typeof props) => (
+    <WorkshopBrowserAuthProvider>
+      <WorkshopMobileShell navigation={workshopShellTestNavigation('/workshop', embedMode)} {...next} />
+      <AccountDialog />
+    </WorkshopBrowserAuthProvider>
+  );
+  const view = render(shell(props));
+  return { rerender: (next: typeof props) => view.rerender(shell(next)) };
+}
+
+function searchChrome(search: Partial<ComponentProps<typeof MobileShellChrome>['search']> = {}) {
   return (
-    <WorkshopMobileShell
-      navigation={workshopShellTestNavigation(mockUsePathname(), mockEmbedMode() as EmbedMode)}
-      {...props}
+    <MobileShellChrome
+      search={{
+        label: SEARCH_LABEL,
+        value: '',
+        onValueChange: vi.fn(),
+        ...search,
+      }}
     />
   );
 }
 
 function getTabBar(): HTMLElement {
-  return screen.getByRole('navigation', { name: "DaoYuan Workshop tab navigation" });
+  return screen.getByRole('navigation', { name: t('workshopmobileshell.daoyuanWorkshopTabNavigation') });
+}
+
+function openMenu(): HTMLElement {
+  fireEvent.pointerDown(screen.getByRole('button', { name: ui('openSettings') }), { button: 0, ctrlKey: false });
+  return screen.getByRole('menu');
+}
+
+function scrollWindowTo(y: number): void {
+  window.scrollY = y;
+  fireEvent.scroll(window);
 }
 
 describe('WorkshopMobileShell', () => {
   beforeEach(() => {
-    mockUsePathname.mockReturnValue('/workshop');
-    mockEmbedMode.mockReturnValue('independent');
-    mockOpenSettings.mockClear();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
     Object.defineProperty(window, 'scrollY', {
       configurable: true,
       value: 0,
@@ -73,274 +111,207 @@ describe('WorkshopMobileShell', () => {
     });
   });
 
-  it('renders four section tabs and a separate Wiki destination', () => {
-    render(<TestMobileShell />);
-
-    const tabBar = getTabBar();
-    expect(within(tabBar).getAllByRole('link')).toHaveLength(4);
-    expect(within(tabBar).queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
-    expect(within(tabBar).getByRole('link', { name: "Directory" })).toHaveAttribute('href', '/workshop');
-    expect(within(tabBar).getByRole('link', { name: "Local configuration" })).toHaveAttribute('href', '/workshop/configurations');
-    expect(within(tabBar).getByRole('link', { name: "Create" })).toHaveAttribute('href', '/workshop/dashboard');
-    expect(within(tabBar).getByRole('link', { name: "Admin" })).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(screen.getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
-
-    expect(within(tabBar).getByRole('link', { name: "Directory" })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', {
-      level: 1,
-      name: /Public directory/u,
-    })).toBeInTheDocument();
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it('exposes the shared light-mode toggle in the shell menu footer', () => {
-    render(<TestMobileShell />);
+  describe('tab bar', () => {
+    it.each([
+      ['Directory', '/workshop'],
+      ['Local configuration', '/workshop/configurations'],
+      ['Create', '/workshop/dashboard'],
+      ['Admin', '/workshop/admin/packages'],
+    ])('links the %s section tab', (name, href) => {
+      renderShell();
 
-    const menuTrigger = screen.getByRole('button', {
-      name: "Open filters and settings",
+      expect(within(getTabBar()).getByRole('link', { name })).toHaveAttribute('href', href);
     });
-    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
-    const menu = screen.getByRole('menu');
-    const themeItem = within(menu).getByRole('menuitemcheckbox', {
-      name: "Light mode",
+
+    it('holds exactly the four section tabs, with the Wiki destination beside it', () => {
+      renderShell();
+
+      expect(within(getTabBar()).getAllByRole('link')).toHaveLength(4);
+      expect(within(getTabBar()).queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
     });
-    expect(themeItem).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: "Account settings" }))
-      .toBeInTheDocument();
 
-    fireEvent.click(themeItem);
-    fireEvent.keyDown(menu, { key: 'Escape' });
-    expect(within(menu).queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
-  });
+    it('marks the current section and titles the page after it', () => {
+      renderShell();
 
-  it('opens administration in a new window and hides WIKI in embed mode', () => {
-    mockEmbedMode.mockReturnValue('embed');
-    render(<TestMobileShell />);
-
-    const tabBar = getTabBar();
-    expect(within(tabBar).queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
-    const administrationLink = within(tabBar).getByRole('link', {
-      name: "Admin (opens in a new window)",
+      expect(within(getTabBar()).getByRole('link', { name: 'Directory' })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('heading', { level: 1, name: /Public directory/u })).toBeInTheDocument();
     });
-    expect(administrationLink).toHaveAttribute('target', '_blank');
-    expect(administrationLink).toHaveAttribute('rel', 'noopener noreferrer');
-  });
 
-  it('opens the account settings from the collapse menu footer', () => {
-    render(<TestMobileShell />);
+    it('opens administration in a new window and hides WIKI in embed mode', () => {
+      renderShell({}, 'embed');
 
-    const menuTrigger = screen.getByRole('button', {
-      name: "Open filters and settings",
+      expect(screen.queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
+      const administration = within(getTabBar()).getByRole('link', { name: 'Admin (opens in a new window)' });
+      expect(administration).toHaveAttribute('target', '_blank');
+      expect(administration).toHaveAttribute('rel', 'noopener noreferrer');
     });
-    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
-    const menu = screen.getByRole('menu');
-    fireEvent.click(within(menu).getByRole('menuitem', { name: "Account settings" }));
-
-    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the collapse menu trigger stable while search is open', () => {
-    render(
-      <TestMobileShell>
-        <MobileShellChrome
-          search={{
-            label: "Search public content",
-            value: '',
-            onValueChange: vi.fn(),
-          }}
-        />
-      </TestMobileShell>,
-    );
+  describe('menu footer', () => {
+    it('offers the shared light-mode toggle and account settings', () => {
+      renderShell();
 
-    const menuTrigger = screen.getByRole('button', { name: "Open filters and settings" });
-    fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
+      const menu = openMenu();
 
-    expect(screen.getByRole('search')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Cancel" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Open filters and settings" })).toBe(menuTrigger);
-  });
+      expect(within(menu).getByRole('menuitemcheckbox', { name: ui('lightMode') })).toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: t('workshopmobileshell.accountSettings') }))
+        .toBeInTheDocument();
+    });
 
-  it('hides scroll-to-top while search is open and restores focus when search closes', async () => {
-    render(
-      <TestMobileShell>
-        <MobileShellChrome
-          search={{
-            label: "Search public content",
-            value: '',
-            onValueChange: vi.fn(),
-          }}
-        />
-      </TestMobileShell>,
-    );
+    it('closes on Escape', () => {
+      renderShell();
+      const menu = openMenu();
 
-    window.scrollY = 80;
-    fireEvent.scroll(window);
-    expect(await screen.findByRole('button', { name: "Back to top" })).toBeInTheDocument();
+      fireEvent.keyDown(menu, { key: 'Escape' });
 
-    fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
-    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveFocus();
-    expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
-    expect(screen.getByRole('button', { name: "Search public content" })).toHaveFocus();
-    expect(await screen.findByRole('button', { name: "Back to top" })).toBeInTheDocument();
-  });
+    it('opens the account settings dialog', async () => {
+      renderShell();
+      const menu = openMenu();
 
-  it.each(['Escape', 'Cancel'])(
-    'returns focus to the search trigger after closing with %s',
-    (closeMethod) => {
-      render(
-        <TestMobileShell>
+      fireEvent.click(within(menu).getByRole('menuitem', { name: t('workshopmobileshell.accountSettings') }));
+
+      expect(await screen.findByRole('dialog', { name: SETTINGS_DIALOG })).toBeInTheDocument();
+    });
+
+    it('supports reusable nested menu choices', () => {
+      const selectVersion = vi.fn();
+      renderShell({
+        children: (
           <MobileShellChrome
-            search={{
-              label: "Search public content",
-              value: '',
-              onValueChange: vi.fn(),
+            menu={{
+              label: 'Page settings',
+              items: [{
+                kind: 'submenu',
+                key: 'version',
+                label: 'Version',
+                ariaLabel: 'Version 5.2',
+                trailing: '5.2',
+                items: [
+                  { key: 'v51', label: '5.1', ariaLabel: 'Version 5.1', onSelect: selectVersion },
+                  { key: 'v52', label: '5.2', ariaLabel: 'Version 5.2', checked: true, onSelect: vi.fn() },
+                ],
+              }],
             }}
           />
-        </TestMobileShell>,
-      );
+        ),
+      });
 
-      fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
-      const searchbox = screen.getByRole('searchbox', { name: "Search public content" });
-      if (closeMethod === 'Escape') {
-        fireEvent.keyDown(searchbox, { key: 'Escape' });
-      } else {
-        fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
-      }
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Version 5.2' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Version 5.1' }));
 
-      expect(screen.getByRole('button', { name: "Search public content" })).toHaveFocus();
-    },
-  );
-
-  it('scrolls back to the top and hides the action at the top', async () => {
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    render(<TestMobileShell />);
-
-    expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
-
-    window.scrollY = 80;
-    fireEvent.scroll(window);
-
-    const scrollTopButton = await screen.findByRole('button', { name: "Back to top" });
-
-    fireEvent.click(scrollTopButton);
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
-
-    window.scrollY = 0;
-    fireEvent.scroll(window);
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: "Back to top" })).not.toBeInTheDocument();
+      expect(selectVersion).toHaveBeenCalledOnce();
     });
-
-    scrollTo.mockRestore();
   });
 
-  it('uses instant scrolling when reduced motion is requested', async () => {
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    const originalMatchMedia = window.matchMedia;
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: vi.fn(() => ({ matches: true })),
+  describe('search', () => {
+    it('keeps the menu trigger stable while search is open', () => {
+      renderShell({ children: searchChrome() });
+      const menuTrigger = screen.getByRole('button', { name: ui('openSettings') });
+
+      fireEvent.click(screen.getByRole('button', { name: SEARCH_LABEL }));
+
+      expect(screen.getByRole('search')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: ui('cancel') })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: ui('openSettings') })).toBe(menuTrigger);
     });
 
-    render(<TestMobileShell />);
-    window.scrollY = 80;
-    fireEvent.scroll(window);
-    fireEvent.click(await screen.findByRole('button', { name: "Back to top" }));
+    it('focuses the searchbox when search opens', () => {
+      renderShell({ children: searchChrome() });
 
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+      fireEvent.click(screen.getByRole('button', { name: SEARCH_LABEL }));
 
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: originalMatchMedia,
+      expect(screen.getByRole('searchbox', { name: SEARCH_LABEL })).toHaveFocus();
     });
-    scrollTo.mockRestore();
+
+    it('hides back-to-top while search is open and restores it on close', async () => {
+      renderShell({ children: searchChrome() });
+      scrollWindowTo(80);
+      await screen.findByRole('button', { name: ui('backToTop') });
+
+      fireEvent.click(screen.getByRole('button', { name: SEARCH_LABEL }));
+      expect(screen.queryByRole('button', { name: ui('backToTop') })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: ui('cancel') }));
+      expect(await screen.findByRole('button', { name: ui('backToTop') })).toBeInTheDocument();
+    });
+
+    it.each([
+      ['Escape', () => { fireEvent.keyDown(screen.getByRole('searchbox', { name: SEARCH_LABEL }), { key: 'Escape' }); }],
+      ['Cancel', () => { fireEvent.click(screen.getByRole('button', { name: ui('cancel') })); }],
+    ])('returns focus to the search trigger after closing with %s', (_method, close) => {
+      renderShell({ children: searchChrome() });
+      fireEvent.click(screen.getByRole('button', { name: SEARCH_LABEL }));
+
+      close();
+
+      expect(screen.getByRole('button', { name: SEARCH_LABEL })).toHaveFocus();
+    });
+
+    it('returns focus to the search input after the reset action unmounts', () => {
+      const onReset = vi.fn();
+      const onValueChange = vi.fn();
+      const { rerender } = renderShell({
+        children: searchChrome({ value: '角色卡', onValueChange, onReset, resetLabel: 'Reset conditions' }),
+      });
+      fireEvent.click(screen.getByRole('button', { name: SEARCH_LABEL }));
+
+      fireEvent.click(within(screen.getByRole('search')).getByRole('button', { name: 'Reset conditions' }));
+      expect(onReset).toHaveBeenCalledOnce();
+      rerender({ children: searchChrome({ value: '', onValueChange, onReset, resetLabel: 'Reset conditions' }) });
+
+      expect(screen.queryByRole('button', { name: 'Reset conditions' })).not.toBeInTheDocument();
+      expect(screen.getByRole('searchbox', { name: SEARCH_LABEL })).toHaveFocus();
+    });
   });
 
-  it('supports reusable nested menu choices', () => {
-    const selectVersion = vi.fn();
-    render(
-      <TestMobileShell>
-        <MobileShellChrome
-          menu={{
-            label: 'Page settings',
-            items: [{
-              kind: 'submenu',
-              key: 'version',
-              label: "Version",
-              ariaLabel: 'Version 5.2',
-              trailing: '5.2',
-              items: [
-                {
-                  key: 'v51',
-                  label: '5.1',
-                  ariaLabel: 'Version 5.1',
-                  onSelect: selectVersion,
-                },
-                {
-                  key: 'v52',
-                  label: '5.2',
-                  ariaLabel: 'Version 5.2',
-                  checked: true,
-                  onSelect: vi.fn(),
-                },
-              ],
-            }],
-          }}
-        />
-      </TestMobileShell>,
-    );
+  describe('back to top', () => {
+    it('stays hidden at the top of the page', () => {
+      renderShell();
 
-    fireEvent.pointerDown(
-      screen.getByRole('button', { name: "Open filters and settings" }),
-      { button: 0, ctrlKey: false },
-    );
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Version 5.2' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Version 5.1' }));
+      expect(screen.queryByRole('button', { name: ui('backToTop') })).not.toBeInTheDocument();
+    });
 
-    expect(selectVersion).toHaveBeenCalledTimes(1);
-  });
+    it('scrolls smoothly back to the top', async () => {
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      renderShell();
+      scrollWindowTo(80);
 
-  it('returns focus to the search input after the reset action unmounts', () => {
-    const onReset = vi.fn();
-    const onValueChange = vi.fn();
-    const { rerender } = render(
-      <TestMobileShell>
-        <MobileShellChrome
-          search={{
-            label: "Search public content",
-            value: '角色卡',
-            onValueChange,
-            onReset,
-            resetLabel: "Reset conditions",
-          }}
-        />
-      </TestMobileShell>,
-    );
+      fireEvent.click(await screen.findByRole('button', { name: ui('backToTop') }));
 
-    fireEvent.click(screen.getByRole('button', { name: "Search public content" }));
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    });
 
-    const search = screen.getByRole('search');
-    const reset = within(search).getByRole('button', { name: "Reset conditions" });
+    it('hides again once the page is back at the top', async () => {
+      renderShell();
+      scrollWindowTo(80);
+      await screen.findByRole('button', { name: ui('backToTop') });
 
-    fireEvent.click(reset);
-    expect(onReset).toHaveBeenCalledTimes(1);
+      act(() => { scrollWindowTo(0); });
 
-    rerender(
-      <TestMobileShell>
-        <MobileShellChrome
-          search={{
-            label: "Search public content",
-            value: '',
-            onValueChange,
-            onReset,
-            resetLabel: "Reset conditions",
-          }}
-        />
-      </TestMobileShell>,
-    );
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: ui('backToTop') })).not.toBeInTheDocument();
+      });
+    });
 
-    expect(screen.queryByRole('button', { name: "Reset conditions" })).not.toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveFocus();
+    it('scrolls instantly when reduced motion is requested', async () => {
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+      renderShell();
+      scrollWindowTo(80);
+
+      fireEvent.click(await screen.findByRole('button', { name: ui('backToTop') }));
+
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+    });
   });
 });

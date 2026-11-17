@@ -35,7 +35,9 @@ const asset = workshopModalAssetCodecV4.encode({
     ...document, displayName: name,
     images: kind === 'text' ? [] : kind === 'lore'
       ? [image(1672, 941, 1), image(1672, 941, 2)]
-      : params.has('many')
+      : params.has('variants')
+        ? [image(1000, 1500, 1), { ...image(1000, 1500, 3), theme: 'female' }, { ...image(1000, 1500, 4), theme: 'special' }]
+        : params.has('many')
         ? manyPortraits
         : [image(1000, 1500, 1), image(941, params.has('elongated') ? 3000 : 1672, 2)],
     worldbook: {

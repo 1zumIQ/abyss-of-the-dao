@@ -7,6 +7,8 @@ import type {
   WorkshopPreviewSession,
 } from '@daoyuan/previewer/workshop/client/session';
 
+import type { EmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+
 import { loadBrowserWorkshopPreviewSession } from './load-session';
 
 const registryBytes = Object.freeze({
@@ -21,6 +23,26 @@ const registryResourceReader = {
   readBytes: async () => new Uint8Array(),
 };
 const workerFactory = () => ({} as Worker);
+const capabilities: EmbedCapabilities = Object.freeze({
+  moduleScript: true,
+  fetch: true,
+  abortController: true,
+  abortSignalTimeout: true,
+  abortSignalAny: true,
+  abortSignalReason: true,
+  abortSignalThrowIfAborted: true,
+  customElements: true,
+  shadowRoot: true,
+  attachShadow: true,
+  mutationObserver: true,
+  pointerEvents: true,
+  cryptoRandomValues: true,
+  cryptoRandomUUID: true,
+  messageChannel: true,
+  structuredClone: true,
+  worker: true,
+  webAssembly: true,
+});
 
 describe('Workshop preview session module bootstrap', () => {
   it.each([
@@ -40,6 +62,7 @@ describe('Workshop preview session module bootstrap', () => {
     },
   ])('sanitizes the $stage boundary', async ({ stage, loadModule }) => {
     const error = await loadBrowserWorkshopPreviewSession({
+      capabilities,
       loadModule,
       loadWorkerFactory: async () => workerFactory,
       registryBytes,
@@ -54,6 +77,7 @@ describe('Workshop preview session module bootstrap', () => {
     const cause = new Error('original session construction failure');
 
     const error = await loadBrowserWorkshopPreviewSession({
+      capabilities,
       loadModule: async () => ({
         createBrowserWorkshopPreviewSession: () => {
           throw cause;
@@ -72,6 +96,7 @@ describe('Workshop preview session module bootstrap', () => {
     const cause = new Error('https://private.example/reader.js?secret=module');
     const createBrowserWorkshopPreviewSession = vi.fn();
     const error = await loadBrowserWorkshopPreviewSession({
+      capabilities,
       loadModule: async () => ({ createBrowserWorkshopPreviewSession }),
       loadWorkerFactory: async () => workerFactory,
       loadRegistryResourceReader: async () => { throw cause; },
@@ -88,6 +113,7 @@ describe('Workshop preview session module bootstrap', () => {
     const createBrowserWorkshopPreviewSession = vi.fn(() => session);
 
     await expect(loadBrowserWorkshopPreviewSession({
+      capabilities,
       loadModule: async () => ({ createBrowserWorkshopPreviewSession }),
       loadWorkerFactory: async () => workerFactory,
       registryBytes,
@@ -98,5 +124,31 @@ describe('Workshop preview session module bootstrap', () => {
       workerFactory,
       registryResourceReader,
     );
+  });
+
+  it('rejects a browser without required features before loading any module', async () => {
+    const loadModule = vi.fn();
+    const loadWorkerFactory = vi.fn();
+    const loadRegistryResourceReader = vi.fn();
+
+    const error = await loadBrowserWorkshopPreviewSession({
+      // AbortSignal.any has a fallback, so its absence alone never blocks preview.
+      capabilities: { ...capabilities, abortSignalAny: false, worker: false, webAssembly: false },
+      loadModule,
+      loadWorkerFactory,
+      loadRegistryResourceReader,
+      registryBytes,
+    }).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
+    expect(error).toMatchObject({
+      stage: 'browser-capabilities',
+      code: 'BROWSER_CAPABILITIES_MISSING',
+      retryable: false,
+      missingCapabilities: ['Worker', 'WebAssembly'],
+    });
+    expect(loadModule).not.toHaveBeenCalled();
+    expect(loadWorkerFactory).not.toHaveBeenCalled();
+    expect(loadRegistryResourceReader).not.toHaveBeenCalled();
   });
 });

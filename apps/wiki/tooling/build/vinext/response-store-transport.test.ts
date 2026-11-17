@@ -56,6 +56,7 @@ const storeMiss = () => new Response(null, { status: 404, headers: { 'X-Workers-
 function responseStore() {
   const entries = new Map<string, { body: ArrayBuffer; init: ResponseInit; revision: number }>();
   let revision = 0;
+  let invalidatedAt = 0;
   const unused = async (): Promise<never> => { throw new Error('Unexpected storage operation'); };
   const store = {
     fetch: vi.fn<Store['fetch']>(async (request) => {
@@ -70,12 +71,18 @@ function responseStore() {
     }),
     put: vi.fn<Store['put']>(async (request, response) => {
       const body = await response.arrayBuffer();
-      entries.set(request.url, { body, init: { status: response.status, headers: response.headers }, revision: ++revision });
+      const headers = new Headers(response.headers);
+      const generatedAt = Number(headers.get('X-Workers-Response-Store-Generated-At'));
+      headers.delete('X-Workers-Response-Store-Generated-At');
+      headers.delete('Content-Length');
+      if (invalidatedAt === 0 || generatedAt > invalidatedAt) {
+        entries.set(request.url, { body, init: { status: response.status, headers }, revision: ++revision });
+      }
       return { backingStoreUpdated: true, edgePurgeAccepted: true };
     }),
     refresh: unused, invalidate: unused, purge: unused, getTagExpiration: unused,
   } satisfies Store;
-  return { entries, store };
+  return { entries, store, invalidateAt(timestamp: number) { invalidatedAt = timestamp; entries.clear(); } };
 }
 
 function drain(pending: Promise<unknown>[]) {
@@ -258,7 +265,7 @@ describe.each(['html', 'rsc-prefetch'] as const)('a stored %s page', representat
 // Authored validators and partial responses belong to the Route Handler; the
 // adapter may answer a fresh representation's generated store validator.
 function handlerFixture(etag: string | null = '"complete"') {
-  const { entries, store } = responseStore();
+  const { entries, store, invalidateAt } = responseStore();
   const handler = createVinextResponseStoreHandler(store);
   stages.request.mockImplementation((request, dispatch) => dispatch(
     request, { kind: 'app-route-handler' } as Parameters<DispatchAppWorkerResponseStage>[1], { cache: 'shared' },
@@ -267,6 +274,7 @@ function handlerFixture(etag: string | null = '"complete"') {
     headers: {
       'Cache-Control': 'public, max-age=0, must-revalidate, no-transform',
       'Cloudflare-CDN-Cache-Control': 'public, max-age=60',
+      'Content-Length': '8',
       ...(etag === null ? {} : { ETag: etag }),
     },
   }));
@@ -275,10 +283,47 @@ function handlerFixture(etag: string | null = '"complete"') {
   const fetch = ({ url = 'https://wiki.example/public.json', ...init }: {
     url?: string; method?: string; headers?: HeadersInit;
   } = {}) => handler.fetch(new Request(url, init), environment, context);
-  return { entries, fetch, store };
+  return { entries, fetch, store, invalidateAt };
 }
 
 describe('a stored Route Handler response', () => {
+  it('preserves the corresponding GET size on a cached HEAD', async () => {
+    const { fetch } = handlerFixture();
+    const get = await fetch();
+    const size = (await get.arrayBuffer()).byteLength;
+    await fetch({ method: 'HEAD' });
+    const hit = await fetch({ method: 'HEAD' });
+    expect(hit.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(hit.headers.get('Content-Length')).toBe(String(size));
+    expect(hit.headers.has('X-Vinext-Response-Store-Head-Content-Length')).toBe(false);
+    expect(await hit.text()).toBe('');
+  });
+
+  it('does not refill a fresh entry with a render started before invalidation', async () => {
+    const { fetch, invalidateAt } = handlerFixture();
+    let now = 100;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    let signalStarted!: () => void;
+    let releaseRender!: () => void;
+    const started = new Promise<void>(resolve => { signalStarted = resolve; });
+    const release = new Promise<void>(resolve => { releaseRender = resolve; });
+    stages.response.mockImplementationOnce(async () => {
+      signalStarted();
+      await release;
+      return new Response('obsolete', { headers: { 'Cloudflare-CDN-Cache-Control': 'public, max-age=60' } });
+    });
+    const pending = fetch();
+    await started;
+    now = 101;
+    invalidateAt(now);
+    now = 102;
+    releaseRender();
+    expect(await (await pending).text()).toBe('obsolete');
+    expect(await (await fetch()).text()).toBe('complete');
+    const hit = await fetch();
+    expect(hit.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(await hit.text()).toBe('complete');
+  });
   it.each(['GET', 'HEAD'])('answers its generated ETag on %s without executing the handler again', async method => {
     const { fetch, store } = handlerFixture(null);
     expect((await fetch({ method })).headers.get('X-Vinext-Cache')).toBe('MISS');

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
-import { buildImportGraph, type ImportGraph } from '@daoyuan/verification/module-boundaries/graph';
+import { buildImportGraph, type ImportGraph } from '@daoyuan/build-analysis/import-graph';
 
 const clientReferenceManifestSchema = z.object({
   clientModules: z.record(z.string(), z.unknown()),

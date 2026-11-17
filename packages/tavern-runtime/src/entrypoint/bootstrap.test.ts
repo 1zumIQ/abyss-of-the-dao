@@ -289,6 +289,27 @@ describe('Workshop Tavern global discovery', () => {
     expect(runtime.registerBridge).not.toHaveBeenCalled();
   });
 
+  it('rejects an engine without required features before loading the controller', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const structuredClone = Object.getOwnPropertyDescriptor(window, 'structuredClone');
+    const messageChannel = Object.getOwnPropertyDescriptor(window, 'MessageChannel');
+    Reflect.deleteProperty(window, 'structuredClone');
+    Reflect.deleteProperty(window, 'MessageChannel');
+    try {
+      await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
+        moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(), initializeGlobal: vi.fn(),
+      })).rejects.toMatchObject({
+        reason: 'browser-capabilities-missing',
+        capability: 'structuredClone, MessageChannel',
+      });
+    } finally {
+      if (structuredClone) Object.defineProperty(window, 'structuredClone', structuredClone);
+      if (messageChannel) Object.defineProperty(window, 'MessageChannel', messageChannel);
+    }
+    expect(injectWindowModule).not.toHaveBeenCalled();
+    expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBeUndefined();
+  });
+
   it('preserves an orphaned historical bridge instead of starting another controller', async () => {
     document.body.innerHTML = '<main id="chat"></main>';
     const bridge = Object.freeze({ oldWriterMayStillBeSettling: true });

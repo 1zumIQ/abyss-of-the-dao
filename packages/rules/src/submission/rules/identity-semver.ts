@@ -3,7 +3,7 @@ import 'server-only';
 import { defineRule } from '@daoyuan/rule-engine/engine';
 import semver from 'semver';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  localPreviewNoVerdictReasons,
-} from '@daoyuan/previewer/domain';
+import { localPreviewNoVerdictReasons } from '@daoyuan/previewer/domain/verdict';
 
 import { createEmptyLocalPreviewProjectionV1 } from './empty-projection';
 

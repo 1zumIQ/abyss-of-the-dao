@@ -1,6 +1,6 @@
 import type { ESLint } from 'eslint';
 import type { ModuleBoundaryConfig } from './config';
-import type { ProjectModuleResolver } from './resolver';
+import type { ProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 
 export function createModuleBoundaryPlugin(options: {
   projectRoot?: string;

@@ -16,9 +16,9 @@ import {
 } from '@daoyuan/workshop-client/shell/StaleData';
 import type { ReactNode } from 'react';
 
+/** A failed review read with the shared failure states and review copy for a missing permission. */
 export function ReviewDataFailure({
   error,
-  notFoundWhenMissing,
   onRetry,
   returnTo,
   scopeLabel,
@@ -26,7 +26,6 @@ export function ReviewDataFailure({
   contextDescription,
 }: Readonly<{
   error: unknown;
-  notFoundWhenMissing?: boolean;
   onRetry: () => void | Promise<unknown>;
   returnTo: string;
   scopeLabel?: string;
@@ -37,7 +36,6 @@ export function ReviewDataFailure({
   return (
     <DataFailure
       error={error}
-      notFoundWhenMissing={notFoundWhenMissing}
       fallbackTitle={fallbackTitle}
       contextDescription={contextDescription}
       forbiddenActions={(

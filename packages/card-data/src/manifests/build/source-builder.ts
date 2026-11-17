@@ -18,6 +18,7 @@ import { workshopDymodRegexEntrySchemaV1 } from '@daoyuan/domain/dymod/contracts
 import {
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernRegexSchemaV1,
@@ -27,6 +28,7 @@ import {
 import { z } from 'zod';
 
 import {
+  CARD_SOURCE_TYPES,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
   cardManifestCodec,
@@ -35,8 +37,8 @@ import {
   type CardComponentV1,
   type CardManifestEnvelopeV1,
   type CardSourceDescriptorV1,
+  type CardSourceType,
   type ManagedEntryDefinitionV1,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   type WorkshopLegacyCharacterPools,
 } from '@daoyuan/domain/card-manifest';
 import {
@@ -406,7 +408,7 @@ function computeSourceTavernObservableHash(
   }
 }
 
-function sourceMappingKey(sourceType: 'worldbook' | 'regex' | 'script', sourceId: number | string): string {
+function sourceMappingKey(sourceType: CardSourceType, sourceId: number | string): string {
   return `${sourceType}:${sourceId}`;
 }
 
@@ -465,7 +467,7 @@ function resolveSourcePlan(
   const managedEntries: Array<Readonly<{
     entry: ManagedEntryDefinitionV1;
     sourceIndex: number;
-    sourceType: 'worldbook' | 'regex' | 'script';
+    sourceType: CardSourceType;
   }>> = [];
 
   for (const mapping of plan.entries) {
@@ -638,7 +640,7 @@ function resolveSourcePlan(
     ]),
   );
   for (const component of plan.components) {
-    const previousIndex = new Map<'worldbook' | 'regex' | 'script', number>();
+    const previousIndex = new Map<CardSourceType, number>();
     for (const entryId of component.memberEntryIds) {
       const position = sourcePositions.get(entryId);
       if (!position) continue;
@@ -654,7 +656,7 @@ function resolveSourcePlan(
 
   managedEntries.sort((left, right) => {
     if (left.sourceType !== right.sourceType) {
-      return ['worldbook', 'regex', 'script'].indexOf(left.sourceType) - ['worldbook', 'regex', 'script'].indexOf(right.sourceType);
+      return CARD_SOURCE_TYPES.indexOf(left.sourceType) - CARD_SOURCE_TYPES.indexOf(right.sourceType);
     }
     const sourceOrder = left.sourceIndex - right.sourceIndex;
     if (sourceOrder !== 0) return sourceOrder;

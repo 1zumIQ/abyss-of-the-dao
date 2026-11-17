@@ -3,10 +3,8 @@
 import type { RouteFailureReporting } from '@daoyuan/ui/route-error';
 import { useMemo } from 'react';
 
-import {
-  reportCaughtWorkshopBrowserFailure,
-  type WorkshopFailureSubsystem,
-} from '@daoyuan/workshop-observability/failure';
+import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 
 /**

@@ -9,14 +9,21 @@ import {
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindsAt,
+} from '@daoyuan/domain/entry-content';
+import { WORKSHOP_ENTRY_ORDER_GROUPS, workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { decodeLocalSnapshotBytes, type LocalSnapshotV1 } from './local-snapshot';
 import {
+  installedEntrySourceKindV1,
   isWorkshopTavernLedgerPackageInventoryExactV1,
   isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   recognizeInstalledPackageReleases,
 } from './installed-package-recognition';
+import { PREVIEWER_ENTRY_SOURCES } from './kinds';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
@@ -313,6 +320,15 @@ function tavernSnapshot(): WorkshopTavernSnapshotV1 {
     diagnostics: [],
   };
 }
+
+describe('installed entry sources', () => {
+  it('observes each installable kind in the Tavern collection of its order group', () => {
+    for (const kind of installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)) {
+      expect(installedEntrySourceKindV1(kind)).toBe(workshopEntryOrderGroup(kind));
+    }
+    expect(PREVIEWER_ENTRY_SOURCES.map(({ kind }) => kind)).toEqual(WORKSHOP_ENTRY_ORDER_GROUPS);
+  });
+});
 
 describe('installed PackageRelease recognition', () => {
   it('recognizes managed Worldbook and character identities despite identical readable names', () => {

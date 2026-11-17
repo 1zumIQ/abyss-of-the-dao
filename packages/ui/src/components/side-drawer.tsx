@@ -33,7 +33,9 @@ function SideDrawer({
     />
   );
 }
+/** The app's one right-side panel. Compose triggers and closes with `render`. */
 const SideDrawerTrigger = Drawer.Trigger;
+const SideDrawerClose = Drawer.Close;
 
 export type SideDrawerContentProps = React.ComponentProps<typeof Drawer.Popup> & {
   closeButtonClassName?: string;
@@ -65,7 +67,7 @@ function SideDrawerContent({
   }, []);
   return (
     <Drawer.Portal>
-      <Drawer.Backdrop className={cn('c-drawer__overlay', overlayClassName)} />
+      <Drawer.Backdrop className={cn('c-drawer__overlay c-side-drawer__overlay', overlayClassName)} />
       <Drawer.Viewport className={cn('c-side-drawer__viewport', viewportClassName)} ref={viewportRef}>
         <Drawer.Popup className={cn('c-side-drawer__content', className)} {...props}>
           {children}
@@ -105,6 +107,7 @@ function SideDrawerDescription({
 
 export {
   SideDrawer,
+  SideDrawerClose,
   SideDrawerContent,
   SideDrawerDescription,
   SideDrawerTitle,

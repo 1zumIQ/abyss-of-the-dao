@@ -5,7 +5,7 @@ import {
 import {
   workshopAuthoringReadmeReadModelSchemaV1,
   type WorkshopAuthoringReadmeReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('next/cache', () => import('vinext/shims/cache'));
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -55,7 +56,7 @@ const readyResult = {
   source: 'direct',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 character lore excerpt - Daoyuan WIKI',
+  title: '林若悠 lore excerpt - Daoyuan WIKI',
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
   version: 'v49',
@@ -84,8 +85,8 @@ describe('/share page', () => {
   });
 
   it.each([
-    ['en', '林若悠 character lore excerpt - Daoyuan WIKI'],
-    ['zh', '林若悠 的角色设定片段 - Daoyuan WIKI'],
+    ['en', '林若悠 lore excerpt - Daoyuan WIKI'],
+    ['zh', '林若悠 设定片段 - Daoyuan WIKI'],
   ])('generates %s direct-share metadata while preserving authored content', async (locale, title) => {
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
@@ -141,8 +142,8 @@ describe('/share page', () => {
   });
 
   it.each([
-    ['en', 'This share link has expired'],
-    ['zh', '这个分享链接已过期'],
+    ['en', 'Share link expired'],
+    ['zh', '分享链接已过期'],
   ] as const)('renders a %s expired-share toast without opening a modal', async (locale, toast) => {
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce({
       kind: 'expired',

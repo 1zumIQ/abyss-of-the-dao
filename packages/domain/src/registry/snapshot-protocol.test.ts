@@ -1,15 +1,9 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   registryIndexWireSchemaV2,
   registryIndexWireSchemaV3,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   registryArtifactPathnameSchemaV1,
-  registryAssetPathnameSchemaV1,
-  registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   RegistrySnapshotFreshnessError,
   RegistrySnapshotSignatureVerificationError,
@@ -17,7 +11,6 @@ import {
   createRegistrySnapshotPayloadSignatureBytesV1,
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
-  registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotSignatureVerificationKey,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
@@ -32,10 +25,26 @@ import {
   decodeRegistryIndexWire,
   identifyRegistryIndex,
   registryIndexWireSchemaV1,
+  RegistryIndexSchemaVersion,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  workshopDymodReleaseAssetPathnameSchemaV1,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
+  registryIndexPathnameSchemaV1,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/authority';
+import {
+  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/snapshot-limits';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { assert, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import {
   decodeReleaseDocumentWire,
@@ -46,6 +55,32 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 
 const sha = (character: string) => character.repeat(64);
+
+type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
+
+/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
+function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
+    throw error;
+  }
+  throw new Error('Expected a ZodError');
+}
+
+function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
+  return issues.flatMap((issue) => {
+    const path = [...base, ...issue.path];
+    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
+      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
+    }
+    return [{ ...issue, path }];
+  });
+}
+
+const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ path, code, ...fields });
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.protocol_fixture`;
 const packageRecordId = '018f0000-0000-7000-8000-000000000002';
@@ -195,14 +230,6 @@ const index = {
   }],
 } as const;
 
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
-
 const utf8Encoder = new TextEncoder();
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -295,7 +322,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const identity = await identifyRegistryIndex(historical);
     const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes);
     expect(verified.sourceSchemaVersion).toBe(2);
-    expect(verified.current.schemaVersion).toBe(5);
+    expect(verified.current.schemaVersion).toBe(RegistryIndexSchemaVersion);
     expect(verified.identity.bytes).toEqual(identity.bytes);
     const current = { ...historical, schemaVersion: 3, packages: historical.packages.map(pkg => pkg.availability === 'available' && pkg.type === 'mod' ? {
       ...pkg, publisher: { ...pkg.publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128' },
@@ -304,15 +331,15 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const currentIdentity = await identifyRegistryIndex(current);
     const verifiedCurrent = await verifyRegistryIndexCanonicalBytes(currentIdentity.bytes);
     expect(verifiedCurrent.sourceSchemaVersion).toBe(3);
-    expect(verifiedCurrent.current).toEqual({ ...current, schemaVersion: 5, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
+    expect(verifiedCurrent.current).toEqual({ ...current, schemaVersion: RegistryIndexSchemaVersion, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
       ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 1, counts: { ...release.counts, scriptEntries: 0 } })),
     }) });
     expect(verifiedCurrent.identity.bytes).toEqual(currentIdentity.bytes);
-    expect(() => registryIndexWireSchemaV2.parse({ ...current, schemaVersion: 2 })).toThrow();
+    expect(zodIssuesThrownBy(() => registryIndexWireSchemaV2.parse({ ...current, schemaVersion: 2 }))).toContainEqual(zodIssue(['packages', 0, 'publisher', 'currentAvatarUrl'], 'invalid_type'));
     const bad = structuredClone(current);
     const pkg = bad.packages[0];
     if (pkg.availability === 'available' && pkg.type === 'mod') pkg.publisher.currentAvatarUrl = 'https://example.com/avatar.webp';
-    expect(() => registryIndexWireSchemaV3.parse(bad)).toThrow();
+    expect(zodIssuesThrownBy(() => registryIndexWireSchemaV3.parse(bad))).toContainEqual(zodIssue(['packages', 0, 'publisher', 'currentAvatarUrl'], 'invalid_format'));
   });
 
   it('normalizes historical V1 wires after their original schema accepts them', () => {
@@ -321,14 +348,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(indexWire).toMatchObject({ schemaVersion: 5, openingDirectory: null });
+    expect(indexWire).toMatchObject({ schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
     expect(indexWire.packages[0].releases[0]).toMatchObject({contentVersion: 1, counts: {openingPresets: 0, scriptEntries: 0}});
-    expect(indexWire.schemaVersion).toBe(5);
+    expect(indexWire.schemaVersion).toBe(RegistryIndexSchemaVersion);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
     expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, contentVersion: 1, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
-      schemaVersion: 4,
+      schemaVersion: 5,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
   });
 
@@ -359,8 +386,60 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     };
     expect(() => encodeReleaseDocumentWireAt(2, scripted)).toThrow(TypeError);
     expect(decodeReleaseDocumentWire(encodeReleaseDocumentWireAt(3, scripted))).toEqual(scripted);
-    expect(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 1 })).toThrow();
-    expect(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 3 })).toThrow();
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 1 }))).toContainEqual(zodIssue(['entries', scriptId, 'type'], 'invalid_union'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 3 }))).toContainEqual(zodIssue(['contentVersion'], 'invalid_union'));
+  });
+
+  it('admits only package-shared image pathnames in ReleaseDocument v4 and only release-keyed ones before it', () => {
+    const current = decodeReleaseDocumentWire(releaseDocument);
+    const assetSha256 = sha('f');
+    const imageAsset = {
+      label: 'Cover',
+      path: 'assets/cover.webp',
+      normalizerVersion: 'static-lossless-webp-v3',
+      blobId: `sha256:${assetSha256}`,
+      sha256: assetSha256,
+      byteLength: 128,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    } as const;
+    const sharedPathname = `packages/${packageRecordId}/assets/${assetSha256}.webp`;
+    const releaseKeyedPathname = `packages/${packageRecordId}/releases/2.0.0/assets/${assetSha256}.webp`;
+    const shared: ReleaseDocument = {
+      ...current,
+      schemaVersion: 4,
+      assets: { [assetId]: { ...imageAsset, pathname: sharedPathname } },
+    };
+    const releaseKeyed: ReleaseDocument = {
+      ...current,
+      assets: { [assetId]: { ...imageAsset, pathname: releaseKeyedPathname } },
+    };
+
+    const v4 = encodeReleaseDocumentWireAt(4, shared);
+    expect(v4).toMatchObject({ schemaVersion: 4, contentVersion: 1 });
+    expect(decodeReleaseDocumentWire(v4)).toEqual(shared);
+    const v3 = encodeReleaseDocumentWireAt(3, releaseKeyed);
+    expect(decodeReleaseDocumentWire(v3)).toEqual(releaseKeyed);
+
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
+      ...v4, assets: { [assetId]: { ...imageAsset, pathname: releaseKeyedPathname } },
+    }))).toContainEqual(zodIssue(['assets', assetId, 'pathname'], 'invalid_format'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
+      ...v3, assets: { [assetId]: { ...imageAsset, pathname: sharedPathname } },
+    }))).toContainEqual(zodIssue(['assets', assetId, 'pathname'], 'invalid_format'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
+      ...encodeReleaseDocumentWireAt(2, releaseKeyed),
+      assets: { [assetId]: { ...imageAsset, pathname: sharedPathname } },
+    }))).toContainEqual(zodIssue(['assets', assetId, 'pathname'], 'invalid_format'));
+    // The requested version must be the document's own: it never re-chooses.
+    expect(() => encodeReleaseDocumentWireAt(3, shared)).toThrow(TypeError);
+    expect(() => encodeReleaseDocumentWireAt(4, releaseKeyed)).toThrow(TypeError);
+    expect(() => encodeReleaseDocumentWireAt(2, shared)).toThrow(TypeError);
+    expect(zodIssuesThrownBy(() => encodeReleaseDocumentWireAt(4, {
+      ...shared, assets: { [assetId]: { ...imageAsset, pathname: releaseKeyedPathname } },
+    }))).toContainEqual(zodIssue(['assets', assetId, 'pathname'], 'invalid_format'));
   });
 
   it('rejects an invalid SemVer asset pathname without escaping safe decoding', () => {
@@ -393,7 +472,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 5, openingDirectory: null },
+      current: { schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null },
       identity: {
         canonicalJson: encoded.canonicalJson,
         byteLength: encoded.byteLength,
@@ -660,7 +739,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       },
     });
 
-    expect(() => decodeRegistrySnapshotDescriptorWire(accessorDescriptor)).toThrow();
+    expect(() => decodeRegistrySnapshotDescriptorWire(accessorDescriptor)).toThrow(TypeError);
     expect(getterCalled).toBe(false);
   });
 
@@ -807,12 +886,12 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       ...releaseDocument,
       assets: { [assetId]: asset },
     };
-    expect(() => decodeReleaseDocumentWire({
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...documentWithAsset,
       assets: {
         [assetId]: { ...asset, normalizerVersion: 'sharp-static-cover-webp-v1' },
       },
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['assets', assetId, 'normalizerVersion'], 'invalid_value'));
     const packageWithAsset = {
       ...index.packages[0],
       releases: [{
@@ -840,19 +919,66 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
         },
       },
     )).toThrow(RegistrySnapshotLinkageVerificationError);
-    expect(() => decodeReleaseDocumentWire({
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...documentWithAsset,
       assets: {
         [assetId]: asset,
         [secondAssetId]: { ...asset, path: 'assets/second.webp' },
       },
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['assets', secondAssetId, 'pathname'], 'custom'));
+  });
+
+  it('binds a package-shared asset locator to the ReleaseDocument package only', () => {
+    const assetSha256 = sha('f');
+    const asset = {
+      label: 'Cover',
+      path: 'assets/cover.webp',
+      pathname: `packages/018f0000-0000-7000-8000-000000000002/assets/${assetSha256}.webp`,
+      normalizerVersion: 'static-lossless-webp-v3',
+      blobId: `sha256:${assetSha256}`,
+      sha256: assetSha256,
+      byteLength: 128,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    } as const;
+    const { ordering: { worldbookOrder, regexOrder, styleOrder } } = releaseDocument;
+    // Literal ReleaseDocument v4 wire beside a Manifest v4 build.
+    const sharedDocument = {
+      ...releaseDocument,
+      schemaVersion: 4,
+      contentVersion: 1,
+      openingPresets: {},
+      ordering: { worldbookOrder, regexOrder, styleOrder, openingPresetOrder: [] },
+      assets: { [assetId]: asset },
+    };
+    const packageWithAsset = {
+      ...index.packages[0],
+      releases: [{
+        ...index.packages[0].releases[0],
+        counts: { ...index.packages[0].releases[0].counts, assets: 1 },
+      }, index.packages[0].releases[1]],
+    };
+
+    const verified = assertReleaseDocumentMatchesIndexReleaseV1(packageWithAsset, '2.0.0', sharedDocument);
+    expect(verified.document.schemaVersion).toBe(4);
+    expect(verified.document.assets[assetId]).toEqual(asset);
+    expect(() => assertReleaseDocumentMatchesIndexReleaseV1(packageWithAsset, '2.0.0', {
+      ...sharedDocument,
+      assets: {
+        [assetId]: {
+          ...asset,
+          pathname: `packages/018f0000-0000-7000-8000-000000000005/assets/${assetSha256}.webp`,
+        },
+      },
+    })).toThrow(RegistrySnapshotLinkageVerificationError);
   });
 
   it.each([
     ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor, 2],
     ['Registry Index', decodeRegistryIndexWire, index, 99],
-    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 4],
+    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 5],
   ] as const)(
     'fails closed for an unknown future %s schema',
     (_name, decode, value, futureVersion) => {
@@ -867,12 +993,12 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       packages: Array<{ releases: Array<{ artifact: Record<string, unknown> }> }>;
     };
     unknownNestedMember.packages[0].releases[0].artifact.untrusted = true;
-    expect(() => decodeRegistryIndexWire(unknownNestedMember)).toThrow();
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire(unknownNestedMember))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'artifact'], 'unrecognized_keys', { keys: ['untrusted'] }));
 
-    expect(() => decodeReleaseDocumentWire({
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       artifact: { ...releaseDocument.artifact, untrusted: true },
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['artifact'], 'unrecognized_keys', { keys: ['untrusted'] }));
   });
 
   it.each([
@@ -919,7 +1045,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     ],
     [
       'asset',
-      registryAssetPathnameSchemaV1,
+      workshopDymodReleaseAssetPathnameSchemaV1,
       `packages/${packageRecordId}/releases/2.0.0/assets/${sha('a')}.webp`,
       [
         `packages/${packageRecordId}/releases/2.0.0/artifact.dymod`,
@@ -961,51 +1087,51 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       cardManifests: [],
       packages: [tombstone],
     }).packages[0]).toEqual(tombstone);
-    for (const nonMinimalPackage of [
-      { ...tombstone, type: 'dlc' },
-      { ...tombstone, publisher: null },
-    ]) {
-      expect(() => decodeRegistryIndexWire({
+    for (const [extraKey, nonMinimalPackage] of [
+      ['type', { ...tombstone, type: 'dlc' }],
+      ['publisher', { ...tombstone, publisher: null }],
+    ] as const) {
+      expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
         schemaVersion: 1,
         cardManifests: [],
         packages: [nonMinimalPackage],
-      })).toThrow();
+      }))).toContainEqual(zodIssue(['packages', 0], 'unrecognized_keys', { keys: [extraKey] }));
     }
 
-    for (const nonMinimalRelease of [
-      { ...tombstone.releases[0], availability: 'yanked' },
-      { ...tombstone.releases[0], displayName: 'Withdrawn release' },
-      { ...tombstone.releases[0], summary: 'Withdrawn release summary' },
-      { ...tombstone.releases[0], publishedAt: '2026-07-20T00:00:00.000Z' },
-      { ...tombstone.releases[0], counts: index.packages[0].releases[0].counts },
-      { ...tombstone.releases[0], releaseDocument: releaseDocumentLocator },
-      {
+    for (const [extraPath, extraKey, nonMinimalRelease] of [
+      [[], 'availability', { ...tombstone.releases[0], availability: 'yanked' }],
+      [[], 'displayName', { ...tombstone.releases[0], displayName: 'Withdrawn release' }],
+      [[], 'summary', { ...tombstone.releases[0], summary: 'Withdrawn release summary' }],
+      [[], 'publishedAt', { ...tombstone.releases[0], publishedAt: '2026-07-20T00:00:00.000Z' }],
+      [[], 'counts', { ...tombstone.releases[0], counts: index.packages[0].releases[0].counts }],
+      [[], 'releaseDocument', { ...tombstone.releases[0], releaseDocument: releaseDocumentLocator }],
+      [['artifact'], 'byteLength', {
         ...tombstone.releases[0],
         artifact: { ...tombstone.releases[0].artifact, byteLength: 1 },
-      },
-    ]) {
-      expect(() => decodeRegistryIndexWire({
+      }],
+    ] as const) {
+      expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
         schemaVersion: 1,
         cardManifests: [],
         packages: [{
           ...tombstone,
           releases: [nonMinimalRelease, tombstone.releases[1]],
         }],
-      })).toThrow();
+      }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, ...extraPath], 'unrecognized_keys', { keys: [extraKey] }));
     }
-    expect(() => decodeRegistryIndexWire({
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       schemaVersion: 1,
       cardManifests: [],
       packages: [{ ...tombstone, releases: [...tombstone.releases].reverse() }],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 1, 'version'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       schemaVersion: 1,
       cardManifests: [],
       packages: [{
         ...tombstone,
         releases: [tombstone.releases[0], tombstone.releases[0]],
       }],
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 1, 'version'], 'custom'));
   });
 
   it('enforces package publisher ownership and one global MOD publisher projection', () => {
@@ -1022,11 +1148,11 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       type: 'dlc',
       publisher: null,
     });
-    expect(() => decodeRegistryIndexWire({
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{ ...dlcPackage, publisher: index.packages[0].publisher }],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'publisher'], 'invalid_type'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1035,8 +1161,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           publisherId: `pub_v1_${'b'.repeat(32)}`,
         },
       }],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'publisher', 'publisherId'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1046,8 +1172,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           currentDisplayName: 'Conflicting publisher name',
         },
       }, index.packages[0]],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 1, 'publisher'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1056,7 +1182,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           currentAvatarUrl: 'https://cdn.example/avatar.webp',
         },
       }],
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['packages', 0, 'publisher', 'currentAvatarUrl'], 'invalid_type'));
   });
 
   it('rejects release, package, entry, and locator ordering drift', () => {
@@ -1064,22 +1190,22 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       ...index.packages[0],
       packageId: `mod:${publisherId}.z_fixture`,
     } as const;
-    expect(() => decodeRegistryIndexWire({
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [laterPackage, index.packages[0]],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 1, 'packageId'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [index.packages[0], index.packages[0]],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 1, 'packageId'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
         releases: [...index.packages[0].releases].reverse(),
       }],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 1, 'version'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1088,40 +1214,40 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           index.packages[0].releases[0],
         ],
       }],
-    })).toThrow();
-    expect(() => decodeReleaseDocumentWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 1, 'version'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       ordering: {
         ...releaseDocument.ordering,
         regexOrder: [entryId, entryId],
       },
-    })).toThrow();
-    expect(() => decodeReleaseDocumentWire({
+    }))).toContainEqual(zodIssue(['ordering', 'regexOrder'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       ordering: { ...releaseDocument.ordering, regexOrder: [] },
-    })).toThrow();
-    expect(() => decodeReleaseDocumentWire({
+    }))).toContainEqual(zodIssue(['ordering', 'regexOrder'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       ordering: {
         ...releaseDocument.ordering,
         worldbookOrder: [entryId],
         regexOrder: [],
       },
-    })).toThrow();
-    expect(() => decodeReleaseDocumentWire({
+    }))).toContainEqual(zodIssue(['ordering', 'worldbookOrder'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       ordering: { ...releaseDocument.ordering, styleOrder: [] },
       styles: { 'assets/theme.css': '.fixture { color: white; }' },
-    })).toThrow();
-    expect(() => decodeReleaseDocumentWire({
+    }))).toContainEqual(zodIssue(['ordering', 'styleOrder'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       ordering: {
         ...releaseDocument.ordering,
         styleOrder: ['assets/theme.css', 'assets/theme.css'],
       },
       styles: { 'assets/theme.css': '.fixture { color: white; }' },
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['ordering', 'styleOrder'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1133,8 +1259,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           },
         }, index.packages[0].releases[1]],
       }],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'counts'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1146,8 +1272,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           },
         }, index.packages[0].releases[1]],
       }],
-    })).toThrow();
-    expect(() => decodeReleaseDocumentWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'counts'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       entries: {
         [entryId]: {
@@ -1155,8 +1281,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           defaultEnabled: false,
         },
       },
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['entries', entryId, 'defaultEnabled'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1168,8 +1294,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           },
         }, index.packages[0].releases[1]],
       }],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'releaseDocument', 'pathname'], 'invalid_format'));
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1181,7 +1307,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           },
         }, index.packages[0].releases[1]],
       }],
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'artifact'], 'unrecognized_keys', { keys: ['pathname'] }));
   });
 
   it('binds the descriptor to the independent RegistrySnapshot signature domain', () => {
@@ -1223,14 +1349,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(fromUnsigned.canonicalJson).toBe(
       createRegistrySnapshotProtectedSignatureBytesV1(descriptor).canonicalJson,
     );
-    expect(() => createRegistrySnapshotPayloadSignatureBytesV1(
+    expect(zodIssuesThrownBy(() => createRegistrySnapshotPayloadSignatureBytesV1(
       { ...unsignedPayload, unsignedAddition: true },
       descriptor.signature.keyId,
-    )).toThrow();
-    expect(() => createRegistrySnapshotPayloadSignatureBytesV1(
+    ))).toContainEqual(zodIssue([], 'unrecognized_keys', { keys: ['unsignedAddition'] }));
+    expect(zodIssuesThrownBy(() => createRegistrySnapshotPayloadSignatureBytesV1(
       { ...unsignedPayload, expiresAt: '2026-07-26T00:00:00.000Z' },
       descriptor.signature.keyId,
-    )).toThrow();
+    ))).toContainEqual(zodIssue(['expiresAt'], 'custom'));
   });
 
   it('verifies a real Ed25519 signature only against the preselected build trust root', async () => {
@@ -1323,32 +1449,32 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
   it('rejects descriptor-provided key material and non-canonical signature encoding', async () => {
     const signed = await createSignedDescriptor();
-    expect(() => decodeRegistrySnapshotDescriptorWire({
+    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
       ...signed.descriptor,
       publicKey: encodeBase64Url(signed.rawPublicKey),
-    })).toThrow();
-    expect(() => decodeRegistrySnapshotDescriptorWire({
+    }))).toContainEqual(zodIssue([], 'unrecognized_keys', { keys: ['publicKey'] }));
+    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
       ...signed.descriptor,
       signature: {
         ...signed.descriptor.signature,
         value: `${signed.descriptor.signature.value}=`,
       },
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['signature', 'value'], 'invalid_format'));
   });
 
   it('requires the fixed seven-day validity and hash-addressed Index pathname', () => {
-    expect(() => decodeRegistrySnapshotDescriptorWire({
+    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
       ...descriptor,
       expiresAt: '2026-07-26T00:00:00.000Z',
-    })).toThrow();
-    expect(() => decodeRegistrySnapshotDescriptorWire({
+    }))).toContainEqual(zodIssue(['expiresAt'], 'custom'));
+    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
       ...descriptor,
       indexPath: 'workshop-static/registry/v1/indexes/not-the-index-hash.json',
-    })).toThrow();
-    expect(() => decodeRegistrySnapshotDescriptorWire({
+    }))).toContainEqual(zodIssue(['indexPath'], 'invalid_format'));
+    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
       ...descriptor,
       contentBaseUrl: `https://example.com/${'a'.repeat(2_048)}/`,
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['contentBaseUrl'], 'too_big'));
   });
 
   it('keeps signature verification separate from the pure freshness boundary', () => {
@@ -1407,7 +1533,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     Object.assign(yankedWithInstallLocator.packages[0].releases[1].artifact, {
       pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/1.0.0/artifact.dymod',
     });
-    expect(() => decodeRegistryIndexWire(yankedWithInstallLocator)).toThrow();
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire(yankedWithInstallLocator))).toContainEqual(zodIssue(['packages', 0, 'releases', 1, 'artifact'], 'unrecognized_keys', { keys: ['pathname'] }));
     expect(index.packages[0].releases[1].releaseDocument.pathname).toContain(
       '/1.0.0/release-document.json',
     );
@@ -1431,7 +1557,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       ...index,
       packages: [{ ...index.packages[0], releases }],
     }).packages[0].releases).toHaveLength(releaseCount);
-    expect(() => decodeRegistryIndexWire({
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
@@ -1442,13 +1568,13 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           ),
         ),
       }],
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['packages', 0, 'releases'], 'too_big'));
   });
 
   it('rejects a ReleaseDocument above the canonical uncompressed byte cap', () => {
-    expect(() => decodeReleaseDocumentWire({
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       readme: 'x'.repeat(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES),
-    })).toThrow();
+    }))).toContainEqual(zodIssue([], 'custom'));
   });
 });

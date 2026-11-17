@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createPublicKey,
   generateKeyPairSync,
   verify as verifyEd25519,
   type KeyObject,
 } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { z } from 'zod';
 
 import {
   DYMOD_SIGNATURE_CONTEXT,
   type DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
+import { dymodManifestCodec } from '@daoyuan/domain/dymod/manifest-codec';
 
 import {
   createDymodProtectedSignatureBytesV1,
@@ -18,10 +21,38 @@ import {
   createEd25519DymodManifestVerifier,
   type DymodActiveSigningKey,
   type DymodManifestSigningInputV2,
+  type DymodManifestSigningInputV3,
+  type DymodManifestSigningInputV4,
   type DymodTrustedPublicKeyRegistry,
 } from './index';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+
+type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
+
+/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
+function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
+    throw error;
+  }
+  throw new Error('Expected a ZodError');
+}
+
+function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
+  return issues.flatMap((issue) => {
+    const path = [...base, ...issue.path];
+    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
+      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
+    }
+    return [{ ...issue, path }];
+  });
+}
+
+const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ path, code, ...fields });
 
 function createSigningInput(displayName = 'Snow'): DymodManifestSigningInputV2 {
   const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -206,15 +237,19 @@ describe('.dymod Ed25519 signatures', () => {
       },
     });
 
+    // An own __proto__ key is a JSON member the schema refuses; the rest are not JSON at all.
+    expect(zodIssuesThrownBy(() => signer.sign(ownPrototypeKey)))
+      .toContainEqual(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
+    expect(zodIssuesThrownBy(() => createDymodProtectedSignatureBytesV1(ownPrototypeKey, 'preview-v1')))
+      .toContainEqual(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
     for (const input of [
-      ownPrototypeKey,
       symbolData,
       nonEnumerableData,
       customArrayData,
       accessorData,
     ]) {
-      expect(() => signer.sign(input)).toThrow();
-      expect(() => createDymodProtectedSignatureBytesV1(input, 'preview-v1')).toThrow();
+      expect(() => signer.sign(input)).toThrow(TypeError);
+      expect(() => createDymodProtectedSignatureBytesV1(input, 'preview-v1')).toThrow(TypeError);
     }
     expect(getterCalled).toBe(false);
   });
@@ -231,7 +266,8 @@ describe('.dymod Ed25519 signatures', () => {
       value: '^1.0.0',
     });
 
-    expect(() => verifier.verify(hostile)).toThrow();
+    expect(zodIssuesThrownBy(() => verifier.verify(hostile)))
+      .toContainEqual(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
   });
 
   it('rejects payload, protected key ID, and unknown-key tampering', () => {
@@ -304,18 +340,19 @@ describe('.dymod Ed25519 signatures', () => {
     expect(() => verifier.verify(changedSignature)).toThrow(
       expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }),
     );
-    expect(() => verifier.verify({
+    // A v4 manifest relabelled v3 carries members the v3 wire does not know.
+    expect(zodIssuesThrownBy(() => verifier.verify({
       ...manifest,
       schemaVersion: 3,
-    } as unknown as DymodManifestWire)).toThrow();
-    expect(() => verifier.verify({
+    } as unknown as DymodManifestWire))).toContainEqual(zodIssue(['payload'], 'unrecognized_keys', { keys: ['openingPresets'] }));
+    expect(zodIssuesThrownBy(() => verifier.verify({
       ...manifest,
       signature: { ...manifest.signature, algorithm: 'Ed448' },
-    } as unknown as DymodManifestWire)).toThrow();
-    expect(() => verifier.verify({
+    } as unknown as DymodManifestWire))).toContainEqual(zodIssue(['signature', 'algorithm'], 'invalid_value'));
+    expect(zodIssuesThrownBy(() => verifier.verify({
       ...manifest,
       signature: { ...manifest.signature, value: aliasedSignatureValue },
-    } as DymodManifestWire)).toThrow();
+    } as DymodManifestWire))).toContainEqual(zodIssue(['signature', 'value'], 'invalid_format'));
   });
 
   it('cannot replay a signature under another domain or schema version', () => {
@@ -386,6 +423,92 @@ describe('.dymod Ed25519 signatures', () => {
       trustDomain: 'preview',
       keyId: 'preview-rsa',
       privateKey: rsa.privateKey,
-    })).toThrow('Expected an Ed25519 private key');
+    })).toThrow(TypeError);
+  });
+});
+
+/**
+ * Literal signed manifests produced by the shipped writers (v1–v3), each naming
+ * its image by its release-keyed V1 pathname. Never regenerate these: they
+ * prove that the current verifier still reads the bytes those writers signed.
+ */
+const HISTORICAL_PUBLIC_KEY_SPKI = 'MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=';
+const HISTORICAL_SIGNED_MANIFESTS = {
+  1: '{"payload":{"assets":{"asset_01890d57-02d8-7cc1-98a1-123456789ab1":{"blobId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","label":"Snow","path":"assets/snow.webp"}},"blobs":[{"blobId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","byteLength":128,"height":64,"mimeType":"image/webp","sha256":"1111111111111111111111111111111111111111111111111111111111111111","url":"https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.0.0/assets/1111111111111111111111111111111111111111111111111111111111111111.webp","width":64}],"conflicts":{},"dependencies":{"daoyuan.core":"^5.2.0"},"entries":{"entry_01890d57-02d8-7cc1-98a1-123456789abc":{"defaultEnabled":true,"path":"worldbooks/entry_01890d57-02d8-7cc1-98a1-123456789abc.json","type":"worldbook"}},"files":[{"byteLength":12,"path":"worldbooks/entry_01890d57-02d8-7cc1-98a1-123456789abc.json","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],"ordering":{"regexOrder":[],"styleOrder":[],"worldbookOrder":["entry_01890d57-02d8-7cc1-98a1-123456789abc"]},"package":{"displayName":"Snow","id":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","name":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","type":"mod","version":"1.0.0"}},"schemaVersion":1,"signature":{"algorithm":"Ed25519","keyId":"preview-v1","value":"g-xMhmG_U0o7G7Mbg6ECwFoPO8LBMZfKIzwT5KQ-qxnOoC73JH19vIhaCQ13Pby8sZZzPB_g9ZiIqik4J7DUBQ"}}',
+  2: '{"payload":{"assets":{"asset_01890d57-02d8-7cc1-98a1-123456789ab1":{"blobId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","label":"Snow","path":"assets/snow.webp"}},"blobs":[{"blobId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","byteLength":128,"height":64,"mimeType":"image/webp","sha256":"1111111111111111111111111111111111111111111111111111111111111111","url":"https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.0.0/assets/1111111111111111111111111111111111111111111111111111111111111111.webp","width":64}],"conflicts":{},"dependencies":{"daoyuan.core":"^5.2.0"},"entries":{"entry_01890d57-02d8-7cc1-98a1-123456789abc":{"defaultEnabled":true,"path":"worldbooks/entry_01890d57-02d8-7cc1-98a1-123456789abc.json","type":"worldbook"}},"files":[{"byteLength":12,"path":"worldbooks/entry_01890d57-02d8-7cc1-98a1-123456789abc.json","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],"openingPresets":{},"ordering":{"openingPresetOrder":[],"regexOrder":[],"styleOrder":[],"worldbookOrder":["entry_01890d57-02d8-7cc1-98a1-123456789abc"]},"package":{"displayName":"Snow","id":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","name":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","type":"mod","version":"1.0.0"}},"schemaVersion":2,"signature":{"algorithm":"Ed25519","keyId":"preview-v1","value":"kol7woAEXCFnG5CuFm6YagbZeqBoi1gbNRdIBEpspp3Sgx3LZsWBqZ79T6giNzSCfzI_FQVtzI5UnwXQsHarAQ"}}',
+  3: '{"payload":{"assets":{"asset_01890d57-02d8-7cc1-98a1-123456789ab1":{"blobId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","label":"Snow","path":"assets/snow.webp"}},"blobs":[{"blobId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","byteLength":128,"height":64,"mimeType":"image/webp","sha256":"1111111111111111111111111111111111111111111111111111111111111111","url":"https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.0.0/assets/1111111111111111111111111111111111111111111111111111111111111111.webp","width":64}],"conflicts":{},"contentVersion":1,"dependencies":{"daoyuan.core":"^5.2.0"},"entries":{"entry_01890d57-02d8-7cc1-98a1-123456789abc":{"defaultEnabled":true,"path":"worldbooks/entry_01890d57-02d8-7cc1-98a1-123456789abc.json","type":"worldbook"}},"files":[{"byteLength":12,"path":"worldbooks/entry_01890d57-02d8-7cc1-98a1-123456789abc.json","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],"openingPresets":{},"ordering":{"openingPresetOrder":[],"regexOrder":[],"styleOrder":[],"worldbookOrder":["entry_01890d57-02d8-7cc1-98a1-123456789abc"]},"package":{"displayName":"Snow","id":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","name":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","type":"mod","version":"1.0.0"}},"schemaVersion":3,"signature":{"algorithm":"Ed25519","keyId":"preview-v1","value":"MEP8ELuvb4gaZyxr3IeOuLtbpLyf73G2PcEpHRBFa0tJ6qZ2Gz86ADnVkc9oca92iqhtF1o4OptFcFwXOIGGDQ"}}',
+} as const;
+
+function createCurrentSigningInput(): DymodManifestSigningInputV4 {
+  const historical = createSigningInput();
+  const sha256 = '1'.repeat(64);
+  const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ab1';
+  return {
+    schemaVersion: 4,
+    payload: {
+      ...historical.payload,
+      contentVersion: 2,
+      ordering: { ...historical.payload.ordering, scriptOrder: [] },
+      assets: { [assetId]: { label: 'Snow', path: 'assets/snow.webp', blobId: `sha256:${sha256}` } },
+      blobs: [{
+        blobId: `sha256:${sha256}`,
+        url: `https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/assets/${sha256}.webp`,
+        sha256,
+        mimeType: 'image/webp',
+        width: 64,
+        height: 64,
+        byteLength: 128,
+      }],
+    },
+  };
+}
+
+describe('.dymod Manifest v4 signatures', () => {
+  it('signs and verifies a v4 manifest whose protected message carries schemaVersion 4', () => {
+    const key = createKey('preview-v1');
+    const signer = createEd25519DymodManifestSigner(key.signingKey);
+    const verifier = createEd25519DymodManifestVerifier(createRegistry({ 'preview-v1': key.publicKey }));
+    const input = createCurrentSigningInput();
+
+    const manifest = signer.sign(input);
+    expect(manifest.schemaVersion).toBe(4);
+    expect(() => verifier.verify(manifest)).not.toThrow();
+    expect(dymodManifestCodec.decodeCanonicalWireJson(requireCanonicalJson(manifest))).toEqual(manifest);
+    expect(JSON.parse(Buffer.from(createDymodProtectedSignatureBytesV1(input, 'preview-v1')).toString('utf8')))
+      .toMatchObject({ context: DYMOD_SIGNATURE_CONTEXT, schemaVersion: 4, keyId: 'preview-v1' });
+  });
+
+  it('never lets a signature move between v3 and v4 of the same payload', () => {
+    const key = createKey('preview-v1');
+    const signer = createEd25519DymodManifestSigner(key.signingKey);
+    const verifier = createEd25519DymodManifestVerifier(createRegistry({ 'preview-v1': key.publicKey }));
+    const current = createCurrentSigningInput();
+    const historical: DymodManifestSigningInputV3 = { ...current, schemaVersion: 3 };
+
+    const v4 = signer.sign(current);
+    const v3 = signer.sign(historical);
+    expect(v3.signature.value).not.toBe(v4.signature.value);
+    expect(() => verifier.verify(v3)).not.toThrow();
+    expect(() => verifier.verify({ ...v3, schemaVersion: 4 } as DymodManifestWire))
+      .toThrow(expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }));
+    expect(() => verifier.verify({ ...v4, schemaVersion: 3 } as DymodManifestWire))
+      .toThrow(expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }));
+    expect(zodIssuesThrownBy(() => verifier.verify({ ...v4, schemaVersion: 5 } as unknown as DymodManifestWire)))
+      .toContainEqual(zodIssue(['schemaVersion'], 'invalid_value'));
+  });
+
+  it('still decodes and verifies literal shipped v1, v2 and v3 manifests unchanged', () => {
+    const publicKey = createPublicKey({ key: Buffer.from(HISTORICAL_PUBLIC_KEY_SPKI, 'base64'), format: 'der', type: 'spki' });
+    const verifier = createEd25519DymodManifestVerifier(createRegistry({ 'preview-v1': publicKey }));
+    for (const [version, bytes] of Object.entries(HISTORICAL_SIGNED_MANIFESTS)) {
+      const manifest = dymodManifestCodec.decodeCanonicalWireJson(bytes);
+      expect(manifest.schemaVersion).toBe(Number(version));
+      expect(requireCanonicalJson(manifest)).toBe(bytes);
+      expect(() => verifier.verify(manifest)).not.toThrow();
+    }
+    // Relabelling the shipped v3 bytes as v4 claims another image layout; the signature refuses it.
+    const v3 = dymodManifestCodec.decodeCanonicalWireJson(HISTORICAL_SIGNED_MANIFESTS[3]);
+    expect(() => verifier.verify({ ...v3, schemaVersion: 4 } as DymodManifestWire))
+      .toThrow(expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }));
   });
 });

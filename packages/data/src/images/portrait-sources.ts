@@ -1,6 +1,6 @@
 import vm from 'node:vm';
 
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   imageIndexSchemaV2,
   type ImageIndexV2,

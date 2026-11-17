@@ -46,26 +46,28 @@ describe('Redis share repository', () => {
 describe('stored share payload parsing', () => {
   it('rejects incomplete and invalid stored payloads', () => {
     const basePayload = {
-      schemaVersion: 1,
       name: '林若悠',
       createdAt: '2026-06-08T00:00:00.000Z',
     };
+    const stored = (data: Record<string, unknown>) => ({ schemaVersion: SHARE_SCHEMA_VERSION, data });
 
-    expect(parseStoredSharePayload({ ...basePayload, createdAt: undefined })).toBeNull();
-    expect(parseStoredSharePayload({ ...basePayload, name: '   ' })).toBeNull();
-    expect(parseStoredSharePayload({ ...basePayload, version: 'latest' })).toBeNull();
+    expect(parseStoredSharePayload(stored({ ...basePayload, createdAt: undefined }))).toBeNull();
+    expect(parseStoredSharePayload(stored({ ...basePayload, name: '   ' }))).toBeNull();
+    expect(parseStoredSharePayload(stored({ ...basePayload, version: 'latest' }))).toBeNull();
   });
 
   it('returns a canonical bounded payload', () => {
     const payload = parseStoredSharePayload({
-      schemaVersion: 1,
-      name: '  林若悠  ',
-      version: 'V51',
-      rev: '2',
-      portrait: 'FEMALE',
-      message: `  ${'问'.repeat(SHARE_MESSAGE_MAX_LENGTH + 20)}  `,
-      fragment: `  ${'设'.repeat(SHARE_FRAGMENT_MAX_LENGTH + 20)}  `,
-      createdAt: '2026-06-08T00:00:00.000Z',
+      schemaVersion: SHARE_SCHEMA_VERSION,
+      data: {
+        name: '  林若悠  ',
+        version: 'V51',
+        rev: '2',
+        portrait: 'FEMALE',
+        message: `  ${'问'.repeat(SHARE_MESSAGE_MAX_LENGTH + 20)}  `,
+        fragment: `  ${'设'.repeat(SHARE_FRAGMENT_MAX_LENGTH + 20)}  `,
+        createdAt: '2026-06-08T00:00:00.000Z',
+      },
     });
 
     expect(payload).toEqual({
@@ -82,11 +84,13 @@ describe('stored share payload parsing', () => {
   it('ignores unsupported portrait hints without rejecting the stored share', () => {
     expect(
       parseStoredSharePayload({
-        schemaVersion: 1,
-        name: '韩立',
-        version: 'v52',
-        portrait: 'dragon',
-        createdAt: '2026-06-08T00:00:00.000Z',
+        schemaVersion: SHARE_SCHEMA_VERSION,
+        data: {
+          name: '韩立',
+          version: 'v52',
+          portrait: 'dragon',
+          createdAt: '2026-06-08T00:00:00.000Z',
+        },
       }),
     ).toEqual({
       name: '韩立',
@@ -95,24 +99,16 @@ describe('stored share payload parsing', () => {
     });
   });
 
-  it('decodes the shipped legacy v1 and current v2 payload bytes as frozen literals', () => {
-    // Frozen bytes of the pre-envelope Redis writer and the v2 envelope writer.
+  it('decodes the shipped v2 payload bytes and rejects the expired flat v1 bytes', () => {
+    // Frozen bytes of the pre-envelope Redis writer, last written before
+    // Production c41e68ed5 (2026-07-17) and expired by the 30-day share TTL,
+    // and of the current v2 envelope writer.
     const frozenSharePayloadV1Json =
       '{"schemaVersion":1,"name":"林若悠","version":"v51","rev":1,"portrait":"female","message":"来看看这位角色","createdAt":"2026-06-08T00:00:00.000Z"}';
     const frozenSharePayloadV2Json =
       '{"schemaVersion":2,"data":{"name":"韩立","createdAt":"2026-06-08T00:00:00.000Z","fragment":"第一行\\n第二行"}}';
 
-    expect(decodeFrozenBytes(sharePayloadCodec, frozenSharePayloadV1Json)).toEqual({
-      schemaVersion: SHARE_SCHEMA_VERSION,
-      data: {
-        name: '林若悠',
-        version: 'v51',
-        rev: 1,
-        portrait: 'female',
-        message: '来看看这位角色',
-        createdAt: '2026-06-08T00:00:00.000Z',
-      },
-    });
+    expect(sharePayloadCodec.safeDecodeJson(frozenSharePayloadV1Json).success).toBe(false);
     expect(decodeFrozenBytes(sharePayloadCodec, frozenSharePayloadV2Json)).toEqual({
       schemaVersion: SHARE_SCHEMA_VERSION,
       data: {

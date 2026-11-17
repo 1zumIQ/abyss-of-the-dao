@@ -13,11 +13,9 @@ import {
 import type { SourceImageDomains, SourceImageMap } from '../images/portrait-sources';
 import {
   applyImageAssetManifest,
-  buildApplauseFeaturedTopDatasetFingerprint,
   buildChangelog,
-  getImagesPathForVersion,
-  getSourcePathForVersion,
 } from './build-data';
+import { getImagesPathForVersion, getSourcePathForVersion } from '@daoyuan/data/catalog-sources';
 import type {
   ExtractedCharacterData,
   ExtractedCharacterRecord,
@@ -185,26 +183,6 @@ describe('deterministic build helpers', () => {
       .toBe('data/cards/5.4.2/source.json');
     expect(path.relative(process.cwd(), getImagesPathForVersion('v53')).replaceAll(path.sep, '/'))
       .toBe('data/catalog/versions/v53/images.json');
-  });
-
-  it('fingerprints only configured published versions', () => {
-    const datasets = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version, index) => [
-      version,
-      { characters: [{ id: 1, name: `角色${index}`, realmTier: '炼气期' as const }] },
-    ])) as Record<ConcreteVersionKey, { characters: Array<{
-      id: number;
-      name: string;
-      realmTier: '炼气期';
-    }> }>;
-    const withUnpublishedDataset = {
-      ...datasets,
-      unpublished: {
-        characters: [{ id: 999, name: '未发布人物', realmTier: '炼气期' as const }],
-      },
-    };
-
-    expect(buildApplauseFeaturedTopDatasetFingerprint(withUnpublishedDataset))
-      .toBe(buildApplauseFeaturedTopDatasetFingerprint(datasets));
   });
 });
 

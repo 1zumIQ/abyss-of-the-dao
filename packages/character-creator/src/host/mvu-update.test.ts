@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/draft';
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
+import type { CreatorMessageKey } from '../i18n';
 import { prepareOpeningMvu } from './mvu-update';
 import { createMvuValidator } from './fixtures/mvu-validator';
 
@@ -101,6 +102,7 @@ describe('opening MVU same-path updates', () => {
     expect(calls).toBe(1);
   });
   it('reports missing MVU separately from an already opened chat', async () => {
-    await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema), signal)).rejects.toThrow('not initialized');
+    await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema), signal)).rejects
+      .toMatchObject({ key: 'MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.' satisfies CreatorMessageKey });
   });
 });

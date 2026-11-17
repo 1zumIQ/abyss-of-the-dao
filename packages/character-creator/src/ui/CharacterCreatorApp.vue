@@ -5,6 +5,7 @@ import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import { OPENING_TEXT_MAX_LENGTH, type Fortune, type Technique } from '@daoyuan/domain/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { DEFAULT_OPENING_CORE_VERSION, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
+import { workshopExactReleasePagePath } from '@daoyuan/content/workshop-identity';
 import { useCharacterCreator, type CharacterCreatorOptions } from '../composables/use-character-creator';
 import AtomicPicker from './AtomicPicker.vue';
 import CcIcon from './CcIcon.vue';
@@ -56,7 +57,7 @@ watch(creatorLocale, (locale) => { document.documentElement.lang = locale; }, { 
 onMounted(() => { if (accessContainer.value) unmountAccess = directoryClient.mountAccess(accessContainer.value); });
 onBeforeUnmount(() => unmountAccess?.());
 watch(() => directory.value.status, (value) => { if (value === 'ready' && accessExpanded.value) void closeAccess(); });
-function sourceUrl(packageId: string, releaseVersion: string) { return new URL(`/workshop/packages/${encodeURIComponent(packageId)}/releases/${encodeURIComponent(releaseVersion)}`, props.options.workshopOrigin).href; }
+function sourceUrl(packageId: string, releaseVersion: string) { return new URL(workshopExactReleasePagePath(packageId, releaseVersion), props.options.workshopOrigin).href; }
 function refreshDirectory() { void directoryClient.refresh().catch(() => undefined); }
 async function showAccess() {
   flush();

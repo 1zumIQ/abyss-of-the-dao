@@ -32,46 +32,12 @@ import {
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopSubmissionLineageReference } from './references';
-import { jsSafeNonnegativeIntegerCheck, jsSafePositiveIntegerCheck } from './shared';
 import {
-  WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS,
-  WORKSHOP_VALIDATION_MAX_ATTEMPTS,
-  WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
-} from './validation-limits';
-import {
-  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
-} from './workflow-dispatch-lease';
-
-// Retired rate-limit storage remains in the shipped schema; validation no longer reads or writes it.
-export const workshopValidationAdmissionWindows = pgTable(
-  'workshop_validation_admission_windows',
-  {
-    profileId: uuid('profile_id').primaryKey(),
-    windowStartedAt: timestamp('window_started_at', {
-      withTimezone: true,
-      mode: 'date',
-    }).notNull().defaultNow(),
-    acceptedCount: integer('accepted_count').notNull().default(0),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    check(
-      'workshop_validation_admission_windows_count',
-      sql`${table.acceptedCount} between 0 and 12`,
-    ),
-    check(
-      'workshop_validation_admission_windows_timestamps',
-      sql`${table.updatedAt} >= ${table.windowStartedAt}`,
-    ),
-    foreignKey({
-      name: 'workshop_validation_admission_windows_profile_fk',
-      columns: [table.profileId],
-      foreignColumns: [workshopPublisherProfiles.profileId],
-    }).onDelete('cascade'),
-  ],
-);
+  jsSafeNonnegativeIntegerCheck,
+  jsSafePositiveIntegerCheck,
+  storedEntryResourceKindCheck,
+} from './shared';
+import { WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS } from './validation-limits';
 
 export const workshopValidationSnapshots = pgTable('workshop_validation_snapshots', {
   snapshotId: uuid('snapshot_id').primaryKey(),
@@ -142,27 +108,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   snapshotId: uuid('snapshot_id').notNull(),
   rulesetVersion: text('ruleset_version').notNull(),
   status: workshopValidationRunStatus('status').notNull().default('queued'),
-  workflowRunId: text('workflow_run_id'),
-  dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
-  dispatchLeaseToken: uuid('dispatch_lease_token'),
-  dispatchLeaseExpiresAt: timestamp('dispatch_lease_expires_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  dispatchAcknowledgedAt: timestamp('dispatch_acknowledged_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  dispatchUpdatedAt: timestamp('dispatch_updated_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-  claimToken: uuid('claim_token'),
-  claimGeneration: integer('claim_generation').notNull().default(0),
-  attemptCount: integer('attempt_count').notNull().default(0),
-  claimAcquiredAt: timestamp('claim_acquired_at', { withTimezone: true, mode: 'date' }),
-  claimExpiresAt: timestamp('claim_expires_at', { withTimezone: true, mode: 'date' }),
-  recoveryAttemptCount: integer('recovery_attempt_count').notNull().default(0),
-  recoveryObservedAt: timestamp('recovery_observed_at', { withTimezone: true, mode: 'date' }),
   reportEnvelope: jsonb('report_envelope').$type<unknown>(),
   reportHash: text('report_hash'),
   errorCount: integer('error_count'),
@@ -186,66 +131,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
     .notNull()
     .defaultNow(),
 }, (table) => [
-
-  check(
-    'workshop_validation_runs_dispatch_shape',
-    sql`${table.dispatchAttemptCount} >= 0
-      and (${table.dispatchLeaseToken} is null)
-        = (${table.dispatchLeaseExpiresAt} is null)
-      and (${table.dispatchLeaseExpiresAt} is null or (
-        ${table.dispatchLeaseExpiresAt} > ${table.dispatchUpdatedAt}
-        and ${table.dispatchLeaseExpiresAt}
-          <= ${table.dispatchUpdatedAt} + interval '${
-            sql.raw(String(WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS))
-          } seconds'
-      ))
-      and ((${table.workflowRunId} is null)
-        = (${table.dispatchAcknowledgedAt} is null))
-      and (${table.workflowRunId} is null
-        or ${table.dispatchLeaseToken} is null
-        or (
-          ${table.dispatchAcknowledgedAt} + interval '${
-            sql.raw(String(WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS))
-          } seconds' <= ${table.dispatchUpdatedAt}
-          or ${table.deadlineAt} <= ${table.dispatchUpdatedAt}
-        ))
-      and (${table.dispatchLeaseToken} is null or (
-        ${table.status} = 'queued'
-      ))
-      and ${table.dispatchUpdatedAt} >= ${table.createdAt}`,
-  ),
-  check(
-    'workshop_validation_runs_claim_shape',
-    sql`${table.claimGeneration} >= 0 and ${table.attemptCount} >= 0
-      and ${table.attemptCount} = ${table.claimGeneration}
-      and ${table.attemptCount} <= ${sql.raw(String(WORKSHOP_VALIDATION_MAX_ATTEMPTS))}
-      and ((${table.claimGeneration} = 0) = (${table.claimToken} is null))
-      and ((${table.claimGeneration} = 0) = (${table.claimAcquiredAt} is null))
-      and (${table.status} <> 'queued' or ${table.claimGeneration} = 0)
-      and (${table.status} <> 'completed' or ${table.claimGeneration} > 0)
-      and (${table.status} <> 'running' or ${table.workflowRunId} is not null)
-      and ((${table.status} = 'running') = (${table.claimExpiresAt} is not null))
-      and (${table.claimExpiresAt} is null
-        or (
-          ${table.claimExpiresAt} > ${table.claimAcquiredAt}
-          and ${table.claimExpiresAt}
-            <= ${table.claimAcquiredAt} + interval '45 seconds'
-        ))
-      and (${table.status} <> 'running' or ${table.claimGeneration} > 0)`,
-  ),
-  check(
-    'workshop_validation_runs_recovery_shape',
-    sql`${table.recoveryAttemptCount} between 0 and ${sql.raw(String(WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS))}
-      and (${table.recoveryAttemptCount} = 0
-        or ${table.recoveryObservedAt} is not null)`,
-  ),
-  check(
-    'workshop_validation_runs_workflow_run_id',
-    sql`${table.workflowRunId} is null or (
-      char_length(${table.workflowRunId}) between 1 and 512
-      and ${table.workflowRunId} = btrim(${table.workflowRunId})
-    )`,
-  ),
   check(
     'workshop_validation_runs_result_shape',
     sql`(${table.status} in ('completed', 'failed')) = (${table.reportEnvelope} is not null)
@@ -302,16 +187,13 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   uniqueIndex('workshop_validation_runs_reusable_unique')
     .on(table.snapshotId, table.rulesetVersion)
     .where(sql`${table.status} in ('queued', 'running', 'completed')`),
-  uniqueIndex('workshop_validation_runs_workflow_run_unique')
-    .on(table.workflowRunId)
-    .where(sql`${table.workflowRunId} is not null`),
   index('workshop_validation_runs_snapshot_created_idx')
     .on(table.snapshotId, table.createdAt),
   index('workshop_validation_runs_profile_status_created_idx')
     .on(table.createdByProfileId, table.status, table.createdAt),
-  index('workshop_validation_runs_claim_expiry_idx')
-    .on(table.claimExpiresAt)
-    .where(sql`${table.status} = 'running'`),
+  index('workshop_validation_runs_unsettled_idx')
+    .on(table.deadlineAt, table.validationRunId)
+    .where(sql`${table.status} in ('queued', 'running')`),
 ]);
 
 export const workshopValidationSnapshotPrivateImageSources = pgTable(
@@ -500,7 +382,7 @@ export const workshopValidationSnapshotEntryContentReferences = pgTable(
     }),
     check(
       'workshop_validation_snapshot_entry_content_kind',
-      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+      sql`${storedEntryResourceKindCheck(table.resourceKind)}`,
     ),
     foreignKey({
       name: 'workshop_validation_snapshot_entry_content_snapshot_fk',
@@ -553,7 +435,7 @@ export const workshopSubmissionEntryContentReferences = pgTable(
     }),
     check(
       'workshop_submission_entry_content_kind',
-      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+      sql`${storedEntryResourceKindCheck(table.resourceKind)}`,
     ),
     foreignKey({
       name: 'workshop_submission_entry_content_submission_fk',

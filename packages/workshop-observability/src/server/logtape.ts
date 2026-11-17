@@ -12,12 +12,14 @@ import { serializeFailure, serializeFailureOrigin } from '@daoyuan/monitoring/fa
 import {
   createSanitizedWorkshopFailure,
   markWorkshopErrorReported,
+} from '@daoyuan/workshop-observability/failure';
+import {
   sanitizedWorkshopFailureSchema,
   type SanitizedWorkshopFailure,
   type WorkshopFailureContext,
   type WorkshopFailureEnvironment,
   type WorkshopFailureRuntime,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 import { enrichWorkshopFailureContext } from './failure-phase';
 
 const FAILURE_CATEGORY = ['daoyuan', 'workshop', 'failure'];

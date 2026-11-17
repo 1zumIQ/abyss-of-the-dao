@@ -5,6 +5,8 @@
  * writers never receive a capture scope. See
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
+import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
+
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type {
   TavernBodyProgress,
@@ -39,7 +41,6 @@ import {
 import { describeWorkshopCharacterLinks } from './character-links';
 
 const MAX_TRACKED_READS = 2_048;
-const MAX_DESCRIBED_READS = 16;
 
 type PersistedCharacterReader = (
   avatar: string,
@@ -505,7 +506,10 @@ export function createWorkshopReadScope(
     ),
     /** Shares settings and character reads with the rest of this scope. */
     describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter),
-    /** Pending requests first, so a timeout names what it was still waiting for. */
+    /**
+     * Pending requests first, so a timeout names what it was still waiting
+     * for; as many as failure evidence carries, the rest counted.
+     */
     describeWorkshopReads: () => {
       const now = performance.now();
       const ordered = [
@@ -513,7 +517,7 @@ export function createWorkshopReadScope(
         ...timings.filter((timing) => timing.settledAt !== undefined),
       ];
       return Object.freeze({
-        requests: Object.freeze(ordered.slice(0, MAX_DESCRIBED_READS).map((timing) => Object.freeze({
+        requests: Object.freeze(ordered.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT).map((timing) => Object.freeze({
           endpoint: timing.endpoint,
           phase: describePhase(timing),
           elapsedMs: Math.round((timing.settledAt ?? now) - timing.startedAt),
@@ -522,7 +526,7 @@ export function createWorkshopReadScope(
             : { responseMs: Math.round(timing.respondedAt - timing.startedAt) }),
           ...describeBody(timing),
         }))),
-        omittedCount: Math.max(0, ordered.length - MAX_DESCRIBED_READS) + untrackedCount,
+        omittedCount: Math.max(0, ordered.length - WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT) + untrackedCount,
       });
     },
     close: () => {

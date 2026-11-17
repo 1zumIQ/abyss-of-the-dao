@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { LoreMobileControls } from "./LoreDirectory";
+import { builtinLoreSource } from "./lore-source";
 
 const replace = vi.hoisted(() => vi.fn());
 const pathname = vi.hoisted(() => vi.fn(
@@ -28,7 +29,7 @@ describe('LoreMobileControls', () => {
     render(
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
         <LoreMobileControls
-          version="v52"
+          source={builtinLoreSource('v52')}
           query="境界"
           onQueryChange={onQueryChange}
           filteredGroups={[{
@@ -49,7 +50,7 @@ describe('LoreMobileControls', () => {
       screen.getByRole('button', { name: "Open filters and settings" }),
       { button: 0, ctrlKey: false },
     );
-    const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
 
     expect(onQueryChange).toHaveBeenCalledWith('');

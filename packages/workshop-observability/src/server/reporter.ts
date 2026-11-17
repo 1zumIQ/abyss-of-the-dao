@@ -2,14 +2,16 @@ import 'server-only';
 
 import {
   reportWorkshopHttpFailure,
+  WorkshopHttpRejection,
+  type WorkshopHttpFailureOutcome,
+} from '@daoyuan/workshop-observability/failure';
+import {
   sanitizedWorkshopFailureSchema,
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
-  type WorkshopHttpFailureOutcome,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
-export type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
 const reporterSymbol = Symbol.for('daoyuan.workshop.failure-reporter');
 
@@ -60,6 +62,7 @@ export function mapAndReportWorkshopHttpFailure(
   mapError: (error: unknown) => Response | WorkshopHttpFailureOutcome,
   request: Request,
 ): Response {
+  if (error instanceof WorkshopHttpRejection) return error.response;
   const mapped = mapError(error);
   const outcome = mapped instanceof Response
     ? { response: mapped, status: mapped.status }

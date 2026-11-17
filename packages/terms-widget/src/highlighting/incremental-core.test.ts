@@ -124,7 +124,7 @@ describe('advanceHighlightState', () => {
     // maxTermLength is 5 (广寒宫圣女) => unstable 4; "境界" ends inside the unstable window.
     expect(first.spans.some((span) => span.text === '境界')).toBe(false);
     expect(state.streamingActive).toBe(true);
-    expect(state.pendingTail).toBeDefined();
+    expect(state.pendingTail).toMatchObject({ start: 1, text: '看了境界' });
 
     const second = advanceHighlightState({
       messageId: 1,

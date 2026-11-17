@@ -14,7 +14,7 @@ import {
 } from '@/platform/maintenance';
 import {
   resolveWorkshopRuntimeEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 type WorkshopMaintenanceEnvironment = Readonly<Record<string, string | undefined>>;
 

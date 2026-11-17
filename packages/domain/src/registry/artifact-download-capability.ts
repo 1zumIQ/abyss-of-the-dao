@@ -1,11 +1,8 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import {
-  dymodKeyIdSchema,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 import { registryArtifactIdentitySchemaV1 } from './snapshot-common';
 
@@ -52,7 +49,6 @@ export const artifactDownloadCapabilityResponseCodec =
     schemaVersion: ArtifactDownloadCapabilitySchemaVersion,
     dataSchema: artifactDownloadCapabilityResponseDataSchemaV1,
   });
-export const artifactDownloadCapabilityResponseEnvelopeSchemaV1 = artifactDownloadCapabilityResponseCodec.currentSchema;
 
 export type ArtifactDownloadCapabilityResponseDataV1 = z.infer<
   typeof artifactDownloadCapabilityResponseDataSchemaV1

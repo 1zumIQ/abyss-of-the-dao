@@ -4,13 +4,10 @@ import {
   WORKSHOP_PACKAGE_TAG_DEFINITIONS,
   orderWorkshopPackageTags,
 } from './package-tags';
-import {
-  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
-  workshopPackageTagsSchema,
-} from '@daoyuan/domain/dymod/package-tags';
+import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 
 describe('Workshop package tags', () => {
-  it('keeps stable ordered tag identifiers and the selection cap', () => {
+  it('keeps stable ordered tag identifiers', () => {
     expect(WORKSHOP_PACKAGE_TAG_DEFINITIONS.map(({ id }) => id)).toEqual([
       'story',
       'character',
@@ -19,7 +16,6 @@ describe('Workshop package tags', () => {
       'visual',
       'other',
     ]);
-    expect(WORKSHOP_PACKAGE_TAG_MAX_COUNT).toBe(5);
   });
 
   it('accepts only unique bounded tags in catalog order', () => {

@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
-import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
 import type { ApplauseRepository } from '@daoyuan/applause/application';
 import {
   enumerateMonthlyBoardParams,
@@ -12,11 +12,11 @@ import {
   enumerateYearlyBoardParams,
   isBoardPeriodId,
   monthIdFor,
-  resolveMonthlyRankingsBoard,
   resolveWeeklyRankingsBoard,
-  resolveYearlyRankingsBoard,
   tryResolveRankingsBoard,
 } from "./rankings-board";
+
+vi.mock('next/cache', () => import('vinext/shims/cache'));
 
 const NOW = new Date('2026-08-07T12:00:00.000Z');
 
@@ -57,20 +57,23 @@ describe('rankings board resolvers', () => {
     const first = ACTIVE_APPLAUSE_CHARACTERS[0];
     const second = ACTIVE_APPLAUSE_CHARACTERS[1];
     const third = ACTIVE_APPLAUSE_CHARACTERS[2];
-    const repository = {
-      readWeeklyRankings: vi.fn(async () => new Map([
-        [second.characterId, 5],
-        [first.characterId, 5],
-        [third.characterId, 9],
-      ])),
+    const rankingSnapshots = {
+      readWeekly: vi.fn(async () => ({
+        schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        asOf: NOW.toISOString(),
+        timezone: 'Asia/Shanghai' as const,
+        periods: { week: '2026-W31' },
+        characters: [
+          { characterId: second.characterId, week: 5 },
+          { characterId: first.characterId, week: 5 },
+          { characterId: third.characterId, week: 9 },
+        ],
+      })),
     };
 
-    const board = await resolveWeeklyRankingsBoard('2026-W31', repository);
+    const board = await resolveWeeklyRankingsBoard('2026-W31', rankingSnapshots);
 
-    expect(repository.readWeeklyRankings).toHaveBeenCalledWith(
-      ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
-      '2026-W31',
-    );
+    expect(rankingSnapshots.readWeekly).toHaveBeenCalledWith(expect.any(Date), '2026-W31');
     expect(board.period).toBe('weekly');
     expect(board.periodId).toBe('2026-W31');
     expect(board.entries.slice(0, 3).map(({ characterId, name, count }) => ({
@@ -85,48 +88,24 @@ describe('rankings board resolvers', () => {
     expect(board.entries).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
   });
 
-  it('reads month boards with placeholder day and week fields and the month dimension', async () => {
+  it.each([
+    ['monthly', '2026-07', 'month'],
+    ['yearly', '2026', 'year'],
+  ] as const)('reads only the %s board period', async (kind, periodId, period) => {
     const repository = {
-      readRankings: vi.fn<ApplauseRepository['readRankings']>(async () => new Map(
-        ACTIVE_APPLAUSE_CHARACTERS.map((character) => [character.characterId, {
-          day: 0,
-          week: 0,
-          month: 4,
-          year: 0,
-          total: 4,
-        }]),
-      )),
+      readPeriodRankings: vi.fn<ApplauseRepository['readPeriodRankings']>(
+        async (ids) => new Map([[ids[0], 4]]),
+      ),
     };
+    const rankingSnapshots = { readWeekly: vi.fn() };
 
-    const board = await resolveMonthlyRankingsBoard('2026-07', repository);
+    const board = await tryResolveRankingsBoard(kind, periodId, () => ({ repository, rankingSnapshots }));
 
-    const periods = repository.readRankings.mock.calls[0]?.[1];
-    expect(periods).toMatchObject({ day: '2026-07-01', month: '2026-07', year: '2026' });
-    expect(periods.week).toBe(getBeijingPeriods(new Date('2026-07-01T00:00:00.000Z')).week);
-    expect(board.entries[0].count).toBe(4);
-  });
-
-  it('reads year boards with placeholder periods and the year dimension', async () => {
-    const repository = {
-      readRankings: vi.fn<ApplauseRepository['readRankings']>(async () => new Map(
-        ACTIVE_APPLAUSE_CHARACTERS.map((character) => [character.characterId, {
-          day: 0,
-          week: 0,
-          month: 0,
-          year: 12,
-          total: 12,
-        }]),
-      )),
-    };
-
-    const board = await resolveYearlyRankingsBoard('2026', repository);
-
-    expect(repository.readRankings.mock.calls[0][1]).toMatchObject({
-      day: '2026-01-01',
-      month: '2026-01',
-      year: '2026',
-    });
-    expect(board.entries[0].count).toBe(12);
+    expect(repository.readPeriodRankings).toHaveBeenCalledWith(
+      ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId), period, periodId,
+    );
+    expect(rankingSnapshots.readWeekly).not.toHaveBeenCalled();
+    expect(board?.entries[0].count).toBe(4);
   });
 
   it('resolves runtime or repository failures to undefined instead of throwing', async () => {
@@ -134,8 +113,8 @@ describe('rankings board resolvers', () => {
       throw new Error('Applause runtime is not configured');
     })).resolves.toBeUndefined();
     await expect(tryResolveRankingsBoard('weekly', '2026-W31', () => ({
-      readWeeklyRankings: async () => { throw new Error('Redis unavailable'); },
-      readRankings: async () => new Map(),
+      repository: { readPeriodRankings: async () => new Map() },
+      rankingSnapshots: { readWeekly: async () => { throw new Error('Redis unavailable'); } },
     }))).resolves.toBeUndefined();
   });
 });

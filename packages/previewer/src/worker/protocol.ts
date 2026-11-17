@@ -1,9 +1,5 @@
-import {
-  createCurrentVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
-import {
-  WORKSHOP_TAVERN_READ_LIMITS,
-} from '@daoyuan/domain/tavern';
+import { workshopTavernSnapshotSchemaV4 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { z } from 'zod';
 import {
   localSnapshotDecodeErrorCodes,
@@ -24,12 +20,14 @@ import {
   localPreviewSolverFailureStages,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   createEmptyLocalPreviewProjectionV1,
   localPreviewProfileViolationSchemaV1,
@@ -40,10 +38,7 @@ import {
   type LocalPreviewNoVerdictReason,
 } from '@daoyuan/previewer/domain/verdict';
 
-import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
-
-/** v4 carries a failure's exception as bounded text instead of a cloned Error. */
-export const WorkshopPreviewWorkerMessageSchemaVersion = 4 as const;
+import { workshopWorkerExceptionSchema } from './worker-exception';
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -93,11 +88,11 @@ const actionMetadataShape = {
 const publicPackageIdSchema = z.string().min(1).max(512);
 const publicPackageVersionSchema = z.string().min(1).max(64);
 
-const releaseDocumentBytesSchemaV1 = z.object({
+const releaseDocumentBytesSchema = z.object({
   bytes: releaseDocumentBytesValueSchema,
 });
 
-const releaseDocumentClosureBytesSchemaV1 = z.unknown().superRefine(
+const releaseDocumentClosureBytesSchema = z.unknown().superRefine(
   (input: unknown, context) => {
     if (!Array.isArray(input)) return;
     let totalBytes = 0;
@@ -115,10 +110,10 @@ const releaseDocumentClosureBytesSchemaV1 = z.unknown().superRefine(
     }
   },
 ).pipe(
-  z.array(releaseDocumentBytesSchemaV1).max(REGISTRY_PREVIEW_MAX_RELEASES),
+  z.array(releaseDocumentBytesSchema).max(REGISTRY_PREVIEW_MAX_RELEASES),
 );
 
-const packageIntentSchemaV1 = z.discriminatedUnion('operation', [
+const packageIntentSchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('add-unlocked') }),
   z.object({
     operation: z.literal('pin'),
@@ -128,7 +123,7 @@ const packageIntentSchemaV1 = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('clear') }),
 ]);
 
-const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
+const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
   'kind',
   [
     z.object({
@@ -146,14 +141,14 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
       ...actionMetadataShape,
       kind: z.literal('set-package-intent'),
       packageId: publicPackageIdSchema,
-      intent: packageIntentSchemaV1,
+      intent: packageIntentSchema,
     }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('set-package-intents'),
       intents: z.array(z.object({
         packageId: publicPackageIdSchema,
-        intent: packageIntentSchemaV1,
+        intent: packageIntentSchema,
       }))
         .min(1)
         .max(REGISTRY_PREVIEW_MAX_RELEASES)
@@ -178,7 +173,7 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
       ...actionMetadataShape,
       kind: z.literal('complete-release-documents'),
       requestId: releaseDocumentRequestIdSchema,
-      documents: releaseDocumentClosureBytesSchemaV1,
+      documents: releaseDocumentClosureBytesSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -187,7 +182,7 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
   ],
 );
 
-const packageContentActionSchemaV1 = z.discriminatedUnion('kind', [
+const packageContentActionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('restore-entry-original'),
     entryId: localPreviewPackageContentEntrySelectionSchemaV1.shape.entryId,
@@ -199,8 +194,8 @@ const packageContentActionSchemaV1 = z.discriminatedUnion('kind', [
  * Actual-only verification and direct local-edit actions never invoke a
  * resolver and therefore cannot produce a verdict.
  */
-const currentPreviewWorkerRequestDataSchema = z.union([
-  workshopPreviewWorkerBaseRequestDataSchema,
+const workshopPreviewWorkerLocalActionRequestSchema = z.union([
+  workshopPreviewWorkerBaseRequestSchema,
   z.discriminatedUnion('kind', [
     z.object({
       ...actionMetadataShape,
@@ -210,7 +205,7 @@ const currentPreviewWorkerRequestDataSchema = z.union([
       ...actionMetadataShape,
       kind: z.literal('complete-actual-release-documents'),
       requestId: releaseDocumentRequestIdSchema,
-      documents: releaseDocumentClosureBytesSchemaV1,
+      documents: releaseDocumentClosureBytesSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -222,7 +217,7 @@ const currentPreviewWorkerRequestDataSchema = z.union([
       kind: z.literal('apply-package-content'),
       packageId: localPreviewPackageContentEntrySelectionSchemaV1.shape.packageId,
       version: localPreviewPackageContentEntrySelectionSchemaV1.shape.version,
-      operation: packageContentActionSchemaV1,
+      operation: packageContentActionSchema,
     }),
   ]),
 ]);
@@ -231,8 +226,8 @@ const currentPreviewWorkerRequestDataSchema = z.union([
  * Browser-local resolution accepts a bounded Tavern snapshot directly. The
  * snapshot bytes retain their own independently versioned decoder.
  */
-const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
-  currentPreviewWorkerRequestDataSchema,
+const workshopPreviewWorkerRequestSchema = z.union([
+  workshopPreviewWorkerLocalActionRequestSchema,
   z.discriminatedUnion('kind', [
     z.object({
       ...actionMetadataShape,
@@ -241,23 +236,20 @@ const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
     z.object({
       ...actionMetadataShape,
       kind: z.literal('import-tavern-snapshot'),
-      snapshotId: z.string()
-        .min(8)
-        .max(128)
-        .regex(/^[A-Za-z0-9_-]+$/u),
+      snapshotId: workshopTavernSnapshotSchemaV4.shape.snapshotId,
       snapshotBytes: tavernSnapshotBytesSchema,
     }),
   ]),
 ]);
 
-const workerPackageIntentDirectionSchemaV1 = z.enum(['install', 'uninstall']);
+const workerPackageIntentDirectionSchema = z.enum(['install', 'uninstall']);
 
-const workerCardSummarySchemaV1 = z.object({
+const workerCardSummarySchema = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
   coreVersion: z.string().nullable(),
 });
 
-const workerReleaseDocumentFetchResourceSchemaV1 = z.object({
+const workerReleaseDocumentFetchResourceSchema = z.object({
   url: z.url().max(2_560),
   byteLength: z.number().int().positive().safe()
     .max(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES),
@@ -265,11 +257,11 @@ const workerReleaseDocumentFetchResourceSchemaV1 = z.object({
 
 const workshopPreviewWorkerViewStateBaseSchema = z.object({
   readOnly: z.boolean(),
-  card: workerCardSummarySchemaV1.nullable(),
+  card: workerCardSummarySchema.nullable(),
   undoDepth: z.number().int().nonnegative().safe(),
   // Direction of the committed package intent; null for non-package actions
   // and idempotent intents.
-  packageIntentDirection: workerPackageIntentDirectionSchemaV1.nullable(),
+  packageIntentDirection: workerPackageIntentDirectionSchema.nullable(),
 });
 
 const workerAnalysisReasonSchema = z.enum([
@@ -297,7 +289,7 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
   }),
 ]);
 
-export const workshopPreviewWorkerCurrentViewStateSchema =
+export const workshopPreviewWorkerViewStateSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
     projection: localPreviewProjectionSchemaV1,
@@ -333,7 +325,7 @@ const failureCorrelationShape = {
   failureId: z.uuid().nullable().optional(),
   diagnostic: workshopPreviewFailureDiagnosticSchema.optional(),
   // Structured clone keeps neither an Error's name nor, in WebKit, its cause.
-  exception: workshopWorkerExceptionSchemaV1.optional(),
+  exception: workshopWorkerExceptionSchema.optional(),
   // Own properties do not cross with the exception text, and this one selects the page's copy.
   crypto: z.object({
     reason: z.enum(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED']),
@@ -342,7 +334,7 @@ const failureCorrelationShape = {
   }).optional(),
 };
 
-const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
+const workshopPreviewWorkerFailureSchema = z.discriminatedUnion(
   'category',
   [
     z.object({
@@ -390,29 +382,29 @@ const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
 export function mapLocalSnapshotDecodeErrorToWorkerFailure(
   error: LocalSnapshotDecodeError,
 ): WorkshopPreviewWorkerFailure {
-  return workshopPreviewWorkerCurrentFailureSchema.parse({
+  return workshopPreviewWorkerFailureSchema.parse({
     category: 'input', code: 'CARD_INVALID', stage: null,
     reason: error.code,
     ...(error.resourceViolation ? { resourceViolation: error.resourceViolation } : {}),
   });
 }
 
-const workshopPreviewWorkerCurrentResponseDataSchema =
+const workshopPreviewWorkerResponseSchema =
   z.discriminatedUnion('kind', [
     z.object({
       ...actionMetadataShape,
       kind: z.literal('progress'),
-      state: workshopPreviewWorkerCurrentViewStateSchema,
+      state: workshopPreviewWorkerViewStateSchema,
     }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('state'),
-      state: workshopPreviewWorkerCurrentViewStateSchema,
+      state: workshopPreviewWorkerViewStateSchema,
     }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('error'),
-      failure: workshopPreviewWorkerCurrentFailureSchema,
+      failure: workshopPreviewWorkerFailureSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -422,30 +414,30 @@ const workshopPreviewWorkerCurrentResponseDataSchema =
       ...actionMetadataShape,
       kind: z.literal('release-document-fetch-plan'),
       requestId: releaseDocumentRequestIdSchema,
-      resources: z.array(workerReleaseDocumentFetchResourceSchemaV1)
+      resources: z.array(workerReleaseDocumentFetchResourceSchema)
         .max(REGISTRY_PREVIEW_MAX_RELEASES),
     }),
     z.object({
       ...actionMetadataShape,
       kind: z.literal('snapshot-expired'),
-      state: workshopPreviewWorkerCurrentViewStateSchema,
+      state: workshopPreviewWorkerViewStateSchema,
     }),
   ]);
 
 export type WorkshopPreviewWorkerRequest = z.infer<
-  typeof workshopPreviewWorkerCurrentRequestDataSchema
+  typeof workshopPreviewWorkerRequestSchema
 >;
 export type WorkshopPreviewWorkerResponse = z.infer<
-  typeof workshopPreviewWorkerCurrentResponseDataSchema
+  typeof workshopPreviewWorkerResponseSchema
 >;
 export type WorkshopPreviewWorkerViewState = z.infer<
-  typeof workshopPreviewWorkerCurrentViewStateSchema
+  typeof workshopPreviewWorkerViewStateSchema
 >;
 export type WorkshopPreviewPackageIntentDirection = z.infer<
-  typeof workerPackageIntentDirectionSchemaV1
+  typeof workerPackageIntentDirectionSchema
 >;
 export type WorkshopPreviewWorkerFailure = z.infer<
-  typeof workshopPreviewWorkerCurrentFailureSchema
+  typeof workshopPreviewWorkerFailureSchema
 >;
 export type WorkshopPreviewWorkerErrorCode = Exclude<
   WorkshopPreviewWorkerFailure['code'],
@@ -475,47 +467,37 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
   }
 }
 
-// Each session owns its dedicated Worker and same-build decoder. The lifecycle
-// and reference closure are documented in docs/architecture/schema-evolution.md.
-const requestCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-});
-
-const responseCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-});
+// Each session owns its dedicated Worker, which comes from the page's own
+// build, so messages carry no Envelope. The lifecycle and reference closure
+// are documented in docs/architecture/workshop-local-configuration-preview.md.
 
 export function encodeWorkshopPreviewWorkerRequest(
   input: WorkshopPreviewWorkerRequest,
-) {
-  return requestCodec.encode(input);
+): WorkshopPreviewWorkerRequest {
+  return workshopPreviewWorkerRequestSchema.parse(input);
 }
 
 export function decodeWorkshopPreviewWorkerRequest(
   input: unknown,
 ): WorkshopPreviewWorkerRequest {
-  return requestCodec.decode(input).data;
+  return workshopPreviewWorkerRequestSchema.parse(input);
 }
 
 export function encodeWorkshopPreviewWorkerResponse(
   input: WorkshopPreviewWorkerResponse,
-) {
-  return responseCodec.encode(input);
+): WorkshopPreviewWorkerResponse {
+  return workshopPreviewWorkerResponseSchema.parse(input);
 }
 
 export function decodeWorkshopPreviewWorkerResponse(
   input: unknown,
 ): WorkshopPreviewWorkerResponse {
-  return responseCodec.decode(input).data;
+  return workshopPreviewWorkerResponseSchema.parse(input);
 }
-export * from './detail-protocol';
-export * from './tavern-apply-protocol';
 export {
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
   restoreWorkshopWorkerException,
   WorkshopWorkerUncaughtError,
-  type WorkshopWorkerExceptionV1,
+  type WorkshopWorkerException,
 } from './worker-exception';

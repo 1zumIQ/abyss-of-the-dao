@@ -3,6 +3,9 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@daoyuan/ui/button';
 
+/** A popover that one of the drawer's actions opened: it closes first, and a press in it is not a press outside. */
+const ACTION_DRAWER_LAYER_SELECTOR = '[data-action-drawer-layer]';
+
 type ActionDrawerRenderState = {
   closeDrawer: () => void;
   isOpen: boolean;
@@ -54,6 +57,8 @@ export function ActionDrawer({
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (rootRef.current?.contains(target)) return;
+      // A layer an action of the drawer opened is part of the drawer.
+      if (target instanceof Element && target.closest(ACTION_DRAWER_LAYER_SELECTOR)) return;
       closeDrawer();
     }
 
@@ -62,6 +67,7 @@ export function ActionDrawer({
       if (
         event.defaultPrevented
         || document.querySelector('[data-applause-count-popover-open="true"]')
+        || document.querySelector(ACTION_DRAWER_LAYER_SELECTOR)
       ) return;
       event.preventDefault();
       event.stopPropagation();

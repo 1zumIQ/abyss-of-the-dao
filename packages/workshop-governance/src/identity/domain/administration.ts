@@ -4,11 +4,15 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
-  labelSchema,
-  normalizedTextSchema,
+  packageTypeSchemaV1,
+  packageVersionSchema,
   publisherIdSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   workshopProfileStatusSchema,
@@ -34,7 +38,7 @@ export const WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE =
 export const WORKSHOP_OPERATOR_ROLE_GRANT_REASON =
   'Privileged CLI role grant' as const;
 
-const workshopAdminReasonSchema = labelSchema
+const workshopAdminReasonSchema = workshopNormalizedLabelSchema
   .max(WORKSHOP_ADMIN_REASON_MAX_CHARS);
 
 const canonicalRoleOrder = Object.freeze({
@@ -125,7 +129,41 @@ export const workshopPublisherAdminMutationResponseSchemaV1 = createEnvelopeSche
   workshopPublisherAdminMutationResultSchemaV1,
 );
 
+/** Long enough for a whole package ID or work title, the longest values an administration list matches. */
+export const WORKSHOP_ADMIN_SEARCH_MAX_CHARS = 128;
+
+/**
+ * The search text of an administration list, matched as a case-insensitive
+ * substring. It is trimmed NFC with single spaces; empty searches nothing.
+ */
+export const workshopAdminSearchSchemaV1 = z.string()
+  .max(WORKSHOP_ADMIN_SEARCH_MAX_CHARS)
+  .transform((value) => value.normalize('NFC').trim().replace(/\s+/gu, ' '))
+  .pipe(normalizedTextSchema.max(WORKSHOP_ADMIN_SEARCH_MAX_CHARS));
+
+/** The ILIKE pattern of a non-empty search: a substring in which LIKE wildcards match themselves. */
+export function workshopAdminSearchPattern(search: string): string {
+  return `%${search.replace(/[\\%_]/gu, '\\$&')}%`;
+}
+
+/** A publisher's name as administration lists show it: the account's last known display name. */
+export const workshopPublisherDisplayNameSchemaV1 = z.string().min(1).max(100);
+
+/** A publisher's last known Discord username, which administration shows after an @. */
+export const workshopPublisherUsernameSchemaV1 = z.string().min(1).max(80);
+
+/**
+ * An account named on an administration page, such as a work's publisher or the operator who
+ * unlisted it: its name and @username, and the publisher ID its page is found by.
+ */
+export const workshopPublisherReferenceSchemaV1 = z.object({
+  publisherId: publisherIdSchema,
+  displayName: workshopPublisherDisplayNameSchemaV1,
+  username: workshopPublisherUsernameSchemaV1,
+});
+
 export const listWorkshopPublishersQuerySchemaV1 = z.object({
+  search: workshopAdminSearchSchemaV1.default(''),
   status: z.enum(['all', 'active', 'banned']).default('all'),
   role: z.enum(['all', 'moderator', 'admin']).default('all'),
   cursor: publisherIdSchema.nullable().default(null),
@@ -145,8 +183,8 @@ export const listWorkshopAdminHistoryQuerySchemaV1 = z.object({
 export const workshopPublisherSummarySchemaV1 = z.object({
   publisherId: publisherIdSchema,
   securityRevision: workshopPublisherSecurityRevisionSchemaV1,
-  username: z.string().min(1).max(80),
-  displayName: z.string().min(1).max(100),
+  username: workshopPublisherUsernameSchemaV1,
+  displayName: workshopPublisherDisplayNameSchemaV1,
   status: workshopProfileStatusSchema,
   roles: canonicalRolesSchema,
   createdAt: z.iso.datetime({ offset: true }),
@@ -176,22 +214,28 @@ const workshopPackageAvailabilitySchemaV1 = z.enum([
 const workshopPackageAvailabilityRevisionSchemaV1 =
   z.number().int().nonnegative().safe();
 
-export const workshopPublisherReleaseHistoryItemSchemaV1 = z.object({
+/**
+ * One published work of a publisher, named by its latest release as the Works list names it, with
+ * the availability token its moderation needs.
+ */
+export const workshopPublisherWorkSchemaV1 = z.object({
   packageRecordId: z.uuidv7(),
-  packageId: normalizedTextSchema.min(1).max(512),
-  version: normalizedTextSchema.min(1).max(128),
-  publishedAt: z.iso.datetime({ offset: true }),
+  packageId: packageIdSchemaV1,
+  packageType: packageTypeSchemaV1,
+  /** The display name of the latest release. */
+  title: packageTitleSchema,
+  latestVersion: packageVersionSchema,
+  releaseCount: z.number().int().positive().safe(),
+  lastPublishedAt: z.iso.datetime({ offset: true }),
   availability: workshopPackageAvailabilitySchemaV1,
   availabilityRevision: workshopPackageAvailabilityRevisionSchemaV1,
   availabilityUpdatedAt: z.iso.datetime({ offset: true }),
-  deletedAt: z.iso.datetime({ offset: true }).nullable(),
-  updatedAt: z.iso.datetime({ offset: true }),
 }).superRefine((item, context) => {
-  if ((item.deletedAt === null) !== (item.availability === 'available')) {
+  if (workshopPackageTypeOf(item.packageId) !== item.packageType) {
     context.addIssue({
       code: 'custom',
-      path: ['availability'],
-      message: 'Workshop package availability must match deletion state',
+      path: ['packageId'],
+      message: 'Publisher work identity must match its package type',
     });
   }
   if (
@@ -204,47 +248,29 @@ export const workshopPublisherReleaseHistoryItemSchemaV1 = z.object({
       message: 'Available package revisions must be even and withdrawn revisions odd',
     });
   }
-  if (Date.parse(item.updatedAt) < Date.parse(item.availabilityUpdatedAt)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'Workshop package update time must include its availability update',
-    });
-  }
-  if (
-    item.availability === 'withdrawn'
-    && item.deletedAt !== null
-    && Date.parse(item.deletedAt) !== Date.parse(item.availabilityUpdatedAt)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['deletedAt'],
-      message: 'Workshop package withdrawal time must match its availability update',
-    });
-  }
 });
 
-export const workshopPublisherReleaseHistoryCursorSchemaV1 = z.object({
-  publishedAt: z.iso.datetime({ offset: true }),
-  packageId: normalizedTextSchema.min(1).max(512),
-  version: normalizedTextSchema.min(1).max(128),
+export const workshopPublisherWorksCursorSchemaV1 = z.object({
+  lastPublishedAt: z.iso.datetime({ offset: true }),
+  packageId: packageIdSchemaV1,
 });
 
-export const listWorkshopPublisherReleasesQuerySchemaV1 = z.object({
-  cursor: workshopPublisherReleaseHistoryCursorSchemaV1.nullable().default(null),
+export const listWorkshopPublisherWorksQuerySchemaV1 = z.object({
+  cursor: workshopPublisherWorksCursorSchemaV1.nullable().default(null),
   limit: z.number().int().min(1).max(WORKSHOP_ADMIN_HISTORY_MAX_ITEMS).default(50),
 });
 
-export const workshopPublisherReleaseHistoryReadModelSchemaV1 = z.object({
+/** A publisher's published works, most recently published first. */
+export const workshopPublisherWorksReadModelSchemaV1 = z.object({
   publisherId: publisherIdSchema,
-  items: z.array(workshopPublisherReleaseHistoryItemSchemaV1)
+  items: z.array(workshopPublisherWorkSchemaV1)
     .max(WORKSHOP_ADMIN_HISTORY_MAX_ITEMS),
-  nextCursor: workshopPublisherReleaseHistoryCursorSchemaV1.nullable(),
+  nextCursor: workshopPublisherWorksCursorSchemaV1.nullable(),
 });
 
-export const workshopPublisherReleaseHistoryResponseSchemaV1 = createEnvelopeSchema(
+export const workshopPublisherWorksResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-  workshopPublisherReleaseHistoryReadModelSchemaV1,
+  workshopPublisherWorksReadModelSchemaV1,
 );
 
 export const workshopPublisherDetailReadModelSchemaV1 =
@@ -263,7 +289,8 @@ export const workshopPublisherDetailResponseSchemaV1 = createEnvelopeSchema(
 
 const workshopPublisherPunishmentHistoryItemSchemaV1 = z.object({
   eventId: workshopSecurityAuditEventIdSchema,
-  actorPublisherId: publisherIdSchema.nullable(),
+  /** The operator, named as they are now; null for the system or a removed account. */
+  actor: workshopPublisherReferenceSchemaV1.nullable(),
   previousStatus: workshopProfileStatusSchema,
   nextStatus: workshopProfileStatusSchema,
   reason: workshopAdminReasonSchema.nullable(),
@@ -285,7 +312,8 @@ export const workshopPublisherPunishmentHistoryResponseSchemaV1 = createEnvelope
 
 const workshopPublisherRoleHistoryItemSchemaV1 = z.object({
   eventId: workshopSecurityAuditEventIdSchema,
-  actorPublisherId: publisherIdSchema.nullable(),
+  /** The operator, named as they are now; null for the CLI, the system or a removed account. */
+  actor: workshopPublisherReferenceSchemaV1.nullable(),
   action: z.enum(['granted', 'revoked', 'bootstrap']),
   role: workshopRoleSchema,
   reason: workshopAdminReasonSchema.nullable(),
@@ -420,14 +448,17 @@ export class WorkshopPublisherAdministrationError extends Error {
 export type WorkshopPublisherAdminMutationResultV1 = z.infer<
   typeof workshopPublisherAdminMutationResultSchemaV1
 >;
+export type WorkshopPublisherReferenceV1 = z.infer<
+  typeof workshopPublisherReferenceSchemaV1
+>;
 export type ListWorkshopPublishersQueryV1 = z.infer<
   typeof listWorkshopPublishersQuerySchemaV1
 >;
 export type ListWorkshopAdminHistoryQueryV1 = z.infer<
   typeof listWorkshopAdminHistoryQuerySchemaV1
 >;
-export type ListWorkshopPublisherReleasesQueryV1 = z.infer<
-  typeof listWorkshopPublisherReleasesQuerySchemaV1
+export type ListWorkshopPublisherWorksQueryV1 = z.infer<
+  typeof listWorkshopPublisherWorksQuerySchemaV1
 >;
 export type WorkshopPublisherListReadModelV1 = z.infer<
   typeof workshopPublisherListReadModelSchemaV1
@@ -435,8 +466,8 @@ export type WorkshopPublisherListReadModelV1 = z.infer<
 export type WorkshopPublisherDetailReadModelV1 = z.infer<
   typeof workshopPublisherDetailReadModelSchemaV1
 >;
-export type WorkshopPublisherReleaseHistoryReadModelV1 = z.infer<
-  typeof workshopPublisherReleaseHistoryReadModelSchemaV1
+export type WorkshopPublisherWorksReadModelV1 = z.infer<
+  typeof workshopPublisherWorksReadModelSchemaV1
 >;
 export type WorkshopPublisherPunishmentHistoryReadModelV1 = z.infer<
   typeof workshopPublisherPunishmentHistoryReadModelSchemaV1

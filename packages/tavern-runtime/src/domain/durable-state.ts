@@ -1,5 +1,4 @@
 import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernCapturedComponentSelectionSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV2,
   workshopTavernInstallationSummarySchemaV1,
@@ -26,22 +25,51 @@ export const WORKSHOP_TAVERN_EXTRA_KEY = 'daoyuanWorkshop' as const;
 export const WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY =
   'daoyuanWorkshopComponentSelection' as const;
 
-const lowercaseUuidV4Schema = z.uuidv4().refine(
-  (value) => value === value.toLowerCase(),
-  'Expected a lowercase UUIDv4',
-);
-const boundedCharacterIdSchema = z.string()
+/**
+ * UTF-16 code units of the host identities the runtime reads, requests and
+ * records. They never leave it: maintenance and snapshots name characters and
+ * Worldbooks by bounded display names.
+ */
+export const WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS = Object.freeze({
+  /** A character ID (the card's avatar file name) and its link key. */
+  characterId: 1_024,
+  /** A Worldbook name. */
+  worldbookName: 1_024,
+} as const);
+
+/** A host character ID, wherever the runtime reads, requests or records one. */
+export const workshopTavernCharacterIdSchema = z.string()
   .min(1)
-  .max(1_024)
+  .max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId)
   .refine(
     (value) => !/[\p{Cc}\p{Cs}]/u.test(value),
     'Character ID cannot contain control characters',
   );
 
+/** A host Worldbook name, wherever the runtime reads, requests or writes one. */
+export const workshopTavernWorldbookNameSchema = z.string()
+  .min(1)
+  .max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.worldbookName)
+  .refine(
+    (value) => !/[\p{Cc}\p{Cs}]/u.test(value),
+    'Worldbook name cannot contain control characters',
+  );
+
+/**
+ * JSON bytes of one Workshop control entry's `extra` (Binding, Ledger and
+ * component selection), checked before a write and before a decode. It bounds
+ * no snapshot.
+ */
+const CONTROL_ENTRY_EXTRA_MAX_BYTES = 16 * 1_024 * 1_024;
+
+const lowercaseUuidV4Schema = z.uuidv4().refine(
+  (value) => value === value.toLowerCase(),
+  'Expected a lowercase UUIDv4',
+);
 const characterBindingSchemaV1 = z.strictObject({
   kind: z.literal('character-binding'),
   installationId: lowercaseUuidV4Schema,
-  characterId: boundedCharacterIdSchema,
+  characterId: workshopTavernCharacterIdSchema,
 });
 
 export const workshopTavernInstallationLedgerDataSchemaV1 = z.strictObject({
@@ -267,7 +295,7 @@ export function createWorkshopTavernControlEntry(
       ? {}
       : { [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: selectionEnvelope }),
   };
-  if (!fitsSnapshotBudget(extra)) {
+  if (!fitsControlEntryBudget(extra)) {
     throw new TypeError('Workshop Tavern control entry exceeds its byte budget');
   }
   return Object.freeze({
@@ -289,10 +317,10 @@ function controlEntryBaseMatches(
     && entry.content === ''; // Other prompt settings do not identify a disabled, empty control.
 }
 
-function fitsSnapshotBudget(value: unknown): boolean {
+function fitsControlEntryBudget(value: unknown): boolean {
   try {
     return new TextEncoder().encode(JSON.stringify(value)).byteLength
-      <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes;
+      <= CONTROL_ENTRY_EXTRA_MAX_BYTES;
   } catch {
     return false;
   }
@@ -311,7 +339,7 @@ function readWorkshopExtra(
   entry: WorkshopTavernHostWorldbookEntry,
 ): unknown {
   const raw = extraRecord(entry)?.[WORKSHOP_TAVERN_EXTRA_KEY];
-  return fitsSnapshotBudget(raw) ? raw : undefined;
+  return fitsControlEntryBudget(raw) ? raw : undefined;
 }
 
 export function decodeWorkshopTavernBindingEntry(
@@ -352,7 +380,7 @@ export function inspectWorkshopTavernComponentSelectionEntry(
     return { status: 'missing' };
   }
   const raw = extra[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY];
-  if (!fitsSnapshotBudget(raw)) return { status: 'invalid' };
+  if (!fitsControlEntryBudget(raw)) return { status: 'invalid' };
   const decoded = componentSelectionCodec.safeDecode(raw);
   if (decoded.success) return { status: 'valid', data: decoded.data.data };
   // Recover only non-authoritative hash damage in known V1 storage. No write

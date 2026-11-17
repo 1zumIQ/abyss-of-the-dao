@@ -3,8 +3,8 @@ import 'server-only';
 import {
   hasWorkshopPackageMutationCapability,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import { sha256Schema } from '@daoyuan/domain/mod-content';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import {
   validationExecutionReportMatchesLineage,
   type ValidationExecutionReportDataV1,

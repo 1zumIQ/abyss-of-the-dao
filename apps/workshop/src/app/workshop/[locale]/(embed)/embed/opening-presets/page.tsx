@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
 import { WorkshopConsumerPreview } from '@daoyuan/registry/ui/client/WorkshopConsumerPreview';
-import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 
 export const revalidate = 31_536_000;
 export async function generateMetadata({ params }: {

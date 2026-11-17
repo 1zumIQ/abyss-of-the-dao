@@ -472,6 +472,50 @@ describe('local preview actual state', () => {
     }]);
   });
 
+  it('names each ledger package by its ID namespace and shows an ID without one as a MOD', () => {
+    const baseline = tavernSnapshot(null);
+    if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
+    const modPackageId = `mod:pub_v1_${'a'.repeat(32)}.preview_fixture`;
+    const hostPackageId = 'preview_fixture';
+    const inputSnapshot = Object.freeze({
+      ...baseline,
+      tavern: Object.freeze({
+        ...baseline.tavern,
+        installation: Object.freeze({
+          installationId: '123e4567-e89b-42d3-a456-426614174000',
+          revision: 1,
+          registry: Object.freeze({
+            trustDomain: 'preview' as const,
+            generation: '1',
+            indexSha256: HASH,
+          }),
+          planHash: HASH,
+          packages: Object.freeze([PACKAGE_ID, modPackageId, hostPackageId].map((packageId) => ({
+            packageId,
+            displayName: packageId,
+            installationOwnership: 'manual' as const,
+            version: '1.0.0',
+            artifactSha256: HASH,
+            releaseDocumentSha256: HASH,
+            entries: [],
+          }))),
+        }),
+      }),
+    }) as unknown as LocalSnapshotV1;
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: inputSnapshot,
+      binding: exactBinding(),
+      recognition: Object.freeze({ markerCount: 0, releases: Object.freeze([]) }),
+      closure: null,
+    });
+
+    expect(actual.packages.map(({ id, packageType }) => ({ id, packageType }))).toEqual([
+      { id: PACKAGE_ID, packageType: 'dlc' },
+      { id: modPackageId, packageType: 'mod' },
+      { id: hostPackageId, packageType: 'mod' },
+    ]);
+  });
+
   it('uses the ledger as the logical baseline for a recoverable split release', () => {
     const baseline = tavernSnapshot(null);
     if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');

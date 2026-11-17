@@ -6,7 +6,7 @@
 >
 > Cache amendment (2026-10-20): the gate's stages are unchanged, but its database, resolver drift and local browser stages run as Turbo tasks keyed on the sources they exercise and replay from cache when those sources already passed; `TURBO_FORCE=true` reruns them.
 >
-> Status: Superseded on 2026-07-28 by the user's decision to disable automatic GitHub CI.
+> Status: Accepted, as amended above. On 2026-07-28 the user's decision to disable automatic GitHub CI superseded this record's original secretless GitHub CI design; since then the record describes that retirement and the local push gate.
 >
 > Original date: 2026-07-27. Supersession date: 2026-07-28.
 >

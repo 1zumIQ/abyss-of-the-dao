@@ -24,6 +24,14 @@ const runtimeChrome =
 const domainMigrationImport =
   '[project]/apps/wiki/src/features/preferences/DomainMigrationImport.tsx';
 
+/** The boundary error reporting exactly these violations, each identified by its route and rule. */
+function boundaryViolations(...violations: string[]) {
+  return expect.objectContaining({
+    name: 'WikiRouteRuntimeBoundaryError',
+    violations: violations.map((violation) => expect.stringContaining(violation)),
+  });
+}
+
 afterEach(() => {
   for (const root of temporaryRoots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
@@ -89,8 +97,9 @@ describe('Wiki production route runtime boundaries', () => {
     expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).not.toThrow();
 
     writeSource(appRoot, '../../packages/ui/src/markdown.tsx', 'export const Markdown = () => null;');
-    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot))
-      .toThrow('/[version]/lore/[category]/[entry] must retain');
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).toThrow(boundaryViolations(
+      '/[version]/lore/[category]/[entry] must retain',
+    ));
   });
 
   it('rejects a transitive runtime import added to a directory client entry', () => {
@@ -100,8 +109,10 @@ describe('Wiki production route runtime boundaries', () => {
       entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
     });
     writeSource(appRoot, 'src/Shared.tsx', "export { Markdown } from '@fixture/ui/markdown';");
-    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot))
-      .toThrow('/[version]/fortunes must not include');
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).toThrow(boundaryViolations(
+      '/[version]/fortunes must not include',
+      '/[version]/lore must not include',
+    ));
   });
 
   it('excludes type-only and lazy imports from initial client reachability', () => {
@@ -137,6 +148,7 @@ describe('Wiki production route runtime boundaries', () => {
       entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
     });
     rmSync(path.join(appRoot, 'src/Markdown.tsx'));
+    // A plain operator error with no code; the message is the only signal of this check.
     expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).toThrow(/Missing.*client.*graph/u);
   });
 
@@ -239,10 +251,10 @@ describe('Wiki production route runtime boundaries', () => {
     writeFileSync(sourcePath, 'export default function RootLayout() {}');
     const future = new Date(Date.now() + 60_000);
     utimesSync(sourcePath, future, future);
+    // Freshness failures are plain operator errors: the message says which check
+    // failed and the command that fixes it.
     expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next'))
-      .toThrow(/stale/);
-    expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next'))
-      .toThrow(/build:vercel/);
+      .toThrow(/stale: [\s\S]*build:vercel/u);
     expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next', true))
       .not.toThrow();
 

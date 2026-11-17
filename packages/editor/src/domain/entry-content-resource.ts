@@ -2,6 +2,7 @@ import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+  WORKSHOP_ENTRY_RESOURCE_KINDS,
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
   type WorkshopEntryResourceKind,
@@ -41,8 +42,10 @@ export async function prepareWorkshopEntryContentResource(input: Readonly<{
   const options = { scriptEditingEnabled: input.scriptAuthoringEnabled };
   const imported = parseTavernJsonImportEntry(text, { ...options, type: input.resourceKind });
   if (!imported) {
-    const otherKind = input.resourceKind === 'regex' ? 'script' : 'regex';
-    throw parseTavernJsonImportEntry(text, { ...options, type: otherKind })
+    const isOtherKind = WORKSHOP_ENTRY_RESOURCE_KINDS.some((kind) => (
+      kind !== input.resourceKind && parseTavernJsonImportEntry(text, { ...options, type: kind }) !== null
+    ));
+    throw isOtherKind
       ? new WorkshopImageError('ENTRY_CONTENT_KIND_MISMATCH', 'Entry content is another entry kind')
       : new WorkshopImageError('ENTRY_CONTENT_INVALID', 'Entry content is not one importable native entry');
   }

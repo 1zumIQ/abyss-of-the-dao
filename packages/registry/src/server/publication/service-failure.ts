@@ -2,8 +2,10 @@ import 'server-only';
 
 import type {
   ClassifiedPublicationWorkflowFailure,
-  PublicationFailureV1,
 } from '@daoyuan/publication/domain';
+import type {
+  PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 import type { PublicationPersistenceResult } from '@daoyuan/publication/server/persistence';
 
 import { RegistryIndexCompositionError } from './index-composer';
@@ -15,23 +17,16 @@ import {
 import { RegistryReleaseDocumentProjectionError } from './release-document-projector';
 
 type RegistryFailureClassification = PublicationFailureV1['classification'];
-type RegistryPublicationServiceErrorOptions = ErrorOptions & Readonly<{
-  retryAfterMs?: number;
-}>;
-
 class RegistryPublicationServiceError extends Error {
-  readonly retryAfterMs: number | undefined;
-
   constructor(
     readonly code: string,
     readonly classification: RegistryFailureClassification,
     readonly retryable: boolean,
     readonly safeMessage: string,
-    options?: RegistryPublicationServiceErrorOptions,
+    options?: ErrorOptions,
   ) {
     super(safeMessage, options);
     this.name = 'RegistryPublicationServiceError';
-    this.retryAfterMs = options?.retryAfterMs;
   }
 }
 
@@ -40,7 +35,7 @@ export function serviceError(
   classification: RegistryFailureClassification,
   retryable: boolean,
   safeMessage: string,
-  options?: RegistryPublicationServiceErrorOptions,
+  options?: ErrorOptions,
 ): RegistryPublicationServiceError {
   return new RegistryPublicationServiceError(
     code,
@@ -51,7 +46,7 @@ export function serviceError(
   );
 }
 
-export function pointerUncertain(options?: RegistryPublicationServiceErrorOptions) {
+export function pointerUncertain(options?: ErrorOptions) {
   return serviceError(
     'REGISTRY_CURRENT_POINTER_UNCERTAIN',
     'finalization',
@@ -70,7 +65,7 @@ export function releaseRequestInvalid() {
   );
 }
 
-export function signingConfigurationInvalid(options?: RegistryPublicationServiceErrorOptions) {
+export function signingConfigurationInvalid(options?: ErrorOptions) {
   return serviceError(
     'REGISTRY_SIGNING_CONFIGURATION_INVALID',
     'configuration',
@@ -164,9 +159,6 @@ export function classifyRegistryPublicationFailure(
         retryable: error.retryable,
         safeMessage: error.safeMessage,
       }),
-      ...(error.retryAfterMs === undefined
-        ? {}
-        : { retryAfterMs: error.retryAfterMs }),
     });
   }
   if (error instanceof RegistryPublicationPersistenceError) {

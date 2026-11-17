@@ -14,15 +14,13 @@ import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
-  WorkshopDrawer,
-  WorkshopDrawerClose,
-  WorkshopDrawerContent,
-  WorkshopDrawerDescription,
-  WorkshopDrawerTitle,
-  WorkshopDrawerTrigger,
+  WorkshopSideDrawerContent,
+  WorkshopSideDrawerDescription,
+  WorkshopSideDrawerTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 
 import { getEditorSections, editorSectionForLocator, validationLocatorPath } from '../routes';
 import { useDraftCoordinatorSelector } from '../state';
@@ -110,7 +108,7 @@ function validationStatus(
   return validation.summary.gate === 'passed' ? translate(messages, locale, "validationstatus.currentContentPassedChecks") : translate(messages, locale, "validationstatus.currentContentHasIssues");
 }
 
-function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }) {
+function IssueRow({ draftId, issue, onNavigate }: { draftId: string; issue: AuthoringIssue; onNavigate(): void }) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const SEVERITY_COPY = { error: translateCopy("severityCopy.error"), warning: translateCopy("severityCopy.warning"), info: translateCopy("severityCopy.notice") } as const;
@@ -126,14 +124,13 @@ function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }
         ) : null}
       </div>
       <p className="c-ed-issues__message">{issue.message}</p>
-      <WorkshopDrawerClose asChild>
-        <NavigationLink
-          className="c-ed-issues__link"
-          href={validationLocatorPath(draftId, issue.locator)}
-        >
-          {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(issue.locator, locale) })}
-        </NavigationLink>
-      </WorkshopDrawerClose>
+      <NavigationLink
+        className="c-ed-issues__link"
+        href={validationLocatorPath(draftId, issue.locator)}
+        onClick={onNavigate}
+      >
+        {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(issue.locator, locale) })}
+      </NavigationLink>
     </li>
   );
 }
@@ -184,33 +181,35 @@ export function AuthoringIssuesDrawer({
   );
 
   return (
-    <WorkshopDrawer open={open} onOpenChange={setOpen}>
-      <WorkshopDrawerTrigger asChild>
-        <Button
-          type="button"
-          variant={compact ? 'ghost' : 'outline'}
-          size={triggerSize}
-          className={triggerClassName}
-          aria-label={compact ? triggerLabel : undefined}
-          title={compact ? triggerLabel : undefined}
-          data-has-issues={issues.length > 0 ? 'true' : 'false'}
-          disabled={issues.length === 0}
-        >
-          {compact ? (
-            <CompactIssuesIndicator count={issues.length} mobileShell={mobileShell} />
-          ) : triggerLabel}
-        </Button>
-      </WorkshopDrawerTrigger>
-      <WorkshopDrawerContent
+    <SideDrawer open={open} onOpenChange={setOpen} swipeDirection="right">
+      <SideDrawerTrigger
+        disabled={issues.length === 0}
+        render={(
+          <Button
+            type="button"
+            variant={compact ? 'ghost' : 'outline'}
+            size={triggerSize}
+            className={triggerClassName}
+            aria-label={compact ? triggerLabel : undefined}
+            title={compact ? triggerLabel : undefined}
+            data-has-issues={issues.length > 0 ? 'true' : 'false'}
+          />
+        )}
+      >
+        {compact ? (
+          <CompactIssuesIndicator count={issues.length} mobileShell={mobileShell} />
+        ) : triggerLabel}
+      </SideDrawerTrigger>
+      <WorkshopSideDrawerContent
         className="c-ed-issues"
         aria-label={translateCopy("authoringissuesdrawer.issueList")}
         closeLabel={translateCopy("authoringissuesdrawer.closeIssueList")}
       >
         <WorkshopOverlayHeader>
-          <WorkshopDrawerTitle>{translateCopy("authoringissuesdrawer.issueList")}</WorkshopDrawerTitle>
-          <WorkshopDrawerDescription>
+          <WorkshopSideDrawerTitle>{translateCopy("authoringissuesdrawer.issueList")}</WorkshopSideDrawerTitle>
+          <WorkshopSideDrawerDescription>
             {validationStatus(validation, revision, locale)}
-          </WorkshopDrawerDescription>
+          </WorkshopSideDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody className="c-ed-issues__body">
           {stale ? (
@@ -227,7 +226,7 @@ export function AuthoringIssuesDrawer({
                 <h3 className="c-section-label">{section.label}</h3>
                 <ul className="c-ed-issues__list">
                   {items.map((issue) => (
-                    <IssueRow draftId={draftId} issue={issue} key={issue.id} />
+                    <IssueRow draftId={draftId} issue={issue} key={issue.id} onNavigate={() => { setOpen(false); }} />
                   ))}
                 </ul>
               </section>
@@ -245,7 +244,7 @@ export function AuthoringIssuesDrawer({
             />
           ) : null}
         </WorkshopOverlayBody>
-      </WorkshopDrawerContent>
-    </WorkshopDrawer>
+      </WorkshopSideDrawerContent>
+    </SideDrawer>
   );
 }

@@ -7,7 +7,7 @@ import { Button } from '@daoyuan/ui/button';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { useState } from 'react';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { HelpHint } from '@daoyuan/ui/help-hint';
@@ -55,7 +55,7 @@ export function PackageCoverControl({
   const renderedMessage = presentMessage(message);
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const cover = controller.snapshot.value.find(
-    (asset) => asset.path === WORKSHOP_COVER_ASSET_PATH,
+    (asset) => asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH,
   ) ?? null;
 
   const saveMessage = presentDraftSaveMessage(controller.snapshot.message, locale);
@@ -82,7 +82,7 @@ export function PackageCoverControl({
           : {
               kind: 'create',
               label: translateCopy("packagecovercontrol.packageCover"),
-              path: WORKSHOP_COVER_ASSET_PATH,
+              path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
             },
         onProgress,
       });
@@ -158,7 +158,7 @@ export function PackageCoverControl({
         </div>
         {cover ? (
           <div className="c-basic-cover__metadata">
-            <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
+            <code className="c-mono">{WORKSHOP_DYMOD_COVER_ASSET_PATH}</code>
             <span>
               {cover.width} × {cover.height}{' '}
               <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength, locale)}</span>

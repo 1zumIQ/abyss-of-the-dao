@@ -101,7 +101,7 @@ function createStore<Access extends WorkshopBlobAccess>(
     ...readStore,
     async put(input) {
       requireWriteSize(input);
-      const object = await runWorkshopR2Bounded(input.signal, () => bucket.put(
+      const put = () => bucket.put(
         input.pathname,
         input.body,
         {
@@ -115,7 +115,11 @@ function createStore<Access extends WorkshopBlobAccess>(
             cacheControl: cacheControl(access, input.cacheControlMaxAge),
           },
         },
-      ));
+      );
+      input.signal?.throwIfAborted();
+      const object = input.waitForCompletion
+        ? await put()
+        : await runWorkshopR2Bounded(input.signal, put);
       if (object === null) throw new WorkshopBlobPreconditionFailedError();
       const verifiedSha256 = input.expectedSha256 === undefined
         ? undefined
@@ -133,7 +137,12 @@ function createStore<Access extends WorkshopBlobAccess>(
           throw new WorkshopBlobPreconditionFailedError();
         }
       }
-      await runWorkshopR2Bounded(options?.signal, () => bucket.delete(pathname));
+      if (options?.waitForCompletion) {
+        options.signal?.throwIfAborted();
+        await bucket.delete(pathname);
+      } else {
+        await runWorkshopR2Bounded(options?.signal, () => bucket.delete(pathname));
+      }
     },
   });
   return store;
@@ -153,22 +162,20 @@ async function putPointer(
 ) {
   const pathname = buildRegistryCurrentBlobPathname();
   requireWriteSize({ ...input, pathname });
-  const object = await runWorkshopR2Bounded(
-    input.signal,
-    () => bucket.put(
-      pathname,
-      input.body,
-      {
-        onlyIf: input.expectedEtag === undefined
-          ? { etagDoesNotMatch: '*' }
-          : { etagMatches: normalizeWorkshopBlobEtag(input.expectedEtag) },
-        httpMetadata: {
-          contentType: input.contentType,
-          contentDisposition: 'inline',
-          cacheControl: cacheControl('private', input.cacheControlMaxAge),
-        },
+  input.signal?.throwIfAborted();
+  const object = await bucket.put(
+    pathname,
+    input.body,
+    {
+      onlyIf: input.expectedEtag === undefined
+        ? { etagDoesNotMatch: '*' }
+        : { etagMatches: normalizeWorkshopBlobEtag(input.expectedEtag) },
+      httpMetadata: {
+        contentType: input.contentType,
+        contentDisposition: 'inline',
+        cacheControl: cacheControl('private', input.cacheControlMaxAge),
       },
-    ),
+    },
   );
   return object === null
     ? null

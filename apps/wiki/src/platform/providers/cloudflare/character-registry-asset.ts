@@ -34,6 +34,7 @@ export async function serveCharacterRegistryAsset(
   for (const [key, value] of Object.entries(CHARACTER_REGISTRY_HEADERS)) {
     headers.set(key, value);
   }
+  if (!response.ok && response.status !== 304) headers.set('Cache-Control', 'no-store');
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

@@ -8,9 +8,11 @@ import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
 import {
   WORKSHOP_CHARACTER_POOL_SLOTS,
   WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   getWorkshopLegacyCharacterPools,
 } from '@daoyuan/card-data/character-pools';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 describe('Workshop legacy character pools', () => {
   it.each(WORKSHOP_CHARACTER_POOL_CORE_VERSIONS)('uses the permanent applause identities for every %s candidate', (coreVersion) => {

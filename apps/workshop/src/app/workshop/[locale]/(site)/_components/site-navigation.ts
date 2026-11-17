@@ -129,7 +129,8 @@ export function buildWorkshopSiteNavigation(
       },
     }),
     directory: isDirectoryListing(pathname),
-    workspace: ['/workshop/configurations', '/workshop/drafts', '/workshop/review']
+    // Review pages sit in the management frame, which sets its own width like administration.
+    workspace: ['/workshop/configurations', '/workshop/drafts']
       .some((root) => pathname === root || pathname.startsWith(`${root}/`)),
   };
 }

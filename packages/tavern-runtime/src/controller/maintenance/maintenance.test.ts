@@ -6,7 +6,7 @@ import {
   type WorkshopTavernInstallationInspectionV1,
 } from '@daoyuan/domain/tavern';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopTavernAdapter,
@@ -443,6 +443,11 @@ const doctorScenarios: readonly Readonly<{
   },
 ];
 
+/** Captures the console line a failure test expects; each test asserts its own. */
+function captureConsoleErrors() {
+  return vi.spyOn(console, 'error').mockImplementation(() => undefined);
+}
+
 describe('Workshop Tavern installation maintenance', () => {
   describe.each(doctorScenarios)('doctor sets for $name', (scenario) => {
     it('offers the mirrored records and refuses incomplete sets', async () => {
@@ -714,6 +719,7 @@ describe('Workshop Tavern installation maintenance', () => {
   });
 
   it('reports a failure after a successful write as partial and stops the plan', async () => {
+    const errors = captureConsoleErrors();
     const adapter = twoClaimants();
     adapter.failRebind = true;
     const harness = await connect(adapter);
@@ -744,9 +750,11 @@ describe('Workshop Tavern installation maintenance', () => {
         verification: { status: 'not-reached' },
       },
     });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared maintenance failed'), expect.anything());
   });
 
   it('fails verification when the final inspection lacks the planned result', async () => {
+    const errors = captureConsoleErrors();
     const adapter = twoClaimants();
     adapter.ignoreRebind = true;
     const harness = await connect(adapter);
@@ -766,9 +774,11 @@ describe('Workshop Tavern installation maintenance', () => {
       partial: true,
       evidence: { verification: { status: 'mismatch', slot: 'installations' } },
     });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared maintenance failed'), expect.anything());
   });
 
   it('fails verification when a detach persists more than the Binding removed', async () => {
+    const errors = captureConsoleErrors();
     const adapter = twoClaimants();
     adapter.detachDropsLedger = true;
     const harness = await connect(adapter);
@@ -792,9 +802,11 @@ describe('Workshop Tavern installation maintenance', () => {
         verification: { status: 'mismatch', slot: 'installations' },
       },
     });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared maintenance failed'), expect.anything());
   });
 
   it('fences the remaining writes when the character changes', async () => {
+    const errors = captureConsoleErrors();
     const adapter = twoClaimants();
     const harness = await connect(adapter);
     const prepared = await prepareRepairs(harness, await harness.inspect(), [
@@ -820,6 +832,7 @@ describe('Workshop Tavern installation maintenance', () => {
       code: 'partial-apply',
       partial: true,
     }));
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared maintenance failed'), expect.anything());
   });
 
   it('holds the single writer against every other business action', async () => {

@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -8,7 +9,6 @@ import { z } from 'zod';
 export const AUTH_BROWSER_SCHEMA_VERSION = 2 as const;
 
 export const AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth';
-export const LEGACY_AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth:v1';
 
 export const authSessionKeySchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 
@@ -32,7 +32,8 @@ const authSessionUnauthenticatedReasonSchema = z.enum([
 const authSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
   z.object({
     authenticated: z.literal(false),
-    reason: authSessionUnauthenticatedReasonSchema,
+    // Shipped responses may omit the reason.
+    reason: authSessionUnauthenticatedReasonSchema.default('unknown'),
   }),
   z.object({
     authenticated: z.literal(true),
@@ -41,66 +42,24 @@ const authSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
     expiresAt: canonicalIsoTimestampSchema,
   }),
 ]);
-const compatibleAuthSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
-  z.object({
-    authenticated: z.literal(false),
-    reason: authSessionUnauthenticatedReasonSchema.optional(),
-  }),
-  z.object({
-    authenticated: z.literal(true),
-    profile: authProfileSchema,
-    sessionKey: authSessionKeySchema,
-    expiresAt: canonicalIsoTimestampSchema,
-  }),
-]);
-const authSessionResponseEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  compatibleAuthSessionResponseDataSchema,
-);
 const authSessionResponsePersistedSchema = z.union([
-  authSessionResponseEnvelopeSchema,
-  createUnversionedLegacySchema(compatibleAuthSessionResponseDataSchema),
+  createEnvelopeSchema(AUTH_BROWSER_SCHEMA_VERSION, authSessionResponseDataSchema),
+  createUnversionedLegacySchema(authSessionResponseDataSchema),
 ]);
-
-type CompatibleAuthSessionResponse = z.infer<typeof compatibleAuthSessionResponseDataSchema>;
-
-function normalizeAuthSessionResponse(
-  response: CompatibleAuthSessionResponse,
-): AuthSessionResponse {
-  if (response.authenticated) return response;
-  return { authenticated: false, reason: response.reason ?? 'unknown' };
-}
 
 export const authSessionResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authSessionResponseDataSchema,
   persistedSchema: authSessionResponsePersistedSchema,
-  migrate: (persisted) => normalizeAuthSessionResponse(
-    'schemaVersion' in persisted ? persisted.data : persisted,
-  ),
+  migrate: (response) => response,
 });
 
 const authSessionBroadcastDataSchema = z.object({
   type: z.literal('session-changed'),
 });
-const authSessionBroadcastEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authSessionBroadcastDataSchema,
-);
-const legacyAuthSessionBroadcastSchema = z.object({
-  schemaVersion: z.literal(1),
-  type: z.literal('session-changed'),
-});
-const authSessionBroadcastPersistedSchema = z.union([
-  authSessionBroadcastEnvelopeSchema,
-  legacyAuthSessionBroadcastSchema,
-]);
-
-const authSessionBroadcastCodec = createVersionedEnvelopeCodec({
+const authSessionBroadcastCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authSessionBroadcastDataSchema,
-  persistedSchema: authSessionBroadcastPersistedSchema,
-  migrate: () => ({ type: 'session-changed' as const }),
 });
 
 export type AuthProfile = z.infer<typeof authProfileSchema>;
@@ -117,10 +76,6 @@ export function encodeAuthSessionResponse(value: AuthSessionResponse) {
 export function decodeAuthSessionResponse(value: unknown): AuthSessionResponse | null {
   const decoded = authSessionResponseCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
-}
-
-export function isAuthSessionResponse(value: unknown): value is AuthSessionResponse {
-  return authSessionResponseDataSchema.safeParse(value).success;
 }
 
 export function isAuthSessionKey(value: unknown): value is string {

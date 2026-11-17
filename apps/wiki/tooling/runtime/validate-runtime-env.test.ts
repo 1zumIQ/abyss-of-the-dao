@@ -12,7 +12,7 @@ function validEnv(overrides: Record<string, string | undefined> = {}) {
     DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
     DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
     DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-secret-sentinel',
-    APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
+    CONSUMER_SUBJECT_HMAC_SECRET: HMAC_SECRET,
     KV_REST_API_URL: 'https://redis-secret-host.example',
     KV_REST_API_TOKEN: 'redis-token-sentinel',
     ...overrides,
@@ -81,9 +81,20 @@ describe('runtime environment validation', () => {
     ]);
   });
 
+  it('accepts the catalog source switch only when unset, assets or kv', () => {
+    for (const value of [undefined, 'assets', 'kv']) {
+      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_WIKI_DATASET_SOURCE: value }))).toEqual([]);
+    }
+    for (const value of ['', 'KV', 'r2']) {
+      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_WIKI_DATASET_SOURCE: value }))).toEqual([
+        { category: 'Catalog', variable: 'DAOYUAN_WIKI_DATASET_SOURCE' },
+      ]);
+    }
+  });
+
   it('keeps the applause secret out of the Auth schema', () => {
-    expect(validateRuntimeEnvironment(validEnv({ APPLAUSE_IP_HMAC_SECRET: undefined }))).toEqual([
-      { category: 'Applause', variable: 'APPLAUSE_IP_HMAC_SECRET' },
+    expect(validateRuntimeEnvironment(validEnv({ CONSUMER_SUBJECT_HMAC_SECRET: undefined }))).toEqual([
+      { category: 'Applause', variable: 'CONSUMER_SUBJECT_HMAC_SECRET' },
     ]);
   });
 
@@ -101,7 +112,7 @@ describe('runtime environment validation', () => {
       DAOYUAN_AUTH_ORIGIN: 'https://user:password@example.com/path',
       DAOYUAN_DISCORD_CLIENT_ID: 'discord-id-sentinel',
       DAOYUAN_DISCORD_CLIENT_SECRET: ' discord-secret-sentinel ',
-      APPLAUSE_IP_HMAC_SECRET: 'hmac-secret-sentinel',
+      CONSUMER_SUBJECT_HMAC_SECRET: 'hmac-secret-sentinel',
       KV_REST_API_URL: 'https://user:password@redis-secret-host.example?token=secret',
       KV_REST_API_TOKEN: ' redis-token-sentinel ',
     });
@@ -112,7 +123,7 @@ describe('runtime environment validation', () => {
     expect(issues).toContainEqual({ category: 'Auth', variable: 'DAOYUAN_AUTH_ORIGIN' });
     expect(issues).toContainEqual({ category: 'Auth', variable: 'DAOYUAN_DISCORD_CLIENT_ID' });
     expect(issues).toContainEqual({ category: 'Auth', variable: 'DAOYUAN_DISCORD_CLIENT_SECRET' });
-    expect(issues).toContainEqual({ category: 'Applause', variable: 'APPLAUSE_IP_HMAC_SECRET' });
+    expect(issues).toContainEqual({ category: 'Applause', variable: 'CONSUMER_SUBJECT_HMAC_SECRET' });
     expect(issues).toContainEqual({ category: 'Redis', variable: 'KV_REST_API_URL' });
     expect(issues).toContainEqual({ category: 'Redis', variable: 'KV_REST_API_TOKEN' });
     for (const sentinel of [

@@ -11,9 +11,7 @@ import type { ComponentProps } from 'react';
 import { memo, useDeferredValue, useMemo } from 'react';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 
-import type {
-  WorkshopAuthoringAssetDescriptorV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 import {
   tryResolvePackageResourceReference,
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,

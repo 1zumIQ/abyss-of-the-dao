@@ -8,19 +8,6 @@ import {
   type RealmTier,
 } from './contracts';
 
-export {
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-  type CharacterImageSize,
-  type CharacterImage,
-  type CharacterRecord,
-  type Gender,
-  type PortraitAsset,
-  type RealmTier,
-  type World,
-} from './contracts';
-
 export const XUANTIAN_REALM_TIERS = [
   '凡人',
   '炼气期',
@@ -134,7 +121,7 @@ export function normalizeRealmTier(value: string | undefined): RealmTier {
   return realmPatterns.find(([, pattern]) => pattern.test(text))?.[0] ?? '未知';
 }
 
-export function displayRealmLabel(realm: string | undefined, realmTier: RealmTier): string {
+export function displayRealmLabel(realm: string | undefined, realmTier: string): string {
   const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
   return label || realmTier;
 }

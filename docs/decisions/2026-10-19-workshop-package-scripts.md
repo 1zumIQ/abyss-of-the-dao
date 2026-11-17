@@ -1,6 +1,6 @@
 # ADR: Add native character scripts as Workshop entries
 
-> Status: Proposed; product choices agreed on 2026-10-19. Implemented, not yet
+> Status: Accepted; product choices agreed on 2026-10-19. Implemented, not yet
 > deployed: milestones M1 and M2 delivered on 2026-10-26, M3 (preview and
 > installation) and M4 (end-to-end verification and readiness) on 2026-10-27;
 > see the specification's readiness and deployment order.

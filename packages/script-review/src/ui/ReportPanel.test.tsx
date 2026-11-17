@@ -23,9 +23,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 import { ScriptReviewReportPanel } from './ReportPanel';
 import { ScriptSourceProvider } from './ScriptSource';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 const { attemptId, badgeEntryId } = scriptReviewReportFixtureIds;
 const RLO = String.fromCodePoint(0x202e);
+const en = (key: ScriptReviewMessageKey, parameters?: MessageParameters) => (
+  translate(scriptReviewMessages, 'en', key, parameters)
+);
+const copyName = (key: 'copy' | 'copied') => translate(uiMessages, 'en', key);
+/** Any "Show N hidden lines" / "Hide N lines" toggle. */
+const contextToggle = new RegExp(
+  `^(${[en('comment.expand', { count: 0 }), en('comment.collapse', { count: 0 })].map((name) => name.replace('0', '\\d+')).join('|')})$`,
+  'u',
+);
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -49,6 +59,12 @@ function withSnippet(snippet: string): ScriptReviewReportDataV1 {
       comment.title === 'Dynamic code evaluation' ? { ...comment, snippet } : comment
     )),
   };
+}
+
+/** The value listed under a report fact's term. */
+function factOf(container: HTMLElement, term: string): HTMLElement {
+  const index = within(container).getAllByRole('term').findIndex((element) => element.textContent === term);
+  return within(container).getAllByRole('definition')[index]!;
 }
 
 function present(report: ScriptReviewReportDataV1): ScriptReviewReportAvailability {
@@ -119,11 +135,11 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     const evaluation = within(original).getByRole('article', { name: 'Dynamic code evaluation' });
     expect(evaluation).toHaveTextContent(message('risk.high'));
     expect(evaluation).toHaveTextContent(message('comment.location', { startLine: 4, startColumn: 3, endLine: 4, endColumn: 17 }));
-    expect(evaluation).toHaveTextContent('JS-X-Ray');
+    expect(evaluation).toHaveTextContent(message('comment.source.js-x-ray'));
     expect(evaluation).toHaveTextContent(message('comment.demonstrated'));
     expect(within(original).getByRole('group', { name: message('comment.snippet') })).toHaveTextContent('eval(payload);');
     expect(within(comments).getByRole('article', { name: 'Payload fetched before evaluation' }))
-      .toHaveTextContent('Agent');
+      .toHaveTextContent(message('comment.source.agent'));
     expect(within(derived).getByRole('article', { name: 'Encoded literal' })).toBeInTheDocument();
     expect(within(comments).getByRole('article', { name: 'Upload of chat history' }))
       .toHaveTextContent(message('comment.hypothesis'));
@@ -179,7 +195,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     expect(failure).toHaveTextContent(message('failure.title', { stage: message('stage.classification') }));
     expect(failure).toHaveTextContent('SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE');
     expect(failure).toHaveTextContent(message('failure.retryable'));
-    expect(failure).toHaveTextContent(locale === 'zh' ? '风险分类暂时不可用' : 'Risk classification is unavailable');
+    expect(failure).toHaveTextContent(locale === 'zh' ? '风险分类不可用' : 'Risk classification unavailable');
     expect(failure).not.toHaveTextContent(scriptReviewClassificationFailureFixture.safeMessage);
     expect(panel).toHaveTextContent(message('completion.incomplete'));
     expect(section(message('comments.heading', { count: 0 }))).toHaveTextContent(message('comments.noneIncomplete'));
@@ -251,10 +267,10 @@ describe('ScriptReviewReportPanel system failures', () => {
       code: 'SCRIPT_REVIEW_FUTURE_FAILURE', stage: 'dispatch', retryable: true, safeMessage: diagnostic,
     } });
     const notice = within(panel).getByRole('alert');
-    expect(notice).toHaveTextContent('此分析步骤未完成');
+    expect(notice).toHaveTextContent('此步骤未完成');
     expect(notice).not.toHaveTextContent(diagnostic);
     act(() => { setClientLocale('en'); });
-    expect(notice).toHaveTextContent('This analysis step did not complete');
+    expect(notice).toHaveTextContent('This step did not complete');
     expect(notice).not.toHaveTextContent(diagnostic);
   });
 
@@ -273,12 +289,12 @@ describe('ScriptReviewReportPanel system failures', () => {
 describe('ScriptReviewReportPanel code blocks', () => {
   it('shows a multi-line snippet from its own lines, without an extra last line', () => {
     const report = withSnippet('first();\n\nthird();\n');
-    const { panel } = renderPanel('en', { status: 'completed' }, present({
+    const { panel, message } = renderPanel('en', { status: 'completed' }, present({
       ...report,
       comments: report.comments.filter(({ title }) => title === 'Dynamic code evaluation'),
     }));
     const evaluation = within(panel).getByRole('article', { name: 'Dynamic code evaluation' });
-    const snippet = within(codeViewOf(evaluation)).getByRole('group', { name: 'Code snippet' });
+    const snippet = within(codeViewOf(evaluation)).getByRole('group', { name: message('comment.snippet') });
     const lines = [...snippet.querySelectorAll('[aria-current="location"]')];
     expect(lines.map(({ textContent }) => textContent)).toEqual(['first();', '\n', 'third();']);
   });
@@ -289,7 +305,7 @@ describe('ScriptReviewReportPanel code blocks', () => {
     // The highlighted identifier appears separately only after the real tokenizer settles.
     await within(code).findByText('eval', { exact: true });
     expect(within(code).getByRole('mark')).toHaveTextContent('⟨U+202E⟩');
-    expect(within(code).getByRole('group', { name: 'Code snippet' })).toHaveTextContent('eval(⟨U+202E⟩);');
+    expect(within(code).getByRole('group', { name: en('comment.snippet') })).toHaveTextContent('eval(⟨U+202E⟩);');
     expect(code.textContent).not.toContain(RLO);
   });
 
@@ -298,10 +314,10 @@ describe('ScriptReviewReportPanel code blocks', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     const { panel } = renderPanel('en', { status: 'completed' }, present(withSnippet(`eval(payload${RLO});`)));
     const code = codeViewOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
-    fireEvent.click(within(code).getByRole('button', { name: 'Copy' }));
+    fireEvent.click(within(code).getByRole('button', { name: copyName('copy') }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('eval(payload⟨U+202E⟩);'));
     expect(writeText).not.toHaveBeenCalledWith(expect.stringContaining(RLO));
-    expect(await within(code).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(await within(code).findByRole('button', { name: copyName('copied') })).toBeInTheDocument();
   });
 });
 
@@ -343,7 +359,7 @@ describe('ScriptReviewReportPanel code context', () => {
 
   it('shows the cited line among its surrounding lines', async () => {
     const article = renderWithSource(async () => source);
-    const snippet = within(article).getByRole('group', { name: 'Code snippet' });
+    const snippet = within(article).getByRole('group', { name: en('comment.snippet') });
     await waitFor(() => expect(snippet).toHaveTextContent('const payload = load();'));
     expect(snippet).toHaveTextContent('done();');
     expect([...snippet.querySelectorAll('[aria-current="location"]')].map(({ textContent }) => textContent)).toContain('  eval(payload);');
@@ -353,40 +369,38 @@ describe('ScriptReviewReportPanel code context', () => {
     renderReport(async (entryId) => scriptReviewScriptSourceFixtures[entryId] ?? null, completedScriptReviewReport());
     const original = codeViewOf(screen.getByRole('article', { name: 'Dynamic code evaluation' }));
     await waitFor(() => expect(original).toHaveTextContent('let rounds = 0;'));
-    expect(original).not.toHaveTextContent('Only the cited excerpt is available');
+    expect(original).not.toHaveTextContent(en('comment.excerptOnly'));
     expect(within(original).getAllByRole('article')).toHaveLength(3);
-    expect(within(original).getByRole('group', { name: 'Code snippet' }).textContent)
+    expect(within(original).getByRole('group', { name: en('comment.snippet') }).textContent)
       .toMatch(/eval\(payload\);[\s\S]*Dynamic code evaluation[\s\S]*let rounds = 0;/u);
 
     const upload = codeViewOf(screen.getByRole('article', { name: 'Upload of chat history' }));
     await waitFor(() => expect(upload).toHaveTextContent('collectChat());'));
     expect(codeViewOf(screen.getByRole('article', { name: 'Encoded literal' })))
-      .toHaveTextContent('Only the cited excerpt is available');
+      .toHaveTextContent(en('comment.excerptOnly'));
   });
 
   it('never shows text that does not match the stored snippet as its context', async () => {
     const article = renderWithSource(async () => source.replace('eval(payload)', 'safe(payload)'));
-    await waitFor(() => expect(article).toHaveTextContent('Only the cited excerpt is available'));
-    const snippet = within(article).getByRole('group', { name: 'Code snippet' });
+    await waitFor(() => expect(article).toHaveTextContent(en('comment.excerptOnly')));
+    const snippet = within(article).getByRole('group', { name: en('comment.snippet') });
     expect(snippet).toHaveTextContent('eval(payload);');
     expect(snippet).not.toHaveTextContent('safe(payload)');
-    expect(within(article).queryByRole('button', { name: /^(Show|Hide) \d+ /u })).toBeNull();
-    expect(article).not.toHaveTextContent('Lines not shown');
+    expect(within(article).queryByRole('button', { name: contextToggle })).toBeNull();
   });
 
   it('falls back to the excerpt when the text cannot be read', async () => {
     const article = renderWithSource(async () => { throw new Error('unavailable'); });
-    await waitFor(() => expect(article).toHaveTextContent('Only the cited excerpt is available'));
-    expect(within(article).getByRole('group', { name: 'Code snippet' })).toHaveTextContent('eval(payload);');
-    expect(within(article).queryByRole('button', { name: /^(Show|Hide) \d+ /u })).toBeNull();
-    expect(article).not.toHaveTextContent('Lines not shown');
+    await waitFor(() => expect(article).toHaveTextContent(en('comment.excerptOnly')));
+    expect(within(article).getByRole('group', { name: en('comment.snippet') })).toHaveTextContent('eval(payload);');
+    expect(within(article).queryByRole('button', { name: contextToggle })).toBeNull();
   });
 
   it('marks hidden characters in surrounding lines too', async () => {
     const article = renderWithSource(async () => source.replace('// two', `// ${RLO}two`));
     await waitFor(() => expect(within(article).getByText('⟨U+202E⟩')).toBeInTheDocument());
     expect(article.textContent).not.toContain(RLO);
-    expect(article).toHaveTextContent('Contains hidden or bidirectional characters');
+    expect(article).toHaveTextContent(en('comment.hidden'));
   });
 
   it.each(['en', 'zh'] as const)('expands and collapses leading, middle and trailing source gaps in %s', async (locale) => {
@@ -423,7 +437,7 @@ describe('ScriptReviewReportPanel code context', () => {
     const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 7' }));
     await waitFor(() => expect(code).toHaveTextContent('source_2();'));
     for (const number of [1, 13, 25]) expect(code).toHaveTextContent(`source_${number}();`);
-    expect(within(code).queryByRole('button', { name: /^(Show|Hide) \d+ /u })).toBeNull();
+    expect(within(code).queryByRole('button', { name: contextToggle })).toBeNull();
   });
 
   it('copies only visible source and marks hidden characters revealed by expansion', async () => {
@@ -434,7 +448,7 @@ describe('ScriptReviewReportPanel code context', () => {
       renderReport(async () => review.source.replace('source_16();', `source_16(${RLO});`), review.report);
       const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 10' }));
       const toggle = await within(code).findByRole('button', { name: 'Show 14 hidden lines' });
-      const copy = within(code).getByRole('button', { name: 'Copy' });
+      const copy = within(code).getByRole('button', { name: copyName('copy') });
       await act(async () => { fireEvent.click(copy); });
       expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('source_10();'));
       expect(writeText).toHaveBeenLastCalledWith(expect.not.stringContaining('source_16'));
@@ -511,16 +525,14 @@ describe('ScriptReviewReportPanel cards', () => {
   });
 
   it('keeps the attempt and question set in the details', () => {
-    const { panel } = renderPanel('en', { status: 'completed' }, present(completedScriptReviewReport()));
-    const details = panel.querySelector('details')!;
-    expect(details).toHaveTextContent(attemptId);
-    expect(details).toHaveTextContent('script-review-risk-v1');
+    const { panel, message } = renderPanel('en', { status: 'completed' }, present(completedScriptReviewReport()));
+    expect(factOf(panel, message('panel.attempt'))).toHaveTextContent(attemptId);
+    expect(factOf(panel, message('details.questionSet'))).toHaveTextContent('script-review-risk-v1');
   });
 
   it('names each model in the details without its provider, effort or role', () => {
     const { panel, message } = renderPanel('en', { status: 'completed' }, present(completedScriptReviewReport()));
-    const models = within(panel.querySelector('details')!).getByText(message('details.models')).closest('div')!;
-    expect(within(models).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual(['gpt-6-luna', 'review-model']);
+    expect(within(factOf(panel, message('details.models'))).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual(['gpt-6-luna', 'review-model']);
   });
 
   it('lists every check in dependency order with its outcome', () => {
@@ -538,7 +550,8 @@ describe('ScriptReviewReportPanel cards', () => {
     ['takes the bypass path after a bypass', bypassedScriptReviewReport, 'flow.taken'],
   ] as const)('%s', (_name, build, bypassStatus) => {
     const { section, message } = renderPanel('en', { status: 'completed' }, present(build()));
-    const bypass = within(section(message('checks.heading'))).getByText(message('flow.bypass')).closest('li')!;
+    const bypass = within(section(message('checks.heading'))).getAllByRole('listitem')
+      .find((node) => within(node).queryByText(message('flow.bypass')) !== null);
     expect(bypass).toHaveTextContent(message(bypassStatus));
   });
 
@@ -553,11 +566,11 @@ describe('ScriptReviewReportPanel cards', () => {
 describe('ScriptReviewReportPanel prose', () => {
   it('renders model prose without raw HTML, images or links outside the report', () => {
     const report = completedScriptReviewReport();
-    const { section } = renderPanel('en', { status: 'completed' }, present({
+    const { section, message } = renderPanel('en', { status: 'completed' }, present({
       ...report,
       overallReview: 'Overview <script>alert(1)</script> ![tracker](https://evil.example/x.png) [approve](#approve)',
     }));
-    const overview = section('Overall review');
+    const overview = section(message('agent.overallReview'));
     expect(within(overview).queryByRole('img')).toBeNull();
     // Raw HTML is dropped, so no script element exists to run.
     expect(overview.querySelector('script')).toBeNull();

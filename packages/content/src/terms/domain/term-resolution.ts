@@ -1,8 +1,8 @@
-export type TermResolutionKind = 'character' | 'lore';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
 export type TermResolutionCandidate = {
   id: string;
-  kind: TermResolutionKind;
+  kind: WikiEntryKind;
   title: string;
   terms: readonly string[];
   href: string;
@@ -243,7 +243,7 @@ function priorityValue(candidate: TermResolutionCandidate): number {
   return candidate.kind === 'character' ? DEFAULT_CHARACTER_PRIORITY : DEFAULT_LORE_PRIORITY;
 }
 
-function kindRank(kind: TermResolutionKind): number {
+function kindRank(kind: WikiEntryKind): number {
   return kind === 'character' ? 0 : 1;
 }
 

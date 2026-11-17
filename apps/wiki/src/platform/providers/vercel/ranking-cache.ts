@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { getCache } from '@vercel/functions';
+import type { ApplauseEnvironment } from '@daoyuan/applause/application';
 import {
   createApplauseRankingCache,
-  type ApplauseEnvironment,
   type ApplauseRankingSnapshotCache,
 } from '@daoyuan/applause/server/ranking-cache';
 

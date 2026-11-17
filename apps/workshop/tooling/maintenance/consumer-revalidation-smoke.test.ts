@@ -91,6 +91,8 @@ function successfulFetch() {
   });
 }
 
+// Smoke failures are plain errors whose message is the operator's report (no code
+// field), so these tests pin the phrase that names the failed check.
 describe('Workshop consumer revalidation smoke', () => {
   it('warms both representations before one Queue publication and proves both transitions', async () => {
     const warmed = new Set<Representation>();
@@ -398,6 +400,7 @@ describe('Workshop consumer revalidation smoke command', () => {
     [{ target: 'preview', page: PACKAGE_PATH, control: CONTROL_PATH }],
     [{ target: 'preview', request: 'not-a-uuid', page: PACKAGE_PATH, control: CONTROL_PATH }],
   ])('rejects incomplete or invalid input %j', (options) => {
+    // The usage line is the CLI's operator-facing contract.
     expect(() => workshopRevalidationSmokeCommand(options)).toThrow('requires --target');
   });
 });

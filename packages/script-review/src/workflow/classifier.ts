@@ -2,14 +2,11 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/script-review/server/persistence';
 
-import {
-  SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
-  type ScriptReviewEvidence,
-  type ScriptReviewPreAgentStages,
-  type ScriptReviewToolStage,
-} from './stages';
+import type { ScriptReviewEvidence, ScriptReviewPreAgentStages } from './stages';
+import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 
 /**
  * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow,
@@ -213,7 +210,8 @@ export type ScriptReviewDecisionsAnswer =
 /**
  * One script's answers, in question order. A refusal is never read as zero
  * risk. A response that is malformed or does not answer each question exactly
- * once throws, so the core's bounded retries apply.
+ * once throws, so the stage's step retries apply; the gateway cannot retry an
+ * answer it received.
  */
 export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecisionsAnswer {
   const identified = decisionsModelSchema.safeParse(body);
@@ -244,8 +242,9 @@ export type ScriptReviewClassifierResult =
 
 /**
  * The configured Decisions runtime: one request through the environment's AI
- * Gateway, which retries it as the call asks. Transport, gateway and provider
- * errors that remain throw.
+ * Gateway, which retries it as the call asks. Those are the request's only
+ * retries: transport, gateway and provider errors that remain throw as final,
+ * so a Workflow step does not ask again.
  */
 export type ScriptReviewClassifier = Readonly<{
   decide(call: Readonly<{
@@ -254,7 +253,7 @@ export type ScriptReviewClassifier = Readonly<{
     /** Opaque identities that correlate gateway logs with the attempt, never submitted content. */
     metadata: Readonly<{ attemptId: string; entryId: string; questionSetId: string }>;
     timeoutMs: number;
-    retries: typeof SCRIPT_REVIEW_MODEL_REQUEST_RETRY;
+    retries: typeof AGENT_MODEL_REQUEST_RETRY;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
 
@@ -268,7 +267,7 @@ export async function classifyScriptReviewRequest(
     request: input.request,
     metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
     timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
-    retries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
+    retries: AGENT_MODEL_REQUEST_RETRY,
   });
   return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
 }

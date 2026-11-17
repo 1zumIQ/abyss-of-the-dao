@@ -11,7 +11,7 @@ import {
   workshopReleasePublicationObjects,
   workshopReleasePublications,
 } from './publication';
-import { workshopRegistryHeads, workshopRegistrySnapshots } from './registry';
+import { workshopRegistryHeads, workshopRegistryObjects, workshopRegistrySnapshots } from './registry';
 import {
   workshopSubmissions,
   workshopValidationRuns,
@@ -61,10 +61,24 @@ export const workshopSubmissionLineage = pgView(
   sql`${workshopValidationSnapshots.snapshotId} = ${workshopValidationRuns.snapshotId}`,
 ));
 
+const {
+  objectPlanCount,
+  objectPlanHash,
+  objectPlanSealedAt,
+  createdAt,
+  updatedAt,
+  ...publicationFenceColumns
+} = getTableColumns(workshopReleasePublications);
+
 export const workshopReleasePublicationLineage = pgView(
   'workshop_release_publication_lineage',
 ).as((query) => query.select({
-  ...getTableColumns(workshopReleasePublications),
+  ...publicationFenceColumns,
+  objectPlanCount,
+  objectPlanHash,
+  objectPlanSealedAt,
+  createdAt,
+  updatedAt,
   workItemId: workshopSubmissions.workItemId,
   snapshotId: workshopValidationRuns.snapshotId,
   snapshotHash: workshopValidationSnapshots.snapshotHash,
@@ -202,11 +216,15 @@ export const workshopRegistryHeadProjection = pgView(
   ...getTableColumns(workshopRegistryHeads),
   environment: workshopRegistrySnapshots.environment,
   generation: workshopRegistrySnapshots.generation,
-  indexPathname: workshopRegistrySnapshots.indexPathname,
-  indexSha256: workshopRegistrySnapshots.indexSha256,
+  indexPathname: sql<string>`${workshopRegistryObjects.pathname}`.as('index_pathname'),
+  indexSha256: sql<string>`${workshopRegistryObjects.canonicalSha256}`.as('index_sha256'),
   descriptorHash: workshopRegistrySnapshots.descriptorHash,
   currentEtag: workshopRegistrySnapshots.publishedPointerEtag,
 }).from(workshopRegistryHeads).innerJoin(
   workshopRegistrySnapshots,
   sql`${workshopRegistrySnapshots.snapshotId} = ${workshopRegistryHeads.snapshotId}`,
+).innerJoin(
+  workshopRegistryObjects,
+  sql`${workshopRegistryObjects.objectId} = ${workshopRegistrySnapshots.indexObjectId}
+    and ${workshopRegistryObjects.environment} = ${workshopRegistrySnapshots.environment}`,
 ));

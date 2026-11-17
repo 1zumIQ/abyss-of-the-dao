@@ -1,20 +1,21 @@
 'use client';
 import { messages } from "./messages";
+import { messages as loreMessages } from '../lore/messages';
+import { modalMessages } from '@daoyuan/modal/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
-import { ModalBackdrop } from '@/features/modal/navigation/ModalBackdrop';
 import { useRouteModalOpeningState, type ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layout';
-import { deferModalCleanup, lockModalPageScrollWithReplayGuard, type DeferredModalCleanup } from '@daoyuan/modal/frame';
+import { deferModalCleanup, lockModalPageScrollWithReplayGuard, ModalFrameEnvelope, type DeferredModalCleanup } from '@daoyuan/modal/frame';
 import {
   hasWikiPortraitDimensions,
 } from '@/shared/character/portrait';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 
-const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
+const modalLoadingFactCells = Array.from({ length: 4 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);
 const portraitLoadingSkeleton = (
   <LoadingSkeleton
@@ -22,12 +23,6 @@ const portraitLoadingSkeleton = (
     data-testid="modal-loading-portrait-skeleton"
   />
 );
-
-function modalLoadingInfoCardClassName(index: number) {
-  if (index === 0) return 'c-info-grid__alias';
-  if (index === 4) return 'c-info-grid__gender';
-  return undefined;
-}
 
 export function CharacterModalLoadingState({
   image: imageProp,
@@ -71,11 +66,10 @@ export function CharacterModalLoadingState({
   }, []);
 
   return (
-    <ModalBackdrop onDismiss={onCancel}>
-      <div className="l-modal-wrapper">
+    <ModalFrameEnvelope onDismiss={onCancel}>
         <section
           ref={dialogRef}
-          className="c-character-modal c-modal-portrait c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
+          className="c-character-modal c-modal-frame__dialog c-modal-portrait c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
           style={mediaStyle}
           role="dialog"
           aria-modal="true"
@@ -139,11 +133,16 @@ export function CharacterModalLoadingState({
                 </div>
               </div>
 
-              <div className="c-info-grid c-info-grid--loading" aria-hidden="true">
-                {modalLoadingInfoCards.map((index) => (
-                  <div key={index} className={modalLoadingInfoCardClassName(index)}>
-                    <LoadingSkeleton className="c-skeleton--info-label" />
-                    <LoadingSkeleton className={index === 4 ? 'c-skeleton--info-value c-skeleton--info-value-long' : 'c-skeleton--info-value'} />
+              <div className="c-facts c-facts--loading" aria-hidden="true">
+                <div className="c-facts__aliases">
+                  <LoadingSkeleton className="c-skeleton--facts-label" />
+                  <LoadingSkeleton className="c-skeleton--facts-token" />
+                  <LoadingSkeleton className="c-skeleton--facts-token c-skeleton--facts-token-wide" />
+                </div>
+                {modalLoadingFactCells.map((index) => (
+                  <div key={index} className={index === 3 ? 'c-facts__cell c-facts__gender' : 'c-facts__cell'}>
+                    <LoadingSkeleton className="c-skeleton--facts-label" />
+                    <LoadingSkeleton className="c-skeleton--facts-value" />
                   </div>
                 ))}
               </div>
@@ -163,7 +162,6 @@ export function CharacterModalLoadingState({
 
         <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev" disabled aria-label={t('previousCharacterButton')} aria-hidden="true" tabIndex={-1} />
         <button type="button" className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next" disabled aria-label={t('nextCharacterButton')} aria-hidden="true" tabIndex={-1} />
-      </div>
 
       <span
         className="c-character-modal__mobile-scroll-arrow-container c-character-modal__mobile-scroll-arrow-container--loading"
@@ -174,19 +172,19 @@ export function CharacterModalLoadingState({
 
       <div role="status" className="sr-only">
         {t('readingCharacterDetails')}</div>
-    </ModalBackdrop>
+    </ModalFrameEnvelope>
   );
 }
 
+/** The Lore Modal's frame while its entry loads, with skeletons at the loaded sizes. */
 export function LoreModalLoadingState({
-  label: providedLabel,
   onCancel,
 }: {
-  label?: string;
   onCancel?: () => void;
 } = {}) {
-  const t = useTranslations(messages);
-  const label = providedLabel ?? t('openingLoreEntry');
+  const t = useTranslations(loreMessages);
+  const tModal = useTranslations(modalMessages);
+  const label = t('loadingEntry');
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
 
   useEffect(() => {
@@ -197,69 +195,51 @@ export function LoreModalLoadingState({
   }, []);
 
   return (
-    <ModalBackdrop onDismiss={onCancel}>
-      <div className="l-modal-wrapper">
+    <ModalFrameEnvelope onDismiss={onCancel}>
         <section
-          className="c-character-modal c-modal-frame__dialog c-modal-entry c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
+          className="c-modal-frame__dialog c-lore c-lore--loading"
           role="dialog"
           aria-modal="true"
           aria-label={label}
           aria-busy="true"
         >
-          <div className="c-character-modal__absolute-controls" aria-hidden={onCancel ? undefined : 'true'}>
+          <div className="c-lore__bar">
+            <span />
             {onCancel ? (
               <button
                 type="button"
-                className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
-                aria-label={t('cancelOpeningEntry')}
+                className="c-lore__control c-lore__close"
+                aria-label={tModal('closeDetails')}
+                title={tModal('closeDetails')}
                 onClick={onCancel}
               >
                 <X aria-hidden="true" className="size-5" />
               </button>
             ) : (
-              <LoadingSkeleton className="c-skeleton--icon-button" />
+              <LoadingSkeleton className="c-lore__control" />
             )}
           </div>
-
-          <div className="c-character-modal__content c-modal-entry__content c-lore-modal__content c-scroll-region">
-            <div className="c-character-modal__summary c-modal-entry__summary c-lore-modal__summary">
-              <div className="c-character-modal__header">
-                <div className="c-character-modal__title-stack">
-                  <div className="c-character-modal__title-row">
-                    <LoadingSkeleton className="c-skeleton--modal-title" />
-                    <LoadingSkeleton className="c-skeleton--version-tag" />
-                    <LoadingSkeleton className="c-skeleton--badge" />
-                  </div>
-                </div>
-              </div>
-
-              <div className="c-info-grid c-info-grid--loading c-lore-info-grid" aria-hidden="true">
-                <div>
-                  <LoadingSkeleton className="c-skeleton--info-label" />
-                  <LoadingSkeleton className="c-skeleton--info-value" />
-                </div>
-                <div className="c-info-grid__alias">
-                  <LoadingSkeleton className="c-skeleton--info-label" />
-                  <LoadingSkeleton className="c-skeleton--info-value c-skeleton--info-value-long" />
-                </div>
-              </div>
-            </div>
-
-            <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading" aria-hidden="true">
-              {modalLoadingSections.map((index) => (
-                <div className="c-markdown c-markdown--loading" key={index}>
-                  <LoadingSkeleton className="c-skeleton--markdown-heading" />
-                  <LoadingSkeleton className="c-skeleton--line" />
-                  <LoadingSkeleton className={index === 1 ? 'c-skeleton--line c-skeleton--line-short' : 'c-skeleton--line c-skeleton--line-medium'} />
-                </div>
-              ))}
-            </section>
+          <div className="c-lore__media">
+            <LoadingSkeleton className="c-lore__sk c-lore__sk--media" />
           </div>
+          <div className="c-lore__content">
+            <header className="c-lore__header">
+              <div className="c-lore__title-row">
+                <LoadingSkeleton className="c-lore__sk c-lore__sk--title" />
+                <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
+                <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
+              </div>
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--toggle" />
+            </header>
+            <div className="c-lore__keys">
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--label" />
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--key" />
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--key c-lore__sk--key-wide" />
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--key" />
+            </div>
+          </div>
+          <div role="status" className="sr-only">{label}</div>
         </section>
-      </div>
-
-      <div role="status" className="sr-only">
-        {t('readingLoreEntry')}</div>
-    </ModalBackdrop>
+    </ModalFrameEnvelope>
   );
 }

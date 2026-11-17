@@ -6,6 +6,7 @@ afterEach(() => { document.body.replaceChildren(); });
 
 describe('creator failure diagnostics', () => {
   it('keeps errors raised in the Tavern window realm, including their causes', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const frame = document.createElement('iframe');
     document.body.append(frame);
     const tavern = frame.contentWindow as Window & typeof globalThis;
@@ -20,6 +21,7 @@ describe('creator failure diagnostics', () => {
 
     const direct = creatorFailureOf(helper, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
     expect(direct.diagnostic).toContain('error: Error: Helper rejected the write');
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('edit-draft failed'), helper);
   });
 
   it('logs an unreported failure once with the trace its diagnostic shows', () => {

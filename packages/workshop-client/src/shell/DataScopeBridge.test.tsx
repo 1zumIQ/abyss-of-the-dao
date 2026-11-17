@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { BrowserAuthFacade, BrowserAuthSnapshot } from '@daoyuan/auth/browser';
 import {
   act,
   fireEvent,
@@ -7,11 +8,10 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import useSWR, { useSWRConfig, type ScopedMutator } from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import {
-  beforeEach,
   describe,
   expect,
   it,
@@ -19,27 +19,62 @@ import {
 } from 'vitest';
 
 import { DataScopeBridge } from './DataScopeBridge';
+import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
-const state = vi.hoisted(() => ({
-  revision: 0,
-  sessionKey: undefined as string | undefined,
-}));
-
-vi.mock('./useWorkshopBrowserAuth', () => ({
-  useWorkshopBrowserAuth: () => ({
-    snapshot: {
-      sessionRevision: state.revision,
-      ...(state.sessionKey
-        ? { session: { sessionKey: state.sessionKey } }
-        : {}),
+/**
+ * An auth facade that only publishes snapshots: the bridge observes the
+ * session it reports and nothing else.
+ */
+function createSessionFacade() {
+  const listeners = new Set<() => void>();
+  let snapshot: BrowserAuthSnapshot = {
+    status: 'unauthenticated',
+    sessionRevision: 0,
+    consumerAuthorizations: [],
+    flow: { generation: 0, phase: 'idle' },
+  };
+  const facade = {
+    start: () => undefined,
+    stop: () => undefined,
+    setSurface: () => undefined,
+    loadSession: async () => ({ kind: 'unauthenticated', reason: 'missing' }),
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
     },
-  }),
-}));
+    subscribeLoginResults: () => () => undefined,
+    subscribeSessionChanges: () => () => undefined,
+    getSnapshot: () => snapshot,
+  } as unknown as BrowserAuthFacade;
+  return {
+    facade,
+    /** Reports a session refresh (`revision`) for the account `sessionKey`. */
+    publish(revision: number, sessionKey: string) {
+      snapshot = {
+        ...snapshot,
+        status: 'authenticated',
+        sessionRevision: revision,
+        session: { sessionKey } as NonNullable<BrowserAuthSnapshot['session']>,
+      };
+      act(() => { for (const listener of listeners) listener(); });
+    },
+  };
+}
 
-beforeEach(() => {
-  state.revision = 0;
-  state.sessionKey = undefined;
-});
+function renderBridge(children: ReactNode, revision: number, sessionKey: string) {
+  const auth = createSessionFacade();
+  const tree = (next: ReactNode) => (
+    <WorkshopBrowserAuthProvider createFacade={() => auth.facade}>
+      <DataScopeBridge>{next}</DataScopeBridge>
+    </WorkshopBrowserAuthProvider>
+  );
+  auth.publish(revision, sessionKey);
+  const view = render(tree(children));
+  return {
+    publish: auth.publish,
+    rerender: (next: ReactNode) => view.rerender(tree(next)),
+  };
+}
 
 function PrivateDataProbe({
   read,
@@ -47,7 +82,7 @@ function PrivateDataProbe({
   read: () => Promise<string>;
 }>) {
   const { data } = useSWR(['private-data'], read);
-  return <span data-testid="private-data">{data ?? 'loading'}</span>;
+  return <output aria-label="Private data">{data ?? 'loading'}</output>;
 }
 
 function WorkspaceInteractionProbe({
@@ -86,7 +121,7 @@ function InfiniteDataProbe({
     ),
     read,
   );
-  return <span data-testid="infinite-data">{data?.[0] ?? 'loading'}</span>;
+  return <output aria-label="Infinite data">{data?.[0] ?? 'loading'}</output>;
 }
 
 function GlobalMutateProbe({
@@ -101,192 +136,132 @@ function GlobalMutateProbe({
   return null;
 }
 
+function privateData(): HTMLElement {
+  return screen.getByRole('status', { name: 'Private data' });
+}
+
 describe('DataScopeBridge', () => {
-  it('keeps the scope for a same-account refresh and rotates it for new authority', async () => {
-    const readFirst = vi.fn(async () => 'account-a');
-    const readSecond = vi.fn(async () => 'account-b');
+  describe('cache scope', () => {
+    it('keeps cached data across a same-account session refresh', async () => {
+      const read = vi.fn(async () => 'account-a');
+      const bridge = renderBridge(<PrivateDataProbe read={read} />, 1, 'account-a-session-key');
+      await waitFor(() => expect(privateData()).toHaveTextContent('account-a'));
 
-    state.revision = 1;
-    state.sessionKey = 'account-a-session-key';
-    const view = render(
-      <DataScopeBridge>
-        <PrivateDataProbe read={readFirst} />
-      </DataScopeBridge>,
-    );
-    expect(await screen.findByText('account-a')).toBeInTheDocument();
-    expect(readFirst).toHaveBeenCalledOnce();
+      bridge.publish(2, 'account-a-session-key');
 
-    state.revision = 2;
-    view.rerender(
-      <DataScopeBridge>
-        <PrivateDataProbe read={readFirst} />
-      </DataScopeBridge>,
-    );
-    expect(screen.getByTestId('private-data')).toHaveTextContent('account-a');
-    expect(readFirst).toHaveBeenCalledOnce();
+      expect(privateData()).toHaveTextContent('account-a');
+      expect(read).toHaveBeenCalledOnce();
+    });
 
-    state.revision = 3;
-    state.sessionKey = 'account-b-session-key';
-    view.rerender(
-      <DataScopeBridge>
-        <PrivateDataProbe read={readSecond} />
-      </DataScopeBridge>,
-    );
-    await waitFor(() => expect(readSecond).toHaveBeenCalledOnce());
-    expect(await screen.findByText('account-b')).toBeInTheDocument();
-    expect(readFirst).toHaveBeenCalledOnce();
+    it('reads again under a new account', async () => {
+      const readFirst = vi.fn(async () => 'account-a');
+      const readSecond = vi.fn(async () => 'account-b');
+      const bridge = renderBridge(<PrivateDataProbe read={readFirst} />, 1, 'account-a-session-key');
+      await waitFor(() => expect(privateData()).toHaveTextContent('account-a'));
+
+      bridge.rerender(<PrivateDataProbe read={readSecond} />);
+      bridge.publish(3, 'account-b-session-key');
+
+      await waitFor(() => expect(privateData()).toHaveTextContent('account-b'));
+      expect(readSecond).toHaveBeenCalledOnce();
+      expect(readFirst).toHaveBeenCalledOnce();
+    });
   });
 
   it('keeps a late response from the previous account out of the new scope', async () => {
     let resolveFirst: (value: string) => void = () => undefined;
     let resolveSecond: (value: string) => void = () => undefined;
-    const first = new Promise<string>((resolve) => {
-      resolveFirst = resolve;
-    });
-    const second = new Promise<string>((resolve) => {
-      resolveSecond = resolve;
-    });
+    const first = new Promise<string>((resolve) => { resolveFirst = resolve; });
+    const second = new Promise<string>((resolve) => { resolveSecond = resolve; });
     const readFirst = vi.fn(() => first);
     const readSecond = vi.fn(() => second);
-
-    state.revision = 10;
-    state.sessionKey = 'account-a-session-key';
-    const view = render(
-      <DataScopeBridge>
-        <PrivateDataProbe read={readFirst} />
-      </DataScopeBridge>,
-    );
+    const bridge = renderBridge(<PrivateDataProbe read={readFirst} />, 10, 'account-a-session-key');
     await waitFor(() => expect(readFirst).toHaveBeenCalledOnce());
 
-    state.revision = 11;
-    state.sessionKey = 'account-b-session-key';
-    view.rerender(
-      <DataScopeBridge>
-        <PrivateDataProbe read={readSecond} />
-      </DataScopeBridge>,
-    );
+    bridge.rerender(<PrivateDataProbe read={readSecond} />);
+    bridge.publish(11, 'account-b-session-key');
     await waitFor(() => expect(readSecond).toHaveBeenCalledOnce());
-
     await act(async () => {
       resolveFirst('account-a');
       await first;
     });
-    expect(screen.getByTestId('private-data')).toHaveTextContent('loading');
+    expect(privateData()).toHaveTextContent('loading');
 
     await act(async () => {
       resolveSecond('account-b');
       await second;
     });
-    expect(screen.getByTestId('private-data')).toHaveTextContent('account-b');
-    expect(screen.queryByText('account-a')).not.toBeInTheDocument();
+    expect(privateData()).toHaveTextContent('account-b');
   });
 
-  it('preserves private state and focus across refresh and account-scope rotation', () => {
+  it.each([
+    { change: 'a same-account refresh', sessionKey: 'account-a-session-key' },
+    { change: 'an account-scope rotation', sessionKey: 'account-b-session-key' },
+  ])('keeps private state, focus and the mounted subtree across $change', ({ sessionKey }) => {
     const onMount = vi.fn();
     const onUnmount = vi.fn();
-    state.revision = 30;
-    state.sessionKey = 'account-a-session-key';
-    const view = render(
-      <DataScopeBridge>
-        <WorkspaceInteractionProbe
-          onMount={onMount}
-          onUnmount={onUnmount}
-        />
-      </DataScopeBridge>,
+    const bridge = renderBridge(
+      <WorkspaceInteractionProbe onMount={onMount} onUnmount={onUnmount} />,
+      30,
+      'account-a-session-key',
     );
     const input = screen.getByRole('textbox', { name: 'Private workspace input' });
     fireEvent.change(input, { target: { value: '尚未提交的内容' } });
     input.focus();
 
-    state.revision = 31;
-    view.rerender(
-      <DataScopeBridge>
-        <WorkspaceInteractionProbe
-          onMount={onMount}
-          onUnmount={onUnmount}
-        />
-      </DataScopeBridge>,
-    );
-    expect(input).toHaveValue('尚未提交的内容');
-    expect(input).toHaveFocus();
-    expect(onMount).toHaveBeenCalledOnce();
-    expect(onUnmount).not.toHaveBeenCalled();
+    bridge.publish(31, sessionKey);
 
-    state.revision = 32;
-    state.sessionKey = 'account-b-session-key';
-    view.rerender(
-      <DataScopeBridge>
-        <WorkspaceInteractionProbe
-          onMount={onMount}
-          onUnmount={onUnmount}
-        />
-      </DataScopeBridge>,
-    );
     expect(input).toHaveValue('尚未提交的内容');
     expect(input).toHaveFocus();
     expect(onMount).toHaveBeenCalledOnce();
     expect(onUnmount).not.toHaveBeenCalled();
   });
 
-  it('scopes infinite data without changing its fetcher contract', async () => {
-    const readFirst = vi.fn(async () => 'account-a-page');
-    const readSecond = vi.fn(async () => 'account-b-page');
-    state.revision = 40;
-    state.sessionKey = 'account-a-session-key';
-    const view = render(
-      <DataScopeBridge>
-        <InfiniteDataProbe read={readFirst} />
-      </DataScopeBridge>,
-    );
-    expect(await screen.findByText('account-a-page')).toBeInTheDocument();
-    expect(readFirst).toHaveBeenCalledWith(['private-infinite-data', 0]);
+  describe('infinite data', () => {
+    it('passes its own key to the fetcher', async () => {
+      const read = vi.fn(async () => 'account-a-page');
+      renderBridge(<InfiniteDataProbe read={read} />, 40, 'account-a-session-key');
 
-    state.revision = 41;
-    view.rerender(
-      <DataScopeBridge>
-        <InfiniteDataProbe read={readFirst} />
-      </DataScopeBridge>,
-    );
-    expect(readFirst).toHaveBeenCalledOnce();
-
-    state.revision = 42;
-    state.sessionKey = 'account-b-session-key';
-    view.rerender(
-      <DataScopeBridge>
-        <InfiniteDataProbe read={readSecond} />
-      </DataScopeBridge>,
-    );
-    expect(await screen.findByText('account-b-page')).toBeInTheDocument();
-    expect(readSecond).toHaveBeenCalledWith(['private-infinite-data', 0]);
-  });
-
-  it('scopes global mutations while preserving their public key contract', async () => {
-    const read = vi.fn(async () => 'server-value');
-    const onGlobalMutate = vi.fn();
-    state.revision = 50;
-    state.sessionKey = 'account-a-session-key';
-    render(
-      <DataScopeBridge>
-        <GlobalMutateProbe onMutate={onGlobalMutate} />
-        <PrivateDataProbe read={read} />
-      </DataScopeBridge>,
-    );
-    expect(await screen.findByText('server-value')).toBeInTheDocument();
-    const globalMutate = onGlobalMutate.mock.lastCall?.[0] as
-      | ScopedMutator
-      | undefined;
-    expect(globalMutate).toBeDefined();
-
-    await act(async () => {
-      await globalMutate?.(
-        ['private-data'],
-        'optimistic-value',
-        { revalidate: false },
-      );
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Infinite data' }))
+        .toHaveTextContent('account-a-page'));
+      expect(read).toHaveBeenCalledWith(['private-infinite-data', 0]);
     });
 
-    expect(screen.getByTestId('private-data'))
-      .toHaveTextContent('optimistic-value');
+    it('keeps its cache on refresh and reads again under a new account', async () => {
+      const readFirst = vi.fn(async () => 'account-a-page');
+      const readSecond = vi.fn(async () => 'account-b-page');
+      const bridge = renderBridge(<InfiniteDataProbe read={readFirst} />, 40, 'account-a-session-key');
+      await waitFor(() => expect(readFirst).toHaveBeenCalledOnce());
+
+      bridge.publish(41, 'account-a-session-key');
+      expect(readFirst).toHaveBeenCalledOnce();
+      bridge.rerender(<InfiniteDataProbe read={readSecond} />);
+      bridge.publish(42, 'account-b-session-key');
+
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Infinite data' }))
+        .toHaveTextContent('account-b-page'));
+      expect(readSecond).toHaveBeenCalledWith(['private-infinite-data', 0]);
+    });
+  });
+
+  it('applies a global mutation through the public key', async () => {
+    const read = vi.fn(async () => 'server-value');
+    let globalMutate: ScopedMutator | undefined;
+    renderBridge(
+      <>
+        <GlobalMutateProbe onMutate={(mutate) => { globalMutate = mutate; }} />
+        <PrivateDataProbe read={read} />
+      </>,
+      50,
+      'account-a-session-key',
+    );
+    await waitFor(() => expect(privateData()).toHaveTextContent('server-value'));
+
+    await act(async () => {
+      await globalMutate?.(['private-data'], 'optimistic-value', { revalidate: false });
+    });
+
+    expect(privateData()).toHaveTextContent('optimistic-value');
     expect(read).toHaveBeenCalledOnce();
   });
 });

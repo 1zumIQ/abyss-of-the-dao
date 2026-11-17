@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { parse as parseDotenv } from 'dotenv';
-import { parse as parseJsonc } from 'jsonc-parser';
+import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
@@ -45,7 +45,7 @@ export function parseDeploymentInput(target: DeploymentTarget, value: unknown): 
   return parsed.data;
 }
 
-function withSessionSecret(environment: WranglerEnvironment, input: DeploymentInput): WranglerEnvironment {
+function withSessionSecret<T extends WranglerEnvironment>(environment: T, input: DeploymentInput): T {
   return { ...environment, vars: { ...environment.vars, DAOYUAN_AUTH_SESSION_SECRET: input.DAOYUAN_AUTH_SESSION_SECRET } };
 }
 
@@ -63,13 +63,19 @@ export function materializeWranglerConfig(
     main: resolve(root, config.main),
     alias: Object.fromEntries(Object.entries(config.alias ?? {}).map(([name, path]) => [name, resolve(root, path)])),
   };
-  if (target === 'production') return { ...located, ...withSessionSecret(located, input) };
-  const preview = config.env?.preview;
-  if (!preview) throw new Error('Wrangler config does not define preview.');
-  return { ...located, env: { ...config.env, preview: withSessionSecret(preview, input) } };
+  const environment = wranglerTargetEnvironment(config, target);
+  if (!environment) return withSessionSecret(located, input);
+  const selected = config.env?.[environment];
+  if (!selected) throw new Error(`Wrangler config does not define ${environment}.`);
+  return { ...located, env: { ...config.env, [environment]: withSessionSecret(selected, input) } };
 }
 
-export function wranglerArguments(target: DeploymentTarget, action: DeploymentAction, directory: string, root = projectRoot): string[] {
+export function wranglerArguments(
+  environment: string,
+  action: DeploymentAction,
+  directory: string,
+  root: string,
+): string[] {
   return [
     'deploy',
     ...(action === 'check' ? ['--dry-run', '--outdir', resolve(root, 'dist')] : []),
@@ -77,7 +83,7 @@ export function wranglerArguments(target: DeploymentTarget, action: DeploymentAc
     join(directory, 'wrangler.json'),
     '--cwd',
     root,
-    `--env=${target === 'preview' ? 'preview' : ''}`,
+    `--env=${environment}`,
   ];
 }
 
@@ -86,23 +92,12 @@ function notificationDeploymentInputPath(target: DeploymentTarget, root = projec
   return resolve(root, `.env.cloudflare.${target}`);
 }
 
-export function notificationWorkerName(target: DeploymentTarget): string {
-  return target === 'preview' ? 'daoyuan-notifications-preview' : 'daoyuan-notifications';
-}
-
 async function readDeploymentInput(target: DeploymentTarget, root: string): Promise<DeploymentInput> {
   const inputPath = notificationDeploymentInputPath(target, root);
   await access(inputPath, constants.R_OK).catch(() => {
     throw new Error(`Missing untracked deployment input: ${inputPath}`);
   });
   return parseDeploymentInput(target, parseDotenv(await readFile(inputPath, 'utf8')));
-}
-
-async function readWranglerConfig(root: string): Promise<WranglerConfig> {
-  const errors: Array<{ error: number; offset: number; length: number }> = [];
-  const config = parseJsonc(await readFile(resolve(root, 'wrangler.jsonc'), 'utf8'), errors, { allowTrailingComma: true }) as WranglerConfig;
-  if (errors.length > 0 || !config || typeof config !== 'object') throw new Error('Wrangler config is invalid.');
-  return config;
 }
 
 export type NotificationWranglerOptions = Readonly<{
@@ -128,12 +123,16 @@ export async function runNotificationWrangler(
 ): Promise<NotificationWranglerResult> {
   const root = options.projectRoot ?? projectRoot;
   const input = await readDeploymentInput(target, root);
-  const config = materializeWranglerConfig(target, await readWranglerConfig(root), input, root);
+  const source = readWranglerSource(root);
+  if (typeof source.main !== 'string') throw new Error('Wrangler config does not define a Worker entry.');
+  const config = materializeWranglerConfig(target, { ...source, main: source.main } as WranglerConfig, input, root);
+  const environment = wranglerTargetEnvironment(source, target);
+  const worker = wranglerWorkerName(source, environment);
 
   const directory = await mkdtemp(join(tmpdir(), 'daoyuan-wrangler-'));
   try {
     await writeFile(join(directory, 'wrangler.json'), `${JSON.stringify(config, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-    await options.runCommand(resolve(root, 'node_modules/.bin/wrangler'), wranglerArguments(target, action, directory, root), {
+    await options.runCommand(resolve(root, 'node_modules/.bin/wrangler'), wranglerArguments(environment, action, directory, root), {
       cwd: root,
       // Wrangler prints plaintext vars in its binding table at the default log level.
       environment: { ...options.environment, WRANGLER_LOG: 'error', WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs') },
@@ -141,7 +140,7 @@ export async function runNotificationWrangler(
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-  const result = { target, action, worker: notificationWorkerName(target) };
+  const result = { target, action, worker };
   return action === 'check' ? { ...result, outdir: resolve(root, 'dist') } : result;
 }
 

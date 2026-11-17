@@ -2,6 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import type { MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
+import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
@@ -175,8 +176,12 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   useAutosave(listController);
   const [selected, setSelected] = useState(initialEntry);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState<'all' | EntryType>('all');
-  const [query, setQuery] = useState('');
+  // Section links are plain routes, so the browser's filters are remembered per draft for the page's life.
+  const [browserFilters, setBrowserFilters] = useRememberedState<Readonly<{ type: 'all' | EntryType; query: string }>>(
+    `entry-browser-filters:${initialList.draftId}`,
+    { type: 'all', query: '' },
+  );
+  const { type: filter, query } = browserFilters;
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<FailureMessage | null>(null);
@@ -668,11 +673,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           ) : null}
           <div className="c-entries-browser__filters">
             <Input value={query} placeholder={translateCopy("entryworkspace.searchEntries")} aria-label={translateCopy("entryworkspace.searchEntries")} disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
-              setQuery(event.currentTarget.value);
+              setBrowserFilters({ type: filter, query: event.currentTarget.value });
               if (batchMode) setBatchSelection(new Set());
             }} />
             <NativeSelect value={filter} aria-label={translateCopy("entryworkspace.filterEntryTypes")} disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
-              setFilter(event.currentTarget.value as typeof filter);
+              setBrowserFilters({ type: event.currentTarget.value as typeof filter, query });
               if (batchMode) setBatchSelection(new Set());
             }}>
               <NativeSelectOption value="all">{translateCopy("entryworkspace.allTypes")}</NativeSelectOption>

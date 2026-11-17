@@ -5,12 +5,13 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 import { LocaleProvider, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/features/gallery/components/messages';
-import { GENDERS, WORLDS, REALM_TIERS, AFFILIATIONS } from '@daoyuan/content/character/domain';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { MobileShell, MobileShellChrome, MobileShellFilterMenuActions, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { Button } from '@daoyuan/ui/button';
 import { GalleryFilterSheet } from '@/features/gallery/components/FilterPanel';
+import { useBuiltinFilterGroups } from '@/features/gallery/components/builtin-filter-groups.testing';
 import { LoreMobileControls } from '@/features/lore/LoreDirectory';
+import { builtinLoreSource } from '@/features/lore/lore-source';
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) { return <a href={href} {...props} />; }
 const parameters = new URLSearchParams(window.location.search);
@@ -25,20 +26,7 @@ function Gallery() {
   const t = useTranslations(messages);
   const [open, setOpen] = useState(false);
   const focus = useRef<(() => void) | null>(null);
-  const [genders, onGendersChange] = useState(new Set(GENDERS));
-  const [worlds, onWorldsChange] = useState(new Set(WORLDS));
-  const [realms, onRealmsChange] = useState(new Set(REALM_TIERS));
-  const [affiliations, onAffiliationsChange] = useState(new Set(AFFILIATIONS));
-  const activeFilterCount = Number(genders.size !== GENDERS.length)
-    + Number(worlds.size !== WORLDS.length)
-    + Number(realms.size !== REALM_TIERS.length)
-    + Number(affiliations.size !== AFFILIATIONS.length);
-  function reset() {
-    onGendersChange(new Set(GENDERS));
-    onWorldsChange(new Set(WORLDS));
-    onRealmsChange(new Set(REALM_TIERS));
-    onAffiliationsChange(new Set(AFFILIATIONS));
-  }
+  const { groups, activeFilterCount, reset } = useBuiltinFilterGroups();
   return <>
     <MobileShellChrome title={t('characterFilters')} menu={{ label: t('characterFilters'), items: [{
       kind: 'custom', key: 'filters', content: <MobileShellFilterMenuActions
@@ -51,14 +39,14 @@ function Gallery() {
     <GalleryFilterSheet open={open} onOpenChange={setOpen} resultCount={286} totalCount={286}
       onCloseAutoFocus={(event) => { event.preventDefault(); focus.current?.(); }}
       canReset={activeFilterCount > 0} onReset={reset}
-      {...{ genders, onGendersChange, worlds, onWorldsChange, realms, onRealmsChange, affiliations, onAffiliationsChange }}
+      groups={groups}
     />
   </>;
 }
 
 function Lore() {
   const [query, onQueryChange] = useState('');
-  return <LoreMobileControls version="v53" query={query} onQueryChange={onQueryChange} filteredGroups={groups} />;
+  return <LoreMobileControls source={builtinLoreSource('v53')} query={query} onQueryChange={onQueryChange} filteredGroups={groups} />;
 }
 
 createRoot(document.getElementById('root')!).render(

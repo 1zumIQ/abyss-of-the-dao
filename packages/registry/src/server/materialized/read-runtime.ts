@@ -4,14 +4,16 @@ import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
   registryOpeningDirectoryPathnameSchemaV1,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  registryContentBaseUrlSchema,
-  registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   type RegistryTrustDomain,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registryContentBaseUrlSchema,
+  registryIndexPathnameSchemaV1,
+} from '@daoyuan/domain/registry/authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,
@@ -23,6 +25,7 @@ import {
 } from './release-document';
 import {
   createMaterializedRegistryReader,
+  type AuthenticatedRegistryCurrent,
   type MaterializedRegistryByteFetcher,
   type MaterializedRegistryCurrentPointerReader,
   type MaterializedRegistryReader,
@@ -45,6 +48,7 @@ export type WorkshopMaterializedRegistryFetch = (
 
 export type WorkshopMaterializedRegistryRuntime = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
+  readCurrent(): Promise<AuthenticatedRegistryCurrent>;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
   fetchOpeningDirectoryBytes: MaterializedOpeningDirectoryByteFetcher;
 }>;
@@ -365,6 +369,7 @@ export function createWorkshopMaterializedRegistryRuntime(
   });
   return Object.freeze({
     loadSnapshot,
+    readCurrent: loadSnapshot.readCurrent,
     fetchOpeningDirectoryBytes: createOpeningDirectoryByteFetcher(
       fetchImplementation, contentBaseUrl, immutableObjectTimeoutMilliseconds,
     ),

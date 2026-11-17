@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   createWorkshopPreviewRegistryResourceBytesPort,
@@ -100,4 +100,48 @@ describe('Preview closure resource admission and scheduling', () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe('ReleaseDocument reads on engines without AbortSignal.any', () => {
+  // Android WebView 114 lacks AbortSignal.any (#624); reads must still run and stay cancellable.
+  function withoutAbortSignalAny(run: () => Promise<void>): Promise<void> {
+    const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+    Reflect.deleteProperty(AbortSignal, 'any');
+    return run().finally(() => {
+      if (any) Object.defineProperty(AbortSignal, 'any', any);
+    });
+  }
+
+  it('reads every document', () => withoutAbortSignalAny(async () => {
+    const readBytes = vi.fn(async () => new Uint8Array([1]));
+    const port = createWorkshopPreviewRegistryResourceBytesPort({
+      assertResource: (resource) => resource,
+      readBytes,
+    });
+
+    await expect(port.fetchReleaseDocuments([
+      { url: 'https://content.example/release.json', byteLength: 1 },
+    ], { signal: new AbortController().signal })).resolves.toEqual([new Uint8Array([1])]);
+    expect(readBytes).toHaveBeenCalledTimes(1);
+  }));
+
+  it('forwards caller cancellation to the active read', () => withoutAbortSignalAny(async () => {
+    const caller = new AbortController();
+    const reason = new DOMException('caller left', 'AbortError');
+    let readSignal: AbortSignal | undefined;
+    const port = createWorkshopPreviewRegistryResourceBytesPort({
+      assertResource: (resource) => resource,
+      readBytes: (_resource, { signal }) => new Promise((_resolve, reject) => {
+        readSignal = signal;
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        caller.abort(reason);
+      }),
+    });
+
+    await expect(port.fetchReleaseDocuments([
+      { url: 'https://content.example/release.json', byteLength: 1 },
+    ], { signal: caller.signal })).rejects.toThrow();
+    expect(readSignal?.aborted).toBe(true);
+    expect(readSignal?.reason).toBe(reason);
+  }));
 });

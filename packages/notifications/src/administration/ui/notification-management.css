@@ -1,20 +1,4 @@
-/* Notification administration reuses page, section, row-list, empty-state, notice and
-   pagination primitives; this file adds only the audience avatar and delete dialog. */
-
-.c-notification-management__avatar {
-  display: grid;
-  place-items: center;
-  flex: 0 0 2.75rem;
-  height: 2.75rem;
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  background: var(--panel-raised);
-}
-
-.c-notification-management__avatar svg {
-  width: 1.25rem;
-  height: 1.25rem;
-}
+/* Notification administration dialogs; the lists have their own stylesheet. */
 
 .c-notification-management__dialog {
   display: grid;

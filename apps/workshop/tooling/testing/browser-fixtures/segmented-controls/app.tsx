@@ -24,7 +24,7 @@ if (rootSize > 0) document.documentElement.style.fontSize = `${rootSize}px`;
 function App() {
   const [sort, setSort] = useState<PublicDirectorySort>('latest');
   const [view, setView] = useState<MarkdownView>('source');
-  const [scope, setScope] = useState<'all' | 'installed'>('all');
+  const [scope, setScope] = useState<'all' | 'installed' | 'favorited'>('all');
   const [installedScope, setInstalledScope] = useState<'all' | 'updatable'>('all');
   const [width, setWidth] = useState(22);
   return (

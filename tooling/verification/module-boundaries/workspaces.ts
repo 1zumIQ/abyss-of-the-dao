@@ -32,7 +32,7 @@ export const workspaceBoundaryFile = 'module-boundaries.ts';
 export type WorkspaceBoundaries = {
   /** How the package exports map registers public entries (packages only). */
   packageEntries?: PackageEntryDerivation;
-  /** App-owned public entries; their import paths follow from the files. */
+  /** App-owned public entries; their import paths follow from the files or the `imports` map. */
   entries?: readonly AppEntryDefinition[];
   privateAreas?: readonly PrivateAreaDefinition[];
   /**
@@ -124,12 +124,16 @@ type LoadedWorkspace = {
 
 const defaultRepoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
+/** The `packages` patterns of pnpm-workspace.yaml: a directory or `<parent>/*`. */
+function workspacePatterns(workspaceManifest: string): string[] {
+  const block = workspaceManifest.match(/^packages:\n((?:[ \t]+-[^\n]*\n)+)/mu)?.[1] ?? '';
+  return [...block.matchAll(/-\s*['"]?([^'"\n]+?)['"]?\s*$/gmu)].map((match) => match[1]);
+}
+
 /** Project-relative workspace directories, following pnpm-workspace.yaml. */
 export function listWorkspaceDirs(repoRoot = defaultRepoRoot): string[] {
   const manifest = readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
-  const block = manifest.match(/^packages:\n((?:[ \t]+-[^\n]*\n)+)/mu)?.[1] ?? '';
-  const patterns = [...block.matchAll(/-\s*['"]?([^'"\n]+?)['"]?\s*$/gmu)].map((match) => match[1]);
-  return patterns.flatMap((pattern) => {
+  return workspacePatterns(manifest).flatMap((pattern) => {
     if (!pattern.endsWith('/*')) return [pattern];
     const parent = pattern.slice(0, -2);
     const absoluteParent = path.join(repoRoot, parent);
@@ -139,6 +143,21 @@ export function listWorkspaceDirs(repoRoot = defaultRepoRoot): string[] {
       .map((entry) => `${parent}/${entry.name}`);
   })
     .filter((dir) => existsSync(path.join(repoRoot, dir, 'package.json')))
+    .sort();
+}
+
+/**
+ * The workspace directories among a tree's project-relative files, such as a
+ * git revision's, matched as listWorkspaceDirs matches directories on disk.
+ */
+export function workspaceDirsAmong(workspaceManifest: string, files: readonly string[]): string[] {
+  const patterns = workspacePatterns(workspaceManifest);
+  return files
+    .filter((file) => path.posix.basename(file) === 'package.json')
+    .map((file) => path.posix.dirname(file))
+    .filter((dir) => patterns.some((pattern) => (
+      pattern.endsWith('/*') ? path.posix.dirname(dir) === pattern.slice(0, -2) : dir === pattern
+    )))
     .sort();
 }
 
@@ -258,7 +277,11 @@ function composeModuleBoundaryConfig(
     };
     const workspaceEntries = [
       ...(boundaries.packageEntries ? derivePackageEntries(repoRoot, dir, boundaries.packageEntries) : []),
-      ...deriveAppEntries(boundaries.entries ?? []),
+      ...deriveAppEntries(
+        repoRoot,
+        boundaries.entries ?? [],
+        (boundaries.privateAreas ?? []).map(({ sourceRoot }) => sourceRoot),
+      ),
     ];
     for (const entry of workspaceEntries) {
       owned(entry.sourceRoot, 'entry source root');
@@ -276,7 +299,7 @@ function composeModuleBoundaryConfig(
       testSupportEntries.push({
         id: entry.id,
         entryFile: entry.entryFile,
-        importPath: entry.importPath ?? appImportPath(entry.entryFile),
+        importPath: entry.importPath ?? appImportPath(repoRoot, entry.entryFile),
       });
     }
     srcTopLevelRoots.push(...(boundaries.srcTopLevelRoots ?? []).map((root) => owned(root, 'src root')));

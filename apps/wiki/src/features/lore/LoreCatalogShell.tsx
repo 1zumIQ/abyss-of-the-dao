@@ -12,40 +12,58 @@ import {
   type ReactNode,
 } from 'react';
 import { usePathname } from 'next/navigation';
-import type { VersionKey } from '@daoyuan/content/versioning';
 import { Button } from '@daoyuan/ui/button';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
 import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
-import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { LoreDirectory, LoreMobileControls } from "./LoreDirectory";
 import { LoreSearchResultsPage } from "./LoreDirectoryPages";
 import { useLoreSearchIndex } from '@/features/lore/useLoreSearchIndex';
 import { LoreSearchNavigationProvider } from '@/features/lore/LoreSearchNavigation';
+import {
+  isCurrentDocumentLocation,
+  regionAnchorClickTarget,
+  useRegionNavigation,
+} from '@/shared/shell/region-navigation';
+import { ReaderPendingSkeleton, RegionPendingOverlay } from '@/shared/shell/RegionPendingOverlay';
+import { LoreShellNavigationContext } from './lore-shell-navigation';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
+import {
+  isLoreEntryRoute,
+  isLoreShellPath,
+  listedLoreGroups,
+  loreEntrySearchKey,
+  useLoreSearchAvailable,
+  useOpenWorkshopLoreHref,
+  type LoreListGroup,
+  type LoreSource,
+} from './lore-source';
 
 type LoreCatalogShellProps = {
-  version: VersionKey;
-  groups: LoreCategoryGroup[];
+  source: LoreSource;
+  /** Every entry of the source, which its search index holds; a Workshop package narrows what is shown. */
+  groups: readonly LoreListGroup[];
   children: ReactNode;
 };
 
 type LoreSearchState = 'idle' | 'loading' | 'error' | 'ready';
 
 export function LoreCatalogShell({
-  version,
+  source,
   groups,
   children,
 }: LoreCatalogShellProps) {
   const t = useTranslations(messages);
   const pathname = publicPathname(usePathname() ?? '');
   const locationSearch = useCatalogLocationSearch();
+  const searchAvailable = useLoreSearchAvailable(source);
   const query = useMemo(
-    () => readLoreSearchQuery(locationSearch),
-    [locationSearch],
+    () => (searchAvailable ? readLoreSearchQuery(locationSearch) : ''),
+    [locationSearch, searchAvailable],
   );
   const setQuery = useCallback((value: string) => {
     replaceCatalogSearchQuery(value);
@@ -55,20 +73,21 @@ export function LoreCatalogShell({
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const isSearching = Boolean(normalizedQuery);
   const isEntryRoute = useMemo(
-    () => isLoreEntryPath(pathname),
-    [pathname],
+    () => isLoreEntryRoute(source, pathname),
+    [pathname, source],
   );
-  const baseEntries = useMemo(
+  const indexedEntries = useMemo(
     () => groups.flatMap((group) => group.entries),
     [groups],
   );
-  const expectedEntryIds = useMemo(
-    () => baseEntries.map((entry) => entry.id),
-    [baseEntries],
+  const listedGroups = useMemo(() => listedLoreGroups(source, groups), [groups, source]);
+  const baseEntries = useMemo(
+    () => listedGroups.flatMap((group) => group.entries),
+    [listedGroups],
   );
   const searchIndex = useLoreSearchIndex(
-    version,
-    expectedEntryIds,
+    source,
+    indexedEntries,
     deferredQuery,
     isSearching,
   );
@@ -80,16 +99,16 @@ export function LoreCatalogShell({
       ? rankCatalogSearchItems(
         baseEntries,
         searchIndex.state.hits,
-        (entry) => `lore:${entry.id}`,
+        loreEntrySearchKey,
       )
       : baseEntries,
     [baseEntries, searchIndex.state],
   );
   const filteredGroups = useMemo(
     () => searchState === 'ready'
-      ? groupRankedLoreEntries(groups, filteredEntries)
-      : groups,
-    [filteredEntries, groups, searchState],
+      ? groupRankedLoreEntries(listedGroups, filteredEntries)
+      : listedGroups,
+    [filteredEntries, listedGroups, searchState],
   );
   const totalCount = baseEntries.length;
   const searchProgress = getCatalogSearchProgress(searchIndex.state);
@@ -110,16 +129,19 @@ export function LoreCatalogShell({
     : null;
   const searchErrorRecoverable = searchIndex.state.status === 'error'
     && searchIndex.state.recoverable;
+  const openWorkshopLoreHref = useOpenWorkshopLoreHref();
+  const { pending: isNavigating, push: pushLoreHref } = useRegionNavigation();
   const handleLoreLinkClick = useCallback((event: MouseEvent<HTMLElement>) => {
-    preserveLoreSearchOnAnchorClick(event, query, version);
-  }, [query, version]);
+    followLoreAnchorClick(event, query, source, openWorkshopLoreHref, pushLoreHref);
+  }, [openWorkshopLoreHref, pushLoreHref, query, source]);
   const retrySearchIndex = searchIndex.retry;
 
   return (
+    <LoreShellNavigationContext.Provider value={pushLoreHref}>
     <SearchHighlightProvider query={isSearching ? deferredQuery : ''}>
       <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
         <LoreDirectory
-          version={version}
+          source={source}
           query={query}
           onQueryChange={setQuery}
           onSearchIntent={searchIndex.preload}
@@ -137,7 +159,13 @@ export function LoreCatalogShell({
           <section
             className="c-character-detail__reader-panel c-lore-page__reader"
             aria-label={t('loreContent')}
+            aria-busy={isNavigating || undefined}
           >
+            {isNavigating ? (
+              <RegionPendingOverlay>
+                <ReaderPendingSkeleton />
+              </RegionPendingOverlay>
+            ) : null}
             <CatalogSearchProgressStatus
               label={searchProgress && (!isEntryRoute || isSearchUpdating)
                 ? directoryStatusLabel
@@ -154,7 +182,7 @@ export function LoreCatalogShell({
             ) : null}
             {showSearchPage ? (
               <LoreSearchResultsPage
-                version={version}
+                source={source}
                 entries={filteredEntries}
                 totalCount={totalCount}
                 query={deferredQuery}
@@ -167,7 +195,7 @@ export function LoreCatalogShell({
               />
             ) : children}
             <LoreMobileControls
-              version={version}
+              source={source}
               query={query}
               onQueryChange={setQuery}
               onSearchIntent={searchIndex.preload}
@@ -178,6 +206,7 @@ export function LoreCatalogShell({
         </LoreSearchNavigationProvider>
       </article>
     </SearchHighlightProvider>
+    </LoreShellNavigationContext.Provider>
   );
 }
 
@@ -228,36 +257,36 @@ function LoreSearchInlineState({
   );
 }
 
-function isLoreEntryPath(pathname: string): boolean {
-  const segments = pathname.split('/').filter(Boolean);
-  return segments[1] === 'lore' && Boolean(segments[3]);
-}
-
-function preserveLoreSearchOnAnchorClick(
+/**
+ * A plain click on a link to a page this shell frames navigates in the shell's
+ * transition, so the reader shows its pending state while the directory stays
+ * in place, and keeps the search query. A Link navigates to its own `href`
+ * prop, so the shell pushes the rewritten target itself. A link to the
+ * Workshop list, whose category and package are query parameters of one
+ * stored page, moves there without a request.
+ */
+function followLoreAnchorClick(
   event: MouseEvent<HTMLElement>,
   query: string,
-  version: VersionKey,
+  source: LoreSource,
+  openWorkshopLoreHref: (href: string, history: 'push') => void,
+  pushLoreHref: (href: string) => void,
 ) {
-  if (!query.trim() || event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) {
+  const target = regionAnchorClickTarget(event);
+  if (!target) return;
+  const { anchor, url } = target;
+  if (!isLoreShellPath(source, url.pathname)) return;
+
+  if (query.trim() && !url.searchParams.has(LORE_SEARCH_QUERY_PARAM)) {
+    anchor.setAttribute('href', withLoreSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
+  }
+  const href = anchor.getAttribute('href')!;
+  if (source.kind === 'workshop' && url.pathname === workshopListPath('lore')) {
+    event.preventDefault();
+    openWorkshopLoreHref(href, 'push');
     return;
   }
-
-  if (typeof window === 'undefined') return;
-  if (!(event.target instanceof Element)) return;
-
-  const anchor = event.target.closest('a[href]');
-  if (!(anchor instanceof HTMLAnchorElement)) return;
-  if (anchor.target || anchor.hasAttribute('download')) return;
-
-  const href = anchor.getAttribute('href');
-  if (!href || href.startsWith('#')) return;
-
-  const url = new URL(href, window.location.origin);
-  if (url.origin !== window.location.origin) return;
-  if (url.searchParams.has(LORE_SEARCH_QUERY_PARAM)) return;
-
-  const loreIndexPath = `/${version}/lore`;
-  if (url.pathname !== loreIndexPath && !url.pathname.startsWith(`${loreIndexPath}/`)) return;
-
-  anchor.setAttribute('href', withLoreSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
+  if (isCurrentDocumentLocation(new URL(href, window.location.href))) return;
+  event.preventDefault();
+  pushLoreHref(href);
 }

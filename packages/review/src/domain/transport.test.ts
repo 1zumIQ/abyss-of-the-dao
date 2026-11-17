@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
 
 import {
-  WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   reviewQueueTransportResponseSchemaV1,
   reviewDecisionRequestCommandSchemaV1,
@@ -37,6 +42,7 @@ const ids = Object.freeze({
 });
 const hash = 'a'.repeat(64);
 const publisherId = `pub_v1_${'b'.repeat(32)}`;
+const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
 function viewer(roles: WorkshopActor['roles'] = ['moderator']): WorkshopActor {
   return {
     profileId: ids.viewer,
@@ -60,12 +66,23 @@ const lineage = Object.freeze({
 });
 function internalQueue(): ReviewQueueReadModelV1 {
   return {
+    lanes: { waiting: 1, overdue: 1, stale: 0, scripts: 1 },
     items: [{
-      ...lineage,
-      packageType: 'mod',
-      displayName: 'Snow',
-      ownerProfileId: ids.otherViewer,
-      submittedAt: '2026-07-19T00:00:00.000Z',
+      submission: {
+        ...lineage,
+        packageType: 'mod',
+        displayName: 'Snow',
+        ownerProfileId: ids.otherViewer,
+        submittedAt: '2026-07-19T00:00:00.000Z',
+      },
+      publisher: { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
+      baseVersion: '0.9.0',
+      checks: { warningCount: 2, infoCount: 0, staleReasons: [] },
+      contents: { imageCount: 1, scriptCount: 1, regexCount: 0 },
+      reviewers: [
+        { publisherId: otherPublisherId, displayName: '墨轩', username: 'moxuan' },
+        { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
+      ],
     }],
     nextCursor: null,
   };
@@ -78,7 +95,7 @@ describe('Workshop review browser transport', () => {
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
       type: 'worldbook',
     }, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES],
-    ['README', { kind: 'readme' }, WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES],
+    ['README', { kind: 'readme' }, MAX_README_PREVIEW_BYTES],
     ['style', { kind: 'style', path: 'assets/theme.css' }, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES],
   ] as const)('enforces the %s preview limit in UTF-8 bytes', (_label, identity, maxBytes) => {
     const valid = '界'.repeat(Math.floor(maxBytes / 3));
@@ -138,12 +155,22 @@ describe('Workshop review browser transport', () => {
     }));
 
     expect(queue.items[0]).toMatchObject({
-      owner: { kind: 'community', publisherId },
+      submission: { owner: { kind: 'community', publisherId } },
+      publisher: { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
+      baseVersion: '0.9.0',
     });
+    expect(queue.lanes).toEqual({ waiting: 1, overdue: 1, stale: 0, scripts: 1 });
     expect(queue.allowedPackageTypes).toEqual(['mod']);
     expect(serialized).not.toContain('profileId');
     expect(serialized).not.toContain(ids.viewer);
     expect(serialized).not.toContain(ids.otherViewer);
+  });
+
+  it('marks the viewer among the reviewers who have a submission open', () => {
+    expect(projectReviewQueueTransport(internalQueue(), viewer()).items[0]?.reviewers).toEqual([
+      { publisherId: otherPublisherId, displayName: '墨轩', username: 'moxuan', viewer: false },
+      { publisherId, displayName: 'Snow Studio', username: 'snowstudio', viewer: true },
+    ]);
   });
 
   it('projects queue filters from the current reviewer capabilities', () => {
@@ -184,7 +211,10 @@ describe('Workshop review browser transport', () => {
         additiveDataField: true,
         items: [{
           ...projectReviewQueueTransport(internalQueue(), viewer()).items[0],
-          ownerProfileId: ids.otherViewer,
+          submission: {
+            ...projectReviewQueueTransport(internalQueue(), viewer()).items[0]!.submission,
+            ownerProfileId: ids.otherViewer,
+          },
         }],
       },
     })).toEqual({
@@ -194,6 +224,24 @@ describe('Workshop review browser transport', () => {
     expect(reviewQueueTransportResponseSchemaV1.safeParse({
       schemaVersion: 2,
       data: projectReviewQueueTransport(internalQueue(), viewer()),
+    }).success).toBe(false);
+  });
+
+  it('rejects the shipped queue bytes, which the desk refreshes past', () => {
+    // A first-party page projection (schema-evolution.md §2.1): the queue changed in place, so
+    // bytes from the shipped writer, flat rows without lanes, publisher names or checks, fail
+    // closed and the desk reloads.
+    expect(reviewQueueTransportResponseSchemaV1.safeParse(JSON.parse(
+      `{"schemaVersion":1,"data":{"allowedPackageTypes":["mod"],"items":[{"submissionId":"${lineage.submissionId}","packageId":"mod:${publisherId}.snow","version":"1.0.0","packageType":"mod","displayName":"Snow","owner":{"kind":"community","publisherId":"${publisherId}"},"submittedAt":"2026-07-19T00:00:00.000Z"}],"nextCursor":null}}`,
+    )).success).toBe(false);
+  });
+
+  it('names a MOD row by its publisher and an official DLC row by none', () => {
+    const queue = projectReviewQueueTransport(internalQueue(), viewer(['admin']));
+    const row = queue.items[0]!;
+    expect(reviewQueueTransportResponseSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { ...queue, items: [{ ...row, publisher: null }] },
     }).success).toBe(false);
   });
 
@@ -299,16 +347,45 @@ describe('current review read codecs', () => {
       schemaVersion: 3, data: legacyEntrySection,
     }).success).toBe(true);
   });
+
+  it('bounds asset previews by the normalized image limits', () => {
+    const preview = {
+      origin: 'draft_private', mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE, height: 1, byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    };
+    const section = (overrides: Readonly<Record<string, unknown>>) => ({
+      schemaVersion: 3,
+      data: {
+        kind: 'assets',
+        items: [{
+          assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a0c',
+          asset: { label: 'Cover', path: 'assets/cover.webp', preview: { ...preview, ...overrides } },
+        }],
+        total: 1,
+        nextOffset: null,
+      },
+    });
+    expect(reviewSubmissionSectionTransportCodec.safeDecode(section({})).success).toBe(true);
+    for (const overrides of [
+      { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+      { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+      { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 },
+      { mimeType: 'image/png' },
+    ]) {
+      expect(reviewSubmissionSectionTransportCodec.safeDecode(section(overrides)).success).toBe(false);
+    }
+  });
 });
 
 describe('role-only review decision transport', () => {
-  it('reads shipped Chinese role labels and writes the role-only v2 response', () => {
-    const frozenV1 = '{"schemaVersion":1,"data":{"reviewer":{"role":"moderator","label":"审核员"},"decidedAt":"2026-08-28T00:00:00.000Z","outcome":"rejected","reason":"Needs changes","feedbackCount":0}}';
-    const decoded = decodeFrozenBytes(reviewDecisionTransportCodec, frozenV1);
+  it('round-trips the current-only v2 response and rejects v1 and future responses', () => {
+    const current = '{"schemaVersion":2,"data":{"reviewer":{"role":"moderator"},"decidedAt":"2026-08-28T00:00:00.000Z","outcome":"rejected","reason":"Needs changes","feedbackCount":0}}';
+    const decoded = decodeFrozenBytes(reviewDecisionTransportCodec, current);
     expect(decoded.data.reviewer).toEqual({ role: 'moderator' });
-    expect(reviewDecisionTransportCodec.encode(decoded.data)).toMatchObject({
-      schemaVersion: 2, data: { reviewer: { role: 'moderator' } },
-    });
+    expect(reviewDecisionTransportCodec.encode(decoded.data)).toEqual(JSON.parse(current));
+    // No server writes v1 any more and no response is persisted; a stale one fails closed.
+    const retiredV1 = '{"schemaVersion":1,"data":{"reviewer":{"role":"moderator","label":"审核员"},"decidedAt":"2026-08-28T00:00:00.000Z","outcome":"rejected","reason":"Needs changes","feedbackCount":0}}';
+    expect(reviewDecisionTransportCodec.safeDecodeJson(retiredV1).success).toBe(false);
     expect(reviewDecisionTransportCodec.safeDecode({ ...decoded, schemaVersion: 3 }).success).toBe(false);
   });
 });

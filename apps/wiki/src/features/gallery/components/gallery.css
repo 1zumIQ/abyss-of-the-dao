@@ -1,9 +1,9 @@
 .l-app-shell {
-  --desktop-page-gutter: 1rem;
+  --desktop-page-gutter: var(--grid-sidebar-gutter, var(--space-4));
   --desktop-filter-width: 24.5rem;
   --desktop-filter-gap: 1rem;
-  --filter-panel-motion-duration: 180ms;
-  --filter-panel-motion-easing: var(--ease-standard);
+  --filter-panel-motion-duration: var(--duration-slow);
+  --filter-panel-motion-easing: var(--ease-out);
   --desktop-filter-rail: calc(var(--desktop-page-gutter) + var(--desktop-filter-width) + var(--desktop-filter-gap));
   --desktop-safe-content-width: calc(100vw - var(--desktop-filter-rail) - var(--desktop-filter-rail));
   --desktop-content-shift: calc((var(--desktop-filter-width) + var(--desktop-filter-gap)) / 2);
@@ -160,22 +160,12 @@
   overflow: hidden;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-xl);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 3.5%, transparent), transparent 6rem),
-    var(--panel);
-  box-shadow: 0 1.375rem 3.5rem color-mix(in srgb, var(--shadow-color) 46%, transparent), 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
+  background: var(--panel);
+  box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
   transition:
     transform var(--filter-panel-motion-duration) var(--filter-panel-motion-easing),
     opacity 140ms ease,
     visibility 0s linear;
-}
-
-.c-filter-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 0.0625rem;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 55%, transparent), transparent);
 }
 
 .c-gallery-filter-toggle {
@@ -408,12 +398,13 @@
   border-bottom: 0.0625rem solid var(--gallery-line-soft);
 }
 
-.c-filter-panel__sort-control[data-sort-mode="discovery"]::before {
-  --sort-control-indicator-center: 50%;
+/* The shared indicator slides by index (segmented.css); set it on the track so ::before inherits it. */
+.c-filter-panel__sort-control[data-sort-mode="discovery"] {
+  --sort-control-index: 1;
 }
 
-.c-filter-panel__sort-control[data-sort-mode="ranked"]::before {
-  --sort-control-indicator-center: calc(100% * 5 / 6);
+.c-filter-panel__sort-control[data-sort-mode="ranked"] {
+  --sort-control-index: 2;
 }
 
 .c-filter-panel__sort-control[data-sort-mode="ranked"][data-ranking-state="failed"]::before {
@@ -479,6 +470,13 @@
   align-items: center;
   gap: 0.4375rem;
   white-space: nowrap;
+}
+
+/* Toolbar buttons press down to 92%, like the top bar's icons. */
+.c-filter-panel__scroll-top:active:not(:disabled),
+.c-filter-panel__portrait-option:active:not(:disabled),
+.c-filter-panel__favorites:active:not(:disabled) {
+  transform: scale(0.92);
 }
 
 .c-filter-panel__desktop {
@@ -618,8 +616,22 @@
   }
 
   .c-character-card,
-  .c-character-card__open-btn > img {
+  .c-character-card__open-btn > img,
+  .c-character-card__open-btn > .c-text-avatar,
+  .c-filter-option {
     transition: none;
+  }
+
+  .c-filter-option [data-slot="checkbox"][data-popping],
+  .c-character-virtual-grid__featured-label svg {
+    animation: none;
+  }
+
+  .c-filter-option:active:not([data-disabled="true"]),
+  .c-character-card:has(.c-character-card__open-btn:active),
+  .c-character-card:hover .c-character-card__open-btn > img,
+  .c-character-card:hover .c-character-card__open-btn > .c-text-avatar {
+    transform: none;
   }
 }
 
@@ -699,7 +711,7 @@
 
 .c-filter-group__accordion-toggle svg {
   color: var(--gold);
-  transition: transform 140ms ease;
+  transition: transform var(--duration-slow) var(--ease-spring);
 }
 
 .c-filter-group__accordion-toggle[aria-expanded="true"] svg {
@@ -733,6 +745,39 @@
 .c-filter-group__accordion-panel {
   display: grid;
   gap: 0.625rem;
+}
+
+/* Only a group the reader opens reveals. A keyframe on the panel itself would replay whenever the browser shows
+   the panel again: on the first render, and each time the scrollbar enhancement remeasures its scroll region,
+   which hides that region's content for a moment, so a window resize would make every group fade in again. */
+.c-filter-group__accordion-panel.is-revealing {
+  animation: c-filter-group-reveal 380ms var(--ease-out) both;
+}
+
+@keyframes c-filter-group-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+/* Closing a group fades it back up before FilterPanel hides it; the exit is shorter than the reveal. */
+.c-filter-group__accordion-panel.is-collapsing {
+  animation: c-filter-group-collapse var(--duration-fast) var(--ease-in-out) forwards;
+}
+
+@keyframes c-filter-group-collapse {
+  to {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+/* After the rules above so it outranks them. Without an exit animation the panel hides at once. */
+@media (prefers-reduced-motion: reduce) {
+  .c-filter-group__accordion-panel:is(.is-revealing, .is-collapsing) {
+    animation: none;
+  }
 }
 
 .c-filter-group__accordion-panel[hidden] {
@@ -880,8 +925,30 @@
   border-radius: var(--radius-md);
   background: var(--filter-option-bg);
   transition:
-    border-color 140ms ease,
-    background 140ms ease;
+    border-color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out),
+    transform 280ms var(--ease-spring);
+}
+
+.c-filter-option:active:not([data-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+/* A box the reader checks pops once (FilterPanel sets data-popping on the click and clears it when the pop ends). */
+.c-filter-option [data-slot="checkbox"][data-popping] {
+  animation: c-filter-check-pop 320ms var(--ease-spring);
+}
+
+@keyframes c-filter-check-pop {
+  0% { transform: scale(0.78); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-filter-option [data-slot="checkbox"][data-popping] {
+    animation: none;
+  }
 }
 
 .c-filter-option:has([data-state="checked"]) {
@@ -966,20 +1033,10 @@
   width: 100%;
 }
 
-.c-character-virtual-grid--static {
-  display: grid;
-  gap: var(--character-grid-gap, 1rem);
-}
-
 .l-character-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--character-grid-card-min, 11.125rem), 1fr));
   gap: var(--character-grid-gap, 1rem);
-}
-
-.c-character-virtual-grid__static-row {
-  position: relative;
-  min-width: 0;
 }
 
 .c-character-virtual-grid__spacer {
@@ -1044,11 +1101,8 @@
     var(--featured-frame-inset-block)
     calc(-1 * var(--featured-frame-outset-inline))
     0;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 46%, transparent);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 34%, transparent);
   border-radius: var(--radius-md);
-  box-shadow:
-    inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 5.5%, transparent),
-    0 0.75rem 2rem color-mix(in srgb, var(--shadow-color) 13%, transparent);
   pointer-events: none;
 }
 
@@ -1063,17 +1117,12 @@
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  padding-inline: 0.125rem;
+  padding-inline: 0.375rem;
   color: color-mix(in srgb, var(--gold-bright) 88%, transparent);
-  /* Soft page-bg halo follows the flame silhouette (no rectangular patch). */
-  background: transparent;
+  /* The page ground is one flat tone, so a solid backing cuts the border cleanly. */
+  background: var(--bg);
   line-height: 1;
   pointer-events: none;
-  filter:
-    drop-shadow(0 0 0.0625rem var(--bg))
-    drop-shadow(0 0 0.125rem var(--bg))
-    drop-shadow(0 0 0.1875rem var(--bg))
-    drop-shadow(0 0 0.25rem var(--bg));
 }
 
 .c-character-virtual-grid__featured-label svg {
@@ -1081,6 +1130,14 @@
   height: 0.875rem;
   fill: currentColor;
   stroke-width: 1.75;
+  transform-origin: 50% 85%;
+  animation: c-featured-flame 3.2s var(--ease-in-out) infinite;
+}
+
+@keyframes c-featured-flame {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.06, 1.12) rotate(-3deg); }
+  70% { transform: scale(0.98, 1.04) rotate(2deg); }
 }
 
 .c-character-virtual-grid__featured-label-text {
@@ -1112,6 +1169,11 @@
     box-shadow: var(--character-card-shadow-hover, 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 26%, transparent));
     transform: var(--content-card-hover-transform);
   }
+}
+
+.c-character-card:has(.c-character-card__open-btn:active) {
+  transform: translateY(-0.0625rem) scale(0.985);
+  transition-duration: 120ms;
 }
 
 @media (width > 45rem) {
@@ -1153,12 +1215,19 @@
 
 .c-character-card__open-btn > img {
   filter: saturate(0.96) contrast(0.98);
-  transition: transform 220ms ease;
+}
+
+.c-character-card__open-btn > img,
+.c-character-card__open-btn > .c-text-avatar {
+  transition:
+    transform 720ms var(--ease-out),
+    color var(--duration-base) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-character-card:hover .c-character-card__open-btn > img {
-    transform: scale(1.025);
+  .c-character-card:hover .c-character-card__open-btn > img,
+  .c-character-card:hover .c-character-card__open-btn > .c-text-avatar {
+    transform: scale(1.04);
   }
 }
 
@@ -1185,7 +1254,9 @@
 }
 
 .c-character-card__heading {
-  display: flex;
+  display: grid;
+  /* Give the name its natural width before allocating space to secondary metadata. */
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
@@ -1201,7 +1272,7 @@
 }
 
 .c-character-card__body h2 {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1209,15 +1280,10 @@
 }
 
 .c-character-card__title-line {
-  flex: 1 1 0;
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
   min-width: 0;
-}
-
-.c-character-card__title-line h2 {
-  flex: 0 1 auto;
 }
 
 /* Light theme. */
@@ -1228,9 +1294,7 @@
 }
 
 [data-theme='light'] .c-filter-panel {
-  box-shadow:
-    0 1.375rem 3.5rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
-    0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
+  box-shadow: 0 1.25rem 2.5rem -1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
 }
 
 /* Checked chips use an opaque light gold surface to avoid accumulating translucent layers, with a clear gold border. */

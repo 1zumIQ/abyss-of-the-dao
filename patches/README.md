@@ -17,7 +17,7 @@ The [design and regression tracking document](../docs/development/vinext-patch-r
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.4.3` carries eleven repository-owned capabilities:
+`vinext@1.4.3` carries twelve repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -51,6 +51,16 @@ cross-capability interactions, regression owners, and dated verification limits.
   fields. Upstream now mirrors middleware response headers onto requests, so comparing that
   response negotiation header as request identity incorrectly rejects Gallery-to-detail modals.
   Retain every other source header comparison, cookie check and source authorization check.
+- Commit the browser URL state before a restored history entry renders when that entry's URL was
+  written through the History API (a shallow query update). Upstream renders the restored tree
+  with the pathname and query cached from the page being left and corrects them afterwards, so
+  `useSearchParams()` readers mounted with stale values: the Workshop directory returned in its
+  default sort for one render and lost its scroll position. Router-owned entries keep upstream's
+  snapshot path.
+
+Wiki also relies on unpatched vinext behaviour that an upgrade must re-verify: `cacheLife()`
+outside a "use cache" scope keeps a render out of the response cache (the Wiki Datasets
+section of the [Wiki runtime](../docs/architecture/wiki-cloudflare-runtime.md) names the check).
 
 Response caching and optimistic loading have separate eligibility rules. A loading-shell template
 needs a real `LoadingBoundary` marker, the response's route identity and fresh resolved-target
@@ -118,25 +128,19 @@ standalone 304 from full-response admission; the patch also excludes 206. Regres
 installed adapters and substitute only storage/render stages; the Workshop Cloudflare preview
 checks the same rows against the real Response Store's validator.
 
+Staged response writes pass the render start time to the Response Store's existing
+tag invalidation fence. A render that started before an invalidation cannot refill
+a fresh entry after it. Stored HEAD responses preserve the GET representation's
+authored length separately from the empty body stored for HEAD.
+
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 16 identifies this release's eleven capabilities; it does not version the framework's
+Schema 17 identifies this release's twelve capabilities; it does not version the framework's
 browser wire format or an application storage schema.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
 for the cache topology and deployment boundary.
-
-## xyflow static node measurement
-
-`@xyflow/react@12.11.2` and `@xyflow/system@0.0.79` backport the
-`skipMeasurement` contract from [xyflow/xyflow#5826](https://github.com/xyflow/xyflow/pull/5826).
-The Workshop dependency graph has authoritative static node dimensions and Handle geometry, so
-observing and remeasuring every node is unnecessary and can participate in ResizeObserver delivery
-loops during sustained viewport panning.
-
-Remove both xyflow patches together after an official `@xyflow/react` release includes equivalent
-static-node measurement opt-out support. Do not retain a compatibility alias or dual path.
 
 ## zod size bounds before elements
 
@@ -154,3 +158,50 @@ code points instead of UTF-16 units. Remove this patch, its override and the aud
 together when the repository adopts a patched zod release with an audited UTF-16 to code-point
 migration and the development `vercel` CLI no longer resolves the unpatched zod 3.22.4, which the
 same advisory-wide exception also hides.
+
+## Picomatch repeated extglobs
+
+Both locked versions, `picomatch@2.3.2` and `picomatch@4.0.7`, reuse the
+parser's safe fallback when a repeated extglob contains an unbounded wildcard
+token ([CVE-2026-112366](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)).
+The parser keeps existing safe character-class reductions and otherwise treats
+the group as literal text. Ordinary globs, escaped stars, and repeated groups
+without unbounded wildcard tokens keep their existing behavior.
+
+The advisory remains associated with the published version numbers, so the
+audit exception covers the two locally patched versions. Remove the patches
+and the exception once both dependency paths use fixed releases.
+
+## Orama token threshold counting
+
+`@orama/orama@3.1.18` counts each query token at most once per document and property for
+threshold matching in `search()` of the browser, CommonJS, Deno and ESM component builds. Each
+token's expanded dictionary words still contribute to scores, but they record matches in a
+per-token map that adds one count per document and property afterward, instead of incrementing
+the shared keyword match count once per expanded word. Upstream treats the number of prefix
+expansions as query-token coverage, so a document matching two expansions of one token could
+satisfy a missing token, one cause of unrelated characters in catalog search for `双修`.
+Introduced by `38b8d4134` with the [Catalog search fusion specification](../docs/compose/spec/catalog-search-fusion.md);
+`packages/search/src/orama-count.test.ts` covers the counting.
+Remove after an upstream release counts distinct query tokens for threshold matching and that
+test passes without the patch.
+
+## decode-named-character-reference in Workers
+
+`decode-named-character-reference@1.3.0` maps its `browser` export condition to `./index.js`
+instead of `./index.dom.js`. The DOM implementation calls `document.createElement` when the
+module loads, and browser-condition bundles include Web Workers, where `document` does not
+exist; the DOM-free implementation is the one the package already selects for `worker` and
+`workerd`. Introduced by `84a2f7895` (`fix(workshop): start local preview worker`).
+Remove after an upstream release stops selecting a `document`-dependent module under the
+`browser` condition and the Workshop local preview worker starts without the patch.
+
+## React Hooks lint compiler output
+
+`eslint-plugin-react-hooks@7.1.1` passes `cloneInputAst: false` and `code: false` to the React
+Compiler's `transformFromAstSync` call in both the development and production lint bundles.
+Each transform receives a fresh, locally owned AST and the plugin discards the printed output, so
+skipping the clone and Babel code generation preserves diagnostics while reducing lint time.
+Introduced by `1b4d02286`; [native linting](../docs/development/native-linting.md) records the
+measurements.
+Remove when the upstream lint path skips these same unused steps.

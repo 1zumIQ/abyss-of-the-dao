@@ -2,7 +2,7 @@ import {
   authoringDraftDataSchema,
   type AuthoringDraftData,
   type DraftAssetSourceV1,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   submissionContentCodec,
   type StoredSubmissionContentData,

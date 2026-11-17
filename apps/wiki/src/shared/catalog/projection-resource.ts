@@ -11,7 +11,6 @@ import {
 const IMMUTABLE_CACHE_CONTROL = [
   'public',
   'max-age=31536000',
-  's-maxage=31536000',
   'immutable',
 ].join(', ');
 
@@ -50,6 +49,7 @@ export function createWikiCatalogProjectionResource<Data>(
 
 export function createWikiCatalogProjectionResponse<Data>(
   resource: WikiCatalogProjectionResource<Data>,
+  cacheHeaders: Readonly<Record<string, string>> = {},
 ): Response {
   const encodedBody = new TextEncoder().encode(resource.body);
   if (encodedBody.byteLength > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
@@ -59,6 +59,7 @@ export function createWikiCatalogProjectionResponse<Data>(
   return new Response(encodedBody, {
     headers: {
       'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+      ...cacheHeaders,
       'Content-Length': String(encodedBody.byteLength),
       'Content-Type': 'application/json; charset=utf-8',
       ETag: `W/"${resource.revision}"`,

@@ -1,10 +1,8 @@
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzleAdminBootstrapPersistence } from './drizzle-rbac-persistence';
 import { createWorkshopAdminBootstrapService } from './rbac-service';

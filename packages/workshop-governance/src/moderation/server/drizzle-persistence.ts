@@ -3,7 +3,7 @@ import 'server-only';
 import type { z } from 'zod';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopModerationAuditCodec,
   workshopModerationAuditDataSchemaV1,

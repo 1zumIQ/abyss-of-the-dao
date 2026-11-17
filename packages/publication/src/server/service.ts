@@ -8,40 +8,43 @@ import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier, t
 import { DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
-import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
+  type NormalizedPrivateImageMetadataV1,
+} from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import {
   publicationBuildCodec,
-  publicationBuildDataSchemaV4,
-  publicationExecutionFenceSchemaV1,
-  publicationWorkflowArtifactResultSchema,
-  publicationWorkflowAssetResultSchema,
-  publicationWorkflowAssetWorkResultSchema,
-  publicationWorkflowClaimResultSchema,
-  publicationWorkflowCoreFailureRecordSchema,
-  publicationWorkflowRunAddressSchemaV1,
-  publicationObjectIdSchema,
-  publicationObjectUrl,
-  publicationAssetImageMetadata,
-  type FrozenPublicationPlan,
+  publicationBuildDataSchemaV5,
+  publicationWorkflowFailureRecordSchema,
   type PublicationBuildData,
-  type PublicationWorkflowFailurePhase,
+  type PublicationWorkflowOperationPhase,
   type WorkshopPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import {
+  publicationExecutionFenceSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
+  publicationObjectIdSchema,
+  publicationObjectUrl,
+  isReleaseAssetPathname,
+} from '@daoyuan/publication/domain/shared';
+import {
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  asServerOwnedPathname,
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
 import { buildPublicationArtifact } from './artifact-builder';
-import { unwrapPublicationPersistenceResult } from './publication-error';
+import { publicationError, unwrapPublicationPersistenceResult } from './publication-error';
 import {
   classifyPublicationFailure,
-  publicationError,
   type ClassifiedPublicationFailure,
   type PublicationExecutionPhase,
 } from './errors';
-import type { PublicationImageVerificationSite } from './image-verifier-error';
 import {
   putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
@@ -59,17 +62,13 @@ import type {
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from './persistence';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   decodePersistedPublicationBuild,
-  publicationCanonicalHash,
   publicationCanonicalIdentity,
 } from './canonical';
 
 const PUBLICATION_CACHE_CONTROL_MAX_AGE = 365 * 24 * 60 * 60;
-
-const publicationClaimResultSchema = publicationWorkflowClaimResultSchema;
-const publicationAssetResultSchema = publicationWorkflowAssetResultSchema;
-const publicationArtifactResultSchema = publicationWorkflowArtifactResultSchema;
 
 type PublicationCryptoMaterial = Readonly<{
   manifestSigner: DymodManifestSigner;
@@ -84,7 +83,6 @@ type PublicationCryptoPort = Readonly<{
 export type PublicationImageVerifier = (
   bytes: Uint8Array,
   expected: NormalizedPrivateImageMetadataV1,
-  site: PublicationImageVerificationSite,
 ) => Promise<void>;
 
 type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
@@ -116,32 +114,14 @@ function encodePublicationBuildWithVerifiedPlan(
   });
 }
 
-/**
- * Renews and mutates under one database transaction. This closes the lease
- * window between a long external operation and its fenced durable write.
- */
-export async function runFencedPublicationPersistenceOperation<Transaction, Value>(
-  options: Readonly<{
-    persistence: Pick<WorkshopPublicationPersistence<Transaction>, 'renewLease'>;
-    runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
-    fence: PublicationFence;
-    operation: (
-      transaction: Transaction,
-    ) => Promise<PublicationPersistenceResult<Value>>;
-  }>,
-): Promise<Value> {
-  return options.runTransaction(async (transaction) => {
-    unwrapPublicationPersistenceResult(await options.persistence.renewLease(transaction, options.fence));
-    return unwrapPublicationPersistenceResult(await options.operation(transaction));
-  });
-}
-
 function phaseForWorkflow(
-  phase: PublicationWorkflowFailurePhase,
+  phase: PublicationWorkflowOperationPhase,
 ): PublicationExecutionPhase {
   switch (phase) {
     case 'register_attempt': return 'claim';
     case 'publish_assets': return 'asset_copy';
+    case 'prepare_registry_publication':
+      return 'finalization';
     case 'build_artifact': return 'artifact_build';
   }
 }
@@ -158,32 +138,17 @@ export function createWorkshopPublicationStepService<Transaction>(
     generateId = uuidV7,
   } = options;
 
-  async function renewFence(fence: PublicationFence): Promise<void> {
-    await runTransaction(async (transaction) => {
-      unwrapPublicationPersistenceResult(await persistence.renewLease(transaction, fence));
-    });
+  async function assertCurrentAttempt(fence: PublicationFence): Promise<void> {
+    await runPersistenceOperation((transaction) => persistence.assertCurrentAttempt(transaction, fence));
   }
 
-  async function runFencedOperation<Value>(
-    fence: PublicationFence,
+  async function runPersistenceOperation<Value>(
     operation: (
       transaction: Transaction,
     ) => Promise<PublicationPersistenceResult<Value>>,
   ): Promise<Value> {
-    return runFencedPublicationPersistenceOperation({
-      persistence,
-      runTransaction,
-      fence,
-      operation,
-    });
-  }
-
-  async function readAssetWork(fence: PublicationFence) {
     return runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
-      await persistence.listUnverifiedAssetObjectIds(
-        transaction,
-        fence,
-      ),
+      await operation(transaction),
     ));
   }
 
@@ -191,13 +156,9 @@ export function createWorkshopPublicationStepService<Transaction>(
     fence: PublicationFence,
     objectId: string,
   ): Promise<void> {
-    const tasks = await runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
-      await persistence.listAssetTasks(
-        transaction,
-        fence,
-        [objectId],
-      ),
-    ));
+    const tasks = await runPersistenceOperation(
+      (transaction) => persistence.listAssetTasks(transaction, fence, [objectId]),
+    );
     // A retry after the verified ledger write must not re-read either Blob.
     if (tasks.length === 0) return;
     const task = tasks[0];
@@ -223,99 +184,95 @@ export function createWorkshopPublicationStepService<Transaction>(
       byteLength: task.source.metadata.byteLength,
       contentType: task.source.metadata.mimeType,
     });
-    await verifyImage(source.bytes, task.source.metadata, 'source');
-    await renewFence(fence);
+    // The one full decode of these bytes. Planning proved the sealed ledger
+    // object equals this source metadata field by field, and the destination
+    // readback below must match these bytes' exact length and SHA-256.
+    await verifyImage(source.bytes, task.source.metadata);
+    await assertCurrentAttempt(fence);
 
     const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
-    const destinationPathname = buildReleaseImageBlobPathname({
-      packageRecordId: task.ledger.owner.packageRecordId,
-      version: task.ledger.owner.version,
-      sha256: task.ledger.object.sha256,
-    });
-    if (destinationPathname !== task.ledger.pathname) {
+    // The sealed inventory fixed the layout; the pathname must still be this
+    // image's own release-keyed or package-shared object.
+    if (!isReleaseAssetPathname(
+      task.ledger.pathname,
+      task.ledger.owner.packageRecordId,
+      task.ledger.owner.version,
+      task.ledger.object.sha256,
+    )) {
       throw publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
         classification: 'object_verification',
         retryable: false,
       });
     }
+    const destinationPathname = asServerOwnedPathname(task.ledger.pathname);
     const verified = await putImmutablePublicationObject({
       store: blobPlatform.publicStore,
       identity: {
         pathname: destinationPathname,
         sha256: task.ledger.object.sha256,
         byteLength: task.ledger.object.byteLength,
-        contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
         url,
         downloadUrl: workshopPublicDownloadUrl(url),
       },
       body: source.bytes,
       cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
-      validate: (readback) => verifyImage(
-        readback,
-        publicationAssetImageMetadata(task.ledger.object),
-        'readback',
-      ),
     });
     const destination = {
       store: 'public',
       url: verified.destination.url,
       downloadUrl: verified.destination.downloadUrl,
       etag: verified.destination.etag,
-      contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     } as const;
-    await runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
-      await persistence.recordPublishedObject(transaction, {
+    await runPersistenceOperation(
+      (transaction) => persistence.recordPublishedObject(transaction, {
         fence,
         objectId: task.ledger.objectId,
         destination,
       }),
-    ));
+    );
   }
 
   const stepService = Object.freeze<WorkshopPublicationWorkflowStepService>({
     async registerAndClaimAttempt(rawAddress) {
-      const address = publicationWorkflowRunAddressSchemaV1.parse(rawAddress);
-      const claimed = unwrapPublicationPersistenceResult(await runTransaction((transaction) => persistence.claimAttempt(
-        transaction,
-        address,
-      )));
-      return publicationClaimResultSchema.parse(
-        claimed.status === 'terminal'
-          ? claimed
-          : { status: 'acquired', generation: claimed.lease.generation },
-      );
+      const address = publicationExecutionFenceSchemaV1.parse(rawAddress);
+      return runPersistenceOperation((transaction) => persistence.claimAttempt(transaction, address));
     },
 
     async listUnverifiedAssetObjectIds(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
-      const work = await readAssetWork(fence);
-      return publicationWorkflowAssetWorkResultSchema.parse({
-        objectIds: work.objectIds,
+      // Images an earlier release of this package already stored are settled
+      // here, in the same transaction, so they need no asset step at all.
+      const objectIds = await runPersistenceOperation(async (transaction) => {
+        const reused = await persistence.reuseVerifiedSharedAssets(transaction, fence);
+        return reused.ok
+          ? persistence.listUnverifiedAssetObjectIds(transaction, fence)
+          : reused;
       });
+      return { objectIds };
     },
 
     async publishAsset(rawFence, rawObjectId) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
       const objectId = publicationObjectIdSchema.parse(rawObjectId);
       await publishAssetObject(fence, objectId);
-      return publicationAssetResultSchema.parse({ verifiedCount: 1 });
+      return { verifiedCount: 1 };
     },
 
     async buildAndPublishArtifact(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
-      const existing = await runFencedOperation(
-        fence,
+      const existing = await runPersistenceOperation(
         (transaction) => persistence.readSealedBuild(transaction, fence),
       );
       if (existing?.artifact.status === 'verified') {
-        return publicationArtifactResultSchema.parse({
+        return {
           assetObjectCount: existing.assets.length,
           artifactSha256: existing.build.data.artifact.sha256,
           byteLength: existing.build.data.artifact.byteLength,
-        });
+        };
       }
-      const read = await runFencedOperation(
-        fence,
+      const read = await runPersistenceOperation(
         (transaction) => persistence.readPlanning(transaction, fence),
       );
       const planned = planPublicationBuild(read, generateId);
@@ -373,8 +330,7 @@ export function createWorkshopPublicationStepService<Transaction>(
         sha256: built.artifactSha256,
         byteLength: built.artifactByteLength,
       });
-      const sealed = await runFencedOperation(
-        fence,
+      const sealed = await runPersistenceOperation(
         async (transaction) => {
           const builtAt = await persistence.readStatementTimestamp(transaction);
           const artifact = inventory.objects.find(({ object }) => object.kind === 'artifact');
@@ -382,12 +338,12 @@ export function createWorkshopPublicationStepService<Transaction>(
             return { ok: false, code: 'data_integrity' } as const;
           }
           const build = existing?.build ?? encodePublicationBuildWithVerifiedPlan(
-            publicationBuildDataSchemaV4.parse({
+            publicationBuildDataSchemaV5.parse({
               buildId: generateId(),
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,
               buildPlanHash: read.buildPlan.hash,
-              buildProfileHash: publicationCanonicalHash(plan.buildProfile),
+              buildProfileHash: canonicalJsonSha256(plan.buildProfile),
               objectInventoryHash: inventory.objectInventoryHash,
               artifactObjectId: artifact.objectId,
               assetObjectIds: planned.assets.map(({ objectId }) => objectId).sort(),
@@ -429,7 +385,7 @@ export function createWorkshopPublicationStepService<Transaction>(
           retryable: false,
         });
       }
-      await renewFence(fence);
+      await assertCurrentAttempt(fence);
       const artifactPathname = buildReleaseArtifactBlobPathname({
         packageRecordId: sealed.artifact.owner.packageRecordId,
         version: sealed.artifact.owner.version,
@@ -458,19 +414,19 @@ export function createWorkshopPublicationStepService<Transaction>(
           etag: verified.destination.etag,
           contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         } as const;
-        await runTransaction(async (transaction) => unwrapPublicationPersistenceResult(
-          await persistence.recordPublishedObject(transaction, {
+        await runPersistenceOperation(
+          (transaction) => persistence.recordPublishedObject(transaction, {
             fence,
             objectId: sealed.artifact.objectId,
             destination,
           }),
-        ));
+        );
       }
-      return publicationArtifactResultSchema.parse({
+      return {
         assetObjectCount: sealed.assets.length,
         artifactSha256: built.artifactSha256,
         byteLength: built.artifactByteLength,
-      });
+      };
     },
 
     classifyFailure(phase, error): ClassifiedPublicationFailure {
@@ -478,20 +434,15 @@ export function createWorkshopPublicationStepService<Transaction>(
     },
 
     async recordExecutionFailure(record) {
-      const parsed = publicationWorkflowCoreFailureRecordSchema.parse(record);
-      await runTransaction(async (transaction) => {
-        if (parsed.address.generation !== null) {
-          const fence = publicationExecutionFenceSchemaV1.parse(parsed.address);
-          unwrapPublicationPersistenceResult(await persistence.renewLease(transaction, fence));
-        }
-        unwrapPublicationPersistenceResult(await persistence.recordFailure(transaction, {
+      const parsed = publicationWorkflowFailureRecordSchema.parse(record);
+      await runPersistenceOperation(
+        (transaction) => persistence.recordFailure(transaction, {
           releasePublicationId: parsed.address.releasePublicationId,
           attemptId: parsed.address.attemptId,
-          generation: parsed.address.generation,
-          workflowRunId: parsed.address.workflowRunId,
+          attemptStatus: parsed.phase === 'register_attempt' ? 'pending' : 'running',
           failure: parsed.failure,
-        }));
-      });
+        }),
+      );
     },
   });
 

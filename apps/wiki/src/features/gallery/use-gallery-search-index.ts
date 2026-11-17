@@ -1,7 +1,10 @@
 'use client';
 
-import type { VersionKey } from '@daoyuan/content/versioning';
+import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { useMemo } from 'react';
+import type { GallerySource } from '@/features/gallery/gallery';
+import { gallerySearchIdentity } from '@/features/gallery/gallery-source';
 import {
   useCatalogSearch,
   type CatalogSearchState,
@@ -10,14 +13,14 @@ import {
 export type GallerySearchIndexState = CatalogSearchState;
 
 export function useGallerySearchIndex({
-  version,
-  expectedCharacterIds,
+  source,
+  expectedEntryIds,
   query,
   enabled,
   includeContent = true,
 }: {
-  version: VersionKey;
-  expectedCharacterIds: readonly number[];
+  source: GallerySource;
+  expectedEntryIds: readonly WikiEntryId[];
   query: string;
   enabled: boolean;
   includeContent?: boolean;
@@ -27,11 +30,11 @@ export function useGallerySearchIndex({
   retry: () => void;
 } {
   const expectedKeys = useMemo(
-    () => expectedCharacterIds.map((id) => `character:${id}`),
-    [expectedCharacterIds],
+    () => expectedEntryIds.map((id) => wikiEntrySearchKey('character', id)),
+    [expectedEntryIds],
   );
   return useCatalogSearch({
-    identity: { sourceVersion: version, scope: 'characters' },
+    identity: gallerySearchIdentity(source),
     expectedKeys,
     query,
     enabled,

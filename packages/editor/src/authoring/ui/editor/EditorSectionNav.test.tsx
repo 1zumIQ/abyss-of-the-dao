@@ -3,17 +3,47 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
+
+import { messages as authoringMessages } from '../messages';
 import { getEditorSectionGroups } from '../routes';
 import { DraftEditorProvider, useDraftSection } from '../state';
+import { AuthoringIssuesProvider } from './AuthoringIssues';
 import { EditorSectionNav } from './EditorSectionNav';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const route = (key: keyof typeof authoringMessages.en) => translate(authoringMessages, 'en', key);
+const issues = (count: number) => t('authoringissuesdrawer.issues', { value1: String(count) });
+const unsaved = () => t('editorsectionnav.unsavedChanges');
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/workshop/drafts/draft-1/basic' }));
-vi.mock('./AuthoringIssues', () => ({
-  useAuthoringValidation: () => ({ issues: [
-    { locator: { area: 'entries', target: { kind: 'entry', entryId: 'entry-1' }, pointer: '/content' } },
-    { locator: { area: 'assets', target: { kind: 'asset', assetId: 'asset-1' } } },
-  ] }),
-}));
+
+const draftId = 'draft-1';
+/** Review feedback on one entry and one image: issues the editor shows without a validation run. */
+const editor = {
+  draft: { draftId },
+  validation: null,
+  rejection: {
+    feedback: [
+      {
+        feedbackId: 'feedback-entry',
+        message: 'Entry needs work',
+        code: 'review_entry',
+        locator: { area: 'entries', target: { kind: 'entry', entryId: 'entry-1' }, pointer: '/content' },
+      },
+      {
+        feedbackId: 'feedback-asset',
+        message: 'Image needs work',
+        code: 'review_asset',
+        locator: { area: 'assets', target: { kind: 'asset', assetId: 'asset-1' } },
+      },
+    ],
+  },
+} as unknown as WorkshopAuthoringEditorReadModelV1;
 
 const adapter = {
   load: async () => ({ revision: 1, value: 'initial' }),
@@ -27,29 +57,48 @@ function EditCharacter() {
 
 function renderNavigation(singleCharacter: boolean) {
   render(
-    <DraftEditorProvider draftId="draft-1" revision={1}>
-      <EditorSectionNav draftId="draft-1" groups={singleCharacter ? getEditorSectionGroups('en', 'single_character') : undefined} />
-      <EditCharacter />
+    <DraftEditorProvider draftId={draftId} revision={1}>
+      <AuthoringIssuesProvider editor={editor}>
+        <EditorSectionNav draftId={draftId} groups={singleCharacter ? getEditorSectionGroups('en', 'single_character') : undefined} />
+        <EditCharacter />
+      </AuthoringIssuesProvider>
     </DraftEditorProvider>,
   );
 }
 
+function destination(label: string) {
+  return screen.getByRole('link', { name: (name) => name.startsWith(label) });
+}
+
+function editCharacter() {
+  fireEvent.click(screen.getByRole('button', { name: 'Modify character content' }));
+}
+
 describe('editor navigation status', () => {
-  it('shows character edits and entry/image issues on the combined character destination', () => {
+  it('counts entry and image issues on the combined character destination', () => {
     renderNavigation(true);
-    const destination = screen.getByRole('link', { name: /Character content/i });
-    expect(within(destination).getByLabelText("2 issues")).toBeInTheDocument();
-    expect(within(destination).queryByLabelText("Unsaved changes")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Modify character content" }));
-    expect(within(destination).getByLabelText("Unsaved changes")).toBeInTheDocument();
+
+    expect(within(destination(route('route.character'))).getByLabelText(issues(2))).toBeInTheDocument();
+  });
+
+  it('marks the combined character destination unsaved once character content changes', () => {
+    renderNavigation(true);
+    const character = destination(route('route.character'));
+    expect(within(character).queryByLabelText(unsaved())).not.toBeInTheDocument();
+
+    editCharacter();
+
+    expect(within(character).getByLabelText(unsaved())).toBeInTheDocument();
   });
 
   it('keeps full-editor statuses on their individual destinations', () => {
     renderNavigation(false);
-    fireEvent.click(screen.getByRole('button', { name: "Modify character content" }));
-    expect(within(screen.getByRole('link', { name: /Content entries/i })).getByLabelText("Unsaved changes")).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: /Content entries/i })).getByLabelText("1 issues")).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: /Images and styles/i })).getByLabelText("1 issues")).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: "Basic information" })).queryByLabelText("Unsaved changes")).not.toBeInTheDocument();
+    editCharacter();
+
+    const entries = destination(route('route.entries'));
+    expect(within(entries).getByLabelText(unsaved())).toBeInTheDocument();
+    expect(within(entries).getByLabelText(issues(1))).toBeInTheDocument();
+    expect(within(destination(route('route.assets'))).getByLabelText(issues(1))).toBeInTheDocument();
+    expect(within(destination(route('route.basic'))).queryByLabelText(unsaved())).not.toBeInTheDocument();
   });
 });

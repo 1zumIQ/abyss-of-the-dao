@@ -3,6 +3,7 @@
   "compilerOptions": {
     "types": [
       "node",
+      "@cloudflare/workers-types",
       "@testing-library/jest-dom/vitest"
     ],
     "tsBuildInfoFile": "../../node_modules/.tmp/script-review-tsconfig.test.tsbuildinfo"

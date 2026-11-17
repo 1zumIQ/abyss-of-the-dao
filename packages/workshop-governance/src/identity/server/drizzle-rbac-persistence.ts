@@ -10,7 +10,7 @@ import {
   workshopRoleGrants,
   workshopSecurityAuditEvents,
 } from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { and, eq, sql } from 'drizzle-orm';
 
 import type {
@@ -19,7 +19,6 @@ import type {
   WorkshopRbacFailure,
   WorkshopRbacFailureCode,
 } from './rbac-persistence';
-import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';
 
 type WorkshopTransaction = WorkshopDatabaseTransaction;
 

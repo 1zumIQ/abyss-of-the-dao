@@ -1,25 +1,37 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { SWRConfig } from 'swr';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ReviewEntrySummaryTransport } from '@daoyuan/review/domain';
 
+import {
+  reviewDisplayMessages as displayMessages,
+} from '@daoyuan/review/testing/messages';
+
+import { messages } from './messages';
 import { EntriesSectionData } from './EntriesSectionData';
 
-const mocks = vi.hoisted(() => ({
-  useReviewSectionPage: vi.fn(),
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const td = (key: keyof typeof displayMessages.en, parameters?: MessageParameters) => (
+  translate(displayMessages, 'en', key, parameters)
+);
 
-vi.mock('./use-review-section-page', () => ({
-  useReviewSectionPage: mocks.useReviewSectionPage,
-}));
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const sectionPath = `/workshop/api/review/submissions/${submissionId}/section`;
+const entryIds = {
+  a: 'entry_01890d57-02d8-7cc1-98a1-123456789a0a',
+  b: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
+  c: 'entry_01890d57-02d8-7cc1-98a1-123456789a0c',
+};
 
-function entry(
-  overrides: Partial<ReviewEntrySummaryTransport>,
-): ReviewEntrySummaryTransport {
+function entry(overrides: Partial<ReviewEntrySummaryTransport>): ReviewEntrySummaryTransport {
   return {
-    entryId: 'entry_a',
+    entryId: entryIds.a,
     type: 'worldbook',
     label: '条目甲',
     position: 0,
@@ -31,112 +43,107 @@ function entry(
   };
 }
 
-function sectionState(overrides: Partial<Record<string, unknown>> = {}) {
-  return {
-    page: null,
-    offset: 0,
-    error: undefined,
-    isLoading: false,
-    canPrevious: false,
-    canNext: false,
-    onPrevious: vi.fn(),
-    onNext: vi.fn(),
-    reload: vi.fn(),
-    ...overrides,
-  };
+const entries = [
+  entry({ entryId: entryIds.a, type: 'worldbook', label: '条目甲' }),
+  entry({ entryId: entryIds.b, type: 'character', label: '条目乙', position: 1, recursionWarning: true }),
+  entry({ entryId: entryIds.c, type: 'regex', label: '条目丙', position: 2, enabled: false, excludeRecursion: true }),
+];
+
+type Reply = Readonly<{ status: number; body: unknown }>;
+const page = (items: ReviewEntrySummaryTransport[], total = items.length, nextOffset: number | null = null): Reply => ({
+  status: 200,
+  body: { schemaVersion: 3, data: { kind: 'entries', contentVersion: 2, items, total, nextOffset } },
+});
+
+/** Section reads as the browser sends them, answered in order; the last reply repeats. */
+function serveSections(...replies: Reply[]) {
+  const fetchStub = vi.fn(async (_input: RequestInfo | URL) => {
+    const reply = replies.length > 1 ? replies.shift()! : replies[0]!;
+    return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'Content-Type': 'application/json' } });
+  });
+  vi.stubGlobal('fetch', fetchStub);
+  return fetchStub;
 }
 
+function renderEntries(onSelectSection = vi.fn()) {
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+      <EntriesSectionData onSelectSection={onSelectSection} submissionId={submissionId} />
+    </SWRConfig>,
+  );
+  return onSelectSection;
+}
+
+/** An entry row's button reads its label, then its badges and ID. */
+const entryButton = (label: string) => screen.findByRole('button', { name: (name) => name.startsWith(label) });
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('EntriesSectionData', () => {
-  it('renders grouped entries with anchors and recursion warnings, opening the modal on click', () => {
-    mocks.useReviewSectionPage.mockReturnValue(sectionState({
-      page: {
-        kind: 'entries',
-        items: [
-          entry({ entryId: 'entry_a', type: 'worldbook', label: '条目甲' }),
-          entry({
-            entryId: 'entry_b',
-            type: 'character',
-            label: '条目乙',
-            recursionWarning: true,
-          }),
-          entry({
-            entryId: 'entry_c',
-            type: 'regex',
-            label: '条目丙',
-            enabled: false,
-            excludeRecursion: true,
-          }),
-        ],
-        total: 3,
-        nextOffset: null,
-      },
-    }));
-    const onSelectSection = vi.fn();
+  it.each([
+    [td('regexplacementlabels.worldbook'), '条目甲'],
+    [td('entrytypelabels.character'), '条目乙'],
+    [td('entrytypelabels.regexScript'), '条目丙'],
+  ])('groups entries under their kind: %s', async (kind, label) => {
+    serveSections(page(entries));
+    renderEntries();
 
-    render(
-      <EntriesSectionData
-        onSelectSection={onSelectSection}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-      />,
-    );
+    const group = await screen.findByRole('region', { name: kind });
 
-    expect(screen.getByText("Worldbook")).toBeInTheDocument();
-    expect(screen.getByText("Character")).toBeInTheDocument();
-    expect(screen.getByText("Regex script")).toBeInTheDocument();
-
-    const rowA = document.getElementById('review-entry-entry_a');
-    expect(rowA).not.toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: /条目乙/u }));
-    expect(onSelectSection).toHaveBeenCalledWith({
-      kind: 'entry',
-      entryId: 'entry_b',
-    });
-
-    expect(screen.getByText("Enable recursive activation")).toBeInTheDocument();
-    expect(screen.getByText("Disable")).toBeInTheDocument();
-    // Disabled entry_c with excludeRecursion still displays its safety badges.
-    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: (name) => name.startsWith(label) })).toBeInTheDocument();
   });
 
-  it('degrades with a retry note when the section fails and supports paging', () => {
-    const reload = vi.fn();
-    const onNext = vi.fn();
-    mocks.useReviewSectionPage.mockReturnValue(sectionState({
-      page: {
-        kind: 'entries',
-        items: [entry({})],
-        total: 120,
-        nextOffset: 100,
-      },
-      canNext: true,
-      onNext,
-    }));
+  it.each([
+    ['条目乙', t('entryrow.enableRecursiveActivation')],
+    ['条目丙', t('entryrow.disable')],
+    // A disabled entry that excludes recursion still shows its safety badge.
+    ['条目丙', t('entryrow.recursionDisabled')],
+  ])('badges %s with %s', async (label, badge) => {
+    serveSections(page(entries));
+    renderEntries();
 
-    const view = render(
-      <EntriesSectionData
-        onSelectSection={vi.fn()}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-      />,
+    expect(within(await entryButton(label)).getByText(badge)).toBeInTheDocument();
+  });
+
+  it('selects the entry modal on click', async () => {
+    serveSections(page(entries));
+    const onSelectSection = renderEntries();
+
+    fireEvent.click(await entryButton('条目乙'));
+
+    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'entry', entryId: entryIds.b });
+  });
+
+  it('reads the next page from the pager', async () => {
+    const fetchStub = serveSections(page([entries[0]!], 120, 100), page([entries[1]!], 120, null));
+    renderEntries();
+    await entryButton('条目甲');
+
+    // The pager's buttons are the shared list pager's copy, owned by workshop-client.
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+    expect(await entryButton('条目乙')).toBeInTheDocument();
+    expect(fetchStub).toHaveBeenLastCalledWith(`${sectionPath}?section=entries&offset=100`, expect.anything());
+  });
+
+  it('degrades only this section when its read fails and reloads it on request', async () => {
+    const fetchStub = serveSections(
+      { status: 503, body: { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'Private detail' } } },
+      page(entries),
     );
+    renderEntries();
+    const alert = await screen.findByRole('alert');
 
-    const nextButton = screen.getByRole('button', { name: "Next page" });
-    expect(nextButton).toBeEnabled();
-    fireEvent.click(nextButton);
-    expect(onNext).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(alert).getByRole('button', { name: td('reviewshowcaseerrornote.reload') }));
 
-    // Failure degrades only this section without affecting the others.
-    mocks.useReviewSectionPage.mockReturnValue(sectionState({
-      error: new Error('boom'),
-      reload,
-    }));
-    view.rerender(
-      <EntriesSectionData
-        onSelectSection={vi.fn()}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
-    expect(reload).toHaveBeenCalledOnce();
+    expect(await entryButton('条目甲')).toBeInTheDocument();
+    await waitFor(() => expect(fetchStub).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

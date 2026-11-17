@@ -1,7 +1,7 @@
 import { safeFailureCode } from '@daoyuan/cli/failure';
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { requireTargetEnvironmentFile, type Target } from '@daoyuan/cli/target';
-import type { DatabaseProvision, ProvisionContext } from '@daoyuan/ops-cli/app';
+import type { DatabaseProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 import { readWorkshopCommandEnvironment } from '../environment/workshop-command-environment';
 import { resolveWorkshopPostgresConfiguration } from './drizzle-config';

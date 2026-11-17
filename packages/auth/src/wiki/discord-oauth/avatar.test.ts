@@ -75,4 +75,46 @@ describe('Discord avatar proxy', () => {
 
     await expect(fetchDiscordAvatar(IDENTITY, fetchImpl)).resolves.toMatchObject({ status: 502 });
   });
+
+  it('stops reading a provider body without a length at the size limit', async () => {
+    const chunkBytes = 64 * 1024;
+    let served = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (served >= 2 * 1024 * 1024) {
+          controller.close();
+          return;
+        }
+        served += chunkBytes;
+        controller.enqueue(new Uint8Array(chunkBytes));
+      },
+    }, { highWaterMark: 0 }); // Pull only on read, so `served` counts what was read.
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'image/webp' },
+    }));
+
+    const response = await fetchDiscordAvatar(IDENTITY, fetchImpl);
+
+    expect(response.status).toBe(502);
+    expect(served).toBeLessThanOrEqual(1024 * 1024 + chunkBytes);
+  });
+
+  it('cancels the provider body it refuses', async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' },
+    }));
+
+    const response = await fetchDiscordAvatar(IDENTITY, fetchImpl);
+
+    expect(response.status).toBe(502);
+    expect(cancelled).toBe(true);
+  });
 });

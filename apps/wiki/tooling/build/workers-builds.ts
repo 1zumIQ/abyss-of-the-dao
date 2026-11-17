@@ -25,6 +25,7 @@ import {
   workersDeployArguments,
 } from '@daoyuan/workers-builds/artifact';
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
+import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
@@ -61,7 +62,6 @@ const buildInputSchema = z.strictObject({
 });
 
 type WorkersBuildInput = z.infer<typeof buildInputSchema>;
-type WorkersBuildTarget = z.infer<typeof targetSchema>;
 
 const applicationVariablePrefixes = Object.freeze([
   'APPLAUSE_',
@@ -75,10 +75,6 @@ const applicationVariablePrefixes = Object.freeze([
   'VERCEL_',
   'WORKSHOP_',
 ]);
-
-function expectedWorkerName(target: WorkersBuildTarget): string {
-  return target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki';
-}
 
 export function parseWikiWorkersBuildInput(
   environment: Readonly<Record<string, string | undefined>>,
@@ -122,15 +118,8 @@ export function wikiWorkersBuildEnvironment(
 ): NodeJS.ProcessEnv {
   return workersBuildEnvironment(source, applicationVariablePrefixes, {
     ...input,
-    CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
     ...(wikiBrowserSentryEnabled(input) ? { [SENTRY_SOURCE_MAPS_ENV]: 'true' } : {}),
   });
-}
-
-async function assertWikiWorkersBuildArtifact(
-  target: WorkersBuildTarget,
-): Promise<void> {
-  await assertWorkersBuildArtifact(artifact, expectedWorkerName(target));
 }
 
 export function resolveWikiWorkersBuildArtifactPath(
@@ -155,7 +144,10 @@ export async function prepareWikiWorkersBuild(
     await readSentryUploadConfiguration(monorepoRoot, target);
     await rm(sentryArtifactDirectory, { recursive: true, force: true });
   }
-  const cache = workersBuildCache(environment);
+  const source = readWranglerSource(projectRoot);
+  const wranglerEnvironment = wranglerTargetEnvironment(source, target);
+  const workerName = wranglerWorkerName(source, wranglerEnvironment);
+  const cache = workersBuildCache({ ...environment, CLOUDFLARE_ENV: wranglerEnvironment });
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
     [...wikiWorkersBuildCheckArguments(), ...cache.arguments],
@@ -166,7 +158,7 @@ export async function prepareWikiWorkersBuild(
     ['run', 'build:cloudflare:compile', '--filter=@daoyuan/wiki', ...cache.arguments],
     { cwd: monorepoRoot, environment: cache.environment },
   );
-  await assertWorkersBuildArtifact({ projectRoot, label: 'Wiki' }, expectedWorkerName(target));
+  await assertWorkersBuildArtifact({ projectRoot, label: 'Wiki' }, workerName);
   if (wikiBrowserSentryEnabled(input)) {
     await prepareSentrySourceMaps(
       resolve(projectRoot, 'dist/client'),
@@ -294,7 +286,8 @@ async function publish(
   input: WorkersBuildInput,
 ): Promise<void> {
   const target = input.DAOYUAN_ENVIRONMENT;
-  await assertWikiWorkersBuildArtifact(target);
+  const source = readWranglerSource(projectRoot);
+  await assertWorkersBuildArtifact(artifact, wranglerWorkerName(source, wranglerTargetEnvironment(source, target)));
   await publishWikiWorkersBuild(action, input, {
     readSentryConfiguration: () => readSentryUploadConfiguration(monorepoRoot, target),
     uploadSourceMaps: (configuration) => uploadSentrySourceMaps(sentryArtifactDirectory, configuration),
@@ -321,9 +314,9 @@ async function publish(
 async function main(): Promise<void> {
   const action = actionSchema.parse(process.argv[2]);
   const input = parseWikiWorkersBuildInput(process.env);
-  const environment = wikiWorkersBuildEnvironment(process.env, input);
-  if (action === 'prepare') await prepareWikiWorkersBuild(input, environment, { projectRoot, monorepoRoot, runCommand });
-  else await publish(action, input);
+  if (action === 'prepare') {
+    await prepareWikiWorkersBuild(input, wikiWorkersBuildEnvironment(process.env, input), { projectRoot, monorepoRoot, runCommand });
+  } else await publish(action, input);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

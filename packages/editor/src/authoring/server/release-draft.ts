@@ -1,9 +1,12 @@
 import 'server-only';
 
 import { projectSubmissionContentToAuthoringDraft } from '@daoyuan/editor/authoring/domain';
-import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/publication/domain';
+import {
+  packageReleaseAuthoringSnapshotCodec,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopPackageReleases, workshopPackageReleaseAuthoringSnapshots, workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
@@ -12,7 +15,7 @@ import { and, eq } from 'drizzle-orm';
 /** Reads one exact immutable release, never choosing a newer baseline. */
 export async function readPackageReleaseDraft(
   transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
-  target: Readonly<{ packageRecordId: string; packageId: string; packageType: 'mod' | 'dlc'; releaseId: string }>,
+  target: Readonly<{ packageRecordId: string; packageId: string; packageType: WorkshopPackageType; releaseId: string }>,
 ): Promise<AuthoringDraftData | null> {
   const [release] = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,

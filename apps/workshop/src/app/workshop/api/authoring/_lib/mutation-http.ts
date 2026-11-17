@@ -1,12 +1,5 @@
 import 'server-only';
 
-import {
-  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
-  WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES,
-  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
-  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-} from '@daoyuan/editor/domain/section-size';
-import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@daoyuan/editor/domain/tavern-json-import';
 import type { z } from 'zod';
 
 import { workshopAuthoringHttpError } from './http';
@@ -17,22 +10,11 @@ import {
   parseWorkshopJson,
 } from '../../_lib/http';
 
-const WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES = WORKSHOP_API_JSON_MAX_BYTES;
-export const WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES =
-  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
-export const WORKSHOP_README_COMMAND_JSON_MAX_BYTES =
-  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
-export const WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES =
-  WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
-export const WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES =
-  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
-export const WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES =
-  WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
-
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
+/** A command body envelope; each command's own schema owns its versions. */
 export type AuthoringMutationBody = Readonly<{
-  schemaVersion: 1 | 2 | 3;
+  schemaVersion: number;
   data: object;
 }>;
 

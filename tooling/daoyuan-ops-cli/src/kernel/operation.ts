@@ -1,7 +1,8 @@
 import type { OperationContext, OperationResult } from '@daoyuan/cli/operation';
 import type { z } from 'zod';
 
-import type { Provisions, ProvisionName, RulesetDeclaration, WorkerDeclaration } from '@daoyuan/ops-cli/app';
+import type { RulesetDeclaration, WorkerDeclaration } from '@daoyuan/app-manifest/declaration';
+import type { Provisions, ProvisionName } from '@daoyuan/app-manifest/provisions';
 
 /**
  * Where a capability runs. `cli` runs in this workspace; `provision` in the
@@ -57,7 +58,7 @@ type Subject<P extends Placement> =
  * need without loading its module graph. Its implementation is
  * `src/domains/<id with dots as slashes>.ts`.
  */
-export type OperationContract<Input extends z.ZodObject = z.ZodObject, P extends Placement = Placement> = Readonly<{
+type ContractCommon<Input extends z.ZodObject, P extends Placement> = Readonly<{
   /** The command path joined by dots. */
   id: string;
   summary: string;
@@ -66,10 +67,23 @@ export type OperationContract<Input extends z.ZodObject = z.ZodObject, P extends
   /** Mutating operations write only when their input says `apply`. */
   mutating: boolean;
   runsIn: P;
-  /** Deadline of one target's run. */
-  timeoutMs: number;
   stdin?: 'secret';
 }>;
+
+export type OperationContract<Input extends z.ZodObject = z.ZodObject, P extends Placement = Placement> =
+  ContractCommon<Input, P> & (
+    | Readonly<{
+      /** One JSON envelope, output in the run log, bounded by `timeoutMs`. */
+      execution?: 'envelope';
+      /** Deadline of one target's run. */
+      timeoutMs: number;
+    }>
+    | Readonly<{
+      /** Long-running work with the terminal's stdio; no envelope, run directory or deadline. */
+      execution: 'stream';
+      timeoutMs?: never;
+    }>
+  );
 
 export type CapabilityContext<P extends Placement = Placement> = OperationContext & Readonly<{ subject: Subject<P> }>;
 

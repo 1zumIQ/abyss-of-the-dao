@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
@@ -90,7 +91,7 @@ export const PackageRow = memo(function PackageRow({
                 {translateCopy("readOnlyVersion")}</Badge>
             ) : null}
             <code className="c-mono c-truncate" title={item.packageId}>
-              {item.packageId}
+              {workshopPackageLocalNameOf(item.packageId)}
             </code>
             <CopyTextButton
               className="c-dashboard-row__copy"

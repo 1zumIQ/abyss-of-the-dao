@@ -30,12 +30,16 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `apps/check-ip` | Configured badge route and Worker deployment of the independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/content` | Game versions, characters, lore, fortunes, terms, permanent applause identity and content-specific models and constraints |
 | `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
+| `packages/schema` | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives and the public Discord avatar URL contract shared by Auth and Registry snapshots |
 | `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
+| `packages/rule-engine` | Code-owned ordered rulesets, scoped bindings, sync/async execution and severity counts |
 | `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
 | `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
 | `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
 | `packages/applause`, `packages/sharing`, `packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search; Wiki composes them |
-| `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
+| `packages/webmcp` | Progressive browser WebMCP tool registration and cleanup with owning Zod input decoding |
+| `packages/redis` | Redis REST configuration, Upstash clients, the shared site request quota, command contracts, Lua rendering and deadlines |
+| `packages/auth` | Browser-safe auth contracts and coordinator, the external-auth host bridge, the shared consumer-subject key, server session/principal/DPoP verifier primitives, and the Wiki issuer and consumer with Discord OAuth, grants, Redis repositories and the Auth client |
 | `packages/cache` | Disposable JSON cache contracts and Cloudflare Cache API storage; capabilities own keys, schemas, freshness and failure policy |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
@@ -47,6 +51,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
+| `packages/monitoring` | Neutral server health/readiness responses and Bearer semantics, browser-safe Sentry destination policy and request-lifetime facts, and shared operation tracing and failure-phase diagnostics; Apps supply the environment reader |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
 | `packages/crypto` | Reusable SHA-256, Ed25519 verification and signing, and native P-256 operations with their native or fallback selection; see [compatibility](./docs/architecture/compatibility.md#cryptography-ownership) |
 | `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
@@ -54,9 +59,13 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
-| `packages/validation`, `packages/workflow-dispatch` | Workshop validation snapshot admission, execution, recovery and trusted catalog acquisition, and the shared Workflow start lease shared with Publication |
+| `packages/validation` | Workshop validation snapshots, rules, report settlement and trusted catalog acquisition; Workshop binds the Workflow |
+| `packages/cloudflare-waf` | Shared Cloudflare WAF fingerprinting, rule planning, client and phase synchronization |
+| `packages/agent-runtime` | Agent pieces shared by Script Review and Wiki summaries: the conversation runner with answer correction and turn restart, model retry, the settings policy, the Agent SDK definition and publication, and the workspace and sandbox contracts; Workshop binds Cloudflare |
+| `packages/wiki-authoring` | Wiki publication for the Workshop: reads current selections, projects Datasets and the catalog into Workers KV and retains keys; see the [Wiki Datasets design](./docs/architecture/wiki-datasets-and-workshop-publishing.md) |
 | `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
 | `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
+| `packages/script-review` | Advisory script analysis: attempt, failure and report contracts, attempt admission and private report storage, the analysis Workflow core and its JS-X-Ray, webcrack, classification and Agent review stages, and the report and review-page analysis views |
 | `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 
@@ -111,26 +120,27 @@ Example files contain placeholders that must be filled with development/Preview
 values.
 
 ```bash
-pnpm dev                         # All Cloudflare zones; ports 3000–3004
-pnpm dev:cloudflare               # Explicit Cloudflare equivalent
-pnpm dev:vercel                   # Linked Wiki, Scripts and Check IP Vercel zones
-pnpm dev:wiki                     # Wiki only
-pnpm dev:workshop:cloudflare      # Workshop Cloudflare runtime
-pnpm dev:scripts                  # Scripts with its zone enabled
-pnpm dev:check-ip                 # Check IP only
+pnpm dev                                    # All Cloudflare zones; ports 3000–3004
+pnpm -s daoyuan dev start --zone wiki       # Wiki only (repeat --zone for several)
+pnpm -s daoyuan dev start --zone workshop   # Workshop Cloudflare runtime
+pnpm -s daoyuan dev start --clean           # Free the ports and clear .next/dev first
+pnpm dev:vercel                             # Linked Wiki, Scripts and Check IP Vercel zones
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
 ```
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
 ownership. `dev:vercel` uses each app's linked Project and `vercel dev`. See the
 [remote development runbook](./docs/operations/cloud-development.md) for
-cloud container tooling and Preview configuration.
+cloud container tooling and Preview configuration. `dev start` streams the
+servers' output instead of writing a JSON envelope. A single zone still gets the
+local origins of all five, so its rewrites to zones that are not running fail.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
 `.env.example` templates belong in the respective app's untracked `.env.local`.
 The root template registers root build/tooling inputs; deployments do not inherit
-it implicitly. Wiki/Workshop currently use Workers; Scripts remains Vercel-only.
+it implicitly. Wiki, Workshop, Check IP and the Notification Worker run on
+Workers; Scripts remains Vercel-only.
 Secrets belong to the owning provider or ignored local files.
 
 | Purpose | Preview | Production |
@@ -180,14 +190,15 @@ DAOYUAN_AUTH_SESSION_SECRET=<standard Base64; exactly 32 decoded bytes>
 DAOYUAN_AUTH_ORIGIN=<exact environment origin>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client ID>
 DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
-APPLAUSE_IP_HMAC_SECRET=<standard Base64; at least 32 decoded bytes>
+CONSUMER_SUBJECT_HMAC_SECRET=<standard Base64; at least 32 decoded bytes>
 KV_REST_API_URL=<HTTPS Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST token>
 ```
 
 Historical Vercel uses `VERCEL_ENV`. Each app additionally configures public/
 canonical origins, flags and upstreams from its own template. The explicitly
-opt-in `pnpm test:redis:provider` uses an authorized disposable namespace.
+opt-in `pnpm test:redis:provider` runs the Auth, Redis, Applause and Sharing
+provider suites using authorized disposable namespaces.
 Core checks include:
 
 ```bash
@@ -215,6 +226,18 @@ zero-warning threshold remain in place; see
 [native linting](./docs/development/native-linting.md) for the rule split and
 combined measurements.
 
+Verification's suites run as four cached Turbo tasks, one Vitest project each,
+grouped in `tooling/verification/vitest.config.ts` by the repository files they
+read: `test:unit` (its own modules and the E2E and development helpers it loads
+by path), `test:repo-config` (workspace manifests, boundary registries and
+TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
+and Turbo's resolved task graph, which lists every workspace file) and
+`test:repo-sources` (non-test sources: the import graph, lint resolution, codec
+scans against each workspace's `frozen-fixtures.ts` and tooling scans). Each
+task's inputs name exactly those files, so an edit to a package's source or
+tests reruns only the tasks that read it. `pnpm check`,
+`pnpm test` and `pnpm check:affected` run all four.
+
 `pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
 It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
@@ -229,10 +252,22 @@ fixtures and Playwright configurations live in the owning packages.
 `pnpm test:e2e:workshop-navigation` runs navigation, motion and preview coverage
 through their Editor, Previewer, Registry and Workshop owners, and
 `pnpm test:e2e:workshop-composition` runs Workshop component compositions.
+`pnpm test:e2e:wiki-built-cache` runs the Wiki prefetch suite's response-cache
+cases against the built Preview Worker with a local published Catalog fixture.
+It is one Turbo run: Wiki's `test:built-cache` depends on
+`build:cloudflare:compile`, the compilation Workers Builds runs, keyed by
+`CLOUDFLARE_ENV`, so an unchanged Worker and suite replay from cache. It first
+clears `apps/wiki/dist`, because a cache hit restores files without removing
+others and `pnpm build` writes the default-target Worker there.
+The pre-push gate runs this without an opt-in flag.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator
 and Tavern Runtime artifact suites keep their explicit build/fixture setup.
+
+Write tests by [these rules](./docs/development/writing-tests.md): find
+elements by role and catalog text, assert outcomes rather than wiring, one
+behaviour per test, and keep every browser suite in a gate.
 
 Vitest configurations choose isolated pools and Node/jsdom environments per
 workspace. See [Vitest performance](./docs/development/vitest-performance.md)
@@ -242,14 +277,40 @@ recycling evidence.
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
 with the other static checks.
-`tooling/verification/code-health/knip.config.ts` declares the entries only
-fixture servers, esbuild builds, Vitest aliases or manual runbooks reach;
-extend it rather than ignoring a finding. Tag an intentional second name for an
+A workspace declares the entries only fixture servers, esbuild builds, Vitest
+aliases or manual runbooks reach, and its own dependency ignores and plugin
+settings, in a `knip.workspace.ts` at its root; extend it rather than ignoring
+a finding. `tooling/verification/code-health/knip.config.ts` keeps the
+repository-wide policy: global ignores, the root workspace, and the
+registration files (`module-boundaries.ts`, `frozen-fixtures.ts`,
+`daoyuan.config.ts`, `knip.workspace.ts`) it makes entries of every workspace
+that has them. Tag an intentional second name for an
 export `@alias`, and an export only a declaration file names `@public`.
 `pnpm validate:unused --fix` removes unused exports and dependency declarations
 for review; then delete the declarations the compiler or JavaScript lint reports as unused.
 `pnpm audit:duplicates` reports copy-pasted code with jscpd; it is advisory and
 skips generated output, tests and immutable published manifests.
+
+### Checks by change
+
+Run the narrowest row that matches, then let the hooks run: pre-commit runs
+`pnpm check:affected` and pre-push runs `pnpm verify:local`. Run repository-wide
+commands through the worktree slot when one is configured (below).
+
+| Change | Run before committing |
+| --- | --- |
+| Code inside one workspace | `pnpm --filter <package> typecheck`, `pnpm --filter <package> lint` and the focused tests: `pnpm --filter <package> exec vitest run --config vitest.config.ts <test file>` |
+| Route wiring, barrels, runtime composition or public entries | Add `pnpm validate:module-boundaries` ([why](./CONTRIBUTING.md#workshop-import-boundaries)) |
+| Added or removed exports, files or dependencies | Add `pnpm validate:unused` |
+| Workspace, build, runtime or deployment boundaries | `pnpm check` and `pnpm build:cloudflare` |
+| Database schema or migrations | `pnpm --filter @daoyuan/database test:unit`, `pnpm --filter @daoyuan/database db:check` and `pnpm --filter @daoyuan/database db:verify-current-lineage`; read [schema evolution](./docs/architecture/schema-evolution.md) first |
+| Persisted or cross-process JSON/API contracts | The focused tests of every reader and writer; read [schema evolution](./docs/architecture/schema-evolution.md) first and update the lineage row under "Wire lineages" in the owning workspace's `README.md` ([index](./docs/architecture/schema-evolution.md#3-registered-wire-lineages)) |
+| UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
+| Workshop review, administration or shell UI | Add `pnpm test:e2e:workshop-composition` |
+| Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts every zone; free ports 3000–3004 first) |
+| Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
+| Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
+| Any workspace or root `README.md`, `AGENTS.md` or `.claude/` only | Nothing; Turbo task inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
@@ -261,15 +322,32 @@ E2E and database tasks through it:
 For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
 wrapping the suite: it acquires the slot only for its test step.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+`check:affected` runs both `pnpm check` stages on the workspaces changed since
+the merge base with `dev-cf` (`origin/dev-cf` without a local branch; it fails
+when neither exists), uncommitted changes included, and their dependents. It
+always includes Verification, whose module-boundary, unused-code and repository
+tasks read every workspace and replay from cache unless their inputs changed.
+It runs every workspace instead, and prints why, when a changed file lies
+outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
+task the filter would skip, such as `tooling/verification/lint.mjs`, which
+every workspace's `lint` hashes; unaffected tasks still replay from cache.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
-builds and artifact constraints, and Cloudflare HTTP and production browser
+builds and artifact constraints, the capability browser suites, the Tavern
+transport regression, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
 Its database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream
-tests. Task inputs exclude README files and agent instructions (`AGENTS.md`,
-`CLAUDE.md`, `.claude/`); product Markdown remains an input.
+tests and stylesheets; builds and browser suites hash upstream stylesheets
+through the `stylesheets` chain. Task inputs exclude README files and agent
+instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`); product Markdown remains
+an input. App builds, and the Workshop Cloudflare preview suite that builds its
+Worker, hash their App's ignored env files, which their build tools load:
+`.env*` except the checked-in `.env*.example` templates, plus `.dev.vars*` for
+the Wiki and Workshop Workers. The shared worktree cache therefore never replays
+an artifact built from another worktree's local values, and editing such a file
+reruns only those tasks and the suites that depend on them.
 The root Cloudflare preview command caches its generated default fixture.
 Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
 external-fixture task, including when that file changes in place. Set
@@ -388,8 +466,10 @@ these operational scripts and then the development scripts domain by domain. Its
 kernel, every command contract and every command's one implementation live in
 `tooling/daoyuan-ops-cli/src`
 ([decision](./docs/decisions/2026-11-03-daoyuan-cli-capabilities.md)). Each App
-declares what the commands act on in its `daoyuan.config.ts` and keeps the
-libraries the declaration points to. Agents and CD run it as
+declares what the commands act on in its `daoyuan.config.ts`, written against
+the App manifest contract `@daoyuan/app-manifest` (`tooling/app-manifest`), and
+keeps the libraries the declaration points to. Apps depend on the manifest,
+never on the CLI, which loads their declarations from disk. Agents and CD run it as
 `pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
 failure); each run prints one JSON envelope and keeps its log under
 `.daoyuan/runs/<id>/`:
@@ -437,6 +517,7 @@ historical readers.
 - [Compatibility matrix and verification limits](./docs/architecture/compatibility.md)
 - [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
 - [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
+- [Unified Wiki Datasets and Workshop publishing (accepted design)](./docs/architecture/wiki-datasets-and-workshop-publishing.md)
 - [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
 - [Cloudflare Git deployment](./docs/architecture/cloudflare-git-deployment-spec.md)
 - [Route-owned App Router boundaries](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
@@ -457,6 +538,7 @@ historical readers.
 - [Sentry source maps for Workers Builds and Scripts releases](./docs/operations/sentry-source-maps.md)
 - [Application errors and Workers logs, traces and issues](./docs/operations/observability.md)
 - [Response Store retention](./docs/operations/response-store-retention.md)
+- [Wiki Dataset operations](./docs/operations/wiki-datasets.md)
 - [Workshop Regex/script resource backfill](./docs/operations/workshop-entry-content-backfill.md)
 
 ### Find the current owner

@@ -83,7 +83,6 @@ export const openingChatDraftCodec = createVersionedEnvelopeCodec({
     createEnvelopeSchema(4, openingChatDraftSchema),
   ]),
   migrate: (stored): OpeningChatDraft => {
-    if (stored.schemaVersion === 4) return stored.data;
     if (stored.schemaVersion === 3) return { ...stored.data,
       pending: stored.data.pending ? { ...stored.data.pending, layout: 'single-message' } : null };
     if (stored.schemaVersion === 2) return { ...stored.data,
@@ -126,7 +125,7 @@ export const openingCompletionCodec = createVersionedEnvelopeCodec({
     createEnvelopeSchema(1, openingStageReceiptSchema),
     createEnvelopeSchema(2, openingCompletionSchema),
   ]),
-  migrate: (stored) => stored.schemaVersion === 2 ? stored.data : { ...stored.data, layout: 'single-message' as const },
+  migrate: (stored) => ({ ...stored.data, layout: 'single-message' as const }),
 });
 export const OPENING_SETUP_KEY = 'daoyuanOpeningSetup';
 export const OPENING_REPLY_KEY = 'daoyuanOpeningReply';

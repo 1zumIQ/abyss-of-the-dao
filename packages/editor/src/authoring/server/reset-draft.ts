@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ResetDraftCommandV1 } from '@daoyuan/editor/authoring/domain/contracts';
+import type { ResetDraftCommandV1 } from '@daoyuan/editor/authoring/domain';
 import { readAuthoringDraftSlice, type AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';

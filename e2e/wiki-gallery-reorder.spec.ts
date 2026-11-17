@@ -5,6 +5,7 @@ import {
   settleCards,
   type WikiCardFrame,
 } from './fixtures/wiki-gallery-cards';
+import { nextFrames } from './fixtures/settle';
 
 type SampleFrame = {
   /** Milliseconds since the sample started. */
@@ -64,7 +65,7 @@ async function sampleInteraction(
   await page.evaluate(({ cardSelector, label, sampleMs }) => {
     const frames: SampleFrame[] = [];
     const longTasks: number[] = [];
-    const observer = typeof PerformanceObserver === 'undefined'
+    const observer = !globalThis.PerformanceObserver?.supportedEntryTypes.includes('longtask')
       ? null
       : new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) longTasks.push(entry.duration);
@@ -148,10 +149,12 @@ function assertInteractionBudget(report: SampleReport, cards: readonly WikiCardF
 
 /** FLIP owns sort/filter reflow without jumping cards, shifting the reading
  * position, leaving overlap or producing long blocking tasks. */
-test('a reorder tweens the cards instead of teleporting them', async ({ page }) => {
+test('a reorder tweens the cards instead of teleporting them', { tag: '@performance-budget' }, async ({ page, browserName }) => {
   await openGallery(page);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  }
 
   const report: Record<string, unknown> = {};
   // Logged as each sample lands: a failing assertion must still show what was
@@ -161,9 +164,25 @@ test('a reorder tweens the cards instead of teleporting them', async ({ page }) 
     console.log('wiki-gallery-reorder-report', JSON.stringify(report, null, 2));
   };
 
+  // The first switch to an order loads that order's data, which a development
+  // server compiles on demand. Switch there and back once, so the sample below
+  // measures the reorder rather than the load.
+  const sortOrders = page.getByRole('radio');
+  const checkedIndex = await sortOrders.evaluateAll((radios) => radios.findIndex((radio) => (
+    radio.getAttribute('aria-checked') === 'true' || (radio as HTMLInputElement).checked
+  )));
+  const initialOrder = sortOrders.nth(checkedIndex);
+  const targetOrder = sortOrders.nth(checkedIndex === 0 ? 1 : 0);
+  await targetOrder.click();
+  await expect(targetOrder).toBeChecked();
+  await settleCards(page);
+  await initialOrder.click();
+  await expect(initialOrder).toBeChecked();
+  await settleCards(page);
+
   // Sorting replaces the mounted window; movement and fade-in both demonstrate managed reflow.
   const sortSample = await sampleInteraction(page, 'sort', async () => {
-    await page.getByRole('radio', { checked: false }).first().click();
+    await targetOrder.click();
   });
   const sortCards = await settleCards(page);
   record(sortSample);
@@ -193,7 +212,8 @@ test('a reorder tweens the cards instead of teleporting them', async ({ page }) 
     await page.mouse.move(1240, 520);
     for (let step = 0; step < 8; step += 1) {
       await page.mouse.wheel(0, 240);
-      await page.waitForTimeout(60);
+      // One wheel step per painted frame, like a continuous gesture.
+      await nextFrames(page);
     }
   });
   record(scrollSample);

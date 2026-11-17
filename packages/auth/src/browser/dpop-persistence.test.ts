@@ -169,6 +169,9 @@ describe('persistent DPoP browser credential', () => {
       credential: { ...value, accessToken: 'forbidden' },
     })).toBeNull();
     expect(decodeDpopGrantMetadata(`${value.grant}.future`)).toBeNull();
+    // The same header bytes with nonzero unused bits in the final character.
+    expect(value.grant).toMatch(/^[^.]*Q\./u);
+    expect(decodeDpopGrantMetadata(value.grant.replace(/Q\./u, 'R.'))).toBeNull();
   });
 
   it('atomically persists a non-exportable key and restores it for signing', async () => {

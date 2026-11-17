@@ -3,12 +3,13 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/entry-content/kind-content';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { withDerivedEntryFields } from '@daoyuan/editor/domain/entry-mutations';
 
 import { EntryImagesEditor } from '@daoyuan/editor/authoring/ui/editor/entries/EntryImagesEditor';
 import { WorldbookFields } from './EntryFields';
 import { messages } from '../messages';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type { EditorEntryFormProps } from './behavior';
 
 /** Worldbook and character entries share the entity form: name, images and Worldbook fields. */
@@ -24,7 +25,7 @@ export function EntityFields({
   onUploadImage,
   flush,
   worldbookFieldsRef,
-}: EditorEntryFormProps<'worldbook' | 'character'> & Readonly<{ character: boolean }>) {
+}: EditorEntryFormProps<WorkshopEntityEntryKind> & Readonly<{ character: boolean }>) {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-entries-entity">
@@ -41,7 +42,7 @@ export function EntityFields({
         <Input
           id={`${idPrefix}-display-name`}
           value={entry.content.displayName}
-          maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
+          maxLength={IMAGE_NAME_MAX_LENGTH}
           disabled={!editable}
           onBlur={() => {
             if (!editable) return;

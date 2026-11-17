@@ -14,10 +14,11 @@ const TIMEOUT_CODES: ReadonlySet<unknown> = new Set([
   'WORKSHOP_BLOB_BODY_TIMEOUT',
 ]);
 
-function isOwnedTimeout(cause: unknown): boolean {
+function isOwnedTimeout(cause: unknown, phase: DownloadPhase): boolean {
   try {
     return readFailureErrorChain(cause).some((error) => (
       TIMEOUT_CODES.has(Object.getOwnPropertyDescriptor(error, 'code')?.value)
+      || ((phase === 'limiter' || phase === 'counting') && error instanceof Error && error.name === 'TimeoutError')
     ));
   } catch {
     // A hostile proxy must not replace the step failure.
@@ -40,7 +41,7 @@ export class ArtifactDownloadStepError extends Error {
     this.projection = Object.freeze({
       kind: 'ArtifactDownloadStepError',
       phase,
-      classification: isOwnedTimeout(cause)
+      classification: isOwnedTimeout(cause, phase)
         ? 'timeout'
         : cause instanceof z.ZodError ? 'invalid-data' : 'operation-failed',
       durationMs,

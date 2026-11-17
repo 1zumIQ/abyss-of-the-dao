@@ -30,12 +30,54 @@ export type NotificationAdministrationFailureDetails = Readonly<{
 export type NotificationAdministrationHost = Readonly<{
   /** Same-origin base path of the administration API. */
   apiPath: string;
-  /** The administration page frame with its navigation. */
-  Frame: ComponentType<Readonly<{ title: string; lead: string; children: ReactNode }>>;
-  /** Links out of administration, offered beside page-level failures. */
-  ReturnActions: ComponentType;
-  /** The sign-in entry offered when the session is missing or expired. */
-  LoginAction: ComponentType;
+  /**
+   * The administration page frame with its navigation; `actions` sit at the end of the page head.
+   * A page opened from a list names it as `parent`: its label and the list's query string ('' or
+   * '?tab=personal'), which the frame links in the crumbs above the title.
+   */
+  Frame: ComponentType<Readonly<{
+    title: string;
+    lead: string;
+    actions?: ReactNode;
+    parent?: Readonly<{ label: string; search: string }>;
+    children: ReactNode;
+  }>>;
+  /** Links an account to the delivery's page for it, where there is one; without it the name is plain text. */
+  PersonLink?: ComponentType<Readonly<{ publisherId: string; className?: string; children: ReactNode }>>;
+  /**
+   * The delivery's loading layer under the frame, in the shape of what is loading: a list, or one
+   * notification's editor. It names the page for assistive technology and announces `description`.
+   */
+  Loading: ComponentType<Readonly<{ title: string; description: string; shape: 'list' | 'record' }>>;
+  /**
+   * The delivery's side drawer for one item of a long list, so the list keeps its place: an
+   * eyebrow and title, the body, and the actions in its footer.
+   */
+  Drawer: ComponentType<Readonly<{
+    open: boolean;
+    onOpenChange(open: boolean): void;
+    eyebrow?: string;
+    title: string;
+    closeLabel: string;
+    footer?: ReactNode;
+    children: ReactNode;
+  }>>;
+  /**
+   * The delivery's state for a read with nothing to show, drawn inside the frame as its other
+   * administration pages draw it: the read failed, the session is missing or expired, or the account
+   * can't manage notifications. Without `onRetry` the delivery reloads the page.
+   */
+  DataFailure: ComponentType<Readonly<{ failure: NotificationAdministrationFailureFacts; onRetry?(): void }>>;
+  /**
+   * A failed refresh over the content it keeps: a note with a retry above it, and its actions paused.
+   * `subject` names what is showing, as in "Showing the list from 9:41 AM".
+   */
+  StaleData: ComponentType<Readonly<{
+    failure: NotificationAdministrationFailureFacts | null;
+    subject: string;
+    onRetry(): void;
+    children: ReactNode;
+  }>>;
   /** Copyable diagnostics of one failure. */
   FailureDetails: ComponentType<NotificationAdministrationFailureDetails>;
   /** Identity of the signed-in session; management state resets when it changes. */

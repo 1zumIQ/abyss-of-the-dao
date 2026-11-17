@@ -4,6 +4,7 @@ import { getDownloadUrl } from '@vercel/blob';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  buildPackageImageBlobPathname,
   buildPrivateImageBlobPathname,
   buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
@@ -16,7 +17,11 @@ import type {
   PublicationFence,
   WorkshopPublicationPersistence,
 } from './persistence';
-import { createWorkshopPublicationStepService } from './service';
+import { PublicationImageVerificationError } from './image-verifier-error';
+import {
+  createWorkshopPublicationStepService,
+  type PublicationImageVerifier,
+} from './service';
 
 const transaction = Object.freeze({ kind: 'publication-assets-test' });
 const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37101';
@@ -39,14 +44,12 @@ const destinationPathname = buildReleaseImageBlobPathname({
   version: '1.0.0',
   sha256,
 });
+/** Where a profile v4 publication stores the image: shared by the package's releases. */
+const sharedDestinationPathname = buildPackageImageBlobPathname({ packageRecordId, sha256 });
 const publicOrigin = 'https://public.example';
-const destinationUrl = `${publicOrigin}/${destinationPathname}`;
-const destinationDownloadUrl = getDownloadUrl(destinationUrl);
 const fence: PublicationFence = Object.freeze({
   releasePublicationId,
   attemptId,
-  generation: 1,
-  workflowRunId: 'publication-assets-test-run',
 });
 
 function stream(body: Uint8Array): ReadableStream<Uint8Array> {
@@ -64,12 +67,12 @@ function metadata<Access extends 'private' | 'public'>(
   etag: string,
 ): WorkshopBlobMetadata<Access> {
   const url = access === 'public'
-    ? destinationUrl
+    ? `${publicOrigin}/${pathname}`
     : `https://private.example/${pathname}`;
   return {
     pathname,
     url,
-    ...(access === 'public' ? { downloadUrl: destinationDownloadUrl } : {}),
+    ...(access === 'public' ? { downloadUrl: getDownloadUrl(url) } : {}),
     contentType: 'image/webp',
     contentDisposition: 'inline',
     cacheControl: 'public, max-age=31536000',
@@ -79,9 +82,16 @@ function metadata<Access extends 'private' | 'public'>(
   } as WorkshopBlobMetadata<Access>;
 }
 
-function blobPlatform() {
+function blobPlatform(
+  /** An object an earlier publication already stored at this public pathname. */
+  stored: string | null = null,
+  /** What the public store returns on readback; the written bytes by default. */
+  readbackBytes: Uint8Array = bytes,
+) {
   const sourceMetadata = metadata('private', sourcePathname, 'source-etag');
-  let destinationMetadata: WorkshopBlobMetadata<'public'> | null = null;
+  let destinationMetadata: WorkshopBlobMetadata<'public'> | null = stored === null
+    ? null
+    : metadata('public', stored, 'stored-etag');
   const privateGet = vi.fn<WorkshopBlobStorePort<'private'>['get']>(async () => ({
     stream: stream(bytes),
     metadata: sourceMetadata,
@@ -89,15 +99,15 @@ function blobPlatform() {
   const publicGet = vi.fn<WorkshopBlobStorePort<'public'>['get']>(async () => (
     destinationMetadata === null
       ? null
-      : { stream: stream(bytes), metadata: destinationMetadata }
+      : { stream: stream(readbackBytes), metadata: destinationMetadata }
   ));
   const publicPut = vi.fn<WorkshopBlobStorePort<'public'>['put']>(
     async (input: PutWorkshopBlobInput) => {
       destinationMetadata = metadata('public', input.pathname, 'destination-etag');
       return {
         pathname: input.pathname,
-        url: destinationUrl,
-        downloadUrl: destinationDownloadUrl,
+        url: destinationMetadata.url,
+        downloadUrl: destinationMetadata.downloadUrl,
         contentType: input.contentType,
         contentDisposition: 'inline',
         etag: 'destination-etag',
@@ -107,17 +117,19 @@ function blobPlatform() {
   const unsupportedDelete = async () => {
     throw new Error('Unexpected Blob delete');
   };
+  const publicHead = vi.fn<WorkshopBlobStorePort<'public'>['head']>(async () => destinationMetadata);
+  const privateHead = vi.fn<WorkshopBlobStorePort<'private'>['head']>(async () => sourceMetadata);
   const publicStore: WorkshopBlobStorePort<'public'> = Object.freeze({
     access: 'public',
     get: publicGet,
-    head: async () => destinationMetadata,
+    head: publicHead,
     put: publicPut,
     delete: unsupportedDelete,
   });
   const privateStore: WorkshopBlobPlatformPort['privateStore'] = Object.freeze({
     access: 'private',
     get: privateGet,
-    head: async () => sourceMetadata,
+    head: privateHead,
     put: async () => {
       throw new Error('Unexpected private Blob write');
     },
@@ -130,12 +142,14 @@ function blobPlatform() {
       privateStore,
     }) satisfies WorkshopBlobPlatformPort,
     privateGet,
+    privateHead,
     publicGet,
+    publicHead,
     publicPut,
   };
 }
 
-function assetTask(): PublicationAssetTask {
+function assetTask(pathname: string = destinationPathname): PublicationAssetTask {
   const timestamp = '2026-07-27T00:00:00.000Z';
   return {
     ledger: {
@@ -153,7 +167,7 @@ function assetTask(): PublicationAssetTask {
       store: 'public',
       storeIdentity: 'workshop-preview-blob-public',
       publicOrigin,
-      pathname: destinationPathname,
+      pathname,
       object: {
         kind: 'asset',
         assetId,
@@ -217,32 +231,20 @@ describe('publication asset work', () => {
       readStatementTimestamp: unsupported,
       readStatus: unsupported,
       listOperations: unsupported,
-      registerManualRetry: unsupported,
       claimAttempt: unsupported,
-      renewLease: async () => ({
-        ok: true as const,
-        value: {
-          ...fence,
-          acquiredAt: '2026-07-27T00:00:00.000Z',
-          renewedAt: '2026-07-27T00:00:01.000Z',
-          expiresAt: '2026-07-27T00:10:01.000Z',
-        },
-      }),
+      readRegistryHandoffFence: unsupported,
+      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
       readPlanning: unsupported,
       readSealedBuild: unsupported,
       sealBuild: unsupported,
-      listUnverifiedAssetObjectIds: async () => ({
-        ok: true as const,
-        value: { assetObjectCount: 1, objectIds: verified ? [] : [objectId] },
-      }),
+      reuseVerifiedSharedAssets: unsupported,
+      listUnverifiedAssetObjectIds: unsupported,
       listAssetTasks,
       recordPublishedObject,
       readFinalization: unsupported,
       lockCurrentEligibility: unsupported,
       lockFinalization: unsupported,
-      materializeRelease: unsupported,
       finalizeReleasePostCas: unsupported,
-      completeFinalization: unsupported,
       finalize: unsupported,
       recordFailure: unsupported,
     } as WorkshopPublicationPersistence<typeof transaction>;
@@ -266,5 +268,214 @@ describe('publication asset work', () => {
     expect(blobs.publicGet).toHaveBeenCalledTimes(1);
     expect(blobs.publicPut).toHaveBeenCalledTimes(1);
     expect(verified).toBe(true);
+  });
+
+  /** Persistence over one in-memory ledger row; every unlisted operation fails the test. */
+  function ledgerPersistence(task: PublicationAssetTask, options: Readonly<{
+    reusable: boolean;
+  }>) {
+    let status: 'planned' | 'verified' = 'planned';
+    const transactions: unknown[] = [];
+    const unsupported = async (): Promise<never> => {
+      throw new Error('Unexpected publication persistence operation');
+    };
+    const reuseVerifiedSharedAssets = vi.fn(async (used: typeof transaction) => {
+      transactions.push(used);
+      const reusedCount = options.reusable && status === 'planned' ? 1 : 0;
+      if (reusedCount === 1) status = 'verified';
+      return { ok: true as const, value: { reusedCount } };
+    });
+    const listUnverifiedAssetObjectIds = vi.fn(async (used: typeof transaction) => {
+      transactions.push(used);
+      return { ok: true as const, value: status === 'verified' ? [] : [task.ledger.objectId] };
+    });
+    const listAssetTasks = vi.fn(async () => ({
+      ok: true as const,
+      value: status === 'verified' ? [] : [task],
+    }));
+    const recordPublishedObject = vi.fn(async () => {
+      status = 'verified';
+      return { ok: true as const, value: task.ledger };
+    });
+    const persistence = {
+      readStatementTimestamp: unsupported,
+      readStatus: unsupported,
+      listOperations: unsupported,
+      claimAttempt: unsupported,
+      readRegistryHandoffFence: unsupported,
+      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
+      readPlanning: unsupported,
+      readSealedBuild: unsupported,
+      sealBuild: unsupported,
+      reuseVerifiedSharedAssets,
+      listUnverifiedAssetObjectIds,
+      listAssetTasks,
+      recordPublishedObject,
+      readFinalization: unsupported,
+      lockCurrentEligibility: unsupported,
+      lockFinalization: unsupported,
+      finalizeReleasePostCas: unsupported,
+      finalize: unsupported,
+      recordFailure: unsupported,
+    } as WorkshopPublicationPersistence<typeof transaction>;
+    return {
+      persistence,
+      reuseVerifiedSharedAssets,
+      listUnverifiedAssetObjectIds,
+      recordPublishedObject,
+      transactions,
+    };
+  }
+
+  /** Records every full image decode the service asks the platform for. */
+  function imageDecoder(verdict: () => Promise<void> = async () => undefined) {
+    const decoded: Uint8Array[] = [];
+    const verifyImage: PublicationImageVerifier = async (input) => {
+      decoded.push(Uint8Array.from(input));
+      return verdict();
+    };
+    return { verifyImage, decoded };
+  }
+
+  function stepService(
+    persistence: WorkshopPublicationPersistence<typeof transaction>,
+    blobs: ReturnType<typeof blobPlatform>,
+    verifyImage: PublicationImageVerifier = imageDecoder().verifyImage,
+  ) {
+    let transactionCount = 0;
+    const runTransaction = async <Result>(
+      operation: (used: typeof transaction) => Promise<Result>,
+    ): Promise<Result> => {
+      transactionCount += 1;
+      return operation(transaction);
+    };
+    const service = createWorkshopPublicationStepService({
+      persistence,
+      runTransaction,
+      blobPlatform: blobs.platform,
+      crypto: { resolve: () => { throw new Error('Unexpected crypto'); } },
+      verifyImage,
+    });
+    return { service, transactionCount: () => transactionCount };
+  }
+
+  function expectNoBlobAccess(blobs: ReturnType<typeof blobPlatform>) {
+    for (const operation of [
+      blobs.privateHead, blobs.privateGet, blobs.publicHead, blobs.publicGet, blobs.publicPut,
+    ]) {
+      expect(operation).not.toHaveBeenCalled();
+    }
+  }
+
+  it('lists no asset work for an image another release of the package already verified', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: true });
+    const blobs = blobPlatform(sharedDestinationPathname);
+    const { service, transactionCount } = stepService(ledger.persistence, blobs);
+
+    await expect(service.listUnverifiedAssetObjectIds(fence)).resolves.toEqual({ objectIds: [] });
+
+    // Reuse and listing share one transaction, so a settled image never gets a step.
+    expect(transactionCount()).toBe(1);
+    expect(ledger.transactions).toEqual([transaction, transaction]);
+    expect(ledger.reuseVerifiedSharedAssets.mock.invocationCallOrder[0])
+      .toBeLessThan(ledger.listUnverifiedAssetObjectIds.mock.invocationCallOrder[0]!);
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
+    expectNoBlobAccess(blobs);
+  });
+
+  it('uploads an image without a stored object once to its package-shared key and reads it back', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform();
+    const decoder = imageDecoder();
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
+
+    const work = await service.listUnverifiedAssetObjectIds(fence);
+    expect(work).toEqual({ objectIds: [objectId] });
+    expectNoBlobAccess(blobs);
+    for (const id of work.objectIds) await service.publishAsset(fence, id);
+    await expect(service.listUnverifiedAssetObjectIds(fence)).resolves.toEqual({ objectIds: [] });
+
+    expect(blobs.publicPut).toHaveBeenCalledOnce();
+    expect(blobs.publicPut).toHaveBeenCalledWith(expect.objectContaining({
+      pathname: sharedDestinationPathname,
+      contentType: 'image/webp',
+    }));
+    expect(blobs.publicGet).toHaveBeenCalledOnce();
+    expect(blobs.publicGet).toHaveBeenCalledWith(sharedDestinationPathname, expect.anything());
+    // The source bytes are fully decoded once; the readback is checked by length and hash.
+    expect(decoder.decoded).toEqual([Uint8Array.from(bytes)]);
+    const url = `${publicOrigin}/${sharedDestinationPathname}`;
+    expect(ledger.recordPublishedObject).toHaveBeenCalledWith(transaction, expect.objectContaining({
+      objectId,
+      destination: expect.objectContaining({ url, downloadUrl: getDownloadUrl(url), etag: 'destination-etag' }),
+    }));
+  });
+
+  it('verifies a stored package-shared object without a second PUT when no verified row exists', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    // An earlier run stored the bytes but never verified a ledger row for them.
+    const blobs = blobPlatform(sharedDestinationPathname);
+    const { service } = stepService(ledger.persistence, blobs);
+
+    await expect(service.publishAsset(fence, objectId)).resolves.toEqual({ verifiedCount: 1 });
+
+    expect(blobs.publicPut).not.toHaveBeenCalled();
+    expect(blobs.publicGet).toHaveBeenCalledOnce();
+    expect(ledger.recordPublishedObject).toHaveBeenCalledWith(transaction, expect.objectContaining({
+      destination: expect.objectContaining({ etag: 'stored-etag' }),
+    }));
+  });
+
+  it('records no published object when the destination reads back different bytes', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform(null, Buffer.from('X'.repeat(bytes.byteLength)));
+    const decoder = imageDecoder();
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
+
+    await expect(service.publishAsset(fence, objectId)).rejects.toMatchObject({
+      code: 'OBJECT_IDENTITY_CONFLICT',
+    });
+    expect(blobs.publicPut).toHaveBeenCalledOnce();
+    expect(blobs.publicGet).toHaveBeenCalledOnce();
+    expect(decoder.decoded).toEqual([Uint8Array.from(bytes)]);
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
+  });
+
+  it('uploads nothing when the source image fails verification against its metadata', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform();
+    const decoder = imageDecoder(async () => {
+      throw new PublicationImageVerificationError();
+    });
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
+
+    await expect(service.publishAsset(fence, objectId)).rejects.toBeInstanceOf(
+      PublicationImageVerificationError,
+    );
+    expect(blobs.publicPut).not.toHaveBeenCalled();
+    expect(blobs.publicGet).not.toHaveBeenCalled();
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
+  });
+
+  it('rejects a sealed image pathname that is not this image\'s own object', async () => {
+    const otherPathname = buildPackageImageBlobPathname({
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37199',
+      sha256,
+    });
+    const task = assetTask(otherPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform();
+    const { service } = stepService(ledger.persistence, blobs);
+
+    await expect(service.publishAsset(fence, objectId)).rejects.toMatchObject({
+      code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
+    });
+    expect(blobs.publicPut).not.toHaveBeenCalled();
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
   });
 });

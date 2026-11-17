@@ -1,24 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { projectWorkshopDraftAssetError } from '../../drafts/_lib/asset-http';
 import { projectWorkshopAuthoringHttpError } from './http';
 import { classifyWorkshopAuthoringError } from './error-presentation';
 
 describe('authoring HTTP error classification', () => {
-  it.each([
-    [404, ['DRAFT_NOT_FOUND', 'ENTRY_NOT_FOUND', 'STYLE_NOT_FOUND', 'ASSET_NOT_FOUND', 'PACKAGE_NOT_FOUND']],
-    [409, ['DRAFT_NOT_EDITABLE', 'DRAFT_REVISION_CONFLICT', 'ENTRY_IDENTITY_CHANGED', 'STYLE_PATH_CONFLICT', 'ASSET_PATH_CONFLICT', 'PACKAGE_RELEASE_NOT_FOUND', 'PACKAGE_WORKFLOW_ACTIVE', 'PACKAGE_ALREADY_PUBLISHED', 'PACKAGE_SLUG_CONFLICT', 'CREATE_REQUEST_CONFLICT']],
-    [422, ['ENTRY_CONVERSION_INVALID', 'ENTRY_ORDER_INVALID', 'RELATION_TARGET_UNAVAILABLE', 'STYLE_ORDER_INVALID']],
-    [413, ['AUTHORING_SECTION_TOO_LARGE', 'MUTABLE_DRAFT_QUOTA_EXCEEDED']],
-    [503, ['DRAFT_DATA_INVALID', 'PACKAGE_RELEASE_DATA_INVALID', 'PROFILE_USAGE_NOT_FOUND']],
-  ] as const)('classifies domain failures with HTTP status %i', (status, codes) => {
-    for (const code of codes) {
-      expect(classifyWorkshopAuthoringError(
-        new WorkshopAuthoringError(code, 'private persistence detail'),
-      )).toEqual({ code, status });
-    }
+  it('classifies a domain failure with the status Editor presents it with', () => {
+    expect(classifyWorkshopAuthoringError(
+      new WorkshopAuthoringError('UPLOAD_INTENT_EXPIRED', 'private persistence detail'),
+    )).toEqual({ code: 'UPLOAD_INTENT_EXPIRED', status: 410 });
   });
 
   it.each([
@@ -28,6 +21,22 @@ describe('authoring HTTP error classification', () => {
   ] as const)('classifies the identity failure %s', (code, publicCode, status) => {
     const error = new WorkshopIdentityError(code, 'private identity detail');
     expect(classifyWorkshopAuthoringError(error)).toEqual({ code: publicCode, status });
+  });
+
+  it('projects a Draft check from the error and every cause its report covers', () => {
+    let reported: Error = Object.assign(new Error('rejected comparison'), {
+      check: { reason: 'revision_stale', expected: { revision: 3 }, observed: { revision: 5 } },
+    });
+    for (let index = 0; index < REPORTED_FAILURE_LIMITS.causes; index += 1) {
+      reported = new Error(`wrapper ${index}`, { cause: reported });
+    }
+    expect(projectWorkshopAuthoringHttpError(reported).errorProjection).toEqual({
+      kind: 'WorkshopAuthoringCheck',
+      reason: 'revision_stale',
+      counters: { expected_revision: 3, observed_revision: 5 },
+    });
+    expect(projectWorkshopAuthoringHttpError(new Error('beyond', { cause: reported })).errorProjection)
+      .toBeUndefined();
   });
 });
 

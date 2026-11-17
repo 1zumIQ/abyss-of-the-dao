@@ -14,7 +14,7 @@ import { CircleAlert, FileQuestion } from 'lucide-react';
 
 import type {
   WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/registry/client';
+} from '@daoyuan/domain/registry/consumer-failure';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
@@ -64,6 +64,7 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
     >
       <StatePanel
         icon={unavailable ? <CircleAlert strokeWidth={1.5} /> : <FileQuestion strokeWidth={1.5} />}
+        tone={unavailable ? 'error' : 'neutral'}
         title={unavailable ? failure.title : t("public_content_not_found")}
         description={unavailable
           ? failure.description

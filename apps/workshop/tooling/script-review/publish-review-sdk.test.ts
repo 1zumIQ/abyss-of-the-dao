@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { publishReviewSdk, type SdkPublishDependencies } from './publish-review-sdk';
+import type { AgentSdkPublishDependencies } from '@daoyuan/agent-runtime/sdk-publication';
+
+import { publishReviewSdk } from './publish-review-sdk';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const prefix = `script-review/references/${revision}/`;
@@ -23,13 +25,13 @@ function dependencies(files: Readonly<Record<string, string>> = {
       archive: '/tmp/sdk.tar.gz',
       trusted: trusted.map((path) => ({ path, file: `/tmp/trusted/${path}` })),
     })),
-    upload: vi.fn<SdkPublishDependencies['upload']>(async () => undefined),
+    upload: vi.fn<AgentSdkPublishDependencies['upload']>(async () => undefined),
     writeTemporary: vi.fn(async (name: string, content: string) => {
       written.set(name, content);
       return `/tmp/${name}`;
     }),
     log: vi.fn(),
-  } satisfies SdkPublishDependencies;
+  } satisfies AgentSdkPublishDependencies;
   return { deps, written };
 }
 
@@ -64,6 +66,7 @@ describe('Review SDK publication', () => {
     ['another contract', { 'sdk.json': JSON.stringify({ ...descriptor, contract: 2 }), 'AGENTS.md': '# Agent' }, 'contract 2'],
     ['oversized instructions', { 'sdk.json': JSON.stringify(descriptor), 'AGENTS.md': 'x'.repeat(64 * 1024 + 1) }, 'too large'],
   ])('refuses a commit with %s', async (_case, files, message) => {
+    // Operator-facing refusals with no code; the phrase names what the commit lacks.
     const { deps } = dependencies(files);
     await expect(publishReviewSdk('preview', 'main', true, deps)).rejects.toThrow(message);
     expect(deps.upload).not.toHaveBeenCalled();
@@ -71,8 +74,9 @@ describe('Review SDK publication', () => {
 
   it('refuses a commit that is not on the main branch', async () => {
     const { deps } = dependencies();
-    deps.resolveCommit.mockRejectedValueOnce(new Error('not on the main branch'));
-    await expect(publishReviewSdk('preview', 'topic', true, deps)).rejects.toThrow('not on the main branch');
+    const refusal = new Error('not on the main branch');
+    deps.resolveCommit.mockRejectedValueOnce(refusal);
+    await expect(publishReviewSdk('preview', 'topic', true, deps)).rejects.toBe(refusal);
     expect(deps.upload).not.toHaveBeenCalled();
   });
 });

@@ -2,9 +2,10 @@ import {
   registryIndexWireSchemaV2,
   decodeRegistryIndexWire,
   encodeRegistryIndexWire,
+  encodeRegistryIndexWireAt,
   registryIndexWireSchemaV1,
   RegistryIndexSchemaVersion,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
   encodeRegistryCanonicalJson,
   identifyRegistryCanonicalJson,
@@ -19,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
@@ -48,10 +49,13 @@ function release(
     availability?: 'available' | 'yanked';
     hashCharacter?: string;
     scriptEntries?: number;
+    /** Where the release's one image is published, if it has one. */
+    thumbnail?: 'release-keyed' | 'package-shared';
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
   const hashCharacter = options.hashCharacter ?? 'b';
+  const thumbnailSha256 = sha('d');
   const common = {
     version,
     displayName: `Composer fixture ${version}`,
@@ -69,11 +73,21 @@ function release(
       regexEntries: 0,
       scriptEntries: options.scriptEntries ?? 0,
       styles: 0,
-      assets: 0,
+      assets: options.thumbnail ? 1 : 0,
     },
     dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
     conflicts: {},
-    thumbnail: null,
+    thumbnail: options.thumbnail ? {
+      pathname: options.thumbnail === 'package-shared'
+        ? `packages/${recordId}/assets/${thumbnailSha256}.webp`
+        : `packages/${recordId}/releases/${version}/assets/${thumbnailSha256}.webp`,
+      sha256: thumbnailSha256,
+      byteLength: 512,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    } as const : null,
     releaseDocument: {
       pathname: `packages/${recordId}/releases/${version}/release-document.json`,
       sha256: sha(hashCharacter),
@@ -157,7 +171,7 @@ function currentIndex(index: Omit<RegistryIndex, 'schemaVersion' | 'openingDirec
   }));
 }
 
-function currentIndexPackage(pkg: RegistryAvailablePackageV5) {
+function currentIndexPackage(pkg: RegistryAvailablePackageV6) {
   const current = currentIndex({ cardManifests: [], packages: [pkg] }).packages[0];
   if (current?.availability !== 'available') {
     throw new TypeError('Expected an available Registry package fixture');
@@ -171,13 +185,14 @@ function releasePublishedSource(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV5;
+    targetPackage?: RegistryAvailablePackageV6;
     scriptEntries?: number;
+    thumbnail?: 'release-keyed' | 'package-shared';
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
   const currentPublisher = publisher(publisherId, options.publisherDisplayName);
-  const nextRelease = release(version, { recordId, scriptEntries: options.scriptEntries });
+  const nextRelease = release(version, { recordId, scriptEntries: options.scriptEntries, thumbnail: options.thumbnail });
   const existing = base.verifiedIndex.current.packages.find(
     ({ packageId: candidateId }) => candidateId === packageId,
   );
@@ -256,8 +271,9 @@ async function composeRelease(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV5;
+    targetPackage?: RegistryAvailablePackageV6;
     scriptEntries?: number;
+    thumbnail?: 'release-keyed' | 'package-shared';
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
@@ -300,8 +316,8 @@ describe('Registry Index publication composer v1', () => {
       reason: 'composed-index-invalid',
       cause: {
         name: 'AggregateError',
-        // V3, V2, then each registered compact version.
-        errors: Array.from({ length: 4 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
+        // V3, V2, then each registered compact version (v4, v5, v6).
+        errors: Array.from({ length: 5 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
       },
     });
   });
@@ -327,6 +343,56 @@ describe('Registry Index publication composer v1', () => {
       package: withdrawnPackage(modPackage({ versions: ['2.0.0', '1.0.0'] })),
     });
     expect(withdrawn.verifiedIndex.sourceSchemaVersion).toBe(4);
+  });
+
+  it('writes V6 only while a release thumbnail is package-shared and replays each compact plan exactly', async () => {
+    const base = await previousBase([modPackage({})]);
+    const shared = await composeRelease(base, '2.0.0', { thumbnail: 'package-shared' });
+    expect(shared.verifiedIndex.sourceSchemaVersion).toBe(6);
+    expect(shared.verifiedIndex.identity.canonicalJson).toContain('"pathnameVersion":2');
+    const sharedRelease = shared.verifiedIndex.current.packages[0]?.availability === 'available'
+      ? shared.verifiedIndex.current.packages[0].releases[0]
+      : undefined;
+    expect(sharedRelease?.thumbnail?.pathname).toBe(`packages/${packageRecordId}/assets/${sha('d')}.webp`);
+
+    const releaseKeyed = await composeRelease(base, '2.0.0', { thumbnail: 'release-keyed' });
+    expect(releaseKeyed.verifiedIndex.sourceSchemaVersion).toBe(4);
+    const scriptedReleaseKeyed = await composeRelease(base, '2.0.0', { thumbnail: 'release-keyed', scriptEntries: 1 });
+    expect(scriptedReleaseKeyed.verifiedIndex.sourceSchemaVersion).toBe(5);
+
+    for (const [composed, options] of [
+      [shared, { thumbnail: 'package-shared' }],
+      [releaseKeyed, { thumbnail: 'release-keyed' }],
+      [scriptedReleaseKeyed, { thumbnail: 'release-keyed', scriptEntries: 1 }],
+    ] as const) {
+      const retried = await composeRegistryIndexPublicationV1({
+        base,
+        sourceEnvelope: releasePublishedSource(base, '2.0.0', options),
+        expectedReleaseExecutionIdentity: expectedReleaseExecution('2.0.0'),
+        frozenIndexIdentity: composed.verifiedIndex.identity,
+      });
+      expect(retried.verifiedIndex.sourceSchemaVersion).toBe(composed.verifiedIndex.sourceSchemaVersion);
+      expect(retried.verifiedIndex.identity.bytes).toEqual(composed.verifiedIndex.identity.bytes);
+    }
+  });
+
+  it('replays a plan frozen at a higher compact version than its Index needs without re-choosing', async () => {
+    const base = await previousBase([modPackage({})]);
+    const sourceEnvelope = releasePublishedSource(base, '2.0.0', { thumbnail: 'release-keyed' });
+    const fresh = await composeRegistryIndexPublicationV1({
+      base, sourceEnvelope, expectedReleaseExecutionIdentity: expectedReleaseExecution('2.0.0'),
+    });
+    const frozenV6 = await identifyRegistryIndex(encodeRegistryIndexWireAt(6, fresh.verifiedIndex.current));
+    const frozenV5 = await identifyRegistryIndex(encodeRegistryIndexWireAt(5, fresh.verifiedIndex.current));
+
+    for (const [frozen, schemaVersion] of [[frozenV5, 5], [frozenV6, 6]] as const) {
+      const replayed = await composeRegistryIndexPublicationV1({
+        base, sourceEnvelope, expectedReleaseExecutionIdentity: expectedReleaseExecution('2.0.0'),
+        frozenIndexIdentity: frozen,
+      });
+      expect(replayed.verifiedIndex.sourceSchemaVersion).toBe(schemaVersion);
+      expect(replayed.verifiedIndex.identity.bytes).toEqual(frozen.bytes);
+    }
   });
 
   it('recovers a frozen V3 plan without requiring its historical records to fit V4', async () => {
@@ -537,7 +603,7 @@ describe('Registry Index publication composer v1', () => {
       publisherDisplayName: 'Stale publisher',
     });
     const currentPublisher = publisher(publisherId, 'Current publisher');
-    const targetPackage: RegistryAvailablePackageV5 = {
+    const targetPackage: RegistryAvailablePackageV6 = {
       ...stale,
       publisher: currentPublisher,
       releases: [
@@ -849,7 +915,7 @@ describe('Registry Index publication composer v1', () => {
 
     expect(result.verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 5, openingDirectory: null },
+      current: { schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null },
       identity: {
         sha256: previous.identity.sha256,
         canonicalJson: historical.canonicalJson,

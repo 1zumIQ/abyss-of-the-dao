@@ -13,7 +13,7 @@ import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registr
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import type {
-  WorkshopLocalPreviewDetailErrorCodeV1,
+  WorkshopLocalPreviewDetailErrorCode,
   WorkshopLocalPreviewDetailRequest,
   WorkshopLocalPreviewDetailResponse,
 } from './detail-protocol';
@@ -72,7 +72,7 @@ export function respondToLocalPreviewDetailRequest(
   state: WorkshopLocalPreviewDetailRequestState,
 ): WorkshopLocalPreviewDetailResponse {
   const fail = (
-    code: WorkshopLocalPreviewDetailErrorCodeV1,
+    code: WorkshopLocalPreviewDetailErrorCode,
     exception?: unknown,
     failureId?: string | null,
   ): WorkshopLocalPreviewDetailResponse => ({

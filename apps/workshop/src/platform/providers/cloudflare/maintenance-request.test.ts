@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import { decodeRegistryConsumerCacheRefreshHeader, REGISTRY_CONSUMER_CACHE_REFRESH_HEADER } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -72,12 +72,12 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it('adds a versioned target without changing the existing authenticated GET transport', async () => {
+  it('adds a scoped target without changing the existing authenticated GET transport', async () => {
     const dispatch = vi.fn(async (request: Request) => {
       expect(request.method).toBe('GET');
       expect(new URL(request.url).search).toBe('');
       const header = request.headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER);
-      expect(registryConsumerCacheRefreshCodec.decodeJson(header!).data).toEqual(requestTarget);
+      expect(decodeRegistryConsumerCacheRefreshHeader(header!)).toEqual(requestTarget);
       // A previous receiver ignores this additive header and retains its full refresh.
       return new Response(null, { status: 204 });
     });

@@ -4,9 +4,11 @@
  * versioned wire schemas reach kinds through `@daoyuan/domain/entry-content`,
  * whose frozen versions name their own kinds.
  *
- * Worldbook and Character entries share one Worldbook order; Regex and script
- * entries each keep their own. Ordering is deterministic storage and
- * presentation order, never a script execution order.
+ * A kind's order group is the Tavern collection its entries live in, and each
+ * collection keeps one order: Worldbook and Character entries share the
+ * Worldbook and its order; Regex and script entries each keep their own.
+ * Ordering is deterministic storage and presentation order, never a script
+ * execution order.
  */
 export const WORKSHOP_ENTRY_KINDS = Object.freeze([
   'worldbook',
@@ -23,6 +25,10 @@ export type WorkshopEntryKind = typeof WORKSHOP_ENTRY_KINDS[number];
  * read and requires an explicit per-version fact design. `installable` says
  * whether the Tavern host installs the kind: only installable kinds appear in
  * apply plans, Installation Ledgers and Previewer installation state.
+ * `entity` says whether entries share the entity body, a Worldbook entry that
+ * owns Markdown content and package images. `resource` says whether
+ * authoring keeps the content in an immutable private resource. `wikiKind` is
+ * the Wiki document kind of an entry, null when the Wiki documents none.
  */
 export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
   worldbook: Object.freeze({
@@ -31,6 +37,9 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     orderGroup: 'worldbook',
     archiveDirectory: 'worldbooks',
     installable: true,
+    entity: true,
+    resource: false,
+    wikiKind: 'lore',
   }),
   character: Object.freeze({
     introducedIn: 1,
@@ -38,6 +47,9 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     orderGroup: 'worldbook',
     archiveDirectory: 'characters',
     installable: true,
+    entity: true,
+    resource: false,
+    wikiKind: 'character',
   }),
   regex: Object.freeze({
     introducedIn: 1,
@@ -45,6 +57,9 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     orderGroup: 'regex',
     archiveDirectory: 'regex',
     installable: true,
+    entity: false,
+    resource: true,
+    wikiKind: null,
   }),
   script: Object.freeze({
     introducedIn: 2,
@@ -52,6 +67,9 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     orderGroup: 'script',
     archiveDirectory: 'scripts',
     installable: true,
+    entity: false,
+    resource: true,
+    wikiKind: null,
   }),
 } as const);
 
@@ -63,4 +81,14 @@ export type WorkshopEntryOrderGroup = KindFacts[WorkshopEntryKind]['orderGroup']
 /** Kinds the Tavern host installs. */
 export type WorkshopInstallableEntryKind = {
   [Kind in WorkshopEntryKind]: KindFacts[Kind]['installable'] extends true ? Kind : never
+}[WorkshopEntryKind];
+
+/** Kinds that share the entity body, Worldbook and Character. */
+export type WorkshopEntityEntryKind = {
+  [Kind in WorkshopEntryKind]: KindFacts[Kind]['entity'] extends true ? Kind : never
+}[WorkshopEntryKind];
+
+/** Kinds the Wiki documents, Worldbook (as Lore) and Character. */
+export type WorkshopWikiDocumentedEntryKind = {
+  [Kind in WorkshopEntryKind]: KindFacts[Kind]['wikiKind'] extends null ? never : Kind
 }[WorkshopEntryKind];

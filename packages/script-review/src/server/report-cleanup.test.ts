@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
@@ -5,28 +7,30 @@ import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/rep
 import { createMemoryScriptReviewReportStore, failedScriptReviewReport } from './__fixtures__/test-fixtures';
 import { createScriptReviewReportCleanup } from './report-cleanup';
 import type {
-  ScriptReviewReportCleanupDue,
+  ScriptReviewReportCleanupPage,
   ScriptReviewReportCleanupItem,
   ScriptReviewReportCleanupPersistence,
 } from './report-cleanup-persistence';
 import { writeScriptReviewReport } from './report-storage';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac36102';
-const { attemptId, submissionId } = scriptReviewReportFixtureIds;
-const now = new Date('2026-10-30T00:00:00Z');
+const { attemptId, laterAttemptId, submissionId } = scriptReviewReportFixtureIds;
 
 type MemoryStore = ReturnType<typeof createMemoryScriptReviewReportStore>;
 
-async function storedItem(memory: MemoryStore, failureCount = 0): Promise<ScriptReviewReportCleanupItem> {
-  const report = await writeScriptReviewReport(memory.store, { packageRecordId, report: failedScriptReviewReport() });
-  return { attemptId, submissionId, packageRecordId, report, failureCount };
+async function storedItem(memory: MemoryStore, id: string = attemptId): Promise<ScriptReviewReportCleanupItem> {
+  const report = await writeScriptReviewReport(memory.store, {
+    packageRecordId,
+    report: failedScriptReviewReport({ attemptId: id }),
+  });
+  return { attemptId: id, submissionId, packageRecordId, report };
 }
 
-function harness(memory: MemoryStore, due: Partial<ScriptReviewReportCleanupDue> & Pick<ScriptReviewReportCleanupDue, 'items'>) {
+function harness(memory: MemoryStore, due: Partial<ScriptReviewReportCleanupPage> & Pick<ScriptReviewReportCleanupPage, 'items'>) {
   const persistence = {
     transferPackageReports: vi.fn(),
-    readDueReports: vi.fn(async () => ({ hasMoreDue: false, nextAttemptAt: null, ...due })),
-    recordDeleted: vi.fn(async () => true),
+    readPendingReports: vi.fn(async () => ({ hasMore: false, ...due })),
+    recordDeleted: vi.fn<ScriptReviewReportCleanupPersistence<'transaction'>['recordDeleted']>(async () => true),
     recordBlocked: vi.fn(async () => true),
     recordFailure: vi.fn(async () => true),
   } satisfies ScriptReviewReportCleanupPersistence<'transaction'>;
@@ -36,30 +40,25 @@ function harness(memory: MemoryStore, due: Partial<ScriptReviewReportCleanupDue>
     store: memory.store,
     runTransaction: (operation) => operation('transaction'),
     onBlocked,
-    now: () => now,
   });
   return { cleanup, persistence, onBlocked };
 }
 
 describe('Script Review report cleanup', () => {
-  it('acks a package without pending reports and waits for one still backing off', async () => {
-    const memory = createMemoryScriptReviewReportStore();
-    await expect(harness(memory, { items: [] }).cleanup.runCleanup(packageRecordId))
-      .resolves.toEqual({ status: 'completed' });
-    const retryAt = new Date('2026-10-30T00:05:00Z');
-    await expect(harness(memory, { items: [], nextAttemptAt: retryAt }).cleanup.runCleanup(packageRecordId))
-      .resolves.toEqual({ status: 'not_due', retryAt });
-  });
-
-  it('settles deleted and already absent objects, then continues with more due rows', async () => {
+  it('settles deleted and already absent objects, then continues with more pending rows', async () => {
     const memory = createMemoryScriptReviewReportStore();
     const item = await storedItem(memory);
-    const { cleanup, persistence } = harness(memory, { items: [item, item], hasMoreDue: true });
+    const absent = await storedItem(memory, laterAttemptId);
+    memory.objects.delete(absent.report.pathname);
+    const { cleanup, persistence } = harness(memory, { items: [item, absent], hasMore: true });
 
     await expect(cleanup.runCleanup(packageRecordId)).resolves.toEqual({ status: 'continue' });
     expect(memory.objects.size).toBe(0);
-    expect(persistence.recordDeleted).toHaveBeenCalledTimes(2);
-    expect(persistence.readDueReports).toHaveBeenCalledWith('transaction', { packageRecordId, now, limit: 4 });
+    expect(persistence.recordDeleted.mock.calls).toEqual(expect.arrayContaining([
+      ['transaction', attemptId],
+      ['transaction', laterAttemptId],
+    ]));
+    expect(persistence.readPendingReports).toHaveBeenCalledWith('transaction', { packageRecordId, limit: 4 });
   });
 
   it('keeps an object that is not the recorded one and settles its row blocked', async () => {
@@ -72,7 +71,6 @@ describe('Script Review report cleanup', () => {
     expect(memory.objects.has(item.report.pathname)).toBe(true);
     expect(persistence.recordBlocked).toHaveBeenCalledWith('transaction', {
       attemptId,
-      expectedFailureCount: 0,
       failureCode: 'REPORT_IDENTITY_CONFLICT',
     });
     expect(onBlocked).toHaveBeenCalledWith(expect.objectContaining({ code: 'SCRIPT_REVIEW_REPORT_INTEGRITY' }), replaced);
@@ -84,28 +82,18 @@ describe('Script Review report cleanup', () => {
     expect(lost.onBlocked).not.toHaveBeenCalled();
   });
 
-  it('backs a failed delete off exponentially, capped at an hour', async () => {
+  it('reports transient deletion failures for the Queue to retry', async () => {
     const failing = createMemoryScriptReviewReportStore({ failDelete: true });
     const first = harness(failing, { items: [await storedItem(failing)] });
 
     await expect(first.cleanup.runCleanup(packageRecordId)).resolves.toEqual({
       status: 'retryable',
-      retryAt: new Date('2026-10-30T00:01:00Z'),
-      failure: { cause: expect.any(Error), code: 'REPORT_DELETE_FAILED', failureCount: 1 },
+      failure: { cause: expect.any(Error), code: 'REPORT_DELETE_FAILED' },
     });
     expect(first.persistence.recordFailure).toHaveBeenCalledWith('transaction', {
       attemptId,
-      expectedFailureCount: 0,
       failureCode: 'REPORT_DELETE_FAILED',
-      nextAttemptAt: new Date('2026-10-30T00:01:00Z'),
     });
-
-    const later = createMemoryScriptReviewReportStore({ failDelete: true });
-    await expect(harness(later, { items: [await storedItem(later, 2)] }).cleanup.runCleanup(packageRecordId))
-      .resolves.toMatchObject({ retryAt: new Date('2026-10-30T00:04:00Z') });
-    const capped = createMemoryScriptReviewReportStore({ failDelete: true });
-    await expect(harness(capped, { items: [await storedItem(capped, 20)] }).cleanup.runCleanup(packageRecordId))
-      .resolves.toMatchObject({ retryAt: new Date('2026-10-30T01:00:00Z') });
   });
 
   it('retries a delete the store did not confirm', async () => {
@@ -113,18 +101,25 @@ describe('Script Review report cleanup', () => {
     const { cleanup } = harness(memory, { items: [await storedItem(memory)] });
     await expect(cleanup.runCleanup(packageRecordId)).resolves.toMatchObject({
       status: 'retryable',
-      failure: { code: 'REPORT_DELETE_UNCONFIRMED', failureCount: 1 },
+      failure: { code: 'REPORT_DELETE_UNCONFIRMED' },
     });
   });
 
   it('throws when a settlement write fails, after the other objects settled', async () => {
     const memory = createMemoryScriptReviewReportStore();
     const item = await storedItem(memory);
-    const { cleanup, persistence } = harness(memory, { items: [item, item] });
+    const other = await storedItem(memory, laterAttemptId);
+    const { cleanup, persistence } = harness(memory, { items: [item, other] });
     const unavailable = new Error('Database unavailable');
-    persistence.recordDeleted.mockRejectedValueOnce(unavailable);
+    let otherSettled = false;
+    persistence.recordDeleted.mockImplementation(async (_transaction, id) => {
+      if (id === attemptId) throw unavailable;
+      await setImmediate();
+      otherSettled = true;
+      return true;
+    });
 
     await expect(cleanup.runCleanup(packageRecordId)).rejects.toBe(unavailable);
-    expect(persistence.recordDeleted).toHaveBeenCalledTimes(2);
+    expect(otherSettled).toBe(true);
   });
 });

@@ -1,19 +1,17 @@
 import { imageCommentSchema, imageNameSchema } from '@daoyuan/content/images';
-import {
-  assetIdSchema,
-  entryTextSchema,
-  normalizedTextSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopEntryTextSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 import {
   regexEntrySchemaV1,
   regexPlacementSchemaV1,
   scriptEntrySchemaV1,
-  worldbookEntityDisplayNameSchemaV1,
   worldbookEntrySchemaV1,
   worldbookExtensionsSchemaV1,
 } from '@daoyuan/domain/entry-content/kind-content';
+import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 
 /**
  * Draft (incomplete) forms of each kind's content. They relax the released
@@ -25,7 +23,7 @@ export const draftRegexEntrySchemaV1 = z.strictObject({
   substituteRegex: z.union([z.number().int(), normalizedTextSchema]),
   minDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
   maxDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
-  scriptName: entryTextSchema,
+  scriptName: workshopEntryTextSchema,
   findRegex: normalizedTextSchema,
   placement: z.array(regexPlacementSchemaV1),
 });
@@ -59,7 +57,7 @@ const draftWorldbookExtensionsSchemaV1 = z.strictObject({
 
 export const draftWorldbookEntrySchemaV1 = z.strictObject({
   ...worldbookEntrySchemaV1.shape,
-  comment: entryTextSchema,
+  comment: workshopEntryTextSchema,
   insertion_order: draftIntegerInputSchema,
   position: z.union([z.enum(['before_char', 'after_char']), z.literal('')]),
   extensions: draftWorldbookExtensionsSchemaV1,
@@ -76,7 +74,7 @@ const draftImageCommentInputSchema = z.union([
 ]);
 
 const draftEntityNameInputSchema = z.union([
-  worldbookEntityDisplayNameSchemaV1,
+  workshopDymodEntityDisplayNameSchemaV1,
   z.literal(''),
 ]);
 
@@ -102,7 +100,7 @@ export const draftCharacterEntrySchemaV1 = draftWorldbookEntitySchemaV1;
 /** Incomplete Drafts may keep an empty script name; submission requires a label. */
 export const draftScriptEntrySchemaV1 = z.strictObject({
   ...scriptEntrySchemaV1.shape,
-  name: entryTextSchema,
+  name: workshopEntryTextSchema,
 });
 
 export type DraftWorldbookEntityV1 = z.infer<typeof draftWorldbookEntitySchemaV1>;

@@ -1,21 +1,19 @@
 'use client';
 
-import type { VersionKey } from '@daoyuan/content/versioning';
 import { useMemo } from 'react';
 import { useCatalogSearch } from '@/shared/search/use-catalog-search';
+import { loreEntrySearchKey, loreSearchIdentity, type LoreListEntry, type LoreSource } from './lore-source';
 
+/** Search over every entry of a list, which its search index holds exactly. */
 export function useLoreSearchIndex(
-  version: VersionKey,
-  expectedEntryIds: readonly number[],
+  source: LoreSource,
+  entries: readonly LoreListEntry[],
   query: string,
   enabled: boolean,
 ) {
-  const expectedKeys = useMemo(
-    () => expectedEntryIds.map((id) => `lore:${id}`),
-    [expectedEntryIds],
-  );
+  const expectedKeys = useMemo(() => entries.map(loreEntrySearchKey), [entries]);
   return useCatalogSearch({
-    identity: { sourceVersion: version, scope: 'lore' },
+    identity: loreSearchIdentity(source),
     expectedKeys,
     query,
     enabled,

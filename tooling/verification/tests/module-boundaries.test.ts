@@ -4,8 +4,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
 import { selectEntryIds } from '@daoyuan/verification/module-boundaries/entry-selection';
-import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';
-import { evaluateModuleBoundaries } from '@daoyuan/verification/module-boundaries/rules';
+import { buildImportGraph } from '@daoyuan/build-analysis/import-graph';
+import { evaluateModuleBoundaries, expandEntryPatterns } from '@daoyuan/verification/module-boundaries/rules';
 
 const emptyConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: ['src/app', 'src/modules', 'src/platform', 'src/shared', 'src/generated'],
@@ -19,37 +19,6 @@ const emptyConfig: ModuleBoundaryConfig = {
 };
 
 describe('module boundary verification', () => {
-  it('distinguishes static, dynamic and type-only edges while collecting environment access', () => {
-    usingProject({
-      'src/app/consumer.ts': [
-        "'use client';",
-        "import { value } from './dependency';",
-        "export { value } from './dependency';",
-        "import type { Kind } from './dependency';",
-        "export type { Kind } from './dependency';",
-        "import legacy = require('./dependency');",
-        "void import('./dependency');",
-        "void require('./dependency');",
-        "type Loaded = import('./dependency').Kind;",
-        'void process.env.PUBLIC_NAME;',
-        "void process.env['QUOTED_NAME'];",
-        'void process.env[value];',
-      ].join('\n'),
-      'src/app/dependency.ts': "export const value = 'KEY'; export type Kind = string;",
-    }, (projectRoot) => {
-      const graph = buildGraph(projectRoot);
-      const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'))!;
-      expect(consumer.imports.map(({ typeOnly, dynamic }) => [typeOnly, dynamic])).toEqual([
-        [false, false], [false, false], [true, false], [true, false],
-        [false, false], [false, true], [false, true], [true, true],
-      ]);
-      expect(consumer.imports.every(({ to }) => to === path.join(projectRoot, 'src/app/dependency.ts'))).toBe(true);
-      expect([...consumer.directives]).toEqual(['use client']);
-      expect([...consumer.environmentVariables]).toEqual(['PUBLIC_NAME', 'QUOTED_NAME']);
-      expect(consumer.hasDynamicEnvironmentAccess).toBe(true);
-    });
-  });
-
   it('treats a top-level use-server module as a legal client graph stop', () => {
     usingProject({
       'src/app/client.ts': "'use client';\nimport { save } from './action';\nvoid save;\n",
@@ -412,47 +381,6 @@ describe('module boundary verification', () => {
     });
   });
 
-  it('resolves a workspace export of generated JavaScript to its runtime file', () => {
-    usingProject({
-      'packages/generated/package.json': `${JSON.stringify({
-        name: '@daoyuan/generated-fixture',
-        type: 'module',
-        exports: { './loader': './generated/loader.js' },
-      }, null, 2)}\n`,
-      'packages/generated/generated/loader.js': 'export const solve = () => null;\n',
-      'packages/generated/generated/loader.d.ts': 'export declare const solve: () => null;\n',
-      'src/app/page.ts': "import { solve } from '@daoyuan/generated-fixture/loader';\nvoid solve;\n",
-    }, (projectRoot) => {
-      fs.mkdirSync(path.join(projectRoot, 'node_modules/@daoyuan'), { recursive: true });
-      fs.symlinkSync(
-        path.join(projectRoot, 'packages/generated'),
-        path.join(projectRoot, 'node_modules/@daoyuan/generated-fixture'),
-        'dir',
-      );
-      const page = buildGraph(projectRoot).nodes.get(path.join(projectRoot, 'src/app/page.ts'));
-      expect(page?.imports).toEqual([
-        expect.objectContaining({
-          specifier: '@daoyuan/generated-fixture/loader',
-          to: path.join(projectRoot, 'packages/generated/generated/loader.js'),
-        }),
-      ]);
-    });
-  });
-
-  it('preserves resource query resolution', () => {
-    usingProject({
-      'src/app/consumer.ts': "import icon from './icon.png?inline';\nvoid icon;\n",
-      'src/app/icon.png': 'fixture',
-    }, (projectRoot) => {
-      const graph = buildGraph(projectRoot);
-      const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'));
-      expect(consumer?.imports[0]).toEqual(expect.objectContaining({
-        specifier: './icon.png?inline',
-        to: path.join(projectRoot, 'src/app/icon.png'),
-      }));
-    });
-  });
-
   it('requires exact public entries and registered edges in strict roots', () => {
     const strictConfig: ModuleBoundaryConfig = {
       ...emptyConfig,
@@ -576,6 +504,72 @@ describe('module boundary verification', () => {
         rule: 'unused-public-entry',
         from: `src/modules/catalog/reader/${leaf}.ts`,
       })));
+    });
+  });
+
+  it('expands an imports pattern entry into the sources of its area and exempts them from use', () => {
+    const providers = 'src/platform/providers';
+    const patternConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        {
+          id: 'platform.providers',
+          sourceRoot: providers,
+          entryFile: `${providers}/cloudflare/*.ts`,
+          importPath: '#provider/*',
+          additionalEntries: [{ entryFile: `${providers}/cloudflare/database.ts`, importPath: '#provider/database' }],
+          runtimeKind: 'browser-safe',
+        },
+        {
+          id: 'platform.providers.notices',
+          sourceRoot: `${providers}/cloudflare/notices.ts`,
+          entryFile: `${providers}/cloudflare/notices.ts`,
+          importPath: '#provider/notices',
+          runtimeKind: 'browser-safe',
+        },
+      ],
+    };
+    usingProject({
+      'package.json': `${JSON.stringify({ type: 'module', imports: { '#provider/*': `./${providers}/cloudflare/*.ts` } })}\n`,
+      'src/app/page.ts': "import { blob } from '#provider/blob';\nimport { notices } from '#provider/notices';\nexport default [blob, notices];\n",
+      [`${providers}/cloudflare/blob.ts`]: "import { helper } from './helper';\nexport const blob = helper;\n",
+      [`${providers}/cloudflare/helper.ts`]: 'export const helper = 1;\n',
+      [`${providers}/cloudflare/workflows/run.ts`]: 'export const run = 1;\n',
+      [`${providers}/cloudflare/database.ts`]: 'export const database = 1;\n',
+      [`${providers}/cloudflare/notices.ts`]: 'export const notices = 1;\n',
+      [`${providers}/redis.ts`]: 'export const redis = 1;\n',
+    }, (projectRoot) => {
+      const graph = buildGraph(projectRoot);
+      const { expanded, patternEntryFiles } = expandEntryPatterns(graph, patternConfig);
+      const [area] = expanded.publicEntries;
+      expect([area!, ...area!.additionalEntries ?? []].map(({ entryFile, importPath }) => [entryFile, importPath]).sort())
+        .toEqual([
+          [`${providers}/cloudflare/blob.ts`, '#provider/blob'],
+          [`${providers}/cloudflare/database.ts`, '#provider/database'],
+          [`${providers}/cloudflare/helper.ts`, '#provider/helper'],
+          [`${providers}/cloudflare/workflows/run.ts`, '#provider/workflows/run'],
+        ]);
+      expect([...patternEntryFiles].sort()).toEqual([
+        `${providers}/cloudflare/blob.ts`,
+        `${providers}/cloudflare/helper.ts`,
+        `${providers}/cloudflare/workflows/run.ts`,
+      ]);
+      // An exact entry must still be used; the sources the pattern exposes need not be.
+      expect(evaluateModuleBoundaries(graph, patternConfig).issues).toEqual([
+        expect.objectContaining({ rule: 'unused-public-entry', from: `${providers}/cloudflare/database.ts` }),
+      ]);
+
+      const unmatched = {
+        ...patternConfig,
+        publicEntries: [{ ...patternConfig.publicEntries[0]!, entryFile: `${providers}/vercel/*.ts`, additionalEntries: [] }],
+      };
+      expect(evaluateModuleBoundaries(graph, unmatched).issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          rule: 'missing-public-entry',
+          from: `${providers}/vercel/*.ts`,
+          message: 'Registered public entry pattern of platform.providers matches no production source of the area.',
+        }),
+      ]));
     });
   });
 
@@ -960,6 +954,31 @@ describe('module boundary verification', () => {
         }),
       ]));
       expect(report.issues).toHaveLength(2);
+    });
+  });
+
+  it('requires imported stylesheets to exist', () => {
+    usingProject({
+      'src/app/view.ts': [
+        "import './present.css';",
+        "import './missing.css';",
+        "import styles from './missing.module.css';",
+        "import 'installed/style.css';",
+        "import 'installed/absent.css';",
+        'void styles;',
+        '',
+      ].join('\n'),
+      'src/app/present.css': '.view { display: block; }\n',
+      'node_modules/installed/package.json': '{"name":"installed"}\n',
+      'node_modules/installed/style.css': '.installed { display: block; }\n',
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues.filter(({ rule }) => rule === 'missing-stylesheet')
+        .map(({ from, to }) => `${from} -> ${to}`).sort()).toEqual([
+        'src/app/view.ts -> ./missing.css',
+        'src/app/view.ts -> ./missing.module.css',
+        'src/app/view.ts -> installed/absent.css',
+      ]);
     });
   });
 

@@ -51,10 +51,10 @@ describe('server catalog chunks', () => {
         && Object.keys(chunk.modules).includes(path.join(root, 'packages/data/generated/catalog', file))
       ));
       const first = chunkFor(inputs.first);
-      expect(first).toBeDefined();
+      expect(first).toMatchObject({ type: 'chunk' });
       expect(chunkFor(inputs.second)).toBe(first);
       for (const file of [inputs.newer, inputs.lore, inputs.index]) {
-        expect(chunkFor(file)).toBeDefined();
+        expect(chunkFor(file)).toMatchObject({ type: 'chunk' });
         expect(chunkFor(file)).not.toBe(first);
       }
       expect(chunkFor(inputs.index)).not.toBe(chunkFor(inputs.lore));

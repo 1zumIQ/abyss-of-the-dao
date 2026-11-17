@@ -55,9 +55,9 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
   transform: translateX(-50%);
   transition:
-    background-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 180ms ease;
+    background-color 260ms var(--ease-spring),
+    box-shadow 260ms var(--ease-spring),
+    transform 260ms var(--ease-spring);
 }
 
 .c-favorite-button--bookmark::after {
@@ -73,8 +73,8 @@
   pointer-events: none;
   transform: translateX(-50%);
   transition:
-    background 160ms ease,
-    transform 180ms ease;
+    background 260ms var(--ease-spring),
+    transform 260ms var(--ease-spring);
 }
 
 .c-favorite-button--bookmark svg {
@@ -84,9 +84,9 @@
   z-index: 2;
   transform: translateX(-50%);
   transition:
-    color 160ms ease,
-    fill 160ms ease,
-    transform 180ms ease;
+    color 260ms var(--ease-spring),
+    fill 260ms var(--ease-spring),
+    transform 260ms var(--ease-spring);
 }
 
 .c-favorite-button--bookmark:hover:not(:disabled) {
@@ -132,30 +132,22 @@
   color: #40371f;
   background: transparent;
   box-shadow: none;
-  filter:
-    drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
-    drop-shadow(0.0625rem 0.375rem 0.5rem var(--favorite-drop-2));
+  filter: drop-shadow(0 0.1875rem 0.375rem color-mix(in srgb, var(--shadow-color) 40%, transparent));
 }
 
 .c-favorite-button--bookmark.is-active::before,
 .c-favorite-button--bookmark.is-active:hover::before,
 .c-favorite-button--bookmark.is-active:focus-visible::before {
   z-index: 1;
-  background:
-    linear-gradient(90deg, rgba(255, 248, 213, 0.2) 0%, rgba(255, 248, 213, 0) 42%, rgba(99, 74, 25, 0.08) 100%),
-    linear-gradient(180deg, #ead88d 0%, #dbc16d 64%, #cbaa50 100%);
-  box-shadow:
-    inset 0 0 0 0.0625rem rgba(77, 61, 24, 0.28),
-    inset 0 0.0625rem 0 rgba(255, 251, 229, 0.58),
-    inset 0 -0.0625rem 0.125rem rgba(102, 74, 20, 0.22);
+  /* One flat gold: no metallic bands or bevel. */
+  background: var(--gold-bright);
+  box-shadow: none;
 }
 
 .c-favorite-button--bookmark.is-active:focus-visible {
   filter:
     drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
-    drop-shadow(0.0625rem 0.375rem 0.5rem var(--favorite-drop-2));
+    drop-shadow(0 0 0.125rem var(--ring));
 }
 
 .c-favorite-button--bookmark.is-active::after,
@@ -164,20 +156,29 @@
   left: calc(50% + 0.0625rem);
   bottom: 0.4375rem;
   z-index: 0;
-  background: linear-gradient(180deg, #b49443 0%, #75581d 100%);
-  box-shadow: inset 0 0.0625rem 0 rgba(255, 238, 176, 0.3);
+  background: color-mix(in srgb, var(--gold) 70%, #000);
+  box-shadow: none;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
   transform: translateX(-50%);
 }
 
 .c-favorite-button--bookmark.is-active svg {
   color: #40371f;
-  fill: rgba(255, 248, 220, 0.1);
+  fill: none;
   stroke: currentColor;
   stroke-width: 1.625;
-  filter:
-    drop-shadow(0 -0.03125rem 0 rgba(86, 63, 17, 0.18))
-    drop-shadow(0 0.03125rem 0 rgba(255, 251, 228, 0.45));
+}
+
+/* Saving pops the marker. The pop belongs to the action (FavoriteButton sets is-popping on save and clears it when
+   the pop ends): on the saved state itself it would replay on every saved card the grid remounts while scrolling. */
+.c-favorite-button--bookmark.is-active.is-popping svg {
+  animation: c-favorite-bookmark-pop 460ms var(--ease-spring);
+}
+
+@keyframes c-favorite-bookmark-pop {
+  0% { transform: translateX(-50%) scale(0.6); }
+  55% { transform: translateX(-50%) scale(1.2); }
+  100% { transform: translateX(-50%) scale(1); }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -208,9 +209,92 @@
     transition: none;
   }
 
+  .c-favorite-button--bookmark.is-active.is-popping svg {
+    animation: none;
+  }
+
   .c-favorite-button--bookmark:is(:hover, :active, :focus-visible):not(:disabled)::before,
   .c-favorite-button--bookmark:is(:hover, :active, :focus-visible):not(:disabled)::after,
   .c-favorite-button--bookmark:is(:hover, :active, :focus-visible):not(:disabled) svg {
     transform: translateX(-50%);
+  }
+}
+
+/*
+ * The round star (Modal header, mobile action drawer) speaks the bookmark's
+ * language: a gold star outline at rest; once saved, the bookmark's flat gold
+ * field with a dark star outline, and the same pop.
+ */
+.c-favorite-button.c-favorite-button--star {
+  color: var(--gold);
+}
+
+.c-favorite-button.c-favorite-button--star svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  transition:
+    color 140ms var(--ease-out, ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+/* The outline star reads a touch larger than the stroked glyphs beside it, so it draws at 90%. */
+.c-icon-button.c-character-modal__control-btn.c-favorite-button--star svg {
+  width: calc(var(--icon-button-icon-size) * 0.9);
+  height: calc(var(--icon-button-icon-size) * 0.9);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-favorite-button.c-favorite-button--star:not(.is-active):hover {
+    border-color: color-mix(in srgb, var(--gold-bright) 58%, transparent);
+    color: var(--gold-bright);
+  }
+
+  .c-favorite-button.c-favorite-button--star:hover svg {
+    transform: scale(1.08);
+  }
+}
+
+.c-favorite-button.c-favorite-button--star.is-active,
+.c-favorite-button.c-favorite-button--star.is-active:hover,
+.c-favorite-button.c-favorite-button--star.is-active:focus-visible {
+  border-color: #dbc16d;
+  color: #40371f;
+  background: #dbc16d;
+  box-shadow: 0 0.1875rem 0.375rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
+}
+
+.c-favorite-button.c-favorite-button--star.is-active svg {
+  color: #40371f;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+.c-favorite-button.c-favorite-button--star.is-active.is-popping svg {
+  animation: c-favorite-star-pop 460ms var(--ease-spring);
+}
+
+.c-favorite-button.c-favorite-button--star:active:not(:disabled) svg {
+  transform: scale(0.9);
+}
+
+@keyframes c-favorite-star-pop {
+  0% { transform: scale(0.6); }
+  55% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-favorite-button.c-favorite-button--star svg {
+    transition: none;
+  }
+
+  .c-favorite-button.c-favorite-button--star.is-active.is-popping svg {
+    animation: none;
+  }
+
+  .c-favorite-button.c-favorite-button--star:is(:hover, :active) svg {
+    transform: none;
   }
 }

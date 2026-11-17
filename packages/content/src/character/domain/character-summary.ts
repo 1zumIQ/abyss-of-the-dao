@@ -1,4 +1,4 @@
-import type { CharacterRecord } from './character';
+import type { CharacterRecord } from './contracts';
 
 const summaryFieldOrder = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
 const summaryLabels = new Set(['身份', '职位', '职业', '称号', '地位', '外貌', '外观', '外貌描述', '性格', '性格特质', '特点', '特征', '能力', '核心能力', '现状']);

@@ -6,10 +6,13 @@ import {
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+
+// The projection guard trigger RAISEs SQLSTATE 23514 without a constraint name;
+// CHECK violations carry their constraint name.
+const guardTriggerRejection = { code: '23514', constraint: undefined } as const;
+const checkViolation = (constraint: string) => ({ code: '23514', constraint });
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789d20';
 const subjectKey = `dsk_v1_${'a'.repeat(64)}`;
@@ -226,9 +229,7 @@ describe('Workshop publisher public projection', () => {
       '01890d57-02d8-7cc1-98a1-123456789d21',
       `dsk_v1_${'b'.repeat(64)}`,
       `pub_v1_${'b'.repeat(32)}`,
-    ])).rejects.toThrow(
-      'Workshop publisher public projection must start at revision zero',
-    );
+    ])).rejects.toMatchObject(guardTriggerRejection);
 
     await insertBaseProfile();
     await expect(readPublicProjection()).resolves.toEqual({
@@ -242,9 +243,10 @@ describe('Workshop publisher public projection', () => {
       displayName: 'Unsafe\u202eName',
       avatarHash: null,
     };
-    expect(() => deriveDiscordPublicDisplayName(unsafeSnapshot)).toThrow(
-      'Discord identity has no safe public display name',
-    );
+    expect(() => deriveDiscordPublicDisplayName(unsafeSnapshot)).toThrow(expect.objectContaining({
+      name: 'ZodError',
+      issues: [expect.objectContaining({ code: 'custom', path: [] })],
+    }));
     await expect(database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -256,9 +258,7 @@ describe('Workshop publisher public projection', () => {
       `pub_v1_${'c'.repeat(32)}`,
       unsafeSnapshot.username,
       unsafeSnapshot.displayName,
-    ])).rejects.toThrow(
-      'Workshop publisher public projection must start at revision zero',
-    );
+    ])).rejects.toMatchObject(guardTriggerRejection);
     const unsafeRows = await database.query<{ count: number }>(`
       select count(*)::int as count
       from workshop_publisher_profiles
@@ -286,9 +286,7 @@ describe('Workshop publisher public projection', () => {
       update workshop_publisher_profiles
       set public_projection_revision = 1
       where profile_id = $1
-    `, [profileId])).rejects.toThrow(
-      'Workshop publisher public projection is immutable',
-    );
+    `, [profileId])).rejects.toMatchObject(guardTriggerRejection);
     await expect(readPublicProjection()).resolves.toEqual(initialProjection);
 
     const invalidTransitions = [
@@ -331,9 +329,7 @@ describe('Workshop publisher public projection', () => {
         transition.revision,
         transition.projectionChangedAt,
         transition.updatedAt,
-      ]), transition.label).rejects.toThrow(
-        'Invalid Workshop publisher public projection transition',
-      );
+      ]), transition.label).rejects.toMatchObject(guardTriggerRejection);
       await expect(readPublicProjection()).resolves.toEqual(initialProjection);
     }
 
@@ -358,9 +354,7 @@ describe('Workshop publisher public projection', () => {
         public_projection_changed_at = $2::timestamptz + interval '1 second',
         updated_at = $2::timestamptz + interval '1 second'
       where profile_id = $1
-    `, [profileId, changedAt])).rejects.toThrow(
-      'Workshop publisher public projection is immutable',
-    );
+    `, [profileId, changedAt])).rejects.toMatchObject(guardTriggerRejection);
     await expect(readPublicProjection()).resolves.toEqual(nextProjection);
 
     await expect(database.query(`
@@ -370,9 +364,7 @@ describe('Workshop publisher public projection', () => {
         public_projection_changed_at = $2::timestamptz + interval '1 second',
         updated_at = $2::timestamptz + interval '1 second'
       where profile_id = $1
-    `, [profileId, changedAt])).rejects.toThrow(
-      'workshop_publisher_profiles_public_display_name',
-    );
+    `, [profileId, changedAt])).rejects.toMatchObject(checkViolation('workshop_publisher_profiles_public_display_name'));
     await expect(readPublicProjection()).resolves.toEqual(nextProjection);
   });
 
@@ -473,8 +465,6 @@ describe('Workshop publisher public projection', () => {
       `dsk_v1_${'d'.repeat(64)}`,
       `pub_v1_${'d'.repeat(32)}`,
       '9007199254740992',
-    ])).rejects.toThrow(
-      'workshop_publisher_profiles_security_revision_range',
-    );
+    ])).rejects.toMatchObject(checkViolation('workshop_publisher_profiles_security_revision_range'));
   });
 });

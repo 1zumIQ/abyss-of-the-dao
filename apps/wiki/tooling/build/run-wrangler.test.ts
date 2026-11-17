@@ -25,7 +25,7 @@ function deploymentInput(target: 'preview' | 'production') {
     DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
     DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-value',
     DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
-    APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
+    CONSUMER_SUBJECT_HMAC_SECRET: HMAC_SECRET,
     APPLAUSE_CRON_TOKEN: 'cron-token',
     ...(target === 'production'
       ? { DAOYUAN_PRODUCTION_READINESS_SECRET: READINESS_SECRET }
@@ -43,6 +43,8 @@ function deploymentInput(target: 'preview' | 'production') {
   };
 }
 
+// Input errors are plain operator errors listing each invalid variable as "- NAME"
+// (no code field), so the tests pin the variable name the operator must fix.
 describe('Cloudflare Wrangler command boundary', () => {
   it('derives each public origin from its Wrangler custom domain route', () => {
     const config = {
@@ -88,9 +90,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{ pattern: 'unexpected.example', custom_domain: true }],
-    }, input, '/tmp/wiki/dist/server')).toThrow(
-      'Built Worker route does not match deployment input.',
-    );
+    }, input, '/tmp/wiki/dist/server')).toThrow('route does not match deployment input');
   });
 
   it('materializes one flat environment with plaintext Worker vars', () => {
@@ -217,6 +217,31 @@ describe('Cloudflare Wrangler command boundary', () => {
       READINESS_SECRET,
     );
     expect(preview.vars).not.toHaveProperty('DAOYUAN_PRODUCTION_READINESS_SECRET');
+    // The same 32 bytes with nonzero unused bits in the final character.
+    expect(() => parseDeploymentInput('production', {
+      ...deploymentInput('production'),
+      DAOYUAN_PRODUCTION_READINESS_SECRET: `${READINESS_SECRET.slice(0, -1)}l`,
+    }, TARGET_ORIGINS.production)).toThrow('DAOYUAN_PRODUCTION_READINESS_SECRET');
+  });
+
+  it('carries a valid catalog source switch as a Worker var and rejects an unknown one', () => {
+    const preview = materializeWranglerConfig('preview', {
+      name: 'daoyuan-wiki-preview',
+      main: 'index.js',
+      assets: { binding: 'ASSETS', directory: '../client' },
+      routes: [{ pattern: 'preview.example.com', custom_domain: true }],
+    }, parseDeploymentInput(
+      'preview',
+      { ...deploymentInput('preview'), DAOYUAN_WIKI_DATASET_SOURCE: 'kv' },
+      TARGET_ORIGINS.preview,
+    ), '/tmp/wiki/dist/server');
+
+    expect(preview.vars).toHaveProperty('DAOYUAN_WIKI_DATASET_SOURCE', 'kv');
+    expect(() => parseDeploymentInput(
+      'preview',
+      { ...deploymentInput('preview'), DAOYUAN_WIKI_DATASET_SOURCE: 'r2' },
+      TARGET_ORIGINS.preview,
+    )).toThrow('DAOYUAN_WIKI_DATASET_SOURCE');
   });
 
   it('uploads the fully materialized temporary config without a secrets file', () => {
@@ -277,7 +302,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     expect(() => parseDeploymentInput('preview', {
       ...deploymentInput('preview'),
       DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
-    }, TARGET_ORIGINS.preview)).toThrow('SENTRY_DSN');
+    }, TARGET_ORIGINS.preview)).toThrow(/^- SENTRY_DSN$/mu);
     expect(() => parseDeploymentInput('preview', {
       ...deploymentInput('preview'),
       NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',

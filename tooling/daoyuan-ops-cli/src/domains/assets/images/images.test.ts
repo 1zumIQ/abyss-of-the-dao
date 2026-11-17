@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ImagesProvision } from '@daoyuan/ops-cli/app';
+import type { ImagesProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import { imagesSyncContract, imagesVerifyContract } from '../contract';
 import clean from './clean';

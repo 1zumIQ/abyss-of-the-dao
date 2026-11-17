@@ -33,8 +33,8 @@ Administration keeps 401 for unauthenticated, 403 for authenticated callers with
 
 - Cloudflare Workers Builds for the Node-only delivery units must not install
   Python merely because the monorepo contains optional Python tooling.
-- Python compatibility remains owned by `pyproject.toml` and `uv.lock`, which
-  require Python 3.12 or newer when that tooling is intentionally used.
+- The repository has no Python tooling; the unused root `pyproject.toml`
+  and `uv.lock` were removed on 2026-11-13.
 - Removing the repository-wide `.python-version` is the smallest compatible
   boundary: Cloudflare no longer detects Python from its documented version
   file, while Node and pnpm stay pinned by their existing build variables and

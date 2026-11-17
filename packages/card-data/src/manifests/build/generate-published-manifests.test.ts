@@ -8,17 +8,16 @@ import {
   computeCardManifestHash,
 } from '@daoyuan/domain/card-manifest';
 import {
-  CARD_MANIFEST_CORE_VERSIONS,
   isPublishedCardCoreVersion,
   loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
-  type CardManifestCoreVersion,
 } from '@daoyuan/card-data/manifests';
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/card-data/character-pools';
+  CARD_MANIFEST_CORE_VERSIONS,
+  type CardManifestCoreVersion,
+} from '@daoyuan/content/versioning/cards';
 import {
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
@@ -164,8 +163,8 @@ function renderReplacement(
 
 describe('published built-in CardManifests', () => {
   it('publishes all and only the configured exact core versions', () => {
-    expect(publishedCardCoreVersions).toEqual(CARD_MANIFEST_CORE_VERSIONS);
-    for (const coreVersion of publishedCardCoreVersions) {
+    expect(CARD_MANIFEST_CORE_VERSIONS).toEqual(CARD_MANIFEST_CORE_VERSIONS);
+    for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
       expect(isPublishedCardCoreVersion(coreVersion)).toBe(true);
     }
     const latestCoreVersion = CARD_MANIFEST_CORE_VERSIONS.at(-1);

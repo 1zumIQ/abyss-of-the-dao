@@ -7,7 +7,7 @@ import {
   projectRelativePath,
   type ImportEdge,
   type ImportGraph,
-} from '@daoyuan/verification/module-boundaries/graph';
+} from '@daoyuan/build-analysis/import-graph';
 import {
   moduleBoundaryProductionSourceRoots,
 } from '../module-boundaries/cli';
@@ -39,8 +39,6 @@ const forbiddenRuntimeBarrels = new Set([
 
 const forbiddenRuntimePackages = new Set([
   '@daoyuan/previewer/resolver-wasm',
-  '@xyflow/react',
-  'elkjs',
 ]);
 
 const forbiddenRuntimeFiles = [
@@ -85,7 +83,6 @@ const publicationExecutionFiles = [
   'packages/publication/src/server/release-projector.ts',
   'packages/publication/src/server/manual-retry.ts',
   'packages/publication/src/server/service.ts',
-  'packages/publication/src/server/workflow-start.ts',
 ] as const;
 
 const validationExecutionFiles = [
@@ -140,11 +137,15 @@ const draftEditorLayouts = [
   'apps/workshop/src/app/workshop/[locale]/(site)/(private)/drafts/[draftId]/layout.tsx',
 ] as const;
 
-// Script Review's analysis runtime: the Workflow core, its stages and Sandbox runner, and the App bindings that run them.
+// Script Review's analysis runtime: the Workflow core, its stages and Sandbox
+// runner, the attempt Agent and its Workflow wiring, and the App bindings that run them.
 const scriptReviewExecutionFiles = [
   'apps/workshop/src/platform/providers/cloudflare/script-review-',
   'apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts',
   'apps/workshop/src/platform/script-review/analysis.ts',
+  'packages/agent-runtime/src/attempt-agent.ts',
+  'packages/agent-runtime/src/model.ts',
+  'packages/script-review/src/agent/',
   'packages/script-review/src/sandbox/',
   'packages/script-review/src/workflow/',
 ] as const;
@@ -344,6 +345,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'DB-only Review reads stay outside Blob, decisions, Validation execution, and Publication',
     entryFiles: [
       'apps/workshop/src/app/workshop/api/review/submissions/route.ts',
+      'apps/workshop/src/app/workshop/api/review/decisions/route.ts',
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/route.ts',
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/section/route.ts',
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/diff/route.ts',
@@ -421,6 +423,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenFiles: [
       'packages/editor/src/authoring/ui/editor/',
       'packages/previewer/src/workshop/',
+      'packages/script-review/src/agent/',
       'packages/script-review/src/sandbox/',
       'packages/script-review/src/server/',
       'packages/script-review/src/workflow/',
@@ -631,11 +634,11 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/publication/',
       'packages/registry/src/server/',
       'packages/rules/',
+      'packages/script-review/src/agent/',
       'packages/script-review/src/sandbox/',
       'packages/script-review/src/server/',
       'packages/script-review/src/workflow/',
       'packages/script-review/testing/',
-      'packages/workflow-dispatch/',
     ],
     forbiddenImports: [
       '@nodesecure/js-x-ray',
@@ -665,7 +668,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/server/drizzle-decision-persistence.ts',
       ...validationExecutionFiles,
     ],
-    // A retry dispatches through the shared Workflow dispatch, whose provider
+    // A retry starts through the shared Workflow binding, whose provider
     // reaches the attempt's Agent by name with the `agents` client.
     forbiddenImports: ['@nodesecure/js-x-ray', 'acorn', 'ai', 'webcrack'],
     forbiddenImportPrefixes: ['@ai-sdk/', 'agents/'],
@@ -859,7 +862,6 @@ describe('Workshop public initial runtime graph', () => {
       'apps/workshop/src/platform/monitoring/readiness.ts',
       'packages/registry/src/server/readiness/downloads.ts',
       'packages/publication/src/workflow/',
-      'packages/registry/src/server/index.ts',
     ] as const;
     const forbiddenRuntimeFiles = collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
@@ -1004,7 +1006,10 @@ function collectRuntimeFileTargets(
 }
 
 const rootLayout = 'apps/wiki/src/app/[locale]/layout.tsx';
-const discordStartRoute = 'apps/wiki/src/app/api/auth/discord/start/route.ts';
+const discordOAuthRoutes = [
+  'apps/wiki/src/app/api/auth/discord/start/route.ts',
+  'apps/wiki/src/app/api/auth/discord/callback/route.ts',
+] as const;
 const applauseServerRoots = [
   'apps/wiki/src/platform/applause/',
   'packages/applause/src/server/',
@@ -1048,8 +1053,8 @@ describe('Wiki route runtime boundaries', () => {
     );
   });
 
-  it('keeps the Discord login start route outside the Applause runtime', () => {
-    const closure = collectStaticRuntimeClosure(graph, [discordStartRoute]);
+  it('keeps Discord OAuth outside the Applause runtime', () => {
+    const closure = collectStaticRuntimeClosure(graph, discordOAuthRoutes);
     const violations = [...closure.files]
       .map((file) => projectRelativePath(graph, file))
       .filter((file) => applauseServerRoots.some((root) => file.startsWith(root)))
@@ -1082,6 +1087,26 @@ function expectStaticClosureToExclude(
 const workshopAppRoot = 'apps/workshop/src/app/';
 
 describe('Workshop Route Handler imports', () => {
+  it('routes private business APIs through the configured request admission', () => {
+    const apiRoot = workshopAppRoot + 'workshop/api/';
+    // Registry owns Cookie/DPoP admission. Session inspection, monitoring,
+    // machine maintenance and retired configurations do not use actor admission.
+    const separatelyOwned = new Set(['registry', 'auth', 'healthz', 'readyz', 'internal', 'configurations']);
+    const routes = [...graph.nodes.keys()]
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => file.startsWith(apiRoot) && file.endsWith('/route.ts')
+        && !separatelyOwned.has(file.slice(apiRoot.length).split('/')[0]!));
+    expect(routes.length).toBeGreaterThan(0);
+    const admission = path.resolve(repositoryRoot, workshopAppRoot, 'workshop/api/_lib/site-rate-limit.ts');
+    const pageIdentity = workshopAppRoot + 'workshop/_lib/private-page-request.ts';
+    const pageIdentityPath = path.resolve(repositoryRoot, pageIdentity);
+    expect(routes.filter((route) => {
+      const { files } = collectStaticRuntimeClosure(graph, [route]);
+      return !files.has(admission) || files.has(pageIdentityPath);
+    })).toEqual([]);
+    expect(collectStaticRuntimeClosure(graph, [pageIdentity]).files.has(admission)).toBe(false);
+  });
+
   it('keeps App Router adapters off mixed server root barrels', () => {
     const violations = [...graph.nodes.values()]
       .filter(({ file }) => file.startsWith(path.resolve(repositoryRoot, workshopAppRoot)))

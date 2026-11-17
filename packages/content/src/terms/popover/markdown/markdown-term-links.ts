@@ -8,6 +8,7 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { findSearchHighlightRanges } from '@daoyuan/search/query';
 
 export const CHARACTER_LINK_PROTOCOL = 'character://';
@@ -17,7 +18,7 @@ export const TERM_LINK_PROTOCOL = 'term://';
 
 export type MarkdownTermLink = CatalogTermLink;
 export type MarkdownTermCandidate = TermResolutionCandidate & {
-  linkKind: 'character' | 'lore';
+  linkKind: WikiEntryKind;
   link: MarkdownTermLink;
   badgeLabel: string;
 };
@@ -157,17 +158,12 @@ function firstTerm(terms: readonly string[]): string {
   return terms.find((term) => term.trim())?.trim() ?? '';
 }
 
+/** A link names its entry by its page: one href per entry, whatever source publishes it. */
 function characterCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
-  if (link.target?.kind === 'character') {
-    return `character:${link.target.version}:${encodeURIComponent(link.target.name)}`;
-  }
   return `character:${encodeURIComponent(link.href || fallbackTitle)}`;
 }
 
 function loreCandidateId(link: MarkdownTermLink, fallbackTitle: string): string {
-  if (link.target?.kind === 'lore') {
-    return `lore:${link.target.version}:${link.target.entry.id}`;
-  }
   return `lore:${encodeURIComponent(link.href || fallbackTitle)}`;
 }
 
@@ -517,32 +513,6 @@ export function remarkSearchHighlights(searchQuery: string): Plugin<[], Root, Ro
       return SKIP;
     });
   };
-}
-
-export function normalizeMarkdown(text: string): string {
-  if (!text) return text;
-
-  let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
-  const lines = normalized.split('\n');
-  let minIndent = Infinity;
-  for (const line of lines) {
-    if (line.trim().length === 0) continue;
-    const match = line.match(/^([ \t]*)/);
-    if (match) {
-      const indentLength = match[1].length;
-      if (indentLength < minIndent) {
-        minIndent = indentLength;
-      }
-    }
-  }
-
-  if (minIndent > 0 && minIndent !== Infinity) {
-    const indentRegex = new RegExp(`^[ \\t]{${minIndent}}`, 'gm');
-    normalized = normalized.replace(indentRegex, '');
-  }
-
-  normalized = normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
-  return normalized;
 }
 
 export function normalizeSelectedFragment(text: string): string {

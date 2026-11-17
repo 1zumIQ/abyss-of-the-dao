@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import type {
   OverlayScrollbars as OverlayScrollbarsInstance,
   PartialOptions,
@@ -23,24 +24,60 @@ const SCROLLBAR_OPTIONS = {
   },
 } satisfies PartialOptions;
 
-function isVerticalScrollRegion(target: HTMLElement): boolean {
-  return VERTICAL_SCROLL_OVERFLOW_VALUES.has(getComputedStyle(target).overflowY);
+/** OverlayScrollbars marks the regions it enhances with these attributes and sets their overflow through them. */
+const ENHANCEMENT_ATTRIBUTE_PREFIX = 'data-overlayscrollbars';
+
+/**
+ * The vertical overflow the page's own styles give a region. An enhanced region's computed overflow is the
+ * enhancement's, so its markers are lifted for the read and put back in the same task, before anything renders.
+ */
+function authoredOverflowY(target: HTMLElement): string {
+  const markers = Array.from(target.attributes)
+    .filter(({ name }) => name.startsWith(ENHANCEMENT_ATTRIBUTE_PREFIX))
+    .map(({ name, value }) => [name, value] as const);
+  for (const [name] of markers) target.removeAttribute(name);
+  const overflowY = getComputedStyle(target).overflowY;
+  for (const [name, value] of markers) target.setAttribute(name, value);
+  return overflowY;
 }
 
+function isVerticalScrollRegion(target: HTMLElement): boolean {
+  return VERTICAL_SCROLL_OVERFLOW_VALUES.has(authoredOverflowY(target));
+}
+
+/**
+ * Styled scrollbars for regions where the platform shows classic, space-taking scrollbars.
+ *
+ * Enhancing a region swaps its native scrollbar for an overlay, which widens the region's content, and each
+ * (re)measure briefly hides that content. Both are visible jumps, so the first pass runs right after hydration and
+ * holds the document entrance until it is done, and later passes only touch regions that actually changed: a
+ * resize rechecks which regions scroll at the new size instead of rebuilding every enhanced one on every frame.
+ */
 export function WikiScrollbarCompatibility() {
+  const [settled, setSettled] = useState(false);
+  useAppEntranceReadiness({ ready: settled });
+
   useEffect(() => {
     let disposed = false;
     let disposeEnhancement = () => {};
+    const settle = () => {
+      if (!disposed) setSettled(true);
+    };
 
     const initializeEnhancement = async () => {
       try {
         const { OverlayScrollbars } = await import('overlayscrollbars');
-        if (disposed || OverlayScrollbars.env().scrollbarsOverlaid.y) return;
+        if (disposed) return;
+        if (OverlayScrollbars.env().scrollbarsOverlaid.y) {
+          settle();
+          return;
+        }
 
         const instances = new Map<HTMLElement, OverlayScrollbarsInstance>();
         let observer: MutationObserver | undefined;
         let initializationFrame = 0;
         let synchronizationFrame = 0;
+        let recheckPending = false;
 
         const initialize = (target: HTMLElement) => {
           if (instances.has(target)) return;
@@ -66,28 +103,65 @@ export function WikiScrollbarCompatibility() {
         };
 
         const synchronizeRegions = () => {
-          document.querySelectorAll<HTMLElement>(SCROLL_REGION_SELECTOR).forEach((target) => {
-            if (isVerticalScrollRegion(target)) initialize(target);
-          });
-
+          synchronizationFrame = 0;
+          // Only a resize can change whether an enhanced region still scrolls; mutations add or remove regions.
+          const recheck = recheckPending;
+          recheckPending = false;
           for (const [target, instance] of instances) {
-            if (!target.isConnected) {
+            if (!target.isConnected || (recheck && !isVerticalScrollRegion(target))) {
               instance.destroy();
               instances.delete(target);
             }
           }
+
+          document.querySelectorAll<HTMLElement>(SCROLL_REGION_SELECTOR).forEach((target) => {
+            if (!instances.has(target) && isVerticalScrollRegion(target)) initialize(target);
+          });
         };
 
+        // One synchronization per frame, however many mutation batches land in it.
         const scheduleSynchronization = () => {
-          cancelAnimationFrame(synchronizationFrame);
+          if (synchronizationFrame) return;
           synchronizationFrame = requestAnimationFrame(synchronizeRegions);
         };
 
-        const handleResize = () => {
-          for (const [target, instance] of instances) {
-            instance.destroy();
-            instances.delete(target);
+        const addsScrollRegion = (node: Node) => (
+          node instanceof Element
+          && (node.matches(SCROLL_REGION_SELECTOR) || node.querySelector(SCROLL_REGION_SELECTOR) !== null)
+        );
+        const removesEnhancedRegion = (node: Node) => {
+          for (const target of instances.keys()) {
+            if (node === target || node.contains(target)) return true;
           }
+          return false;
+        };
+
+        // A navigation's DOM swap, a list update or the scrollbars' own
+        // elements are only relevant when they add a scroll region or remove
+        // an enhanced one; every other batch skips the document scan.
+        const handleMutations = (records: MutationRecord[]) => {
+          if (synchronizationFrame) return;
+          for (const record of records) {
+            for (const node of record.addedNodes) {
+              if (addsScrollRegion(node)) {
+                scheduleSynchronization();
+                return;
+              }
+            }
+            if (instances.size === 0) continue;
+            for (const node of record.removedNodes) {
+              if (removesEnhancedRegion(node)) {
+                scheduleSynchronization();
+                return;
+              }
+            }
+          }
+        };
+
+        // An enhanced region follows its own size changes. A resize can still move a breakpoint that turns a
+        // region's scrolling on or off, so it rechecks every region once per frame, and leaves the rest alone.
+        const handleResize = () => {
+          recheckPending = true;
           scheduleSynchronization();
         };
 
@@ -95,7 +169,8 @@ export function WikiScrollbarCompatibility() {
           initializationFrame = requestAnimationFrame(() => {
             if (disposed) return;
             synchronizeRegions();
-            observer = new MutationObserver(scheduleSynchronization);
+            settle();
+            observer = new MutationObserver(handleMutations);
             observer.observe(document.body, { childList: true, subtree: true });
             window.addEventListener('resize', handleResize, { passive: true });
           });
@@ -111,22 +186,14 @@ export function WikiScrollbarCompatibility() {
         };
       } catch {
         // Native scrollbars remain the progressive-enhancement fallback.
+        settle();
       }
     };
 
-    const start = () => {
-      void initializeEnhancement();
-    };
-
-    if (document.readyState === 'complete') {
-      start();
-    } else {
-      window.addEventListener('load', start, { once: true });
-    }
+    void initializeEnhancement();
 
     return () => {
       disposed = true;
-      window.removeEventListener('load', start);
       disposeEnhancement();
     };
   }, []);

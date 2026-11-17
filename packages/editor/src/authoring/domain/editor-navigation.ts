@@ -1,11 +1,8 @@
 import { z } from 'zod';
 
-import {
-  assetIdSchema,
-  draftStylePathSchemaV1,
-  entryIdSchema,
-  labelSchema,
-} from '@daoyuan/domain/mod-content';
+import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 
 const singleSearchValueSchema = z.string().max(1_024);
 const jsonPointerSchema = singleSearchValueSchema.regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u);
@@ -19,7 +16,7 @@ const editorNavigationSearchParamsSchema = z.strictObject({
   asset: assetIdSchema.optional(),
   style: draftStylePathSchemaV1.optional(),
   relation: z.enum(['dependency', 'conflict']).optional(),
-  target: labelSchema.optional(),
+  target: workshopNormalizedLabelSchema.optional(),
   focus: jsonPointerSchema.optional(),
   line: positiveIntegerSearchValueSchema.optional(),
   column: positiveIntegerSearchValueSchema.optional(),

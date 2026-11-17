@@ -16,11 +16,12 @@ import {
   type AgentKnowledgeSearchCursor,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
+import { wikiEntrySearchKey } from '@daoyuan/content/search';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
-import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { CharacterData } from '@daoyuan/content/character/domain';
 import type { LoreIndexData } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -96,7 +97,7 @@ function projectCharacterCandidate(
   character: AgentCharacterSummarySource,
 ): SearchCandidate {
   return {
-    key: `character:${character.id}`,
+    key: wikiEntrySearchKey('character', builtinWikiEntryId(character.id)),
     result: {
       kind: 'character',
       title: character.name,
@@ -127,7 +128,7 @@ async function searchCharacters(
   const candidates = dataset.characters.map((character) => (
     projectCharacterCandidate(input.version, character)
   ));
-  const provider = getServerCatalogSearchProvider(sources.searchAssets, {
+  const provider = await getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     scope: 'characters',
   }, candidates.map(({ key }) => key), request);
@@ -148,7 +149,7 @@ async function searchLore(
 ): Promise<ScopeSearchResult> {
   const index = await sources.catalog.getLoreIndexData(input.version);
   const candidates: SearchCandidate[] = index.entries.map((entry) => ({
-    key: `lore:${entry.id}`,
+    key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
     result: {
       kind: 'lore',
       title: entry.title,
@@ -158,7 +159,7 @@ async function searchLore(
       keys: [...entry.keys],
     },
   }));
-  const provider = getServerCatalogSearchProvider(sources.searchAssets, {
+  const provider = await getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     scope: 'lore',
   }, candidates.map(({ key }) => key), request);
@@ -247,8 +248,10 @@ async function searchKnowledgePage(
       throw new WikiAgentKnowledgeSearchInvalidCursorError();
     }
   }
-  const { results, resources } = await searchCatalogKnowledge(sources, input, request);
-  const searchRevision = catalogSearchRevisions[input.version];
+  const [{ results, resources }, searchRevision] = await Promise.all([
+    searchCatalogKnowledge(sources, input, request),
+    sources.searchAssets.loadSearchRevision(input.version, request),
+  ]);
   if (cursor && (
     cursor.searchRevision !== searchRevision
     || JSON.stringify(cursor.resources) !== JSON.stringify(resources)

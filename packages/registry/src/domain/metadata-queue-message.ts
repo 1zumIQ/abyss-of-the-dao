@@ -15,7 +15,7 @@ const registryMetadataQueueMessageDataSchemaV1 = z.discriminatedUnion(
     }),
     z.strictObject({ kind: z.literal('card_manifest_reconciliation') }),
     z.strictObject({ kind: z.literal('scheduled_reconciliation') }),
-    z.strictObject({ kind: z.literal('continuation') }),
+    z.strictObject({ kind: z.literal('redrive'), afterRequestId: z.uuidv7() }),
   ],
 );
 
@@ -28,7 +28,6 @@ export const registryMetadataQueueMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistryMetadataQueueMessageSchemaVersion,
   dataSchema: registryMetadataQueueMessageDataSchemaV1,
   persistedSchema: registryMetadataQueueMessageSchemaV1,
-  migrate: persisted => persisted.data,
 });
 
 export type RegistryMetadataQueueMessageDataV1 = z.infer<

@@ -5,10 +5,12 @@ import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
+import { MobileShellDockAction, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import {
   Check,
   RefreshCw,
   Save,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import {
@@ -18,17 +20,21 @@ import {
 } from 'react';
 
 import {
-  isWorkshopTavernApplyPhaseDismissible,
   type WorkshopPreviewContextValue,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
 
 export interface TavernSnapshotPickerRenderProps {
   action: ReactNode;
   details: ReactNode;
+  /** Dock actions for the configuration page: read, then the save flow. */
   mobileAction: ReactNode;
+  /** Dock actions for the save flow alone, on consumer pages. */
   mobileApplyAction: ReactNode;
+  /** Menu rows the configuration page adds while the dock is busy with a save. */
+  mobileMenuItems: readonly MobileShellMenuItem[];
   previewAction: ReactNode;
 }
 
@@ -110,12 +116,13 @@ export function TavernSnapshotPicker({
       ) : (
         <RefreshCw aria-hidden="true" data-icon="inline-start" />
       )}
-      {tavernActionLabel}
+      {/* A busy step trails off, as the board writes it: "Reading…", "Connecting…". */}
+      {capturing ? t("busy_label", { label: tavernActionLabel }) : tavernActionLabel}
     </Button>
   ) : state.status === 'connecting' ? (
     <Button disabled type="button" variant="outline">
       <LoadingIcon data-icon="inline-start" />
-      {t("connecting")}</Button>
+      {t("busy_label", { label: t("connecting") })}</Button>
   ) : state.status === 'invalidated' ? (
     <Button disabled type="button" variant="destructive">
       {t("session_expired")}</Button>
@@ -141,7 +148,7 @@ export function TavernSnapshotPicker({
       ) : (
         <Save aria-hidden="true" data-icon="inline-start" />
       )}
-      {preparing ? t("verifying") : t("apply")}
+      {preparing ? t("busy_label", { label: t("verifying") }) : t("apply")}
     </Button>
   ) : preparedPreview ? (
     <>
@@ -153,7 +160,9 @@ export function TavernSnapshotPicker({
           type="button"
           variant="outline"
         >
-          {t("cancel")}</Button>
+          <X aria-hidden="true" data-icon="inline-start" />
+          {t("cancel")}
+        </Button>
       ) : null}
       <Button
         aria-label={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
@@ -169,90 +178,97 @@ export function TavernSnapshotPicker({
         ) : (
           <Check aria-hidden="true" data-icon="inline-start" />
         )}
-        {applying ? t("applying") : t("confirm_apply")}
+        {applying ? t("busy_label", { label: t("applying") }) : t("confirm_apply")}
       </Button>
     </>
   ) : null;
 
+  // Phones put the save flow in the shell's floating dock as labelled actions, one primary at a time.
   const mobileApplyAction = canPrepare || preparedPreview ? (
     <>
       {canPrepare ? (
-        <button
-          aria-label={preparing ? t("verifying") : t("apply_to_sillytavern")}
-          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-          disabled={capturing || preparing || applying}
+        <MobileShellDockAction
+          disabled={capturing || applying}
+          icon={<Save aria-hidden="true" />}
+          loading={preparing}
           onClick={() => {
             void preview.actions.prepareTavernApply();
           }}
-          title={preparing ? t("verifying") : t("apply_to_sillytavern")}
-          type="button"
+          variant="primary"
         >
-          {preparing ? (
-            <LoadingIcon data-icon="inline-start" />
-          ) : (
-            <Save aria-hidden="true" data-icon="inline-start" />
-          )}
-        </button>
+          {preparing ? t("busy_label", { label: t("verifying") }) : t("apply_to_sillytavern")}
+        </MobileShellDockAction>
       ) : null}
       {preparedPreview && applyDismissible ? (
-        <button
+        <MobileShellDockAction
           aria-label={t("cancel_apply")}
-          className="c-mobile-topbar__action"
+          icon={<X aria-hidden="true" />}
           onClick={() => {
             void preview.actions.cancelTavernPrepared();
           }}
-          title={t("cancel_apply")}
-          type="button"
         >
-          <X aria-hidden="true" data-icon="inline-start" />
-        </button>
+          {t("cancel")}
+        </MobileShellDockAction>
       ) : null}
       {preparedPreview ? (
-        <button
+        <MobileShellDockAction
           aria-label={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
-          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-          disabled={applying}
+          icon={<Check aria-hidden="true" />}
+          loading={applying}
           onClick={() => {
             void preview.actions.applyTavernPrepared(preparedPreview.previewId);
           }}
-          title={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
-          type="button"
+          variant="primary"
         >
-          {applying ? (
-            <LoadingIcon data-icon="inline-start" />
-          ) : (
-            <Check aria-hidden="true" data-icon="inline-start" />
-          )}
-        </button>
+          {applying ? t("busy_label", { label: t("applying_to_sillytavern") }) : t("confirm_apply")}
+        </MobileShellDockAction>
       ) : null}
     </>
   ) : null;
 
+  const captureTavernSnapshot = () => {
+    void preview.actions.captureTavernSnapshot();
+  };
+
+  // While a save waits for confirmation the dock holds Cancel and Confirm, so Read moves into the menu.
   const mobileAction = state.status === 'ready' ? (
     <>
-      <button
-        aria-label={tavernActionLabel}
-        className={`c-mobile-topbar__action${previewAction ? '' : ' c-mobile-topbar__action--highlight'}`}
-        disabled={actionDisabled}
-        onClick={() => {
-          void preview.actions.captureTavernSnapshot();
-        }}
-        title={tavernActionLabel}
-        type="button"
-      >
-        {capturing ? (
-          <LoadingIcon data-icon="inline-start" />
-        ) : (
-          <RefreshCw aria-hidden="true" data-icon="inline-start" />
-        )}
-      </button>
+      {preparedPreview ? null : (
+        <MobileShellDockAction
+          disabled={actionDisabled}
+          icon={<RefreshCw aria-hidden="true" />}
+          loading={capturing}
+          onClick={captureTavernSnapshot}
+          variant={canPrepare ? 'secondary' : 'primary'}
+        >
+          {capturing ? t("busy_label", { label: tavernActionLabel }) : tavernActionLabel}
+        </MobileShellDockAction>
+      )}
       {mobileApplyAction}
     </>
+  ) : state.status === 'connecting' ? (
+    // The dock keeps the page task's place while the session connects or after it expired.
+    <MobileShellDockAction icon={<RefreshCw aria-hidden="true" />} loading>
+      {t("busy_label", { label: t("connecting") })}
+    </MobileShellDockAction>
+  ) : state.status === 'invalidated' ? (
+    <MobileShellDockAction disabled icon={<TriangleAlert aria-hidden="true" />} variant="destructive">
+      {t("session_expired")}
+    </MobileShellDockAction>
   ) : null;
+
+  const mobileMenuItems: readonly MobileShellMenuItem[] = state.status === 'ready' && preparedPreview ? [{
+    kind: 'action',
+    key: 'tavern-read-again',
+    label: tavernActionLabel,
+    icon: RefreshCw,
+    disabled: actionDisabled,
+    onSelect: captureTavernSnapshot,
+  }] : [];
 
   return (
     <>
-      {children({ action, details: null, mobileAction, mobileApplyAction, previewAction })}
+      {children({ action, details: null, mobileAction, mobileApplyAction, mobileMenuItems, previewAction })}
       <TavernApplyFeedback preview={preview} />
     </>
   );

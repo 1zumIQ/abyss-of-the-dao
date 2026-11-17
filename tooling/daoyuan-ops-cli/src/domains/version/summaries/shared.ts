@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 
-import type { CatalogVersionsProvision, SummaryMaintenance } from '@daoyuan/ops-cli/app';
+import type { CatalogVersionsProvision, SummaryMaintenance } from '@daoyuan/app-manifest/provisions';
 import type { CapabilityContext, inProvision } from '../../../kernel/operation';
 import { provisionContext } from '../../../kernel/provision-context';
 

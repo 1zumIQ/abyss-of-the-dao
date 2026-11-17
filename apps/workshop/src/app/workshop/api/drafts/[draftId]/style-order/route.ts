@@ -1,4 +1,5 @@
-import { workshopAuthoringSectionMutationHandlers } from '../../../authoring/_lib/section-mutation-handlers';
+import { workshopDraftSectionCommands } from '../../../authoring/_lib/section-commands';
+import { runWorkshopDraftSectionCommand } from '../../../authoring/_lib/section-mutation-executor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,5 +9,7 @@ type DraftStyleOrderRouteContext = Readonly<{
 }>;
 
 export function PUT(request: Request, context: DraftStyleOrderRouteContext): Promise<Response> {
-  return workshopAuthoringSectionMutationHandlers.reorderStyles(request, context.params);
+  return runWorkshopDraftSectionCommand(
+    request, context.params, 'PUT', workshopDraftSectionCommands.reorderStyles,
+  );
 }

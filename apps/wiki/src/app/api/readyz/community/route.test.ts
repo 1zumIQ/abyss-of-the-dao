@@ -23,7 +23,7 @@ describe('Wiki community readiness diagnostics', () => {
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('DAOYUAN_DEPLOYMENT_ENV', 'production');
     vi.stubEnv(PRODUCTION_READINESS_SECRET_VARIABLE, secret);
-    vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', hmacSecret);
+    vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', hmacSecret);
     vi.stubEnv('KV_REST_API_URL', 'https://redis.test');
     vi.stubEnv('KV_REST_API_TOKEN', 'private-token');
     redisProbe.mockReset();
@@ -37,7 +37,7 @@ describe('Wiki community readiness diagnostics', () => {
     expect(serialized).not.toContain(secret);
   }
 
-  it.each(['APPLAUSE_IP_HMAC_SECRET', 'KV_REST_API_URL', 'KV_REST_API_TOKEN'])(
+  it.each(['CONSUMER_SUBJECT_HMAC_SECRET', 'KV_REST_API_URL', 'KV_REST_API_TOKEN'])(
     'reports the invalid config variable (%s) without issuing the Redis probe', async (variable) => {
       const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
       vi.stubEnv(variable, undefined);

@@ -54,10 +54,11 @@ function runtime(options: {
   repository?: Partial<ApplauseRepository>;
   rankingSnapshots?: Partial<ApplauseRankingSnapshots>;
   authenticateAccount?: ApplauseRuntimeServices['authenticateAccount'];
+  admitSiteRequest?: ApplauseRuntimeServices['admitSiteRequest'];
 } = {}): ApplauseRuntimeServices {
   const counts = { day: 1, week: 2, month: 3, year: 4, total: 5 };
   const repository: ApplauseRepository = {
-    readWeeklyRankings: async (ids) => new Map(ids.map((id) => [
+    readPeriodRankings: async (ids) => new Map(ids.map((id) => [
       id,
       id === ACTIVE_APPLAUSE_CHARACTERS[0].characterId ? 5 : 0,
     ])),
@@ -84,9 +85,8 @@ function runtime(options: {
   return {
     config: {
       environment: 'development',
-      ipHmacSecret: new Uint8Array(32),
     },
-    identifySource: () => ({ identifier: 'source', unknown: false }),
+    admitSiteRequest: options.admitSiteRequest ?? (async () => ({ allowed: true })),
     authenticateAccount: options.authenticateAccount ?? (async () => ({ identifier: 'account' })),
     repository,
     rankingSnapshots: {
@@ -99,7 +99,7 @@ function runtime(options: {
 
 describe('applause API handlers', () => {
   it('returns sorted weekly rankings with exact CDN headers, no names, and no CORS', async () => {
-    const handlers = createApplauseHandlers({ getRuntimeServices: () => runtime(), now: () => NOW });
+    const handlers = createApplauseHandlers({ getRankingServices: () => runtime(), now: () => NOW });
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
@@ -139,7 +139,7 @@ describe('applause API handlers', () => {
       characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
     }));
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),
+      getRankingServices: () => runtime({ rankingSnapshots: { readWeekly } }),
       now: () => NOW,
     });
 
@@ -163,7 +163,7 @@ describe('applause API handlers', () => {
       characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
     });
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),
+      getRankingServices: () => runtime({ rankingSnapshots: { readWeekly } }),
       now: () => NOW,
     });
 
@@ -177,7 +177,7 @@ describe('applause API handlers', () => {
   it('returns one complete five-dimensional rankings snapshot without derived fields', async () => {
     const readRankings = vi.fn(runtime().repository.readRankings);
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({ repository: { readRankings } }),
+      getRankingServices: () => runtime({ repository: { readRankings } }),
       now: () => NOW,
     });
     const response = await handlers.rankingsGet(new Request(RANKINGS_URL));
@@ -205,13 +205,13 @@ describe('applause API handlers', () => {
   });
 
   it('rejects rankings query parameters without initializing Redis and strips HEAD bodies', async () => {
-    const getRuntimeServices = vi.fn(() => runtime());
-    const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
+    const getRankingServices = vi.fn(() => runtime());
+    const handlers = createApplauseHandlers({ getRankingServices, now: () => NOW });
     const invalidWeekly = await handlers.weeklyGet(new Request(`${WEEKLY_URL}?x=1`));
     const invalidFull = await handlers.rankingsGet(new Request(`${RANKINGS_URL}?x=1`));
     expect(invalidWeekly.status).toBe(400);
     expect(invalidFull.status).toBe(400);
-    expect(getRuntimeServices).not.toHaveBeenCalled();
+    expect(getRankingServices).not.toHaveBeenCalled();
     const weeklyHead = await handlers.weeklyGet(
       new Request(WEEKLY_URL, { method: 'HEAD' }),
       true,
@@ -298,7 +298,7 @@ describe('applause API handlers', () => {
       getRuntimeServices: () => runtime({ repository: { apply } }),
       now: () => NOW,
     });
-    const response = await handlers.post(writePost(JSON.stringify({ schemaVersion: 1, increments: [] })));
+    const response = await handlers.post(writePost(JSON.stringify({ schemaVersion: 3, data: { increments: [] } })));
     expect(response.status).toBe(400);
     expect(apply).not.toHaveBeenCalled();
   });
@@ -306,7 +306,9 @@ describe('applause API handlers', () => {
   it('requires an account for quota and writes without touching Redis', async () => {
     const readQuota = vi.fn(async () => QUOTA);
     const apply = vi.fn(runtime().repository.apply);
+    const admitSiteRequest = vi.fn();
     const services = runtime({
+      admitSiteRequest,
       repository: { readQuota, apply },
       authenticateAccount: async () => null,
     });
@@ -314,8 +316,8 @@ describe('applause API handlers', () => {
     const quota = await handlers.quotaGet(new Request(QUOTA_URL));
     const head = await handlers.quotaGet(new Request(QUOTA_URL, { method: 'HEAD' }), true);
     const post = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] },
     })));
 
     for (const response of [quota, post]) {
@@ -328,61 +330,37 @@ describe('applause API handlers', () => {
     }
     expect(head.status).toBe(401);
     await expect(head.text()).resolves.toBe('');
+    expect(admitSiteRequest).not.toHaveBeenCalled();
     expect(readQuota).not.toHaveBeenCalled();
     expect(apply).not.toHaveBeenCalled();
   });
 
-  it('preserves DPoP policy rate-limit and security-store failures', async () => {
-    const logs: ApplauseFailureLog[] = [];
+  it('returns the site quota denial for quota GET, quota HEAD and POST before business storage', async () => {
     const readQuota = vi.fn(async () => QUOTA);
-    const rateLimited = createApplauseHandlers({
-      getRuntimeServices: () => runtime({
-        repository: { readQuota },
-        authenticateAccount: async () => ({
-          rateLimited: true,
-          retryAfterSeconds: 17,
-        }),
-      }),
-      logFailure: (record) => logs.push(record),
+    const apply = vi.fn(runtime().repository.apply);
+    const admitSiteRequest = vi.fn<ApplauseRuntimeServices['admitSiteRequest']>(
+      async () => ({ allowed: false, retryAfterSeconds: 17 }),
+    );
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({ repository: { readQuota, apply }, admitSiteRequest }),
+      // Pin the 1% RATE_LIMITED log sampling off; this test asserts the
+      // response contract, not logging.
+      random: () => 1,
     });
-    const limited = await rateLimited.quotaGet(new Request(QUOTA_URL));
-    expect(limited.status).toBe(429);
-    expect(limited.headers.get('Retry-After')).toBe('17');
-    expect(readQuota).not.toHaveBeenCalled();
 
-    const unavailable = createApplauseHandlers({
-      getRuntimeServices: () => runtime({
-        repository: { readQuota },
-        authenticateAccount: async () => ({ unavailable: true, stage: 'config', reason: 'invalid-config' }),
-      }),
-      logFailure: (record) => logs.push(record),
-    });
-    const failed = await unavailable.quotaGet(new Request(QUOTA_URL));
-    expect(failed.status).toBe(503);
+    const quota = await handlers.quotaGet(new Request(QUOTA_URL));
+    const head = await handlers.quotaGet(new Request(QUOTA_URL, { method: 'HEAD' }), true);
+    const write = await handlers.post(writePost('{}'));
+    for (const response of [quota, head, write]) {
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe('17');
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
+    await expect(head.text()).resolves.toBe('');
+    expect(admitSiteRequest.mock.calls).toEqual([['account'], ['account'], ['account']]);
     expect(readQuota).not.toHaveBeenCalled();
-    expect(logs).toEqual([expect.objectContaining({ stage: 'config', errorCode: 'SERVICE_UNAVAILABLE' })]);
+    expect(apply).not.toHaveBeenCalled();
   });
-
-  it.each(['auth-replay-store', 'auth-rate-limit'] as const)(
-    'reports %s failures without leaking credentials or performing a write', async (stage) => {
-      const logs: ApplauseFailureLog[] = [];
-      const apply = vi.fn();
-      const handlers = createApplauseHandlers({
-        getRuntimeServices: () => runtime({
-          repository: { apply },
-          authenticateAccount: async () => ({ unavailable: true, stage, reason: 'timeout' }),
-        }),
-        logFailure: (record) => logs.push(record),
-      });
-      const response = await handlers.post(writePost('{}', { Authorization: 'DPoP private-token' }));
-      expect(response.status).toBe(503);
-      expect(response.headers.get('Retry-After')).toBe('60');
-      expect(logs).toEqual([expect.objectContaining({ stage, reason: 'timeout', errorCode: 'SERVICE_UNAVAILABLE' })]);
-      expect(JSON.stringify(logs)).not.toContain('private-token');
-      expect(await response.text()).not.toContain(stage);
-      expect(apply).not.toHaveBeenCalled();
-    },
-  );
 
   it('rejects missing or foreign Origin before body parse and Redis', async () => {
     const getRuntimeServices = vi.fn(() => runtime());
@@ -390,14 +368,14 @@ describe('applause API handlers', () => {
     const missing = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      body: JSON.stringify({ schemaVersion: 3, data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] } }),
     }));
     const foreign = await handlers.post(writePost(
-      JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      JSON.stringify({ schemaVersion: 3, data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] } }),
       { Origin: 'https://evil.example' },
     ));
     const crossSite = await handlers.post(writePost(
-      JSON.stringify({ schemaVersion: 1, increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] }),
+      JSON.stringify({ schemaVersion: 3, data: { increments: [{ characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId, delta: 1 }] } }),
       { 'Sec-Fetch-Site': 'cross-site' },
     ));
     for (const response of [missing, foreign, crossSite]) {
@@ -426,8 +404,8 @@ describe('applause API handlers', () => {
         Origin: 'https://applause-migration.example',
       },
       body: JSON.stringify({
-        schemaVersion: 1,
-        increments: [{ characterId: character.characterId, delta: 1 }],
+        schemaVersion: 3,
+        data: { increments: [{ characterId: character.characterId, delta: 1 }] },
       }),
     }));
 
@@ -444,11 +422,11 @@ describe('applause API handlers', () => {
       now: () => NOW,
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [
+      schemaVersion: 3,
+      data: { increments: [
         { characterId: second.characterId, delta: 2 },
         { characterId: first.characterId, delta: 1 },
-      ],
+      ] },
     })));
     expect(response.status).toBe(200);
     expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
@@ -463,63 +441,7 @@ describe('applause API handlers', () => {
     expect(apply.mock.calls[0][1]).toEqual({
       day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026',
     });
-    expect(apply.mock.calls[0][2]).toEqual({
-      sourceIdentifier: 'source',
-      sourceUnknown: false,
-      accountIdentifier: 'account',
-    });
-  });
-
-  it('returns the source limiter reset while keeping count writes untouched', async () => {
-    const logs: ApplauseFailureLog[] = [];
-    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({
-        repository: {
-          apply: async () => ({ kind: 'source-rate-limited', retryAfterMs: 12_001 }),
-        },
-      }),
-      now: () => NOW,
-      random: () => 0,
-      logFailure: (record) => logs.push(record),
-    });
-    const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
-    })));
-    expect(response.status).toBe(429);
-    expect(response.headers.get('Retry-After')).toBe('13');
-    expect(logs).toEqual([expect.objectContaining({ stage: 'write-limit', errorCode: 'RATE_LIMITED' })]);
-  });
-
-  it('preserves a two-bucket 24h source reset up to the 48h write limit', async () => {
-    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({
-        repository: {
-          apply: async () => ({
-            kind: 'source-rate-limited',
-            retryAfterMs: 172_800_999,
-          }),
-        },
-      }),
-      now: () => NOW,
-      // Pin the 1% RATE_LIMITED log sampling off; this test asserts the
-      // response contract, not logging.
-      random: () => 1,
-    });
-    const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
-    })));
-
-    expect(response.status).toBe(429);
-    expect(response.headers.get('Retry-After')).toBe('172800');
-    await expect(response.json()).resolves.toEqual(expect.objectContaining({
-      data: expect.objectContaining({
-        error: expect.objectContaining({ retryAfterSeconds: 172_800 }),
-      }),
-    }));
+    expect(apply.mock.calls[0][2]).toBe('account');
   });
 
   it('returns account and requested-character quota on quota rejection', async () => {
@@ -541,8 +463,8 @@ describe('applause API handlers', () => {
       random: () => 1,
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
     })));
 
     expect(response.status).toBe(429);
@@ -552,6 +474,42 @@ describe('applause API handlers', () => {
       + `"applause-character-day";id=${character.characterId};r=0;t=14400`,
     );
     expect(response.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
+  });
+
+  it('records one in a hundred rate-limited responses with its sample rate', async () => {
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const exhausted = {
+      ...QUOTA,
+      appliedDelta: 210,
+      characters: [{ characterId: character.characterId, appliedDelta: 80 }],
+    };
+    const logs: ApplauseFailureLog[] = [];
+    const handlersAt = (sample: number) => createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: {
+          apply: async () => ({ kind: 'quota-rate-limited', quota: exhausted }),
+        },
+      }),
+      now: () => NOW,
+      random: () => sample,
+      logFailure: (record) => logs.push(record),
+    });
+    const body = JSON.stringify({
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
+    });
+
+    const skipped = await handlersAt(0.01).post(writePost(body));
+    expect(skipped.status).toBe(429);
+    expect(logs).toEqual([]);
+
+    const sampled = await handlersAt(0.0099).post(writePost(body));
+    expect(sampled.status).toBe(429);
+    expect(logs).toEqual([expect.objectContaining({
+      errorCode: 'RATE_LIMITED',
+      stage: 'write-limit',
+      sampleRate: 0.01,
+    })]);
   });
 
   it('maps a global write fuse denial to fail-closed 503 with the script retry budget', async () => {
@@ -565,8 +523,8 @@ describe('applause API handlers', () => {
       logFailure: (record) => logs.push(record),
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
     })));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('10');
@@ -596,8 +554,8 @@ describe('applause API handlers', () => {
       logFailure: (record) => logs.push(record),
     });
     const response = await handlers.post(writePost(JSON.stringify({
-      schemaVersion: 1,
-      increments: [{ characterId: character.characterId, delta: 1 }],
+      schemaVersion: 3,
+      data: { increments: [{ characterId: character.characterId, delta: 1 }] },
     })));
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('60');
@@ -619,7 +577,7 @@ describe('applause API handlers', () => {
   it('fails closed on missing config and logs the original exception', async () => {
     const logs: ApplauseFailureLog[] = [];
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => { throw new Error('Applause runtime composition failed: Redis URL missing'); },
+      getRankingServices: () => { throw new Error('Applause runtime composition failed: Redis URL missing'); },
       logFailure: (record) => logs.push(record),
     });
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
@@ -648,7 +606,7 @@ describe('applause API handlers', () => {
       hmget: async () => { throw new Error('Upstash HMGET failed'); },
     } as never);
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => runtime({
+      getRankingServices: () => runtime({
         rankingSnapshots: { readWeekly: async () => { await redis.hmget('ranking-key', 'count'); throw new Error('unreachable'); } },
       }),
       now: () => NOW,
@@ -675,7 +633,7 @@ describe('applause API handlers', () => {
   it('normalizes arbitrary methods before structured logging', async () => {
     const logs: ApplauseFailureLog[] = [];
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => { throw new Error('private upstream detail'); },
+      getRankingServices: () => { throw new Error('private upstream detail'); },
       logFailure: (record) => logs.push(record),
     });
 

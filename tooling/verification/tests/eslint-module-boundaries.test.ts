@@ -3,7 +3,7 @@ import { describe, it } from 'vitest';
 
 import { moduleBoundaryConfig } from '../module-boundaries/config';
 import { createModuleBoundaryPlugin } from '../module-boundaries/eslint-plugin.mjs';
-import { createProjectModuleResolver } from '../module-boundaries/resolver';
+import { createProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 
 type LintFixture = {
   name: string;

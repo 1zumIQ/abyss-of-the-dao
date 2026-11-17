@@ -1,23 +1,25 @@
 import { failed } from '@daoyuan/cli/operation';
 import type { OperatorClient } from '@daoyuan/cli/operator';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
 
 // Mirrors @daoyuan/registry/domain/contracts and @daoyuan/editor/authoring/domain/dashboard-page.
 // See client.ts for why the CLI keeps small local projections of these wire contracts.
 const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });
 const releaseSummary = z.looseObject({ version: z.string(), displayName: z.string(), summary: z.string(), publishedAt: z.string() });
-const packageItem = z.looseObject({ packageId: z.string(), type: z.enum(['mod', 'dlc']), latestRelease: releaseSummary });
+const packageItem = z.looseObject({ packageId: z.string(), type: packageTypeSchemaV1, latestRelease: releaseSummary });
 const listResponse = envelope(1, z.object({ items: z.array(packageItem), nextCursor: z.string().nullable() }));
 const dashboardResponse = envelope(1, z.looseObject({
   packages: z.array(z.looseObject({
-    packageRecordId: z.uuidv7(), packageId: z.string(), packageType: z.enum(['mod', 'dlc']),
+    packageRecordId: z.uuidv7(), packageId: z.string(), packageType: packageTypeSchemaV1,
     displayName: z.string(), stage: z.string(), version: z.string().nullable(),
     actions: z.array(z.looseObject({ kind: z.string() })),
   })),
   pagination: z.object({ totalCount: z.number().int().nonnegative() }),
 }));
 const release = z.looseObject({
-  packageId: z.string(), type: z.enum(['mod', 'dlc']), version: z.string(),
+  packageId: z.string(), type: packageTypeSchemaV1, version: z.string(),
   availability: z.enum(['available', 'yanked']), displayName: z.string(), summary: z.string(),
   contentCounts: z.record(z.string(), z.number().int().nonnegative()),
   relationCounts: z.object({ dependencies: z.number(), conflicts: z.number() }),
@@ -41,7 +43,8 @@ const readmeResponse = envelope(1, z.looseObject({ ...identity, preview: z.strin
 // @daoyuan/domain/modal-asset `workshopModalAssetCodecV4`.
 const entryPreviewResponse = envelope(4, z.looseObject({
   ...identity, type: z.literal('workshop'), entryId: z.string(),
-  entryType: z.enum(['character', 'worldbook']), document: z.record(z.string(), z.unknown()),
+  entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  document: z.record(z.string(), z.unknown()),
 }));
 const packagePath = (id: string) => `/workshop/api/registry/packages/${encodeURIComponent(id)}`;
 

@@ -15,13 +15,19 @@ import {
   registerWorkshopObservability,
   runObservedWorkshopRequest,
   workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import {
   refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';
 import {
-  recoverWorkshopExpiredWorkflows,
-} from '@/platform/providers/cloudflare/workflow-recovery';
+  reconcileWorkshopWorkflows,
+} from '@/platform/providers/cloudflare/workflow-reconciliation';
+import {
+  startScheduledWikiPublication,
+} from '@/platform/providers/cloudflare/wiki-publication';
+import {
+  startWikiWorkAfterSourceEvent,
+} from '@/platform/providers/cloudflare/wiki-generation';
 import {
   routeWorkshopCleanupQueueBatch,
 } from '@/platform/providers/cloudflare/cleanup-consumers';
@@ -34,11 +40,14 @@ import {
 import {
   getWorkshopPublicationRegistryRuntime,
 } from '@/platform/publication/registry-publication-runtime';
+import { checkArtifactIngress } from '@/platform/providers/cloudflare/artifact-ingress';
 
 export {
-  WorkshopPublicationStepEntrypoint,
   WorkshopReleasePublicationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/publication';
+export {
+  WorkshopPublicationStepEntrypoint,
+} from '@/platform/providers/cloudflare/workflows/publication-steps';
 export {
   WorkshopValidationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/validation';
@@ -55,9 +64,23 @@ export {
 export {
   WorkshopScriptReviewWorkflow,
 } from '@/platform/providers/cloudflare/workflows/script-review';
+export {
+  WikiPublicationWorkflow,
+} from '@/platform/providers/cloudflare/workflows/wiki-publication';
+export {
+  WorkshopWikiAgentSettings,
+} from '@/platform/providers/cloudflare/wiki-agent-settings';
+export {
+  WorkshopWikiSummaryAgent,
+} from '@/platform/providers/cloudflare/wiki-summary-agent';
+export {
+  WorkshopWikiGenerationWorkflow,
+} from '@/platform/providers/cloudflare/workflows/wiki-generation';
 
 const workshopCloudflareHandler = {
-  fetch(request, workerEnv, context) {
+  async fetch(request, workerEnv, context) {
+    const ingressResponse = await checkArtifactIngress(request, workerEnv);
+    if (ingressResponse) return ingressResponse;
     registerWorkshopObservability();
     // Request-error reports state the response progress and downstream cancellation.
     return runObservedWorkshopRequest(
@@ -69,12 +92,7 @@ const workshopCloudflareHandler = {
   async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
     if (controller.cron === '*/10 * * * *') {
-      await recoverWorkshopExpiredWorkflows(workerEnv, {
-        getRegistryPublicationRecovery: () => (
-          getWorkshopPublicationRegistryRuntime().recoveryService
-        ),
-        sendRegistryQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
-      });
+      await reconcileWorkshopWorkflows(workerEnv);
       return;
     }
     if (controller.cron !== '10 */2 * * *') {
@@ -91,6 +109,7 @@ const workshopCloudflareHandler = {
         ),
       },
     );
+    await startScheduledWikiPublication(workerEnv);
   },
 
   async queue(batch, workerEnv, context) {
@@ -99,8 +118,8 @@ const workshopCloudflareHandler = {
       batch,
       workerEnv,
       {
-        getDrainer: () => (
-          getWorkshopPublicationRegistryRuntime().metadataQueueDrainer
+        getWriter: () => (
+          getWorkshopPublicationRegistryRuntime().queueWriter
         ),
         getMaintenanceService: () => (
           getWorkshopPublicationRegistryRuntime().maintenanceService
@@ -111,6 +130,7 @@ const workshopCloudflareHandler = {
           target,
         ),
         sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
+        startWikiWork: (requestId) => startWikiWorkAfterSourceEvent({ kind: 'availability_changed', requestId }),
       },
     );
     if (handled) return;

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { DYMOD_MAX_README_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
-import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution';
+import { dymodTestPackageRecordId, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
+import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 import {
   submissionContentCodec,
   submissionContentDataSchemaV1,
@@ -13,11 +13,18 @@ import {
 import {
   publicationBuildPlanCodec,
   publicationBuildPlanEnvelopeSchemaV1,
-  publicationBuildCodec,
   PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V2,
   PUBLICATION_BUILD_PROFILE_V3,
+  PUBLICATION_BUILD_PROFILE_V4,
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
+  publicationBuildCodec,
 } from '@daoyuan/publication/domain';
+import {
+  releaseAssetPathname,
+} from '@daoyuan/publication/domain/shared';
 import type {
   WorkshopBlobPlatformPort,
   WorkshopBlobStorePort,
@@ -30,6 +37,7 @@ import {
 import {
   createCoverOnlyPublicationArtifactTestFixture,
   createPublicationArtifactTestFixture,
+  createScriptPublicationArtifactTestFixture,
   hashPublicationArtifactTestValue as hash,
   publicationArtifactTestCoverAssetId as coverAssetId,
   publicationArtifactTestCoverSha256 as coverSha256,
@@ -134,7 +142,17 @@ function legacyFixture(version: 1 | 2) {
   };
 }
 
-function sealedBuildFixture(input: ReturnType<typeof legacyFixture>, built: Awaited<ReturnType<typeof buildPublicationArtifact>>) {
+function sealedBuildFixture(
+  input: Readonly<{
+    buildPlan: Readonly<{
+      envelope: Parameters<typeof publicationBuildCodec.encode>[0]['buildPlan'];
+      hash: string;
+      data: FrozenPublicationPlan;
+    }>;
+    assets: readonly unknown[];
+  }>,
+  built: Awaited<ReturnType<typeof buildPublicationArtifact>>,
+) {
   const envelope = publicationBuildCodec.encode({
     buildId: '019b1022-8a8e-7a86-96e8-3d458ac37222',
     releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
@@ -143,7 +161,7 @@ function sealedBuildFixture(input: ReturnType<typeof legacyFixture>, built: Awai
     buildProfileHash: hash(input.buildPlan.data.buildProfile),
     objectInventoryHash: '7'.repeat(64),
     artifactObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37223',
-    assetObjectIds: [],
+    assetObjectIds: input.assets.map((_, index) => `019b1022-8a8e-7a86-96e8-3d458ac372${(0x30 + index).toString(16)}`),
     signedManifest: {
       manifest: built.manifest, sha256: built.manifestSha256, byteLength: built.manifestByteLength,
       signature: { algorithm: 'Ed25519', keyId: built.manifest.signature.keyId, trustDomain: 'preview' },
@@ -188,7 +206,8 @@ describe('publication artifact builder', () => {
   it('compiles entry-content 1 identically under every profile that emits Manifest v2', async () => {
     const input = legacyFixture(1);
     const current = await buildPublicationArtifact(fixture());
-    // Profile v3 emits Manifest v2 for entry-content 1, as profile v1 did.
+    // Profile v4 emits Manifest v2 for an image-free entry-content 1 release, as profile v1 did.
+    expect(input.buildPlan.data.buildProfile.contentCompiler.schemaVersion).toBe(1);
     expect(current.manifest.schemaVersion).toBe(2);
     const replayed = await buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, current) });
     expect(replayed.manifest).toEqual(current.manifest);
@@ -196,14 +215,90 @@ describe('publication artifact builder', () => {
   });
 
   it.each([
-    [PUBLICATION_BUILD_PROFILE_V2, 2],
-    [PUBLICATION_BUILD_PROFILE_V3, 2],
-  ] as const)('writes the lowest manifest version of a later profile over a v1 source envelope', async (buildProfile, manifestVersion) => {
+    ['v2', PUBLICATION_BUILD_PROFILE_V2, 2],
+    ['v3', PUBLICATION_BUILD_PROFILE_V3, 2],
+    ['v4', PUBLICATION_BUILD_PROFILE_V4, 2],
+  ] as const)('writes the lowest manifest version of later profile %s over a v1 source envelope', async (_name, buildProfile, manifestVersion) => {
     const input = legacyFixture(1);
     const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile });
     const built = await buildPublicationArtifact({ ...input, buildPlan });
     expect(built.manifest.schemaVersion).toBe(manifestVersion);
-    expect(buildPlan.envelope.schemaVersion).toBe(3);
+    expect(buildPlan.envelope.schemaVersion).toBe(4);
+  });
+
+  it('publishes profile v4 images at their package-shared key and signs Manifest v4', async () => {
+    const input = coverOnlyFixture();
+    expect(input.buildPlan.data.buildProfile.contentCompiler.schemaVersion).toBe(4);
+    const sharedPathname = `packages/${dymodTestPackageRecordId}/assets/${coverSha256}.webp`;
+    expect(input.assets.map(({ pathname }) => pathname)).toEqual([sharedPathname]);
+    const built = await buildPublicationArtifact(input);
+    expect(built.manifest.schemaVersion).toBe(4);
+    expect(built.manifest.payload.blobs.map(({ url }) => url)).toEqual([
+      `${input.buildPlan.data.publicOrigin}/packages/${dymodTestPackageRecordId}/assets/${coverSha256}.webp`,
+    ]);
+  });
+
+  it.each([
+    ['entry-content 1', fixture, 2],
+    ['entry-content 2', createScriptPublicationArtifactTestFixture, 3],
+  ] as const)('down-levels an image-free profile v4 release with %s to the Manifest it needs', async (_name, create, manifestVersion) => {
+    const input = create();
+    expect(input.buildPlan.data.buildProfile.contentCompiler.schemaVersion).toBe(4);
+    const built = await buildPublicationArtifact(input);
+    expect(built.manifest.schemaVersion).toBe(manifestVersion);
+    expect(built.manifest.payload.blobs).toEqual([]);
+  });
+
+  it('keeps release-keyed images and Manifest at most v3 under a profile v3 plan', async () => {
+    const input = coverOnlyFixture('profile-v3');
+    const releasePathname = `packages/${dymodTestPackageRecordId}/releases/${
+      input.buildPlan.data.sourceLineage.version
+    }/assets/${coverSha256}.webp`;
+    expect(input.assets.map(({ pathname }) => pathname)).toEqual([releasePathname]);
+    const built = await buildPublicationArtifact(input);
+    expect(built.manifest.schemaVersion).toBeLessThanOrEqual(3);
+    expect(built.manifest.payload.blobs.map(({ url }) => url)).toEqual([
+      `${input.buildPlan.data.publicOrigin}/${releasePathname}`,
+    ]);
+    const scripted = await buildPublicationArtifact(createScriptPublicationArtifactTestFixture('profile-v3'));
+    expect(scripted.manifest.schemaVersion).toBe(3);
+  });
+
+  it.each([
+    ['profile v4', 'current', 1],
+    ['profile v3', 'profile-v3', 2],
+  ] as const)('rejects a planned image pathname outside the %s layout', async (_name, profile, pathnameVersion) => {
+    const input = coverOnlyFixture(profile);
+    const asset = input.assets[0];
+    if (!asset) throw new Error('Expected planned asset fixture');
+    await expect(buildPublicationArtifact({
+      ...input,
+      assets: [{
+        ...asset,
+        pathname: releaseAssetPathname(
+          pathnameVersion,
+          dymodTestPackageRecordId,
+          input.buildPlan.data.sourceLineage.version,
+          coverSha256,
+        ),
+      }],
+    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+  });
+
+  it.each([
+    ['a current Manifest v4 build', 'current'],
+    ['a historical profile v3 build', 'profile-v3'],
+  ] as const)('replays %s with images to its recorded bytes without a signer', async (_name, profile) => {
+    const input = coverOnlyFixture(profile);
+    const original = await buildPublicationArtifact(input);
+    const replay = await buildPublicationArtifact({
+      ...input,
+      sealedBuild: sealedBuildFixture(input, original),
+      get manifestSigner(): never { throw new Error('Sealed replay must not resolve a private key'); },
+    });
+    expect(replay.artifactBytes).toEqual(original.artifactBytes);
+    expect(replay.manifest).toEqual(original.manifest);
+    expect(replay.manifestSha256).toBe(original.manifestSha256);
   });
 
   it('rejects sealed artifact identity drift before accessing a signer', async () => {
@@ -243,7 +338,7 @@ describe('publication artifact builder', () => {
             displayName: 'Dense entry',
             worldbook: {
               ...createDymodTestWorldbook(),
-              content: `![cover](${WORKSHOP_COVER_ASSET_PATH})\n`.repeat(references),
+              content: `![cover](${WORKSHOP_DYMOD_COVER_ASSET_PATH})\n`.repeat(references),
             },
             images: [],
           },
@@ -270,14 +365,14 @@ describe('publication artifact builder', () => {
 
     const artifactText = Buffer.from(built.artifactBytes).toString('utf8');
     expect(artifactText.split(`.webp)\\n`).length - 1).toBe(references);
-    expect(artifactText).not.toContain(`](${WORKSHOP_COVER_ASSET_PATH})`);
+    expect(artifactText).not.toContain(`](${WORKSHOP_DYMOD_COVER_ASSET_PATH})`);
   });
 
   it('builds from planned cover metadata and pathname without provider evidence', async () => {
     const built = await buildPublicationArtifact(coverOnlyFixture());
 
     expect(built.manifest.payload.assets[coverAssetId]).toMatchObject({
-      path: WORKSHOP_COVER_ASSET_PATH,
+      path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
       blobId: `sha256:${coverSha256}`,
     });
   });
@@ -314,7 +409,6 @@ describe('publication artifact builder', () => {
     const input = compiledOverBudgetFixture();
     const asset = input.assets[0];
     if (!asset) throw new Error('Expected planned asset fixture');
-    const timestamp = '2026-08-20T00:00:00.000Z';
     const owner = {
       packageRecordId: input.buildPlan.data.sourceLineage.packageRecordId,
       packageId: input.buildPlan.data.sourceLineage.packageId,
@@ -323,8 +417,6 @@ describe('publication artifact builder', () => {
     const fence: PublicationFence = {
       releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
       attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37203',
-      generation: 1,
-      workflowRunId: 'artifact-prewrite-side-effect-test',
     };
     const read: PublicationPlanningRead = {
       buildPlan: input.buildPlan,
@@ -366,15 +458,7 @@ describe('publication artifact builder', () => {
     } satisfies WorkshopBlobPlatformPort['privateStore'];
     const transaction = Object.freeze({ test: 'artifact-prewrite' });
     const persistence = {
-      renewLease: async () => ({
-        ok: true as const,
-        value: {
-          ...fence,
-          acquiredAt: timestamp,
-          renewedAt: timestamp,
-          expiresAt: '2026-08-20T00:10:00.000Z',
-        },
-      }),
+      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
       readSealedBuild: async () => ({ ok: true as const, value: null }),
       readPlanning: async () => ({ ok: true as const, value: read }),
     } as unknown as WorkshopPublicationPersistence<typeof transaction>;
@@ -405,8 +489,6 @@ describe('publication artifact builder', () => {
     const fence: PublicationFence = {
       releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
       attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37213',
-      generation: 1,
-      workflowRunId: 'artifact-seal-side-effect-test',
     };
     const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
     const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
@@ -414,15 +496,7 @@ describe('publication artifact builder', () => {
       throw new Error('Unexpected publication operation');
     };
     const persistence = {
-      renewLease: async () => ({
-        ok: true as const,
-        value: {
-          ...fence,
-          acquiredAt: timestamp,
-          renewedAt: timestamp,
-          expiresAt: '2026-08-20T00:10:00.000Z',
-        },
-      }),
+      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
       readSealedBuild: async () => ({ ok: true as const, value: null }),
       readPlanning: async () => ({ ok: true as const, value: read }),
       readStatementTimestamp: async () => timestamp,
@@ -531,11 +605,11 @@ describe('publication artifact builder', () => {
   it('fails before build when the caller substitutes a catalog for the frozen approval', async () => {
     const input = fixture();
     const [manifest, ...remainingManifests] = input.trustedCatalog.cardManifests;
-    expect(manifest).toBeDefined();
+    if (!manifest) throw new Error('Expected a trusted card manifest fixture');
     const driftedCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
       ...input.trustedCatalog,
       cardManifests: [{
-        ...manifest!,
+        ...manifest,
         cardManifestHash: `sha256:${'f'.repeat(64)}`,
       }, ...remainingManifests],
     });

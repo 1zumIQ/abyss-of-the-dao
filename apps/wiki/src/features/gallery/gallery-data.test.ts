@@ -1,25 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import { characterAffiliations } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { createCatalogReader } from '@/shared/catalog/reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
+import { workshopCharacter, workshopImage, TEMPLATE_PACKAGE_ID } from '@/shared/testing/workshop-datasets';
 import {
   projectGalleryCharacter,
+  projectWorkshopGalleryCharacter,
 } from './gallery-data';
 
-const { getVersionDataset, loadFeaturedTop } = vi.hoisted(() => ({
+const { getVersionDataset, readWeekly } = vi.hoisted(() => ({
   getVersionDataset: vi.fn(),
-  loadFeaturedTop: vi.fn(),
+  readWeekly: vi.fn(),
 }));
 
 vi.mock('@/platform/catalog', () => ({ wikiCatalog: { getVersionDataset } }));
+vi.mock('next/cache', () => import('vinext/shims/cache'));
 vi.mock('@/platform/applause/runtime', () => ({
-  getApplauseRuntimeServices: () => ({ repository: {} }),
-}));
-vi.mock('@daoyuan/applause/server/featured-top', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/applause/server/featured-top')>(),
-  resolveGalleryFeaturedTop: loadFeaturedTop,
+  getApplauseRankingServices: () => ({ rankingSnapshots: { readWeekly } }),
 }));
 
-const catalog = createCatalogReader({ assetOrigin: () => null });
+const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 const character = {
   id: 2,
@@ -102,7 +105,7 @@ describe('Gallery data projection', () => {
   beforeEach(() => {
     vi.resetModules();
     getVersionDataset.mockReset().mockImplementation(catalog.getVersionDataset);
-    loadFeaturedTop.mockReset();
+    readWeekly.mockReset();
   });
 
   it('serializes only fields consumed by the interactive Gallery', () => {
@@ -111,10 +114,10 @@ describe('Gallery data projection', () => {
 
     expect(projected).toMatchObject({
       id: 2,
+      entryId: 'wiki:2',
       name: '林若悠',
       aliases: ['玉灵宫圣女'],
       affiliation: '玉灵宫',
-      affiliations: ['玉灵宫'],
       gender: '男',
       world: '仙界',
       realm: '玄仙初期',
@@ -140,6 +143,8 @@ describe('Gallery data projection', () => {
       cardSummary: '玉灵宫圣女',
     });
     expect(projected).not.toHaveProperty('searchText');
+    // The affiliation text names the record's only faction.
+    expect(projected).not.toHaveProperty('affiliations');
     expect(serialized).not.toContain('空明幻体可穿透上古结界');
     expect(serialized).not.toContain('sourceComment');
     expect(serialized).not.toContain('portrait.og.jpg');
@@ -152,28 +157,86 @@ describe('Gallery data projection', () => {
     expect(serialized).not.toContain('"description"');
   });
 
+  it('keeps the factions a record lists beyond its affiliation text', () => {
+    const listed = { ...character, affiliation: '玉灵宫', affiliations: ['玉灵宫', '天剑宗'] };
+    const reordered = { ...character, affiliation: '天剑宗、玉灵宫', affiliations: ['玉灵宫', '天剑宗'] };
+
+    expect(projectGalleryCharacter(listed).affiliations).toEqual(['玉灵宫', '天剑宗']);
+    expect(projectGalleryCharacter(reordered).affiliations).toEqual(['玉灵宫', '天剑宗']);
+  });
+
+  it('filters every version\'s characters by the same factions as their records', async () => {
+    for (const version of PUBLISHED_VERSION_KEYS) {
+      for (const record of (await catalog.getVersionDataset(version)).characters) {
+        expect(characterAffiliations(projectGalleryCharacter(record))).toEqual(characterAffiliations(record));
+      }
+    }
+  });
+
+  it('projects a Workshop character in the builtin record\'s terms', () => {
+    const lin = workshopCharacter({ index: 1, title: 'Lin', summary: 'A swordswoman.', images: [workshopImage('nai', 1)] });
+    const summary = {
+      id: lin.id,
+      packageId: TEMPLATE_PACKAGE_ID,
+      title: 'Lin',
+      summary: 'A swordswoman.',
+      image: lin.images[0]!,
+      facets: { gender: '女', world: '云海', realm: '金丹后期', realmTier: '金丹期', affiliation: '蜀山剑门、天剑宗' },
+      extras: { 'Spirit root': 'Fire' },
+    };
+
+    expect(projectWorkshopGalleryCharacter(summary)).toEqual({
+      entryId: lin.id,
+      packageId: TEMPLATE_PACKAGE_ID,
+      name: 'Lin',
+      aliases: [],
+      affiliation: '蜀山剑门、天剑宗',
+      gender: '女',
+      // A world the game does not define is its unknown world; the realm keeps its text.
+      world: '未知',
+      realm: '金丹后期',
+      realmTier: '金丹期',
+      portrait: {
+        url: lin.images[0]!.url,
+        width: lin.images[0]!.width,
+        height: lin.images[0]!.height,
+        blurDataURL: lin.images[0]!.blurDataURL,
+      },
+      cardSummary: 'A swordswoman.',
+    });
+    expect(projectWorkshopGalleryCharacter({ id: lin.id, packageId: TEMPLATE_PACKAGE_ID, title: 'Lin', summary: '' }))
+      .toMatchObject({ affiliation: '', gender: '未知', world: '未知', realm: '', realmTier: '未知' });
+  });
+
   it('renders an unavailable featured Top N instead of failing when the featured row fails', async () => {
-    loadFeaturedTop.mockRejectedValue(new Error('Applause read failed'));
+    readWeekly.mockRejectedValue(new Error('Applause read failed'));
     const { loadVersionGalleryData } = await import('./gallery-data');
     const data = await loadVersionGalleryData('v51');
 
-    expect(data.sourceVersion).toBe('v51');
+    expect(data.source).toEqual({ kind: 'builtin', version: 'v51' });
     expect(data.characters.length).toBeGreaterThan(0);
     expect(data.featuredTop).toEqual({ state: 'unavailable' });
   });
 
-  it('retries a failed dataset read, then reuses the successful dataset and preserves the featured row', async () => {
+  it('reads the current dataset on every render, so a failed read is retried, and preserves the featured row', async () => {
     const failure = new Error('Dataset unavailable');
     getVersionDataset.mockRejectedValueOnce(failure);
-    const featuredTop = { state: 'unavailable' } as const;
-    loadFeaturedTop.mockResolvedValue(featuredTop);
+    const [featured, other] = ACTIVE_APPLAUSE_CHARACTERS;
+    getVersionDataset.mockResolvedValue({ characters: [{ ...character, id: featured.characterId }] });
+    readWeekly.mockResolvedValue({ characters: [
+      { characterId: featured.characterId, week: 4 },
+      { characterId: other.characterId, week: 100 },
+    ] });
     const { loadVersionGalleryData } = await import('./gallery-data');
 
     await expect(loadVersionGalleryData('v51')).rejects.toBe(failure);
     await loadVersionGalleryData('v51');
     const data = await loadVersionGalleryData('v51');
 
-    expect(getVersionDataset).toHaveBeenCalledTimes(2);
-    expect(data.featuredTop).toBe(featuredTop);
+    expect(getVersionDataset).toHaveBeenCalledTimes(3);
+    expect(data.featuredTop).toMatchObject({
+      state: 'ready', source: 'previous',
+      characters: [{ characterId: featured.characterId, week: 4 }],
+    });
   });
 });

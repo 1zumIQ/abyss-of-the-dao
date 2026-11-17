@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { projectWorkshopCloudflareQueueApiFailure } from '@/platform/cloudflare-queue-api';
+
 import { prepareWorkshopRegistryDeploymentHook } from './registry-metadata-hook';
 
 const ACCOUNT_ID = 'a'.repeat(32);
@@ -72,9 +74,9 @@ describe('Workshop Registry deployment hook', () => {
       accountId: ACCOUNT_ID,
       apiToken: null,
       target: 'production',
-    })).rejects.toThrow();
+    })).rejects.toMatchObject({ name: 'ZodError', issues: [expect.objectContaining({ code: 'invalid_type' })] });
 
-    await expect(prepareWorkshopRegistryDeploymentHook({
+    const missingQueue = await prepareWorkshopRegistryDeploymentHook({
       accountId: ACCOUNT_ID,
       apiToken: 'workers-build-token',
       target: 'production',
@@ -82,6 +84,9 @@ describe('Workshop Registry deployment hook', () => {
       success: true,
       result: [],
       result_info: { page: 1, total_pages: 1 },
-    })))).rejects.toThrow('Cloudflare Queue is unavailable');
+    }))).catch((error: unknown) => error);
+    expect(projectWorkshopCloudflareQueueApiFailure(missingQueue)).toMatchObject({
+      code: 'QUEUE_INVENTORY_UNAVAILABLE', phase: 'inventory',
+    });
   });
 });

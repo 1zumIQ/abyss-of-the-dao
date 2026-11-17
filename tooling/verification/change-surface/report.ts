@@ -6,6 +6,7 @@ import {
   type ClassifiedFile,
   type FileCategory,
 } from './classify.ts';
+import { invalidationOf, type Invalidation, type WorkspaceGraph } from './invalidation.ts';
 
 type AreaFiles = {
   area: string;
@@ -39,12 +40,20 @@ export type ChangeSurface = {
    * means the change bundles work that touches no common area.
    */
   independentGroups: readonly (readonly CommitSurface[])[];
+  /** The workspaces whose `transit` closure the change reaches, when a graph is given. */
+  invalidation?: Invalidation;
 };
 
 export function summarizeChange(
   changedFiles: readonly ChangedFile[],
   areas: readonly SourceArea[],
-  commitRecords: readonly (CommitRecord & { broughtIn?: number })[] = [],
+  {
+    commits: commitRecords = [],
+    graph,
+  }: {
+    commits?: readonly (CommitRecord & { broughtIn?: number })[];
+    graph?: WorkspaceGraph;
+  } = {},
 ): ChangeSurface {
   const files = changedFiles
     .map((file) => classifyFile(file, areas))
@@ -72,6 +81,7 @@ export function summarizeChange(
     independentGroups: groupBySharedArea(commits.filter((commit) => (
       commit.broughtIn === undefined && commit.areas.length > 0
     ))),
+    ...(graph ? { invalidation: invalidationOf(graph, changedFiles) } : {}),
   };
 }
 
@@ -253,6 +263,7 @@ export function renderChangeSurface(surface: ChangeSurface, title: string): stri
       .map((category) => `| ${categoryLabels[category]} | ${surface.counts[category]} |`),
     '',
     ...renderFlags(surface),
+    ...(surface.invalidation ? renderInvalidation(surface.invalidation) : []),
   );
 
   if (surface.areas.length > 0) {
@@ -336,6 +347,31 @@ function renderFlags(surface: ChangeSurface): string[] {
     );
   }
   return flags.length > 0 ? ['### Flags', '', ...flags, ''] : [];
+}
+
+function renderInvalidation(invalidation: Invalidation): string[] {
+  const { changed, transitChanged, invalidated, weight, workspaceCount, unattributedFiles } = invalidation;
+  const unattributed = unattributedFiles > 0
+    ? [`${plural(unattributedFiles, 'changed file')} outside every workspace ${unattributedFiles === 1 ? 'is' : 'are'} not counted.`, '']
+    : [];
+  if (changed.length === 0) return ['### Invalidation', '', 'No workspace changed.', '', ...unattributed];
+  const ownOnly = changed.filter((workspace) => !transitChanged.includes(workspace));
+  const one = ownOnly.length === 1;
+  return [
+    '### Invalidation',
+    '',
+    `${plural(changed.length, 'changed workspace')}: ${changed.map((workspace) => `\`${workspace}\``).join(', ')}.`,
+    ...(ownOnly.length > 0
+      ? [`${ownOnly.map((workspace) => `\`${workspace}\``).join(', ')} ${one ? 'changes' : 'change'} only files outside ${one ? 'its' : 'their'} \`transit\` inputs, such as tests, `
+        + `so ${one ? 'its' : 'their'} dependents do not rerun for ${one ? 'it' : 'them'}.`]
+      : []),
+    `Through \`transit\`, the change reruns \`typecheck\`, \`lint\` and \`test:unit\` in ${formatNumber(invalidated.length)} of ${plural(workspaceCount, 'workspace')}, `
+      + `weighted ${formatNumber(weight)} by test files.`,
+    '',
+    ...unattributed,
+    `Invalidated, with test weights: ${invalidated.map(({ workspace, testWeight }) => `\`${workspace}\` (${formatNumber(testWeight)})`).join(', ')}.`,
+    '',
+  ];
 }
 
 function renderCommits(surface: ChangeSurface): string[] {
@@ -436,6 +472,10 @@ function percentage(part: number, whole: number): string {
   return whole === 0 ? '0%' : `${Math.round((part / whole) * 100)}%`;
 }
 
-function plural(count: number, noun: string): string {
-  return `${count.toLocaleString('en-US')} ${noun}${count === 1 ? '' : 's'}`;
+export function formatNumber(value: number): string {
+  return value.toLocaleString('en-US');
+}
+
+export function plural(value: number, noun: string): string {
+  return `${formatNumber(value)} ${noun}${value === 1 ? '' : 's'}`;
 }

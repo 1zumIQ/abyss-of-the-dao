@@ -143,7 +143,7 @@ identifiers match `^[a-z][a-z0-9]{0,31}$` and are never renamed or reused.
 
 Files, as implemented: one directory per package entry. `kinds/index.ts` holds
 the live vocabulary and each kind's frozen facts (`introducedIn`, ordering key,
-order group, archive directory, `installable`); `kind-content/index.ts` the released schemas
+order group, archive directory, `installable`, `entity`, `resource`, `wikiKind`); `kind-content/index.ts` the released schemas
 (moved from `dymod/content-schemas.ts` and `mod-content/entries.ts`);
 `draft-content/index.ts` the Draft forms; `facts/index.ts` the fact functions;
 and `index.ts` the version map (`released`, `draft`, `published` forms and
@@ -157,8 +157,8 @@ Package entries, narrowest first:
 
 | Entry | Exports | Who may import |
 | --- | --- | --- |
-| `@daoyuan/domain/entry-content` | Versions and reader range (`WORKSHOP_ENTRY_CONTENT_VERSIONS`, `CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION`), per-version builders (`workshopEntryUnion`, `workshopTaggedEntryUnion`, `workshopEntryReferenceUnion`, `workshopEntryKindSchemaAt`, `workshopEntryOrderingShapeAt`, `workshopEntryOrderGroupSchemaAt`, `workshopEntryKindShapeAt`, `workshopEntryContentSchemaAt`, `installableWorkshopEntryKindsAt`, `installableWorkshopEntryKindSchemaAt`), `byWorkshopEntryContentVersion`, `lowestWorkshopEntryContentVersion`, ordering normalization/lowering and permutation checks, current entry unions and types. | Any lineage codec or consumer. |
-| `@daoyuan/domain/entry-content/facts` | `workshopEntryLabel`, `workshopEntryOrderGroup`, `workshopEntryOrderingKey`, `workshopEntryArchiveDirectory`/`ArchivePath`, `workshopEntryDefaultEnabled`, `workshopEntryLocalId`, `isWorkshopEntityEntry`, `workshopScriptEntryIds`, `isWorkshopInstallableEntry`, `workshopInstallableEntries`, `WORKSHOP_ENTRY_ORDER_GROUPS`, `WORKSHOP_ENTRY_ORDERING_KEYS`, `workshopReleaseInventoryEntryIds`. Take an entry; no kind narrowing at the call site. | Projection and presentation code. |
+| `@daoyuan/domain/entry-content` | Versions and reader range (`WORKSHOP_ENTRY_CONTENT_VERSIONS`, `CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION`), per-version builders (`workshopEntryUnion`, `workshopTaggedEntryUnion`, `workshopEntryReferenceUnion`, `workshopEntryKindSchemaAt`, `workshopEntryOrderingShapeAt`, `workshopEntryOrderGroupSchemaAt`, `workshopEntryKindShapeAt`, `workshopEntryContentSchemaAt`, `installableWorkshopEntryKindsAt`, `installableWorkshopEntryKindSchemaAt`, `workshopEntityEntryKindsAt`, `workshopEntityEntryKindSchemaAt`), `byWorkshopEntryContentVersion`, `lowestWorkshopEntryContentVersion`, ordering normalization/lowering and permutation checks, current entry unions and types. | Any lineage codec or consumer. |
+| `@daoyuan/domain/entry-content/facts` | `workshopEntryLabel`, `workshopEntryOrderGroup`, `workshopEntryOrderingKey`, `workshopEntryArchiveDirectory`/`ArchivePath`, `workshopEntryDefaultEnabled`, `workshopEntryLocalId`, `isWorkshopEntityEntry`, `isWorkshopEntityEntryKind`, `workshopEntryWikiKind`, `WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS`, `workshopScriptEntryIds`, `isWorkshopInstallableEntry`, `workshopInstallableEntries`, `WORKSHOP_ENTRY_ORDER_GROUPS`, `WORKSHOP_ENTRY_ORDERING_KEYS`, `workshopReleaseInventoryEntryIds`. Take an entry; no kind narrowing at the call site. | Projection and presentation code. |
 | `@daoyuan/domain/entry-content/kinds` | `WORKSHOP_ENTRY_KINDS`, `WorkshopEntryKind`, `WORKSHOP_ENTRY_KIND_FACTS`. | `entry-kind-behavior` members only (§5.2). |
 | `@daoyuan/domain/entry-content/kind-content`, `/draft-content` | Released (and published) and Draft content schemas per kind. | `entry-kind-behavior` members; `kind-content` also the `entry-kind-host-abi` member Domain `tavern`. |
 
@@ -205,9 +205,12 @@ it uses, beside a canonical collection fragment that EC owns:
 - Reading verifies the carrier's hash or signature first, then validates with
   the tagged version's frozen schemas (`byWorkshopEntryContentVersion`; every tag
   in the reader range reads as current) and normalizes orderings with
-  `normalizeWorkshopEntryOrdering`. Shipped carrier versions that predate the tag
-  imply EC 1; that one function replaces the legacy "no scripts" normalizers
-  listed in §2.
+  `normalizeWorkshopEntryOrdering`. A codec whose current carrier version holds
+  the tag reads it in that version's branch
+  (`byWorkshopEntryContentVersionAsCurrent`), so current content is validated
+  once and older content by its frozen schema, then as current. Shipped carrier
+  versions that predate the tag imply EC 1; that one function replaces the
+  legacy "no scripts" normalizers listed in §2.
 - An unknown tag fails closed before any interpretation or mutation. The owning
   carrier reports it through its validation or error boundary without
   interpreting the unsupported tag.
@@ -533,7 +536,10 @@ counts as gates. All five rules are blocking since M5a.
    `apps/workshop/tooling/database/entry-content-storage.integration.test.ts`
    evaluates the migrated CHECKs and enum labels against EC facts (kind enum,
    order-group enum, the kind × group matrix, every kind's archive directory) and
-   the codec reader ranges.
+   the codec reader ranges. Database declares the kind and order-group enums as
+   frozen literals, because PostgreSQL persists enum values; the test requires
+   the declarations and the migrated labels to equal `WORKSHOP_ENTRY_KINDS` and
+   `WORKSHOP_ENTRY_ORDER_GROUPS`, in order.
 5. **Isolation.** The new `WorkspaceBoundaries.forbiddenImports` (per workspace
    or per owned family) is checked before resolution by both the graph
    (`forbidden-import`) and `path-imports` lint: Domain forbids

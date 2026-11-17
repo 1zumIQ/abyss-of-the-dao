@@ -1,0 +1,26 @@
+{
+  "name": "@daoyuan/app-manifest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./declaration": "./src/declaration.ts",
+    "./provisions": "./src/provisions.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src --max-warnings=0"
+  },
+  "dependencies": {
+    "@daoyuan/cli": "workspace:*",
+    "@daoyuan/cloudflare-waf": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:"
+  }
+}

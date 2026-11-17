@@ -14,7 +14,7 @@ import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
   type ConsumerDirectoryPageV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/public-index-query';
 import type {
   ConsumerReleaseContentV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
@@ -110,10 +110,11 @@ vi.mock('next/form', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, prefetch: _prefetch, ...props }: Readonly<{
+  default: ({ children, href, prefetch: _prefetch, replace: _replace, ...props }: Readonly<{
     children: ReactNode;
     href: string;
     prefetch?: boolean;
+    replace?: boolean;
   }>) => <a {...props} href={href}>{children}</a>,
 }));
 
@@ -241,7 +242,10 @@ const emptyReleaseContent: ConsumerReleaseContentV1 = {
 };
 
 describe('consumer Registry pages bound to preview actions', () => {
-  afterEach(() => flushPendingUpdates());
+  afterEach(async () => {
+    window.localStorage.clear();
+    await flushPendingUpdates();
+  });
   beforeEach(() => {
     mockedNavigation.pathname = '/workshop';
     mockedRegistry.query.mockReset();
@@ -267,7 +271,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     mockedPreview.packages = [];
   });
 
-  it('filters actual installations while excluding pending installs and keeping favorites unavailable', async () => {
+  it('filters actual installations while excluding pending installs', async () => {
     const installed = directoryPage('dlc:daoyuan.installed', 'Installed item', '1.0.0');
     const pending = directoryPage('dlc:daoyuan.pending', 'Pending item', '1.0.0');
     mockedPreview.packages = [
@@ -280,12 +284,35 @@ describe('consumer Registry pages bound to preview actions', () => {
     })} />);
 
     const scope = screen.getByRole('radiogroup', { name: "Directory scope" });
-    expect(within(scope).getByRole('radio', { name: "Favorited" })).toBeDisabled();
     fireEvent.click(within(scope).getByRole('radio', { name: "Installed" }));
     expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Pending item' })).not.toBeInTheDocument();
     fireEvent.click(within(scope).getByRole('radio', { name: "All works" }));
     expect(screen.getByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
+    await flushPendingUpdates();
+  });
+
+  it('favorites a card and filters the directory to favorites', async () => {
+    const kept = directoryPage('dlc:daoyuan.kept', 'Kept item', '1.0.0');
+    const other = directoryPage('dlc:daoyuan.other', 'Other item', '1.0.0');
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode({
+      items: [...kept.items, ...other.items], nextCursor: null,
+    })} />);
+
+    const favorite = await screen.findByRole('button', { name: "Add Kept item to favorites" });
+    await waitFor(() => expect(favorite).toBeEnabled());
+    fireEvent.click(favorite);
+    expect(screen.getByRole('button', { name: "Remove Kept item from favorites" }))
+      .toHaveAttribute('aria-pressed', 'true');
+
+    const scope = screen.getByRole('radiogroup', { name: "Directory scope" });
+    fireEvent.click(within(scope).getByRole('radio', { name: "Favorited" }));
+    expect(screen.getByRole('heading', { name: 'Kept item' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Other item' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: "Remove Kept item from favorites" }));
+    expect(await screen.findByText("No favorites yet")).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -306,7 +333,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('status', { name: /This character card version does not support installing extensions/ }))
+      expect(screen.getByRole('status', { name: /This card version can't install extensions/ }))
         .toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: "Install" })).toBeDisabled();
@@ -336,7 +363,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/This character card version does not support installing extensions/))
+      expect(screen.getByText(/This card version can't install extensions/))
         .toBeInTheDocument();
     });
     const remove = screen.getByRole('button', { name: "Uninstall" });
@@ -400,7 +427,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Retry public directory", hidden: true }))
+      expect(screen.getByRole('button', { name: "Retry", hidden: true }))
         .toBeEnabled();
     });
     expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
@@ -409,11 +436,11 @@ describe('consumer Registry pages bound to preview actions', () => {
       .toHaveLength(2);
     expect(screen.getAllByRole('button', { name: "Install" })[0])
       .toBeDisabled();
-    expect(screen.getAllByRole('button', { name: "Retry public directory", hidden: true }))
+    expect(screen.getAllByRole('button', { name: "Retry", hidden: true }))
       .toHaveLength(1);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: "Retry public directory", hidden: true }));
+      fireEvent.click(screen.getByRole('button', { name: "Retry", hidden: true }));
       await Promise.resolve();
     });
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);

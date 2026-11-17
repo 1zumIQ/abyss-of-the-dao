@@ -1,11 +1,16 @@
 'use client';
 import {
+  reviewDecisionsResponseSchemaV1,
+  reviewPublicationTasksResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
   reviewDiffDataTransportCodec,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionEntryRawTransportCodec,
   reviewSubmissionSectionTransportCodec,
+  type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
+  type ReviewDecisionsTransportV1,
+  type ReviewPublicationTasksV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransport,
   type ReviewSubmissionEntryRawTransport,
@@ -19,13 +24,11 @@ import {
 import {
   workshopPublicationStatusDataSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
-  workshopPublicationOperationsDataSchema,
-  workshopPublicationOperationsResponseSchema,
-  type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
 } from '@daoyuan/publication/domain/browser-transport';
 import {
+  reviewDecisionsApiPath,
   reviewPublicationApiPath,
   reviewPublicationOperationsApiPath,
   reviewQueueApiPath,
@@ -41,6 +44,16 @@ export async function getReviewQueue(
   return (await requestWorkshopData(
     reviewQueueApiPath(query),
     reviewQueueTransportResponseSchemaV1,
+  )).data;
+}
+
+/** The desk's recent decisions, newest first. */
+export async function getReviewDecisions(
+  query: ListReviewDecisionsQueryV1,
+): Promise<ReviewDecisionsTransportV1> {
+  return (await requestWorkshopData(
+    reviewDecisionsApiPath(query),
+    reviewDecisionsResponseSchemaV1,
   )).data;
 }
 
@@ -96,12 +109,12 @@ export async function getReviewPublication(
   return workshopPublicationStatusDataSchemaV1.parse(response.data);
 }
 
+/** The desk's publication tasks, each with the approval that started it. */
 export async function getReviewPublicationOperations(
   query: WorkshopPublicationOperationsQuery,
-): Promise<WorkshopPublicationOperationsData> {
-  const response = await requestWorkshopData(
+): Promise<ReviewPublicationTasksV1> {
+  return (await requestWorkshopData(
     reviewPublicationOperationsApiPath(query),
-    workshopPublicationOperationsResponseSchema,
-  );
-  return workshopPublicationOperationsDataSchema.parse(response.data);
+    reviewPublicationTasksResponseSchemaV1,
+  )).data;
 }

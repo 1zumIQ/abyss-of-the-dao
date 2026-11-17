@@ -22,6 +22,7 @@ import {
   SCRIPT_REVIEW_STAGE_BUDGET_MS,
   scriptReviewStageFailed as failed,
   type ScriptReviewDerivedView,
+  type ScriptReviewFindingKeys,
   type ScriptReviewOptionalStageResult,
   type ScriptReviewStageFailed as Failed,
   type ScriptReviewStageInput,
@@ -92,6 +93,16 @@ function toolFailure(
     case 'tool_failed':
       return failed(`${code}_FAILED`, false, `${label} failed on the ${subject}`);
   }
+}
+
+/**
+ * One script's keys from a succeeded original scan's recorded step output, or
+ * `null` when it has none for the script or they are malformed.
+ */
+function originalFindingKeys(keys: ScriptReviewFindingKeys | undefined, entryId: string): readonly string[] | null {
+  if (keys === undefined || keys === null || typeof keys !== 'object' || !Object.hasOwn(keys, entryId)) return null;
+  const entry: unknown = keys[entryId];
+  return Array.isArray(entry) && entry.every((key) => typeof key === 'string') ? entry as readonly string[] : null;
 }
 
 function webcrackViewId(index: number): string {
@@ -170,10 +181,13 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
     async originalScan(input) {
       return inSandbox(input, 'original_scan', async (scripts, run) => {
         const comments: ScriptReviewComment[] = [];
+        const findingKeys: Record<string, readonly string[]> = {};
         for (const { entryId, content } of scripts) {
           const module = tavernHelperScriptModule(content);
           const scanned = await run({ operation: 'scan', code: module.code }, { entryId, view: 'original source' });
           if (scanned.outcome === 'failed') return scanned;
+          // The derived scan's baseline, so it need not scan the original again.
+          findingKeys[entryId] = [...scriptReviewFindingKeys(scanned.output)];
           comments.push(...scriptReviewToolComments({
             entryId,
             view: { kind: 'original' },
@@ -183,7 +197,8 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
             scan: scanned.output,
           }));
         }
-        return withinLimit('original_scan', comments);
+        const result = withinLimit('original_scan', comments);
+        return result.outcome === 'succeeded' ? { outcome: 'succeeded', output: { comments, findingKeys } } : result;
       });
     },
 
@@ -231,13 +246,20 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
           const views = input.derivedViews.filter((view) => view.entryId === entryId);
           if (views.length === 0) continue;
           // Derived views report only what the original view does not show,
-          // and each finding once per script.
-          const original = await run(
-            { operation: 'scan', code: tavernHelperScriptModule(content).code },
-            { entryId, view: 'original source' },
-          );
-          if (original.outcome === 'failed') return original;
-          const reported = new Set(scriptReviewFindingKeys(original.output));
+          // and each finding once per script. The original scan's keys are the
+          // baseline; without them the original is scanned here, never assumed clean.
+          const baseline = originalFindingKeys(input.originalFindingKeys, entryId);
+          let reported: Set<string>;
+          if (baseline !== null) {
+            reported = new Set(baseline);
+          } else {
+            const original = await run(
+              { operation: 'scan', code: tavernHelperScriptModule(content).code },
+              { entryId, view: 'original source' },
+            );
+            if (original.outcome === 'failed') return original;
+            reported = new Set(scriptReviewFindingKeys(original.output));
+          }
           for (const view of views) {
             const code = await options.derivedViews.read(view);
             if (code === null) return FAILURES.derivedViewMissing;

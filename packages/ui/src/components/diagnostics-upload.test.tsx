@@ -25,8 +25,8 @@ function describedBy(element: HTMLElement): string {
 
 function renderSwitch(upload: () => Promise<DiagnosticsUploadOutcome>) {
   render(<DiagnosticsDisclosure report={report}><DiagnosticsUploadSwitch upload={upload} /></DiagnosticsDisclosure>);
-  fireEvent.click(screen.getByText('Diagnostics'));
-  return screen.getByRole('switch', { name: 'Send diagnostics automatically' });
+  fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
+  return screen.getByRole('switch', { name: 'Diagnostics' });
 }
 
 beforeEach(() => {
@@ -46,18 +46,18 @@ describe('diagnostics upload switch', () => {
     const toggle = renderSwitch(upload);
 
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(describedBy(toggle)).toMatch(/sends this error now.*may contain private content/u);
+    expect(describedBy(toggle)).toMatch(/Sends this error now.*may be private/u);
     expect(upload).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeTruthy();
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(readErrorReportingPreference().enabled).toBe(true);
-    expect(screen.getByText('Sending this error…')).toBeTruthy();
+    expect(screen.getByText('Sending…')).toBeTruthy();
 
     await act(async () => { pending.resolve('sent'); });
     expect(upload).toHaveBeenCalledOnce();
-    expect(screen.getByText(/this error was sent/iu)).toBeTruthy();
+    expect(screen.getByText(/^sent\./iu)).toBeTruthy();
   });
 
   it('sends on arrival when reporting is already on', async () => {
@@ -66,7 +66,7 @@ describe('diagnostics upload switch', () => {
     const toggle = renderSwitch(upload);
 
     expect(toggle.getAttribute('aria-checked')).toBe('true');
-    expect(await screen.findByText(/server already recorded this error/iu)).toBeTruthy();
+    expect(await screen.findByText(/already recorded/iu)).toBeTruthy();
     expect(upload).toHaveBeenCalledOnce();
   });
 
@@ -77,14 +77,14 @@ describe('diagnostics upload switch', () => {
     const toggle = renderSwitch(upload);
 
     fireEvent.click(toggle);
-    expect(await screen.findByText(/could not be sent.*copy the diagnostics/iu)).toBeTruthy();
+    expect(await screen.findByText(/couldn’t send.*copy the diagnostics/iu)).toBeTruthy();
     expect(document.body.textContent).not.toContain('private reporter failure');
 
     fireEvent.click(toggle);
     expect(readErrorReportingPreference().enabled).toBe(false);
-    expect(screen.queryByText(/could not be sent/iu)).toBeNull();
+    expect(screen.queryByText(/couldn’t send/iu)).toBeNull();
     fireEvent.click(toggle);
-    expect(await screen.findByText(/this error was sent/iu)).toBeTruthy();
+    expect(await screen.findByText(/^sent\./iu)).toBeTruthy();
     expect(upload).toHaveBeenCalledTimes(2);
   });
 
@@ -97,7 +97,7 @@ describe('diagnostics upload switch', () => {
     await act(async () => { pending.resolve('sent'); });
 
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.queryByText(/this error was sent/iu)).toBeNull();
+    expect(screen.queryByText(/^sent\./iu)).toBeNull();
   });
 
   it('keeps reporting off and explains why when the setting cannot be saved', () => {
@@ -107,7 +107,7 @@ describe('diagnostics upload switch', () => {
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText(/could not be saved/iu)).toBeTruthy();
+    expect(screen.getByText(/couldn’t save/iu)).toBeTruthy();
     expect(upload).not.toHaveBeenCalled();
   });
 });

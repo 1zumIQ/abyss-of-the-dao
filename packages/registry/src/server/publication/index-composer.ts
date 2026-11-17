@@ -6,31 +6,38 @@ import { z } from 'zod';
 
 import { cardManifestDataSchemaV1, type CardManifestDataV1 } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   encodeRegistryIndexWire,
   encodeRegistryIndexWireAt,
   identifyRegistryIndex,
   isRegistryEntryCountKey,
   registryIndexWireSchemaV1,
-  registryPackageSchemaV5,
+  registryPackageSchemaV6,
   registryPackageSchemaV3,
   registryPackageSchemaV1,
   normalizeRegistryPackageV1,
   normalizeRegistryPackageV3,
   RegistryIndexSchemaVersion,
   projectRegistryWithdrawnPackageV1,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
-  type RegistryPackageV5,
+  type RegistryPackageV6,
   parseRegistryReleaseLocatorPathnameV1,
   verifyRegistryIndexCanonicalBytes,
   type VerifiedRegistryIndex,
   type RegistryCanonicalIdentity,
 } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
-import { registrySnapshotPublicationSourceCodec, type RegistryPackageRestoredMutationV4, type RegistryPackageWithdrawnMutationV2, type RegistryPublisherProfileChangedMutationV2, type RegistryReleasePublishedMutationV4, type RegistrySnapshotPublicationSourceReadData } from '@daoyuan/registry/domain';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import {
+  registrySnapshotPublicationSourceCodec,
+  type RegistryPackageRestoredMutationV5,
+  type RegistryPackageWithdrawnMutationV2,
+  type RegistryPublisherProfileChangedMutationV2,
+  type RegistryReleasePublishedMutationV5,
+  type RegistrySnapshotPublicationSourceReadData,
+} from '@daoyuan/registry/domain/snapshot-publication';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),
@@ -140,10 +147,10 @@ function parseBootstrapCardManifests(
 
 function parseBootstrapPackages(
   inputs: readonly unknown[],
-): readonly RegistryPackageV5[] {
+): readonly RegistryPackageV6[] {
   return Object.freeze(inputs
     .map((input) => {
-      const current = registryPackageSchemaV5.safeParse(input);
+      const current = registryPackageSchemaV6.safeParse(input);
       if (current.success) return current.data;
       const v3 = registryPackageSchemaV3.safeParse(input);
       return normalizeRegistryPackageV3(v3.success ? v3.data : normalizeRegistryPackageV1(registryPackageSchemaV1.parse(input)));
@@ -174,7 +181,7 @@ function requirePreviousIndex(
   return base.verifiedIndex.current;
 }
 
-function parsePackageRecordId(release: RegistryAvailablePackageV5['releases'][number]): string {
+function parsePackageRecordId(release: RegistryAvailablePackageV6['releases'][number]): string {
   const locator = parseRegistryReleaseLocatorPathnameV1(
     release.releaseDocument.pathname,
   );
@@ -183,7 +190,7 @@ function parsePackageRecordId(release: RegistryAvailablePackageV5['releases'][nu
 }
 
 function assertPackageRecord(
-  pkg: RegistryAvailablePackageV5,
+  pkg: RegistryAvailablePackageV6,
   packageRecordId: string,
 ): void {
   for (const release of pkg.releases) {
@@ -210,13 +217,13 @@ function assertPackageRecordNotOwnedByAnotherPackage(
 
 function convergePublisherProjection(
   index: RegistryIndex,
-  mutation: RegistryReleasePublishedMutationV4,
+  mutation: RegistryReleasePublishedMutationV5,
 ): RegistryIndex {
   const incoming = mutation.package.publisher;
   if (incoming === null) return index;
   return {
     ...index,
-    packages: index.packages.map((pkg): RegistryPackageV5 => (
+    packages: index.packages.map((pkg): RegistryPackageV6 => (
       pkg.availability === 'available'
       && pkg.type === 'mod'
       && pkg.publisher.publisherId === incoming.publisherId
@@ -227,8 +234,8 @@ function convergePublisherProjection(
 }
 
 function targetHistoryWithoutNewRelease(
-  mutation: RegistryReleasePublishedMutationV4,
-): Extract<RegistryPackageV5, { availability: 'withdrawn' }> | null {
+  mutation: RegistryReleasePublishedMutationV5,
+): Extract<RegistryPackageV6, { availability: 'withdrawn' }> | null {
   const targetPackage = mutation.targetPackage;
   const releases = targetPackage.releases.filter(
     ({ version }) => version !== mutation.release.version,
@@ -242,7 +249,7 @@ function targetHistoryWithoutNewRelease(
 
 function overlayReleasePublished(
   previous: RegistryIndex,
-  mutation: RegistryReleasePublishedMutationV4,
+  mutation: RegistryReleasePublishedMutationV5,
 ): RegistryIndex {
   const converged = convergePublisherProjection(previous, mutation);
   const targetPackage = mutation.targetPackage;
@@ -381,15 +388,15 @@ function overlayReleaseAvailability(
 }
 
 function exactPackageProjection(
-  left: RegistryPackageV5,
-  right: RegistryPackageV5,
+  left: RegistryPackageV6,
+  right: RegistryPackageV6,
 ): boolean {
   return requireCanonicalJson(left) === requireCanonicalJson(right);
 }
 
 function overlayPackageTargetState(
   previous: RegistryIndex,
-  mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV4,
+  mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV5,
 ): RegistryIndex {
   const targetPackage = mutation.package;
   const packageIndex = previous.packages.findIndex(
@@ -443,7 +450,7 @@ function overlayPublisherProfile(
   previous: RegistryIndex,
   mutation: RegistryPublisherProfileChangedMutationV2,
 ): RegistryIndex {
-  const packages = previous.packages.map((pkg): RegistryPackageV5 => {
+  const packages = previous.packages.map((pkg): RegistryPackageV6 => {
     if (
       pkg.availability !== 'available'
       || pkg.type !== 'mod'
@@ -512,7 +519,7 @@ async function verifyComposedIndex(
  * Index v1-v3 releases are entry-content 1 and are not down-level
  * registrations, so their frozen-plan candidates drop the tag and the zero
  * counts of later kinds here; a later tag or a counted later kind is kept and
- * cannot match any historical identity. Compact v4/v5 candidates use the
+ * cannot match any historical identity. Compact v4/v5/v6 candidates use the
  * registered Index projections instead.
  */
 function asEntryContentV1Index(index: RegistryIndex) {
@@ -640,11 +647,13 @@ export async function composeRegistryIndexPublicationV1(
     // Try historical bytes before constructing compact wires: a compact
     // representation must not become a new prerequisite for recovering an
     // older frozen plan. Compact plans replay each registered version
-    // exactly, never re-choosing: v4 also reproduces plans frozen before V5.
+    // exactly, never re-choosing: v4 also reproduces plans frozen before v5,
+    // and v5 plans frozen before v6.
     const candidates: (() => unknown)[] = [() => ({ ...historical, schemaVersion: 3 })];
     if (sourceVersion <= 2) candidates.push(() => ({ ...historical, schemaVersion: 2 }));
     candidates.push(
       () => encodeRegistryIndexWireAt(4, current),
+      () => encodeRegistryIndexWireAt(5, current),
       () => encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, current),
     );
     const causes: unknown[] = [];

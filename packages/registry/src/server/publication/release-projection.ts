@@ -6,22 +6,19 @@ import { createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signin
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   releaseDocumentCounts,
-  WORKSHOP_COVER_ASSET_PATH,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
-  type VerifiedRegistryCanonicalWireBytes,
-  registryAvailablePackageReleaseSchemaV5,
-  registryAvailablePackageSchemaV5,
-  type RegistryAvailablePackageV5,
-  type RegistryIndex,
+  projectRegistryWithdrawnPackageV1,
+  registryAvailablePackageSchemaV6,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryReleasePublishedMutationV4,
+  type RegistryReleasePublishedMutationV5,
   type RegistrySnapshotPublicationSourceReadData,
-} from '@daoyuan/registry/domain';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+} from '@daoyuan/registry/domain/snapshot-publication';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { buildRegistryReleaseDocumentBlobPathname, readWorkshopBlobWithinLimit, type ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
@@ -30,7 +27,7 @@ import type {
 } from './persistence';
 import type { RegistryPublicationContext } from './publication-context';
 import { projectReleaseDocumentWireV1 } from './release-document-projector';
-import { encodeProjectedReleaseDocument } from './projected-document';
+import { encodeProjectedReleaseDocument, type ProjectedReleaseDocument } from './projected-document';
 import {
   releaseRequestInvalid,
   serviceError,
@@ -41,14 +38,13 @@ import { exactCanonical } from './verified-current';
 type ReleasePublicationSource = Readonly<{
   finalizationIdentity: string;
   relatedPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
-  source: RegistryReleasePublishedMutationV4;
+  source: RegistryReleasePublishedMutationV5;
   sourceEnvelope: unknown;
 }>;
 
 export type ReleasePublicationProjection = ReleasePublicationSource & Readonly<{
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<
-    ReleaseDocumentPersistedWire
-  >;
+  /** Sealed in this invocation; the upload consumes these exact bytes. */
+  verifiedDocument: ProjectedReleaseDocument;
 }>;
 
 type LockedReleasePublicationProjectionFacts = Readonly<{
@@ -59,9 +55,9 @@ type LockedReleasePublicationProjectionFacts = Readonly<{
 
 export function projectReleaseThumbnail(
   assets: ReleaseDocumentPersistedWire['assets'],
-): RegistryReleasePublishedMutationV4['release']['thumbnail'] {
+): RegistryReleasePublishedMutationV5['release']['thumbnail'] {
   const candidates = Object.entries(assets);
-  const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH)
+  const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH)
     ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
   if (selected === undefined) return null;
   const [, asset] = selected;
@@ -82,45 +78,9 @@ export function releaseRequestIdempotencyKey(
   return `release:${address.releasePublicationId}:attempt:${address.attemptId}`;
 }
 
-export function requireReleaseVisibleInIndex(
-  index: RegistryIndex,
-  request: RegistryPublicationRequestRead & Readonly<{
-    kind: 'release_published';
-    source: Extract<RegistrySnapshotPublicationSourceReadData, {
-      kind: 'release_published';
-    }>;
-  }>,
-): void {
-  const source = request.source;
-  const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV5 => (
-    candidate.availability === 'available'
-    && candidate.packageId === source.package.packageId
-  ));
-  const release = pkg?.releases.find(({ version }) => (
-    version === source.release.version
-  ));
-  const expectedRelease = registryAvailablePackageReleaseSchemaV5.parse(
-    source.release,
-  );
-  if (
-    pkg === undefined
-    || pkg.type !== source.package.type
-    || !exactCanonical(pkg.publisher, source.package.publisher)
-    || release === undefined
-    || !exactCanonical(release, expectedRelease)
-  ) {
-    throw serviceError(
-      'REGISTRY_FINALIZED_RELEASE_MISSING',
-      'source_integrity',
-      false,
-      'The finalized Registry snapshot does not contain its frozen release',
-    );
-  }
-}
-
 export function composeReleasePublicationProjection(
   facts: LockedReleasePublicationProjectionFacts,
-  projectedRelease: RegistryReleasePublishedMutationV4['release'],
+  projectedRelease: RegistryReleasePublishedMutationV5['release'],
   frozenPublishedAt = facts.defaultPublishedAt,
 ): ReleasePublicationSource {
   const {
@@ -129,7 +89,7 @@ export function composeReleasePublicationProjection(
   } = facts;
   const lineage = finalization.build.data.buildPlan.data.sourceLineage;
   const release = { ...projectedRelease, publishedAt: frozenPublishedAt };
-  const targetPackage = registryAvailablePackageSchemaV5.parse({
+  const targetPackage = registryAvailablePackageSchemaV6.parse({
     packageId: packageProjection.packageId,
     type: packageProjection.type,
     availability: 'available',
@@ -161,7 +121,7 @@ export function composeReleasePublicationProjection(
   return Object.freeze({
     finalizationIdentity: publicationFinalizationIdentity(finalization),
     relatedPackageRecords: finalization.relationPackageRecords,
-    source: source.data as RegistryReleasePublishedMutationV4,
+    source: source.data as RegistryReleasePublishedMutationV5,
     sourceEnvelope: source,
   });
 }
@@ -174,30 +134,20 @@ export function releaseRequestMatchesProjection(
     request.kind !== 'release_published'
     || request.source.kind !== 'release_published'
   ) return false;
-  // Persistence already verifies the original source hash before normalizing.
-  // Compare frozen facts across versions without rewriting the stored wire.
-  const frozen = request.source;
-  const current = projection.source;
-  if (frozen.package.type !== 'mod' || current.package.type !== 'mod'
-    || frozen.targetPackage.type !== 'mod' || current.targetPackage.type !== 'mod'
-    || frozen.publisherAuthority.type !== 'mod' || current.publisherAuthority.type !== 'mod') {
-    return exactCanonical(frozen, current);
-  }
-  // Author presentation can advance while a release is queued. Keep its frozen
-  // presentation/revision; the subsequent profile mutation publishes the change.
-  // Publisher IDs and every release/build/package fact still come from authority.
-  return exactCanonical(frozen, {
-    ...current,
-    package: { ...current.package, publisher: {
-      ...frozen.package.publisher, publisherId: current.package.publisher.publisherId,
-    } },
-    targetPackage: { ...current.targetPackage, publisher: {
-      ...frozen.targetPackage.publisher, publisherId: current.targetPackage.publisher.publisherId,
-    } },
-    publisherAuthority: { ...current.publisherAuthority, publisher: {
-      ...frozen.publisherAuthority.publisher, publisherId: current.publisherAuthority.publisher.publisherId,
-    } },
+  // The request freezes the new release and package identity. Older release
+  // availability and publisher presentation are read from current authority so
+  // a delayed release cannot overwrite an already-applied metadata change.
+  const immutable = (source: RegistryReleasePublishedMutationV5) => ({
+    releasePublicationId: source.releasePublicationId,
+    plannedReleaseId: source.plannedReleaseId,
+    packageRecordId: source.package.packageRecordId,
+    packageId: source.package.packageId,
+    packageType: source.package.type,
+    publisherId: source.package.publisher?.publisherId ?? null,
+    release: source.release,
+    history: projectRegistryWithdrawnPackageV1(source.targetPackage),
   });
+  return exactCanonical(immutable(request.source), immutable(projection.source));
 }
 
 export function requireReleaseRequestLineage(
@@ -310,8 +260,8 @@ export function createReleasePublicationProjector<Transaction>(
     );
     const document = projectReleaseDocumentWireV1(read, publicationBusiness, compiled);
     const verifiedDocument = encodeProjectedReleaseDocument(document);
-    const current = { ...document, schemaVersion: 3 as const,
-      contentVersion: document.schemaVersion === 3 ? document.contentVersion : 1 as const,
+    const current = { ...document, schemaVersion: document.schemaVersion === 4 ? 4 as const : 3 as const,
+      contentVersion: 'contentVersion' in document ? document.contentVersion : 1 as const,
       openingPresets: document.schemaVersion === 1 ? {} : document.openingPresets,
       ordering: normalizeWorkshopEntryOrdering({ ...document.ordering,
         openingPresetOrder: document.schemaVersion === 1 ? [] : document.ordering.openingPresetOrder }),

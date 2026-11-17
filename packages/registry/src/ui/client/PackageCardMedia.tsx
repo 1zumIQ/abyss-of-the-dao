@@ -7,12 +7,16 @@ import { useImageAdapter } from '@daoyuan/ui/image/client';
 
 import type { PackageCoverState } from './use-package-cover';
 
+/** Flat cover tones; the light ink sits on every one of them. */
 const PLACEHOLDER_PALETTES = Object.freeze([
-  { background: '#302719', accent: '#b9924a', text: '#f4e8cf' },
-  { background: '#1f2d32', accent: '#4f8994', text: '#e1f0ef' },
-  { background: '#31242d', accent: '#9d5f82', text: '#f3e5ed' },
-  { background: '#252d21', accent: '#6f905d', text: '#e8f0e1' },
+  { background: '#302719', text: '#f4e8cf' },
+  { background: '#1f2d32', text: '#e1f0ef' },
+  { background: '#31242d', text: '#f3e5ed' },
+  { background: '#252d21', text: '#e8f0e1' },
 ] as const);
+
+/** The cover sets at most this many characters of the title; the body heading owns the complete name. */
+const COVER_TITLE_LENGTH = 5;
 
 const PACKAGE_CARD_IMAGE_SIZES = [
   '(min-width: 64rem) 11.5rem,',
@@ -29,51 +33,48 @@ function paletteForPackage(packageId: string) {
   return PLACEHOLDER_PALETTES[(hash >>> 0) % PLACEHOLDER_PALETTES.length];
 }
 
+/** Optional marks set beside the vertical title: a seal glyph and the release version. */
+export type PackageCoverArtMarks = Readonly<{
+  seal?: string;
+  version?: string;
+}>;
+
 /**
- * Without a thumbnail, retain only decorative geometry and an initial. The body heading owns the complete title
- * instead of repeating it in media.
+ * Without a thumbnail, the cover is a flat tone with the first characters of the title set vertically and, beside
+ * it, a seal over the version. The title and seal are decorative; the version stays readable because the card
+ * shows it nowhere else while this art is visible.
  */
 function TitlePlaceholder({
   packageId,
   title,
+  seal,
+  version,
 }: Readonly<{
   packageId: string;
   title: string;
-}>) {
+}> & PackageCoverArtMarks) {
   const palette = paletteForPackage(packageId);
-  const monogram = Array.from(title)[0] ?? '';
+  const coverTitle = Array.from(title.trim()).slice(0, COVER_TITLE_LENGTH).join('').trimEnd();
+  const marks = seal !== undefined || version !== undefined;
 
   return (
-    <svg
-      aria-hidden="true"
+    <div
       className="c-pub-card__media-placeholder"
-      focusable="false"
-      preserveAspectRatio="xMidYMid slice"
-      viewBox="0 0 1600 900"
+      style={{
+        '--package-cover-tone': palette.background,
+        '--package-cover-ink': palette.text,
+      } as CSSProperties}
     >
-      <rect width="1600" height="900" fill={palette.background} />
-      <circle cx="1380" cy="80" r="420" fill={palette.accent} opacity="0.18" />
-      <circle cx="120" cy="860" r="360" fill={palette.accent} opacity="0.12" />
-      <path
-        d="M240 220h1120M240 680h1120"
-        stroke={palette.accent}
-        strokeOpacity="0.32"
-        strokeWidth="4"
-      />
-      <text
-        dominantBaseline="central"
-        fill={palette.text}
-        fontFamily="ui-serif, Georgia, serif"
-        fontSize="320"
-        fontWeight="600"
-        opacity="0.9"
-        textAnchor="middle"
-        x="800"
-        y="450"
-      >
-        {monogram}
-      </text>
-    </svg>
+      <div className="c-pub-card__art">
+        {marks ? (
+          <span className="c-pub-card__art-marks">
+            {seal === undefined ? null : <span aria-hidden="true" className="c-pub-card__seal">{seal}</span>}
+            {version === undefined ? null : <span className="c-pub-card__art-version">v{version}</span>}
+          </span>
+        ) : null}
+        <span aria-hidden="true" className="c-pub-card__art-title">{coverTitle}</span>
+      </div>
+    </div>
   );
 }
 
@@ -83,20 +84,22 @@ export function PackageCardMedia({
   title,
   children,
   sizes = PACKAGE_CARD_IMAGE_SIZES,
+  seal,
+  version,
 }: Readonly<{
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
   title: string;
-  /** Floating type badge at the bottom-left of the cover, over media and placeholders. */
+  /** Cover overlays (badges, metadata) laid over media and placeholders alike. */
   children?: ReactNode;
   sizes?: string;
-}>) {
+}> & PackageCoverArtMarks) {
   return (
     <div className="c-pub-card__media" style={{
       '--package-media-ratio': thumbnail ? `${thumbnail.width} / ${thumbnail.height}` : '2 / 3',
     } as CSSProperties}>
       <CoverImage sizes={sizes} thumbnail={thumbnail} />
-      <TitlePlaceholder packageId={packageId} title={title} />
+      <TitlePlaceholder packageId={packageId} seal={seal} title={title} version={version} />
       {children}
     </div>
   );

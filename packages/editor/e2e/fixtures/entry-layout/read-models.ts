@@ -9,7 +9,7 @@ import {
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain';
-import type { WorkshopAuthoringEntrySource } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringEntrySource } from '@daoyuan/editor/authoring/domain';
 
 export type EntryLayoutFixtureMode = 'worldbook' | 'long-regex' | 'script';
 

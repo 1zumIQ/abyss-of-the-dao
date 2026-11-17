@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 
-/** Single source of reveal timing for the Wiki gallery and Workshop catalog. reveal.css consumes injected custom properties instead of millisecond literals. The reveal window uses the same constants, so animation changes do not leave duplicate values to synchronize. */
+/** Single source of reveal timing for the Workshop catalog; the Wiki gallery keeps its own card timing (gallery-reveal.ts) and passes its window to useRevealPhase. reveal.css consumes injected custom properties instead of millisecond literals. The reveal window uses the same constants, so animation changes do not leave duplicate values to synchronize. */
 const REVEAL_STAGGER_STEP_MS = 30;
 const REVEAL_STAGGER_CAP_MS = 240;
 const REVEAL_RISE_MS = 420;
@@ -41,10 +41,10 @@ export type RevealPhase = 'pending' | 'revealing' | 'settled';
 export const REVEAL_STATE_CLASS = 'c-reveal-completing';
 
 /**
- * Reveal phase machine. If waiting becomes true again after mount, return to pending and replay the reveal when ready. A mount with no waiting, such as client-side navigation back, starts settled without an entrance animation.
+ * Reveal phase machine. A consumer whose cards rise for longer passes its own window. If waiting becomes true again after mount, return to pending and replay the reveal when ready. A mount with no waiting, such as client-side navigation back, starts settled without an entrance animation.
  * Synchronize waiting during render so content visibility and the state class change in the same frame; the skeleton must not disappear before fading.
  */
-export function useRevealPhase(pending: boolean): RevealPhase {
+export function useRevealPhase(pending: boolean, windowMs: number = REVEAL_WINDOW_MS): RevealPhase {
   const [phase, setPhase] = useState<RevealPhase>(() => (pending ? 'pending' : 'settled'));
   const [previousPending, setPreviousPending] = useState(pending);
   if (previousPending !== pending) {
@@ -56,9 +56,9 @@ export function useRevealPhase(pending: boolean): RevealPhase {
 
   useEffect(() => {
     if (phase !== 'revealing') return undefined;
-    const timer = window.setTimeout(() => setPhase('settled'), REVEAL_WINDOW_MS);
+    const timer = window.setTimeout(() => setPhase('settled'), windowMs);
     return () => window.clearTimeout(timer);
-  }, [phase]);
+  }, [phase, windowMs]);
 
   return phase;
 }

@@ -8,16 +8,19 @@ import type {
 
 import type { WorkshopPreviewImportStage } from '@daoyuan/previewer/domain/errors';
 
+import type { WorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/protocol';
 import type {
-  WorkshopLocalPreviewDetailErrorCodeV1,
-  WorkshopPreviewWorkerFailure,
-  WorkshopTavernApplyWorkerResponseV3,
-} from '@daoyuan/previewer/worker/protocol';
+  WorkshopLocalPreviewDetailErrorCode,
+} from '@daoyuan/previewer/worker/detail-protocol';
+import type {
+  WorkshopTavernApplyWorkerResponse,
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
 
 const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
+  'browser-capabilities': 'BROWSER_CAPABILITIES_MISSING',
   'session-module-load': 'SESSION_MODULE_LOAD_FAILED',
   'session-create': 'SESSION_CREATE_FAILED',
   'worker-construction': 'WORKER_CONSTRUCTION_FAILED',
@@ -42,9 +45,13 @@ type WorkshopPreviewBootstrapErrorOptions = Readonly<{
   reportedByServer?: boolean;
   workerFailure?: WorkshopPreviewWorkerFailure | null;
   registryFailureReason?: WorkshopRegistrySnapshotFailureReason | null;
+  /** Public API names of required browser features this engine lacks. */
+  missingCapabilities?: readonly string[];
 }>;
 
 const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
+  // The engine will not gain features on retry; only an update or another browser helps.
+  'browser-capabilities': false,
   'session-module-load': true,
   'session-create': true,
   'worker-construction': true,
@@ -65,6 +72,7 @@ export class WorkshopPreviewBootstrapError extends Error {
   readonly retryable: boolean;
   readonly workerFailure: WorkshopPreviewWorkerFailure | null;
   readonly registryFailureReason: WorkshopRegistrySnapshotFailureReason | null;
+  readonly missingCapabilities: readonly string[];
   readonly failureId: string | null;
   readonly reportedByServer: boolean;
 
@@ -81,6 +89,7 @@ export class WorkshopPreviewBootstrapError extends Error {
     this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];
     this.workerFailure = options.workerFailure ?? null;
     this.registryFailureReason = options.registryFailureReason ?? null;
+    this.missingCapabilities = Object.freeze([...(options.missingCapabilities ?? [])]);
     this.failureId = options.failureId ?? options.workerFailure?.failureId ?? null;
     this.reportedByServer = options.reportedByServer ?? false;
   }
@@ -362,8 +371,8 @@ export class WorkshopPreviewWorkerRuntimeError extends Error {
   }
 }
 
-type WorkshopTavernApplyWorkerErrorV3 = Extract<
-  WorkshopTavernApplyWorkerResponseV3,
+type WorkshopTavernApplyWorkerError = Extract<
+  WorkshopTavernApplyWorkerResponse,
   { type: 'error' }
 >;
 
@@ -375,22 +384,22 @@ type WorkshopTavernApplyWorkerErrorV3 = Extract<
 export class WorkshopTavernApplyPlanError extends Error {
   readonly code = 'WORKSHOP_TAVERN_APPLY_PLAN_FAILED' as const;
   /** Null when the rejection named no package. */
-  readonly subject: NonNullable<WorkshopTavernApplyWorkerErrorV3['subject']> | null;
+  readonly subject: NonNullable<WorkshopTavernApplyWorkerError['subject']> | null;
   /** Null when the check recorded no comparison operands. */
-  readonly evidence: NonNullable<WorkshopTavernApplyWorkerErrorV3['evidence']> | null;
+  readonly evidence: NonNullable<WorkshopTavernApplyWorkerError['evidence']> | null;
   /** Evidence the Worker held but omitted because it failed its schema. */
-  readonly evidenceOmission: NonNullable<WorkshopTavernApplyWorkerErrorV3['evidenceOmission']> | null;
+  readonly evidenceOmission: NonNullable<WorkshopTavernApplyWorkerError['evidenceOmission']> | null;
   /** The Worker's own record of an unexpected failure; null for an expected rejection. */
   readonly failureId: string | null;
 
   constructor(
-    readonly workerCode: WorkshopTavernApplyWorkerErrorV3['code'],
-    readonly workerReason?: Exclude<WorkshopTavernApplyWorkerErrorV3['reason'], undefined>,
+    readonly workerCode: WorkshopTavernApplyWorkerError['code'],
+    readonly workerReason?: Exclude<WorkshopTavernApplyWorkerError['reason'], undefined>,
     options?: ErrorOptions & Readonly<{
       failureId?: string;
-      subject?: WorkshopTavernApplyWorkerErrorV3['subject'];
-      evidence?: WorkshopTavernApplyWorkerErrorV3['evidence'];
-      evidenceOmission?: WorkshopTavernApplyWorkerErrorV3['evidenceOmission'];
+      subject?: WorkshopTavernApplyWorkerError['subject'];
+      evidence?: WorkshopTavernApplyWorkerError['evidence'];
+      evidenceOmission?: WorkshopTavernApplyWorkerError['evidenceOmission'];
     }>,
   ) {
     super('Workshop Tavern apply plan could not be created', options);
@@ -408,7 +417,7 @@ export class WorkshopLocalPreviewDetailError extends Error {
   failureId: string | null;
 
   constructor(
-    readonly workerCode: WorkshopLocalPreviewDetailErrorCodeV1,
+    readonly workerCode: WorkshopLocalPreviewDetailErrorCode,
     options?: ErrorOptions & Readonly<{ failureId?: string }>,
   ) {
     super('Workshop local preview detail could not be loaded', options);

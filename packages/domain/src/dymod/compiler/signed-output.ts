@@ -11,7 +11,7 @@ import {
 import {
   type DymodContentCompilerProfile,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   compileDymodContent,

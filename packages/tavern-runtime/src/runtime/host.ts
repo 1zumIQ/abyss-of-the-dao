@@ -33,9 +33,11 @@ import {
   getHostThemeObserver,
 } from '@daoyuan/modal/embed/protocol/host-theme';
 import {
+  listMissingEmbedCapabilities,
   readEmbedCapabilities,
   type EmbedCapabilities,
 } from '@daoyuan/ui/embed/capabilities';
+import { WORKSHOP_TAVERN_REQUIRED_CAPABILITIES } from './browser-requirements';
 import {
   resolveEmbedFrameCopy,
 } from '@daoyuan/ui/embed/frame-copy';
@@ -516,21 +518,8 @@ function showRecovery(
   }
 }
 
-/**
- * Below the supported browser baseline, report only capabilities Workshop uses.
- * Each caller owns the behavior when a capability is missing.
- */
-const WORKSHOP_BROWSER_CAPABILITIES: readonly (readonly [keyof EmbedCapabilities, string])[] = [
-  ['structuredClone', 'structuredClone'],
-  ['abortSignalReason', 'signal.reason'],
-  ['messageChannel', 'MessageChannel'],
-  ['cryptoRandomValues', 'crypto.getRandomValues'],
-];
-
 function describeWorkshopBrowserCapabilities(capabilities: EmbedCapabilities): string {
-  const missing = WORKSHOP_BROWSER_CAPABILITIES
-    .filter(([capability]) => !capabilities[capability])
-    .map(([, label]) => label);
+  const missing = listMissingEmbedCapabilities(capabilities, WORKSHOP_TAVERN_REQUIRED_CAPABILITIES);
   return missing.length === 0 ? tavernText("All available") : tavernText("Missing {capabilities}", { capabilities: missing.join(', ') });
 }
 

@@ -1,3 +1,4 @@
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { buildSearchScopeArtifacts, buildSearchManifest, type CatalogSearchPayload } from '@daoyuan/search/build';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -7,21 +8,21 @@ import {
   type CatalogSearchDocument,
 } from '@daoyuan/search/contracts';
 import {
+  wikiEntrySearchKey,
   catalogSearchArtifactPolicy,
   catalogSearchManifestCodec,
   type CatalogSearchManifest,
   type CatalogSearchScope
 } from '@daoyuan/content/search';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { FortuneRecord } from '@daoyuan/content/fortune/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { normalizeSearchQuery } from '@daoyuan/search/query';
+import { projectSearchDocument as projectDocument } from '@daoyuan/search/document';
 import {
   clearCustomDict,
   customPinyin,
-  pinyin,
 } from 'pinyin-pro';
 import { z } from 'zod';
 
@@ -50,60 +51,6 @@ export type CatalogSearchVersionArtifacts = Readonly<{
 
 function sha256(value: string): `sha256:${string}` {
   return `sha256:${createHash('sha256').update(value, 'utf8').digest('hex')}`;
-}
-
-function stableUnique(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const value of values) {
-    const normalized = normalizeSearchQuery(value);
-    if (!normalized || seen.has(normalized)) continue;
-    seen.add(normalized);
-    result.push(normalized);
-  }
-  return result;
-}
-
-const pinyinOptions = Object.freeze({
-  toneType: 'none',
-  v: true,
-  nonZh: 'removed',
-  toneSandhi: false,
-  segmentit: 1,
-} as const);
-
-function compactPinyin(value: string, pattern: 'pinyin' | 'first'): string {
-  return pinyin(value, {
-    ...pinyinOptions,
-    pattern,
-    separator: '',
-  }).replaceAll(/[^a-z]/gu, '');
-}
-
-function projectDocument(
-  input: Omit<CatalogSearchDocument, 'title' | 'aliases' | 'keywords' | 'content' | 'pinyin' | 'pinyinInitials'> & {
-    title: string;
-    aliases: readonly string[];
-    keywords: readonly string[];
-    content: string;
-  },
-): CatalogSearchDocument {
-  const title = normalizeSearchQuery(input.title);
-  const aliases = stableUnique(input.aliases);
-  const keywords = stableUnique(input.keywords);
-  const pinyinValues = stableUnique([title, ...aliases, ...keywords])
-    .map((value) => compactPinyin(value, 'pinyin'))
-    .filter(Boolean);
-
-  return {
-    key: input.key,
-    title,
-    aliases,
-    keywords,
-    content: normalizeSearchQuery(input.content),
-    pinyin: [...new Set(pinyinValues)],
-    pinyinInitials: compactPinyin(title, 'first'),
-  };
 }
 
 export function decodeCatalogSearchPinyinDictionary(
@@ -181,7 +128,7 @@ export function buildCatalogSearchProjection({
     return Object.freeze({
       characters: canonicalizeCatalogSearchDocuments(
         characters.characters.map((character) => projectDocument({
-          key: `character:${character.id}`,
+          key: wikiEntrySearchKey('character', builtinWikiEntryId(character.id)),
           title: character.name,
           aliases: character.aliases,
           keywords: [
@@ -196,7 +143,7 @@ export function buildCatalogSearchProjection({
       ),
       lore: canonicalizeCatalogSearchDocuments(
         lore.entries.map((entry) => projectDocument({
-          key: `lore:${entry.id}`,
+          key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
           title: entry.title,
           aliases: [],
           keywords: [...entry.keys, entry.category],
@@ -247,7 +194,7 @@ export async function buildCatalogSearchVersionArtifacts({
       catalogSearchArtifactPolicy,
     ),
   };
-  const built = buildSearchManifest({
+  const built = await buildSearchManifest({
     sourceVersion,
     generatedAt,
     scopes: {

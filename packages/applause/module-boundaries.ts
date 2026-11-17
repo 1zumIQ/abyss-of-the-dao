@@ -32,7 +32,7 @@ export default {
     },
   ],
   allowedEdges: {
-    'applause.build': ['applause.domain', 'applause.server.redis.scripts'],
+    'applause.build': ['applause.server.redis.scripts'],
     'applause.client': [
       'content.character.registry',
       'i18n.core',
@@ -54,7 +54,6 @@ export default {
     'applause.server.redis': [
       'applause.application',
       'applause.domain',
-      'applause.server',
       'applause.server.redis.scripts',
       'redis.server',
       'schema.versioned-envelope',

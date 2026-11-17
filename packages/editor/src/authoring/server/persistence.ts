@@ -4,15 +4,14 @@ import type {
   DeletedDraftAsset,
   RenamedDraftAsset,
 } from '@daoyuan/editor/domain/asset-mutations';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   WorkshopAuthoringError,
   type SavedAuthoringDraft,
   type WorkshopAuthoringCheck,
   type WorkshopAuthoringErrorCode,
 } from '@daoyuan/editor/domain/contracts';
-import {
-  type DeletedUnpublishedPackage,
-} from '@daoyuan/editor/authoring/domain/contracts';
+import { type DeletedUnpublishedPackage } from '@daoyuan/editor/authoring/domain';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import type { EncodedAuthoringDraft } from '@daoyuan/editor/drafts/draft-storage';
@@ -77,7 +76,7 @@ export function unwrapWorkshopAuthoringPersistenceResult<Value>(
 
 export type CreatePackageDraftRecord = Readonly<{
   actor: WorkshopActor;
-  type: 'dlc' | 'mod';
+  type: WorkshopPackageType;
   slug: string;
   clientRequestId: string;
   creationCommandHash: string;

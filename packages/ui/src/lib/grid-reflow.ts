@@ -46,15 +46,15 @@ function settleLayout(): Promise<void> {
   });
 }
 
-/** Call with a synchronous UI commit (React callers use flushSync). */
-export function animateGridReflow(update: () => void): void {
+/** Call with a synchronous UI commit (React callers use flushSync). Returns the transition, or nothing when it ran instantly. */
+export function animateGridReflow(update: () => void): ViewTransition | undefined {
   if (
     typeof document === 'undefined'
     || typeof document.startViewTransition !== 'function'
     || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   ) {
     update();
-    return;
+    return undefined;
   }
   activeTransition?.skipTransition();
   document.documentElement.classList.add('is-grid-reflow');
@@ -70,4 +70,5 @@ export function animateGridReflow(update: () => void): void {
     activeTransition = undefined;
     if (!isGridReflowActive()) document.documentElement.classList.remove('is-grid-reflow');
   }).catch(() => undefined);
+  return transition;
 }

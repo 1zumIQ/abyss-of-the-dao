@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent": "./src/agent/agent.ts",
+    "./agent/analysis": "./src/agent/analysis.ts",
+    "./agent/classifier": "./src/agent/classifier.ts",
     "./domain/agent-settings": "./src/domain/agent-settings.ts",
     "./domain/analysis-view": "./src/domain/analysis-view.ts",
     "./domain/attempt": "./src/domain/attempt.ts",
@@ -25,7 +28,6 @@
     "./server/report-cleanup-participant": "./src/server/report-cleanup-participant.ts",
     "./server/report-storage": "./src/server/report-storage.ts",
     "./server/retry": "./src/server/retry.ts",
-    "./server/workflow-dispatch-persistence": "./src/server/workflow-dispatch-persistence.ts",
     "./workflow/agent-classifier": "./src/workflow/agent-classifier.ts",
     "./workflow/agent-review": "./src/workflow/agent-review.ts",
     "./workflow/agent-stage": "./src/workflow/agent-stage.ts",
@@ -38,6 +40,7 @@
     "./ui/AnalysisSection": "./src/ui/AnalysisSection.tsx",
     "./ui/ReportPanel": "./src/ui/ReportPanel.tsx",
     "./ui/data/hooks": "./src/ui/data/hooks.ts",
+    "./testing/messages": "./testing/messages.ts",
     "./testing/report-fixtures": "./testing/report-fixtures.ts",
     "./testing/script-fixtures": "./testing/script-fixtures.ts"
   },
@@ -47,6 +50,8 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@cloudflare/think": "catalog:",
+    "@daoyuan/agent-runtime": "workspace:*",
     "@daoyuan/blob": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
@@ -56,10 +61,10 @@
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
-    "@daoyuan/workflow-dispatch": "workspace:*",
     "@daoyuan/workshop-client": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
+    "ai": "catalog:",
     "drizzle-orm": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
@@ -69,6 +74,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@nodesecure/js-x-ray": "catalog:",
     "@testing-library/jest-dom": "catalog:",

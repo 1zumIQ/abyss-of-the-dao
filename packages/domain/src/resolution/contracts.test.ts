@@ -5,7 +5,6 @@ import {
   ResolverRequestSchemaVersion,
   ResolverResponseSchemaVersion,
   ResolverVersion,
-  cardComponentIdSchemaV1,
   resolverIssueCodeSchemaV1,
   resolverIssueSchemaV1,
   resolverRequestCodec,
@@ -22,6 +21,7 @@ import {
   type ResolverResponseDataV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow` as const;
@@ -142,7 +142,7 @@ function createResolvedResponse(): ResolvedResponseDataV1 {
 
 describe('resolver request contract', () => {
   it('keeps the core implicit while accepting extensible component IDs', () => {
-    expect(cardComponentIdSchemaV1.safeParse('daoyuan.future.component').success).toBe(true);
+    expect(cardComponentIdSchema.safeParse('daoyuan.future.component').success).toBe(true);
     expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.future.component').success)
       .toBe(true);
     expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.core').success).toBe(false);

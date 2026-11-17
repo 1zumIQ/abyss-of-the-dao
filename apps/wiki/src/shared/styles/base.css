@@ -16,6 +16,23 @@ html {
   scroll-behavior: auto;
 }
 
+/* The Wiki's content cards (gallery, rankings) lift 0.125rem on hover, every property on one 160ms ease. */
+:root {
+  --content-card-hover-transform: translateY(-0.125rem);
+  --content-card-transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --content-card-hover-transform: none;
+    --content-card-transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* Document-level smooth scrolling is reserved for changelog hash links. */
   html:has(.c-changelog-page) {
@@ -37,17 +54,9 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   color: var(--text);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 15rem),
-    var(--bg);
+  background: var(--bg);
   font-family: var(--font-sans);
   text-rendering: optimizeLegibility;
-}
-
-[data-theme='light'] body {
-  background:
-    linear-gradient(180deg, rgba(160, 120, 40, 0.06), transparent 15rem),
-    linear-gradient(145deg, #f7f6f2 0%, #f5f4f0 58%, #efeeea 100%);
 }
 
 ::selection {

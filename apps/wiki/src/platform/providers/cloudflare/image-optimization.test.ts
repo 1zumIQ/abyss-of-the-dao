@@ -16,6 +16,9 @@ const privateSource = [
   '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
 ].join('');
 
+const workshopPackageRecordId = '018f0000-0000-7000-8000-000000000002';
+const workshopSha256 = 'ab'.repeat(32);
+
 const sourceResponseHeaders = {
   'Content-Type': 'image/webp',
   'Content-Length': '2048',
@@ -127,6 +130,49 @@ describe('Cloudflare Wiki image optimization', () => {
     expect(response?.headers.get('Set-Cookie')).toBeNull();
     expect(response?.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
+  });
+
+  it.each([
+    ['release-keyed', `packages/${workshopPackageRecordId}/releases/1.0.0/assets/${workshopSha256}.webp`],
+    ['package-shared', `packages/${workshopPackageRecordId}/assets/${workshopSha256}.webp`],
+  ])('fetches a %s published Workshop image from the Workshop public origin', async (_layout, pathname) => {
+    const provider = imageEnvironment();
+    const fetchMock = vi.fn(async (_request: Request) => new Response(
+      new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+      { headers: { 'Content-Type': 'image/webp' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handleWikiImageOptimization(
+      imageRequest({ source: `/_daoyuan/image/${pathname}`, width: '384' }),
+      { ...provider.environment, DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://workshop-assets.example' },
+    );
+
+    expect(response?.status).toBe(200);
+    expect(fetchMock.mock.calls.map(([request]) => request.url)).toEqual([`https://workshop-assets.example/${pathname}`]);
+  });
+
+  it.each([
+    `packages/${workshopPackageRecordId}/assets/${workshopSha256}.png`,
+    `packages/${workshopPackageRecordId}/assets/${workshopSha256}.og-512w-q88.jpg`,
+    `packages/${workshopPackageRecordId}/drafts/${workshopSha256}.webp`,
+    `packages/${workshopPackageRecordId}/drafts/private/assets/${workshopSha256}.webp`,
+    `packages/${workshopPackageRecordId}/assets/extra/${workshopSha256}.webp`,
+    `packages/${workshopPackageRecordId}/assets/${workshopSha256.toUpperCase()}.webp`,
+    `packages/${workshopPackageRecordId.toUpperCase()}/assets/${workshopSha256}.webp`,
+    `packages/018f0000-0000-6000-8000-000000000002/assets/${workshopSha256}.webp`,
+  ])('rejects a near-miss Workshop image path before any fetch: %s', async (pathname) => {
+    const provider = imageEnvironment();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handleWikiImageOptimization(
+      imageRequest({ source: `/_daoyuan/image/${pathname}`, width: '384' }),
+      { ...provider.environment, DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://workshop-assets.example' },
+    );
+
+    expect(response?.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('records the failing image stage, asset and original exception while a missing source stays silent', async () => {

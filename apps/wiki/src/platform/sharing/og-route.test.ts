@@ -3,6 +3,7 @@ import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og';
 import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 import type { ShareReader } from '@daoyuan/sharing/server';
+import { DEFAULT_SHARE_MESSAGE } from '@daoyuan/sharing/domain';
 import { wikiCatalog } from '@/platform/catalog';
 
 describe('OG route', () => {
@@ -267,7 +268,7 @@ describe('OG route', () => {
     expect(collectImageSources(rendered[0]).some((src) => src.startsWith('https://example.test/_next/static/'))).toBe(false);
   });
 
-  it('renders retained short-share payloads without a version', async () => {
+  it('renders a retained short share using its stored fields and defaults', async () => {
     const rendered: unknown[] = [];
     const handler = createTestHandler(rendered, {
       async get() {
@@ -279,10 +280,15 @@ describe('OG route', () => {
       },
     });
 
-    const response = await handler.GET(new Request('https://example.test/api/og?share=legacy123'));
+    const response = await handler.GET(new Request(
+      'https://example.test/api/og?share=legacy123&version=bad&rev=2&message=query-message&fragment=query-fragment',
+    ));
+    const renderedText = collectText(rendered[0]);
 
     expect(response.status).toBe(200);
-    expect(collectText(rendered[0])).toContain('林若悠');
+    expect(renderedText).toContain('林若悠');
+    expect(renderedText).toContain(DEFAULT_SHARE_MESSAGE);
+    expect(renderedText).not.toContain('query-fragment');
   });
 
   it('renders an expired share fallback when the short-link payload is missing', async () => {

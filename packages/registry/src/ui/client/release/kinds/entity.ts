@@ -13,7 +13,6 @@ export const worldbookRegistryKind = {
   sourceModal: () => null,
   modalAsset: {
     labelKey: 'worldbook',
-    imagePlacement: 'top',
     groupImages: projectDefaultModalImageGroups,
   },
 } satisfies RegistryEntryKind;
@@ -22,7 +21,6 @@ export const characterRegistryKind = {
   sourceModal: () => null,
   modalAsset: {
     labelKey: 'character',
-    imagePlacement: 'side',
     groupImages: projectCharacterModalImageGroups,
   },
 } satisfies RegistryEntryKind;

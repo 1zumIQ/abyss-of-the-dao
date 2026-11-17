@@ -15,9 +15,8 @@ import {
   defineAuthRoute,
   readDpopConsumerRuntimeConfig,
 } from '@/platform/auth/server';
-import {
-  createRuntimeDpopSecurityRepository,
-} from '@/platform/auth/repositories';
+import { createRuntimeDpopReplayPort } from '@/platform/auth/repositories';
+import { admitWikiSiteRequest } from '@/platform/auth/site-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -67,7 +66,13 @@ export const POST = defineAuthRoute({
       request,
       parsed,
       config,
-      createRuntimeDpopSecurityRepository(config.environment),
+      {
+        replay: createRuntimeDpopReplayPort(config.environment),
+        admitSiteRequest(subject) {
+          stage('admit_site_request');
+          return admitWikiSiteRequest(subject, config.environment);
+        },
+      },
     );
     if (result.kind === 'error' && result.error === 'service-unavailable') return fail(result.cause);
     return result.kind === 'success'

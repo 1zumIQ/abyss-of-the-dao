@@ -2,8 +2,8 @@ import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
 import { packageLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
@@ -50,17 +50,22 @@ describe('active Workshop validation rules', () => {
     const draft = draftWithAssets(['assets/snow.webp'], '.hero { background: url("./snow.webp"); }');
     draft.readme = '![Missing](./assets/missing.webp)';
     const snapshot = createValidValidationSnapshot({ draft, assetSources: assetSourcesForDraft(draft) });
-    const expected = analyzeSnapshotResourceReferences(snapshot);
     deepFreeze(snapshot);
+    const expected = {
+      findings: [expect.objectContaining({ code: 'resource_reference_dangling' })],
+      referencedAssetIds: new Set(Object.keys(draft.assets)),
+      // A dangling reference leaves the asset closure incomplete.
+      complete: false,
+    };
 
     expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
-    expect(expected.findings).toEqual([expect.objectContaining({ code: 'resource_reference_dangling' })]);
-    expect([...expected.referencedAssetIds]).toEqual(Object.keys(draft.assets));
+    // A second rule reading the same frozen snapshot sees the same analysis.
+    expect(analyzeSnapshotResourceReferences(snapshot)).toEqual(expected);
 
     const separatelyReadSnapshot = structuredClone(snapshot);
     separatelyReadSnapshot.draft.data.readme = '![Snow](./assets/snow.webp)';
     expect(analyzeSnapshotResourceReferences(deepFreeze(separatelyReadSnapshot))).toEqual({
-      findings: [], referencedAssetIds: expected.referencedAssetIds, complete: true,
+      findings: [], referencedAssetIds: new Set(Object.keys(draft.assets)), complete: true,
     });
   });
 
@@ -520,7 +525,7 @@ describe('active Workshop validation rules', () => {
   });
 
   it('retains the package cover without requiring a content reference', async () => {
-    const draft = draftWithAssets([WORKSHOP_COVER_ASSET_PATH], '.hero { color: white; }');
+    const draft = draftWithAssets([WORKSHOP_DYMOD_COVER_ASSET_PATH], '.hero { color: white; }');
     const snapshot = createValidValidationSnapshot({
       draft,
       assetSources: assetSourcesForDraft(draft),
@@ -531,7 +536,7 @@ describe('active Workshop validation rules', () => {
 
   it('rejects duplicate Blob identities including the package cover root', async () => {
     const draft = draftWithAssets(
-      [WORKSHOP_COVER_ASSET_PATH, 'assets/two.webp'],
+      [WORKSHOP_DYMOD_COVER_ASSET_PATH, 'assets/two.webp'],
       '.hero{background:url("./two.webp")}',
     );
     const ids = Object.keys(draft.assets);

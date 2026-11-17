@@ -25,6 +25,7 @@ const production = {
   STORAGE_PROD_NEON_PROJECT_ID: 'production-project',
 };
 
+// These errors carry their stable code as the message; there is no separate field.
 describe('Workshop database command environment', () => {
   it('loads selected database files and isolates their credentials', () => {
     const directory = mkdtempSync(join(tmpdir(), 'workshop-database-environment-'));

@@ -56,7 +56,7 @@ describe('Wiki catalog projection server boundary', () => {
     expect(response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER))
       .toBe(resource.revision);
     expect(response.headers.get('Cache-Control')).toBe(
-      'public, max-age=31536000, s-maxage=31536000, immutable',
+      'public, max-age=31536000, immutable',
     );
     const body = await response.text();
     expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(body)));

@@ -1,5 +1,5 @@
 import { runCommand } from '@daoyuan/cli/command';
-import type { DeployProvision } from '@daoyuan/ops-cli/app';
+import type { DeployProvision } from '@daoyuan/app-manifest/provisions';
 
 import { runNotificationWrangler } from './run-wrangler';
 

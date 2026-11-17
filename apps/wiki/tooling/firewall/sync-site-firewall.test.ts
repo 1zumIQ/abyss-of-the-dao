@@ -8,7 +8,6 @@ import {
 } from '@daoyuan/cloudflare-waf/rules';
 import { syncCloudflareWafPhases, type CloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
 
-import { CLOUDFLARE_WAF_RULE_REFS } from './cloudflare-waf-rules';
 import { siteCloudflareWafScope } from './sync-site-firewall';
 
 function phaseBoundary() {
@@ -47,7 +46,7 @@ describe('site firewall synchronization', () => {
     expect([...rulesets.keys()]).toEqual([CLOUDFLARE_WAF_PHASES.redirect]);
     expect(rulesets.get(CLOUDFLARE_WAF_PHASES.redirect)?.rules).toEqual([
       expect.objectContaining({
-        ref: CLOUDFLARE_WAF_RULE_REFS.geoRedirect,
+        ref: 'daoyuan_wiki_site_geo_redirect',
         action: 'redirect',
         action_parameters: {
           from_value: {

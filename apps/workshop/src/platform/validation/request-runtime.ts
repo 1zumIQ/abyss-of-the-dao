@@ -4,9 +4,6 @@ import type {
   WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  getWorkshopWorkflowDispatchService,
-} from '@/platform/workflow-dispatch/runtime';
 
 import {
   createWorkshopValidationRequestService,
@@ -21,6 +18,7 @@ import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import { deferWorkshopScriptReviewAdmission } from '@/platform/script-review/admission';
 
 import { workshopValidationBindings } from './bindings';
+import { startWorkshopValidation } from './workflow-start';
 
 export function createWorkshopValidationRuntime(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
@@ -35,14 +33,7 @@ export function createWorkshopValidationRuntime(
         rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
       }),
     }),
-    Object.freeze({
-      async enqueueValidationRun(validationRunId: string) {
-        await getWorkshopWorkflowDispatchService().dispatch({
-          kind: 'validation',
-          validationRunId,
-        });
-      },
-    }),
+    (validationRunId) => startWorkshopValidation(validationRunId, environment),
     deferWorkshopCleanupOutbox,
     deferWorkshopScriptReviewAdmission,
   );

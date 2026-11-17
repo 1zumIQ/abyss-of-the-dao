@@ -9,7 +9,8 @@
     "vitest.config.ts",
     "src/**/*.d.ts",
     "src/**/*.test.ts",
-    "src/**/*.test.tsx"
+    "src/**/*.test.tsx",
+    "tooling/**/*.test.ts"
   ],
   "exclude": []
 }

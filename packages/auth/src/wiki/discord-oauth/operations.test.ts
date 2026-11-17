@@ -7,10 +7,31 @@ import {
   encodeDiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
-import { decryptDiscordSessionToken } from '@daoyuan/auth/wiki/session';
+import { decryptDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { createOAuthState, decryptOAuthState, oauthStateCookieName } from './oauth-state';
 import { startDiscordOAuth, startDiscordOAuthAttempt } from './start';
 import { completeDiscordOAuthCallback } from './callback';
+
+const rendering = vi.hoisted(() => ({ failNextSuccess: false }));
+vi.mock('./callback-response', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./callback-response')>();
+  return {
+    ...original,
+    createOAuthCallbackPages(headers: Parameters<typeof original.createOAuthCallbackPages>[0]) {
+      const pages = original.createOAuthCallbackPages(headers);
+      return {
+        ...pages,
+        createOAuthCallbackResponse(...args: Parameters<typeof pages.createOAuthCallbackResponse>) {
+          if (rendering.failNextSuccess && args[2].ok) {
+            rendering.failNextSuccess = false;
+            throw new Error('render failed');
+          }
+          return pages.createOAuthCallbackResponse(...args);
+        },
+      };
+    },
+  };
+});
 
 const config: DiscordOAuthRuntimeConfig = {
   environment: 'production',
@@ -80,6 +101,7 @@ function successfulDiscord() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rendering.failNextSuccess = false;
   external.claim.mockResolvedValue(DAOYUAN_WIKI_LEGAL_VERSION);
   dpop.claim.mockResolvedValue(attempt);
   external.complete.mockResolvedValue(true);
@@ -128,7 +150,7 @@ describe('OAuth completion', () => {
     const result = await callback(mode, { error: 'access_denied' });
     expect(result.sessionToken).toBeUndefined();
     expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: `${mode}-relay`, reason: 'attempt-unavailable' }), undefined);
-    expect(await result.response.text()).toContain('未能完成');
+    expect(await result.response.text()).toContain('失败，请返回原页面');
   });
 
   it('preserves browser sign-in when an external relay fails', async () => {
@@ -139,6 +161,18 @@ describe('OAuth completion', () => {
     await expect(decryptDiscordSessionToken(result.sessionToken!, config)).resolves.toMatchObject({ username: 'dao_user' });
     expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'external-relay' }), expect.any(Error));
     expect(await result.response.text()).not.toContain(result.sessionToken!);
+  });
+
+  it('keeps a completed external relay when the success page fails to render', async () => {
+    successfulDiscord();
+    rendering.failNextSuccess = true;
+    const result = await callback('external', { code: 'private-code' });
+    expect(external.complete).toHaveBeenCalledTimes(1);
+    expect(external.complete).toHaveBeenCalledWith(attemptId, expect.objectContaining({ ok: true }));
+    expect(reportFailure).toHaveBeenCalledTimes(1);
+    expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'callback-response' }), expect.any(Error));
+    expect(result.response.status).toBe(400);
+    expect(result.sessionToken).toBeUndefined();
   });
 
   it('issues a bound grant without a browser session', async () => {
@@ -196,8 +230,8 @@ describe('OAuth completion', () => {
 
     const page = await result.response.text();
     expect(result.response.status).toBe(400);
-    expect(page).toContain('This sign-in could not be verified.');
-    expect(page).toContain('无法验证本次登录。');
+    expect(page).toContain('Couldn’t verify sign-in');
+    expect(page).toContain('无法验证本次登录');
     expect(page).not.toContain('Sign-in has expired');
     for (const secret of [state, 'private-code', ...(token === undefined ? [] : [token])]) {
       expect(page).not.toContain(secret);

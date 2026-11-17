@@ -1,4 +1,4 @@
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   characterPathWithPortrait,

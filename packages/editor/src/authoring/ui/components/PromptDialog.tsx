@@ -9,8 +9,6 @@ import { InputGroupInput } from '@daoyuan/ui/input-group';
 import { useId, useRef, useState } from 'react';
 
 import {
-  WorkshopModal,
-  WorkshopModalClose,
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
@@ -18,6 +16,7 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 export interface PromptDialogProps {
   open: boolean;
@@ -110,11 +109,11 @@ function PromptDialogContent({
         ) : null}
       </WorkshopOverlayBody>
       <WorkshopOverlayFooter>
-        <WorkshopModalClose asChild>
+        <DialogClose asChild>
           <Button type="button" variant="outline" disabled={busy}>
             {cancelLabel}
           </Button>
-        </WorkshopModalClose>
+        </DialogClose>
         <Button
           type="button"
           variant={destructive ? 'destructive' : 'default'}
@@ -138,8 +137,8 @@ export function PromptDialog({
   ...contentProps
 }: PromptDialogProps) {
   return (
-    <WorkshopModal open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? <PromptDialogContent {...contentProps} /> : null}
-    </WorkshopModal>
+    </Dialog>
   );
 }

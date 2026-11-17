@@ -12,8 +12,8 @@ export type WorkerStart = Readonly<{
   repositoryRoot: string;
   runId: string;
   runDirectory: string;
-  /** Epoch milliseconds at which the operation's signal aborts. */
-  deadline: number;
+  /** Epoch milliseconds at which the operation's signal aborts; absent for streaming commands. */
+  deadline?: number;
   secretInput?: string;
   /** The target the capability runs for, found again from its declaration. */
   subject: SubjectReference;

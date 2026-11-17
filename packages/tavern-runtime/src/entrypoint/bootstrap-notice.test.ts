@@ -56,6 +56,17 @@ describe('Workshop bootstrap failure notice', () => {
     expect(message).toContain('[DaoYuan Workshop]');
   });
 
+  it('names the missing browser features and points to a browser update', () => {
+    const [message, title] = notice(new WorkshopBootstrapError(
+      'browser-capabilities-missing',
+      'Browser lacks features required by Workshop: structuredClone, MessageChannel',
+      'structuredClone, MessageChannel',
+    ));
+    expect(title).toContain('Browser not supported');
+    expect(message).toContain('structuredClone, MessageChannel');
+    expect(message).toContain('Update it');
+  });
+
   it('renders a capability failure without the template placeholder when the name is absent', () => {
     const [message] = notice(new WorkshopBootstrapError('host-api-missing', 'capability is missing'));
     expect(message).not.toContain('{capability}');

@@ -1,15 +1,15 @@
 import { attachCreatedResourceEntry } from './entry-resource-mutations';
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
   createDraftEntry,
   importDraftEntries,
   importDraftEntriesCommandSchema,
-  type DraftEntryIdentityFactory,
 } from './entry-mutations';
+import { type DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import {
   parseTavernJsonImport,
   type TavernJsonImportEntryCandidateV2,

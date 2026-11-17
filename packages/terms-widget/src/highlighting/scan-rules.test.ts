@@ -79,6 +79,7 @@ describe('scan rules', () => {
       skip: defaultSkipRules(),
     };
 
-    expect(() => validateScanRules(invalidRules)).toThrow('Invalid scan rule selector');
+    // The selector engine's SyntaxError is kept as the cause.
+    expect(() => validateScanRules(invalidRules)).toThrow(expect.objectContaining({ cause: expect.objectContaining({ name: 'SyntaxError' }) }));
   });
 });

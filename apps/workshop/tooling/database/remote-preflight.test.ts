@@ -149,6 +149,7 @@ describe('Workshop remote database preflight', () => {
     { serverVersionNum: '160009' },
     { serverVersionNum: '180000' },
   ])('fails closed when the target identity differs', async (overrides) => {
+    // Preflight errors carry their stable code as the message; there is no separate field.
     await expect(readWorkshopRemoteDatabasePreflight(session(overrides), {
       target: 'preview',
       expectedDatabaseName: 'workshop_preview',
@@ -179,7 +180,7 @@ describe('Workshop remote database preflight', () => {
       target: 'preview',
       expectedDatabaseName: 'workshop_preview',
       providerProjectId: 'project/unsafe',
-    })).rejects.toThrow();
+    })).rejects.toMatchObject({ name: 'ZodError', issues: [expect.objectContaining({ code: 'invalid_format' })] });
     await expect(readWorkshopRemoteDatabasePreflight(session({ tableCount: '3' }), {
       target: 'preview',
       expectedDatabaseName: 'workshop_preview',

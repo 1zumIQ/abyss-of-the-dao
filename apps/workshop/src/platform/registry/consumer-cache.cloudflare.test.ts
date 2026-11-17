@@ -13,9 +13,6 @@ vi.mock('next/cache', () => import('vinext/shims/cache'));
 vi.mock('#workshop/provider/cache-invalidation', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/cache-invalidation.ts')).href,
 ));
-vi.mock('#workshop/provider/runtime-environment', () => vi.importActual<Record<string, unknown>>(
-  pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/runtime-environment.ts')).href,
-));
 
 const { createWorkshopLocaleProxy } = await vi.importActual<{
   createWorkshopLocaleProxy: typeof import('@/proxy').createWorkshopLocaleProxy;

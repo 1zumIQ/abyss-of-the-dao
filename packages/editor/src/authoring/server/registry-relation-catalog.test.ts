@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopRegistryCardCatalogLoader,
-} from '@daoyuan/registry/server';
+} from '@daoyuan/registry/server/card-catalog';
 
 import {
   createWorkshopAuthoringRegistryRelationCatalog,

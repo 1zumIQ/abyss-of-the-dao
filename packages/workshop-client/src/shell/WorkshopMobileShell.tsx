@@ -74,6 +74,7 @@ export function WorkshopMobileShell({
       menuTriggerRef={menuTriggerRef}
       linkComponent={WorkshopMobileShellLink}
       navigationLabel={translateCopy("workshopmobileshell.daoyuanWorkshopTabNavigation")}
+      appearance="bar"
     >
       {children}
     </MobileShell>

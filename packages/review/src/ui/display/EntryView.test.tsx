@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 
+import { translate } from '@daoyuan/i18n/core';
+import { registryMessages } from '@daoyuan/registry/messages';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -8,6 +10,9 @@ import type {
 } from '@daoyuan/review/domain';
 
 import { EntryView } from './EntryView';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
@@ -74,6 +79,28 @@ function worldbookEntity(
   };
 }
 
+/** The value listed under an entry fact's term. */
+function fact(term: string): HTMLElement | undefined {
+  const index = screen.getAllByRole('term').findIndex((element) => element.textContent === term);
+  return index === -1 ? undefined : screen.getAllByRole('definition')[index];
+}
+
+const regex = {
+  id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+  scriptName: '清理空白',
+  disabled: true,
+  runOnEdit: true,
+  findRegex: '\\s+<script>alert(1)</script>',
+  trimStrings: [],
+  replaceString: ' ',
+  placement: [2, 5],
+  substituteRegex: 0,
+  minDepth: null,
+  maxDepth: 8,
+  markdownOnly: true,
+  promptOnly: false,
+};
+
 function entryOf(
   type: ReviewSubmissionEntryRawTransport['type'],
   content: unknown,
@@ -82,91 +109,121 @@ function entryOf(
 }
 
 describe('EntryView', () => {
-  it('renders a worldbook entry with badges, keywords, facts, body, and images', () => {
-    const view = render(
-      <EntryView
-        entry={entryOf('worldbook', worldbookEntity())}
-        submissionId={submissionId}
-      />,
-    );
+  describe('worldbook entry', () => {
+    function renderWorldbook(entity = worldbookEntity()) {
+      return render(<EntryView entry={entryOf('worldbook', entity)} submissionId={submissionId} />);
+    }
 
-    expect(screen.getByRole('heading', { name: '雪原' })).toBeInTheDocument();
-    expect(screen.getByText("Enable")).toBeInTheDocument();
-    expect(screen.getByText("Always active")).toBeInTheDocument();
-    expect(screen.getByText("Selective")).toBeInTheDocument();
-    expect(screen.getByText('snow')).toBeInTheDocument();
-    expect(screen.getByText('quiet')).toBeInTheDocument();
-    expect(screen.getByText('覆盖雪原场景')).toBeInTheDocument();
-    expect(screen.getByText("Before character definition")).toBeInTheDocument();
-    expect(screen.getByText('100')).toBeInTheDocument();
+    it('names the entry and shows its activation badges', () => {
+      renderWorldbook();
 
-    expect(screen.getAllByText(/A quiet field of snow/u).length)
-      .toBeGreaterThan(0);
-    expect(view.container.querySelector('script')).toBeNull();
+      expect(screen.getByRole('heading', { name: '雪原' })).toBeVisible();
+      for (const badge of ['worldbookentrycontent.enable', 'worldbookentrycontent.alwaysActive', 'worldbookentrycontent.selective'] as const) {
+        expect(screen.getByText(t(badge))).toBeVisible();
+      }
+    });
 
-    const thumbnail = screen.getByRole('img', { name: '雪原立绘' });
-    expect(thumbnail).toHaveAttribute(
-      'src',
-      `/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`,
-    );
-    const thumbnailLink = screen.getByRole('link', { name: /雪原立绘/u });
-    expect(thumbnailLink).toHaveAttribute('target', '_blank');
-    expect(thumbnailLink).toHaveAttribute('rel', 'noopener');
+    it('lists its keywords, note, position and order as facts', () => {
+      renderWorldbook();
 
-    expect(screen.getByText("Raw JSON")).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: "Open complete entry JSON" }),
-    ).toHaveAttribute(
-      'href',
-      `/workshop/api/review/submissions/${submissionId}/entries/${entryId}`,
-    );
+      expect(fact(t('worldbookentrycontent.primaryKeywords'))).toHaveTextContent(/snow.*field/u);
+      expect(fact(t('worldbookentrycontent.secondaryKeywords'))).toHaveTextContent('quiet');
+      expect(fact(t('worldbookentrycontent.note'))).toHaveTextContent('覆盖雪原场景');
+      expect(fact(t('worldbookentrycontent.insertionPosition')))
+        .toHaveTextContent(t('worldbookpositionlabels.beforeCharacterDefinition'));
+      expect(fact(t('worldbookentrycontent.insertionOrder'))).toHaveTextContent('100');
+    });
+
+    it('shows author content as inert text', () => {
+      const view = renderWorldbook();
+
+      expect(screen.getAllByText(/A quiet field of snow/u).length).toBeGreaterThan(0);
+      // Author markup must never become live DOM.
+      expect(view.container.querySelector('script')).toBeNull();
+    });
+
+    it('links each image thumbnail to its private preview in a new tab', () => {
+      renderWorldbook();
+
+      const preview = `/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`;
+      expect(screen.getByRole('img', { name: '雪原立绘' })).toHaveAttribute('src', preview);
+      const link = screen.getByRole('link', { name: /雪原立绘/u });
+      expect(link).toHaveAttribute('href', preview);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener');
+    });
+
+    it('offers the raw JSON and a link to the complete entry JSON', () => {
+      renderWorldbook();
+
+      expect(screen.getByText(t('reviewentryview.rawJson'))).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: t('reviewentryview.openCompleteEntryJson') }))
+        .toHaveAttribute('href', `/workshop/api/review/submissions/${submissionId}/entries/${entryId}`);
+    });
+
+    it.each([
+      [false, false],
+      [true, false],
+      [false, true],
+    ] as const)('warns until both recursion protections are set (exclude=%s, prevent=%s)', (exclude, prevent) => {
+      const entity = worldbookEntity();
+      entity.worldbook.extensions.exclude_recursion = exclude;
+      entity.worldbook.extensions.prevent_recursion = prevent;
+      renderWorldbook(entity);
+
+      expect(screen.getByText(t('worldbookentrycontent.enableRecursiveActivation'))).toBeVisible();
+      expect(screen.queryByText(t('worldbookentrycontent.recursionDisabled'))).not.toBeInTheDocument();
+      const on = t('worldbookentrycontent.on');
+      const off = t('worldbookentrycontent.off');
+      expect(fact(t('worldbookentrycontent.excludeRecursiveScan'))).toHaveTextContent(exclude ? on : off);
+      expect(fact(t('worldbookentrycontent.preventRecursiveTriggering'))).toHaveTextContent(prevent ? on : off);
+    });
+
+    it('says recursion is disabled once both protections are set', () => {
+      const entity = worldbookEntity();
+      entity.worldbook.extensions.exclude_recursion = true;
+      entity.worldbook.extensions.prevent_recursion = true;
+      renderWorldbook(entity);
+
+      expect(screen.getByText(t('worldbookentrycontent.recursionDisabled'))).toBeVisible();
+      expect(screen.queryByText(t('worldbookentrycontent.enableRecursiveActivation'))).not.toBeInTheDocument();
+    });
   });
 
   it('renders a character entry through the same entity shape', () => {
-    render(
-      <EntryView
-        entry={entryOf('character', worldbookEntity({ constant: false }))}
-        submissionId={submissionId}
-      />,
-    );
+    render(<EntryView entry={entryOf('character', worldbookEntity({ constant: false }))} submissionId={submissionId} />);
 
-    expect(screen.getByRole('heading', { name: '雪原' })).toBeInTheDocument();
-    expect(screen.getByText("Before character definition")).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '雪原' })).toBeVisible();
+    expect(fact(t('worldbookentrycontent.insertionPosition')))
+      .toHaveTextContent(t('worldbookpositionlabels.beforeCharacterDefinition'));
   });
 
-  it('renders a regex entry with state badges, patterns, and placement labels', () => {
-    const regex = {
-      id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
-      scriptName: '清理空白',
-      disabled: true,
-      runOnEdit: true,
-      findRegex: '\\s+<script>alert(1)</script>',
-      trimStrings: [],
-      replaceString: ' ',
-      placement: [2, 5],
-      substituteRegex: 0,
-      minDepth: null,
-      maxDepth: 8,
-      markdownOnly: true,
-      promptOnly: false,
-    };
-    const view = render(
-      <EntryView
-        entry={entryOf('regex', regex)}
-        submissionId={submissionId}
-      />,
-    );
+  describe('regex entry', () => {
+    it('shows only the state badges that are set', () => {
+      render(<EntryView entry={entryOf('regex', regex)} submissionId={submissionId} />);
 
-    expect(screen.getByRole('heading', { name: '清理空白' })).toBeInTheDocument();
-    expect(screen.getByText("Disable")).toBeInTheDocument();
-    expect(screen.getByText("Run while editing")).toBeInTheDocument();
-    expect(screen.getByText("Markdown only")).toBeInTheDocument();
-    expect(screen.queryByText("Prompt only")).not.toBeInTheDocument();
-    expect(screen.getByText(/AI output/ui)).toBeInTheDocument();
-    expect(screen.getByText(/Worldbook/ui)).toBeInTheDocument();
-    expect(screen.getByText(/Unlimited ~ 8/u)).toBeInTheDocument();
-    expect(screen.getByText(regex.findRegex)).toBeInTheDocument();
-    expect(view.container.querySelector('script')).toBeNull();
+      expect(screen.getByRole('heading', { name: '清理空白' })).toBeVisible();
+      expect(screen.getByText(t('worldbookentrycontent.disable'))).toBeVisible();
+      expect(screen.getByText(t('regexentrycontent.runWhileEditing'))).toBeVisible();
+      expect(screen.getByText(t('regexentrycontent.markdownOnly'))).toBeVisible();
+      expect(screen.queryByText(t('regexentrycontent.promptOnly'))).not.toBeInTheDocument();
+    });
+
+    it('names where it applies and its depth range', () => {
+      render(<EntryView entry={entryOf('regex', regex)} submissionId={submissionId} />);
+
+      const appliesTo = fact(t('regexentrycontent.appliesTo'));
+      expect(appliesTo).toHaveTextContent(t('regexplacementlabels.aiOutput'));
+      expect(appliesTo).toHaveTextContent(t('regexplacementlabels.worldbook'));
+      expect(fact(t('regexentrycontent.depthRange'))).toHaveTextContent(`${t('formatdepthrange.unlimited')} ~ 8`);
+    });
+
+    it('shows its find pattern as inert text', () => {
+      const view = render(<EntryView entry={entryOf('regex', regex)} submissionId={submissionId} />);
+
+      expect(screen.getByText(regex.findRegex)).toBeVisible();
+      expect(view.container.querySelector('script')).toBeNull();
+    });
   });
 
   it('renders a script entry as inert code, buttons and data', () => {
@@ -186,74 +243,35 @@ describe('EntryView', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Round counter' })).toBeInTheDocument();
-    expect(screen.getByText('Enable')).toBeInTheDocument();
-    expect(screen.getByText(/globalThis\.__reviewScriptRan/u, { selector: '.c-pub-content__source code' }).textContent)
-      .toBe(code);
-    expect(screen.getByText('Reset · Hidden')).toBeInTheDocument();
-    expect(screen.getByText(/"rounds": 3/u, { selector: '.c-pub-content__source code' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Round counter' })).toBeVisible();
+    const sources = screen.getAllByRole('code').map((element) => element.textContent);
+    expect(sources).toContain(code);
+    expect(sources.some((source) => /"rounds": 3/u.test(source ?? ''))).toBe(true);
+    expect(screen.getByText(`Reset · ${translate(registryMessages, 'en', 'script_button_hidden')}`)).toBeVisible();
+    // Author code must never become live DOM or run.
     expect(view.container.querySelector('script, iframe, img')).toBeNull();
     expect((globalThis as { __reviewScriptRan?: boolean }).__reviewScriptRan).toBeUndefined();
   });
 
   it('falls back to a visible raw JSON view when the content does not match the schema', () => {
-    render(
-      <EntryView
-        entry={entryOf('worldbook', { bogus: true })}
-        submissionId={submissionId}
-      />,
-    );
+    render(<EntryView entry={entryOf('worldbook', { bogus: true })} submissionId={submissionId} />);
 
-    expect(screen.getByText(/cannot be previewed/u)).toBeInTheDocument();
-    expect(screen.getByText(/"bogus": true/u)).toBeInTheDocument();
-    expect(screen.queryByText("Raw JSON")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: "Open complete entry JSON" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(t('reviewentryview.theEntryDoesNotMatchTheCurrentStructureShowing'))).toBeVisible();
+    expect(screen.getByText(/"bogus": true/u)).toBeVisible();
+    expect(screen.queryByText(t('reviewentryview.rawJson'))).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: t('reviewentryview.openCompleteEntryJson') })).toBeVisible();
   });
 
   it('keeps author-controlled HTML and CSS inert in the raw JSON fallback', () => {
-    const html = '<img src=x onerror=alert(1)>';
-    const css = '</style><style>body{display:none}</style>';
     const view = render(
       <EntryView
-        entry={entryOf('worldbook', { html, css })}
+        entry={entryOf('worldbook', { html: '<img src=x onerror=alert(1)>', css: '</style><style>body{display:none}</style>' })}
         submissionId={submissionId}
       />,
     );
 
-    expect(screen.getByText(/onerror=alert\(1\)/u)).toBeInTheDocument();
-    expect(screen.getByText(/body\{display:none\}/u)).toBeInTheDocument();
+    expect(screen.getByText(/onerror=alert\(1\)/u)).toBeVisible();
+    expect(screen.getByText(/body\{display:none\}/u)).toBeVisible();
     expect(view.container.querySelector('img, style, script')).toBeNull();
-  });
-
-  it.each([
-    [false, false],
-    [true, false],
-    [false, true],
-  ] as const)('warns until both recursion protections are set (exclude=%s, prevent=%s)', (exclude, prevent) => {
-    const entity = worldbookEntity();
-    entity.worldbook.extensions.exclude_recursion = exclude;
-    entity.worldbook.extensions.prevent_recursion = prevent;
-
-    const { rerender } = render(
-      <EntryView
-        entry={entryOf('worldbook', entity)}
-        submissionId={submissionId}
-      />,
-    );
-
-    expect(screen.getByText('Enable recursive activation')).toBeVisible();
-    expect(screen.queryByText('Recursion disabled')).not.toBeInTheDocument();
-    expect(screen.getByText('Exclude recursive scan')).toBeVisible();
-    expect(screen.getByText('Prevent recursive triggering')).toBeVisible();
-
-    const protectedEntity = worldbookEntity();
-    protectedEntity.worldbook.extensions.exclude_recursion = true;
-    protectedEntity.worldbook.extensions.prevent_recursion = true;
-    rerender(<EntryView entry={entryOf('worldbook', protectedEntity)} submissionId={submissionId} />);
-
-    expect(screen.getByText('Recursion disabled')).toBeVisible();
-    expect(screen.queryByText('Enable recursive activation')).not.toBeInTheDocument();
   });
 });

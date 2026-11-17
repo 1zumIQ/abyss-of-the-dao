@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   type WorkshopRegistryCardCatalogLoader,
-} from '@daoyuan/registry/server';
+} from '@daoyuan/registry/server/card-catalog';
 
 export type WorkshopAuthoringRelationCatalog<Transaction> = Readonly<{
   areAvailableTargets: (

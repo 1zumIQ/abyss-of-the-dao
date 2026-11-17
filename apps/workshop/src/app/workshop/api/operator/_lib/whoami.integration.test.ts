@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import {
   createDrizzleWorkshopOperatorProfileReader,
 } from '@daoyuan/workshop-governance/identity/server/operator-profile';
@@ -35,6 +33,7 @@ describe('Workshop operator whoami', () => {
       values ('01890d57-02d8-7cc1-98a1-123456789abe', $1, 'admin', 'bootstrap')
     `, [profileId]);
     const whoami = createWorkshopOperatorWhoamiHandler({
+      admit: async () => {},
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
         DAOYUAN_ENVIRONMENT: 'preview',

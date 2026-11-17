@@ -4,12 +4,9 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import {
-  labelSchema,
-  packageIdSchemaV1,
-  packageVersionSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
 import { ruleVersionSchema } from '@daoyuan/rule-engine/engine';
 
@@ -99,7 +96,7 @@ export const validationInfrastructureFailureSchemaV1 = z.strictObject({
     'rule_execution_failed',
     'rule_execution_timed_out',
   ]),
-  message: labelSchema.max(512),
+  message: workshopNormalizedLabelSchema.max(512),
   retryable: z.boolean(),
   failedRuleId: validationRuleIdSchema.optional(),
 });

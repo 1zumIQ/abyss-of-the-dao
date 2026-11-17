@@ -8,7 +8,7 @@ import {
 describe('publication Workflow error projection', () => {
   it('preserves an authentic persisted terminal failure', () => {
     const error = new PublicationWorkflowTerminalError(
-      { owner: 'core', phase: 'build_artifact' },
+      'build_artifact',
       {
         code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
         classification: 'infrastructure',

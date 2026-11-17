@@ -52,7 +52,7 @@ describe('Workshop modal embed states', () => {
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(/Operation：render_embed_entry/u)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: "Try again" }));
+    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
     expect(retry).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });

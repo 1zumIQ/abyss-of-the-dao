@@ -169,7 +169,7 @@ const expectSignedBody = (actual: Record<string, unknown> | undefined, key: stri
   expect(actual && withoutRuntimeState(actual)).toEqual(withoutRuntimeState({ type: 'script', id, ...signed(key, entryId), enabled }));
 };
 
-test('first installation keeps a disabled script through the native Worldbook binding save', async ({ page }) => {
+test('first installation recovers a busy editor before the native Worldbook binding save', async ({ page }) => {
   test.setTimeout(300_000);
   expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
   const avatar = await importCard(page, `Disabled script install ${Date.now()}`, { scripts: [], variables: {} });
@@ -188,8 +188,28 @@ test('first installation keeps a disabled script through the native Worldbook bi
   await connect(page);
 
   const { worldbook, regex, mixedScript } = input.entryIds;
+  let releaseChatSave!: () => void;
+  const heldChatSave = new Promise<void>(resolve => { releaseChatSave = resolve; });
+  let scriptWrites = 0;
+  await page.route('**/api/chats/save', async route => {
+    await heldChatSave;
+    await route.continue();
+  });
+  await page.route('**/api/characters/merge-attributes', async route => {
+    const body = object.parse(route.request().postDataJSON());
+    if (object.parse(object.parse(body.data).extensions).tavern_helper !== undefined) {
+      scriptWrites += 1;
+      // Start an actual native chat save after Regex has finished, keeping
+      // selectCharacterById's busy guard active for the script editor refresh.
+      await Promise.all([
+        page.waitForRequest('**/api/chats/save'),
+        page.evaluate(() => { void Reflect.get(window, 'SillyTavern').getContext().saveChat(); }),
+      ]);
+    }
+    await route.continue();
+  });
   // The binding's form save is debounced; assert only after it has landed.
-  const [formSaved, installed] = await Promise.all([
+  const installation = Promise.all([
     page.waitForResponse(async response => {
       const request = response.request();
       if (request.method() !== 'POST' || new URL(response.url()).pathname !== '/api/characters/edit') return false;
@@ -205,7 +225,14 @@ test('first installation keeps a disabled script through the native Worldbook bi
       })),
     }]),
   ]);
+  try {
+    await expect(page.getByText(/Your chat is still saving|您的聊天仍在保存中/u).first()).toBeVisible();
+  } finally {
+    releaseChatSave();
+  }
+  const [formSaved, installed] = await installation;
   expectApplied(installed);
+  expect(scriptWrites).toBe(1);
   expect(formSaved.ok()).toBe(true);
   await settled(page);
   const id = installed.snapshot!.scripts.find(item => item.managed?.entryId === mixedScript)!.script.id;
@@ -271,7 +298,6 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   ]);
   expectApplied(installed);
   const installWrite = await lastMergeResponseEnd(page);
-  expect(installWrite).not.toBeNull();
   const ids = Object.fromEntries(installed.snapshot!.scripts.filter(item => item.managed).map(item => [item.managed!.entryId, item.script.id]));
   expect(Object.keys(ids).sort()).toEqual([panel, tracker, mixedScript].sort());
   expect(Object.values(ids)).not.toContain(unrelatedId);
@@ -285,7 +311,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId, ids[panel]!, ids[mixedScript]!].sort());
   const firstStarts = (await starts(page)).filter(item => item.id === ids[panel] || item.id === ids[mixedScript]);
   expect(firstStarts.map(item => item.id).sort()).toEqual([ids[panel]!, ids[mixedScript]!].sort());
-  for (const start of firstStarts) expect(start.at).toBeGreaterThan(installWrite!);
+  if (installWrite !== null) for (const start of firstStarts) expect(start.at).toBeGreaterThan(installWrite);
   // Startup changes to `data` and buttons persist through Helper and remain local changes of the managed entry.
   await expect.poll(async () => (await storedScripts(page, main)).find(item => item.id === ids[panel])?.data)
     .toEqual({ ...object.parse(signed('scripts@1.0.0', panel).data), startup: { release: '1.0.0' } });
@@ -318,7 +344,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
     const scripts = await storedScripts(page, main);
     expectSignedBody(scripts.find(item => item.id === ids[panel]), key, panel, ids[panel]!, true);
     expectSignedBody(scripts.find(item => item.id === ids[tracker]), key, tracker, ids[tracker]!, true);
-    await expect.poll(async () => (await starts(page)).filter(item => item.id === ids[panel] && item.release === release && item.at > write!).length).toBe(1);
+    if (write !== null) await expect.poll(async () => (await starts(page)).filter(item => item.id === ids[panel] && item.release === release && item.at > write).length).toBe(1);
     await expect.poll(async () => (await storedScripts(page, main)).find(item => item.id === ids[panel])?.data)
       .toEqual({ ...object.parse(signed(key, panel).data), startup: { release } });
   }

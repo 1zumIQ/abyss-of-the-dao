@@ -1,21 +1,35 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { SWRConfig } from 'swr';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import type { ReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
 import type { ReviewDiffMetadataTransportV1 } from '@daoyuan/review/domain';
 
+import {
+  reviewClientMessages as clientMessages,
+  reviewDisplayMessages as displayMessages,
+} from '@daoyuan/review/testing/messages';
+
+import { messages } from './messages';
 import { DiffData } from './DiffData';
 
-const mocks = vi.hoisted(() => ({
-  getReviewSubmissionDiff: vi.fn(),
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const tc = (key: keyof typeof clientMessages.en, parameters?: MessageParameters) => (
+  translate(clientMessages, 'en', key, parameters)
+);
+const td = (key: keyof typeof displayMessages.en, parameters?: MessageParameters) => (
+  translate(displayMessages, 'en', key, parameters)
+);
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const diffPath = `/workshop/api/review/submissions/${submissionId}/diff`;
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
+const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
 const currentPackage = {
   type: 'mod' as const,
   id: `mod:pub_v1_${'a'.repeat(32)}.snow`,
@@ -24,34 +38,24 @@ const currentPackage = {
   displayName: 'Snow',
   publisherId: `pub_v1_${'a'.repeat(32)}`,
 };
-const summary = {
-  packageFieldChanges: 1,
-  relationChanges: 0,
-  entryChanges: 1,
-  assetChanges: 0,
-  textFileChanges: 0,
-};
 const metadata: ReviewDiffMetadataTransportV1 = {
   isInitialRelease: true,
   baselinePackage: null,
   currentPackage,
-  summary,
+  summary: {
+    packageFieldChanges: 1,
+    relationChanges: 0,
+    entryChanges: 1,
+    assetChanges: 0,
+    textFileChanges: 0,
+  },
 };
 const diff: ReviewDiffDataTransport = {
   ...metadata,
   contentVersion: 2,
-  packageChanges: [{
-    kind: 'added',
-    pointer: '/displayName',
-    after: 'Snow',
-  }],
+  packageChanges: [{ kind: 'added', pointer: '/displayName', after: 'Snow' }],
   relationChanges: [],
-  entryChanges: [{
-    kind: 'added',
-    entryId,
-    afterType: 'worldbook',
-    afterIndex: 0,
-  }],
+  entryChanges: [{ kind: 'added', entryId, afterType: 'worldbook', afterIndex: 0 }],
   assetChanges: [],
   readmeChange: null,
   styleChanges: [],
@@ -66,68 +70,100 @@ const diff: ReviewDiffDataTransport = {
   },
 };
 
-vi.mock('./client', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./client')>(),
-  getReviewSubmissionDiff: mocks.getReviewSubmissionDiff,
-}));
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(
+  JSON.stringify(body),
+  { status, headers: { 'Content-Type': 'application/json', ...headers } },
+);
+const diffResponse = (data: ReviewDiffDataTransport) => json(200, { schemaVersion: 2, data });
+const unavailable = () => json(
+  503,
+  { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'Private provider detail' } },
+  { 'X-Workshop-Failure-Id': failureId },
+);
+
+/** Diff reads as the browser sends them, answered in order; the last answer repeats. */
+function serveDiff(...responses: (() => Response)[]) {
+  const fetchStub = vi.fn(async (_input: RequestInfo | URL) => (
+    responses.length > 1 ? responses.shift()! : responses[0]!
+  )());
+  vi.stubGlobal('fetch', fetchStub);
+  return fetchStub;
+}
+
+function renderDiff() {
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+      <DiffData metadata={metadata} submissionId={submissionId} />
+    </SWRConfig>,
+  );
+}
+
+const expand = () => {
+  fireEvent.click(screen.getByRole('button', { name: t('reviewdiffdata.viewCompleteDiff') }));
+};
+const summary = () => screen.getByRole('region', { name: td('reviewdiffsummary.changeSummary') });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('DiffData', () => {
-  it('loads the complete diff on expansion and recovers a failed read without losing the summary', async () => {
-    const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
-    mocks.getReviewSubmissionDiff
-      .mockRejectedValueOnce(new WorkshopDataError(
-        'http',
-        'Private provider detail',
-        503,
-        'SERVICE_UNAVAILABLE',
-        null,
-        failureId,
-      ))
-      .mockResolvedValue(diff);
-    render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-        <DiffData metadata={metadata} submissionId={submissionId} />
-      </SWRConfig>,
-    );
+  it('reads the complete diff only on expansion', async () => {
+    const fetchStub = serveDiff(() => diffResponse(diff));
+    renderDiff();
+    expect(summary()).toBeInTheDocument();
+    expect(fetchStub).not.toHaveBeenCalled();
 
-    expect(screen.queryByText('/displayName')).not.toBeInTheDocument();
-    expect(mocks.getReviewSubmissionDiff).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
+    expand();
 
-    expect(await screen.findByRole('heading', { name: /temporarily unavailable/u }))
+    expect(await screen.findByRole('tab', { name: (name) => name.startsWith(tc('diffTabs.workInformation')) }))
       .toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(/include this page link in your report/u);
-    fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
-    expect(screen.getByText(/Error code/u)).toHaveTextContent('SERVICE_UNAVAILABLE');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-
-    expect(await screen.findByRole('tab', { name: /Work information/ui })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Entry/ui })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: (name) => name.startsWith(tc('reviewsubmissionmodal.entry')) }))
+      .toBeInTheDocument();
     expect(screen.getByText('/displayName')).toBeInTheDocument();
-    expect(mocks.getReviewSubmissionDiff).toHaveBeenCalledWith(submissionId);
+    expect(fetchStub).toHaveBeenCalledWith(diffPath, expect.anything());
+  });
+
+  it('keeps the summary and offers diagnostics when the complete diff cannot be read', async () => {
+    serveDiff(unavailable);
+    renderDiff();
+
+    expand();
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('heading', { name: t('reviewerrorview.reviewDataIsTemporarilyUnavailable') }))
+      .toBeInTheDocument();
+    expect(alert).toHaveTextContent(t('reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf'));
+    expect(summary()).toBeInTheDocument();
+    // The diagnostics disclosure and its labels are the shared failure details' copy, owned by workshop-client.
+    fireEvent.click(within(alert).getByText('Diagnostics · copy for support'));
+    expect(within(alert).getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
+    expect(within(alert).getByText(/Error code/u)).toHaveTextContent('SERVICE_UNAVAILABLE');
+  });
+
+  it('recovers a failed read on retry', async () => {
+    const fetchStub = serveDiff(unavailable, () => diffResponse(diff));
+    renderDiff();
+    expand();
+    const alert = await screen.findByRole('alert');
+
+    // "Try again" is the shared failure state's copy, owned by workshop-client.
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('/displayName')).toBeInTheDocument();
+    expect(fetchStub).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the summary instead of rendering a complete diff for a different version', async () => {
-    mocks.getReviewSubmissionDiff.mockResolvedValue({
-      ...diff,
-      currentPackage: { ...currentPackage, version: '2.0.0' },
-    });
-    render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <DiffData metadata={metadata} submissionId={submissionId} />
-      </SWRConfig>,
-    );
+    serveDiff(() => diffResponse({ ...diff, currentPackage: { ...currentPackage, version: '2.0.0' } }));
+    renderDiff();
 
-    fireEvent.click(screen.getByRole('button', { name: 'View complete diff' }));
+    expand();
 
-    expect(await screen.findByRole('heading', { name: /needs to refresh/u }))
-      .toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /summary/u })).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(summary()).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
+    fireEvent.click(within(alert).getByText('Diagnostics · copy for support'));
+    expect(within(alert).getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
   });
 });

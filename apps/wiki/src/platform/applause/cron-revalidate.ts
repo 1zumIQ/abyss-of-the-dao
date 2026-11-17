@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { revalidatePath } from 'next/cache';
+import { secretsEqual } from '@daoyuan/crypto/secret';
 import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
@@ -26,7 +27,7 @@ export function isAuthorizedCronRequest(
   const token = readCronToken(env);
   if (!token) return false;
   const header = request.headers.get(APPLAUSE_CRON_TOKEN_HEADER);
-  return header === token;
+  return header !== null && secretsEqual(header, token);
 }
 
 export function buildWeeklyCronRequest(origin: string, token: string): Request {
@@ -137,7 +138,8 @@ export async function dispatchWeeklyCronRevalidation(
 
 /**
  * Invalidates both locales of the Gallery page route (whose previous-week Top N
- * changes at the Beijing Monday boundary) and the rankings layout subtree.
+ * changes at the Beijing Monday boundary) and every page of the rankings
+ * subtree, whose layout-scoped tag each of them carries without a layout file.
  * Matching cached pages regenerate on demand; closed periods render
  * identical content and simply re-fill.
  */

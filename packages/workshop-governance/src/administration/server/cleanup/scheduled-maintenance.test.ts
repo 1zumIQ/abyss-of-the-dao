@@ -76,10 +76,10 @@ describe('Workshop scheduled maintenance', () => {
 
     const result = await runScheduled(0, 'preview');
 
-    expect(result.assetExpiry.status).toBe('fulfilled');
-    expect(result.assetGc.status).toBe('rejected');
-    expect(result.publicationCleanup.status).toBe('fulfilled');
-    expect(result.scriptReviewReportCleanup.status).toBe('fulfilled');
+    expect(result.cleanup.asset_expiry.status).toBe('fulfilled');
+    expect(result.cleanup.asset_gc.status).toBe('rejected');
+    expect(result.cleanup.publication_cleanup.status).toBe('fulfilled');
+    expect(result.cleanup.script_review_report_cleanup.status).toBe('fulfilled');
     expect(result.registry.status).toBe('fulfilled');
     expect(mocks.registry).toHaveBeenCalledOnce();
     expect(mocks.reconcile.mock.calls.map(([topic]) => topic)).toEqual([
@@ -108,12 +108,12 @@ describe('Workshop scheduled maintenance', () => {
       uploadIntentId, plannedAt: '2030-01-01T01:00:00.000Z',
     });
     mocks.overduePrivateObject.mockResolvedValue({
-      privateObjectId, plannedAt: '2030-01-01T01:30:00.000Z', attemptCount: 4,
+      privateObjectId, plannedAt: '2030-01-01T01:30:00.000Z',
     });
 
     const result = await runScheduled(scheduledAt, 'production');
 
-    expect(result.assetExpiry.status).toBe('fulfilled');
+    expect(result.cleanup.asset_expiry.status).toBe('fulfilled');
     expect(mocks.overdueUpload).toHaveBeenCalledOnce();
     // The warning names the oldest overdue item and how far behind it is.
     expect(mocks.report).toHaveBeenCalledWith(
@@ -139,7 +139,7 @@ describe('Workshop scheduled maintenance', () => {
           kind: 'CleanupLaneOverdue',
           counters: {
             overdueSeconds: expect.toSatisfy((value: number) => value >= 1_800),
-            attemptCount: 4,
+
           },
         },
       }),
@@ -154,12 +154,12 @@ describe('Workshop scheduled maintenance', () => {
     mocks.overdueScriptReviewReport.mockResolvedValue({
       packageRecordId,
       plannedAt: '2030-01-01T02:30:00.000Z',
-      attemptCount: 3,
+
     });
 
     const result = await runScheduled(scheduledAt, 'preview');
 
-    expect(result.scriptReviewReportCleanup.status).toBe('fulfilled');
+    expect(result.cleanup.script_review_report_cleanup.status).toBe('fulfilled');
     expect(mocks.overdueScriptReviewReport).toHaveBeenCalledWith(
       scriptReviewReportReaders,
       expect.anything(),
@@ -177,7 +177,7 @@ describe('Workshop scheduled maintenance', () => {
           kind: 'CleanupLaneOverdue',
           counters: {
             overdueSeconds: expect.toSatisfy((value: number) => value >= 9_000),
-            attemptCount: 3,
+
           },
         },
       }),
@@ -191,12 +191,12 @@ describe('Workshop scheduled maintenance', () => {
 
     const result = await runScheduled(0, 'preview');
 
-    expect(result.assetExpiry.status).toBe('fulfilled');
-    expect(result.assetGc).toMatchObject({
+    expect(result.cleanup.asset_expiry.status).toBe('fulfilled');
+    expect(result.cleanup.asset_gc).toMatchObject({
       status: 'rejected',
       reason: expect.objectContaining({ message: 'Cleanup evidence unavailable' }),
     });
-    expect(result.publicationCleanup.status).toBe('fulfilled');
+    expect(result.cleanup.publication_cleanup.status).toBe('fulfilled');
     expect(result.registry.status).toBe('fulfilled');
     expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
       operation: 'reconcile_asset_gc_outbox',
@@ -210,9 +210,9 @@ describe('Workshop scheduled maintenance', () => {
 
     const result = await runScheduled(0, 'preview');
 
-    expect(result.assetExpiry.status).toBe('fulfilled');
-    expect(result.assetGc.status).toBe('fulfilled');
-    expect(result.publicationCleanup.status).toBe('fulfilled');
+    expect(result.cleanup.asset_expiry.status).toBe('fulfilled');
+    expect(result.cleanup.asset_gc.status).toBe('fulfilled');
+    expect(result.cleanup.publication_cleanup.status).toBe('fulfilled');
     expect(result.registry).toMatchObject({
       status: 'rejected',
       reason: expect.objectContaining({ message: 'Registry Queue send failed' }),

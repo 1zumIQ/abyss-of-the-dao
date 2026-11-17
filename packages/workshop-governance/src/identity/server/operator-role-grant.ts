@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
   workshopRoleGrantIdSchema,

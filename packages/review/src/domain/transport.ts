@@ -1,26 +1,29 @@
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { z } from 'zod';
 
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  dlcPackageSchemaV1,
-  draftStylePathSchemaV1,
   entryIdSchema,
-  labelSchema,
-  modPackageSchemaV1,
-  normalizedTextSchema,
-  packageIdentitySchemaV1,
   packageSummaryInputSchema,
+  packageIdSchemaV1,
+} from '@daoyuan/domain/mod-content/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import {
+  packageIdentitySchemaV1,
+  packageTypeSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/manifest';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   workshopEntryKindSchemaAt,
@@ -39,14 +42,20 @@ import {
   reviewDiffDataTransportSchemaV2,
   reviewDiffSummarySchemaV1,
 } from '@daoyuan/domain/content-diff';
-import { workshopRoleSchema } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  workshopPublisherReferenceSchemaV1,
+  workshopRoleSchema,
+} from '@daoyuan/workshop-governance/identity/domain';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
+import {
+  MAX_REVIEW_PRESENCE_REVIEWERS,
+  reviewPresenceReviewerTransportSchemaV1,
+} from './presence';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
 } from '@daoyuan/publication/domain/release-publication';
-import {
-  ResolverVersion,
-} from '@daoyuan/domain/resolution';
+import { ResolverVersion } from '@daoyuan/domain/resolution/contracts';
 import {
   submissionContentDataSchemaV1,
 } from '@daoyuan/domain/submission/content';
@@ -60,6 +69,7 @@ import {
   MAX_REVIEW_QUEUE_PAGE_SIZE,
   MAX_REVIEW_REASON_CHARS,
   reviewQueueCursorSchemaV1,
+  reviewQueueLaneCountsSchemaV1,
   reviewDecisionActionSchemaV1,
   reviewSubmissionIdSchema,
   reviewValidationStaleReasonSchemaV1,
@@ -68,7 +78,6 @@ import {
 
 export const WORKSHOP_REVIEW_SECTION_PAGE_SIZE = 100;
 export const WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS = 512;
-export const WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES = 32 * 1_024;
 export const WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES = 32 * 1_024;
 
 const utf8Encoder = new TextEncoder();
@@ -80,10 +89,10 @@ const boundedReviewSourcePreviewSchemaV1 = z.string()
     'Review source preview exceeds its UTF-8 byte limit',
   );
 const boundedReviewMarkdownPreviewSchemaV1 = normalizedTextSchema
-  .max(WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES)
+  .max(MAX_README_PREVIEW_BYTES)
   .refine(
     (value) => utf8Encoder.encode(value).byteLength
-      <= WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
+      <= MAX_README_PREVIEW_BYTES,
     'Review README preview exceeds its UTF-8 byte limit',
   );
 
@@ -121,11 +130,6 @@ function validateReviewPreviewLength(
   }
 }
 
-const reviewPackageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
-
 /**
  * Browser-safe Review transport. Internal profile identifiers remain available
  * to persistence and audit code, but must be projected away before an RSC or
@@ -141,14 +145,14 @@ const reviewSubmissionOwnerTransportSchemaV1 = z.discriminatedUnion('kind', [
 
 export const reviewQueueItemTransportSchemaV1 = z.object({
   submissionId: reviewSubmissionIdSchema,
-  packageId: reviewPackageIdSchemaV1,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
-  packageType: z.enum(['dlc', 'mod']),
-  displayName: labelSchema,
+  packageType: packageTypeSchemaV1,
+  displayName: workshopNormalizedLabelSchema,
   owner: reviewSubmissionOwnerTransportSchemaV1,
   submittedAt: z.iso.datetime({ offset: true }),
 }).superRefine(({ packageId, packageType, owner }, context) => {
-  if (!packageId.startsWith(`${packageType}:`)) {
+  if (workshopPackageTypeOf(packageId) !== packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -167,24 +171,67 @@ export const reviewQueueItemTransportSchemaV1 = z.object({
   }
 });
 
+/** The package types a viewer reviews, in canonical order; a reviewer has MOD only. */
+export const reviewAllowedPackageTypesSchemaV1 = z.array(packageTypeSchemaV1)
+  .min(1)
+  .max(WORKSHOP_PACKAGE_TYPES.length)
+  .superRefine((types, context) => {
+    if (
+      new Set(types).size !== types.length
+      || types.some((type, index) => (
+        index > 0
+        && WORKSHOP_PACKAGE_TYPES.indexOf(type) < WORKSHOP_PACKAGE_TYPES.indexOf(types[index - 1]!)
+      ))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Allowed review package types must be unique and canonical',
+      });
+    }
+  });
+
+const reviewCountTransportSchema = z.number().int().nonnegative().safe();
+
+/**
+ * A waiting submission as the desk lists it: the submission, its publisher by name, whether it
+ * is a new work or an update and from which version, its submission-time checks, and what it
+ * carries. Per-row diff sizes are not here: they need the full content and its baseline.
+ */
+export const reviewQueueRowTransportSchemaV1 = z.object({
+  submission: reviewQueueItemTransportSchemaV1,
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
+  baseVersion: packageVersionSchema.nullable(),
+  checks: z.object({
+    warningCount: reviewCountTransportSchema,
+    infoCount: reviewCountTransportSchema,
+    staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
+  }),
+  contents: z.object({
+    imageCount: reviewCountTransportSchema,
+    scriptCount: reviewCountTransportSchema,
+    regexCount: reviewCountTransportSchema,
+  }),
+  /** Who has the submission open, most recently seen first; a second decision fails. */
+  reviewers: z.array(reviewPresenceReviewerTransportSchemaV1).max(MAX_REVIEW_PRESENCE_REVIEWERS),
+}).superRefine(({ submission, publisher }, context) => {
+  if ((submission.packageType === 'dlc') !== (publisher === null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publisher'],
+      message: 'Official DLC has no publisher while a MOD names its own',
+    });
+  }
+});
+
+/**
+ * The desk's Waiting tab: one oldest-first page of a lane with every lane's count. A
+ * first-party page projection (schema evolution §2.1), changed in place; shipped bytes are
+ * rejected and an open desk refreshes.
+ */
 export const reviewQueueTransportSchemaV1 = z.object({
-  allowedPackageTypes: z.array(z.enum(['mod', 'dlc']))
-    .min(1)
-    .max(2)
-    .superRefine((types, context) => {
-      if (
-        new Set(types).size !== types.length
-        || types.some((type, index) => (
-          ({ mod: 0, dlc: 1 })[type] < ({ mod: 0, dlc: 1 })[types[index - 1]!]
-        ))
-      ) {
-        context.addIssue({
-          code: 'custom',
-          message: 'Allowed review package types must be unique and canonical',
-        });
-      }
-    }),
-  items: z.array(reviewQueueItemTransportSchemaV1)
+  allowedPackageTypes: reviewAllowedPackageTypesSchemaV1,
+  lanes: reviewQueueLaneCountsSchemaV1,
+  items: z.array(reviewQueueRowTransportSchemaV1)
     .max(MAX_REVIEW_QUEUE_PAGE_SIZE),
   nextCursor: reviewQueueCursorSchemaV1.nullable(),
 });
@@ -194,25 +241,23 @@ export const reviewQueueTransportResponseSchemaV1 = createEnvelopeSchema(
   reviewQueueTransportSchemaV1,
 );
 
-const reviewerTransportSchemaV1 = z.discriminatedUnion('role', [
-  z.object({
-    role: z.literal(workshopRoleSchema.enum.moderator),
-    label: z.literal('审核员'),
-  }),
-  z.object({
-    role: z.literal(workshopRoleSchema.enum.admin),
-    label: z.literal('管理员'),
-  }),
-]);
+/**
+ * Decision responses are current-only v2: every server writes v2 and no
+ * response is persisted, so a stale response fails closed and the page
+ * refreshes. Display labels belong to i18n.
+ */
+const reviewerTransportSchemaV2 = z.object({
+  role: z.enum([workshopRoleSchema.enum.moderator, workshopRoleSchema.enum.admin]),
+});
 
-const reviewDecisionTransportIdentityShapeV1 = {
-  reviewer: reviewerTransportSchemaV1,
+const reviewDecisionTransportIdentityShapeV2 = {
+  reviewer: reviewerTransportSchemaV2,
   decidedAt: z.iso.datetime({ offset: true }),
 } as const;
 
-const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
+export const reviewDecisionTransportSchemaV2 = z.discriminatedUnion('outcome', [
   z.object({
-    ...reviewDecisionTransportIdentityShapeV1,
+    ...reviewDecisionTransportIdentityShapeV2,
     outcome: z.literal('approved'),
     note: normalizedTextSchema.max(MAX_REVIEW_NOTE_CHARS).nullable(),
     releasePublication: z.object({
@@ -221,41 +266,18 @@ const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
     }),
   }),
   z.object({
-    ...reviewDecisionTransportIdentityShapeV1,
+    ...reviewDecisionTransportIdentityShapeV2,
     outcome: z.literal('rejected'),
-    reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+    reason: workshopNormalizedLabelSchema.max(MAX_REVIEW_REASON_CHARS),
     feedbackCount: z.number().int().nonnegative().max(MAX_REVIEW_FEEDBACK_ITEMS),
   }),
 ]);
-
-const reviewDecisionTransportResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  reviewDecisionTransportSchemaV1,
-);
-
-/** Display labels belong to i18n; shipped v1 labels remain readable. */
-const reviewerTransportSchemaV2 = z.object({
-  role: z.enum([workshopRoleSchema.enum.moderator, workshopRoleSchema.enum.admin]),
-});
-export const reviewDecisionTransportSchemaV2 = z.discriminatedUnion('outcome', [
-  reviewDecisionTransportSchemaV1.options[0].extend({ reviewer: reviewerTransportSchemaV2 }),
-  reviewDecisionTransportSchemaV1.options[1].extend({ reviewer: reviewerTransportSchemaV2 }),
-]);
 export const reviewDecisionTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewDecisionTransportSchemaV2);
-export const reviewDecisionTransportCodec = createVersionedEnvelopeCodec({
+export const reviewDecisionTransportCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 2,
   dataSchema: reviewDecisionTransportSchemaV2,
-  persistedSchema: z.union([reviewDecisionTransportResponseSchemaV1, reviewDecisionTransportResponseSchemaV2]),
-  migrate: (response) => normalizeReviewDecision(response.data),
 });
 export type ReviewDecisionTransportV2 = z.infer<typeof reviewDecisionTransportSchemaV2>;
-
-function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTransportSchemaV1> | ReviewDecisionTransportV2): ReviewDecisionTransportV2 {
-  return {
-    ...decision,
-    reviewer: { role: decision.reviewer.role },
-  };
-}
 
 /**
  * A reviewer can open every frozen image through the authorized preview route,
@@ -265,14 +287,14 @@ function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTranspor
  */
 const reviewSubmissionAssetPreviewTransportSchemaV1 = z.object({
   origin: z.enum(['draft_private', 'inherited_release']),
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
-  byteLength: z.number().int().positive().safe(),
+  mimeType: normalizedPrivateImageMetadataSchemaV1.shape.mimeType,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+  byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
 });
 
 const reviewSubmissionAssetTransportSchemaV1 = z.object({
-  label: labelSchema,
+  label: workshopNormalizedLabelSchema,
   path: assetPathSchemaV1,
   preview: reviewSubmissionAssetPreviewTransportSchemaV1,
 });
@@ -310,8 +332,8 @@ export const reviewSubmissionMutationTokenSchemaV1 = z.string()
 export const reviewAnalysisViewTokenSchemaV1 = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/u);
 
 const reviewLocatorOptionSchemaV1 = z.object({
-  id: labelSchema,
-  label: labelSchema,
+  id: workshopNormalizedLabelSchema,
+  label: workshopNormalizedLabelSchema,
 });
 
 const reviewLocatorOptionsTransportSchemaV1 = z.object({
@@ -341,7 +363,7 @@ const reviewSubmissionContentSummaryTransportSchemaV2 = z.object({
 });
 
 const reviewValidationSummaryTransportSchemaV1 = z.object({
-  rulesetVersion: labelSchema,
+  rulesetVersion: workshopNormalizedLabelSchema,
   summary: validationFindingSummarySchemaV1,
   findingCount: z.number().int().nonnegative().safe(),
   evidence: reviewValidationEvidenceTransportSchemaV1,
@@ -364,7 +386,7 @@ export const reviewDiffDataTransportResponseSchemaV2 = reviewDiffDataTransportCo
 
 const reviewRelationTransportSchemaV1 = z.object({
   relation: z.enum(['dependency', 'conflict']),
-  targetId: labelSchema,
+  targetId: workshopNormalizedLabelSchema,
   range: semverRangeSchema,
 });
 
@@ -404,7 +426,7 @@ function reviewEntrySummaryTransportSchemaAt(version: WorkshopEntryContentVersio
   return z.object({
     entryId: entryIdSchema,
     type: workshopEntryKindSchemaAt(version),
-    label: labelSchema,
+    label: workshopNormalizedLabelSchema,
     position: z.number().int().nonnegative().safe(),
     enabled: z.boolean(),
     excludeRecursion: z.boolean().nullable(),
@@ -526,7 +548,7 @@ export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('ki
     ...reviewPaginationShapeV1,
   }),
   z.object({ kind: z.literal('opening-presets'), items: z.array(z.object({
-    entryId: entryIdSchema, displayName: labelSchema, scope: z.enum(['complete', 'partial']), position: z.number().int().nonnegative(),
+    entryId: entryIdSchema, displayName: workshopNormalizedLabelSchema, scope: z.enum(['complete', 'partial']), position: z.number().int().nonnegative(),
   })).max(OPENING_PRESETS_PER_PACKAGE), ...reviewPaginationShapeV1 }),
   z.object({ kind: z.literal('opening-preset'), entryId: entryIdSchema, preset: openingPresetContentSchema }),
   byWorkshopEntryContentVersion((version: WorkshopEntryContentVersion) => z.object({
@@ -553,6 +575,8 @@ export type ReviewSubmissionSectionTransport = z.infer<typeof reviewSubmissionSe
 
 export const reviewSubmissionDetailTransportSchemaV4 = z.object({
   submission: reviewQueueItemTransportSchemaV1,
+  /** The MOD owner by name and @username; null for official DLC. */
+  publisher: workshopPublisherReferenceSchemaV1.nullable(),
   mutationToken: reviewSubmissionMutationTokenSchemaV1,
   locatorOptions: reviewLocatorOptionsTransportSchemaV1,
   validation: reviewValidationSummaryTransportSchemaV1,
@@ -642,6 +666,9 @@ export type ReviewSubmissionOwnerTransportV1 = z.infer<
 >;
 export type ReviewQueueItemTransportV1 = z.infer<
   typeof reviewQueueItemTransportSchemaV1
+>;
+export type ReviewQueueRowTransportV1 = z.infer<
+  typeof reviewQueueRowTransportSchemaV1
 >;
 export type ReviewQueueTransportV1 = z.infer<
   typeof reviewQueueTransportSchemaV1

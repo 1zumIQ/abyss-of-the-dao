@@ -5,12 +5,17 @@ import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/car
 import { decodeFrozenBytes, safeDecodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { OpeningStorageError, createOpeningDraftStore, openingDraftKey } from './chat-draft';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';
+import type { CreatorMessageKey } from '../i18n';
 import { openingChatDraftCodec, openingCompletionCodec, openingOwnershipCodec, openingReplyReceiptCodec, openingSetupReceiptCodec } from './contracts';
 import rawPendingV52 from './fixtures/chat-draft-v1-pending-5.2.0.json';
 import rawPendingV53 from './fixtures/chat-draft-v1-pending-5.3.0.json';
 import rawPendingV3 from './fixtures/chat-draft-v3-pending-5.3.0.json';
 
 const target = { avatar: 'same-name:card.png', chatId: 'chat:one' };
+/** Storage failures are identified by their code; a draft the schema rejects keeps the Zod error as its cause. */
+const storageFailure = (code: OpeningStorageError['code']) => expect.objectContaining({ code });
+const schemaRejected = expect.objectContaining({ code: 'corrupt', cause: expect.objectContaining({ name: 'ZodError' }) });
+const presetFailure = (key: CreatorMessageKey) => expect.objectContaining({ key });
 afterEach(() => localStorage.clear());
 
 describe('chat-scoped drafts and read-only legacy import', () => {
@@ -45,19 +50,19 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const raw = JSON.stringify(fixture);
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
-    expect(() => store.load()).toThrow('cannot be read');
-    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow();
+    expect(() => store.load()).toThrow(schemaRejected);
+    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow(storageFailure('corrupt'));
     expect(store.raw()).toBe(raw);
   });
   it('retains shipped v1 pending ownership and baseline checks', () => {
     const fixture = structuredClone(rawPendingV53);
     fixture.data.pending.worldbookName = '其它世界书';
     localStorage.setItem(openingDraftKey(target), JSON.stringify(fixture));
-    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('cannot be read');
+    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow(schemaRejected);
     fixture.data.pending.worldbookName = rawPendingV53.data.pending.worldbookName;
     Object.assign(fixture.data.pending.baseline, { worldbookName: null });
     localStorage.setItem(openingDraftKey(target), JSON.stringify(fixture));
-    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('cannot be read');
+    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow(schemaRejected);
   });
   it('reads a v1 draft without pending and writes only v4 on the next save', () => {
     const data = { values: createOpeningDraft(), step: 2, pending: null };
@@ -73,8 +78,8 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 5 });
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
-    expect(() => store.load()).toThrow('newer version');
-    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow();
+    expect(() => store.load()).toThrow(storageFailure('future'));
+    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow(storageFailure('future'));
     expect(store.raw()).toBe(raw);
   });
   it('accepts v2 extension metadata without retaining it in the chat identity', () => {
@@ -183,7 +188,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const stale = createOpeningDraftStore(localStorage, target); const previous = stale.load()!;
     const current = createOpeningDraftStore(localStorage, target); const next = current.load()!;
     next.values.protagonist.name = '另一窗口的角色'; current.save(next);
-    expect(() => stale.save(previous)).toThrow('Another window');
+    expect(() => stale.save(previous)).toThrow(storageFailure('conflict'));
   });
   it.each(['5.1.0', '5.4.1', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
     const fixture = structuredClone(rawPendingV53);
@@ -191,7 +196,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const raw = JSON.stringify(fixture);
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
-    expect(() => store.load()).toThrow('cannot be read');
+    expect(() => store.load()).toThrow(schemaRejected);
     expect(store.raw()).toBe(raw);
   });
   it('roundtrips local random state and isolates encoded card/chat tuples', () => {
@@ -206,8 +211,8 @@ describe('chat-scoped drafts and read-only legacy import', () => {
   it.each(['{invalid', '{"schemaVersion":2,"data":{}}'])('preserves unreadable raw data until explicit reset', (raw) => {
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
-    expect(() => store.load()).toThrow();
-    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow();
+    expect(() => store.load()).toThrow(storageFailure('corrupt'));
+    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow(storageFailure('corrupt'));
     expect(store.raw()).toBe(raw);
     store.reset(); store.save({ values: createOpeningDraft(), step: 0, pending: null });
     expect(store.load()?.step).toBe(0);
@@ -216,7 +221,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const first = createOpeningDraftStore(localStorage, target); first.load();
     const second = createOpeningDraftStore(localStorage, target); second.load();
     second.save({ values: createOpeningDraft(), step: 2, pending: null });
-    expect(() => first.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow('Another window');
+    expect(() => first.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow(storageFailure('conflict'));
     expect(first.load()?.step).toBe(2);
   });
   it('maps old fields through the shared domain mapper without modifying the old key or granting draws', () => {
@@ -231,7 +236,8 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(localStorage.getItem('daoyuanCharacterPresets')).toBe(raw);
   });
   it('rejects future envelopes even when old-looking fields are present', () => {
-    expect(() => decodeOpeningPresetImport('{"schemaVersion":20,"charName":"青禾"}')).toThrow('version');
+    expect(() => decodeOpeningPresetImport('{"schemaVersion":20,"charName":"青禾"}'))
+      .toThrow(presetFailure('This preset file is from a newer version. Update the creator to import it.'));
   });
 });
 
@@ -309,6 +315,7 @@ describe('draft storage failure evidence', () => {
     store.load();
     const unconfirmed = caught(() => store.save(draft()));
     expect(unconfirmed).toMatchObject({ code: 'unconfirmed' });
+    // The cause is a plain Error; its message is the readback evidence copied into the diagnostic.
     expect(String((unconfirmed.cause as Error).message)).toMatch(/readback mismatch/i);
     // The unknown write is never treated as the observed state.
     expect(caught(() => store.save(draft()))).toMatchObject({ code: 'conflict' });
@@ -338,7 +345,8 @@ describe('draft storage failure evidence', () => {
     expect(caught(() => store.save(draft()))).toMatchObject({ code: 'quota', cause: full });
   });
   it('distinguishes a newer preset file from an unrecognized one', () => {
-    expect(() => decodeOpeningPresetImport('{"schemaVersion":2,"data":{}}')).toThrow('newer version');
-    expect(() => decodeOpeningPresetImport('{"schemaVersion":"1","data":{}}')).toThrow('Unrecognized preset file version');
+    expect(() => decodeOpeningPresetImport('{"schemaVersion":2,"data":{}}'))
+      .toThrow(presetFailure('This preset file is from a newer version. Update the creator to import it.'));
+    expect(() => decodeOpeningPresetImport('{"schemaVersion":"1","data":{}}')).toThrow(presetFailure('Unrecognized preset file version.'));
   });
 });

@@ -207,21 +207,12 @@ export function serializeScriptReleaseManifest(manifest: ScriptReleaseManifest):
   return `${JSON.stringify(scriptReleaseManifestCodec.encode(manifest), null, 2)}\n`;
 }
 
+/** A historical manifest at the current latest cache control; the codec validates the result. */
 function migrateScriptReleaseManifest(
-  persisted: PersistedScriptReleaseManifest,
+  persisted: Exclude<PersistedScriptReleaseManifest, { schemaVersion: typeof SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION }>,
 ): ScriptReleaseManifest {
-  if (persisted.schemaVersion === SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION) {
-    return persisted.data;
-  }
-
   const legacy = persisted.schemaVersion === 1 ? persisted : persisted.data;
-  return scriptReleaseManifestDataSchema.parse({
-    ...legacy,
-    cache: {
-      ...legacy.cache,
-      latest: LATEST_CACHE_CONTROL,
-    },
-  });
+  return { ...legacy, cache: { ...legacy.cache, latest: LATEST_CACHE_CONTROL } };
 }
 
 function manifestDecodeError(schemaVersion: string, cause: unknown): Error {

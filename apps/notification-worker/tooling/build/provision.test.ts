@@ -70,11 +70,14 @@ describe('notificationsDeploy', () => {
 
   it('runs no deploy without the deployment input and fails when the dry run fails', async () => {
     const missing = await workspace();
-    await expect(notificationsDeploy.dryRun('preview', provisionContext(missing.root))).rejects.toThrow('Missing untracked deployment input');
+    // Plain operator errors with no code: the first names the file to create, the second
+    // reports the fixture Wrangler's exit code.
+    await expect(notificationsDeploy.dryRun('preview', provisionContext(missing.root)))
+      .rejects.toThrow(join(missing.root, '.env.cloudflare.preview'));
     expect(await missing.ran()).toBe(false);
 
     const { root } = await workspace(1);
     await writeDeploymentInput(root);
-    await expect(notificationsDeploy.dryRun('preview', provisionContext(root))).rejects.toThrow('wrangler deploy');
+    await expect(notificationsDeploy.dryRun('preview', provisionContext(root))).rejects.toThrow('failed with exit code 1');
   });
 });

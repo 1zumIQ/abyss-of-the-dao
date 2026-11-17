@@ -43,7 +43,7 @@ function RankingsBoardEmpty() {
   return (
     <CatalogResultsState
       as="section"
-      className="c-rankings-board__empty c-state-view c-state-view--empty"
+      className="c-rankings-board__empty c-catalog-results-state--panel"
       role="status"
       ariaLive="polite"
       titleId="rankings-board-empty"

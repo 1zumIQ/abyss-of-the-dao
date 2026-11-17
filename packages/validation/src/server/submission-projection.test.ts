@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   createValidationAssetSourcesForDraft,
   createValidValidationDraftWithAssets,
@@ -30,7 +30,7 @@ describe('validated snapshot submission projection', () => {
   });
 
   it('retains the package cover without requiring a content reference', () => {
-    const { draft, snapshot } = snapshotWithAssets([WORKSHOP_COVER_ASSET_PATH]);
+    const { draft, snapshot } = snapshotWithAssets([WORKSHOP_DYMOD_COVER_ASSET_PATH]);
     const [coverAssetId] = Object.keys(draft.assets);
     if (coverAssetId === undefined) throw new Error('Expected cover fixture asset');
 
@@ -39,7 +39,7 @@ describe('validated snapshot submission projection', () => {
     if (projection.success) {
       expect(Object.keys(projection.data.assets)).toEqual([coverAssetId]);
       expect(projection.data.assets[coverAssetId]).toMatchObject({
-        path: WORKSHOP_COVER_ASSET_PATH,
+        path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
         blobId: draft.assets[coverAssetId]?.blobId,
       });
     }

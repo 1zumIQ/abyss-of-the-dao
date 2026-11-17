@@ -127,8 +127,10 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   }
   if (start.probe) return { type: 'result', result: { status: 'passed' } };
   const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), Math.max(0, start.deadline - Date.now()));
-  deadline.unref();
+  const deadline = start.deadline === undefined
+    ? undefined
+    : setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), Math.max(0, start.deadline - Date.now()));
+  deadline?.unref();
   const context: CapabilityContext = {
     runId: start.runId,
     log: {
@@ -146,7 +148,7 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
     subject: await resolveSubject(start.repositoryRoot, start.subject),
   };
   const result: OperationResult = await operation.run(operation.input.parse(start.input), context);
-  clearTimeout(deadline);
+  if (deadline !== undefined) clearTimeout(deadline);
   return { type: 'result', result, ...(process.exitCode ? { exitCode: Number(process.exitCode) } : {}) };
 }
 

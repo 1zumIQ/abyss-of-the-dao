@@ -72,7 +72,9 @@ describe('Workshop site navigation', () => {
     expect(navigation('/workshop/publishers/p-1')).toMatchObject({ directory: true });
     expect(navigation('/workshop/packages/p-1')).toMatchObject({ directory: false });
     expect(navigation('/workshop/drafts/d-1/basic')).toMatchObject({ workspace: true });
-    expect(navigation('/workshop/review')).toMatchObject({ workspace: true });
+    expect(navigation('/workshop/review')).toMatchObject({ workspace: false });
+    expect(navigation('/workshop/review/submissions/s-1')).toMatchObject({ workspace: false });
+    expect(navigation('/workshop/admin/packages')).toMatchObject({ workspace: false });
     expect(isDirectoryListing('/workshop/publishers/p-1')).toBe(true);
     expect(isDirectoryListing('/workshop/dashboard')).toBe(false);
   });

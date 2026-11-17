@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import type { LocalPreviewDiffV1 } from '@daoyuan/previewer/domain';
 import type {
-  LocalPreviewDiffV1,
   LocalPreviewPackageContentInventoryV1,
-  VerifiedPinnedRegistryIndexV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/package-release-content';
+import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
