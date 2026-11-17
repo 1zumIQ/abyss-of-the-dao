@@ -3,6 +3,8 @@ import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
+import { WIKI_REVISION_CONFLICT_CODE } from '@daoyuan/workshop-governance/administration/domain';
+
 const conflictMessageKeys = {
   ADMIN_STATE_CONFLICT: 'conflictmessages.thePublisherStateChangedLoadTheLatestStateAnd',
   LAST_ACTIVE_ADMIN: 'conflictmessages.thisActionWouldRemoveTheLastActiveAdministratorAnd',
@@ -10,6 +12,7 @@ const conflictMessageKeys = {
   PACKAGE_STATE_CONFLICT: 'conflictmessages.thePackageStateChangedLoadTheLatestStateAnd',
   RELEASE_STATE_CONFLICT: 'conflictmessages.theVersionStateChangedLoadTheLatestStateAnd',
   CLEANUP_STATE_CONFLICT: 'conflictmessages.cleanupStateChangedRefreshAndRetry',
+  [WIKI_REVISION_CONFLICT_CODE]: 'conflictmessages.wikiEntryChangedReviewLatestSummary',
 } as const satisfies Record<string, keyof typeof messages.en>;
 
 export type AdministrationConflictCode = keyof typeof conflictMessageKeys;

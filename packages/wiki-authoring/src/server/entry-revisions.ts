@@ -432,13 +432,16 @@ export function setWikiEntryVisibility(
   });
 }
 
-export type WikiGeneratedRevisionInput = Readonly<{
-  operationId: string;
+type GeneratedWikiDocumentInput = Readonly<{
   entryId: string;
   releaseId: string;
   content: WikiEntryContent;
   images: readonly ManagedImage[];
   related: readonly WikiEntryCitation[];
+}>;
+
+export type WikiGeneratedRevisionInput = GeneratedWikiDocumentInput & Readonly<{
+  operationId: string;
   model: string;
   writingRuleRevision: string;
   actorProfileId: string | null;
@@ -446,7 +449,9 @@ export type WikiGeneratedRevisionInput = Readonly<{
   rewrite?: boolean;
 }>;
 
-function generatedDocument(input: WikiGeneratedRevisionInput, version: string): unknown {
+export type WikiGeneratedProposalInput = GeneratedWikiDocumentInput & Readonly<{ runId: string; version: string }>;
+
+function generatedDocument(input: GeneratedWikiDocumentInput, version: string): unknown {
   return encodeDocument({
     ...documentText(input.content),
     id: workshopWikiEntryId(input.entryId),
@@ -461,7 +466,7 @@ function generatedDocument(input: WikiGeneratedRevisionInput, version: string): 
 /** Persist a checked result with its run. An editor may select it later. */
 export async function recordGeneratedWikiProposal(
   database: WorkshopDatabase,
-  input: WikiGeneratedRevisionInput & { runId: string; version: string },
+  input: WikiGeneratedProposalInput,
 ): Promise<boolean> {
   try {
     const proposal = generatedDocument(input, input.version);
@@ -476,7 +481,7 @@ export async function recordGeneratedWikiProposal(
 /** Apply the immutable proposal once, and only against the head the editor reviewed. */
 export async function acceptGeneratedWikiSummary(
   database: WorkshopDatabase,
-  input: WikiRevisionOperation & { runId: string },
+  input: Omit<WikiRevisionOperation, 'operationId'> & { runId: string },
 ): Promise<WikiRevisionOutcome> {
   const [candidate] = await database.select({
     proposal: wikiGenerationRunEntries.proposal,

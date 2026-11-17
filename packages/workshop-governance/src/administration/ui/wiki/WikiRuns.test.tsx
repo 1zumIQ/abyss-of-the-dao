@@ -6,8 +6,13 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
-import type { WikiRunDetailView, WikiRunsView } from '@daoyuan/workshop-governance/administration/domain';
+import {
+  WIKI_REVISION_CONFLICT_CODE,
+  type WikiRunDetailView,
+  type WikiRunsView,
+} from '@daoyuan/workshop-governance/administration/domain';
 
+import { messages as administrationMessages } from '../messages';
 import { messages } from './messages';
 import { WikiRuns } from './WikiRuns';
 
@@ -145,29 +150,50 @@ describe('the generation runs', () => {
     expect(screen.queryByText('A citation does not resolve')).not.toBeInTheDocument();
   });
 
-  it('shows both summaries before sending the explicit approval', async () => {
-    const proposal = { summary: 'A pool that gathers lightning.', currentSummary: 'An old summary.', base: WORK, applied: false };
-    let approval: unknown;
+  it('requires a new confirmation after the reviewed summary changes', async () => {
+    const summary = 'A pool that gathers lightning.';
+    const current = { summary: 'An old summary.', revisionId: WORK };
+    const edited = { summary: 'A newer human edit.', revisionId: ENTRY };
+    const approvals: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { pathname } = new URL(String(input), window.location.origin);
       if (init?.method === 'POST') {
         expect(pathname).toBe(`/workshop/api/admin/wiki/entries/${ENTRY}/revisions`);
-        approval = JSON.parse(String(init.body)).data;
+        approvals.push(JSON.parse(String(init.body)).data);
+        if (approvals.length === 1) {
+          return Response.json({
+            schemaVersion: 1, data: { code: WIKI_REVISION_CONFLICT_CODE, message: 'Head changed' },
+          }, { status: 409 });
+        }
         return Response.json({ schemaVersion: 1, data: { revisionId: RUN, publication: 'started' } });
       }
+      expect(pathname).toBe(`/workshop/api/admin/wiki/runs/${RUN}`);
+      const head = approvals.length === 0 ? current : edited;
       return Response.json({ schemaVersion: 1, data: {
         ...detail,
-        entries: [{ ...detail.entries[0], outcome: 'proposed', problems: null, proposal: { ...proposal, applied: approval !== undefined } }],
+        entries: [{ ...detail.entries[0], outcome: 'proposed', problems: null, proposal: {
+          summary, currentSummary: head.summary, base: head.revisionId, applied: approvals.length === 2,
+        } }],
       } });
     }));
     renderRuns();
     await expandRun();
-    expect(screen.getByText(proposal.currentSummary)).toBeInTheDocument();
-    expect(screen.getByText(proposal.summary)).toBeInTheDocument();
-    expect(approval).toBeUndefined();
-    fireEvent.click(screen.getByRole('button', { name: t('runs.confirmSummary') }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: t('runs.confirmSummary') })).not.toBeInTheDocument());
-    expect(approval).toMatchObject({ base: WORK, action: { type: 'accept_generated_summary', runId: RUN } });
+    const button = { name: t('runs.confirmSummary') };
+    expect(screen.getByText(current.summary)).toBeInTheDocument();
+    expect(screen.getByText(summary)).toBeInTheDocument();
+    expect(approvals).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', button));
+    expect(await screen.findByText(edited.summary)).toBeInTheDocument();
+    const conflict = translate(administrationMessages, 'en', 'conflictmessages.wikiEntryChangedReviewLatestSummary');
+    expect(screen.getByText(conflict)).toBeInTheDocument();
+    expect(approvals).toMatchObject([{ base: WORK, action: { type: 'accept_generated_summary', runId: RUN } }]);
+
+    await waitFor(() => expect(screen.getByRole('button', button)).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', button));
+    await waitFor(() => expect(screen.queryByRole('button', button)).not.toBeInTheDocument());
+    expect(screen.getByText(summary)).toBeInTheDocument();
+    expect(approvals[1]).toMatchObject({ base: ENTRY, action: { type: 'accept_generated_summary', runId: RUN } });
   });
 
   it('retries the failed entries of a finished run', async () => {
