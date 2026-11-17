@@ -14,6 +14,7 @@ export default {
   },
   privateAreas: [
     { id: 'modal.styles', sourceRoot: 'packages/modal/src/styles.css', runtimeKind: 'browser-safe' },
+    { id: 'modal.cover-motion', sourceRoot: 'packages/modal/src/vertical-cover/cover-motion.ts', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
     'modal.embed.protocol': ['schema.versioned-envelope'],
@@ -23,10 +24,10 @@ export default {
     'modal.embed.ui.theme-bootstrap': ['modal.embed.protocol'],
     'modal.entry': ['modal.layout', 'modal.frame', 'modal.media', 'modal.vertical-cover', 'modal.messages'],
     'modal.frame': ['modal.escape', 'modal.messages'],
-    'modal.lore': ['modal.frame', 'modal.messages'],
+    'modal.lore': ['modal.frame', 'modal.messages', 'modal.cover-motion'],
     'modal.media': ['modal.frame', 'modal.layout', 'modal.messages'],
     'modal.portrait-controls': ['modal.frame', 'modal.media', 'modal.messages'],
-    'modal.vertical-cover': ['modal.layout', 'modal.media'],
+    'modal.vertical-cover': ['modal.layout', 'modal.media', 'modal.cover-motion'],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['modal.messages', 'modal.portrait-controls'],

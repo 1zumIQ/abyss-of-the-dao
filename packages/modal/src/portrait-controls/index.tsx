@@ -7,6 +7,7 @@ import { modalMessages } from '@daoyuan/modal/messages';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -97,6 +98,12 @@ type PreviewTarget = {
   index: number;
 };
 
+type PreviewLayer = PreviewTarget & { visible: boolean };
+
+function previewKey(target: PreviewTarget): string {
+  return `${target.kind}:${target.groupId}`;
+}
+
 /** How long tap-confirmed preview feedback remains visible. */
 const TAP_PREVIEW_DURATION_MS = 1_100;
 
@@ -120,7 +127,11 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   renderPreviewImage,
 }: ModalPortraitControlsProps<Image>) {
   const t = useTranslations(modalMessages);
-  const [previewTarget, setPreviewTarget] = useState<(PreviewTarget & { visible: boolean }) | null>(null);
+  const [{ current: previewTarget, leaving }, setPreviews] = useState<{
+    current: PreviewLayer | null;
+    leaving: PreviewLayer | null;
+  }>({ current: null, leaving: null });
+  const leavingRef = useRef<HTMLDivElement>(null);
   const tapPreviewTimerRef = useRef<number | null>(null);
   const tapPreviewScheduleCleanupRef = useRef<(() => void) | null>(null);
   const activeGroup = controls.groups.find((group) => group.id === controls.activeGroupId)
@@ -150,20 +161,13 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   const hasIndexSwitch = images.length > 1;
   const vertical = isMobileViewport && images.length > 4;
 
-  const previewVisible = Boolean(
-    previewTarget?.visible
-    && (
-      previewTarget.kind === 'variant'
-      || previewTarget.groupId === activeGroup?.id
-    )
-  );
-  const previewGroup = previewTarget
-    ? controls.groups.find((group) => group.id === previewTarget.groupId)
-    : activeGroup;
-  const previewImages = previewGroup?.images ?? images;
-  const previewPresentation = previewTarget?.kind === 'variant'
-    ? 'stack'
-    : 'strip';
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const animations = leavingRef.current?.getAnimations?.() ?? [];
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      setPreviews((state) => state.leaving === leaving ? { ...state, leaving: null } : state);
+    });
+  }, [leaving]);
 
   const clearTapPreviewTimer = useCallback(() => {
     if (tapPreviewTimerRef.current !== null) {
@@ -185,7 +189,10 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   const showPreview = useCallback((target: PreviewTarget) => {
     clearTapPreviewSchedule();
     clearTapPreviewTimer();
-    setPreviewTarget({ ...target, visible: true });
+    setPreviews(({ current, leaving }) => ({
+      current: { ...target, visible: true },
+      leaving: current && previewKey(current) !== previewKey(target) ? current : leaving,
+    }));
   }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
 
   const exitPreview = useCallback(() => {
@@ -193,7 +200,9 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
     clearTapPreviewTimer();
     // Keep the last rail mounted so CSS can fade it out without capturing the
     // document while the main image and modal geometry are still animating.
-    setPreviewTarget((current) => current ? { ...current, visible: false } : current);
+    setPreviews((state) => state.current?.visible
+      ? { ...state, current: { ...state.current, visible: false } }
+      : state);
   }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
 
   const showTapPreview = useCallback((target: PreviewTarget) => {
@@ -244,18 +253,26 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
 
   return (
     <>
-      <ModalPortraitPreview
-        key={`${previewPresentation}:${previewGroup?.id}`}
-        images={previewImages}
-        previewIndex={previewTarget?.index ?? null}
-        visible={previewVisible}
-        selectedIndex={previewTarget?.groupId === activeGroup.id
-          ? controls.activeIndex
-          : null}
-        renderImage={renderPreviewImage}
-        presentation={previewPresentation}
-        vertical={isMobileViewport && previewImages.length > 4 && previewTarget?.kind === 'index'}
-      />
+      {[leaving, previewTarget].map((target) => {
+        if (!target) return null;
+        const outgoing = target === leaving;
+        const group = controls.groups.find((group) => group.id === target.groupId);
+        if (!group) return null;
+        const active = target.groupId === activeGroup.id;
+        return (
+          <ModalPortraitPreview
+            key={previewKey(target)}
+            previewRef={outgoing ? leavingRef : undefined}
+            images={group.images}
+            previewIndex={target.index}
+            visible={!outgoing && target.visible && (target.kind === 'variant' || active)}
+            selectedIndex={active ? controls.activeIndex : null}
+            renderImage={renderPreviewImage}
+            presentation={target.kind === 'variant' ? 'stack' : 'strip'}
+            vertical={isMobileViewport && group.images.length > 4 && target.kind === 'index'}
+          />
+        );
+      })}
       <div className="c-modal-portrait-controls">
         {hasVariantSwitch
           ? alternateCharacterGroupIds.map((alternateGroupId) => (

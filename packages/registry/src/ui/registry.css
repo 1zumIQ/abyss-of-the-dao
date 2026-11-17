@@ -35,10 +35,11 @@
   transition: var(--content-card-transition);
 }
 
-/* A flat card: one hairline border that brightens on hover, no shadow and no lift. */
+/* A flat card: a hairline border and a lift on hover or keyboard focus. */
 @media (hover: hover) and (pointer: fine) {
   .c-pub-card:is(:hover, :has(:focus-visible)) {
     border-color: var(--border-content-card-hover);
+    transform: var(--content-card-hover-transform);
   }
 }
 
