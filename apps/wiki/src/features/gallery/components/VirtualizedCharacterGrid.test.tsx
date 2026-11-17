@@ -106,9 +106,8 @@ function installAnimationRecorder({ playing = false }: { playing?: boolean } = {
     else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
 
-  const onCards = () => animations.filter((entry) => (
-    entry.target?.getAttribute('data-testid')?.startsWith('character-card-')
-  ));
+  // Each card is an article.
+  const onCards = () => animations.filter((entry) => entry.target instanceof HTMLElement && entry.target.tagName === 'ARTICLE');
 
   return {
     animations,
@@ -144,7 +143,7 @@ function installCardBoxes({ orderAware = false }: { orderAware?: boolean } = {})
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(427);
   if (!orderAware) return;
   vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(this: HTMLElement) {
-    const cards = Array.from(document.querySelectorAll('.c-character-card'));
+    const cards = Array.from(document.getElementsByTagName('article'));
     const index = cards.indexOf(this);
     return (index < 0 ? 0 : index) * 500;
   });

@@ -1,8 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement, ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { messages as pageMessages } from '@/app/[locale]/[version]/characters/[name]/_components/messages';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
+import { messages as modalMessages } from '@/features/modal/messages';
+import { messages as preferenceMessages } from '@/features/preferences/messages';
+import { messages as characterMessages } from '@/shared/character/messages';
+import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { FAVORITES_STORAGE_KEY } from '@/features/preferences/preferences';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
@@ -18,6 +25,15 @@ import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-re
 
 import type { CharacterEntry } from './character-entry';
 import { CharacterModalShell } from './CharacterModalShell';
+
+type Catalog = Parameters<typeof translate>[0];
+const catalog = <M extends Catalog>(messages: M) => (
+  (key: keyof M['en'] & string, parameters?: MessageParameters) => translate(messages, 'en', key, parameters)
+);
+const tc = catalog(characterMessages);
+const tm = catalog(modalMessages);
+const tp = catalog(pageMessages);
+const tw = catalog(workshopMessages);
 
 const router = vi.hoisted(() => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
 
@@ -86,14 +102,15 @@ async function render(element: ReactElement) {
   });
 }
 
-/** The facts panel's labels and values; the alias tokens are left to the panel's own tests. */
-function facts(container: ParentNode): Array<[string, string]> {
-  const grid = container.querySelector('dl.c-facts')!;
-  return [...grid.querySelectorAll(':scope > div')].map((fact) => [
-    fact.querySelector('dt')!.textContent!,
-    // A filterable fact's value; its hidden "Filtered" confirmation is not part of it.
-    fact.classList.contains('c-facts__aliases') ? '' : (fact.querySelector('.c-facts__value') ?? fact.querySelector('dd'))!.textContent!.trim(),
-  ]);
+/** The labels the container's facts show, in order. */
+function factLabels(container: HTMLElement) {
+  return within(container).queryAllByRole('term').map((term) => term.textContent);
+}
+
+/** The value a fact's label names. */
+function factValue(container: HTMLElement, label: string) {
+  const index = factLabels(container).indexOf(label);
+  return within(container).getAllByRole('definition')[index]!;
 }
 
 /**
@@ -101,15 +118,14 @@ function facts(container: ParentNode): Array<[string, string]> {
  * in a popover outside the container.
  */
 function expectProvenance(container: HTMLElement, newTab: boolean) {
-  expect(container.querySelector('dl.c-workshop-provenance')).toBeNull();
-  fireEvent.click(within(container).getAllByRole('button', { name: 'Source' })[0]);
-  const info = screen.getByRole('dialog', { name: 'Source' });
-  expect([...info.querySelectorAll('dl.c-workshop-provenance > div')].map((fact) => [
-    fact.querySelector('dt')!.textContent!,
-    fact.querySelector('dd')!.textContent!.trim(),
-  ])).toEqual([['Package', 'Template Characters'], ['Release', '1.2.0']]);
+  expect(factLabels(container)).not.toContain(tw('package'));
+  fireEvent.click(within(container).getAllByRole('button', { name: tw('entryInfo') })[0]);
+  const info = screen.getByRole('dialog', { name: tw('entryInfo') });
+  expect(factLabels(info)).toEqual([tw('package'), tw('sourceRelease')]);
+  expect(factValue(info, tw('package'))).toHaveTextContent('Template Characters');
+  expect(factValue(info, tw('sourceRelease'))).toHaveTextContent('1.2.0');
   const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
-  const workshopLink = within(info).getByRole('link', { name: 'View in Workshop' });
+  const workshopLink = within(info).getByRole('link', { name: tw('openInWorkshop') });
   expect(packageLink).toHaveAttribute('href', packageListHref);
   expect(workshopLink).toHaveAttribute('href', workshopPageHref);
   for (const link of [packageLink, workshopLink]) {
@@ -146,21 +162,16 @@ describe('the character Modal of a Workshop character', () => {
     await renderModal();
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
-    expect(dialog).toHaveClass('c-character-modal');
     // One release has a document: its version is a tag, with nothing to choose.
-    const titleRow = dialog.querySelector('.c-character-modal__title-row')!;
-    expect(within(titleRow as HTMLElement).getByText('Workshop 1.2.0').parentElement)
-      .toHaveClass('c-character-modal__version-tag--static');
-    expect(screen.queryByRole('button', { name: 'Package release' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Detail version' })).not.toBeInTheDocument();
-    expect(within(dialog).getAllByText('Little Lin').length).toBeGreaterThan(0);
-    expect(facts(dialog)).toEqual([
-      ['Aliases', ''],
-      ['World', '未知'],
-      ['Faction', 'Sky Sect'],
-      ['Realm', 'Golden Core'],
-      ['Gender', '女'],
-    ]);
+    expect(within(dialog).getByText(tw('workshopRelease', { p0: '1.2.0' }))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: tw('packageRelease') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: tm('detailVersion') })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: tc('copyAlias', { p0: 'Little Lin' }) })).toBeInTheDocument();
+    expect(factLabels(dialog)).toEqual([tc('aliases'), tc('world'), tc('affiliation'), tc('realm'), tc('gender')]);
+    expect(factValue(dialog, tc('world'))).toHaveTextContent('未知');
+    expect(factValue(dialog, tc('affiliation'))).toHaveTextContent('Sky Sect');
+    expect(factValue(dialog, tc('realm'))).toHaveTextContent('Golden Core');
+    expect(factValue(dialog, tc('gender'))).toHaveTextContent('女');
     expectProvenance(dialog, false);
     // The published body keeps its own heading, even when it repeats the entry title.
     expect(within(dialog).getAllByRole('heading', { name: 'Lin' })).toHaveLength(2);
@@ -172,7 +183,7 @@ describe('the character Modal of a Workshop character', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: tm('share') })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     // An image themed `female` is one of the authored images, not a variant the URL names.
     expect(window.location.search).toBe('');
@@ -183,7 +194,7 @@ describe('the character Modal of a Workshop character', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Add Lin to favorites' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: translate(preferenceMessages, 'en', 'favoriteCharacter', { p0: 'Lin' }) }));
     });
     expect(lin.id).toBe(`workshop:${workshopEntryUuid(1)}`);
     expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY)!).data).toEqual([lin.id]);
@@ -203,21 +214,25 @@ describe('the character Modal of a Workshop character', () => {
     await renderModal('default', { kind: 'workshop', workshop: { ...entry.workshop, releases: ['1.2.0', '1.1.0'] } });
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
-    const trigger = within(dialog).getByRole('button', { name: 'Package release' });
-    expect(trigger).toHaveTextContent('Workshop 1.2.0');
+    const trigger = within(dialog).getByRole('button', { name: tw('packageRelease') });
+    expect(trigger).toHaveTextContent(tw('workshopRelease', { p0: '1.2.0' }));
     await user.click(trigger);
-    expect((await screen.findAllByRole('menuitemradio')).map((item) => item.textContent)).toEqual(['1.2.0Latest', '1.1.0']);
+    const [latest, earlierRelease, ...rest] = await screen.findAllByRole('menuitemradio');
+    expect(latest).toHaveTextContent('1.2.0');
+    expect(latest).toHaveTextContent(tw('latestRelease'));
+    expect(earlierRelease).toHaveTextContent('1.1.0');
+    expect(rest).toEqual([]);
     await user.click(screen.getByRole('menuitemradio', { name: '1.1.0' }));
 
     expect(await within(dialog).findByText('Lin as release 1.1.0 had her.')).toBeInTheDocument();
     expect(fetchEdition).toHaveBeenCalledWith(`/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.1.0`);
-    expect(within(dialog).getByRole('button', { name: 'Package release' })).toHaveTextContent('Workshop 1.1.0');
+    expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).toHaveTextContent(tw('workshopRelease', { p0: '1.1.0' }));
     // The route stays the entry's: the release is the Modal's own state.
     expect(router.replace).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
 
     // The newest release is the document the route gave: no second read.
-    await user.click(within(dialog).getByRole('button', { name: 'Package release' }));
+    await user.click(within(dialog).getByRole('button', { name: tw('packageRelease') }));
     await user.click(await screen.findByRole('menuitemradio', { name: '1.2.0' }));
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
     expect(fetchEdition).toHaveBeenCalledTimes(1);
@@ -229,28 +244,28 @@ describe('the character Modal of a Workshop character', () => {
     await renderModal('default', { kind: 'workshop', workshop: { ...entry.workshop, releases: ['1.2.0', '1.1.0'] } });
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
-    await user.click(within(dialog).getByRole('button', { name: 'Package release' }));
+    await user.click(within(dialog).getByRole('button', { name: tw('packageRelease') }));
     await user.click(await screen.findByRole('menuitemradio', { name: '1.1.0' }));
 
-    await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: 'Package release' })).not.toHaveAttribute('aria-busy'));
-    expect(within(dialog).getByRole('button', { name: 'Package release' })).toHaveTextContent('Workshop 1.2.0');
+    await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).not.toHaveAttribute('aria-busy'));
+    expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).toHaveTextContent(tw('workshopRelease', { p0: '1.2.0' }));
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
   });
 
   it('steps through the Workshop gallery\'s filtered characters', async () => {
     await renderModal('default', entry, [{ workshopEntryId: suId }, { workshopEntryId: lin.id }]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next character' }));
+    fireEvent.click(screen.getByRole('button', { name: tm('nextCharacterButton') }));
     expect(router.replace).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
-    fireEvent.click(screen.getByRole('button', { name: 'Previous character' }));
+    fireEvent.click(screen.getByRole('button', { name: tm('previousCharacterButton') }));
     expect(router.replace).toHaveBeenLastCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
   });
 
   it('leaves its steps disabled without a sequence, as a builtin character does', async () => {
     await renderModal();
 
-    expect(screen.getByRole('button', { name: 'Previous character' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Next character' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: tm('previousCharacterButton') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: tm('nextCharacterButton') })).toBeDisabled();
   });
 
   it('links the names of its package\'s other entries and opens them as linked Modals', async () => {
@@ -279,7 +294,7 @@ describe('the character Modal of a Workshop character', () => {
     await renderModal('embed');
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
-    expect(within(dialog).getAllByRole('link', { name: 'Open in Daoyuan WIKI' })[0])
+    expect(within(dialog).getAllByRole('link', { name: tm('openInWiki') })[0])
       .toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
     expectProvenance(dialog, true);
   });
@@ -289,17 +304,15 @@ describe('the character page of a Workshop character', () => {
   it('shows the Workshop badge, the summary, the facts and the provenance once', async () => {
     await render(<StandaloneCharacterPage entry={entry} />);
 
-    const page = screen.getByRole('main', { name: 'Lin detail page' });
+    const page = screen.getByRole('main', { name: tp('characterDetailPage', { p0: 'Lin' }) });
     expect(screen.getByRole('heading', { level: 1, name: 'Lin' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { name: 'Lin' })).toHaveLength(2);
-    expect(within(page).getAllByText('Workshop 1.2.0')).toHaveLength(1);
-    // The hero's line repeats the summary, as a builtin hero repeats the identity.
-    expect(page.querySelector('.c-character-detail__hero p')).toHaveTextContent('A swordswoman.');
-    expect(page.querySelector('.c-facts .c-facts__alias-text')?.textContent).toBe('Little Lin');
-    expect(within(page).getByText('Unknown world')).toBeInTheDocument();
-    expect(facts(page).map(([label]) => label)).toEqual([
-      'Aliases', 'World', 'Faction', 'Realm', 'Gender',
-    ]);
+    expect(within(page).getAllByText(tw('workshopRelease', { p0: '1.2.0' }))).toHaveLength(1);
+    // The hero's line under the name repeats the summary, as a builtin hero repeats the identity.
+    expect(within(screen.getByRole('region', { name: 'Lin' })).getByText('A swordswoman.')).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: tc('copyAlias', { p0: 'Little Lin' }) })).toBeInTheDocument();
+    expect(within(page).getByText(tp('unknownWorld'))).toBeInTheDocument();
+    expect(factLabels(page)).toEqual([tc('aliases'), tc('world'), tc('affiliation'), tc('realm'), tc('gender')]);
     expectProvenance(page, false);
     expect(within(page).getByText('guards')).toBeInTheDocument();
   });
@@ -307,17 +320,18 @@ describe('the character page of a Workshop character', () => {
   it('has no applause, share or portrait variants, and no steps without neighbours', async () => {
     await render(<StandaloneCharacterPage entry={entry} />);
 
+    // Applause and the page's share button speak @daoyuan/applause's and @daoyuan/sharing's unexported copy.
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Character navigation' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: tp('characterNavigation') })).not.toBeInTheDocument();
   });
 
   it('steps to its neighbours in the Workshop character index', async () => {
     const suPath = `/characters/workshop/${workshopEntryUuid(4)}`;
     await render(<StandaloneCharacterPage entry={entry} neighbours={{ previous: { name: 'Su', path: suPath }, next: null }} />);
 
-    const navigation = screen.getByRole('navigation', { name: 'Character navigation' });
+    const navigation = screen.getByRole('navigation', { name: tp('characterNavigation') });
     expect(within(navigation).getByRole('link', { name: /Su/u })).toHaveAttribute('href', suPath);
     expect(within(navigation).queryAllByRole('link')).toHaveLength(1);
   });
@@ -325,7 +339,7 @@ describe('the character page of a Workshop character', () => {
   it('links the names of its package\'s other entries to their pages', async () => {
     await render(<StandaloneCharacterPage entry={linkingEntry} />);
 
-    const page = screen.getByRole('main', { name: 'Lin detail page' });
+    const page = screen.getByRole('main', { name: tp('characterDetailPage', { p0: 'Lin' }) });
     expect(within(page).getByRole('link', { name: 'Little Su' }))
       .toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
     expect(within(page).getByRole('link', { name: 'Sky Sect' }))

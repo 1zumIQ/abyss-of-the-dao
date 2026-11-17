@@ -2,6 +2,7 @@
 
 import {
   createBrowserAuthFacade,
+  getAuthMessage,
   type BrowserAuthFacadeOptions,
 } from '@daoyuan/auth/browser';
 import {
@@ -12,20 +13,69 @@ import {
   DPOP_GRANT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  getDaoyuanWikiLegalDocument,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { LoginAction } from './LoginAction';
+import { messages } from './messages';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
+
+/** Copy owned by @daoyuan/ui's account settings and error reporting sections, whose catalogs aren't exported. */
+const settingsCopy = {
+  account: 'Account',
+  connected: 'Connected',
+  diagnostics: 'Diagnostics',
+  language: 'Language',
+  reportContents: /stack traces.*Tavern versions.*may be private/u,
+  reportingUnavailable: 'Reporting unavailable',
+  retryLogout: 'Retry',
+  sections: 'Settings sections',
+  settingNotSaved: 'Couldn’t save setting',
+  signIn: 'Sign in with Discord',
+  signOut: 'Sign out',
+} as const;
+
+const legalTitle = getDaoyuanWikiLegalDocument('en').title;
+
+const PROFILE_NAME = '道友';
+
+async function startLogin(): Promise<void> {
+  await screen.findByRole('button', { name: settingsCopy.signIn });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    fireEvent.click(screen.getByRole('button', { name: settingsCopy.signIn }));
+  });
+}
+
+async function openAccountError(): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', {
+      name: ui('viewFeedback', { label: settingsCopy.account, tone: ui('error') }),
+    }));
+  });
+}
+
+async function openDiagnostics(): Promise<HTMLElement> {
+  fireEvent.click(screen.getByRole('button', { name: settingsCopy.diagnostics }));
+  return screen.getByRole('switch', { name: settingsCopy.diagnostics });
+}
 
 type AuthPorts = NonNullable<BrowserAuthFacadeOptions['ports']>;
 type StoredState = Extract<
@@ -102,7 +152,7 @@ function createSettingsFixture(
         kind: 'success',
         value: authenticated ? {
           authenticated: true,
-          profile: { username: 'dao_user', displayName: '道友', avatarUrl: null },
+          profile: { username: 'dao_user', displayName: PROFILE_NAME, avatarUrl: null },
           sessionKey: 's'.repeat(24),
           expiresAt: new Date(Date.now() + 60_000).toISOString(),
         } : { authenticated: false, reason: 'cookie-missing' },
@@ -224,204 +274,322 @@ describe('Workshop account settings consumer authorization', () => {
     vi.restoreAllMocks();
   });
 
-  it('connects a Cookie-capable native iframe through a GET continuation without a popup confirmation', async () => {
-    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      startDisconnected: true, cookieRelay: true,
-    });
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
-    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
-    const continuation = await screen.findByRole('button', { name: "Continue sign-in" });
-    expect(fixture.navigatedUrls).toEqual([]);
-    fireEvent.click(continuation);
+  describe('Cookie-capable native iframe', () => {
+    function cookieRelayFixture() {
+      return createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+        startDisconnected: true, cookieRelay: true,
+      });
+    }
 
-    expect(await screen.findByText('道友')).toBeInTheDocument();
-    expect(screen.getByText("Connected")).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Sign out" })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
-    expect(fixture.navigatedUrls).toHaveLength(1);
-    const start = new URL(fixture.navigatedUrls[0]!);
-    expect(start.origin).toBe(window.location.origin);
-    expect(start.pathname).toBe('/api/auth/discord/start');
-    expect(start.searchParams.get('mode')).toBe('external');
-    expect(fixture.facade.getSnapshot().status).toBe('authenticated');
-    expect(fixture.readStoredCredential()).toBeNull();
+    it('waits for the continuation click before leaving for Discord', async () => {
+      const fixture = cookieRelayFixture();
+
+      await startLogin();
+
+      expect(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }))
+        .toBeEnabled();
+      expect(fixture.navigatedUrls).toEqual([]);
+    });
+
+    it('continues to the external Discord start through a same-origin GET', async () => {
+      const fixture = cookieRelayFixture();
+      await startLogin();
+
+      fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+
+      await screen.findByText(PROFILE_NAME);
+      expect(fixture.navigatedUrls).toHaveLength(1);
+      const start = new URL(fixture.navigatedUrls[0]!);
+      expect(start.origin).toBe(window.location.origin);
+      expect(start.pathname).toBe('/api/auth/discord/start');
+      expect(start.searchParams.get('mode')).toBe('external');
+    });
+
+    it('shows the relayed account without a popup confirmation', async () => {
+      cookieRelayFixture();
+      await startLogin();
+
+      fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+
+      expect(await screen.findByText(PROFILE_NAME)).toBeInTheDocument();
+      expect(screen.getByText(settingsCopy.connected)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: settingsCopy.signOut })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: t('workshopaccountsettingsdialog.authorizationCompleteContinue') }))
+        .not.toBeInTheDocument();
+    });
+
+    it('holds a Cookie session instead of a stored DPoP credential', async () => {
+      const fixture = cookieRelayFixture();
+      await startLogin();
+
+      fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+
+      await screen.findByText(PROFILE_NAME);
+      expect(fixture.facade.getSnapshot().status).toBe('authenticated');
+      expect(fixture.readStoredCredential()).toBeNull();
+    });
   });
 
   it('clears a failed login notice when a session arrives without another login result', async () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
       startDisconnected: true, cookieRelay: true, expiredAttempt: true,
     });
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
-    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/expired/i);
+    await startLogin();
+    expect(await screen.findByRole('alert')).toHaveTextContent(getAuthMessage('attemptExpired'));
 
     fixture.signInElsewhere();
     await act(async () => { await fixture.facade.loadSession({ force: true }); });
 
-    expect(await screen.findByText('道友')).toBeInTheDocument();
+    expect(await screen.findByText(PROFILE_NAME)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('offers the browser continuation a Settings login failure requests', async () => {
-    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      startDisconnected: true, navigationBlocked: true,
-    });
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
-    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
-    fireEvent.click(await screen.findByRole('button', { name: "Continue sign-in" }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/popup blocked/);
-
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Account error' })); });
-    const recovery = screen.getByRole('link', { name: "Continue in browser" });
-    expect(recovery).toHaveAttribute('href', '/workshop');
-    expect(recovery).toHaveAttribute('target', '_blank');
-    expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
-    fireEvent.click(recovery);
-    expect(fixture.recoveryPaths).toEqual(['/workshop']);
-  });
-
-  it.each([false, true])('connects through the same Cookie-free login and shared state (inline: %s)', async (inline) => {
-    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      startDisconnected: true, inline,
-    });
-
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
-    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
-    fireEvent.click(await screen.findByRole('button', { name: "Continue sign-in" }));
-
-    if (inline) {
-      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Continue in your browser'));
-      expect(screen.getByRole('link', { name: "Continue in browser" }))
-        .toHaveAttribute('href', '/workshop/authoring');
-    } else {
-      expect(await screen.findByText("Connected")).toBeInTheDocument();
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: "Sign out" })).toHaveLength(1);
+  describe('blocked Settings login', () => {
+    async function failBlockedLogin() {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+        startDisconnected: true, navigationBlocked: true,
+      });
+      await startLogin();
+      const continuation = await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') });
+      await act(async () => { fireEvent.click(continuation); });
+      return fixture;
     }
-    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
-    expect(fixture.navigatedUrls).toHaveLength(1);
-    expect(fixture.readStoredCredential()).not.toBeNull();
-    expect(fixture.facade.getSnapshot().status).toBe('unauthenticated');
-    expect(fixture.facade.getSnapshot().session).toBeUndefined();
-  });
 
-  it.each([false, true])('restores inline connection and offers full-session recovery (native: %s)', async (nativeRecovery) => {
-    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      inline: true, nativeRecovery,
+    it('reports the blocked popup', async () => {
+      await failBlockedLogin();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(getAuthMessage('popupBlocked'));
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Continue in your browser');
-    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
-    const recovery = screen.getByRole('link', { name: "Continue in browser" });
-    expect(recovery).toHaveAttribute('href', '/workshop/authoring');
-    expect(recovery).toHaveAttribute('target', '_blank');
-    expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
-    act(() => fixture.facade.setSurface('workshop-tavern-iframe'));
-    expect(fireEvent.click(recovery)).toBe(!nativeRecovery);
-    expect(fixture.recoveryPaths).toEqual(['/workshop/authoring']);
-    expect(fixture.facade.getSnapshot().session).toBeUndefined();
-  });
 
-  it('restores one connected account without a profile and removes its persistent authorization on logout', async () => {
-    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
+    it('offers a browser continuation that opens Workshop natively', async () => {
+      const fixture = await failBlockedLogin();
+      await screen.findByText(getAuthMessage('popupBlocked'));
 
-    await screen.findByText("Connected");
-    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: "Sign out" })).toHaveLength(1);
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(screen.queryByText('道友')).not.toBeInTheDocument();
-    expect(fixture.facade.getSnapshot().session).toBeUndefined();
-
-    fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
-
-    await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
-    expect(fixture.facade.getSnapshot().consumerAuthorizations).toEqual([]);
-    expect(screen.queryByRole('button', { name: "Sign out" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
-  });
-
-  it('shows a failed storage clear and lets the user retry removing the remaining credential', async () => {
-    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      clearStorageFails: true,
+      await openAccountError();
+      const recovery = screen.getByRole('link', { name: t('workshoploginaction.continueUsingWorkshopInTheBrowser') });
+      expect(recovery).toHaveAttribute('href', '/workshop');
+      expect(recovery).toHaveAttribute('target', '_blank');
+      expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+      fireEvent.click(recovery);
+      expect(fixture.recoveryPaths).toEqual(['/workshop']);
     });
-    const storedCredential = fixture.readStoredCredential();
-    await screen.findByText("Connected");
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
+  describe('Cookie-free login', () => {
+    it.each([false, true])('stores a DPoP credential without a Cookie session (inline: %s)', async (inline) => {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+        startDisconnected: true, inline,
+      });
+      await startLogin();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/may still be signed in/);
-    expect(fixture.readStoredCredential()).toBe(storedCredential);
-    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
 
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Account error' })); });
-    fixture.allowStorageClear();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "Retry" })); });
+      await waitFor(() => expect(screen.queryByRole('button', { name: settingsCopy.signIn })).not.toBeInTheDocument());
+      expect(fixture.navigatedUrls).toHaveLength(1);
+      expect(fixture.readStoredCredential()).not.toBeNull();
+      expect(fixture.facade.getSnapshot().status).toBe('unauthenticated');
+      expect(fixture.facade.getSnapshot().session).toBeUndefined();
+    });
 
-    await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Retry" })).not.toBeInTheDocument();
+    it('shows one connected account in the dialog', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+      await startLogin();
+
+      fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+
+      expect(await screen.findByText(settingsCopy.connected)).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: settingsCopy.signOut })).toHaveLength(1);
+    });
+
+    it('points the inline surface to the browser for a full session', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true, inline: true });
+      await startLogin();
+
+      fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+
+      await waitFor(() => expect(screen.getByRole('status'))
+        .toHaveTextContent(t('workshoploginaction.discordIsConnectedContinueAuthenticationInYourBrowserTo')));
+      expect(screen.getByRole('link', { name: t('workshoploginaction.continueUsingWorkshopInTheBrowser') }))
+        .toHaveAttribute('href', '/workshop/authoring');
+    });
+  });
+
+  describe('restored inline authorization', () => {
+    it('presents the stored authorization as a browser continuation', async () => {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { inline: true });
+
+      expect(await screen.findByRole('status'))
+        .toHaveTextContent(t('workshoploginaction.discordIsConnectedContinueAuthenticationInYourBrowserTo'));
+      expect(screen.queryByRole('button', { name: settingsCopy.signIn })).not.toBeInTheDocument();
+      const recovery = screen.getByRole('link', { name: t('workshoploginaction.continueUsingWorkshopInTheBrowser') });
+      expect(recovery).toHaveAttribute('href', '/workshop/authoring');
+      expect(recovery).toHaveAttribute('target', '_blank');
+      expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(fixture.facade.getSnapshot().session).toBeUndefined();
+    });
+
+    it.each([false, true])('opens full-session recovery natively, or else through the link (native: %s)', async (nativeRecovery) => {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+        inline: true, nativeRecovery,
+      });
+      const recovery = await screen.findByRole('link', { name: t('workshoploginaction.continueUsingWorkshopInTheBrowser') });
+      act(() => fixture.facade.setSurface('workshop-tavern-iframe'));
+
+      // fireEvent.click returns false when the native opener cancels the link's navigation.
+      expect(fireEvent.click(recovery)).toBe(!nativeRecovery);
+      expect(fixture.recoveryPaths).toEqual(['/workshop/authoring']);
+    });
+  });
+
+  describe('stored authorization without a profile', () => {
+    it('restores one connected account without profile details', async () => {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
+
+      await screen.findByText(settingsCopy.connected);
+      expect(screen.queryByRole('button', { name: settingsCopy.signIn })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: settingsCopy.signOut })).toHaveLength(1);
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      expect(screen.queryByText(PROFILE_NAME)).not.toBeInTheDocument();
+      expect(fixture.facade.getSnapshot().session).toBeUndefined();
+    });
+
+    it('removes the persistent authorization on sign-out', async () => {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
+      await screen.findByText(settingsCopy.connected);
+
+      fireEvent.click(screen.getByRole('button', { name: settingsCopy.signOut }));
+
+      await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
+      expect(fixture.facade.getSnapshot().consumerAuthorizations).toEqual([]);
+      expect(screen.queryByText(settingsCopy.connected)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: settingsCopy.signIn })).toBeInTheDocument();
+    });
+  });
+
+  describe('failed credential clear', () => {
+    async function failSignOut() {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+        clearStorageFails: true,
+      });
+      await screen.findByText(settingsCopy.connected);
+      fireEvent.click(screen.getByRole('button', { name: settingsCopy.signOut }));
+      await screen.findByRole('alert');
+      return fixture;
+    }
+
+    it('keeps the credential and warns that the user may still be signed in', async () => {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+        clearStorageFails: true,
+      });
+      const storedCredential = fixture.readStoredCredential();
+      await screen.findByText(settingsCopy.connected);
+
+      fireEvent.click(screen.getByRole('button', { name: settingsCopy.signOut }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(getAuthMessage('logoutStorageUnavailable'));
+      expect(fixture.readStoredCredential()).toBe(storedCredential);
+      expect(screen.queryByText(settingsCopy.connected)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: settingsCopy.signIn })).toBeInTheDocument();
+    });
+
+    it('retries removing the remaining credential', async () => {
+      const fixture = await failSignOut();
+      await openAccountError();
+      fixture.allowStorageClear();
+
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: settingsCopy.retryLogout })); });
+
+      await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: settingsCopy.retryLogout })).not.toBeInTheDocument();
+    });
   });
 
   it('does not present another consumer policy as Workshop download authorization', async () => {
     createSettingsFixture(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
 
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Sign out" })).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: settingsCopy.signIn });
+    expect(screen.queryByText(settingsCopy.connected)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: settingsCopy.signOut })).not.toBeInTheDocument();
   });
 
   it.each([true, false])('offers re-login for expired authorization (expired on mount: %s)', async (expired) => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { expired });
     if (!expired) {
-      await screen.findByText("Connected");
+      await screen.findByText(settingsCopy.connected);
       fixture.setOpen(false);
       fixture.expireAuthorization();
       fixture.setOpen(true);
     }
 
-    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeInTheDocument();
-    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Sign out" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeEnabled();
-    expect(fixture.facade.getSnapshot().session).toBeUndefined();
+    expect(await screen.findByRole('button', { name: settingsCopy.signIn })).toBeInTheDocument();
+    expect(screen.queryByText(settingsCopy.connected)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: settingsCopy.signOut })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalTitle, 'u') }));
+    expect(screen.getByRole('button', { name: settingsCopy.signIn })).toBeEnabled();
   });
 
-  it('preserves the full account identity and logout path when a Cookie session exists', async () => {
-    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
+  describe('Cookie session', () => {
+    it('shows the full account identity', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
 
-    expect(await screen.findByText('道友')).toBeInTheDocument();
-    expect(screen.getByText("Connected")).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Sign in with Discord" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Sign out" }));
-
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    expect(fixture.facade.getSnapshot().session).toBeUndefined();
-    expect(fixture.readStoredCredential()).toBeNull();
-  });
-
-  it('switches language from its own settings section and preserves the selected section', async () => {
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
-
-    await screen.findByRole('button', { name: 'Sign in with Discord' });
-    expect(screen.queryByRole('combobox', { name: 'Language' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Language' }));
-    expect(screen.getByRole('heading', { name: 'Language' })).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
+      expect(await screen.findByText(PROFILE_NAME)).toBeInTheDocument();
+      expect(screen.getByText(settingsCopy.connected)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: settingsCopy.signIn })).not.toBeInTheDocument();
     });
 
-    expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '语言' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('combobox', { name: '语言' })).toHaveValue('zh');
-    fireEvent.click(screen.getByRole('button', { name: '账户' }));
-    expect(screen.getByRole('checkbox', { name: /我已阅读并同意\s*《协议与声明》/u })).not.toBeChecked();
-    expect(screen.getByRole('link', { name: '《协议与声明》' })).toHaveAttribute('href', '/legal/disclaimer');
+    it('signs out of both the session and the stored credential', async () => {
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
+      await screen.findByText(PROFILE_NAME);
+
+      fireEvent.click(screen.getByRole('button', { name: settingsCopy.signOut }));
+
+      await screen.findByRole('button', { name: settingsCopy.signIn });
+      expect(fixture.facade.getSnapshot().session).toBeUndefined();
+      expect(fixture.readStoredCredential()).toBeNull();
+    });
+  });
+
+  describe('language section', () => {
+    it('opens on request', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+      await screen.findByRole('button', { name: settingsCopy.signIn });
+      expect(screen.queryByRole('combobox', { name: settingsCopy.language })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: settingsCopy.language }));
+
+      expect(screen.getByRole('heading', { name: settingsCopy.language })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: settingsCopy.language })).toHaveValue('en');
+    });
+
+    // Wording is the behaviour: the dialog re-renders in the chosen locale.
+    async function switchToChinese() {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+      await screen.findByRole('button', { name: settingsCopy.signIn });
+      fireEvent.click(screen.getByRole('button', { name: settingsCopy.language }));
+      await act(async () => {
+        fireEvent.change(screen.getByRole('combobox', { name: settingsCopy.language }), { target: { value: 'zh' } });
+      });
+    }
+
+    it('switches to Chinese and keeps the language section selected', async () => {
+      await switchToChinese();
+
+      expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '语言' })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('combobox', { name: '语言' })).toHaveValue('zh');
+    });
+
+    it('presents the legal consent in Chinese after switching', async () => {
+      await switchToChinese();
+
+      fireEvent.click(screen.getByRole('button', { name: '账户' }));
+
+      const zhTitle = getDaoyuanWikiLegalDocument('zh').title;
+      expect(screen.getByRole('checkbox', { name: new RegExp(`我已阅读并同意\\s*《${zhTitle}》`, 'u') })).not.toBeChecked();
+      expect(screen.getByRole('link', { name: `《${zhTitle}》` })).toHaveAttribute('href', '/legal/disclaimer');
+    });
   });
 
   it('lists app-owned sections after diagnostics and opens their content', async () => {
@@ -436,70 +604,75 @@ describe('Workshop account settings consumer authorization', () => {
       }],
     });
 
-    await screen.findByRole('button', { name: 'Sign in with Discord' });
-    const navigation = screen.getByRole('navigation', { name: 'Settings sections' });
-    expect([...navigation.querySelectorAll('button')].map((button) => button.textContent))
-      .toEqual(['Account', 'Language', 'Diagnostics', 'Migration']);
+    await screen.findByRole('button', { name: settingsCopy.signIn });
+    // Reading order is the requirement here.
+    const navigation = screen.getByRole('navigation', { name: settingsCopy.sections });
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent))
+      .toEqual([settingsCopy.account, settingsCopy.language, settingsCopy.diagnostics, 'Migration']);
     fireEvent.click(screen.getByRole('button', { name: 'Migration' }));
     expect(screen.getByRole('heading', { name: 'Workshop installations' })).toBeInTheDocument();
     expect(screen.getByText('Installation tools')).toBeInTheDocument();
   });
 
-  it('lets a signed-out user save and revisit their reporting choice', async () => {
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+  describe('error reporting', () => {
+    it('starts off and describes what reports contain', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+      await screen.findByRole('button', { name: settingsCopy.signIn });
 
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
-    const control = screen.getByRole('switch', { name: "Diagnostics" });
-    expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(control).toHaveAccessibleDescription(/stack traces.*Tavern versions.*may be private/);
+      const control = await openDiagnostics();
 
-    fireEvent.click(control);
-    expect(control).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(screen.getByRole('button', { name: "Account" }));
-    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
-    const reopened = screen.getByRole('switch', { name: "Diagnostics" });
-    expect(reopened).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(reopened);
-    expect(reopened).toHaveAttribute('aria-checked', 'false');
-  });
-
-  it('keeps reporting off and explains a storage failure', async () => {
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
-    const control = screen.getByRole('switch', { name: "Diagnostics" });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('storage blocked');
+      expect(control).toHaveAttribute('aria-checked', 'false');
+      expect(control).toHaveAccessibleDescription(settingsCopy.reportContents);
     });
 
-    fireEvent.click(control);
+    it('keeps a signed-out user’s choice across sections', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+      await screen.findByRole('button', { name: settingsCopy.signIn });
+      fireEvent.click(await openDiagnostics());
 
-    expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn’t save setting/);
-  });
+      fireEvent.click(screen.getByRole('button', { name: settingsCopy.account }));
+      const reopened = await openDiagnostics();
 
-  it('lets users turn off a saved choice even when reporting is unavailable', async () => {
-    expect(writeErrorReportingPreference(true)).toBe(true);
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true, reportingAvailable: false });
-    await screen.findByRole('button', { name: "Sign in with Discord" });
-    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
-    const control = screen.getByRole('switch', { name: "Diagnostics" });
+      expect(reopened).toHaveAttribute('aria-checked', 'true');
+      fireEvent.click(reopened);
+      expect(reopened).toHaveAttribute('aria-checked', 'false');
+    });
 
-    expect(control).toHaveAttribute('aria-checked', 'true');
-    expect(control).toBeEnabled();
-    fireEvent.click(control);
-    expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(control).toBeDisabled();
-  });
+    it('keeps reporting off and explains a storage failure', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+      await screen.findByRole('button', { name: settingsCopy.signIn });
+      const control = await openDiagnostics();
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('storage blocked');
+      });
 
-  it('explains when error reporting is unavailable in this deployment', async () => {
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true, reportingAvailable: false });
+      fireEvent.click(control);
 
-    await screen.findByText('道友');
-    fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
+      expect(control).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByRole('alert')).toHaveTextContent(settingsCopy.settingNotSaved);
+    });
 
-    expect(screen.getByRole('switch', { name: "Diagnostics" })).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent(/Reporting unavailable/i);
+    it('lets users turn off a saved choice even when reporting is unavailable', async () => {
+      expect(writeErrorReportingPreference(true)).toBe(true);
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true, reportingAvailable: false });
+      await screen.findByRole('button', { name: settingsCopy.signIn });
+      const control = await openDiagnostics();
+
+      expect(control).toHaveAttribute('aria-checked', 'true');
+      expect(control).toBeEnabled();
+      fireEvent.click(control);
+      expect(control).toHaveAttribute('aria-checked', 'false');
+      expect(control).toBeDisabled();
+    });
+
+    it('explains when error reporting is unavailable in this deployment', async () => {
+      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true, reportingAvailable: false });
+      await screen.findByText(PROFILE_NAME);
+
+      const control = await openDiagnostics();
+
+      expect(control).toBeDisabled();
+      expect(screen.getByRole('status')).toHaveTextContent(settingsCopy.reportingUnavailable);
+    });
   });
 });

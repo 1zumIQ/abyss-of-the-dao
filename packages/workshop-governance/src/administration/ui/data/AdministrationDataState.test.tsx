@@ -1,11 +1,15 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
+
+import { messages as administrationMessages } from '../messages';
 
 import {
   ManagementNavigationAccessProvider,
@@ -16,6 +20,17 @@ import {
   AdministrationDataState,
   type AdministrationMissingRecord,
 } from './AdministrationDataState';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const tAdministration = (key: keyof typeof administrationMessages.en) =>
+  translate(administrationMessages, 'en', key);
+const tShell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) =>
+  translate(workshopShellMessages, 'en', key, parameters);
+/** The section the shell's failure states name. */
+const scope = () => t('administrationdatafailure.administration');
+const TRY_AGAIN = tShell('failurestate.tryAgain');
 
 const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => {
@@ -48,6 +63,16 @@ beforeEach(() => {
   mocks.notFound.mockClear();
 });
 
+const missingWork: AdministrationMissingRecord = {
+  title: t('administrationmissing.workTitle'),
+  requested: '019b1022-8a8e-7a86-96e8-3d458ac39601',
+  back: {
+    href: '/workshop/admin/packages',
+    label: t('administrationmissing.backToWorks'),
+    list: t('administrationmissing.works'),
+  },
+};
+
 function renderDataState(state: Readonly<{
   data: Readonly<{ label: string }> | undefined;
   error: unknown;
@@ -75,7 +100,7 @@ describe('AdministrationDataState', () => {
       error: new WorkshopDataError('http', '没有权限', 403),
     });
 
-    expect(screen.getByRole('heading', { name: 'This page is for administrators' }))
+    expect(screen.getByRole('heading', { name: t('administrationdenied.thisPageIsForAdministrators') }))
       .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unlist package' }))
       .not.toBeInTheDocument();
@@ -89,11 +114,12 @@ describe('AdministrationDataState', () => {
       mutate,
     });
 
-    expect(screen.getByRole('heading', { name: 'Administration couldn’t load' }))
-      .toBeInTheDocument();
-    expect(screen.getByRole('alert'))
-      .toHaveTextContent('The server didn’t answer. Your search and filters are kept; try again in a moment.');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', {
+      level: 2,
+      name: tShell('failurestate.couldNotLoad', { page: scope() }),
+    })).toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole('button', { name: TRY_AGAIN }));
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 
@@ -101,24 +127,39 @@ describe('AdministrationDataState', () => {
     renderDataState({
       data: undefined,
       error: new WorkshopDataError('http', '不存在', 404),
-    }, {
-      title: 'This work isn’t here',
-      requested: '019b1022-8a8e-7a86-96e8-3d458ac39601',
-      back: { href: '/workshop/admin/packages', label: 'Back to Works', list: 'Works' },
-    });
+    }, missingWork);
 
     expect(mocks.notFound).not.toHaveBeenCalled();
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(within(crumbs).getByRole('link', { name: 'Works' }))
+    const crumbs = screen.getByRole('navigation', { name: tAdministration('administrationdetail.breadcrumb') });
+    expect(within(crumbs).getByRole('link', { name: t('administrationmissing.works') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
-    expect(crumbs).toHaveTextContent('Not found');
-    expect(screen.getByRole('heading', { name: 'This work isn’t here' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Works' }))
+    expect(within(crumbs).getByRole('listitem', { current: 'page' }))
+      .toHaveTextContent(t('administrationmissing.notFound'));
+  });
+
+  it('names the missing record with the way back to its list', () => {
+    renderDataState({
+      data: undefined,
+      error: new WorkshopDataError('http', '不存在', 404),
+    }, missingWork);
+
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { level: 1, name: t('administrationmissing.workTitle') }))
+      .toBeInTheDocument();
+    expect(within(alert).getByRole('link', { name: t('administrationmissing.backToWorks') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
-    // The board names the requested ID without a copy button.
-    expect(screen.getByText('Requested')).toBeInTheDocument();
-    expect(screen.getByTitle('019b1022-8a8e-7a86-96e8-3d458ac39601')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /copy/iu })).not.toBeInTheDocument();
+  });
+
+  it('names the requested ID without offering to copy it', () => {
+    renderDataState({
+      data: undefined,
+      error: new WorkshopDataError('http', '不存在', 404),
+    }, missingWork);
+
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText(t('administrationmissing.requested'))).toBeInTheDocument();
+    expect(within(alert).getByTitle(missingWork.requested)).toBeInTheDocument();
+    expect(within(alert).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('shows one list-shaped loading state before the first response', () => {
@@ -140,15 +181,15 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'This page is for administrators' }))
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: t('administrationdenied.thisPageIsForAdministrators') }))
       .toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('An administrator can grant it access.');
-    expect(screen.getByRole('alert')).not.toHaveTextContent(/sign in/iu);
-    expect(screen.getByRole('link', { name: "Return to creation center" }))
+    expect(alert).toHaveTextContent(t('administrationdenied.anAdministratorCanGrantThisAccountAccess'));
+    expect(within(alert).queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(within(alert).getByRole('link', { name: t('administrationdatafailure.returnToCreationCenter') }))
       .toHaveAttribute('href', '/workshop/dashboard');
-    expect(screen.getByRole('link', { name: "Return to public directory" }))
+    expect(within(alert).getByRole('link', { name: t('administrationdatafailure.returnToPublicDirectory') }))
       .toHaveAttribute('href', '/workshop');
-    expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
   it('keeps login recovery for an unauthenticated request', () => {
@@ -160,11 +201,13 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Sign in to manage the Workshop' }))
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: tShell('failurestate.signInToManageTheWorkshop') }))
       .toBeInTheDocument();
-    expect(screen.getByRole('alert'))
-      .toHaveTextContent('Administration needs a Discord sign-in. Embedded Tavern sessions don’t count.');
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    // The sign-in state names this section.
+    expect(alert).toHaveTextContent(tShell('failurestate.needsADiscordSignIn', { scope: scope() }));
+    expect(within(alert).getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(within(alert).queryByRole('button', { name: TRY_AGAIN })).not.toBeInTheDocument();
   });
 
   it('tells a signed-in reviewer who they are and sends them back to the Review desk', () => {
@@ -189,13 +232,20 @@ describe('AdministrationDataFailure', () => {
       </ManagementNavigationAccessProvider>,
     );
 
-    expect(screen.getByRole('heading', { name: 'Publishers is for administrators' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'You’re signed in as 墨轩 (@moxuan), a reviewer. An administrator can grant you access.',
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', {
+      name: t('administrationdenied.pageIsForAdministrators', {
+        page: tAdministration('managementNavigationDestinations.publishers'),
+      }),
+    })).toBeInTheDocument();
+    // The interpolated account and its role are the behaviour here.
+    expect(alert).toHaveTextContent(
+      t('administrationdenied.signedInAsReviewer', { name: '墨轩', username: 'moxuan' }),
     );
-    expect(screen.getByRole('link', { name: 'Back to the Review desk' }))
+    expect(within(alert).getByRole('link', { name: t('administrationdenied.backToTheReviewDesk') }))
       .toHaveAttribute('href', '/workshop/review');
-    expect(screen.queryByRole('link', { name: 'Return to creation center' })).not.toBeInTheDocument();
+    expect(within(alert).queryByRole('link', { name: t('administrationdatafailure.returnToCreationCenter') }))
+      .not.toBeInTheDocument();
   });
 
   it('presents a missing collection endpoint as a service failure', () => {
@@ -208,8 +258,9 @@ describe('AdministrationDataFailure', () => {
     );
 
     expect(mocks.notFound).not.toHaveBeenCalled();
-    expect(screen.getByRole('heading', { name: 'Administration couldn’t load' }))
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { name: tShell('failurestate.couldNotLoad', { page: scope() }) }))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(within(alert).getByRole('button', { name: TRY_AGAIN })).toBeEnabled();
   });
 });

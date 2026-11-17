@@ -2,6 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
@@ -10,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
+import { packageDownloadCountsCodec, registryPackageDownloadCountsApiUrl } from '@daoyuan/registry/domain';
+import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
@@ -20,20 +23,30 @@ import {
 import type {
   ConsumerReleaseContentV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import { registryMessages } from '@daoyuan/registry/messages';
+import {
+  WorkshopConsumerRegistryContext,
+  type WorkshopConsumerRegistryContextValue,
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import type { ConsumerRegistryActions } from '@daoyuan/registry/action-slots';
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import {
-  ConsumerDirectoryPage as DirectoryPage,
+  ConsumerDirectoryPage,
   ConsumerDirectoryPageFallback,
 } from './ConsumerDirectoryPage';
-import { ConsumerExactReleasePage as ExactReleasePage } from '../ConsumerExactReleasePage';
-import { ConsumerNotFoundRecovery as NotFoundRecovery } from '../ConsumerNotFoundRecovery';
-import { ConsumerPackagePage as PackagePage } from '../ConsumerPackagePage';
+import { ConsumerExactReleasePage } from '../ConsumerExactReleasePage';
+import { ConsumerNotFoundRecovery } from '../ConsumerNotFoundRecovery';
+import { ConsumerPackagePage } from '../ConsumerPackagePage';
 import {
-  ConsumerPublisherPage as PublisherPage,
+  ConsumerPublisherPage,
   ConsumerPublisherPageFallback,
 } from '../ConsumerPublisherPage';
+
+const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) =>
+  translate(registryMessages, 'en', key, parameters);
+const tagLabel = (tag: 'story' | 'character') =>
+  workshopPackageTagLabel(tag);
 
 // Registry pages render the consumer's action slots; these cases bind none.
 const noConsumerActions: ConsumerRegistryActions = Object.freeze({
@@ -48,32 +61,6 @@ const noConsumerActions: ConsumerRegistryActions = Object.freeze({
   isPackageUpdatable: () => false,
 });
 
-/** Renders a Registry page with the consumer layout's action context bound. */
-function withConsumerActions<Props extends object>(Page: (props: Props) => ReactNode) {
-  return function ConsumerActionsBoundPage(props: Props) {
-    return (
-      <ConsumerRegistryActionsContext.Provider value={noConsumerActions}>
-        <Page {...props} />
-      </ConsumerRegistryActionsContext.Provider>
-    );
-  };
-}
-
-const ConsumerDirectoryPage = withConsumerActions(DirectoryPage);
-const ConsumerExactReleasePage = withConsumerActions(ExactReleasePage);
-const ConsumerNotFoundRecovery = withConsumerActions(NotFoundRecovery);
-const ConsumerPackagePage = withConsumerActions(PackagePage);
-const ConsumerPublisherPage = withConsumerActions(PublisherPage);
-
-const mockedRegistry = vi.hoisted(() => ({
-  query: vi.fn(),
-  releaseContent: {
-    open: vi.fn(),
-    query: vi.fn(),
-  },
-  retry: vi.fn(),
-  value: {} as Record<string, unknown>,
-}));
 const mockedNavigation = vi.hoisted(() => ({
   pathname: '/workshop',
   searchParams: new URLSearchParams(),
@@ -82,21 +69,6 @@ const mockedNavigation = vi.hoisted(() => ({
     push: () => undefined,
   },
 }));
-const mockedDownloadCounts = vi.hoisted(() => ({
-  counts: new Map<string, number>(),
-}));
-
-vi.mock(
-  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext',
-  () => ({
-    useWorkshopConsumerRegistry: () => mockedRegistry.value,
-  }),
-);
-
-vi.mock('../use-package-download-counts', () => ({
-  usePackageDownloadCount: (packageId: string) => mockedDownloadCounts.counts.get(packageId) ?? null,
-  usePackageDownloadCounts: () => ({ counts: mockedDownloadCounts.counts, failed: false, retry: vi.fn() }),
-}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockedNavigation.pathname,
@@ -104,24 +76,39 @@ vi.mock('next/navigation', () => ({
   useRouter: () => mockedNavigation.router,
 }));
 
-vi.mock('next/form', () => ({
-  default: ({ children, ...props }: ComponentProps<'form'>) => (
-    <form {...props}>{children}</form>
-  ),
-}));
+/** The pinned Registry client is the network boundary; each case scripts its answers. */
+const registryQuery = vi.fn();
+const registryRetry = vi.fn<() => Promise<boolean>>();
+let registry: WorkshopConsumerRegistryContextValue;
+/** Download counts the Workshop count API serves; unlisted packages count zero. */
+let downloadCounts: Map<string, number>;
+const downloadCountsPath = new URL(registryPackageDownloadCountsApiUrl(['dlc:daoyuan.any']), 'http://localhost').pathname;
 
-vi.mock('next/link', () => ({
-  default: ({ children, href, prefetch: _prefetch, replace: _replace, ...props }: Readonly<{
-    children: ReactNode;
-    href: string;
-    prefetch?: boolean;
-    replace?: boolean;
-  }>) => <a {...props} href={href}>{children}</a>,
-}));
+async function serveDownloadCounts(input: Parameters<typeof globalThis.fetch>[0]): Promise<Response> {
+  const url = new URL(String(input), 'http://localhost');
+  if (url.pathname !== downloadCountsPath) throw new TypeError(`Unexpected request: ${url.pathname}`);
+  return Response.json(packageDownloadCountsCodec.encode({
+    asOf: new Date().toISOString(),
+    items: url.searchParams.getAll('packageId')
+      .map((packageId) => ({ packageId, downloadCount: downloadCounts.get(packageId) ?? 0 })),
+  }));
+}
 
-vi.mock('@daoyuan/ui/badge', () => ({
-  Badge: ({ children }: Readonly<{ children: ReactNode }>) => <span>{children}</span>,
-}));
+function Providers({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <WorkshopConsumerRegistryContext.Provider value={registry}>
+      <ConsumerRegistryActionsContext.Provider value={noConsumerActions}>
+        <ToastProvider>{children}</ToastProvider>
+      </ConsumerRegistryActionsContext.Provider>
+    </WorkshopConsumerRegistryContext.Provider>
+  );
+}
+
+type AdapterProps = Omit<ComponentProps<typeof NuqsTestingAdapter>, 'children'>;
+
+function renderPage(element: ReactNode, adapter: AdapterProps = {}) {
+  return render(<NuqsTestingAdapter {...adapter}>{element}</NuqsTestingAdapter>, { wrapper: Providers });
+}
 
 function directoryPage(
   packageId: string,
@@ -147,8 +134,21 @@ function directoryPage(
   };
 }
 
-function renderPage(element: ReactNode) {
-  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>, { wrapper: ToastProvider });
+function directoryResult(page: ConsumerDirectoryPageV1) {
+  return { kind: 'directory', projection: consumerDirectoryPageCodec.encode(page) };
+}
+
+type CursorQuery = Readonly<{ query: { data: { cursor: string | null } } }>;
+type TypeQuery = Readonly<{ query: { data?: { type?: string } } }>;
+
+const contentTitles = () => within(screen.getByRole('region', { name: t('public_content') }))
+  .getAllByRole('heading').map((heading) => heading.textContent);
+const directoryFilters = () => within(screen.getByRole('complementary', { name: t('directory_filters') }));
+
+async function selectSort(name: string) {
+  const radio = screen.getByRole('radio', { name });
+  await waitFor(() => expect(radio).toBeEnabled());
+  fireEvent.click(radio);
 }
 
 const detailPackageId = 'dlc:daoyuan.recovery';
@@ -229,44 +229,59 @@ const emptyReleaseContent: ConsumerReleaseContentV1 = {
   relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
 };
 
-describe('consumer directory Registry takeover', () => {
-  afterEach(() => flushPendingUpdates());
-  beforeEach(() => {
-    mockedNavigation.pathname = '/workshop';
-    mockedRegistry.query.mockReset();
-    mockedRegistry.retry.mockReset();
-    mockedRegistry.retry.mockResolvedValue(true);
-    mockedRegistry.releaseContent.open.mockReset();
-    mockedRegistry.releaseContent.open.mockResolvedValue(emptyReleaseContent);
-    mockedRegistry.releaseContent.query.mockReset();
-    mockedRegistry.value = {
-      consumerRegistry: { query: mockedRegistry.query },
-      failureReason: null,
-      readOnly: false,
-      releaseContent: mockedRegistry.releaseContent,
-      retry: mockedRegistry.retry,
-      status: 'ready',
-    };
-    mockedDownloadCounts.counts = new Map();
+beforeEach(() => {
+  mockedNavigation.pathname = '/workshop';
+  registryQuery.mockReset();
+  registryRetry.mockReset().mockResolvedValue(true);
+  registry = {
+    status: 'ready',
+    failureReason: null,
+    registrySnapshotSource: 'current',
+    readOnly: false,
+    consumerRegistry: { query: registryQuery },
+    releaseContent: {
+      matchesEntries: vi.fn(),
+      open: vi.fn().mockResolvedValue(emptyReleaseContent),
+      query: vi.fn(),
+    },
+    retry: registryRetry,
+    copyPinnedBytesForPreview: vi.fn(),
+  };
+  downloadCounts = new Map();
+  vi.stubGlobal('fetch', vi.fn(serveDownloadCounts));
+});
+
+afterEach(async () => {
+  await flushPendingUpdates();
+  vi.unstubAllGlobals();
+});
+
+describe('consumer directory SSR first page', () => {
+  it.each([
+    '?query=Alpha',
+    // Pagination cursors are no longer directory URL state; old cursor parameters do not affect reuse.
+    '?cursor=legacy_cursor',
+  ])('reuses the SSR first page with its download counts for the default scope: %s', async (searchParams) => {
+    downloadCounts = new Map([['dlc:daoyuan.alpha', 12_345]]);
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.alpha', 'Alpha SSR', '1.0.0'),
+    )} />, { searchParams });
+
+    expect(screen.getByRole('heading', { name: 'Alpha SSR' })).toBeInTheDocument();
+    expect(await screen.findByLabelText(t('downloads_value', { value1: '12,345' }))).toBeInTheDocument();
   });
 
   it.each([
-    ['?query=Alpha', true],
-    // Pagination cursors are no longer directory URL state; old cursor parameters do not affect reuse.
-    ['?cursor=legacy_cursor', true],
-    ['?query=Alpha&type=dlc', false],
-    ['?query=Alpha&tag=story', false],
-  ] as const)('reuses the directory SSR first page only for the default type/tag scope: %s', async (searchParams, reusable) => {
-    mockedDownloadCounts.counts = new Map([['dlc:daoyuan.alpha', 12_345]]);
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    render(<NuqsTestingAdapter searchParams={searchParams}>
-      <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
-        directoryPage('dlc:daoyuan.alpha', 'Alpha SSR', '1.0.0'),
-      )} />
-    </NuqsTestingAdapter>);
-    expect(screen.queryByRole('heading', { name: 'Alpha SSR' }) !== null).toBe(reusable);
-    if (reusable) expect(screen.getByLabelText("Downloads: 12,345")).toBeInTheDocument();
-    await flushPendingUpdates();
+    '?query=Alpha&type=dlc',
+    '?query=Alpha&tag=story',
+  ])('does not reuse the SSR first page outside the default type/tag scope: %s', (searchParams) => {
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.alpha', 'Alpha SSR', '1.0.0'),
+    )} />, { searchParams });
+
+    expect(screen.queryByRole('heading', { name: 'Alpha SSR' })).not.toBeInTheDocument();
   });
 
   it('reuses the publisher SSR first page', async () => {
@@ -274,452 +289,387 @@ describe('consumer directory Registry takeover', () => {
     const publisher = { publisherId, currentDisplayName: 'SSR Author', currentAvatarUrl: null };
     const packages = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Published', '1.0.0');
     packages.items[0] = { ...packages.items[0], type: 'mod', publisher };
-    mockedDownloadCounts.counts = new Map([[packages.items[0].packageId, 7]]);
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    render(<NuqsTestingAdapter searchParams="?query=Alpha&type=mod&tag=story">
-      <ConsumerPublisherPage publisherId={publisherId}
-        initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />
-    </NuqsTestingAdapter>);
-    expect(screen.getByRole('heading', { name: 'Alpha Published' })).toBeInTheDocument();
-    expect(screen.getByLabelText("Downloads: 7")).toBeInTheDocument();
-    await flushPendingUpdates();
-  });
+    downloadCounts = new Map([[packages.items[0].packageId, 7]]);
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerPublisherPage publisherId={publisherId}
+      initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />,
+    { searchParams: '?query=Alpha&type=mod&tag=story' });
 
-  it('filters and sorts the full publisher collection without leaving the author scope', async () => {
-    const publisherId = `pub_v1_${'d'.repeat(32)}`;
-    const publisher = { publisherId, currentDisplayName: 'Scoped Author', currentAvatarUrl: null };
+    expect(screen.getByRole('heading', { name: 'Alpha Published' })).toBeInTheDocument();
+    expect(await screen.findByLabelText(t('downloads_value', { value1: '7' }))).toBeInTheDocument();
+  });
+});
+
+describe('publisher collection', () => {
+  const publisherId = `pub_v1_${'d'.repeat(32)}`;
+  const publisher = { publisherId, currentDisplayName: 'Scoped Author', currentAvatarUrl: null };
+
+  /** A two-page author collection whose Registry answers only queries scoped to that author. */
+  async function renderScopedPublisher() {
     const alpha = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Story', '1.0.0');
     const beta = directoryPage(`mod:${publisherId}.beta`, 'Beta Character', '1.0.0');
     alpha.items[0] = { ...alpha.items[0], type: 'mod', publisher };
     beta.items[0] = { ...beta.items[0], type: 'mod', publisher,
       latestRelease: { ...beta.items[0].latestRelease, tags: ['character'] } };
     const first = { ...alpha, nextCursor: 'publisher_next' };
-    mockedRegistry.query.mockImplementation((input: { kind: string; publisherId?: string; query: { data: { cursor: string | null } } }) => {
+    registryQuery.mockImplementation((input: CursorQuery & { kind: string; publisherId?: string }) => {
       if (input.kind !== 'publisher' || input.publisherId !== publisherId) return Promise.reject(new Error('Wrong scope'));
       return Promise.resolve({ kind: 'publisher', projection: consumerPublisherPageCodec.encode({
         publisher, packages: input.query.data.cursor === 'publisher_next' ? beta : first,
       }) });
     });
-    mockedDownloadCounts.counts = new Map([[alpha.items[0].packageId, 1], [beta.items[0].packageId, 10]]);
-    render(<NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false}><ConsumerPublisherPage publisherId={publisherId}
-      initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} /></NuqsTestingAdapter>);
+    downloadCounts = new Map([[alpha.items[0].packageId, 1], [beta.items[0].packageId, 10]]);
+    renderPage(<ConsumerPublisherPage publisherId={publisherId}
+      initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} />,
+    { hasMemory: true, resetUrlUpdateQueueOnMount: false });
     await screen.findByRole('heading', { name: 'Beta Character' });
+  }
+
+  it('walks the whole author collection under the shared random default order', async () => {
+    await renderScopedPublisher();
+
     expect(screen.getByRole('heading', { name: 'Scoped Author' })).toBeInTheDocument();
     // Publisher and public directories share random default ordering without promising Registry order.
-    expect(screen.getByRole('radio', { name: "Random sort" })).toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: "Sort by downloads" }));
-    await waitFor(() => expect(within(screen.getByRole('region', { name: "Public content" })).getAllByRole('heading')
-      .map((heading) => heading.textContent)).toEqual(['Beta Character', 'Alpha Story']));
-    const filters = within(screen.getByRole('complementary', { name: "Directory filters" }));
-    fireEvent.click(filters.getByRole('radio', { name: "Character" }));
+    expect(screen.getByRole('radio', { name: t('random_sort') })).toBeChecked();
+    expect(contentTitles().slice().sort()).toEqual(['Alpha Story', 'Beta Character']);
+  });
+
+  it('sorts the full author collection by downloads', async () => {
+    await renderScopedPublisher();
+
+    await selectSort(t('sort_by_downloads'));
+
+    await waitFor(() => expect(contentTitles()).toEqual(['Beta Character', 'Alpha Story']));
+  });
+
+  it('filters the author collection by theme without leaving the author scope', async () => {
+    await renderScopedPublisher();
+
+    fireEvent.click(directoryFilters().getByRole('radio', { name: tagLabel('character') }));
+
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Alpha Story' })).not.toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Beta Character' })).toBeInTheDocument();
-    fireEvent.click(filters.getByRole('radio', { name: "DLC" }));
-    await screen.findByText("No matching works");
-    fireEvent.click(filters.getByRole('radio', { name: "All types" }));
-    await screen.findByRole('heading', { name: 'Beta Character' });
+    expect(screen.getByRole('heading', { name: 'Scoped Author' })).toBeInTheDocument();
   });
 
-  it('fails closed instead of exposing a new SSR generation after takeover', async () => {
-    let rejectNextRoute!: (reason: unknown) => void;
-    mockedRegistry.query.mockImplementation((
-      registryQuery: { query: { data?: { type?: string } } },
-    ) => (
-      registryQuery.query.data?.type === 'dlc'
-        ? new Promise<never>((_, reject) => {
-          rejectNextRoute = reject;
-        })
-        : Promise.resolve({
-          kind: 'directory',
-          projection: consumerDirectoryPageCodec.encode(
-            directoryPage('dlc:daoyuan.registry', 'Registry Pinned', '2.0.0'),
-          ),
-        })
-    ));
-    const view = renderPage(
-      <ConsumerDirectoryPage
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('dlc:daoyuan.server', 'Server Initial', '1.0.0'),
-        )}
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /^Registry Pinned/ }))
-        .toBeInTheDocument();
-    });
+  it('shows the empty result for a type the author has not published, and all types restores it', async () => {
+    await renderScopedPublisher();
+    fireEvent.click(directoryFilters().getByRole('radio', { name: t('official_dlc') }));
+    expect(await screen.findByText(t('no_matching_content'))).toBeInTheDocument();
 
+    fireEvent.click(directoryFilters().getByRole('radio', { name: t('all_types') }));
+
+    expect(await screen.findByRole('heading', { name: 'Beta Character' })).toBeInTheDocument();
+  });
+});
+
+describe('consumer directory Registry takeover', () => {
+  /**
+   * Takes over the SSR page with a Registry-pinned first page, then moves the route to the DLC scope, whose
+   * Registry read stays pending until the case settles it.
+   */
+  async function takeOverThenChangeRoute() {
+    let rejectNextRoute: ((reason: unknown) => void) | undefined;
+    registryQuery.mockImplementation((input: TypeQuery) => (
+      input.query.data?.type === 'dlc'
+        ? new Promise<never>((_, reject) => { rejectNextRoute = reject; })
+        : Promise.resolve(directoryResult(directoryPage('dlc:daoyuan.registry', 'Registry Pinned', '2.0.0')))
+    ));
+    const view = renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.server', 'Server Initial', '1.0.0'),
+    )} />);
+    await screen.findByRole('heading', { name: /^Registry Pinned/ });
     view.rerender(
       <NuqsTestingAdapter searchParams="type=dlc" hasMemory>
-        <ConsumerDirectoryPage
-          initialProjection={consumerDirectoryPageCodec.encode(
-            directoryPage('dlc:daoyuan.server_next', 'Server Next', '3.0.0'),
-          )}
-        />
+        <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+          directoryPage('dlc:daoyuan.server_next', 'Server Next', '3.0.0'),
+        )} />
       </NuqsTestingAdapter>,
     );
+    return {
+      rejectNextRoute: async (reason: unknown) => {
+        await waitFor(() => expect(rejectNextRoute).toBeTypeOf('function'));
+        await act(async () => rejectNextRoute?.(reason));
+      },
+    };
+  }
 
-    expect(screen.getByRole('status'))
-      .toHaveTextContent("Sorting…");
-    expect(screen.queryByRole('heading', { name: "Finding public content" }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^Registry Pinned/ }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^Server Next/ }))
-      .not.toBeInTheDocument();
+  it('shows the sorting status instead of either generation while the new route loads', async () => {
+    await takeOverThenChangeRoute();
 
-    await waitFor(() => {
-      expect(mockedRegistry.query).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: expect.objectContaining({ data: expect.objectContaining({ type: 'dlc' }) }),
-        }),
-      );
-    });
-    await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
-    expect(screen.getByText("Directory unavailable")).toBeInTheDocument();
-    expect(screen.getByText(
-      "Couldn't load the directory. Try again later.",
-    ))
-      .toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^Server Next/ }))
-      .not.toBeInTheDocument();
-
-    mockedRegistry.query.mockResolvedValueOnce({
-      kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(
-        directoryPage('dlc:daoyuan.recovered', 'Retry Recovered', '4.0.0'),
-      ),
-    });
-    fireEvent.click(screen.getByRole('button', {
-      name: "Reload directory",
-    }));
-
-    expect(mockedRegistry.retry).toHaveBeenCalledOnce();
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /^Retry Recovered/ }))
-        .toBeInTheDocument();
-    });
+    expect(screen.getByRole('status')).toHaveTextContent(t('arranging_directory_content'));
+    expect(screen.queryByRole('heading', { name: /^Registry Pinned/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^Server Next/ })).not.toBeInTheDocument();
   });
 
-  it('keeps directory filters available while registry data is loading', async () => {
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    renderPage(
-      <ConsumerDirectoryPage
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
-        )}
-      />,
+  it('fails closed instead of exposing the new SSR generation when the route read fails', async () => {
+    const route = await takeOverThenChangeRoute();
+
+    await route.rejectNextRoute(new Error('snapshot unavailable'));
+
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText(t('public_directory_temporarily_unavailable'))).toBeInTheDocument();
+    expect(within(alert).getByText(t('the_directory_status_cannot_be_verified_retry_later_refreshing_the_pag')))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^Server Next/ })).not.toBeInTheDocument();
+  });
+
+  it('retries the Registry session and shows the recovered directory', async () => {
+    const route = await takeOverThenChangeRoute();
+    await route.rejectNextRoute(new Error('snapshot unavailable'));
+    registryQuery.mockResolvedValueOnce(directoryResult(directoryPage('dlc:daoyuan.recovered', 'Retry Recovered', '4.0.0')));
+
+    fireEvent.click(screen.getByRole('button', { name: t('reload_public_directory') }));
+
+    expect(registryRetry).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('heading', { name: /^Retry Recovered/ })).toBeInTheDocument();
+  });
+
+  it('drops a late Registry result after the directory route query changes', async () => {
+    let resolveFirst: ((value: unknown) => void) | undefined;
+    let resolveSecond: ((value: unknown) => void) | undefined;
+    registryQuery.mockImplementation((input: TypeQuery) => new Promise((resolve) => {
+      if (input.query.data?.type === 'dlc') resolveSecond = resolve;
+      else resolveFirst = resolve;
+    }));
+    const view = renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
+    )} />);
+    view.rerender(
+      <NuqsTestingAdapter searchParams="type=dlc" hasMemory>
+        <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+          directoryPage('dlc:daoyuan.server_beta', 'Server Beta', '1.0.0'),
+        )} />
+      </NuqsTestingAdapter>,
     );
+    await waitFor(() => expect(resolveSecond).toBeTypeOf('function'));
+    await act(async () => resolveSecond?.(directoryResult(directoryPage('dlc:daoyuan.registry_beta', 'Registry Beta', '2.0.0'))));
+    expect(screen.getByRole('heading', { name: /^Registry Beta/ })).toBeInTheDocument();
+
+    await act(async () => resolveFirst?.(directoryResult(directoryPage('dlc:daoyuan.late_alpha', 'Late Alpha', '3.0.0'))));
+
+    expect(screen.getByRole('heading', { name: /^Registry Beta/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Late Alpha/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('consumer directory filters', () => {
+  it('keeps directory filters available while registry data is loading', async () => {
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
+    )} />);
     // The window virtualizer enables itself through queueMicrotask; settle
     // that deferred update inside act before asserting.
     await flushPendingUpdates();
 
-    expect(screen.getByRole('complementary', { name: "Directory filters" })).toBeInTheDocument();
-    expect(within(screen.getByRole('complementary', { name: "Directory filters" })).getByRole('radio', { name: "All types" })).toBeChecked();
-    expect(screen.getByRole('radio', { name: "All themes" })).toBeChecked();
+    expect(directoryFilters().getByRole('radio', { name: t('all_types') })).toBeChecked();
+    expect(directoryFilters().getByRole('radio', { name: t('all_themes') })).toBeChecked();
   });
 
-  it('summarizes active filters as removable chips and recovers an empty result from the empty state', async () => {
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    render(<NuqsTestingAdapter searchParams="?query=Nothing%20here" hasMemory>
-      <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
-        directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
-      )} />
-    </NuqsTestingAdapter>, { wrapper: ToastProvider });
+  function renderEmptySearch() {
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
+    )} />, { searchParams: '?query=Nothing%20here', hasMemory: true });
+  }
+
+  it('summarizes an active search as a removable chip above the empty result', async () => {
+    renderEmptySearch();
     await flushPendingUpdates();
 
-    expect(screen.getByRole('heading', { level: 1, name: "Public directory" })).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: "Active filters" }))
-      .getByRole('button', { name: "Remove filter: “Nothing here”" })).toBeInTheDocument();
-    expect(screen.getByText("No matching works")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: "Clear filters" }));
-
-    await screen.findByRole('heading', { name: 'Alpha' });
-    expect(screen.queryByRole('group', { name: "Active filters" })).not.toBeInTheDocument();
-    expect(screen.getByText("MODs and DLC", { exact: false })).toHaveTextContent(/1\s+work$/u);
+    expect(screen.getByRole('heading', { level: 1, name: t('public_directory') })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: t('active_filters') })).getByRole('button', {
+      name: t('remove_filter_value', { value1: t('quoted_search_query', { value1: 'Nothing here' }) }),
+    })).toBeInTheDocument();
+    expect(screen.getByText(t('no_matching_content'))).toBeInTheDocument();
   });
 
-  it('holds the partial collection behind the reveal until the walk completes, then sorts the full collection', async () => {
+  it('recovers an empty result by clearing filters from the empty state', async () => {
+    renderEmptySearch();
+    await flushPendingUpdates();
+
+    fireEvent.click(screen.getByRole('button', { name: t('clear_filter_selection') }));
+
+    expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: t('active_filters') })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [1, 'work_count_one'],
+    [2, 'work_count_other'],
+  ] as const)('counts %i visible work(s) beside the directory lead', async (count, unitKey) => {
+    const page = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    if (count === 2) page.items.push(directoryPage('dlc:daoyuan.beta', 'Beta', '1.0.0').items[0]);
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(page)} />);
+    await flushPendingUpdates();
+
+    expect(screen.getByText(t('official_dlc_and_community_mod'), { exact: false }))
+      .toHaveTextContent(new RegExp(`${count}\\s+${t(unitKey)}$`, 'u'));
+  });
+});
+
+describe('consumer directory collection walk', () => {
+  /** A two-page Story collection whose second page stays pending until the case delivers it. */
+  async function renderPendingWalk() {
     const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
     const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
-    mockedDownloadCounts.counts = new Map([['dlc:daoyuan.first', 1], ['dlc:daoyuan.second', 9]]);
-    let resolveNext!: (value: unknown) => void;
-    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => (
+    downloadCounts = new Map([['dlc:daoyuan.first', 1], ['dlc:daoyuan.second', 9]]);
+    let resolveNext: ((value: unknown) => void) | undefined;
+    registryQuery.mockImplementation((input: CursorQuery) => (
       input.query.data.cursor === 'page_two'
         ? new Promise((resolve) => { resolveNext = resolve; })
-        : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(first) })
+        : Promise.resolve(directoryResult(first))
     ));
-    render(
-      <NuqsTestingAdapter searchParams="?tag=story" hasMemory resetUrlUpdateQueueOnMount={false}>
-        <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
-      </NuqsTestingAdapter>,
-    );
-    // Hide the first page until collection completes: random ordering requires the full set,
-    // and later additions would otherwise reorder visible entries.
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />,
+      { searchParams: '?tag=story', hasMemory: true, resetUrlUpdateQueueOnMount: false });
     await screen.findByRole('heading', { name: /^First Page/, hidden: true });
     await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
-    expect(screen.getByText("Sorting…")).toBeInTheDocument();
+    return {
+      completeWalk: async () => {
+        await act(async () => resolveNext?.(directoryResult(second)));
+        await screen.findByRole('heading', { name: /^Second Page/ });
+      },
+    };
+  }
+
+  it('holds the partial collection behind the sorting reveal while the walk continues', async () => {
+    await renderPendingWalk();
+
+    // Random ordering requires the full set; later additions would otherwise reorder visible entries.
+    expect(screen.getByText(t('arranging_directory_content'))).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^First Page/, hidden: true })).not.toBeVisible();
-    // Filter and sort controls remain interactive while waiting.
-    expect(screen.getByRole('complementary', { name: "Directory filters" })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: "Story" })).toBeChecked();
-    expect(screen.getByRole('radio', { name: "Random sort" })).toBeChecked();
-    expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
-    await act(async () => resolveNext({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) }));
-    await screen.findByRole('heading', { name: /^Second Page/ });
-    expect(screen.getByRole('heading', { name: /^First Page/ })).toBeVisible();
-    const titles = () => within(screen.getByRole('region', { name: "Public content" })).getAllByRole('heading').map((heading) => heading.textContent);
-    // Each item shares the page random total order, without preserving Registry order.
-    expect(titles().slice().sort()).toEqual(['First Page', 'Second Page']);
-    fireEvent.click(screen.getByRole('radio', { name: "Sort by downloads" }));
-    await waitFor(() => expect(titles()).toEqual(['Second Page', 'First Page']));
-    fireEvent.click(screen.getByRole('radio', { name: "Sort by publication date" }));
-    await waitFor(() => expect(titles()).toEqual(['First Page', 'Second Page']));
-    expect(screen.getByRole('radio', { name: "Story" })).toBeChecked();
   });
 
-  it('writes the sort selection to the URL and never a page cursor', async () => {
+  it('keeps filter and sort controls interactive while the walk continues', async () => {
+    await renderPendingWalk();
+
+    expect(directoryFilters().getByRole('radio', { name: tagLabel('story') })).toBeChecked();
+    expect(screen.getByRole('radio', { name: t('random_sort') })).toBeChecked();
+    expect(screen.getByRole('radio', { name: t('sort_by_downloads') })).toBeDisabled();
+  });
+
+  it('reveals the whole collection once the walk completes', async () => {
+    const walk = await renderPendingWalk();
+
+    await walk.completeWalk();
+
+    expect(screen.getByRole('heading', { name: /^First Page/ })).toBeVisible();
+    // Each item shares the page random total order, without preserving Registry order.
+    expect(contentTitles().slice().sort()).toEqual(['First Page', 'Second Page']);
+    expect(directoryFilters().getByRole('radio', { name: tagLabel('story') })).toBeChecked();
+  });
+
+  it.each([
+    [t('sort_by_downloads'), ['Second Page', 'First Page']],
+    [t('sort_by_publication_date'), ['First Page', 'Second Page']],
+  ])('orders the complete collection when %s is chosen', async (sortName, expected) => {
+    const walk = await renderPendingWalk();
+    await walk.completeWalk();
+
+    await selectSort(sortName);
+
+    await waitFor(() => expect(contentTitles()).toEqual(expected));
+  });
+
+  it.each([
+    [t('sort_by_publication_date'), 'latest'],
+    [t('sort_by_downloads'), 'downloads'],
+  ])('writes %s to the URL and never a page cursor', async (sortName, sortParameter) => {
     const onUrlUpdate = vi.fn();
     const first = directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0');
-    mockedDownloadCounts.counts = new Map([[first.items[0].packageId, 0]]);
-    mockedRegistry.query.mockResolvedValue({
-      kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(first),
-    });
-    render(
-      <NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} onUrlUpdate={onUrlUpdate}>
-        <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
-      </NuqsTestingAdapter>,
-      { wrapper: ToastProvider },
-    );
+    registryQuery.mockResolvedValue(directoryResult(first));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />,
+      { hasMemory: true, resetUrlUpdateQueueOnMount: false, onUrlUpdate });
     await screen.findByRole('heading', { name: 'First Page' });
-    const lastSearchParams = () => onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+    const lastSearchParams = () => onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams | undefined;
 
-    fireEvent.click(screen.getByRole('radio', { name: "Sort by publication date" }));
-    await waitFor(() => expect(lastSearchParams().get('sort')).toBe('latest'));
+    await selectSort(sortName);
 
-    fireEvent.click(screen.getByRole('radio', { name: "Sort by downloads" }));
-    await waitFor(() => expect(lastSearchParams().get('sort')).toBe('downloads'));
+    await waitFor(() => expect(lastSearchParams()?.get('sort')).toBe(sortParameter));
     // The directory is a complete virtual list with no page position to write back.
-    expect(lastSearchParams().has('cursor')).toBe(false);
+    expect(lastSearchParams()?.has('cursor')).toBe(false);
   });
 
-  it('retains readable cards after a continuation fails and retries without duplicates', async () => {
+  /** A first page whose continuation fails until the case lets it through. */
+  async function renderFailedContinuation() {
     const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
     const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
-    let unavailable = true;
-    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => {
-      if (input.query.data.cursor !== 'page_two') return Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(first) });
-      return unavailable ? Promise.reject(new Error('Temporarily unavailable'))
-        : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) });
+    const continuation = { available: false };
+    registryQuery.mockImplementation((input: CursorQuery) => {
+      if (input.query.data.cursor !== 'page_two') return Promise.resolve(directoryResult(first));
+      return continuation.available ? Promise.resolve(directoryResult(second))
+        : Promise.reject(new Error('Temporarily unavailable'));
     });
-    render(<NuqsTestingAdapter><ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} /></NuqsTestingAdapter>);
-    await screen.findByRole('button', { name: "Retry" });
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />);
+    await screen.findByRole('button', { name: t('retry_loading') });
+    return continuation;
+  }
+
+  it('keeps the first page readable after a continuation fails', async () => {
+    await renderFailedContinuation();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(t('remaining_content_temporarily_unavailable'));
     expect(screen.getByRole('heading', { name: 'First Page' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
-    unavailable = false;
-    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
-    await screen.findByRole('heading', { name: 'Second Page' });
-    expect(screen.getAllByRole('heading', { name: 'First Page' })).toHaveLength(1);
+    expect(screen.getByRole('radio', { name: t('sort_by_downloads') })).toBeDisabled();
   });
 
+  it('retries a failed continuation without duplicating the first page', async () => {
+    const continuation = await renderFailedContinuation();
+    continuation.available = true;
+
+    fireEvent.click(screen.getByRole('button', { name: t('retry_loading') }));
+
+    expect(await screen.findByRole('heading', { name: 'Second Page' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'First Page' })).toHaveLength(1);
+  });
+});
+
+describe('pinned not-found recovery', () => {
   it('recovers an RSC 404 from the older Registry-pinned publisher Index', async () => {
     const publisherId = `pub_v1_${'a'.repeat(32)}`;
-    mockedRegistry.query.mockResolvedValue({
+    registryQuery.mockResolvedValue({
       kind: 'publisher',
       projection: consumerPublisherPageCodec.encode({
-        publisher: {
-          publisherId,
-          currentDisplayName: 'Pinned Publisher',
-          currentAvatarUrl: null,
-        },
+        publisher: { publisherId, currentDisplayName: 'Pinned Publisher', currentAvatarUrl: null },
         packages: { items: [], nextCursor: null },
       }),
     });
-    renderPage(
-      <ConsumerPublisherPage
-        initialProjection={null}
-        publisherId={publisherId}
-      />,
-    );
+    renderPage(<ConsumerPublisherPage initialProjection={null} publisherId={publisherId} />);
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Pinned Publisher' }))
-        .toBeInTheDocument();
-    });
-    expect(screen.queryByText("Content not found")).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Pinned Publisher' })).toBeInTheDocument();
+    expect(screen.queryByText(t('public_content_not_found'))).not.toBeInTheDocument();
   });
 
   it('retains the real 404 fallback when pinned recovery fails', async () => {
     const publisherId = `pub_v1_${'b'.repeat(32)}`;
-    mockedRegistry.query.mockRejectedValue(new Error('recovery unavailable'));
-    renderPage(
-      <ConsumerPublisherPage
-        initialProjection={null}
-        publisherId={publisherId}
-      />,
-    );
+    registryQuery.mockRejectedValue(new Error('recovery unavailable'));
+    renderPage(<ConsumerPublisherPage initialProjection={null} publisherId={publisherId} />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Check the link or browse the directory."))
-        .toBeInTheDocument();
-    });
-    expect(screen.getByText("Content not found")).toBeInTheDocument();
+    expect(await screen.findByText(t('it_may_be_unpublished_withdrawn_or_linked_incompletely'))).toBeInTheDocument();
+    expect(screen.getByText(t('public_content_not_found'))).toBeInTheDocument();
   });
 
-  it('recovers package and exact-release 404s from the Registry-pinned Index', async () => {
-    mockedDownloadCounts.counts = new Map([[detailPackageId, 11]]);
-    mockedRegistry.query.mockResolvedValue({
-      kind: 'latest-package',
-      projection: packageProjection,
-    });
-    const packageView = renderPage(
-      <ConsumerPackagePage
-        initialProjection={null}
-        packageId={detailPackageId}
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Recovered Release' }))
-        .toBeInTheDocument();
-    });
-    expect(screen.getByLabelText("Downloads: 11")).toBeInTheDocument();
-    packageView.unmount();
+  it.each([
+    ['latest-package', <ConsumerPackagePage key="package" initialProjection={null} packageId={detailPackageId} />, packageProjection],
+    ['exact-release', <ConsumerExactReleasePage key="exact" initialProjection={null} packageId={detailPackageId} version="2.0.0" />, exactProjection],
+  ] as const)('recovers a %s 404 from the Registry-pinned Index with its download count', async (kind, page, projection) => {
+    downloadCounts = new Map([[detailPackageId, 11]]);
+    registryQuery.mockResolvedValue({ kind, projection });
+    renderPage(page);
 
-    mockedRegistry.query.mockResolvedValue({
-      kind: 'exact-release',
-      projection: exactProjection,
-    });
-    renderPage(
-      <ConsumerExactReleasePage
-        initialProjection={null}
-        packageId={detailPackageId}
-        version="2.0.0"
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Recovered Release' }))
-        .toBeInTheDocument();
-    });
-    expect(screen.getByLabelText("Downloads: 11")).toBeInTheDocument();
-  });
-
-  it('places the package links slot on the latest-package page only', async () => {
-    const actions: ConsumerRegistryActions = {
-      ...noConsumerActions,
-      slots: {
-        ...noConsumerActions.slots,
-        PackageLinks: ({ packageId }) => <a href={`/elsewhere/${packageId}`}>Package elsewhere</a>,
-      },
-    };
-    const withLinks = (element: ReactNode) => (
-      <ConsumerRegistryActionsContext.Provider value={actions}>{element}</ConsumerRegistryActionsContext.Provider>
-    );
-    const withoutInstallableRelease = consumerPackagePageCodec.encode({
-      detail: { packageId: detailPackageId, type: 'dlc', publisher: null, latestRelease: null },
-      history: { ...releaseHistory, releases: [{ ...releaseSummary, availability: 'yanked' }] },
-    });
-    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-
-    for (const initialProjection of [packageProjection, withoutInstallableRelease]) {
-      const view = renderPage(withLinks(
-        <PackagePage initialProjection={initialProjection} packageId={detailPackageId} />,
-      ));
-      await flushPendingUpdates();
-      expect(screen.getByRole('link', { name: 'Package elsewhere' }))
-        .toHaveAttribute('href', `/elsewhere/${detailPackageId}`);
-      view.unmount();
-    }
-
-    renderPage(withLinks(
-      <ExactReleasePage initialProjection={exactProjection} packageId={detailPackageId} version="2.0.0" />,
-    ));
-    await flushPendingUpdates();
-    expect(screen.getByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Package elsewhere' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
+    expect(await screen.findByLabelText(t('downloads_value', { value1: '11' }))).toBeInTheDocument();
   });
 
   it('atomically replaces stale SSR detail with pinned not-found', async () => {
-    mockedRegistry.query.mockResolvedValue({
-      kind: 'not-found',
-      resource: 'package',
-    });
-    renderPage(
-      <ConsumerPackagePage
-        initialProjection={packageProjection}
-        packageId={detailPackageId}
-      />,
-    );
+    registryQuery.mockResolvedValue({ kind: 'not-found', resource: 'package' });
+    renderPage(<ConsumerPackagePage initialProjection={packageProjection} packageId={detailPackageId} />);
+    expect(screen.getByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
 
-    expect(screen.getByRole('heading', { name: 'Recovered Release' }))
-      .toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByText("Content not found")).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('heading', { name: 'Recovered Release' }))
-      .not.toBeInTheDocument();
-  });
-
-  it('drops a late Registry result after the directory route query changes', async () => {
-    let resolveFirst!: (value: unknown) => void;
-    let resolveSecond!: (value: unknown) => void;
-    mockedRegistry.query.mockImplementation((
-      registryQuery: { query: { data?: { type?: string } } },
-    ) => (
-      registryQuery.query.data?.type === 'dlc'
-        ? new Promise((resolve) => {
-          resolveSecond = resolve;
-        })
-        : new Promise((resolve) => {
-          resolveFirst = resolve;
-        })
-    ));
-    const view = renderPage(
-      <ConsumerDirectoryPage
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
-        )}
-      />,
-    );
-    view.rerender(
-      <NuqsTestingAdapter searchParams="type=dlc" hasMemory>
-        <ConsumerDirectoryPage
-          initialProjection={consumerDirectoryPageCodec.encode(
-            directoryPage('dlc:daoyuan.server_beta', 'Server Beta', '1.0.0'),
-          )}
-        />
-      </NuqsTestingAdapter>,
-    );
-    await waitFor(() => {
-      expect(mockedRegistry.query).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: expect.objectContaining({ data: expect.objectContaining({ type: 'dlc' }) }),
-        }),
-      );
-    });
-    await act(async () => {
-      resolveSecond({
-        kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(
-          directoryPage('dlc:daoyuan.registry_beta', 'Registry Beta', '2.0.0'),
-        ),
-      });
-    });
-    expect(screen.getByRole('heading', { name: /^Registry Beta/ }))
-      .toBeInTheDocument();
-
-    await act(async () => {
-      resolveFirst({
-        kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(
-          directoryPage('dlc:daoyuan.late_alpha', 'Late Alpha', '3.0.0'),
-        ),
-      });
-    });
-    expect(screen.getByRole('heading', { name: /^Registry Beta/ }))
-      .toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Late Alpha/ }))
-      .not.toBeInTheDocument();
+    expect(await screen.findByText(t('public_content_not_found'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Recovered Release' })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -750,24 +700,65 @@ describe('consumer directory Registry takeover', () => {
     },
   ])('routes pinned recovery for $pathname', async ({ pathname, result, heading }) => {
     mockedNavigation.pathname = pathname;
-    mockedRegistry.query.mockResolvedValue(result);
+    registryQuery.mockResolvedValue(result);
     renderPage(<ConsumerNotFoundRecovery />);
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
-    });
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+  });
+});
+
+describe('package links slot', () => {
+  const withLinks: ConsumerRegistryActions = {
+    ...noConsumerActions,
+    slots: {
+      ...noConsumerActions.slots,
+      PackageLinks: ({ packageId }) => <a href={`/elsewhere/${packageId}`}>Package elsewhere</a>,
+    },
+  };
+  const withoutInstallableRelease = consumerPackagePageCodec.encode({
+    detail: { packageId: detailPackageId, type: 'dlc', publisher: null, latestRelease: null },
+    history: { ...releaseHistory, releases: [{ ...releaseSummary, availability: 'yanked' }] },
+  });
+
+  it.each([
+    ['an installable latest release', packageProjection],
+    ['no installable release', withoutInstallableRelease],
+  ])('places the package links on the latest-package page with %s', async (_, initialProjection) => {
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(
+      <ConsumerRegistryActionsContext.Provider value={withLinks}>
+        <ConsumerPackagePage initialProjection={initialProjection} packageId={detailPackageId} />
+      </ConsumerRegistryActionsContext.Provider>,
+    );
+    await flushPendingUpdates();
+
+    expect(screen.getByRole('link', { name: 'Package elsewhere' }))
+      .toHaveAttribute('href', `/elsewhere/${detailPackageId}`);
+  });
+
+  it('leaves the package links off the exact-release page', async () => {
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(
+      <ConsumerRegistryActionsContext.Provider value={withLinks}>
+        <ConsumerExactReleasePage initialProjection={exactProjection} packageId={detailPackageId} version="2.0.0" />
+      </ConsumerRegistryActionsContext.Provider>,
+    );
+    await flushPendingUpdates();
+
+    expect(screen.getByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Package elsewhere' })).not.toBeInTheDocument();
   });
 });
 
 describe('directory route fallbacks', () => {
   it.each([
-    ['public directory', ConsumerDirectoryPageFallback, 'Public directory'],
-    ['publisher', ConsumerPublisherPageFallback, "Publisher's packages"],
+    ['public directory', ConsumerDirectoryPageFallback, t('public_directory')],
+    ['publisher', ConsumerPublisherPageFallback, t('publisher_s_packages')],
   ])('renders the %s chrome around the pending loader before the client page takes over', (_, Fallback, heading) => {
     render(<Fallback />);
 
-    expect(screen.getByRole('complementary', { name: 'Directory filters' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: t('directory_filters') })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Sorting…');
+    expect(screen.getByRole('status')).toHaveTextContent(t('arranging_directory_content'));
   });
 });

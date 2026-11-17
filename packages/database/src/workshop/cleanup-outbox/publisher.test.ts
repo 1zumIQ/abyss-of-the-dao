@@ -109,10 +109,11 @@ describe('Workshop cleanup Outbox publisher', () => {
 
   it('retains the row when Queue handoff fails', async () => {
     mocks.read.mockResolvedValue(expiryRow());
-    mocks.send.mockRejectedValue(new Error('Queue unavailable'));
+    const queueError = new Error('Queue unavailable');
+    mocks.send.mockRejectedValue(queueError);
 
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toThrow('Queue unavailable');
+      .rejects.toBe(queueError);
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
@@ -157,12 +158,13 @@ describe('Workshop cleanup Outbox publisher', () => {
 
   it('safely sends a duplicate when Queue accepted the first handoff but deletion failed', async () => {
     mocks.read.mockResolvedValue(expiryRow());
+    const removeError = new Error('database unavailable after send');
     mocks.remove
-      .mockRejectedValueOnce(new Error('database unavailable after send'))
+      .mockRejectedValueOnce(removeError)
       .mockResolvedValueOnce(true);
 
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toThrow('database unavailable after send');
+      .rejects.toBe(removeError);
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
       status: 'sent',
       outboxId,
@@ -308,8 +310,9 @@ describe('Workshop cleanup Outbox publisher', () => {
       aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',
     }));
 
+    // The identity guard throws a plain Error; its message is its only identity.
     await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
-      .rejects.toThrow(/identity is inconsistent/u);
+      .rejects.toThrow('identity is inconsistent');
     expect(mocks.send).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
   });

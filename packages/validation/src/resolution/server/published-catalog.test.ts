@@ -15,10 +15,11 @@ describe('published trusted CardManifest loader', () => {
   it('loads nothing until first use and retries after a rejected load', async () => {
     const coreVersion = CARD_MANIFEST_CORE_VERSIONS[0];
     const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
+    const importFailure = new Error('transient CardManifest import failure');
     const loadSnapshot = vi.fn<(
       coreVersion: string,
     ) => Promise<PublishedCardManifestSnapshot>>()
-      .mockRejectedValueOnce(new Error('transient CardManifest import failure'))
+      .mockRejectedValueOnce(importFailure)
       .mockResolvedValue(snapshot);
     const loadCardManifests = createPublishedTrustedCardManifestLoader({
       coreVersions: [coreVersion],
@@ -26,7 +27,7 @@ describe('published trusted CardManifest loader', () => {
     });
 
     expect(loadSnapshot).not.toHaveBeenCalled();
-    await expect(loadCardManifests()).rejects.toThrow('transient CardManifest import failure');
+    await expect(loadCardManifests()).rejects.toBe(importFailure);
 
     const recovered = loadCardManifests();
     await expect(recovered).resolves.toEqual([

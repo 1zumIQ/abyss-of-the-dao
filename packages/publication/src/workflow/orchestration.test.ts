@@ -14,6 +14,7 @@ import {
   runReleasePublicationWorkflow,
   type PublicationWorkflowSteps,
 } from './orchestration';
+import { PublicationWorkflowTerminalError } from './terminal-error';
 
 const input = {
   releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37101',
@@ -85,8 +86,10 @@ it('records a classified failure as its own step before failing safely', async (
     status: 'failed', failure,
   }));
 
-  await expect(runReleasePublicationWorkflow(publicationWorkflowInputCodec.encode(input), workflow))
-    .rejects.toThrow('Release publication failed safely');
+  const error = await runReleasePublicationWorkflow(publicationWorkflowInputCodec.encode(input), workflow)
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(PublicationWorkflowTerminalError);
+  expect(error).toMatchObject({ code: failure.code, classification: failure.classification, retryable: false });
   expect(workflow.run.mock.calls.map(([name, operation]) => [name, operation])).toEqual([
     ['register publication attempt', 'register_attempt'],
     ['record publication failure', 'record_failure'],

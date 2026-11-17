@@ -1,11 +1,22 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
+import { messages } from '../messages';
 import { PackageModerationAction } from './package-moderation-action';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const tShell = (key: keyof typeof workshopShellMessages.en) => translate(workshopShellMessages, 'en', key);
+const PACKAGE_CONFLICT = t('conflictmessages.thePackageStateChangedLoadTheLatestStateAnd');
+// The diagnostics disclosure's own words live in @daoyuan/ui, which exports no catalog.
+const DIAGNOSTICS = 'Diagnostics';
 
 const mocks = vi.hoisted(() => {
   return {
@@ -66,29 +77,62 @@ function packageOutcome(input: Readonly<{
   };
 }
 
-function renderAction() {
-  return render(
-    <PackageModerationAction
-      availability="available"
-      availabilityRevision={8}
-      availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
-      onReadModelChanged={mocks.readModelChanged}
-      packageId={packageId}
-      packageRecordId={packageRecordId}
-      work={work}
-    />,
-  );
+const actionProps = {
+  availability: 'available',
+  availabilityRevision: 8,
+  availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
+  onReadModelChanged: mocks.readModelChanged,
+  packageId,
+  packageRecordId,
+  work,
+} as const satisfies ComponentProps<typeof PackageModerationAction>;
+
+function renderAction(props: Partial<ComponentProps<typeof PackageModerationAction>> = {}) {
+  return render(<PackageModerationAction {...actionProps} {...props} />);
 }
 
+const unlistTrigger = () => screen.getByRole('button', { name: `${t('packagemoderationaction.unlist')} ${work.title}` });
+const confirmUnlisting = () => screen.getByRole<HTMLButtonElement>('button', {
+  name: `${t('packagemoderationaction.confirmUnlisting')} ${work.title}`,
+});
+
 function openAndFill(reason = 'Policy violation') {
-  fireEvent.click(screen.getByRole('button', { name: `Unlist ${work.title}` }));
-  const textarea = screen.getByRole('textbox', { name: "Unlisting reason" });
+  fireEvent.click(unlistTrigger());
+  const textarea = screen.getByRole('textbox', { name: t('packagemoderationaction.unlistingReason') });
   fireEvent.change(textarea, { target: { value: reason } });
   return textarea;
 }
 
 function submit() {
-  fireEvent.click(screen.getByRole('button', { name: `Confirm unlisting ${work.title}` }));
+  fireEvent.click(confirmUnlisting());
+}
+
+/** Two sends whose outcome stays unknown: a lost network answer, then an incomplete one. */
+async function submitTwiceWithUnknownOutcomes() {
+  mocks.sendMutation
+    .mockRejectedValueOnce(new WorkshopMutationError(
+      tShell('mutationfailure.networkUnconfirmed'),
+      null,
+      null,
+      true,
+    ))
+    .mockRejectedValueOnce(new WorkshopMutationError(
+      tShell('mutationfailure.incompleteState'),
+      200,
+      null,
+      true,
+      null,
+      undefined,
+      'result',
+    ))
+    .mockResolvedValueOnce(packageOutcome({ mutationId: mutationIds[1] }));
+  renderAction();
+  const textarea = openAndFill();
+  submit();
+  await screen.findByText(tShell('mutationfailure.networkUnconfirmed'));
+  submit();
+  await screen.findByText(tShell('mutationfailure.incompleteState'));
+  return textarea;
 }
 
 beforeEach(() => {
@@ -98,72 +142,36 @@ beforeEach(() => {
   mocks.readModelChanged.mockReset();
 });
 
-describe('PackageModerationAction', () => {
-  it('closes a portal dialog and disables its trigger when data becomes stale', () => {
+describe('PackageModerationAction while the data is stale', () => {
+  it('closes an open dialog and disables its trigger', () => {
     const view = renderAction();
     openAndFill();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName(`Unlist ${work.title}?`);
-    expect(screen.getByRole('heading', { name: `Unlist ${work.title}?` })).toBeVisible();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog'))
+      .toHaveAccessibleName(t('packagemoderationaction.unlistPackage', { value1: work.title }));
 
-    view.rerender(
-      <PackageModerationAction
-        availability="available"
-        availabilityRevision={8}
-        availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
-        disabled
-        onReadModelChanged={mocks.readModelChanged}
-        packageId={packageId}
-        packageRecordId={packageRecordId}
-        work={work}
-      />,
-    );
+    view.rerender(<PackageModerationAction {...actionProps} disabled />);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Unlist ${work.title}` })).toBeDisabled();
-    view.rerender(
-      <PackageModerationAction
-        availability="available"
-        availabilityRevision={8}
-        availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
-        onReadModelChanged={mocks.readModelChanged}
-        packageId={packageId}
-        packageRecordId={packageRecordId}
-        work={work}
-      />,
-    );
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Unlist ${work.title}` })).toBeEnabled();
+    expect(unlistTrigger()).toBeDisabled();
   });
 
-  it('reuses the v1 mutation ID only while an exact retry outcome is unknown', async () => {
-    mocks.sendMutation
-      .mockRejectedValueOnce(new WorkshopMutationError(
-        "Network failed; the result is unconfirmed. Retry with the same content.",
-        null,
-        null,
-        true,
-      ))
-      .mockRejectedValueOnce(new WorkshopMutationError(
-        "Incomplete server response. Reload.",
-        200,
-        null,
-        true,
-        null,
-        undefined,
-        'result',
-      ))
-      .mockResolvedValueOnce(packageOutcome({ mutationId: mutationIds[1] }));
-    renderAction();
-    const textarea = openAndFill();
+  it('enables the trigger again without reopening the dialog once the data is fresh', () => {
+    const view = renderAction();
+    openAndFill();
+    view.rerender(<PackageModerationAction {...actionProps} disabled />);
 
-    submit();
-    await screen.findByText("Network failed; the result is unconfirmed. Retry with the same content.");
-    submit();
-    await screen.findByText("Incomplete server response. Reload.");
+    view.rerender(<PackageModerationAction {...actionProps} />);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(unlistTrigger()).toBeEnabled();
+  });
+});
+
+describe('PackageModerationAction mutation IDs', () => {
+  it('reuses the v1 mutation ID while a retry outcome is unknown', async () => {
+    await submitTwiceWithUnknownOutcomes();
 
     const firstBody = mocks.sendMutation.mock.calls[0]?.[0].body;
-    const secondBody = mocks.sendMutation.mock.calls[1]?.[0].body;
     expect(firstBody).toMatchObject({
       schemaVersion: 1,
       data: {
@@ -173,23 +181,59 @@ describe('PackageModerationAction', () => {
         expectedAvailabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
       },
     });
-    expect(secondBody).toEqual(firstBody);
+    expect(mocks.sendMutation.mock.calls[1]?.[0].body).toEqual(firstBody);
+  });
+
+  it('takes a new mutation ID once the reason changes', async () => {
+    const textarea = await submitTwiceWithUnknownOutcomes();
 
     fireEvent.change(textarea, { target: { value: 'Different reason' } });
     submit();
+
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mocks.sendMutation.mock.calls[2]?.[0].body).toMatchObject({
       data: { mutationId: mutationIds[1], reason: 'Different reason' },
     });
   });
 
-  it('closes after a 409 and requires explicit confirmation of refreshed state', async () => {
+  it('keeps its mutation ID when a valid success belongs to another target', async () => {
     mocks.sendMutation
-      .mockRejectedValueOnce(new WorkshopMutationError(
-        'conflict',
-        409,
-        'PACKAGE_STATE_CONFLICT',
-      ))
+      .mockResolvedValueOnce(packageOutcome({ packageRecordId: mutationIds[1] }))
+      .mockResolvedValueOnce(packageOutcome());
+    renderAction();
+    openAndFill();
+    submit();
+    await screen.findByText(tShell('mutationfailure.outcomeMismatch'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
+
+    openAndFill();
+    submit();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(mocks.sendMutation.mock.calls[1]?.[0].body)
+      .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('PackageModerationAction conflicts', () => {
+  it('closes after a state conflict and reloads the read model', async () => {
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('conflict', 409, 'PACKAGE_STATE_CONFLICT'));
+    renderAction();
+    openAndFill();
+
+    submit();
+
+    expect(await screen.findByText(PACKAGE_CONFLICT)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires an explicit confirmation of the refreshed state with a new mutation ID', async () => {
+    mocks.sendMutation
+      .mockRejectedValueOnce(new WorkshopMutationError('conflict', 409, 'PACKAGE_STATE_CONFLICT'))
       .mockResolvedValueOnce(packageOutcome({
         availability: 'available',
         availabilityRevision: 10,
@@ -198,32 +242,27 @@ describe('PackageModerationAction', () => {
       }));
     const view = renderAction();
     openAndFill();
-
     submit();
-    await screen.findByText("Package changed. Reload and confirm again.");
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
-    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
+    await screen.findByText(PACKAGE_CONFLICT);
 
     view.rerender(
       <PackageModerationAction
+        {...actionProps}
         availability="withdrawn"
         availabilityRevision={9}
         availabilityUpdatedAt="2026-07-19T01:00:00.000Z"
-        onReadModelChanged={mocks.readModelChanged}
-        packageId={packageId}
-        packageRecordId={packageRecordId}
-        work={work}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: `Restore ${work.title}` }));
-    fireEvent.change(screen.getByRole('textbox', { name: "Restoration reason" }), {
+    fireEvent.click(screen.getByRole('button', { name: `${t('packagemoderationaction.restore')} ${work.title}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: t('packagemoderationaction.restorationReason') }), {
       target: { value: 'Appeal accepted' },
     });
-    fireEvent.click(screen.getByRole('button', { name: `Confirm restoration ${work.title}` }));
+    fireEvent.click(screen.getByRole('button', {
+      name: `${t('packagemoderationaction.confirmRestoration')} ${work.title}`,
+    }));
+
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
-      .toBe(mutationIds[0]);
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId).toBe(mutationIds[0]);
     expect(mocks.sendMutation.mock.calls[1]?.[0]).toMatchObject({
       body: {
         data: {
@@ -237,24 +276,61 @@ describe('PackageModerationAction', () => {
     });
   });
 
-  it('closes on success, invalidates its read model, and announces pending synchronization', async () => {
-    mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
+  it('keeps the failure details of a state conflict while reloading', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('conflict', 409, 'PACKAGE_STATE_CONFLICT', false, failureId));
     renderAction();
-    openAndFill('  Cafe\u0301\r\nreview  ');
+    openAndFill();
+    submit();
+    await screen.findByText(PACKAGE_CONFLICT);
+
+    fireEvent.click(screen.getByText(DIAGNOSTICS));
+
+    // The support report's lines are a fixed format support reads.
+    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u')))
+      .toHaveTextContent('Error code：PACKAGE_STATE_CONFLICT');
+  });
+
+  it('closes and announces a mutation-ID conflict for explicit reconfirmation', async () => {
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('conflict', 409, 'MUTATION_ID_CONFLICT'));
+    renderAction();
+    openAndFill();
 
     submit();
 
-    expect(await screen.findByText("Saved. The directory updates shortly.")).toHaveAttribute(
-      'aria-live',
-      'polite',
-    );
+    const error = await screen.findByText(t('conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm'));
+    expect(error).toHaveAttribute('aria-live', 'polite');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
-    expect(mocks.sendMutation).toHaveBeenCalledWith(expect.objectContaining({
+  });
+});
+
+describe('PackageModerationAction outcomes', () => {
+  it('closes on success, invalidates its read model, and announces pending synchronization', async () => {
+    mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
+    renderAction();
+    openAndFill();
+
+    submit();
+
+    expect(await screen.findByText(t('packagemoderationaction.statusRegisteredPublicDirectorySyncPending')))
+      .toHaveAttribute('aria-live', 'polite');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the reason trimmed, normalized and with plain line breaks', async () => {
+    mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
+    renderAction();
+    openAndFill('  Café\r\nreview  ');
+
+    submit();
+
+    await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledWith(expect.objectContaining({
       body: expect.objectContaining({
         data: expect.objectContaining({ reason: 'Café\nreview' }),
       }),
-    }));
+    })));
   });
 
   it('keeps a committed result when the projection refresh fails', async () => {
@@ -265,36 +341,11 @@ describe('PackageModerationAction', () => {
 
     submit();
 
-    expect(await screen.findByText(
-      "Saved. Refresh to see the latest result.",
-    )).toBeInTheDocument();
+    expect(await screen.findByText(t('packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot')))
+      .toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText("Couldn't change the status. Check the reason and retry."))
+    expect(screen.queryByText(t('packagemoderationaction.contentStatusCouldNotBeChangedCheckTheReason')))
       .not.toBeInTheDocument();
-  });
-
-  it('associates its description and error with the textarea and suppresses duplicate submits', async () => {
-    let settle!: (value: ReturnType<typeof packageOutcome>) => void;
-    mocks.sendMutation.mockImplementationOnce(() => new Promise((resolve) => {
-      settle = resolve;
-    }));
-    renderAction();
-    const textarea = openAndFill();
-    const submitButton = screen.getByRole('button', { name: `Confirm unlisting ${work.title}` });
-
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      /Versions and files are kept/u,
-    );
-    expect(textarea).toHaveAccessibleDescription(/reason will be saved/u);
-    expect(textarea).not.toHaveAttribute('aria-invalid');
-
-    fireEvent.click(submitButton);
-    fireEvent.submit(submitButton.closest('form') as HTMLFormElement);
-    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
-    expect(submitButton).toBeDisabled();
-
-    settle(packageOutcome());
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('keeps a server failure ID copyable without marking the reason invalid', async () => {
@@ -302,11 +353,12 @@ describe('PackageModerationAction', () => {
     mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('private detail', 503, 'SERVICE_UNAVAILABLE', false, failureId));
     renderAction();
     const textarea = openAndFill();
-
     submit();
-    await screen.findByText('Service unavailable. Try again later.');
+    await screen.findByText(tShell('mutationfailure.serviceUnavailable'));
     expect(textarea).not.toHaveAttribute('aria-invalid');
-    fireEvent.click(screen.getByText('Diagnostics'));
+
+    fireEvent.click(screen.getByText(DIAGNOSTICS));
+
     const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
     expect(report).toHaveTextContent('Outcome：rejected');
     expect(report).toHaveTextContent('HTTP status: 503');
@@ -317,83 +369,80 @@ describe('PackageModerationAction', () => {
     mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('invalid', 422, 'INVALID_REQUEST'));
     renderAction();
     const textarea = openAndFill();
+
     submit();
-    await screen.findByText("Content doesn't meet requirements. Check it and retry.");
+
+    await screen.findByText(tShell('mutationfailure.invalidContent'));
     expect(textarea).toHaveAttribute('aria-invalid', 'true');
   });
+});
 
-  it('keeps confirming disabled until the reason has text', () => {
+describe('PackageModerationAction dialog', () => {
+  it('describes the dialog and the reason field', () => {
     renderAction();
-    const textarea = openAndFill(' ');
-    const confirm = screen.getByRole('button', { name: `Confirm unlisting ${work.title}` });
-    expect(confirm).toBeDisabled();
-    expect(screen.getByText('1 / 1000')).toBeVisible();
+    const textarea = openAndFill();
 
-    fireEvent.change(textarea, { target: { value: 'Policy violation' } });
-    expect(confirm).toBeEnabled();
-    expect(screen.getByText('16 / 1000')).toBeVisible();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      expect.stringContaining(t('packagemoderationaction.thisActionChangesOnlyWhetherThePackageIsPublic')),
+    );
+    expect(textarea).toHaveAccessibleDescription(
+      expect.stringContaining(t('packagemoderationaction.submissionChecksTheContentStateShownOnThisPage')),
+    );
+    expect(textarea).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('suppresses a second submit while the first is in flight', async () => {
+    let settle!: (value: ReturnType<typeof packageOutcome>) => void;
+    mocks.sendMutation.mockImplementationOnce(() => new Promise((resolve) => {
+      settle = resolve;
+    }));
+    renderAction();
+    openAndFill();
+    const submitButton = confirmUnlisting();
+
+    fireEvent.click(submitButton);
+    // A second submission of the form itself, as a keyboard submit would send it.
+    fireEvent.submit(submitButton.form!);
+
+    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    expect(submitButton).toBeDisabled();
+    settle(packageOutcome());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it.each([
+    [' ', 1, false],
+    ['Policy violation', 16, true],
+  ])('enables confirming only once the reason %j has text, counting its characters', (reason, count, enabled) => {
+    renderAction();
+    openAndFill(reason);
+
+    expect(confirmUnlisting()).toHaveProperty('disabled', !enabled);
+    expect(screen.getByText(t('moderationreasondialog.count', { count, max: 1000 }))).toBeVisible();
     expect(mocks.sendMutation).not.toHaveBeenCalled();
   });
 
   it('names the work and what unlisting does in its target card', () => {
     renderAction();
     openAndFill();
+
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Official · DLC · v1.2.0 · 3 versions')).toBeVisible();
+    expect(within(dialog).getByText(t('moderationtarget.workContext', {
+      owner: t('moderationtarget.official'),
+      type: t('packagegovernance.dlc'),
+      version: '1.2.0',
+      versions: t('moderationtarget.versionCount', { count: 3 }),
+    }))).toBeVisible();
     expect(within(dialog).getByTitle(packageId)).toBeVisible();
-    expect(within(dialog).getByRole('button', { name: 'Copy package ID' })).toBeVisible();
-    const effects = within(dialog).getByRole('list', { name: 'What this does' });
+    expect(within(dialog).getByRole('button', { name: t('packagegovernance.copyPackageId') })).toBeVisible();
+  });
+
+  it('lists what unlisting does, keeping every version', () => {
+    renderAction();
+    openAndFill();
+
+    const effects = within(screen.getByRole('dialog')).getByRole('list', { name: t('moderationreasondialog.effects') });
     expect(within(effects).getAllByRole('listitem')).toHaveLength(3);
-    expect(effects).toHaveTextContent(/All 3 versions and their files are kept/u);
-  });
-
-  it('keeps the failure details of a state conflict while reloading', async () => {
-    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
-    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('conflict', 409, 'PACKAGE_STATE_CONFLICT', false, failureId));
-    renderAction();
-    openAndFill();
-    submit();
-    await screen.findByText("Package changed. Reload and confirm again.");
-    fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Error code：PACKAGE_STATE_CONFLICT');
-  });
-
-  it('closes and announces a mutation-ID conflict for explicit reconfirmation', async () => {
-    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError(
-      'conflict',
-      409,
-      'MUTATION_ID_CONFLICT',
-    ));
-    renderAction();
-    openAndFill();
-
-    submit();
-    const error = await screen.findByText(
-      "This action could not be confirmed. Review it and submit again.",
-    );
-    expect(error).toHaveAttribute('aria-live', 'polite');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps its mutation ID when a valid success belongs to another target', async () => {
-    mocks.sendMutation
-      .mockResolvedValueOnce(packageOutcome({ packageRecordId: mutationIds[1] }))
-      .mockResolvedValueOnce(packageOutcome());
-    renderAction();
-    openAndFill();
-
-    submit();
-    await screen.findByText("The result doesn't match this request. Reload to confirm.");
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
-
-    openAndFill();
-    submit();
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-
-    expect(mocks.sendMutation.mock.calls[1]?.[0].body)
-      .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
-    expect(mocks.readModelChanged).toHaveBeenCalledTimes(2);
+    expect(within(effects).getByText(t('packagemoderationaction.effectVersionsKept', { count: 3 }))).toBeInTheDocument();
   });
 });

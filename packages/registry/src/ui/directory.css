@@ -181,14 +181,14 @@
   }
 
   /* The rail stays fixed between the header and the page gutter (c-grid-sidebar insets), so it never moves when a
-   * filter shortens the results and its foot lines up with the in-flow preview dock. */
+   * filter shortens the results and its foot lines up with the in-flow preview dock. It fills that whole band: when
+   * the top bar scrolls away its top rises to 0.5rem and the rail grows with it, as in production. */
   .c-directory-sidebar {
     position: fixed;
     display: flex;
     flex-direction: column;
     gap: 1.375rem;
     width: var(--directory-sidebar-width);
-    max-height: 56rem;
     overflow-y: auto;
     scrollbar-width: thin;
     padding: 1rem 0.75rem 0.75rem;
@@ -1392,6 +1392,23 @@
   background: var(--accent);
 }
 
+/* As in production: the ⋯ fades in when a narrow card folds its utilities, and turns while its menu is open. */
+.c-pub-card-utilities .c-pub-card-utility-toggle {
+  animation: card-utility-toggle-in 160ms var(--ease-out);
+}
+
+.c-pub-card-utility-toggle svg {
+  transition: transform 160ms var(--ease-out);
+}
+
+.c-pub-card-utility-toggle[data-state="open"] svg {
+  transform: rotate(180deg);
+}
+
+@keyframes card-utility-toggle-in {
+  from { opacity: 0; }
+}
+
 .c-pub-card-utility-menu {
   display: flex;
   width: max-content;
@@ -1443,9 +1460,36 @@
   }
 }
 
+/*
+ * Desktop cards stay quiet until hovered or focused, as in production: the cover's type, version and details, and a
+ * plain Install, fade in with the card's hover. The installation pill stays; touch layouts always show everything.
+ */
+.c-pub-card :is(.c-pub-card__type, .c-pub-card__media-version, .c-pub-card__media-meta),
+.c-pub-card-leading > [data-reveal-on-hover] {
+  transition: opacity 160ms var(--ease-out), background-color 160ms ease;
+}
+
+@media (width > 40rem) and (hover: hover) and (pointer: fine) {
+  .c-pub-card:not(:hover):not(:focus-within) :is(.c-pub-card__type, .c-pub-card__media-version, .c-pub-card__media-meta) {
+    opacity: 0;
+  }
+
+  .c-pub-card--gallery:not(:hover):not(:focus-within) [data-reveal-on-hover="true"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .c-pub-card-placeholders {
+  .c-pub-card :is(.c-pub-card__type, .c-pub-card__media-version, .c-pub-card__media-meta),
+  .c-pub-card-leading > [data-reveal-on-hover],
+  .c-pub-card-placeholders,
+  .c-pub-card-utility-toggle svg {
     transition: none;
+  }
+
+  .c-pub-card-utilities .c-pub-card-utility-toggle {
+    animation: none;
   }
 
   .c-pub-card-utility-menu[data-state] {

@@ -1,22 +1,28 @@
 /** @vitest-environment jsdom */
 
 import { render, screen } from '@testing-library/react';
+import { translate } from '@daoyuan/i18n/core';
 import { describe, expect, it } from 'vitest';
+
+import { registryMessages } from '@daoyuan/registry/messages';
 
 import { PackageTypeBadge } from './PackageTypeBadge';
 
 describe('PackageTypeBadge', () => {
-  it('names the type briefly on covers and in full where a work is introduced', () => {
-    const view = render(<PackageTypeBadge type="mod" />);
-    expect(screen.getByText('MOD')).toBeVisible();
+  it.each([
+    ['mod', 'short', 'community_mod'],
+    ['dlc', 'short', 'official_dlc'],
+    ['mod', 'long', 'community_mod_long'],
+    ['dlc', 'long', 'official_dlc_long'],
+  ] as const)('names a %s with its %s label', (type, label, key) => {
+    render(<PackageTypeBadge label={label} type={type} />);
 
-    view.rerender(<PackageTypeBadge type="dlc" />);
-    expect(screen.getByText('DLC')).toBeVisible();
+    expect(screen.getByText(translate(registryMessages, 'en', key))).toBeVisible();
+  });
 
-    view.rerender(<PackageTypeBadge label="long" type="mod" />);
-    expect(screen.getByText('Community MOD')).toBeVisible();
+  it('uses the short label by default, as on covers', () => {
+    render(<PackageTypeBadge type="mod" />);
 
-    view.rerender(<PackageTypeBadge label="long" type="dlc" />);
-    expect(screen.getByText('Official DLC')).toBeVisible();
+    expect(screen.getByText(translate(registryMessages, 'en', 'community_mod'))).toBeVisible();
   });
 });

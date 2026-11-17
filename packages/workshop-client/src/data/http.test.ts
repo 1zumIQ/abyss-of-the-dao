@@ -64,29 +64,17 @@ describe('Workshop client data HTTP policy', () => {
     });
   });
 
-  it('classifies expected failures without using server messages as presentation', () => {
-    expect(workshopDataFailureKind(
-      new WorkshopDataError('http', 'private server detail', 401),
-    )).toBe('authentication');
-    expect(workshopDataFailureKind(
-      new WorkshopDataError('http', 'private server detail', 403),
-    )).toBe('forbidden');
-    expect(workshopDataFailureKind(
-      new WorkshopDataError('http', 'private server detail', 404),
-    )).toBe('not_found');
-    expect(workshopDataFailureKind(
-      new WorkshopDataError('http', 'private server detail', 429),
-    )).toBe('rate_limited');
-    expect(workshopDataFailureKind(
-      new WorkshopDataError('http', 'private server detail', 503),
-    )).toBe('unavailable');
-    expect(workshopDataFailureKind(
-      new WorkshopDataError('network', 'private server detail'),
-    )).toBe('network');
-    expect(workshopDataFailureKind(
-      new WorkshopDataError('decode', 'private server detail', 200),
-    )).toBe('contract');
-    expect(workshopDataFailureKind(new Error('private detail'))).toBe('unexpected');
+  it.each([
+    [new WorkshopDataError('http', 'private server detail', 401), 'authentication'],
+    [new WorkshopDataError('http', 'private server detail', 403), 'forbidden'],
+    [new WorkshopDataError('http', 'private server detail', 404), 'not_found'],
+    [new WorkshopDataError('http', 'private server detail', 429), 'rate_limited'],
+    [new WorkshopDataError('http', 'private server detail', 503), 'unavailable'],
+    [new WorkshopDataError('network', 'private server detail'), 'network'],
+    [new WorkshopDataError('decode', 'private server detail', 200), 'contract'],
+    [new Error('private detail'), 'unexpected'],
+  ])('classifies %o as %s without reading its message', (error, kind) => {
+    expect(workshopDataFailureKind(error)).toBe(kind);
   });
 
   it('honors seconds and date Retry-After values', () => {
@@ -192,7 +180,6 @@ describe('Workshop client data HTTP policy', () => {
       kind: 'http',
       status: 409,
       code: 'PACKAGE_STATE_CONFLICT',
-      message: 'The package changed',
     });
   });
 
@@ -205,14 +192,12 @@ describe('Workshop client data HTTP policy', () => {
   ])('fails %s HTTP error envelopes closed', async (_label, body) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status: 409 })));
 
-    await expect(requestWorkshopData(
+    const error: unknown = await requestWorkshopData(
       '/workshop/api/test',
       z.object({ value: z.number() }),
-    )).rejects.toMatchObject({
-      kind: 'http',
-      status: 409,
-      code: null,
-      message: "The Workshop service is temporarily unavailable",
-    });
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ kind: 'http', status: 409, code: null });
+    expect(error).not.toMatchObject({ message: body.data.message });
   });
 });

@@ -1,12 +1,16 @@
 /** @vitest-environment jsdom */
 
-import { render } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { translate } from '@daoyuan/i18n/core';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
+import { registryMessages } from '@daoyuan/registry/messages';
 
 import { PackageCard } from './PackageCard';
+
+const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn() }),
@@ -35,17 +39,23 @@ const item: PublicPackageListItemV1 = {
 };
 
 describe('PackageCard cover corner', () => {
-  it('stacks the type on the first row and the version on its own second row', () => {
-    const { container } = render(<PackageCard item={item} downloadCount={null} />);
-    const badges = container.querySelector('.c-pub-card__badges');
-    const rows = Array.from(badges?.children ?? []);
-    expect(rows.map((row) => row.className)).toEqual(['c-pub-card__type', 'c-pub-card__media-version']);
-    expect(rows[0]).toHaveTextContent(/^MOD$/u);
-    expect(rows[1]).toHaveTextContent('v1.2.0');
+  it('reads the type before the version over a thumbnail', () => {
+    render(<PackageCard item={item} downloadCount={null} />);
+    const card = within(screen.getByRole('article'));
+
+    const type = card.getByText(t('community_mod'));
+    // The version pill is the one titled with the version; the placeholder art under the image sets it untitled.
+    const version = card.getByTitle('v1.2.0');
+    expect(version).toHaveTextContent('v1.2.0');
+    // Reading order is the requirement: the type comes first, the version after it.
+    expect(type.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('leaves the version to the placeholder art when there is no thumbnail', () => {
-    const { container } = render(<PackageCard item={{ ...item, thumbnail: null }} downloadCount={null} />);
-    expect(container.querySelector('.c-pub-card__media-version')).toBeNull();
+    render(<PackageCard item={{ ...item, thumbnail: null }} downloadCount={null} />);
+    const card = within(screen.getByRole('article'));
+
+    expect(card.queryByTitle('v1.2.0')).not.toBeInTheDocument();
+    expect(card.getAllByText('v1.2.0')).toHaveLength(1);
   });
 });

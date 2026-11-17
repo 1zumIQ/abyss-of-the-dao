@@ -347,7 +347,7 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([]);
     await expect(service(port, blobPlatform(false).platform).runCleanup({
       deadlineAt: Date.parse('2026-07-19T01:02:00.000Z'),
-    })).rejects.toThrow('bounded execution deadline');
+    })).rejects.toMatchObject({ name: 'PublicationCleanupDeadlineError' });
     expect(port.readBatch).not.toHaveBeenCalled();
   });
 
@@ -364,7 +364,7 @@ describe('Workshop publication cleanup service', () => {
     const blobs = blobPlatform(true);
     vi.mocked(port.recordItemDeleted).mockRejectedValueOnce(new Error('database unavailable'));
 
-    await expect(service(port, blobs.platform).runCleanup()).rejects.toThrow('settlement is uncertain');
+    await expect(service(port, blobs.platform).runCleanup()).rejects.toMatchObject({ name: 'PublicationCleanupSettlementError' });
     expect(port.recordBatchFailure).not.toHaveBeenCalled();
     expect(blobs.deleteObject).toHaveBeenCalledWith(pathname, expect.anything());
     await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({ status: 'completed' });
@@ -436,9 +436,10 @@ describe('Workshop publication cleanup service', () => {
     }]);
     const blobs = blobPlatform(false);
 
+    const providerError = new Error('provider unavailable');
     await expect(service(port, blobs.platform, async () => {
-      throw new Error('provider unavailable');
-    }).runCleanup()).rejects.toThrow('provider unavailable');
+      throw providerError;
+    }).runCleanup()).rejects.toBe(providerError);
     expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
   });
 
@@ -465,13 +466,13 @@ describe('Workshop publication cleanup service', () => {
     vi.mocked(port.freezeItemDestination).mockRejectedValueOnce(new Error('database unavailable'));
     const cleanup = service(port, blobs.platform);
 
-    await expect(cleanup.runCleanup()).rejects.toThrow('settlement is uncertain');
+    await expect(cleanup.runCleanup()).rejects.toMatchObject({ name: 'PublicationCleanupSettlementError' });
     expect(blobs.deleteObject).not.toHaveBeenCalled();
 
     await expect(cleanup.runCleanup()).resolves.toEqual({
       status: 'completed',
     });
-    expect(blobs.get).toHaveBeenCalled();
+    expect(blobs.get).toHaveBeenCalledWith(pathname, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(port.freezeItemDestination).toHaveBeenCalledWith(
       transaction,
       expect.objectContaining({ destination }),
@@ -555,7 +556,10 @@ describe('Workshop publication cleanup service', () => {
       transaction,
       expect.objectContaining({ destination: releaseDocumentDestination }),
     );
-    expect(blobs.get).toHaveBeenCalled();
+    expect(blobs.get).toHaveBeenCalledWith(
+      releaseDocumentPathname,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(blobs.deleteObject).toHaveBeenCalledWith(
       releaseDocumentPathname,
       expect.objectContaining({ ifMatch: releaseDocumentDestination.etag }),
@@ -590,7 +594,7 @@ describe('Workshop publication cleanup service', () => {
     await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
       status: 'terminal',
     });
-    expect(blobs.get).toHaveBeenCalled();
+    expect(blobs.get).toHaveBeenCalledWith(pathname, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(port.freezeItemDestination).not.toHaveBeenCalled();
     expect(blobs.deleteObject).not.toHaveBeenCalled();
   });
@@ -619,7 +623,8 @@ describe('Workshop publication cleanup service', () => {
       }
       inFlight += 1;
       maxInFlight = Math.max(maxInFlight, inFlight);
-      await new Promise(resolve => setTimeout(resolve, 1));
+      // Yield a full macrotask so overlapping Blob calls would interleave here.
+      await new Promise<void>(resolve => { setImmediate(resolve); });
       try {
         return operation();
       } finally {

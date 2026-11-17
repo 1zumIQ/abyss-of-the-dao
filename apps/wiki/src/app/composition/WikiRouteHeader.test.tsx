@@ -40,7 +40,6 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
 
     const home = within(topbar()).getByRole('link', { name: 'Back to WIKI home' });
     expect(home).toHaveAttribute('href', '/v51');
-    expect(home).toHaveClass('c-back-button');
     expect(within(topbar()).queryByRole('link', { name: 'Rankings' })).not.toBeInTheDocument();
   });
 

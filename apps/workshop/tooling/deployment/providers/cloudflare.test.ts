@@ -66,7 +66,8 @@ describe('Cloudflare release identity', () => {
     { type: 'version-upload', version_id: '0d83acf4-bdf1-4ade-8d68-c93527df7c4e' },
     { type: 'deploy', version_id: 'invalid' },
   ])('does not record an upload or invalid version as a deployment', (record) => {
-    expect(() => parseCloudflareDeployedVersion(JSON.stringify(record))).toThrow();
+    // Operator-facing message; the parser has no error code.
+    expect(() => parseCloudflareDeployedVersion(JSON.stringify(record))).toThrow('does not identify a deployed Worker version');
   });
 });
 
@@ -244,6 +245,9 @@ async function writeDevelopmentArtifactFixture(
   }));
 }
 
+// Deployment guards throw plain errors whose message is the operator's only signal of
+// which check refused the artifact or input (no code field), so these tests pin the
+// phrase naming that check, or the variable name the message reports.
 describe('Cloudflare Workshop deployment input', () => {
   it('validates cached compilation and records the current commit outside the cached task', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cached-compilation-'));
@@ -320,7 +324,7 @@ describe('Cloudflare Workshop deployment input', () => {
           DAOYUAN_ENVIRONMENT: 'production',
           DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: PRODUCTION_FLAGSHIP_APP_ID,
         },
-      }, 'production')).rejects.toThrow();
+      }, 'production')).rejects.toThrow('Flagship binding does not match the selected environment');
       const productionCompile = compileCommand();
       expect(productionCompile.args).toContain('--cache=local:rw,remote:rw');
       expect(productionCompile.environment).toHaveProperty('TURBO_TOKEN', 'test-token');
@@ -498,12 +502,13 @@ describe('Cloudflare Workshop deployment input', () => {
     expect(prepare).not.toHaveBeenCalled();
     expect(upload).toHaveBeenCalledOnce();
 
+    const deploymentFailure = new Error('deployment failed');
     await expect(runCloudflareDeploymentWithRegistryHook(
       true,
       prepare,
-      async () => { throw new Error('deployment failed'); },
+      async () => { throw deploymentFailure; },
       recordRelease,
-    )).rejects.toThrow('deployment failed');
+    )).rejects.toBe(deploymentFailure);
     expect(prepare).toHaveBeenCalledOnce();
     expect(publish).not.toHaveBeenCalled();
     expect(recordRelease).not.toHaveBeenCalled();
@@ -1036,8 +1041,9 @@ describe('Cloudflare Workshop deployment input', () => {
         ].join('\n'),
         'utf8',
       );
-      await expect(cloudflareDevelopmentEnvironment(projectRoot, process.env))
-        .rejects.toThrow();
+      await expect(cloudflareDevelopmentEnvironment(projectRoot, process.env)).rejects.toMatchObject({
+        name: 'ZodError', issues: [expect.objectContaining({ code: 'unrecognized_keys', keys: ['CRON_SECRET'] })],
+      });
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }

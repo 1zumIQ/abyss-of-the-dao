@@ -38,6 +38,7 @@ describe('Cloudflare private entry-content store', () => {
   it('rejects an object whose stored bytes differ', async () => {
     const { store: privateStore } = store(`${body} `);
 
-    await expect(privateStore.put(input)).rejects.toThrow('ETag');
+    // Operator-facing error with no code; it is the only refusal that names the ETag check.
+    await expect(privateStore.put(input)).rejects.toThrow('ETag does not match');
   });
 });

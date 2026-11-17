@@ -58,6 +58,7 @@ describe('modal Catalog static asset materialization', () => {
   });
 
   it('fails closed for duplicate, oversized, or escaped asset paths', () => {
+    // Build-time refusals are plain operator errors (no code); each phrase names its check.
     const root = temporaryDirectory();
     const asset = {
       pathname: `/_daoyuan/catalog-modal/v53/links.${'a'.repeat(64)}.json`,

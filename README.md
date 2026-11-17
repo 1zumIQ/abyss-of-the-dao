@@ -265,6 +265,10 @@ Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator
 and Tavern Runtime artifact suites keep their explicit build/fixture setup.
 
+Write tests by [these rules](./docs/development/writing-tests.md): find
+elements by role and catalog text, assert outcomes rather than wiring, one
+behaviour per test, and keep every browser suite in a gate.
+
 Vitest configurations choose isolated pools and Node/jsdom environments per
 workspace. See [Vitest performance](./docs/development/vitest-performance.md)
 for all 19 execution-entry comparisons, compatibility decisions and memory
@@ -302,6 +306,8 @@ commands through the worktree slot when one is configured (below).
 | Database schema or migrations | `pnpm --filter @daoyuan/database test:unit`, `pnpm --filter @daoyuan/database db:check` and `pnpm --filter @daoyuan/database db:verify-current-lineage`; read [schema evolution](./docs/architecture/schema-evolution.md) first |
 | Persisted or cross-process JSON/API contracts | The focused tests of every reader and writer; read [schema evolution](./docs/architecture/schema-evolution.md) first and update the lineage row under "Wire lineages" in the owning workspace's `README.md` ([index](./docs/architecture/schema-evolution.md#3-registered-wire-lineages)) |
 | UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
+| Workshop review, administration or shell UI | Add `pnpm test:e2e:workshop-composition` |
+| Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts every zone; free ports 3000–3004 first) |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
 | Any workspace or root `README.md`, `AGENTS.md` or `.claude/` only | Nothing; Turbo task inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |

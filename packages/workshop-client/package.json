@@ -45,11 +45,12 @@
     "./shell/use-workshop-command": "./src/shell/use-workshop-command.ts",
     "./shell/useWorkshopBrowserAuth": "./src/shell/useWorkshopBrowserAuth.tsx",
     "./static-ui": "./src/static-ui/index.ts",
-    "./workshop-overlay.css": "./src/shell/workshop-overlay.css"
+    "./workshop-overlay.css": "./src/shell/workshop-overlay.css",
+    "./testing/messages": "./testing/messages.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts vitest.setup.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src e2e testing vitest.config.ts vitest.setup.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },

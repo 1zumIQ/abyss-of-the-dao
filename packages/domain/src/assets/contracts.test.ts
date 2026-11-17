@@ -35,6 +35,10 @@ const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37f03';
 const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37f04';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37f05';
 
+/** A thrown ZodError, identified by one issue's path and code (plus any other issue fields given). */
+const zodIssue = (path: readonly PropertyKey[], code: string, fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code, ...fields })]) });
+
 describe('Workshop image protocol', () => {
   it('shares the source metadata limits used before upload and during normalization', () => {
     expect(workshopSourceImageMetadataSchema.parse({
@@ -81,7 +85,7 @@ describe('Workshop image protocol', () => {
     expect(() => beginImageUploadCommandCodec.decode({
       schemaVersion: 4,
       data,
-    })).toThrow();
+    })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
   });
 
   it('carries the current source declaration and server upload deadline', () => {

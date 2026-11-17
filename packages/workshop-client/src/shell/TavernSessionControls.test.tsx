@@ -6,9 +6,24 @@ import {
   MobileShellStatus,
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { describe, expect, it, vi } from 'vitest';
 
+import { messages } from './messages';
 import { TavernSessionControls } from './TavernSessionControls';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+
+/** The desktop close control carries the close label; the mobile one leads with the session state. */
+function closeControls(status: keyof typeof messages.en, close: keyof typeof messages.en): HTMLElement[] {
+  return [
+    screen.getByRole('button', { name: t(close) }),
+    screen.getByRole('button', {
+      name: t('workshoptavernsessioncontrols.statusThenClose', { value1: t(status), value2: t(close) }),
+    }),
+  ];
+}
 
 function TestLink({ href, children, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props}>{children}</a>;
@@ -40,44 +55,65 @@ function renderControls(
 describe('TavernSessionControls', () => {
   it('projects dismissible controls into desktop and mobile chrome', async () => {
     const { onDismiss } = renderControls(true);
-    const closeControls = await screen.findAllByRole('button', { name: /clos/iu });
+    await screen.findByRole('button', { name: t('workshoptavernsessioncontrols.closeWorkshop') });
 
-    expect(closeControls).toHaveLength(2);
-    for (const closeControl of closeControls) {
-      expect(closeControl).toBeEnabled();
-      fireEvent.click(closeControl);
+    for (const control of closeControls('workshoptavernconnectionlabel.connected', 'workshoptavernsessioncontrols.closeWorkshop')) {
+      expect(control).toBeEnabled();
+      fireEvent.click(control);
     }
+
     expect(onDismiss).toHaveBeenCalledTimes(2);
   });
 
   it.each([
-    { dismissible: false, status: 'ready' },
-    { dismissible: undefined, status: 'connecting' },
-    { dismissible: undefined, status: 'failed' },
-  ] as const)('prevents dismissal while status=$status and dismissible=$dismissible', async ({ dismissible, status }) => {
+    {
+      dismissible: false, status: 'ready',
+      state: 'workshoptavernconnectionlabel.applyingChanges',
+      close: 'workshoptavernsessioncontrols.applyingChangesWorkshopCannotBeClosed',
+    },
+    {
+      dismissible: undefined, status: 'connecting',
+      state: 'workshoptavernconnectionlabel.connecting',
+      close: 'workshoptavernsessioncontrols.workshopCannotBeClosedYet',
+    },
+    {
+      dismissible: undefined, status: 'failed',
+      state: 'workshoptavernconnectionlabel.connectionFailed',
+      close: 'workshoptavernsessioncontrols.workshopCannotBeClosedYet',
+    },
+  ] as const)('prevents dismissal while status=$status and dismissible=$dismissible', async ({ dismissible, status, state, close }) => {
     const { onDismiss } = renderControls(dismissible, vi.fn(), status);
-    const closeControls = await screen.findAllByRole('button', { name: /clos/iu });
+    await screen.findByRole('button', { name: t(close) });
 
-    expect(closeControls).toHaveLength(2);
-    for (const closeControl of closeControls) {
-      expect(closeControl).toBeVisible();
-      expect(closeControl).toBeDisabled();
-      fireEvent.click(closeControl);
+    for (const control of closeControls(state, close)) {
+      expect(control).toBeVisible();
+      expect(control).toBeDisabled();
+      fireEvent.click(control);
     }
+
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
-  it('shortens the session state beside the page’s own status line', async () => {
+  it('shows the full session state in the mobile status line', async () => {
+    renderControls(undefined, vi.fn(), 'failed');
+
+    expect(await within(screen.getByRole('banner')).findByRole('status'))
+      .toHaveTextContent(t('workshoptavernconnectionlabel.connectionFailed'));
+  });
+
+  it('shortens the session state once the page registers its own status line', async () => {
     const { rerender } = renderControls(undefined, vi.fn(), 'failed');
-    const line = await within(screen.getByRole('banner')).findByRole('status');
-    expect(line).toHaveTextContent('Connection failed');
+    await within(screen.getByRole('banner')).findByRole('status');
+
     rerender(
       <MobileShell tabs={[]} title="Local configuration preview" linkComponent={TestLink}>
         <MobileShellStatus label="2 to resolve" />
         <TavernSessionControls status="failed" dismissible={undefined} onDismiss={vi.fn()} />
       </MobileShell>,
     );
-    expect(await within(screen.getByRole('banner')).findByText('Failed')).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).queryByText('Connection failed')).not.toBeInTheDocument();
+
+    const banner = screen.getByRole('banner');
+    expect(await within(banner).findByText(t('workshoptavernconnectionlabel.short.failed'))).toBeInTheDocument();
+    expect(within(banner).queryByText(t('workshoptavernconnectionlabel.connectionFailed'))).not.toBeInTheDocument();
   });
 });

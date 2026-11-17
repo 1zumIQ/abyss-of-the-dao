@@ -5,6 +5,10 @@ import { buildOpeningDirectory, type OpeningDirectoryRelease } from './directory
 const completeId = 'entry_00000000-0000-7000-8000-000000000001';
 const partialId = 'entry_00000000-0000-7000-8000-000000000002';
 const packageId = 'mod:pub_v1_00000000000000000000000000000000.openings';
+/** A thrown ZodError, identified by one issue's path and code (plus any other issue fields given). */
+const zodIssue = (path: readonly PropertyKey[], code: string, fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code, ...fields })]) });
+
 function release(): OpeningDirectoryRelease {
   return { packageId, version: '1.0.0', displayName: '青丘合集', openingPresetOrder: [completeId, partialId], openingPresets: {
     [completeId]: { displayName: '林青开局', scope: 'complete', values: { mode: 'simple', protagonist: {
@@ -69,7 +73,7 @@ describe('opening publication and author-preview projection', () => {
     expect(() => buildOpeningDirectory([{ ...first, openingPresetOrder: [completeId, completeId] }])).toThrow();
     const injected = release();
     Reflect.set(injected.openingPresets[completeId]!, 'source', 42);
-    expect(() => buildOpeningDirectory([injected])).toThrow(/source/u);
+    expect(() => buildOpeningDirectory([injected])).toThrow(zodIssue([], 'unrecognized_keys', { keys: ['source'] }));
   });
   it('publishes a legal empty directory when the selected latest release has no presets', () => {
     expect(buildOpeningDirectory([{ ...release(), openingPresets: {}, openingPresetOrder: [] }])).toEqual({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });

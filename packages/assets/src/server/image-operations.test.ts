@@ -22,7 +22,7 @@ import type {
 import {
   buildPrivateImageBlobPathname,
   type ServerOwnedBlobPathname,
-  type WorkshopBlobReadPlatformPort,
+  type WorkshopBlobReadStorePort,
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
 
@@ -33,13 +33,18 @@ import {
   createWorkshopImageNormalizationOperations,
   type WorkshopImageNormalizer,
   type WorkshopImageSourceOpener,
-  type WorkshopImageSupersededFailureReporter,
 } from './normalization-operations';
 import type {
+  DraftAssetPreviewDescriptor,
+  ExpireUploadRecord,
   NormalizeImageAdmission,
   NormalizeImageClaim,
   PersistedPrivateImageObject,
+  PrivateImagePreviewDescriptor,
+  WorkshopImageMaintenancePersistence,
   WorkshopImageNormalizationPersistence,
+  WorkshopImagePersistenceResult,
+  WorkshopImagePreviewPersistence,
 } from './persistence';
 import { createWorkshopImagePreviewOperations } from './preview-operations';
 
@@ -107,9 +112,13 @@ const plannedObject: PersistedPrivateImageObject = Object.freeze({
   referenceCount: 0,
   quotaReleasedAt: null,
 });
+
+const startedAt = new Date('2029-01-01T00:00:00.000Z');
+const generatedId = '019b1022-8a8e-7a86-96e8-3d458ac37209';
+
 function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
   return {
-    readActor: vi.fn(async () => actor),
+    readActor: async () => actor,
     async withMutationActor(_request, mutation) {
       const decision = await mutation(actor, transaction);
       if (decision.status === 'rollback') throw decision.error;
@@ -126,80 +135,281 @@ function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
   };
 }
 
+function readIdentity(): WorkshopReadOnlyRequestIdentity<typeof transaction> {
+  return {
+    readActor: async () => actor,
+    async withReadOnlyActor(_request, callback) {
+      return { actor, result: await callback(actor, transaction) };
+    },
+  };
+}
+
+type BlobRequest = Readonly<{
+  method: 'get' | 'head' | 'put' | 'delete';
+  pathname: string;
+  options?: unknown;
+}>;
+type PrivatePutInput = Parameters<WorkshopBlobStorePort<'private'>['put']>[0];
+type PrivatePutResult = Awaited<ReturnType<WorkshopBlobStorePort<'private'>['put']>>;
+/** Replaces the provider's PUT; `write` stores the body the way the provider would. */
+type PutBehaviour = (
+  input: PrivatePutInput,
+  write: () => Promise<PrivatePutResult>,
+) => Promise<PrivatePutResult>;
+
+/** In-memory object store with the provider's request log. */
+function memoryBlobStore(behaviour: Readonly<{
+  put?: PutBehaviour;
+  headFailure?: unknown;
+}> = {}) {
+  const objects = new Map<string, Readonly<{
+    bytes: Uint8Array;
+    contentType: string;
+    etag: string;
+  }>>();
+  const requests: BlobRequest[] = [];
+
+  function read(pathname: string) {
+    const object = objects.get(pathname);
+    if (!object) return null;
+    const metadata = {
+      pathname,
+      url: `https://blob.example/${pathname}`,
+      contentType: object.contentType,
+      contentDisposition: 'inline',
+      cacheControl: 'private, no-store',
+      etag: object.etag,
+      size: object.bytes.byteLength,
+      uploadedAt: new Date(0),
+    };
+    return {
+      metadata,
+      stream: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(object.bytes);
+          controller.close();
+        },
+      }),
+    };
+  }
+
+  async function write(input: PrivatePutInput): Promise<PrivatePutResult> {
+    const bytes = Buffer.isBuffer(input.body)
+      ? Uint8Array.from(input.body)
+      : new Uint8Array(await new Blob([input.body]).arrayBuffer());
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const etag = `etag-${sha256.slice(0, 8)}`;
+    objects.set(input.pathname, { bytes, contentType: input.contentType, etag });
+    return {
+      pathname: input.pathname,
+      url: `https://blob.example/${input.pathname}`,
+      contentType: input.contentType,
+      contentDisposition: 'inline',
+      etag,
+      verifiedSha256: sha256,
+    };
+  }
+
+  const privateStore: WorkshopBlobStorePort<'private'> = {
+    access: 'private',
+    async get(pathname, options) {
+      requests.push({ method: 'get', pathname, options });
+      return read(pathname);
+    },
+    async head(pathname, options) {
+      requests.push({ method: 'head', pathname, options });
+      if (behaviour.headFailure !== undefined) throw behaviour.headFailure;
+      return read(pathname)?.metadata ?? null;
+    },
+    async put(input) {
+      requests.push({ method: 'put', pathname: input.pathname, options: input });
+      return behaviour.put ? behaviour.put(input, () => write(input)) : write(input);
+    },
+    async delete(pathname, options) {
+      requests.push({ method: 'delete', pathname, options });
+      objects.delete(pathname);
+    },
+  };
+  const publicStore: WorkshopBlobReadStorePort<'public'> = {
+    access: 'public',
+    async get(pathname, options) {
+      requests.push({ method: 'get', pathname, options });
+      const object = read(pathname);
+      return object && {
+        ...object,
+        metadata: { ...object.metadata, downloadUrl: object.metadata.url },
+      };
+    },
+  };
+
+  return {
+    privateStore,
+    publicStore,
+    seed(pathname: string, bytes: Uint8Array, contentType: string, etag: string) {
+      objects.set(pathname, { bytes, contentType, etag });
+    },
+    has: (pathname: string) => objects.has(pathname),
+    bytes: (pathname: string) => objects.get(pathname)?.bytes,
+    methods: () => requests.map(entry => entry.method),
+    requests: () => [...requests],
+  };
+}
+
+type NormalizationPersistence = WorkshopImageNormalizationPersistence<typeof transaction>;
+type NormalizationWrite = keyof NormalizationPersistence;
+type IntentState =
+  | 'reserved'
+  | 'authorized'
+  | 'rejected'
+  | 'claimed'
+  | 'planned'
+  | 'ready'
+  | 'failed';
+
+/**
+ * In-memory upload intent with the lifecycle the database enforces. A write
+ * from the wrong state is a state conflict; `respond` replaces the database's
+ * answer for one write (a returned rejection, or a thrown failure). `claim` is
+ * what the database returns when the claim commits, which may carry a later
+ * deadline than the admission did.
+ */
+function memoryUploadIntent(options: Readonly<{
+  claim?: NormalizeImageClaim;
+  gcOutboxId?: string;
+  respond?: Partial<NormalizationPersistence>;
+}> = {}) {
+  const intentClaim = options.claim ?? claim;
+  const gcOutboxId = options.gcOutboxId ?? null;
+  let state: IntentState = 'reserved';
+  const writes: Array<Readonly<{ write: NormalizationWrite; record: unknown }>> = [];
+
+  async function settle<Value>(
+    write: NormalizationWrite,
+    record: unknown,
+    from: readonly IntentState[],
+    to: IntentState,
+    respond: (() => Promise<WorkshopImagePersistenceResult<Value>>) | undefined,
+    value: () => Value,
+  ): Promise<WorkshopImagePersistenceResult<Value>> {
+    writes.push({ write, record });
+    const result: WorkshopImagePersistenceResult<Value> = respond
+      ? await respond()
+      : from.includes(state)
+        ? { ok: true, value: value() }
+        : { ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' };
+    if (result.ok) state = to;
+    return result;
+  }
+
+  const respond = options.respond ?? {};
+  const persistence: NormalizationPersistence = {
+    authorizeNormalization: (tx, record) => settle(
+      'authorizeNormalization', record, ['reserved'], 'authorized',
+      respond.authorizeNormalization && (() => respond.authorizeNormalization!(tx, record)),
+      () => admission,
+    ),
+    rejectNormalization: (tx, record) => settle(
+      'rejectNormalization', record, ['authorized'], 'rejected',
+      respond.rejectNormalization && (() => respond.rejectNormalization!(tx, record)),
+      () => ({ gcOutboxId }),
+    ),
+    claimNormalization: (tx, record) => settle(
+      'claimNormalization', record, ['authorized'], 'claimed',
+      respond.claimNormalization && (() => respond.claimNormalization!(tx, record)),
+      () => intentClaim,
+    ),
+    planNormalizedImage: (tx, record) => settle(
+      'planNormalizedImage', record, ['claimed'], 'planned',
+      respond.planNormalizedImage && (() => respond.planNormalizedImage!(tx, record)),
+      () => ({ ...plannedObject, pathname: record.pathname, metadata: record.metadata }),
+    ),
+    finalizeNormalization: (tx, record) => settle(
+      'finalizeNormalization', record, ['planned'], 'ready',
+      respond.finalizeNormalization && (() => respond.finalizeNormalization!(tx, record)),
+      () => ({ metadata: record.metadata }),
+    ),
+    failNormalization: (tx, record) => settle(
+      'failNormalization', record, ['claimed', 'planned'], 'failed',
+      respond.failNormalization && (() => respond.failNormalization!(tx, record)),
+      () => ({ gcOutboxId }),
+    ),
+  };
+
+  return {
+    persistence,
+    state: () => state,
+    writes: () => writes.map(entry => entry.write),
+    record: (write: NormalizationWrite) => [...writes].reverse().find(entry => entry.write === write)?.record,
+  };
+}
+
+const normalizeToFixture: WorkshopImageNormalizer = async () => ({
+  bytes: normalizedBytes,
+  metadata: normalizedMetadata,
+});
+
+type NormalizationStageRunner = NonNullable<Parameters<
+  typeof createWorkshopImageNormalizationOperations<typeof transaction>
+>[0]['runStage']>;
+
+function normalizationHarness(options: Readonly<{
+  intent?: Parameters<typeof memoryUploadIntent>[0];
+  put?: PutBehaviour;
+  normalizeImage?: WorkshopImageNormalizer;
+  now?: () => Date;
+  runStage?: NormalizationStageRunner;
+}> = {}) {
+  const stages: string[] = [];
+  const deferred: string[] = [];
+  const superseded: Array<Readonly<{ primary: unknown; stage: string; request: Request }>> = [];
+  const intent = memoryUploadIntent(options.intent);
+  const blobs = memoryBlobStore({ put: options.put });
+  const operations = createWorkshopImageNormalizationOperations({
+    persistence: intent.persistence,
+    requestIdentity: mutationIdentity(),
+    blobPlatform: { environment: 'preview', privateStore: blobs.privateStore },
+    runTransaction: operation => operation(transaction),
+    normalizeImage: options.normalizeImage ?? normalizeToFixture,
+    generateId: () => generatedId,
+    now: options.now ?? (() => startedAt),
+    deferCleanupOutbox: outboxId => deferred.push(outboxId),
+    runStage: options.runStage ?? ((stage, operation) => {
+      stages.push(stage);
+      return operation();
+    }),
+    reportSupersededFailure: (primary, stage, request) => {
+      superseded.push({ primary, stage, request });
+    },
+  });
+  return { operations, intent, blobs, stages, deferred, superseded };
+}
+
+/** A caller's source body that records whether it was opened and read. */
+function trackedSource(
+  bytes: Uint8Array,
+  mediaType: WorkshopSourceImageMediaType = 'image/png',
+  read: (signal: AbortSignal) => Promise<Uint8Array> = async () => bytes,
+) {
+  const source = { opened: false, read: false };
+  const open: WorkshopImageSourceOpener = () => {
+    source.opened = true;
+    return {
+      byteLength: bytes.byteLength,
+      mediaType,
+      readBytes: (signal) => {
+        source.read = true;
+        return read(signal);
+      },
+    };
+  };
+  return { open, source };
+}
+
 function sourceOf(
   bytes: Uint8Array,
   mediaType: WorkshopSourceImageMediaType = 'image/png',
 ): WorkshopImageSourceOpener {
-  return () => ({ byteLength: bytes.byteLength, mediaType, readBytes: async () => bytes });
-}
-
-function normalizationHarness(overrides: Readonly<{
-  persistence?: Partial<WorkshopImageNormalizationPersistence<typeof transaction>>;
-  privateStore?: Partial<WorkshopBlobStorePort<'private'>>;
-  normalizeImage?: Parameters<typeof createWorkshopImageNormalizationOperations<
-    typeof transaction
-  >>[0]['normalizeImage'];
-  deferCleanupOutbox?: (outboxId: string) => void;
-  now?: () => Date;
-  reportSupersededFailure?: WorkshopImageSupersededFailureReporter;
-}> = {}) {
-  const stages: string[] = [];
-  const persistence: WorkshopImageNormalizationPersistence<typeof transaction> = {
-    authorizeNormalization: vi.fn(async () => ({ ok: true, value: admission } as const)),
-    rejectNormalization: vi.fn(async () => ({
-      ok: true,
-      value: { gcOutboxId: null },
-    } as const)),
-    claimNormalization: vi.fn(async () => ({ ok: true, value: claim } as const)),
-    planNormalizedImage: vi.fn(async () => ({ ok: true, value: plannedObject } as const)),
-    finalizeNormalization: vi.fn(async () => ({
-      ok: true,
-      value: { metadata: normalizedMetadata },
-    } as const)),
-    failNormalization: vi.fn(async () => ({
-      ok: true,
-      value: { gcOutboxId: null },
-    } as const)),
-    ...overrides.persistence,
-  };
-  const privateStore: WorkshopBlobStorePort<'private'> = {
-    access: 'private',
-    get: vi.fn(async () => null),
-    head: vi.fn(async () => null),
-    put: vi.fn(async () => ({
-      pathname: canonicalPathname,
-      url: 'https://private.example/canonical',
-      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      contentDisposition: 'inline',
-      etag: 'canonical-etag',
-      verifiedSha256: normalizedSha256,
-    })),
-    delete: vi.fn(async () => undefined),
-    ...overrides.privateStore,
-  };
-  return {
-    persistence,
-    privateStore,
-    stages,
-    operations: createWorkshopImageNormalizationOperations({
-      persistence,
-      requestIdentity: mutationIdentity(),
-      blobPlatform: { environment: 'preview', privateStore },
-      runTransaction: operation => operation(transaction),
-      normalizeImage: overrides.normalizeImage ?? (async () => ({
-        bytes: normalizedBytes,
-        metadata: normalizedMetadata,
-      })),
-      generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37209',
-      now: overrides.now ?? (() => new Date('2029-01-01T00:00:00.000Z')),
-      deferCleanupOutbox: overrides.deferCleanupOutbox,
-      runStage: (stage, operation) => {
-        stages.push(stage);
-        return operation();
-      },
-      reportSupersededFailure: overrides.reportSupersededFailure,
-    }),
-  };
+  return trackedSource(bytes, mediaType).open;
 }
 
 describe('Workshop image normalization diagnostics', () => {
@@ -220,23 +430,13 @@ describe('Workshop image normalization diagnostics', () => {
   });
 
   it('attributes a returned persistence rejection to its lifecycle stage', async () => {
-    const harness = normalizationHarness({
-      persistence: {
-        finalizeNormalization: vi.fn(async () => ({
-          ok: false,
-          code: 'UPLOAD_INTENT_STATE_CONFLICT',
-        } as const)),
-      },
-    });
     const failingStages: string[] = [];
-    const operations = createWorkshopImageNormalizationOperations({
-      persistence: harness.persistence,
-      requestIdentity: mutationIdentity(),
-      blobPlatform: { environment: 'preview', privateStore: harness.privateStore },
-      runTransaction: operation => operation(transaction),
-      normalizeImage: async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
-      generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37209',
-      now: () => new Date('2029-01-01T00:00:00.000Z'),
+    const harness = normalizationHarness({
+      intent: {
+        respond: {
+          finalizeNormalization: async () => ({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' }),
+        },
+      },
       runStage: async (stage, operation) => {
         try {
           return await operation();
@@ -247,102 +447,98 @@ describe('Workshop image normalization diagnostics', () => {
       },
     });
 
-    await expect(operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1))))
-      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).rejects.toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
     expect(failingStages[0]).toBe('image_finalize');
   });
 
   it('keeps a normalization failure when recording that failure also fails', async () => {
-    const reportSupersededFailure = vi.fn<WorkshopImageSupersededFailureReporter>();
     const settlementError = new Error('database unavailable while recording failure');
     const providerError = new Error('provider transform failed');
     const harness = normalizationHarness({
       normalizeImage: async () => { throw providerError; },
-      persistence: { failNormalization: vi.fn(async () => { throw settlementError; }) },
-      reportSupersededFailure,
+      intent: { respond: { failNormalization: async () => { throw settlementError; } } },
     });
 
     await expect(harness.operations.normalizeUpload(
       request, normalizeCommand, sourceOf(Uint8Array.of(1)),
     )).rejects.toBe(settlementError);
 
-    expect(reportSupersededFailure).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ code: 'NORMALIZATION_FAILED', cause: providerError }),
-      'image_failure_settlement',
+    expect(harness.superseded).toEqual([{
+      primary: expect.objectContaining({ code: 'NORMALIZATION_FAILED', cause: providerError }),
+      stage: 'image_failure_settlement',
       request,
-    );
+    }]);
     expect(harness.stages.slice(-1)).toEqual(['image_failure_settlement']);
   });
 
   it('keeps a rejected source when terminalizing its intent fails', async () => {
-    const reportSupersededFailure = vi.fn<WorkshopImageSupersededFailureReporter>();
     const settlementError = new Error('database unavailable while rejecting intent');
     const harness = normalizationHarness({
-      persistence: { rejectNormalization: vi.fn(async () => { throw settlementError; }) },
-      reportSupersededFailure,
+      intent: { respond: { rejectNormalization: async () => { throw settlementError; } } },
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => ({
-      byteLength: 1, mediaType: 'image/jpeg', readBytes: async () => Uint8Array.of(1),
-    }))).rejects.toBe(settlementError);
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1), 'image/jpeg'),
+    )).rejects.toBe(settlementError);
 
-    expect(reportSupersededFailure).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' }),
-      'image_intent_rejection',
+    expect(harness.superseded).toEqual([{
+      primary: expect.objectContaining({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' }),
+      stage: 'image_intent_rejection',
       request,
-    );
-    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+    }]);
+    expect(harness.intent.writes()).not.toContain('claimNormalization');
   });
 
   it('does not report a superseded failure when settlement succeeds', async () => {
-    const reportSupersededFailure = vi.fn<WorkshopImageSupersededFailureReporter>();
     const harness = normalizationHarness({
       normalizeImage: async () => { throw new Error('provider transform failed'); },
-      reportSupersededFailure,
     });
 
     await expect(harness.operations.normalizeUpload(
       request, normalizeCommand, sourceOf(Uint8Array.of(1)),
     )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
-    expect(reportSupersededFailure).not.toHaveBeenCalled();
+    expect(harness.intent.state()).toBe('failed');
+    expect(harness.superseded).toEqual([]);
   });
 });
 
 describe('Workshop image normalization admission', () => {
   it('authorizes the current reserved intent before opening its source', async () => {
     const harness = normalizationHarness();
-    const openSource = vi.fn(() => {
-      expect(harness.persistence.authorizeNormalization).toHaveBeenCalledOnce();
+    let stateWhenOpened: IntentState | undefined;
+    const openSource: WorkshopImageSourceOpener = () => {
+      stateWhenOpened = harness.intent.state();
       return sourceOf(Uint8Array.of(1))();
-    });
+    };
 
     await expect(harness.operations.normalizeUpload(request, normalizeCommand, openSource))
       .resolves.toMatchObject({ data: { status: 'ready' } });
-    expect(openSource).toHaveBeenCalledOnce();
-    expect(harness.persistence.authorizeNormalization).toHaveBeenCalledWith(transaction, {
+    expect(stateWhenOpened).toBe('authorized');
+    expect(harness.intent.record('authorizeNormalization')).toEqual({
       actor,
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
-      authorizedAt: new Date('2029-01-01T00:00:00.000Z'),
+      authorizedAt: startedAt,
     });
-    expect(harness.persistence.rejectNormalization).not.toHaveBeenCalled();
+    expect(harness.intent.state()).toBe('ready');
   });
 
   it('does not open the source or reject when authorization fails', async () => {
     const harness = normalizationHarness({
-      persistence: {
-        authorizeNormalization: vi.fn(async () => ({
-          ok: false,
-          code: 'UPLOAD_INTENT_NOT_FOUND',
-        } as const)),
+      intent: {
+        respond: {
+          authorizeNormalization: async () => ({ ok: false, code: 'UPLOAD_INTENT_NOT_FOUND' }),
+        },
       },
     });
-    const openSource = vi.fn(sourceOf(Uint8Array.of(1)));
+    const { open, source } = trackedSource(Uint8Array.of(1));
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, openSource))
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, open))
       .rejects.toMatchObject({ code: 'UPLOAD_INTENT_NOT_FOUND' });
-    expect(openSource).not.toHaveBeenCalled();
-    expect(harness.persistence.rejectNormalization).not.toHaveBeenCalled();
+    expect(source.opened).toBe(false);
+    expect(harness.intent.writes()).toEqual(['authorizeNormalization']);
   });
 
   it.each([
@@ -355,30 +551,23 @@ describe('Workshop image normalization admission', () => {
     code,
   ) => {
     const harness = normalizationHarness();
-    const readBytes = vi.fn(async () => bytes);
+    const { open, source } = trackedSource(bytes, mediaType);
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => ({
-      byteLength: bytes.byteLength,
-      mediaType,
-      readBytes,
-    }))).rejects.toMatchObject({ code });
-    expect(readBytes).not.toHaveBeenCalled();
-    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, open))
+      .rejects.toMatchObject({ code });
+    expect(source.read).toBe(false);
+    expect(harness.intent.state()).toBe('rejected');
+    expect(harness.intent.writes()).not.toContain('claimNormalization');
   });
 
   it('rejects an elapsed upload deadline without reading the source', async () => {
     const harness = normalizationHarness({ now: () => admission.uploadDeadlineAt });
-    const readBytes = vi.fn(async () => Uint8Array.of(1));
+    const { open, source } = trackedSource(Uint8Array.of(1));
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => ({
-      byteLength: 1,
-      mediaType: 'image/png',
-      readBytes,
-    }))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
-    expect(readBytes).not.toHaveBeenCalled();
-    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, open))
+      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+    expect(source.read).toBe(false);
+    expect(harness.intent.state()).toBe('rejected');
   });
 
   it('stops reading the source when the caller disconnects', async () => {
@@ -386,23 +575,19 @@ describe('Workshop image normalization admission', () => {
     const disconnect = new DOMException('caller disconnected', 'AbortError');
     const harness = normalizationHarness();
     let readSignal: AbortSignal | undefined;
+    const { open } = trackedSource(Uint8Array.of(1), 'image/png', async (signal) => {
+      readSignal = signal;
+      abort.abort(disconnect);
+      throw signal.reason;
+    });
 
     await expect(harness.operations.normalizeUpload(
       new Request(request, { signal: abort.signal }),
       normalizeCommand,
-      () => ({
-        byteLength: 1,
-        mediaType: 'image/png',
-        readBytes: async (signal) => {
-          readSignal = signal;
-          abort.abort(disconnect);
-          throw signal.reason;
-        },
-      }),
+      open,
     )).rejects.toBe(disconnect);
     expect(readSignal?.reason).toBe(disconnect);
-    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+    expect(harness.intent.state()).toBe('rejected');
   });
 
   it.each([
@@ -419,14 +604,13 @@ describe('Workshop image normalization admission', () => {
         now: () => new Date(admission.uploadDeadlineAt.getTime() - remainingMs),
       });
       let readSignal: AbortSignal | undefined;
-      const outcome = harness.operations.normalizeUpload(request, normalizeCommand, () => ({
-        byteLength: 1,
-        mediaType: 'image/png',
-        readBytes: signal => new Promise<Uint8Array>((_resolve, reject) => {
+      const { open } = trackedSource(Uint8Array.of(1), 'image/png', signal => (
+        new Promise<Uint8Array>((_resolve, reject) => {
           readSignal = signal;
           signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-        }),
-      })).then(
+        })
+      ));
+      const outcome = harness.operations.normalizeUpload(request, normalizeCommand, open).then(
         value => ({ status: 'fulfilled' as const, value }),
         error => ({ status: 'rejected' as const, error }),
       );
@@ -441,8 +625,7 @@ describe('Workshop image normalization admission', () => {
         status: 'rejected',
         error: { code: 'UPLOAD_INTENT_EXPIRED' },
       });
-      expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
-      expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+      expect(harness.intent.state()).toBe('rejected');
     } finally {
       vi.useRealTimers();
     }
@@ -450,38 +633,29 @@ describe('Workshop image normalization admission', () => {
 
   it('durably rejects an unacceptable source and defers only committed GC work', async () => {
     const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
-    const deferCleanupOutbox = vi.fn();
     const framingFailure = new Error('transport framing rejected');
-    const harness = normalizationHarness({
-      persistence: {
-        rejectNormalization: vi.fn(async () => ({
-          ok: true,
-          value: { gcOutboxId },
-        } as const)),
-      },
-      deferCleanupOutbox,
-    });
+    const harness = normalizationHarness({ intent: { gcOutboxId } });
 
     await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => {
       throw framingFailure;
     })).rejects.toBe(framingFailure);
-    expect(harness.persistence.rejectNormalization).toHaveBeenCalledWith(transaction, {
+    expect(harness.intent.state()).toBe('rejected');
+    expect(harness.intent.record('rejectNormalization')).toEqual({
       actor,
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
-      rejectedAt: new Date('2029-01-01T00:00:00.000Z'),
-      gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37209',
+      rejectedAt: startedAt,
+      gcOutboxId: generatedId,
     });
-    expect(deferCleanupOutbox).toHaveBeenCalledWith(gcOutboxId);
+    expect(harness.deferred).toEqual([gcOutboxId]);
   });
 
   it('keeps the source failure when a concurrent settlement already terminalized the intent', async () => {
     const harness = normalizationHarness({
-      persistence: {
-        rejectNormalization: vi.fn(async () => ({
-          ok: false,
-          code: 'UPLOAD_INTENT_STATE_CONFLICT',
-        } as const)),
+      intent: {
+        respond: {
+          rejectNormalization: async () => ({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' }),
+        },
       },
     });
 
@@ -495,176 +669,143 @@ describe('Workshop image normalization admission', () => {
 
 describe('Workshop image normalization ownership', () => {
   it('terminalizes the reserved intent when normalization capacity rejects the claim', async () => {
-    const deferCleanupOutbox = vi.fn();
     const harness = normalizationHarness({
-      persistence: {
-        claimNormalization: vi.fn(async () => ({
-          ok: false,
-          code: 'NORMALIZATION_CAPACITY_EXCEEDED',
-        } as const)),
+      intent: {
+        respond: {
+          claimNormalization: async () => ({ ok: false, code: 'NORMALIZATION_CAPACITY_EXCEEDED' }),
+        },
       },
-      deferCleanupOutbox,
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'NORMALIZATION_CAPACITY_EXCEEDED' });
-    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
-    expect(harness.privateStore.put).not.toHaveBeenCalled();
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).rejects.toMatchObject({ code: 'NORMALIZATION_CAPACITY_EXCEEDED' });
+    expect(harness.intent.state()).toBe('rejected');
+    expect(harness.intent.writes()).not.toContain('failNormalization');
+    expect(harness.blobs.methods()).toEqual([]);
   });
 
-  it('finalizes an attested canonical write without a provider readback', async () => {
-    const normalizeImage = vi.fn(async () => ({
-      bytes: normalizedBytes,
-      metadata: normalizedMetadata,
-    }));
-    const harness = normalizationHarness({ normalizeImage });
-
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).resolves.toMatchObject({
-      data: {
-        status: 'ready',
-        mimeType: 'image/webp',
+  it('stores the normalized bytes and finalizes without a provider readback', async () => {
+    const normalizerInputs: unknown[] = [];
+    const harness = normalizationHarness({
+      normalizeImage: async (input, options) => {
+        normalizerInputs.push({ input, options });
+        return normalizeToFixture(input, options);
       },
     });
-    expect(normalizeImage).toHaveBeenCalledWith({
-      bytes: Uint8Array.of(1),
-      declaredMediaType: 'image/png',
-    }, expect.objectContaining({
-      signal: expect.any(AbortSignal),
-      timeoutMs: expect.any(Number),
-    }));
-    expect(harness.persistence.claimNormalization).toHaveBeenCalledWith(transaction, {
+
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).resolves.toMatchObject({ data: { status: 'ready', mimeType: 'image/webp' } });
+    expect(normalizerInputs).toEqual([{
+      input: { bytes: Uint8Array.of(1), declaredMediaType: 'image/png' },
+      options: expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        timeoutMs: expect.any(Number),
+      }),
+    }]);
+    expect(harness.intent.record('claimNormalization')).toEqual({
       actor,
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
-      claimedAt: new Date('2029-01-01T00:00:00.000Z'),
+      claimedAt: startedAt,
       receivedByteLength: 1,
       receivedMediaType: 'image/png',
     });
-    expect(harness.privateStore.put).toHaveBeenCalledOnce();
-    expect(harness.privateStore.get).not.toHaveBeenCalled();
-    expect(harness.persistence.finalizeNormalization).toHaveBeenCalledOnce();
+    expect(harness.blobs.bytes(canonicalPathname)).toEqual(Uint8Array.from(normalizedBytes));
+    expect(harness.blobs.methods()).toEqual(['put']);
+    expect(harness.intent.state()).toBe('ready');
   });
 
   it('finalizes a canonical write when the provider does not offer SHA attestation', async () => {
     const harness = normalizationHarness({
-      privateStore: {
-        put: vi.fn(async () => ({
-          pathname: canonicalPathname,
-          url: 'https://private.example/canonical',
-          contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-          contentDisposition: 'inline',
-          etag: 'canonical-etag',
-        })),
+      put: async (_input, write) => {
+        const { verifiedSha256: _attestation, ...written } = await write();
+        return written;
       },
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).resolves.toMatchObject({ data: { status: 'ready' } });
-    expect(harness.persistence.finalizeNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).resolves.toMatchObject({ data: { status: 'ready' } });
+    expect(harness.intent.state()).toBe('ready');
   });
 
   it('passes one absolute signal to PUT and does not finalize after it aborts', async () => {
     const abort = new AbortController();
-    const callerRequest = new Request(request, { signal: abort.signal });
     let normalizerSignal: AbortSignal | undefined;
     let putSignal: AbortSignal | undefined;
-    const normalizeImage = vi.fn<WorkshopImageNormalizer>(async (
-      _input,
-      options,
-    ) => {
-      normalizerSignal = options?.signal;
-      return { bytes: normalizedBytes, metadata: normalizedMetadata };
-    });
-    const put = vi.fn<WorkshopBlobStorePort<'private'>['put']>(async (input) => {
-      putSignal = input.signal;
-      abort.abort(new DOMException('caller disconnected', 'AbortError'));
-      return {
-        pathname: canonicalPathname,
-        url: 'https://private.example/canonical',
-        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        contentDisposition: 'inline',
-        etag: 'canonical-etag',
-      };
-    });
     const harness = normalizationHarness({
-      normalizeImage,
-      privateStore: { put },
+      normalizeImage: async (input, options) => {
+        normalizerSignal = options?.signal;
+        return normalizeToFixture(input, options);
+      },
+      put: async (input, write) => {
+        putSignal = input.signal;
+        const written = await write();
+        abort.abort(new DOMException('caller disconnected', 'AbortError'));
+        return written;
+      },
     });
 
     await expect(harness.operations.normalizeUpload(
-      callerRequest,
+      new Request(request, { signal: abort.signal }),
       normalizeCommand,
       sourceOf(Uint8Array.of(1)),
     )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
     expect(putSignal).toBe(normalizerSignal);
     expect(putSignal?.aborted).toBe(true);
-    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
-    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+    expect(harness.intent.state()).toBe('failed');
   });
 
   it('settles a cancelled provider write as failure even after the upload deadline', async () => {
-    const startedAt = new Date('2029-01-01T00:00:00.000Z');
     const uploadDeadlineAt = new Date(startedAt.getTime() + 3 * 60 * 1_000);
     const clock = { value: startedAt };
     const abort = new AbortController();
-    const callerRequest = new Request(request, { signal: abort.signal });
-    let settleProvider!: (
-      value: Awaited<ReturnType<WorkshopBlobStorePort<'private'>['put']>>,
-    ) => void;
-    const put = vi.fn<WorkshopBlobStorePort<'private'>['put']>(() => new Promise((resolve) => {
-      settleProvider = resolve;
-    }));
+    let settleProvider!: () => void;
+    let putStarted = false;
     const lateClaim = Object.freeze({ ...claim, uploadDeadlineAt });
     const harness = normalizationHarness({
-      persistence: {
-        claimNormalization: vi.fn(async () => ({ ok: true, value: lateClaim } as const)),
+      intent: { claim: lateClaim },
+      put: async (_input, write) => {
+        putStarted = true;
+        await new Promise<void>((resolve) => { settleProvider = resolve; });
+        return write();
       },
-      privateStore: { put },
       now: () => new Date(clock.value),
     });
     const outcome = harness.operations.normalizeUpload(
-      callerRequest,
+      new Request(request, { signal: abort.signal }),
       normalizeCommand,
       sourceOf(Uint8Array.of(1)),
     ).then(
       value => ({ status: 'fulfilled' as const, value }),
       error => ({ status: 'rejected' as const, error }),
     );
-    await vi.waitFor(() => expect(put).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(putStarted).toBe(true));
 
     abort.abort(new DOMException('caller disconnected', 'AbortError'));
     await Promise.resolve();
-    expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
-    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+    expect(harness.intent.state()).toBe('planned');
 
     clock.value = new Date(uploadDeadlineAt.getTime() + 1);
-    settleProvider({
-      pathname: canonicalPathname,
-      url: 'https://private.example/canonical',
-      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      contentDisposition: 'inline',
-      etag: 'canonical-etag',
-      verifiedSha256: normalizedSha256,
-    });
+    settleProvider();
     await expect(outcome).resolves.toMatchObject({
       status: 'rejected',
       error: { code: 'NORMALIZATION_FAILED' },
     });
-    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
-    expect(harness.persistence.failNormalization).toHaveBeenCalledWith(transaction, {
+    expect(harness.intent.state()).toBe('failed');
+    expect(harness.intent.record('failNormalization')).toEqual({
       claim: lateClaim,
       failureCode: 'NORMALIZATION_FAILED',
       failedAt: clock.value,
-      gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37209',
+      gcOutboxId: generatedId,
     });
   });
 
   it('records failure without a provider readback when the canonical PUT fails', async () => {
-    const put = vi.fn(async () => {
-      throw new Error('provider rejected write');
-    });
     const harness = normalizationHarness({
-      privateStore: { put },
+      put: async () => { throw new Error('provider rejected write'); },
     });
 
     await expect(harness.operations.normalizeUpload(
@@ -672,10 +813,8 @@ describe('Workshop image normalization ownership', () => {
       normalizeCommand,
       sourceOf(Uint8Array.of(1)),
     )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
-    expect(put).toHaveBeenCalledOnce();
-    expect(harness.privateStore.get).not.toHaveBeenCalled();
-    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+    expect(harness.blobs.methods()).toEqual(['put']);
+    expect(harness.intent.state()).toBe('failed');
   });
 
   it('preserves the provider failure when expiry has already settled the intent', async () => {
@@ -684,40 +823,31 @@ describe('Workshop image normalization ownership', () => {
       'provider unavailable',
     );
     const harness = normalizationHarness({
-      persistence: {
-        failNormalization: vi.fn(async () => ({
-          ok: false,
-          code: 'UPLOAD_INTENT_STATE_CONFLICT',
-        } as const)),
+      intent: {
+        respond: {
+          failNormalization: async () => ({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' }),
+        },
       },
-      privateStore: {
-        put: vi.fn(async () => { throw providerFailure; }),
-      },
+      put: async () => { throw providerFailure; },
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toBe(providerFailure);
-    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).rejects.toBe(providerFailure);
+    expect(harness.intent.writes()).toContain('failNormalization');
+    expect(harness.intent.state()).toBe('planned');
   });
 
   it('rejects an invalid provider write result without a provider readback', async () => {
     const harness = normalizationHarness({
-      privateStore: {
-        put: vi.fn(async () => ({
-          pathname: canonicalPathname,
-          url: 'https://private.example/canonical',
-          contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-          contentDisposition: 'inline',
-          etag: 'canonical-etag',
-          verifiedSha256: '0'.repeat(64),
-        })),
-      },
+      put: async (_input, write) => ({ ...await write(), verifiedSha256: '0'.repeat(64) }),
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
-    expect(harness.privateStore.put).toHaveBeenCalledOnce();
-    expect(harness.privateStore.get).not.toHaveBeenCalled();
-    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    expect(harness.blobs.methods()).toEqual(['put']);
+    expect(harness.intent.state()).toBe('failed');
   });
 
   it('releases the claim without planning when its absolute upload deadline has elapsed',
@@ -726,361 +856,275 @@ describe('Workshop image normalization ownership', () => {
         ...claim,
         uploadDeadlineAt: new Date('2028-12-31T23:59:59.999Z'),
       });
-      const normalizeImage = vi.fn();
+      let normalized = false;
       const harness = normalizationHarness({
-        persistence: {
-          claimNormalization: vi.fn(async () => ({
-            ok: true,
-            value: expiredClaim,
-          } as const)),
+        intent: { claim: expiredClaim },
+        normalizeImage: async (input, options) => {
+          normalized = true;
+          return normalizeToFixture(input, options);
         },
-        normalizeImage,
       });
 
-      await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
-      expect(normalizeImage).not.toHaveBeenCalled();
-      expect(harness.persistence.planNormalizedImage).not.toHaveBeenCalled();
-      expect(harness.privateStore.put).not.toHaveBeenCalled();
-      expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+      await expect(harness.operations.normalizeUpload(
+        request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+      )).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+      expect(normalized).toBe(false);
+      expect(harness.intent.writes()).not.toContain('planNormalizedImage');
+      expect(harness.blobs.methods()).toEqual([]);
+      expect(harness.intent.state()).toBe('failed');
     });
 
   it('records deterministic failure and defers only its committed cleanup handoff', async () => {
     const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
-    const deferCleanupOutbox = vi.fn();
     const harness = normalizationHarness({
+      intent: { gcOutboxId },
       normalizeImage: async () => {
         throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'bad source');
       },
-      persistence: {
-        failNormalization: vi.fn(async () => ({
-          ok: true,
-          value: { gcOutboxId },
-        } as const)),
-      },
-      deferCleanupOutbox,
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)))).rejects.toMatchObject({ code: 'SOURCE_DECODE_FAILED' });
-    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
-    expect(deferCleanupOutbox).toHaveBeenCalledWith(gcOutboxId);
-    expect(harness.privateStore.delete).not.toHaveBeenCalled();
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).rejects.toMatchObject({ code: 'SOURCE_DECODE_FAILED' });
+    expect(harness.intent.state()).toBe('failed');
+    expect(harness.deferred).toEqual([gcOutboxId]);
+    expect(harness.blobs.methods()).toEqual([]);
   });
 });
 
-function readIdentity(): WorkshopReadOnlyRequestIdentity<typeof transaction> {
+function imageDescriptor(pathname: ServerOwnedBlobPathname, bytes: Uint8Array, etag: string) {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
   return {
-    readActor: vi.fn(async () => actor),
-    async withReadOnlyActor(_request, callback) {
-      return { actor, result: await callback(actor, transaction) };
-    },
+    pathname,
+    blobId: `sha256:${sha256}`,
+    sha256,
+    mimeType: 'image/webp' as const,
+    width: 1,
+    height: 1,
+    byteLength: bytes.byteLength,
+    etag,
   };
 }
 
-function blobRead(
-  pathname: ServerOwnedBlobPathname,
-  bytes: Uint8Array,
-  contentType: string,
-  etag: string,
-) {
-  return {
-    metadata: {
-      pathname,
-      url: 'https://blob.example/image',
-      contentType,
-      contentDisposition: 'inline',
-      cacheControl: 'private, no-store',
-      etag,
-      size: bytes.byteLength,
-      uploadedAt: new Date(0),
+/** Preview reads over in-memory descriptors and two in-memory stores. */
+function previewHarness(descriptors: Readonly<{
+  privateImages?: Readonly<Record<string, PrivateImagePreviewDescriptor>>;
+  draftAssets?: Readonly<Record<string, DraftAssetPreviewDescriptor>>;
+}>) {
+  const privateBlobs = memoryBlobStore();
+  const publicBlobs = memoryBlobStore();
+  const persistence: WorkshopImagePreviewPersistence<typeof transaction> = {
+    async getPreviewDescriptor(_transaction, record) {
+      const descriptor = descriptors.privateImages?.[record.privateObjectId];
+      return descriptor
+        ? { ok: true, value: descriptor }
+        : { ok: false, code: 'PRIVATE_IMAGE_NOT_FOUND' };
     },
-    stream: new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(bytes);
-        controller.close();
-      },
-    }),
+    async getDraftAssetPreviewDescriptor(_transaction, record) {
+      const descriptor = descriptors.draftAssets?.[record.assetId];
+      return descriptor
+        ? { ok: true, value: descriptor }
+        : { ok: false, code: 'ASSET_NOT_FOUND' };
+    },
   };
+  const operations = createWorkshopImagePreviewOperations({
+    persistence,
+    requestIdentity: readIdentity(),
+    blobPlatform: {
+      environment: 'preview',
+      privateStore: privateBlobs.privateStore,
+      publicStore: publicBlobs.publicStore,
+    },
+  });
+  return { operations, privateBlobs, publicBlobs };
+}
+
+async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 describe('Workshop image preview streaming', () => {
-  it('buffers and verifies the complete private image before exposing a new stream', async () => {
-    const bytes = Uint8Array.from([1, 2, 3]);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const pathname = 'private/packages/p/drafts/d/image.webp' as ServerOwnedBlobPathname;
-    const privateGet = vi.fn(async () => blobRead(pathname, bytes, 'image/webp', 'etag'));
-    const operations = createWorkshopImagePreviewOperations({
-      persistence: {
-        getPreviewDescriptor: vi.fn(async () => ({
-          ok: true,
-          value: {
-            privateObjectId: claim.privateObjectId,
-            pathname,
-            blobId: `sha256:${sha256}`,
-            sha256,
-            mimeType: 'image/webp',
-            width: 1,
-            height: 1,
-            byteLength: bytes.byteLength,
-            etag: 'etag',
-          },
-        } as const)),
-        getDraftAssetPreviewDescriptor: vi.fn(),
-      },
-      requestIdentity: readIdentity(),
-      blobPlatform: {
-        environment: 'preview',
-        publicStore: { access: 'public', get: vi.fn() },
-        privateStore: { access: 'private', get: privateGet },
-      } as unknown as WorkshopBlobReadPlatformPort,
-    });
+  const privatePathname = 'private/packages/p/drafts/d/image.webp' as ServerOwnedBlobPathname;
+  const publicPathname = 'registry/releases/p/asset.webp' as ServerOwnedBlobPathname;
+  const draftAssetId = `asset_${claim.privateObjectId}`;
 
-    const preview = await operations.getPrivatePreview(request, {
+  it('streams the verified private image', async () => {
+    const bytes = Uint8Array.from([1, 2, 3]);
+    const harness = previewHarness({
+      privateImages: {
+        [claim.privateObjectId]: {
+          privateObjectId: claim.privateObjectId,
+          ...imageDescriptor(privatePathname, bytes, 'etag'),
+        },
+      },
+    });
+    harness.privateBlobs.seed(privatePathname, bytes, 'image/webp', 'etag');
+
+    const preview = await harness.operations.getPrivatePreview(request, {
       schemaVersion: 1,
       data: { privateObjectId: claim.privateObjectId },
     });
-    const reader = preview.stream.getReader();
-    const firstChunk = await reader.read();
-    expect(firstChunk.done).toBe(false);
-    expect(Uint8Array.from(firstChunk.value ?? [])).toEqual(bytes);
+    await expect(readAll(preview.stream)).resolves.toEqual(bytes);
   });
 
   it('opens inherited Draft assets only from the public store', async () => {
     const bytes = Uint8Array.from([4, 5, 6]);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const pathname = 'registry/releases/p/asset.webp' as ServerOwnedBlobPathname;
-    const publicGet = vi.fn(async () => blobRead(pathname, bytes, 'image/webp', 'public-etag'));
-    const privateGet = vi.fn();
-    const operations = createWorkshopImagePreviewOperations({
-      persistence: {
-        getPreviewDescriptor: vi.fn(),
-        getDraftAssetPreviewDescriptor: vi.fn(async () => ({
-          ok: true,
-          value: {
-            store: 'public',
-            pathname,
-            blobId: `sha256:${sha256}`,
-            sha256,
-            mimeType: 'image/webp',
-            width: 1,
-            height: 1,
-            byteLength: bytes.byteLength,
-            etag: 'public-etag',
-          },
-        } as const)),
-      },
-      requestIdentity: readIdentity(),
-      blobPlatform: {
-        environment: 'preview',
-        publicStore: { access: 'public', get: publicGet },
-        privateStore: { access: 'private', get: privateGet },
-      } as unknown as WorkshopBlobReadPlatformPort,
+    const descriptor = imageDescriptor(publicPathname, bytes, 'public-etag');
+    const harness = previewHarness({
+      draftAssets: { [draftAssetId]: { store: 'public', ...descriptor } },
     });
+    harness.publicBlobs.seed(publicPathname, bytes, 'image/webp', 'public-etag');
+    harness.privateBlobs.seed(publicPathname, Uint8Array.from([9, 9, 9]), 'image/webp', 'public-etag');
 
-    await operations.getDraftAssetPreview(request, {
+    const preview = await harness.operations.getDraftAssetPreview(request, {
       schemaVersion: 1,
-      data: { draftId: claim.draftId, assetId: `asset_${claim.privateObjectId}`, contentVersion: sha256 },
+      data: { draftId: claim.draftId, assetId: draftAssetId, contentVersion: descriptor.sha256 },
     });
-    expect(publicGet).toHaveBeenCalledOnce();
-    expect(privateGet).not.toHaveBeenCalled();
+    await expect(readAll(preview.stream)).resolves.toEqual(bytes);
+    expect(harness.privateBlobs.methods()).toEqual([]);
   });
 
-  it('refuses a Draft asset preview for another content version', async () => {
+  it('refuses a Draft asset preview for another content version without reading it', async () => {
     const bytes = Uint8Array.from([4, 5, 6]);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const pathname = 'registry/releases/p/asset.webp' as ServerOwnedBlobPathname;
-    const publicGet = vi.fn(async () => blobRead(pathname, bytes, 'image/webp', 'public-etag'));
-    const privateGet = vi.fn();
-    const operations = createWorkshopImagePreviewOperations({
-      persistence: {
-        getPreviewDescriptor: vi.fn(),
-        getDraftAssetPreviewDescriptor: vi.fn(async () => ({
-          ok: true,
-          value: {
-            store: 'public',
-            pathname,
-            blobId: `sha256:${sha256}`,
-            sha256,
-            mimeType: 'image/webp',
-            width: 1,
-            height: 1,
-            byteLength: bytes.byteLength,
-            etag: 'public-etag',
-          },
-        } as const)),
+    const harness = previewHarness({
+      draftAssets: {
+        [draftAssetId]: { store: 'public', ...imageDescriptor(publicPathname, bytes, 'public-etag') },
       },
-      requestIdentity: readIdentity(),
-      blobPlatform: {
-        environment: 'preview',
-        publicStore: { access: 'public', get: publicGet },
-        privateStore: { access: 'private', get: privateGet },
-      } as unknown as WorkshopBlobReadPlatformPort,
     });
+    harness.publicBlobs.seed(publicPathname, bytes, 'image/webp', 'public-etag');
 
-    await expect(operations.getDraftAssetPreview(request, {
+    await expect(harness.operations.getDraftAssetPreview(request, {
       schemaVersion: 1,
-      data: {
-        draftId: claim.draftId,
-        assetId: `asset_${claim.privateObjectId}`,
-        contentVersion: '0'.repeat(64),
-      },
+      data: { draftId: claim.draftId, assetId: draftAssetId, contentVersion: '0'.repeat(64) },
     })).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
-    expect(publicGet).not.toHaveBeenCalled();
-    expect(privateGet).not.toHaveBeenCalled();
+    expect(harness.publicBlobs.methods()).toEqual([]);
+    expect(harness.privateBlobs.methods()).toEqual([]);
   });
 
   it('rejects same-length tampering before exposing a response stream', async () => {
     const expected = Uint8Array.from([1, 2, 3]);
-    const tampered = Uint8Array.from([3, 2, 1]);
-    const sha256 = createHash('sha256').update(expected).digest('hex');
-    const pathname = 'private/packages/p/drafts/d/image.webp' as ServerOwnedBlobPathname;
-    const operations = createWorkshopImagePreviewOperations({
-      persistence: {
-        getPreviewDescriptor: vi.fn(async () => ({
-          ok: true,
-          value: {
-            privateObjectId: claim.privateObjectId,
-            pathname,
-            blobId: `sha256:${sha256}`,
-            sha256,
-            mimeType: 'image/webp',
-            width: 1,
-            height: 1,
-            byteLength: expected.byteLength,
-            etag: 'etag',
-          },
-        } as const)),
-        getDraftAssetPreviewDescriptor: vi.fn(),
-      },
-      requestIdentity: readIdentity(),
-      blobPlatform: {
-        environment: 'preview',
-        publicStore: { access: 'public', get: vi.fn() },
-        privateStore: {
-          access: 'private',
-          get: vi.fn(async () => blobRead(pathname, tampered, 'image/webp', 'etag')),
+    const harness = previewHarness({
+      privateImages: {
+        [claim.privateObjectId]: {
+          privateObjectId: claim.privateObjectId,
+          ...imageDescriptor(privatePathname, expected, 'etag'),
         },
-      } as unknown as WorkshopBlobReadPlatformPort,
+      },
     });
+    harness.privateBlobs.seed(privatePathname, Uint8Array.from([3, 2, 1]), 'image/webp', 'etag');
 
-    await expect(operations.getPrivatePreview(request, {
+    await expect(harness.operations.getPrivatePreview(request, {
       schemaVersion: 1,
       data: { privateObjectId: claim.privateObjectId },
     })).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
   });
 });
 
+/**
+ * Maintenance over in-memory upload intents and private objects. GC deletes
+ * the object row's pathname through the real delete-and-confirm callback.
+ */
+function maintenanceHarness(options: Readonly<{
+  gcOutboxId?: string | null;
+  headFailure?: unknown;
+  runTransaction?: (operation: () => Promise<unknown>) => Promise<unknown>;
+}> = {}) {
+  const blobs = memoryBlobStore({ headFailure: options.headFailure });
+  const deferred: string[] = [];
+  const expiries: ExpireUploadRecord[] = [];
+  const privateObjects = new Map<string, ServerOwnedBlobPathname>();
+  const persistence: WorkshopImageMaintenancePersistence<typeof transaction> = {
+    async expireUpload(_transaction, record) {
+      expiries.push(record);
+      return { status: 'completed', gcOutboxId: options.gcOutboxId ?? null };
+    },
+    async deletePrivateImage(_transaction, record, deleteBlob) {
+      const pathname = privateObjects.get(record.privateObjectId);
+      if (!pathname) return { status: 'terminal' };
+      const failure = await deleteBlob(pathname);
+      if (failure) return { status: 'retryable', failure };
+      privateObjects.delete(record.privateObjectId);
+      return { status: 'completed' };
+    },
+  };
+  const runTransaction = options.runTransaction;
+  const operations = createWorkshopImageAssetMaintenanceOperations({
+    persistence,
+    privateStore: blobs.privateStore,
+    environment: 'preview',
+    runTransaction: runTransaction
+      ? operation => runTransaction(() => operation(transaction)) as never
+      : operation => operation(transaction),
+    generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37202',
+    now: () => startedAt,
+    deferCleanupOutbox: outboxId => deferred.push(outboxId),
+  });
+  return { operations, blobs, deferred, expiries, privateObjects };
+}
+
 describe('Workshop image maintenance liveness', () => {
   it('defers the exact GC handoff only after expiry commits', async () => {
     const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37208';
-    const expireUpload = vi.fn(async () => ({
-      status: 'completed' as const,
-      gcOutboxId,
-    }));
-    const deferred: string[] = [];
     const commitError = new Error('expiry commit failed');
     let commitFails = true;
-    const privateStore = {
-      access: 'private' as const,
-      get: vi.fn(),
-      head: vi.fn(),
-      put: vi.fn(),
-      delete: vi.fn(),
-    };
-    const operations = createWorkshopImageAssetMaintenanceOperations({
-      persistence: {
-        expireUpload,
-        deletePrivateImage: vi.fn(),
-      },
-      privateStore,
-      environment: 'preview',
+    let deferredBeforeCommit: string[] | undefined;
+    const harness = maintenanceHarness({
+      gcOutboxId,
       runTransaction: async (operation) => {
-        const result = await operation(transaction);
-        expect(deferred).toEqual([]);
+        const result = await operation();
+        deferredBeforeCommit = [...harness.deferred];
         if (commitFails) throw commitError;
         return result;
       },
-      generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37202',
-      now: () => new Date('2029-01-01T00:00:00.000Z'),
-      deferCleanupOutbox: outboxId => deferred.push(outboxId),
     });
 
-    await expect(operations.runExpiryCleanup(claim.uploadIntentId)).rejects.toBe(commitError);
-    expect(deferred).toEqual([]);
+    await expect(harness.operations.runExpiryCleanup(claim.uploadIntentId)).rejects.toBe(commitError);
+    expect(harness.deferred).toEqual([]);
     commitFails = false;
-    await expect(operations.runExpiryCleanup(claim.uploadIntentId)).resolves.toEqual({
+    await expect(harness.operations.runExpiryCleanup(claim.uploadIntentId)).resolves.toEqual({
       status: 'completed',
     });
-    expect(expireUpload).toHaveBeenCalledWith(transaction, {
+    expect(deferredBeforeCommit).toEqual([]);
+    expect(harness.expiries.at(-1)).toEqual({
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
-      now: new Date('2029-01-01T00:00:00.000Z'),
+      now: startedAt,
       gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37202',
     });
-    expect(deferred).toEqual([gcOutboxId]);
-    expect(privateStore.delete).not.toHaveBeenCalled();
-    expect(privateStore.head).not.toHaveBeenCalled();
+    expect(harness.deferred).toEqual([gcOutboxId]);
+    expect(harness.blobs.methods()).toEqual([]);
   });
 
-  it('runs GC only for the pathname selected under the persistence transaction', async () => {
-    const pathname = canonicalPathname;
-    const remove = vi.fn(async () => undefined);
-    const head = vi.fn(async () => null);
-    const operations = createWorkshopImageAssetMaintenanceOperations({
-      persistence: {
-        expireUpload: vi.fn(),
-        async deletePrivateImage(_transaction, _record, deleteBlob) {
-          const failure = await deleteBlob(pathname);
-          return failure ? { status: 'retryable', failure } : { status: 'completed' };
-        },
-      },
-      privateStore: {
-        access: 'private',
-        get: vi.fn(),
-        head,
-        put: vi.fn(),
-        delete: remove,
-      },
-      environment: 'preview',
-      runTransaction: operation => operation(transaction),
-      generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37202',
-      now: () => new Date('2029-01-01T00:00:00.000Z'),
-    });
+  it('deletes the object row\'s pathname and confirms it is gone', async () => {
+    const harness = maintenanceHarness();
+    harness.privateObjects.set(claim.privateObjectId, canonicalPathname);
+    harness.blobs.seed(canonicalPathname, normalizedBytes, 'image/webp', 'etag');
 
-    await expect(operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
+    await expect(harness.operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
       status: 'completed',
     });
-    expect(remove).toHaveBeenCalledWith(pathname, { waitForCompletion: true });
-    expect(head).toHaveBeenCalledWith(pathname, expect.objectContaining({
-      signal: expect.any(AbortSignal),
-    }));
+    expect(harness.blobs.has(canonicalPathname)).toBe(false);
+    expect(harness.blobs.requests()).toEqual([
+      { method: 'delete', pathname: canonicalPathname, options: { waitForCompletion: true } },
+      {
+        method: 'head',
+        pathname: canonicalPathname,
+        options: { signal: expect.any(AbortSignal) },
+      },
+    ]);
   });
 
   it('returns the provider failure when HEAD cannot confirm deletion', async () => {
-    const operations = createWorkshopImageAssetMaintenanceOperations({
-      persistence: {
-        expireUpload: vi.fn(),
-        async deletePrivateImage(_transaction, _record, deleteBlob) {
-          const failure = await deleteBlob(canonicalPathname);
-          return failure ? { status: 'retryable', failure } : { status: 'completed' };
-        },
-      },
-      privateStore: {
-        access: 'private',
-        get: vi.fn(),
-        head: vi.fn(async () => { throw new Error('provider down'); }),
-        put: vi.fn(),
-        delete: vi.fn(async () => undefined),
-      },
-      environment: 'preview',
-      runTransaction: operation => operation(transaction),
-    });
+    const harness = maintenanceHarness({ headFailure: new Error('provider down') });
+    harness.privateObjects.set(claim.privateObjectId, canonicalPathname);
 
-    await expect(operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
+    await expect(harness.operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
       status: 'retryable',
       failure: {
         cause: expect.objectContaining({ message: 'provider down' }),
         phase: 'blob_delete_verify',
       },
     });
+    expect(harness.privateObjects.has(claim.privateObjectId)).toBe(true);
   });
 });

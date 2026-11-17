@@ -15,51 +15,48 @@ vi.mock('next/link', () => ({
   },
 }));
 
+type IntentEvent = 'mouseEnter' | 'mouseLeave' | 'focus' | 'blur' | 'touchStart' | 'touchEnd';
+
+function perform(link: HTMLElement, events: readonly IntentEvent[]): void {
+  for (const event of events) fireEvent[event](link);
+}
+
 describe('NavigationLink prefetch policy', () => {
-  it('requests full public-route prefetch only while the link has intent', () => {
-    render(
-      <NavigationLink href="/workshop/configurations">
-        {"Local configuration"}</NavigationLink>,
-    );
-    const link = screen.getByRole('link', { name: "Local configuration" });
-    expect(prefetchPolicy.get('/workshop/configurations')).toBe(false);
+  it.each([
+    { events: [], prefetch: false },
+    { events: ['mouseEnter'], prefetch: true },
+    { events: ['focus'], prefetch: true },
+    { events: ['mouseEnter', 'mouseLeave'], prefetch: false },
+    { events: ['focus', 'blur'], prefetch: false },
+    { events: ['touchStart'], prefetch: true },
+    { events: ['touchStart', 'touchEnd'], prefetch: false },
+    // The compatibility mouse event a tap synthesizes is not new intent.
+    { events: ['touchStart', 'touchEnd', 'mouseEnter'], prefetch: false },
+  ] as const)('prefetches a public route fully only under intent (after $events)', ({ events, prefetch }) => {
+    render(<NavigationLink href="/workshop/configurations">Local configuration</NavigationLink>);
 
-    fireEvent.mouseEnter(link);
-    fireEvent.focus(link);
-    expect(prefetchPolicy.get('/workshop/configurations')).toBe(true);
+    perform(screen.getByRole('link', { name: 'Local configuration' }), events);
 
-    fireEvent.blur(link);
-    expect(prefetchPolicy.get('/workshop/configurations')).toBe(false);
-    fireEvent.touchStart(link);
-    expect(prefetchPolicy.get('/workshop/configurations')).toBe(true);
-    fireEvent.touchEnd(link);
-    fireEvent.mouseEnter(link);
-    expect(prefetchPolicy.get('/workshop/configurations')).toBe(false);
+    expect(prefetchPolicy.get('/workshop/configurations')).toBe(prefetch);
   });
 
-  it('requests only the loading shell of protected destinations, and only under intent', () => {
-    const routes = [
-      '/workshop/admin/packages?view=all',
-      '/workshop/create',
-      '/workshop/dashboard#drafts',
-      '/workshop/drafts/draft-1/basic',
-      '/workshop/review',
-    ];
-    render(<>{routes.map((href) => (
-      <NavigationLink key={href} href={href}>
-        {href}
-      </NavigationLink>
-    ))}</>);
-    expect(routes.every((href) => prefetchPolicy.get(href) === false)).toBe(true);
+  describe.each([
+    '/workshop/admin/packages?view=all',
+    '/workshop/create',
+    '/workshop/dashboard#drafts',
+    '/workshop/drafts/draft-1/basic',
+    '/workshop/review',
+  ])('protected destination %s', (href) => {
+    it.each([
+      { events: [], prefetch: false },
+      { events: ['mouseEnter'], prefetch: null },
+      { events: ['mouseEnter', 'mouseLeave'], prefetch: false },
+    ] as const)('prefetches only its loading shell under intent (after $events)', ({ events, prefetch }) => {
+      render(<NavigationLink href={href}>{href}</NavigationLink>);
 
-    for (const link of screen.getAllByRole('link')) {
-      fireEvent.mouseEnter(link);
-    }
-    expect(routes.every((href) => prefetchPolicy.get(href) === null)).toBe(true);
+      perform(screen.getByRole('link', { name: href }), events);
 
-    for (const link of screen.getAllByRole('link')) {
-      fireEvent.mouseLeave(link);
-    }
-    expect(routes.every((href) => prefetchPolicy.get(href) === false)).toBe(true);
+      expect(prefetchPolicy.get(href)).toBe(prefetch);
+    });
   });
 });

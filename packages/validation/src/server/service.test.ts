@@ -673,7 +673,7 @@ describe('Workshop validation service execution fences', () => {
       kind: 'settled',
       run: { report: { failure: {
         code: 'rule_execution_timed_out', failedRuleId: 'test.slow-rule', retryable: false,
-        message: expect.stringContaining('rule'),
+        message: expect.any(String),
       } } },
     });
     expect(reportFailure).toHaveBeenCalledWith(

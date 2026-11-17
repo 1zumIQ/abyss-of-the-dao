@@ -369,7 +369,10 @@ describe('Publication cleanup persistence', () => {
       cleanupBatchId,
       `packages/${sourcePackageRecordId}/releases/1.0.0/artifact.dymod`,
       `${privateOrigin}/packages/${sourcePackageRecordId}/releases/1.0.0/artifact.dymod`,
-    ]))).rejects.toThrow('workshop_blob_cleanup_items_release_destination_unique');
+    ]))).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'workshop_blob_cleanup_items_release_destination_unique',
+    });
   });
 
   it('terminally blocks a batch while a live publication object still names one of its keys', async () => {

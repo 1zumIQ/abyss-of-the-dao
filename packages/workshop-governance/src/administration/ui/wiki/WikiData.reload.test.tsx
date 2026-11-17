@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +12,16 @@ import type {
   WikiPackageEntriesView,
 } from '@daoyuan/workshop-governance/administration/domain';
 
+import { messages as administrationMessages } from '../messages';
+import { messages } from './messages';
 import { PackageWikiEntriesData } from './PackageWikiEntriesData';
 import { WikiEntryEditorData } from './WikiEntryEditorData';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const tAdministration = (key: keyof typeof administrationMessages.en) =>
+  translate(administrationMessages, 'en', key);
+const title = '青云宗扩展';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
 
@@ -37,7 +46,7 @@ const entries: WikiPackageEntriesView = {
     packageRecordId,
     packageId,
     packageType: 'mod',
-    title: '青云宗扩展',
+    title,
     publisher: { publisherId, displayName: '清风', username: 'qingfeng' },
     firstPublishedAt: '2026-03-18T04:00:00.000Z',
     latestVersion: '0.9.4',
@@ -118,15 +127,22 @@ describe('Wiki pages after a command commits', () => {
       </WorkshopDataProvider>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Unlist 青云宗扩展' }));
+    fireEvent.click(await screen.findByRole('button', {
+      name: `${tAdministration('packagemoderationaction.unlist')} ${title}`,
+    }));
     await flushPendingUpdates();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Unlisting reason' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: tAdministration('packagemoderationaction.unlistingReason') }), {
       target: { value: 'Policy violation' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm unlisting 青云宗扩展' }));
+    fireEvent.click(screen.getByRole('button', {
+      name: `${tAdministration('packagemoderationaction.confirmUnlisting')} ${title}`,
+    }));
 
-    expect(await screen.findByText('Saved. Refresh to see the latest result.')).toBeInTheDocument();
-    expect(screen.queryByText('Saved. The directory updates shortly.')).not.toBeInTheDocument();
+    expect(await screen.findByText(
+      tAdministration('packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot'),
+    )).toBeInTheDocument();
+    expect(screen.queryByText(tAdministration('packagemoderationaction.statusRegisteredPublicDirectorySyncPending')))
+      .not.toBeInTheDocument();
   });
 
   it('says the entry was saved but could not reload', async () => {
@@ -137,10 +153,12 @@ describe('Wiki pages after a command commits', () => {
       </WorkshopDataProvider>,
     );
 
-    fireEvent.change(await screen.findByLabelText('Category'), { target: { value: 'factions' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.category') }), { target: { value: 'factions' } });
+    fireEvent.click(screen.getByRole('button', { name: t('form.save') }));
 
-    expect(await screen.findByText(/^Saved, but the latest entry could not be reloaded/u)).toBeInTheDocument();
-    expect(screen.queryByText('Publishing started.')).not.toBeInTheDocument();
+    expect(await screen.findByText(t('notice.savedReloadFailed'))).toBeInTheDocument();
+    expect(screen.queryByText(t('notice.saved'))).not.toBeInTheDocument();
+    // The revision was saved, so the page never says it wasn't.
+    expect(screen.queryByText(t('notice.failed'))).not.toBeInTheDocument();
   });
 });

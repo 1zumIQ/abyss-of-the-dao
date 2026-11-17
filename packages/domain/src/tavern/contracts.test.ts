@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import {
@@ -14,6 +15,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  WorkshopTavernSnapshotLimitError,
   decodeWorkshopTavernSnapshotBytes,
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV2,
@@ -70,6 +72,32 @@ import {
 } from './character-regex-contract';
 
 const channelId = 'channel_0123456789';
+
+type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
+
+/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
+function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
+    throw error;
+  }
+  throw new Error('Expected a ZodError');
+}
+
+function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
+  return issues.flatMap((issue) => {
+    const path = [...base, ...issue.path];
+    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
+      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
+    }
+    return [{ ...issue, path }];
+  });
+}
+
+const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
+  expect.objectContaining({ path, code, ...fields });
 const sessionNonce = 'session_0123456789';
 const completeSnapshotEnvironment = {
   componentSelection: null,
@@ -226,6 +254,7 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
+    // Shipped wire contract: the frame message envelope version.
     expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(1);
     expect(encoded.schemaVersion).toBe(1);
     expect(workshopTavernFrameMessageCodec.decode(encoded).data).toEqual(encoded.data);
@@ -307,14 +336,17 @@ describe('Workshop Tavern protocol codecs', () => {
       diagnostics: [{ code: 'ownership-ambiguous', ownership }],
     };
     for (const encode of [encodeWorkshopTavernSnapshotBytesV2, encodeWorkshopTavernSnapshotBytesV3]) {
-      expect(() => encode(withEvidence)).toThrow();
+      expect(zodIssuesThrownBy(() => encode(withEvidence)))
+        .toContainEqual(zodIssue(['diagnostics', 0], 'unrecognized_keys', { keys: ['ownership'] }));
     }
-    expect(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
       diagnostics: [{ code: 'ownership-ambiguous', ownership: { ...ownership,
-        candidates: Array.from({ length: 17 }, () => ownership.candidates[0]) } }] })).toThrow();
-    expect(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
+        candidates: Array.from({ length: 17 }, () => ownership.candidates[0]) } }] })))
+      .toContainEqual(zodIssue(['diagnostics', 0, 'ownership', 'candidates'], 'too_big'));
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
       diagnostics: [{ code: 'ownership-ambiguous', ownership: { ...ownership,
-        candidates: [{ ...ownership.candidates[0], body: 'private' }] } }] })).toThrow();
+        candidates: [{ ...ownership.candidates[0], body: 'private' }] } }] })))
+      .toContainEqual(zodIssue(['diagnostics', 0, 'ownership', 'candidates', 0], 'unrecognized_keys', { keys: ['body'] }));
     // A host that wrote Envelope v1-v5 never read character scripts: unknown, not empty.
     const withoutScriptCoverage = {
       ...withEvidence,
@@ -329,6 +361,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withoutScriptCoverage);
     expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).scripts).toEqual([]);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).coverage.characterScripts).toBe(false);
+    // Shipped wire contract: the snapshot envelope version hosts write.
     expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(6);
     const v6Bytes = encodeWorkshopTavernSnapshotBytes(withoutScriptCoverage);
     expect(JSON.parse(new TextDecoder().decode(v6Bytes)).schemaVersion).toBe(6);
@@ -345,15 +378,16 @@ describe('Workshop Tavern protocol codecs', () => {
       .toEqual(withScriptCoverage);
     expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).not.toEqual(withScriptCoverage);
     // The shipped v5 reader cannot see script coverage, so v6 data never reads as v5.
-    expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
+    expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       JSON.stringify({ schemaVersion: 5, data: withoutScriptCoverage }),
-    ))).toThrow();
-    expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
+    )))).toContainEqual(zodIssue(['data', 'coverage'], 'unrecognized_keys', { keys: ['characterScripts', 'scriptExecution'] }));
+    expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       JSON.stringify({ schemaVersion: 7, data: withoutScriptCoverage }),
-    ))).toThrow();
+    )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_value', { values: [6] }));
+    // Non-canonical bytes fail before the schema reads them (a TypeError, not a ZodError).
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
-    ))).toThrow('not canonical');
+    ))).toThrow(TypeError);
   });
 
   it('reads frozen v6 bytes, keeping unusable items, notices and fields a reader does not know', () => {
@@ -385,19 +419,19 @@ describe('Workshop Tavern protocol codecs', () => {
 
     // An unusable item is one position of a collection the snapshot accounts for.
     const item = snapshot.unusableItems[2]!;
-    expect(() => encodeWorkshopTavernSnapshotBytes({
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytes({
       ...snapshot, coverage: { ...snapshot.coverage, globalRegexes: false },
-    })).toThrow(/covered collection/);
-    expect(() => encodeWorkshopTavernSnapshotBytes({
+    }))).toContainEqual(zodIssue(['unusableItems', 2], 'custom'));
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytes({
       ...snapshot, unusableItems: [...snapshot.unusableItems, item],
-    })).toThrow(/covered collection/);
+    }))).toContainEqual(zodIssue(['unusableItems', 4], 'custom'));
     // Each collection keeps its own identity type.
-    expect(() => encodeWorkshopTavernSnapshotBytes({
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytes({
       ...snapshot, unusableItems: [{ ...item, scope: 'primaryWorldbook' }],
-    })).toThrow();
-    expect(() => encodeWorkshopTavernSnapshotBytes({
+    }))).toContainEqual(zodIssue(['unusableItems', 0, 'id'], 'invalid_type'));
+    expect(zodIssuesThrownBy(() => encodeWorkshopTavernSnapshotBytes({
       ...snapshot, diagnostics: [{ code: 'Not a notice code' }],
-    })).toThrow();
+    }))).toContainEqual(zodIssue(['diagnostics', 0, 'code'], 'invalid_format'));
   });
 
   it('writes host messages as V9 while reading the shipped V1-V8 envelopes', () => {
@@ -413,6 +447,7 @@ describe('Workshop Tavern protocol codecs', () => {
     // the host sends (see the snapshot test), so they reload either way.
     const current = workshopTavernHostMessageCodec.encode(data);
 
+    // Shipped wire contract: the host message envelope version.
     expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(9);
     expect(current.schemaVersion).toBe(9);
     for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8]) {
@@ -1989,9 +2024,10 @@ describe('Workshop Tavern protocol codecs', () => {
     });
     const bytes = encodeWorkshopTavernSnapshotBytesV1(snapshot);
     expect(decodeWorkshopTavernSnapshotBytesV1(bytes)).toEqual(snapshot);
+    // Non-canonical bytes fail before the schema reads them (a TypeError, not a ZodError).
     expect(() => decodeWorkshopTavernSnapshotBytesV1(
-      new TextEncoder().encode(' { }'),
-    )).toThrow();
+      new TextEncoder().encode(` ${new TextDecoder().decode(bytes)}`),
+    )).toThrow(TypeError);
   });
 
   it('rejects an aggregate snapshot over budget before transport', () => {
@@ -2023,7 +2059,7 @@ describe('Workshop Tavern protocol codecs', () => {
       regexes: [],
       ...completeSnapshotEnvironment,
       diagnostics: [],
-    })).toThrow('snapshot exceeds its byte budget');
+    })).toThrow(WorkshopTavernSnapshotLimitError);
   });
 });
 
