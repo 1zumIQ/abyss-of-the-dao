@@ -67,9 +67,11 @@
   }
 }
 
-/* Crumbs sit tight over the page head they belong to; phones go back through the top bar. */
+/* Crumbs sit tight over the page head they belong to, after the head's own 8px top padding, as the
+   boards draw them inside it; phones go back through the top bar. */
 .c-admin-layout__crumbs {
   margin-block-end: calc(-1 * var(--space-4));
+  padding-block-start: var(--space-2);
 }
 
 .c-admin-layout__crumbs .c-admin-crumbs {
@@ -171,6 +173,16 @@
 @media (max-width: 40rem) {
   .c-admin-layout__nav {
     display: none;
+  }
+
+  /* Under the 64px top bar a list starts 12px down and a record's head 16px, as the phone boards draw
+     them; the shell's main column already clears the bar by 8px. */
+  .c-admin-layout__main.l-page {
+    padding-block-start: var(--space-1);
+  }
+
+  .c-admin-layout__main.l-page[data-head="entity"] {
+    padding-block-start: var(--space-2);
   }
 
   /* Phones set a list's filters, rows and pager 12px apart. */

@@ -11,6 +11,13 @@
   gap: var(--space-5);
 }
 
+/* What a failed refresh pauses (selection bar, table and pager) keeps the page's 20px rhythm. */
+.c-notification-admin-list {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+}
+
 .c-notification-admin-table__actions {
   display: flex;
   align-items: center;

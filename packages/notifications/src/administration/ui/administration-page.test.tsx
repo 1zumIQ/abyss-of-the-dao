@@ -12,7 +12,6 @@ import {
 } from '@daoyuan/notifications/contracts';
 import {
   ADMINISTRATION_TEST_API_PATH,
-  ADMINISTRATION_TEST_FAILURE_ID_HEADER,
   administrationTestSession,
   AdministrationTestHost,
 } from '../../../testing/administration-host';
@@ -63,29 +62,28 @@ describe('notification management', () => {
     expect(screen.getByRole('status', { name: 'Notifications' })).toHaveTextContent('Loading');
     expect(screen.getAllByRole('heading')).toHaveLength(1);
     await act(async () => resolve(Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 })));
-    expect(await screen.findByRole('alert')).toHaveTextContent('can’t manage');
+    expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Error code：FORBIDDEN');
     expect(screen.queryByRole('button', { name: 'New announcement' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Administration navigation' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Return to dashboard' })).toBeVisible();
-    fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(/Error code.*FORBIDDEN/u)).toBeVisible();
+    // The refusal stays inside the frame, under the page head.
+    expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
   });
 
   it.each([
-    { failure: 'denied' as const, code: 'FORBIDDEN', description: 'can’t manage', login: false },
-    { failure: 'loginRequired' as const, code: 'UNAUTHENTICATED', description: 'Sign in again', login: true },
-  ])('shows recovery and diagnostics for server-reported $failure access', ({ failure, code, description, login }) => {
+    { failure: 'denied' as const, code: 'FORBIDDEN' },
+    { failure: 'loginRequired' as const, code: 'UNAUTHENTICATED' },
+  ])('hands a server-reported $failure refusal to the delivery inside the frame', ({ failure, code }) => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     render(<AdministrationTestHost><NotificationAdministrationPage accessFailure={failure} /></AdministrationTestHost>);
 
-    expect(screen.getByRole('heading', { name: 'Admin access required' })).toBeVisible();
-    expect(screen.getByRole('alert')).toHaveTextContent(description);
-    if (login) expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
-    else expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    const state = screen.getByRole('alert', { name: 'Data failure' });
+    expect(state).toHaveTextContent(`Error code：${code}`);
+    // No request of its own to retry: the delivery reloads the page.
+    expect(within(state).getByRole('button', { name: 'Reload page' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'New announcement' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(new RegExp(`Error code.*${code}`, 'u'))).toBeVisible();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -94,10 +92,9 @@ describe('notification management', () => {
     vi.stubGlobal('fetch', async () => (++requests === 1 ? unavailable() : announcements()));
     mount();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
-    fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(/Error code.*UNAVAILABLE/u)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    const state = await screen.findByRole('alert', { name: 'Data failure' });
+    expect(state).toHaveTextContent('Error code：UNAVAILABLE');
+    fireEvent.click(within(state).getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(notification.title)).toBeVisible();
     expect(requests).toBe(2);
   });
@@ -189,20 +186,21 @@ describe('notification management', () => {
     expect(screen.getAllByRole('status')[0]).toHaveTextContent('Deleted');
   });
 
-  it('keeps a failed list refresh copyable over the loaded rows', async () => {
-    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
-    vi.stubGlobal('fetch', async (path: string) => (
-      path.includes('polls=') ? unavailable({ [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId }) : announcements()
-    ));
+  it('keeps the loaded rows readable with their actions paused while the filters stay usable after a failed refresh', async () => {
+    let failing = true;
+    vi.stubGlobal('fetch', async (path: string) => (path.includes('polls=') && failing ? unavailable() : announcements()));
     mount();
     expect(await screen.findByText(notification.title)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Ended' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh');
-    fireEvent.click(screen.getByText('Diagnostics'));
-    const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
-    expect(report).toHaveTextContent('Operation：list_announcements');
-    expect(report).not.toHaveTextContent('Outcome');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh the list: UNAVAILABLE');
     expect(screen.getByText(notification.title)).toBeVisible();
+    expect(screen.getByRole('button', { name: `More for ${notification.title}` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Ended' })).toBeEnabled();
+
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: `More for ${notification.title}` })).toBeEnabled();
   });
 
   it('keeps a failed deletion visible and allows retrying the same item', async () => {
@@ -239,9 +237,8 @@ describe('notification management', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'New announcement' }));
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'My update' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again');
+    expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Error code：UNAUTHENTICATED');
     expect(screen.queryByRole('button', { name: 'Publish announcement' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
     administrationTestSession.key = 'admin-second-session';
     view.rerender(<Management />);

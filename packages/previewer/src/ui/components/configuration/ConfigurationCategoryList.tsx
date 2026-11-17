@@ -29,6 +29,8 @@ export type ConfigurationListRow = Readonly<{
   end: string;
   hasUpdate: boolean;
   publisherKey: string | null;
+  /** An item the adjustments take out: its dot reads muted, its end keeps the adjusted gold. */
+  removing?: boolean;
 }>;
 
 type Chip = 'all' | 'action' | 'changed' | 'updates';
@@ -244,7 +246,7 @@ export function ConfigurationCategoryList({
                   onClick={() => onSelect(row.id)}
                   type="button"
                 >
-                  <span aria-hidden="true" className={styles.dot} data-tone={row.status} />
+                  <span aria-hidden="true" className={styles.dot} data-tone={row.removing ? 'inactive' : row.status} />
                   {sheet ? (
                     <span className={styles.row__main}>
                       <span className={styles.row__name}>{row.name}</span>

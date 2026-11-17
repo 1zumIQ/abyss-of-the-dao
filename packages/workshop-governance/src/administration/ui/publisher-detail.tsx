@@ -3,7 +3,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
-import { Ban, CircleCheck, Minus, Plus, ShieldCheck } from 'lucide-react';
+import { Ban, CircleCheckBig, Minus, Plus, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
@@ -185,7 +185,7 @@ export function PublisherDetail({
           {punishments.items.length === 0 ? (
             <div className="c-panel__body">
               <p className="c-admin-clear c-admin-clear--bare">
-                <CircleCheck aria-hidden="true" />
+                <CircleCheckBig aria-hidden="true" />
                 {translateCopy("noPenaltyRecords")}
               </p>
             </div>

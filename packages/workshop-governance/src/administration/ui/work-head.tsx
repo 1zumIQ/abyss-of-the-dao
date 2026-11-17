@@ -251,6 +251,7 @@ function WorkPhoneChrome({
     label: translateCopy("packagegovernance.moreFor", { title }),
     // The ⋯ button is named by the menu: "More for 青云宗扩展".
     triggerLabel: () => translateCopy("packagegovernance.moreFor", { title }),
+    variant: 'administration',
     items: [
       ...(available ? [{
         kind: 'action' as const,
@@ -280,6 +281,8 @@ function WorkPhoneChrome({
           ? translateCopy("packagegovernance.unlist")
           : translateCopy("packagegovernance.restore")} ${title}`,
         icon: unlisting ? EyeOff : RotateCcw,
+        // Unlisting takes the danger tone, as the board draws it; restoring reads as an ordinary item.
+        tone: unlisting ? 'danger' : undefined,
         disabled,
         onSelect: () => openModeration.current(),
       },

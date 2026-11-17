@@ -396,7 +396,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: "Switch section: Characters" }));
     expect(screen.getByRole('link', { name: "Characters", current: "page" })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: "Lore" })).toHaveAttribute('href', '/v51/lore');
-    expect(screen.getByRole('link', { name: "Workshop" })).toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: "Daoyuan Workshop" })).toHaveAttribute('href', '/workshop');
     await flushPendingUpdates();
   });
 
