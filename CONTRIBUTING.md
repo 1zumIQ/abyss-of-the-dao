@@ -88,6 +88,10 @@ Preview deployment or acceptance run.
 
 PR descriptions explain the problem, resulting behavior and validation, and
 carry the same issue references. Release PRs summarize the resolved issues.
+
+Use repository-relative references for source files. Attach only the relevant
+sanitized diagnostics or screenshots to issues and PRs. Remove personal
+filesystem paths and credentials from shared evidence before posting.
 Preserve issue references in squash commit messages. For already-merged changes,
 add the appropriate issue references and link the
 implementation commits in the release PR rather than rewriting history solely
