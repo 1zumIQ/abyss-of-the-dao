@@ -92,10 +92,15 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
 
   const toggleDetails = client.failureDetails(toggleError, 'pause_sender');
   const retractDetails = client.failureDetails(retractError, 'retract_notifications');
-  return <ListState state={state} operation="list_senders" onAccessFailure={onAccessFailure}>
-    {data ? <>
+  return <ListState
+    state={state}
+    onAccessFailure={onAccessFailure}
+    head={data ? <>
       {renderTabs(data.tabs)}
       <p className="c-notification-admin-note">{copy('sendersHint')}</p>
+    </> : null}
+  >
+    {data ? <>
       {retracted !== null ? <p className="c-workshop-notice" data-tone="success" role="status">{copy('retracted', { count: number(retracted) })}</p> : null}
       {toggleError ? <p className="c-workshop-notice" data-tone="error" role="alert">{copy('pauseFailed')}</p> : null}
       {toggleDetails ? <FailureDetails {...toggleDetails} /> : null}

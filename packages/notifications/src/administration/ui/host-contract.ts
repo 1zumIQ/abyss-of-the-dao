@@ -62,10 +62,22 @@ export type NotificationAdministrationHost = Readonly<{
     footer?: ReactNode;
     children: ReactNode;
   }>>;
-  /** Links out of administration, offered beside page-level failures. */
-  ReturnActions: ComponentType;
-  /** The sign-in entry offered when the session is missing or expired. */
-  LoginAction: ComponentType;
+  /**
+   * The delivery's state for a read with nothing to show, drawn inside the frame as its other
+   * administration pages draw it: the read failed, the session is missing or expired, or the account
+   * can't manage notifications. Without `onRetry` the delivery reloads the page.
+   */
+  DataFailure: ComponentType<Readonly<{ failure: NotificationAdministrationFailureFacts; onRetry?(): void }>>;
+  /**
+   * A failed refresh over the content it keeps: a note with a retry above it, and its actions paused.
+   * `subject` names what is showing, as in "Showing the list from 9:41 AM".
+   */
+  StaleData: ComponentType<Readonly<{
+    failure: NotificationAdministrationFailureFacts | null;
+    subject: string;
+    onRetry(): void;
+    children: ReactNode;
+  }>>;
   /** Copyable diagnostics of one failure. */
   FailureDetails: ComponentType<NotificationAdministrationFailureDetails>;
   /** Identity of the signed-in session; management state resets when it changes. */

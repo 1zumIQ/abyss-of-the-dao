@@ -11,9 +11,8 @@ export default {
       : /\/ui\//u.test(target) ? 'client'
         : 'server',
     toId: 'capability-directory',
-    // Administration data fixtures are test support, which only unit tests may import.
-    skip: (key) => key === './administration/ui/data/AdministrationDataState'
-      || key === './administration/ui/data/client',
+    // The administration data client is test support, which only unit tests may import.
+    skip: (key) => key === './administration/ui/data/client',
     grouping: 'directory',
     areaRoots: [
       `${root}/access/server`,
@@ -29,11 +28,6 @@ export default {
     ],
   },
   testSupportEntries: [
-    {
-      id: 'workshop-governance.test.administration-data-state',
-      entryFile: `${root}/administration/ui/data/AdministrationDataState.tsx`,
-      importPath: '@daoyuan/workshop-governance/administration/ui/data/AdministrationDataState',
-    },
     {
       id: 'workshop-governance.test.administration-data-client',
       entryFile: `${root}/administration/ui/data/client.ts`,

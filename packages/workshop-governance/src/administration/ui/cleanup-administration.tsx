@@ -3,7 +3,7 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-import { CircleCheck } from 'lucide-react';
+import { CircleCheckBig } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
@@ -264,7 +264,7 @@ function CleanupSection({
     <section aria-label={title} className="l-stack" id={cleanupLaneIds[lane]}>
       {items.length === 0 ? (
         <p className="c-admin-clear">
-          <CircleCheck aria-hidden="true" />
+          <CircleCheckBig aria-hidden="true" />
           <strong>{title}</strong>
           {emptyDescription}
         </p>

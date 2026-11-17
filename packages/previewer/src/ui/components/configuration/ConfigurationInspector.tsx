@@ -148,7 +148,8 @@ type RelationContext = Readonly<{
 
 /**
  * Pills for related items, each with its declared range. Dependents the overview folds into a group join one pill
- * for that group, which opens it, so a widely used item names its dependents the way the map draws them.
+ * for that group, which opens it, so a widely used item names its dependents the way the map draws them. Group pills
+ * lead, then the items outside any group, in their order.
  */
 function relationPills(
   ids: readonly string[],
@@ -157,6 +158,7 @@ function relationPills(
   t: ConfigurationTranslator,
   options: Readonly<{ tone?: 'danger'; foldGroups?: boolean }> = {},
 ): RelationPill[] {
+  const groupPills: RelationPill[] = [];
   const pills: RelationPill[] = [];
   const groups = new Set<string>();
   for (const id of ids) {
@@ -164,7 +166,7 @@ function relationPills(
     if (group) {
       if (groups.has(group.id)) continue;
       groups.add(group.id);
-      pills.push({
+      groupPills.push({
         key: group.id,
         label: configurationGroupName(group, t),
         range: configurationGroupStatus(group, context.labelOf, context.isCore, t),
@@ -182,7 +184,7 @@ function relationPills(
       onSelect: () => context.onSelect(id),
     });
   }
-  return pills;
+  return [...groupPills, ...pills];
 }
 
 /** Dependents counted by their type when they share one, "36 MODs", or else as items. */

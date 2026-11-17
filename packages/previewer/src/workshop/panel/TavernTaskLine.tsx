@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
-import { FileText } from 'lucide-react';
+import { FileIcon } from 'lucide-react';
 
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
@@ -33,7 +33,7 @@ export function TavernTaskLine({ preview }: Readonly<{ preview: WorkshopPreviewC
   return (
     <p aria-live="polite">
       {/* The card's icon leads the line, as the file's does. */}
-      <FileText aria-hidden="true" className={styles.fileIcon} />
+      <FileIcon aria-hidden="true" className={styles.fileIcon} />
       <span><strong>{title}</strong></span>
       <span>{detail}</span>
     </p>

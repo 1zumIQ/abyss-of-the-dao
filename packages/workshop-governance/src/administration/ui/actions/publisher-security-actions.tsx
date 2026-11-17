@@ -349,7 +349,13 @@ export function PublisherAccountMenu({
     <>
       <DropdownMenu key={disabled ? 'paused' : 'active'}>
         <DropdownMenuTrigger asChild>
-          <Button disabled={disabled} type="button" variant="outline">
+          <Button
+            // The board pads the trigger 12px on both sides; the chevron would otherwise trim the end to 10px.
+            className="has-data-[icon=inline-end]:pr-3"
+            disabled={disabled}
+            type="button"
+            variant="outline"
+          >
             {translateCopy('publisheraccountmenu.manageAccount')}
             <ChevronDown aria-hidden="true" data-icon="inline-end" />
           </Button>

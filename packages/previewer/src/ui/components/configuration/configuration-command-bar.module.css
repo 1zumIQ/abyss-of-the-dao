@@ -61,11 +61,16 @@
   font-size: var(--text-xs);
 }
 
-/* A file icon, the name, then what replacing it does; Tavern's line leaves out the icon. */
+/*
+ * A file icon, the name, then what replacing it does. The line is one row tall and wraps: a name that no longer fits
+ * beside the icon drops out of view whole, so a narrow bar shows the icon alone rather than a sliver of the name.
+ */
 .commandBar__setup > p {
   display: flex;
   min-width: 0;
-  flex-wrap: nowrap;
+  block-size: 1.1875rem;
+  flex-wrap: wrap;
+  align-content: flex-start;
   align-items: center;
   justify-content: flex-start;
   gap: var(--space-2);
@@ -86,7 +91,8 @@
 }
 
 .commandBar__setup > p > span + span {
-  flex: 0 1 auto;
+  /* A zero basis keeps the description on the name's row, where it truncates rather than wraps. */
+  flex: 1 1 0;
   min-width: 0;
   color: var(--text-faint);
 }
@@ -240,6 +246,7 @@
   font-size: 0.625rem;
   font-weight: 700;
   line-height: 1.0625rem;
+  box-shadow: none;
 }
 
 .commandBar__actions [data-action="repair"] {

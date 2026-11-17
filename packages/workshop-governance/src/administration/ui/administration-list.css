@@ -671,8 +671,8 @@ a.c-admin-ident__title:hover {
 }
 
 .c-admin-sender svg {
-  width: 1rem;
-  height: 1rem;
+  width: 0.875rem;
+  height: 0.875rem;
   flex: 0 0 auto;
   color: var(--text-faint);
 }

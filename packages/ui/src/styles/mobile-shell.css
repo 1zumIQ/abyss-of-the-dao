@@ -64,23 +64,17 @@
 
 .c-mobile-topbar::before {
   position: absolute;
-  inset: 0;
+  /* The surface runs 1rem past the bar's foot and fades out there, so content passes under the bar softened
+     rather than cut at a line. It is the page's own background, so the bar and the page read as one colour. */
+  inset: 0 0 -1rem;
   z-index: -1;
   pointer-events: none;
   content: "";
-  /* Flat surface: a solid panel over a faint gold hairline, no blur or fade. */
-  background: var(--panel, #15180f);
-  border-block-end: 0.0625rem solid color-mix(in srgb, var(--gold-bright, #e4c878) 12%, transparent);
-}
-
-/* The segmented look (the Wiki's): no hairline; the panel at 88% under a 1.5rem backdrop blur runs 1rem past the
-   bar's foot, so content passes under the bar softened rather than cut at a line. */
-.c-mobile-topbar[data-appearance="segmented"]::before {
-  inset: 0 0 -1rem;
-  background: color-mix(in srgb, var(--panel, #15180f) 88%, transparent);
+  background: color-mix(in srgb, var(--bg, #0a0a0a) 88%, transparent);
   -webkit-backdrop-filter: blur(1.5rem);
   backdrop-filter: blur(1.5rem);
-  border-block-end: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgb(0 0 0 / 0.82) 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgb(0 0 0 / 0.82) 72%, transparent 100%);
 }
 
 /* Three slots with a fixed budget: one leading control (back, a host session's close, or the brand mark), the
@@ -129,7 +123,7 @@
   overflow: hidden;
   margin: 0;
   font-family: var(--font-serif, inherit);
-  font-size: clamp(1.125rem, 5vw, 1.25rem);
+  font-size: 1.1875rem;
   font-weight: 700;
   line-height: 1.3;
   max-inline-size: 100%;
@@ -937,16 +931,12 @@
 /*
  * Slot bar (appearance="bar"): the Workshop's bars as the MobileBar board draws them. A flat 62px tab bar 12px above
  * the screen's foot whose current tab turns gold, the dock and float slot 12px above it on one 40px line, 40px top bar
- * controls on a gold hairline, an 18px badge, and a 262px menu of 44px rows whose toggles say On or Off.
+ * controls, an 18px badge, and a 262px menu of 44px rows whose toggles say On or Off.
  */
 
 :root:has(.c-mobile-navigation[data-appearance="bar"]) {
   --mobile-shell-tabbar-size: 4.625rem;
   --mobile-shell-float-gap: 0.75rem;
-}
-
-.c-mobile-topbar[data-appearance="bar"]::before {
-  border-block-end-color: color-mix(in srgb, var(--gold, #c8a45a) 12%, transparent);
 }
 
 .c-mobile-topbar[data-appearance="bar"] .c-mobile-topbar__title {
@@ -1001,7 +991,7 @@
   line-height: 0.9375rem;
   text-align: center;
   background: var(--gold-bright, #e4c878);
-  border: 0.09375rem solid var(--panel, #151515);
+  border: 0.09375rem solid var(--bg, #0a0a0a);
   border-radius: var(--radius-full);
   box-shadow: none;
 }
@@ -1182,6 +1172,33 @@
 
 .c-mobile-menu[data-appearance="bar"] .c-mobile-menu__item[data-tone="accent"]:first-child {
   background: var(--gold-soft);
+}
+
+/* A destructive command reads in the error colour, its icon too. */
+.c-mobile-menu .c-mobile-menu__item[data-tone="danger"],
+.c-mobile-menu .c-mobile-menu__item[data-tone="danger"] .c-mobile-menu__item-icon {
+  color: var(--error);
+}
+
+/* The admin pages' menu: as tall as its destinations (the room above the tab bar still bounds it), its group
+   labels plain 12px captions and its trailing text quiet. */
+.c-mobile-menu[data-appearance="bar"][data-variant="administration"] {
+  max-block-size: calc(
+    var(--radix-dropdown-menu-content-available-height, 64dvh)
+    - var(--mobile-shell-tabbar-size)
+    - var(--mobile-shell-safe-area-bottom)
+  );
+}
+
+.c-mobile-menu[data-appearance="bar"][data-variant="administration"] .c-mobile-menu__label {
+  padding: 0.5rem 0.75rem 0.25rem;
+  font-weight: 400;
+  line-height: 1.125rem;
+  letter-spacing: 0;
+}
+
+.c-mobile-menu[data-appearance="bar"][data-variant="administration"] .c-mobile-menu__trailing {
+  color: var(--text-faint, #939393);
 }
 
 /* A status at a row's end, such as the session's: a 6px dot in its tone, then its word. */

@@ -80,6 +80,7 @@ export function PackageReleasesData({
               ),
             )}
             pager={pages.pager('releases', {
+              caption: translateCopy("administrationpackagesdata.newestFirstPerPage", { count: query.limit }),
               nextCursor: releases.nextCursor,
               pending: state.isLoading,
             })}

@@ -4,17 +4,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useSWRConfig } from 'swr';
-import { Plus, ShieldCheck } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
-import { StatePanel } from '@daoyuan/ui/state-panel';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import { AdministrationTabs, useAdministrationNumberFormat } from './administration-list';
 import { AnnouncementList } from './announcement-list';
 import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
-import { accessFailureOf, NOTIFICATION_LIST_PARAMETERS, type AccessFailure, type NotificationListTabs } from './list-state';
+import { accessFailureError, accessFailureOf, NOTIFICATION_LIST_PARAMETERS, type AccessFailure, type NotificationListTabs } from './list-state';
 import { MessageList } from './message-list';
 import { SenderList } from './sender-list';
 import { messages } from './messages';
@@ -46,20 +45,16 @@ const listParsers = {
 };
 const clearedFilters = Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name) => [name, null]));
 
+/**
+ * A refusal in the frame, in place of the lists: the delivery's sign-in or not-allowed state. Its
+ * retry reloads the page; signing in as someone else remounts management.
+ */
 function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure }>) {
   const copy = useTranslations(messages);
-  const { host: { FailureDetails, LoginAction, ReturnActions } } = useNotificationAdministration();
-  return <StatePanel
-    icon={<ShieldCheck strokeWidth={1.5} />}
-    eyebrow={copy('title')}
-    title={copy('accessHeading')}
-    description={<span role="alert">{copy(failure)}</span>}
-    action={<>
-      {failure === 'loginRequired' ? <LoginAction /> : null}
-      <ReturnActions />
-    </>}
-    details={<FailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}
-  />;
+  const { host: { DataFailure, Frame } } = useNotificationAdministration();
+  return <Frame title={copy('title')} lead={copy('lead')}>
+    <DataFailure failure={accessFailureError(failure)} />
+  </Frame>;
 }
 
 /** Server-confirmed access failures render without loading or offering management. */

@@ -105,7 +105,8 @@ describe('ReleaseGovernance', () => {
     expect(screen.getByRole('button', { name: 'Restore Snow' })).toBeEnabled();
     expect(screen.queryByRole('link', { name: 'Open in public directory' })).toBeNull();
     const table = within(screen.getByRole('table'));
-    expect(table.getByText('by Moderator')).toBeInTheDocument();
+    // The board shows only the status time; who withdrew the version stays in the audit history.
+    expect(table.queryByText('by Moderator')).toBeNull();
     const target = 'Snow v1.2.3';
     fireEvent.click(table.getByRole('button', { name: `Restore ${target}` }));
     fireEvent.change(screen.getByRole('textbox', { name: "Restoration reason" }), {
