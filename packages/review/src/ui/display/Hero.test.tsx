@@ -30,7 +30,7 @@ describe('Hero', () => {
     expect(screen.getByText('Community MOD')).toBeInTheDocument();
     expect(screen.getByText('v1.2.0')).toBeInTheDocument();
     expect(screen.getByText('Awaiting review')).toBeInTheDocument();
-    expect(screen.getByText('mod:pub_v1_test.snow')).toBeInTheDocument();
+    expect(screen.getByText('snow')).toHaveAttribute('title', 'mod:pub_v1_test.snow');
     expect(screen.getAllByText(submission.submissionId).length).toBeGreaterThan(0);
     expect(screen.getByText('这是一个精彩的雪原故事模组。')).toBeInTheDocument();
     expect(screen.getByText('Story')).toBeInTheDocument();

@@ -207,7 +207,7 @@ function itemBy(node: LocalPreviewGraphNodeViewModelV1, t: ConfigurationTranslat
   const publisher = configurationPublisherKey(node);
   if (type === 'core') return t('inspector.coreComponent');
   if (type === 'component') return t('inspector.cardComponent');
-  return publisher === null ? '' : configurationPublisherText(publisher, t);
+  return publisher === null ? '' : configurationPublisherText(publisher, node.publisherName, t);
 }
 
 /** The inspector's identity block: the type's tile, the name with its type and version, then who made it and its ID. */
@@ -227,7 +227,7 @@ function ItemIdentity({ node, labelOf }: Readonly<{ node: LocalPreviewGraphNodeV
       </h3>
       <p>
         {by ? <span>{by} · </span> : null}
-        <code title={node.ownerId}>{configurationIdText(node.ownerId)}</code>
+        <code title={node.ownerId}>{configurationIdText(node)}</code>
       </p>
     </div>
   );

@@ -92,11 +92,32 @@ export function workshopPackageNameOf(packageId: string): string {
   return packageId.slice(packageId.indexOf(':') + 1);
 }
 
+/**
+ * The local name that ends a package ID, the part its author chose: `snow`
+ * for `mod:<publisherId>.snow`, `core` for `dlc:daoyuan.core`. Pages show a
+ * package by it; two publishers' packages may share one, so code that names
+ * one package keeps the whole ID. Decode the ID first.
+ */
+export function workshopPackageLocalNameOf(packageId: string): string {
+  const name = workshopPackageNameOf(packageId);
+  return name.slice(name.indexOf('.') + 1);
+}
+
 /** The publisher ID that begins the name of a MOD package ID; decode the ID first. */
 export function workshopPublisherIdOf(modPackageId: string): string {
   const name = workshopPackageNameOf(modPackageId);
   const separator = name.indexOf('.');
   return separator === -1 ? name : name.slice(0, separator);
+}
+
+/**
+ * A publisher ID shortened for a page that has no name for its publisher:
+ * the hexadecimal run kept at both ends, `pub_v1_0c55…738a`. Pages name a
+ * publisher by the name the Registry publishes from their Discord account;
+ * this stands in only where that name is unknown.
+ */
+export function workshopPublisherIdAbbreviation(publisherId: string): string {
+  return publisherId.replace(/[0-9a-f]{12,}$/u, (run) => `${run.slice(0, 4)}…${run.slice(-4)}`);
 }
 
 /** Whether a package ID names a MOD of this publisher: it begins `mod:<publisherId>.`. */

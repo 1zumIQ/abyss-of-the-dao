@@ -401,7 +401,9 @@ describe('ConfigurationWorkbench inspector', () => {
     const title = within(inspector).getByRole('heading', { level: 3, name: /^青云宗扩展/u });
     expect(title).toHaveAccessibleName(/^青云宗扩展 MOD v\d/u);
     expect(within(inspector).getAllByRole('heading', { name: /青云宗扩展/u })).toHaveLength(1);
-    expect(title.parentElement).toHaveTextContent(/by pub_v1_\S+ · mod:pub_v1_/u);
+    // The publisher by the name the Registry publishes, the package by its own name; the whole ID stays in the title.
+    expect(title.parentElement).toHaveTextContent(/by 清风 · azure_cloud_sect$/u);
+    expect(within(title.parentElement!).getByText('azure_cloud_sect')).toHaveAttribute('title', expect.stringMatching(/^mod:pub_v1_\w+\.azure_cloud_sect$/u));
 
     const note = within(inspector).getAllByRole('status').find((element) => element.textContent?.includes('Conflicts with'));
     expect(note).toHaveAttribute('data-tone', 'danger');
@@ -562,7 +564,7 @@ describe('ConfigurationWorkbench on a phone', () => {
     fireEvent.click(within(map()).getByRole('button', { name: /^青云宗扩展, MOD, / }));
     const sheet = screen.getByRole('dialog', { name: '青云宗扩展' });
     expect(within(sheet).getByRole('heading', { name: '青云宗扩展' }).parentElement).toHaveTextContent('青云宗扩展MOD');
-    expect(sheet).toHaveTextContent(/v\d+\.\d+\.\d+ · by pub_v1_/u);
+    expect(sheet).toHaveTextContent(/v\d+\.\d+\.\d+ · by 清风/u);
     expect(within(sheet).getAllByRole('heading', { name: /青云宗扩展/u })).toHaveLength(1);
     expect(within(sheet).getByRole('button', { name: 'Close 青云宗扩展' })).toBeInTheDocument();
   });
@@ -573,7 +575,8 @@ describe('ConfigurationWorkbench on a phone', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Browse' })).getByRole('button', { name: 'MOD, 247' }));
     const list = screen.getByRole('region', { name: 'MOD' });
     // Two lines as the board draws them: the name, then who made it.
-    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(/^\S+pub_v1_/u);
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent(/^\S+(?:墨白|清风|云游子|灵犀|丹心|寒江|听雨|青衫|归鸿)/u);
+    expect(list).not.toHaveTextContent(/pub_v1_/u);
     expect(within(list).getByRole('searchbox', { name: 'Filter MOD' })).toHaveAttribute('placeholder', 'Filter 247 MODs');
     const chips = within(list).getByRole('group', { name: 'Show' });
     expect(within(chips).getAllByRole('button')).toHaveLength(4);

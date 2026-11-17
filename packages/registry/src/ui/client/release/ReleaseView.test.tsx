@@ -238,7 +238,7 @@ describe('ReleaseView', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: packageId })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'consumer_content' })).toBeInTheDocument();
     expect(screen.getByText(/no version can be installed or pinned/i)).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: "Content breakdown" }))
       .not.toBeInTheDocument();

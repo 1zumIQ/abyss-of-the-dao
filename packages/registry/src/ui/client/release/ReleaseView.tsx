@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { workshopPackageLocalNameOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import {
@@ -204,7 +204,7 @@ export function ReleaseView({
           <PackageTags tags={release.tags} />
           <p className="c-pub-hero__package-id">
             <span>{t("package_id")}</span>
-            <code>{release.packageId}</code>
+            <code title={release.packageId}>{workshopPackageLocalNameOf(release.packageId)}</code>
           </p>
         </div>
         <div className="c-pub-hero__meta">
@@ -302,13 +302,13 @@ export function PackageWithoutInstallableReleaseView({
         <PackageHeroCover
           cover={cover}
           packageId={packageId}
-          title={packageId}
+          title={workshopPackageLocalNameOf(packageId)}
         />
         <div className="c-pub-hero__heading">
           <div className="c-pub-hero__badges">
             <PackageTypeBadge type={type} />
           </div>
-          <h1 className="c-pub-hero__title">{packageId}</h1>
+          <h1 className="c-pub-hero__title">{workshopPackageLocalNameOf(packageId)}</h1>
         </div>
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={publisher} variant="compact" />

@@ -140,7 +140,7 @@ describe('ReleaseGovernance', () => {
       .toHaveAttribute('href', `/workshop/admin/publishers/${publisherId}`);
     expect(screen.getByText('@qingfeng')).toBeInTheDocument();
     expect(screen.getByTitle(modPackageId)).toHaveTextContent(
-      'Package IDmod:pub_v1_aaaa…aaaa.azure_cloud_sect',
+      'Package IDazure_cloud_sect',
     );
     expect(screen.getByRole('button', { name: 'Copy package ID' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Open in public directory/u })).toBeInTheDocument();

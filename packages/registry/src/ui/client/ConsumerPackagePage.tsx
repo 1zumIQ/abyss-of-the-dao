@@ -1,5 +1,6 @@
 'use client';
 
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
@@ -79,7 +80,7 @@ export function ConsumerPackagePage({
     {PackageLinks === undefined ? null : <PackageLinks packageId={page.detail.packageId} />}
     <PackageFavoriteButton
       packageId={page.detail.packageId}
-      displayName={release?.displayName ?? page.detail.packageId}
+      displayName={release?.displayName ?? workshopPackageLocalNameOf(page.detail.packageId)}
     />
   </>;
 
