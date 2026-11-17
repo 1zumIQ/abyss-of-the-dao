@@ -51,6 +51,13 @@ export type DatabasePurpose = 'preflight' | 'migrate' | 'verify-remote';
 
 export type MigrationJournal = Readonly<{ entryCount: number; waterline: Readonly<{ hash: string }> | null }>;
 
+export interface WikiHistoryProvision {
+  prune(
+    request: Readonly<{ target: Target; runIds: readonly string[]; revisionIds: readonly string[]; apply: boolean }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<Record<string, unknown>> & Readonly<{ applied: boolean; blockers: readonly unknown[] }>>;
+}
+
 /** The App database the `db` commands address. */
 export interface DatabaseProvision {
   /** Resolves the connection for one target; blocks on missing or invalid configuration. */
@@ -531,6 +538,7 @@ export type Provisions = Readonly<{
   cardVersions: CardVersionsProvision;
   workshopAuthoring: WorkshopAuthoringProvision;
   wikiPublication: WikiPublicationProvision;
+  wikiHistory: WikiHistoryProvision;
 }>;
 
 export type ProvisionName = keyof Provisions;
@@ -552,6 +560,7 @@ const provisionNameSet = {
   cardVersions: true,
   workshopAuthoring: true,
   wikiPublication: true,
+  wikiHistory: true,
 } as const satisfies Record<ProvisionName, true>;
 
 export const PROVISION_NAMES = Object.keys(provisionNameSet) as readonly ProvisionName[];

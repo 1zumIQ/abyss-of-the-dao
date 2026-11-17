@@ -6,6 +6,7 @@ import {
   withReplicaFixtureWrites,
 } from '@daoyuan/database/testing/workshop/pglite';
 
+import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
 import { selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   countUnresolvedWikiGenerationFailures,
@@ -17,6 +18,7 @@ import {
   settleWikiGenerationEntries,
   type WikiGenerationRunRecord,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
+import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
 import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
@@ -31,8 +33,8 @@ let operator: string;
 let releaseId: string;
 let entries: string[];
 
-function record(overrides: Partial<WikiGenerationRunRecord> = {}): WikiGenerationRunRecord {
-  return {
+async function start(overrides: Partial<WikiGenerationRunRecord> = {}) {
+  const record: WikiGenerationRunRecord = {
     runId: randomUUID(),
     releaseId,
     origin: { trigger: 'manual', actorProfileId: operator, retryOfRunId: null },
@@ -45,11 +47,13 @@ function record(overrides: Partial<WikiGenerationRunRecord> = {}): WikiGeneratio
     skipped: [{ entryId: entries[3]!, reason: 'human' }],
     ...overrides,
   };
+  await testDatabase.execute((database) => recordWikiGenerationRun(database, record));
+  return record;
 }
 
-async function select(entryId: string, operationId = randomUUID()): Promise<string> {
-  const outcome = await testDatabase.execute((database) => selectGeneratedWikiEntryRevision(database, {
-    operationId,
+function selectResult(runId: string, entryId: string, rewrite = false) {
+  return testDatabase.execute((database) => selectGeneratedWikiEntryRevision(database, {
+    runId, rewrite,
     entryId,
     releaseId,
     content: { kind: 'lore', title: 'Sect', aliases: [], keywords: [], summary: 'A sect.', body: 'Body', category: 'factions' },
@@ -59,6 +63,10 @@ async function select(entryId: string, operationId = randomUUID()): Promise<stri
     writingRuleRevision: SDK_REVISION,
     actorProfileId: null,
   }));
+}
+
+async function select(runId: string, entryId: string, rewrite = false): Promise<string> {
+  const outcome = await selectResult(runId, entryId, rewrite);
   if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${outcome.status}`);
   return outcome.revision.revisionId;
 }
@@ -79,14 +87,97 @@ beforeEach(async () => {
   });
 });
 
+describe('Wiki history maintenance', () => {
+  it('previews a finished run and deletes it with its results while retaining its revision and retry', async () => {
+    const entryId = entries[0]!;
+    const ancestor = await start({ lanes: [[entryId]], skipped: [] });
+    await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
+      runId: ancestor.runId, lane: 0, reason: 'provider',
+    }));
+    const first = await start({
+      lanes: [[entryId, entries[1]!]], skipped: [],
+      origin: { trigger: 'manual', actorProfileId: operator, retryOfRunId: ancestor.runId },
+    });
+    const revisionId = await select(first.runId, entryId);
+    await testDatabase.execute((database) => settleWikiGenerationEntries(database, first.runId, [
+      { entryId, status: 'selected', revisionId },
+      { entryId: entries[1]!, status: 'failed', reason: 'provider' },
+    ]));
+    const retry = await start({
+      lanes: [[entries[1]!]], skipped: [],
+      origin: { trigger: 'manual', actorProfileId: operator, retryOfRunId: first.runId },
+    });
+    await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
+      runId: retry.runId, lane: 0, reason: 'interrupted',
+    }));
+
+    const prune = (apply: boolean) => testDatabase.execute((database) =>
+      pruneWikiHistory(database, { runIds: [ancestor.runId, first.runId], revisionIds: [], apply }));
+    expect(await prune(false)).toMatchObject({
+      applied: false, blockers: [], clearedRetryLinks: [retry.runId],
+      runs: expect.arrayContaining([
+        expect.objectContaining({ runId: ancestor.runId, entryIds: [entryId] }),
+        expect.objectContaining({ runId: first.runId, entryIds: [entryId, entries[1]].sort() }),
+      ]),
+    });
+    expect(await run(first.runId)).not.toBeNull();
+    expect(await prune(true)).toMatchObject({ applied: true });
+    expect(await run(first.runId)).toBeNull();
+    expect(await run(ancestor.runId)).toBeNull();
+    expect(await run(retry.runId)).toMatchObject({ run: { status: 'failed', retryOfRunId: null } });
+    expect(await testDatabase.execute((database) => readWikiEntryRevision(database, entryId, revisionId))).not.toBeNull();
+    expect(await prune(true)).toMatchObject({ applied: true, runs: [], missingRunIds: [ancestor.runId, first.runId] });
+  });
+
+  it('removes an old selected revision without changing the head or its retained generation result', async () => {
+    const entryId = entries[0]!;
+    const stored = await start({ lanes: [[entryId]], skipped: [], rewrite: true });
+    const revisionId = await select(stored.runId, entryId, true);
+    await testDatabase.execute((database) => settleWikiGenerationEntries(database, stored.runId, [
+      { entryId, status: 'selected', revisionId },
+    ]));
+    const replacement = await start({ lanes: [[entryId]], skipped: [], rewrite: true });
+    const headId = await select(replacement.runId, entryId, true);
+    await testDatabase.execute((database) => settleWikiGenerationEntries(database, replacement.runId, [
+      { entryId, status: 'selected', revisionId: headId },
+    ]));
+    const running = await start({ lanes: [[entries[1]!]], skipped: [] });
+
+    const request = { revisionIds: [revisionId], runIds: [replacement.runId], apply: true };
+    expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
+      ...request, runIds: [replacement.runId, running.runId], revisionIds: [headId, revisionId],
+    }))).toMatchObject({
+      applied: false,
+      blockers: expect.arrayContaining([
+        { kind: 'current_revision', id: headId },
+        { kind: 'running_generation', id: running.runId },
+      ]),
+    });
+    expect(await testDatabase.execute((database) => readWikiEntryRevision(database, entryId, revisionId))).not.toBeNull();
+    expect(await run(replacement.runId)).not.toBeNull();
+    expect(await testDatabase.execute((database) => pruneWikiHistory(database, request))).toMatchObject({
+      applied: true, clearedParents: [headId], clearedResults: [{ runId: stored.runId, entryId }],
+    });
+    expect(await run(stored.runId)).toMatchObject({
+      entries: [{ outcome: 'selected', revisionId: null }],
+      run: { written: 1, status: 'succeeded' },
+    });
+    expect(await testDatabase.execute((database) => readWikiEntryRevision(database, entryId, revisionId))).toBeNull();
+    expect(await run(replacement.runId)).toBeNull();
+    // An old Workflow replay still carries its authorized same-release rewrite.
+    expect(await selectResult(stored.runId, entryId, true)).toEqual({ status: 'not_found' });
+    expect(await testDatabase.execute((database) => readWikiEntryEditorState(database, entryId)))
+      .toMatchObject({ head: { revisionId: headId, parentRevisionId: null, visibility: 'listed' } });
+  });
+});
+
 afterEach(async () => {
   await testDatabase.close();
 });
 
 describe('the Wiki generation run record', () => {
   it('counts what its lanes settle and finishes once nothing is pending', async () => {
-    const started = record();
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, started));
+    const started = await start();
     // A replayed start records nothing twice.
     await testDatabase.execute((database) => recordWikiGenerationRun(database, started));
     expect((await run(started.runId))?.run).toMatchObject({
@@ -94,7 +185,7 @@ describe('the Wiki generation run record', () => {
       actor: { displayName: 'Operator' }, title: 'Pack 1.0.0', version: '1.0.0', finishedAt: null,
     });
 
-    const revisionId = await select(entries[0]!);
+    const revisionId = await select(started.runId, entries[0]!);
     const lane0 = [
       { entryId: entries[0]!, status: 'selected', revisionId },
       { entryId: entries[1]!, status: 'refused', problems: ['a citation does not resolve', 'too long'] },
@@ -126,15 +217,13 @@ describe('the Wiki generation run record', () => {
   });
 
   it('finishes succeeded when nothing failed and failed when nothing was written', async () => {
-    const clean = record({ lanes: [[entries[0]!]], skipped: [] });
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, clean));
+    const clean = await start({ lanes: [[entries[0]!]], skipped: [] });
     await testDatabase.execute((database) => settleWikiGenerationEntries(database, clean.runId, [
       { entryId: entries[0]!, status: 'superseded', reason: 'newer_source' },
     ]));
     expect((await run(clean.runId))?.run).toMatchObject({ status: 'succeeded', written: 0, skipped: 1 });
 
-    const lost = record({ lanes: [[entries[1]!]], skipped: [] });
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, lost));
+    const lost = await start({ lanes: [[entries[1]!]], skipped: [] });
     await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
       runId: lost.runId, lane: 0, reason: 'sandbox_unavailable',
     }));
@@ -142,13 +231,11 @@ describe('the Wiki generation run record', () => {
   });
 
   it('lists runs newest first with totals, and counts failures nobody retried', async () => {
-    const failing = record({ lanes: [[entries[0]!]], skipped: [] });
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, failing));
+    const failing = await start({ lanes: [[entries[0]!]], skipped: [] });
     await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
       runId: failing.runId, lane: 0, reason: 'provider',
     }));
-    const running = record({ lanes: [[entries[1]!]], skipped: [] });
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, running));
+    const running = await start({ lanes: [[entries[1]!]], skipped: [] });
 
     const list = (query: Partial<Parameters<typeof listWikiGenerationRuns>[1]> = {}) => testDatabase.execute(
       (database) => listWikiGenerationRuns(database, { search: '', status: 'all', startedBy: 'anyone', cursor: null, limit: 1, ...query }),
@@ -169,19 +256,18 @@ describe('the Wiki generation run record', () => {
 
     const now = new Date(Date.now() + 60_000);
     expect(await testDatabase.execute((database) => countUnresolvedWikiGenerationFailures(database, now, 100))).toBe(1);
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, record({
+    await start({
       lanes: [[entries[0]!]],
       skipped: [],
       origin: { trigger: 'manual', actorProfileId: operator, retryOfRunId: failing.runId },
-    })));
+    });
     expect(await testDatabase.execute((database) => countUnresolvedWikiGenerationFailures(database, now, 100))).toBe(0);
     expect((await run(failing.runId))?.run.retried).toBe(true);
   });
 
   it('keeps runs, outcomes and revisions as history the guards protect', async () => {
-    const started = record({ lanes: [[entries[0]!]], skipped: [] });
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, started));
-    const revisionId = await select(entries[0]!);
+    const started = await start({ lanes: [[entries[0]!]], skipped: [] });
+    const revisionId = await select(started.runId, entries[0]!);
     await testDatabase.execute((database) => settleWikiGenerationEntries(database, started.runId, [
       { entryId: entries[0]!, status: 'selected', revisionId },
     ]));
@@ -212,5 +298,20 @@ describe('the Wiki generation run record', () => {
       'update workshop_wiki_entry_revisions set reviewed_at = now(), reviewed_by_profile_id = $2 where revision_id = $1',
       [revisionId, operator],
     )).rejects.toThrow('immutable except for one review marker');
+
+    await testDatabase.database.exec(`
+      create role wiki_test_runtime;
+      grant usage on schema public to wiki_test_runtime;
+      grant select, delete on workshop_wiki_generation_run_entries to wiki_test_runtime;
+      grant execute on function workshop_wiki_history_maintenance_allowed(oid) to wiki_test_runtime;
+      set role wiki_test_runtime;
+      set daoyuan.wiki_history_prune = 'on';
+    `);
+    try {
+      await expect(fixtures.query('delete from workshop_wiki_generation_run_entries where run_id = $1', [started.runId]))
+        .rejects.toThrow('retained history');
+    } finally {
+      await testDatabase.database.exec('reset daoyuan.wiki_history_prune; reset role');
+    }
   });
 });

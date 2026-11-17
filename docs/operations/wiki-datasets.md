@@ -211,6 +211,33 @@ A takedown does not reach:
 Sessions pinned to a deleted catalog resolve the current one again, once, as
 they do after retention.
 
+## Workshop Wiki history
+
+After the retention migration and matching Workshop Worker are deployed,
+use the Workshop database maintenance connection to preview removal of
+specific runs, revisions or both. Repeat each selector for additional IDs.
+
+```bash
+pnpm -s daoyuan db wiki-history prune --target <preview|production> \
+  --run <run-uuid> --revision <revision-uuid>
+```
+
+Review the named records, their affected entries, cleared references and
+blockers in the plan. Repeat the command with `--apply` to recheck and
+execute the operation in one transaction. A blocker leaves the entire
+batch untouched. The JSON receipt lists the removed IDs and references
+updated. A missing ID is reported as already absent and can be retried
+without affecting other records.
+
+A run selector removes the entire run and its entry results, including
+stored proposals. Its Wiki revisions stay unless selected separately.
+The plan lists retained parent runs that could count as unresolved again
+after a retry is removed. Revision deletion keeps the current head,
+published editions and yank fallback inputs intact. It can make a retained
+run's result revision unavailable while preserving the original outcome.
+The command deletes PostgreSQL history and leaves published KV data under
+its usual publication and retention workflow.
+
 ## Source switch
 
 `DAOYUAN_WIKI_DATASET_SOURCE` on the Wiki Worker selects `kv` or `assets`

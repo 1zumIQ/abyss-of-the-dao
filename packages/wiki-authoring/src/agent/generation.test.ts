@@ -307,9 +307,10 @@ describe('runWikiGenerationLane', () => {
         if (!proposals.has(id)) proposals.set(id, content.summary);
         return true;
       },
-      select: vi.fn<WikiGenerationLaneRuntime['select']>(async ({ operationId }) => {
+      select: vi.fn<WikiGenerationLaneRuntime['select']>(async ({ runId, entryId }) => {
+        const operationId = wikiGenerationOperationId(runId, entryId);
         committed.add(operationId);
-        return { status: 'selected', revision: { revisionId: operationId } as never };
+        return { status: 'selected', revision: { revisionId: operationId } };
       }),
       startPublication: vi.fn(async () => undefined),
       readUsage: async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }),
