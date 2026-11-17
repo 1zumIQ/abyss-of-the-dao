@@ -253,6 +253,13 @@
       "when": 1794955654556,
       "tag": "20261117224734_expand_wiki_generation_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1794958237500,
+      "tag": "20261117233037_contract_wiki_history_retention",
+      "breakpoints": true
     }
   ]
 }

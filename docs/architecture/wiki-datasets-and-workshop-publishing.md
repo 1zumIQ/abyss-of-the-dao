@@ -219,9 +219,9 @@ the editor request handler, the generation step or the builtin CLI. The
 transaction inserts the editorial revision with its document and conditionally
 selects its head, or conditionally replaces a builtin Dataset's manifest
 reference. The caller learns success or conflict from that transaction. Only
-successful selections enter permanent history. A unique operation ID makes a
-retried request or a retried Workflow step return the revision it already
-committed; a new intentional action uses a new ID. An identical builtin selection
+successful selections enter editorial history. While a revision is retained,
+its operation ID lets a retried request or Workflow step return what it
+already committed. A new intentional action uses a new ID. An identical builtin selection
 is a no-op and a changed expected reference is a conflict.
 
 After commit the caller starts the publication Workflow. If that start fails, the
@@ -841,9 +841,10 @@ stops fails what it left pending. Settling locks the run row first, updates
 only pending entries, adds what it settled to the counters and finishes the
 run once nothing is pending: `succeeded` without failures, `failed` when
 nothing was written, else `partial`. A replayed step changes nothing it
-settled. Own-row guards keep runs and outcomes as retained history: a run's
-identity is immutable, its counters only grow and it finishes once; an
-outcome settles once. A lane whose Workflow ends without reaching its own
+settled. Own-row guards keep run identities immutable, counters monotonic
+and outcomes single-settlement during ordinary execution. Maintainers can
+prune finished runs and their outcomes through the database CLI. A lane
+whose Workflow ends without reaching its own
 failure handling leaves its entries pending and the run running.
 
 ### WikiSummaryAgent responsibilities
@@ -1017,7 +1018,7 @@ Script Review, under Wiki's own settings identity. A run uses the revision
 selected when it starts. A missing or incompatible publication fails
 preparation.
 
-## Revisions, editing and permanent provenance
+## Revisions, editing and provenance
 
 Use the existing database for content, selections and history. The tables
 carry the `workshop_` prefix because Workshop's catalog verification, ownership
@@ -1039,6 +1040,12 @@ operations; different revisions may hold identical documents. The selected
 references are publication inputs; KV's current catalog is the public read
 version. Builtin references let a later publication reconstruct the complete
 catalog without reading KV.
+
+The database maintenance CLI can prune named historical revisions. It
+keeps the selected head, old edition selection and yank fallback inputs
+intact. A retained run preserves its outcome when its result's revision
+link is cleared. A proposal whose approval revision was pruned remains
+applied.
 
 Use ordinary keys, necessary foreign keys/uniqueness and one conditional head
 update. Validate document JSON at its Zod boundary. Do not duplicate snapshot
@@ -1073,7 +1080,7 @@ result's or no longer available. It needs no base revision and no history walk.
 R3 therefore follows R2 in either completion order, and a result from R2
 replaces R3 once R3 is yanked. A human correction or a hidden entry is left
 alone, and an equal or newer available source makes the result superseded. A
-superseded result is discarded; it is not a permanent editorial revision.
+superseded result is discarded.
 Successful selection records the replaced head as parent in the same transaction.
 
 An operator's explicit regeneration prepares a proposal for each eligible

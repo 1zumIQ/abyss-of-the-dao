@@ -14,6 +14,7 @@ import {
   readWikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/server/publication-source';
 import { wikiSelectionFingerprint } from '../publication/projection';
+import { pruneWikiHistory } from './history';
 
 let testDatabase: WikiTestDatabase;
 let fixtures: WikiSourceFixtures;
@@ -134,13 +135,13 @@ describe('readWikiPublicationSelections', () => {
       await revise(entryId, first);
       const firstEdition = await revise(entryId, first);
       await revise(entryId, unpublished);
-      await revise(entryId, unpublished, 'hidden');
+      const hidden = await revise(entryId, unpublished, 'hidden');
       const secondEdition = await revise(entryId, second);
       await revise(entryId, current);
       // The head trails 3.0.0: its editor restored the text of 2.0.0.
       await revise(entryId, newer);
       const head = await revise(entryId, current);
-      return { head, first, second, firstEdition, secondEdition };
+      return { head, first, second, firstEdition, secondEdition, hidden };
     });
 
     const selections = await read();
@@ -151,6 +152,14 @@ describe('readWikiPublicationSelections', () => {
         { revisionId: selected.firstEdition, sourceReleaseId: selected.first, document: { revisionId: selected.firstEdition } },
       ],
     }]);
+    expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
+      runIds: [], revisionIds: [selected.hidden, selected.secondEdition], apply: true,
+    }))).toMatchObject({
+      applied: false, blockers: expect.arrayContaining([
+        { kind: 'published_edition', id: selected.hidden },
+        { kind: 'published_edition', id: selected.secondEdition },
+      ]),
+    });
     // A fingerprint-only caller must work without SELECT access to revision documents.
     await testDatabase.database.exec(`
       create role fingerprint_reader;
