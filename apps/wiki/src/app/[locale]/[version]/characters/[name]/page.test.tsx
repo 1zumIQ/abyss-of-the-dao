@@ -1,18 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate } from '@daoyuan/i18n/core';
 import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { messages as modalMessages } from '@/features/modal/messages';
+
 import CharacterPage, { generateMetadata } from './page';
 
-const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
-  throw new Error(`NEXT_REDIRECT:${path}`);
-}));
-
-const notFoundMock = vi.hoisted(() => vi.fn(() => {
-  throw new Error('NEXT_NOT_FOUND');
-}));
+// Alias redirects and not-found names are shared with the Modal and embed routes: see character-detail-routes.test.tsx.
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
-  redirect: (path: string) => redirectMock(path),
-  notFound: () => notFoundMock(),
   useParams: vi.fn(() => ({})),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
@@ -20,11 +16,6 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 }); });
 
 describe('character detail route', () => {
-  beforeEach(() => {
-    redirectMock.mockClear();
-    notFoundMock.mockClear();
-  });
-
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -34,23 +25,12 @@ describe('character detail route', () => {
 
     expect(await screen.findByRole('heading', { name: '林若悠', level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Detail version" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: translate(modalMessages, 'en', 'detailVersion') })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '顾长枫' })).toHaveAttribute(
       'href',
       '/v51/characters/%E9%A1%BE%E9%95%BF%E6%9E%AB',
     );
-  });
-
-  it('redirects aliases to canonical character URLs', async () => {
-    await expect(CharacterPage({ params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }) })).rejects.toThrow(
-      'NEXT_REDIRECT:/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-    );
-  });
-
-  it('returns not found for invalid versions or missing characters', async () => {
-    await expect(CharacterPage({ params: Promise.resolve({ version: 'latest', name: '林若悠' }) })).rejects.toThrow('NEXT_NOT_FOUND');
-    await expect(CharacterPage({ params: Promise.resolve({ version: 'v51', name: '不存在的人物' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
   it('generates metadata for canonical character pages', async () => {

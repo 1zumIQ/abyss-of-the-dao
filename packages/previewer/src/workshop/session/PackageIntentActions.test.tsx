@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import {
   act,
   fireEvent,
@@ -8,68 +9,45 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { uiMessages } from '@daoyuan/ui/messages';
+import { ToastProvider } from '@daoyuan/ui/toast';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import type { LocalPreviewPackageSelectionViewModelV1 } from '@daoyuan/previewer/view-model';
+import type { WorkshopPreviewWorkerViewState } from '@daoyuan/previewer/worker/protocol';
+import { testRegistryFailurePresenter } from '../../../testing/registry-presentation';
+
+import { packageInstallMessages } from './package-install-messages';
 import type { PackageIntentItem } from './PackageIntentActions';
-
-import type {
-  WorkshopPreviewPackageSelection,
-} from './package-selection';
 import {
   DirectoryPackageIntentAction,
   DirectoryPackageIntentStatus,
   ExactReleaseIntentActions,
   PackageIntentRegistryStatus,
 } from './PackageIntentActions';
+import {
+  WorkshopPreviewSessionBoundary,
+  useWorkshopPreviewClient,
+} from './WorkshopPreviewSession';
 
-import { ToastProvider } from '@daoyuan/ui/toast';
+const t = (key: keyof typeof packageInstallMessages.en, parameters?: MessageParameters) => (
+  translate(packageInstallMessages, 'en', key, parameters)
+);
 
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
-
-const mockedPreview = vi.hoisted(() => ({
-  setPackageIntent: vi.fn(),
-  value: {} as Record<string, unknown>,
-}));
-
-vi.mock('./WorkshopPreviewSession', () => ({
-  useWorkshopPreviewPackage: (packageId: string) => {
-    const value = mockedPreview.value as {
-      commandState: {
-        lastIntent: unknown | null;
-        status: 'idle' | 'pending' | 'failed';
-        successToken: number;
-      };
-      selection: WorkshopPreviewPackageSelection;
-    };
-    return {
-      command: {
-        execute: (intent: unknown) => mockedPreview.setPackageIntent(
-          packageId,
-          intent,
-        ),
-        retry: () => value.commandState.lastIntent === null
-          ? Promise.resolve(false)
-          : mockedPreview.setPackageIntent(
-            packageId,
-            value.commandState.lastIntent,
-          ),
-        state: value.commandState,
-      },
-      selection: value.selection,
-    };
-  },
-}));
+const close = translate(uiMessages, 'en', 'close');
+// The copy button's catalog is private to @daoyuan/ui's diagnostics component.
+const copyError = 'Copy error';
 
 const failurePresentation = { title: 'Directory unavailable fixture', description: 'Directory content could not be verified fixture' };
 
 const packageId = 'dlc:daoyuan.actions';
+const displayName = 'Actions Fixture';
 const item: PackageIntentItem = {
   packageId,
-  latestRelease: {
-    version: '3.0.0',
-    displayName: 'Actions Fixture',
-  },
+  latestRelease: { version: '3.0.0', displayName },
   recentAvailableVersions: ['3.0.0', '2.0.0', '1.0.0'],
 };
 
@@ -80,32 +58,95 @@ const exactReleaseProps = {
   interactive: true,
 };
 
-function packageSelection(overrides: Readonly<{
+type SelectionFixture = Readonly<{
   actual?: string | null;
   actualMember?: boolean;
   proposed?: string | null;
   proposedMember?: boolean;
   hardPinned?: boolean;
-  intent?: WorkshopPreviewPackageSelection['intent'];
+  intent?: LocalPreviewPackageSelectionViewModelV1['intent'];
   unsupportedCard?: boolean;
-}> = {}): WorkshopPreviewPackageSelection {
-  const actual = overrides.actual ?? null;
-  const proposed = overrides.proposed ?? null;
-  const actualMember = overrides.actualMember ?? (actual !== null);
-  const proposedMember = overrides.proposedMember ?? (proposed !== null);
-  return Object.freeze({
-    actualVersion: actualMember ? actual : null,
-    proposedVersion: proposedMember ? proposed : null,
-    actual: actualMember,
-    proposed: proposedMember,
-    hardPinned: overrides.hardPinned ?? false,
-    intent: overrides.intent ?? null,
-    unsupportedCard: overrides.unsupportedCard ?? false,
-  });
+}>;
+
+type SessionPort = Awaited<ReturnType<ComponentProps<typeof WorkshopPreviewSessionBoundary>['createSession']>>;
+
+/** The Worker's view of the card: one package selection, as the session projects it. */
+function viewState(fixture: SelectionFixture): WorkshopPreviewWorkerViewState {
+  const actual = fixture.actual ?? null;
+  const proposed = fixture.proposed ?? null;
+  const actualMember = fixture.actualMember ?? (actual !== null);
+  const proposedMember = fixture.proposedMember ?? (proposed !== null);
+  const empty = createEmptyLocalPreviewProjectionV1();
+  const selected = actualMember || proposedMember || fixture.intent != null;
+  return {
+    analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
+    readOnly: false,
+    card: fixture.unsupportedCard ? { status: 'unsupported-card', coreVersion: '5.3.0' } : null,
+    undoDepth: 0,
+    packageIntentDirection: null,
+    projection: {
+      ...empty,
+      packages: selected ? [{
+        packageId,
+        actualVersion: actualMember ? actual : null,
+        proposedVersion: proposedMember ? proposed : null,
+        actual: actualMember,
+        proposed: proposedMember,
+        hardPinned: fixture.hardPinned ?? false,
+        intent: fixture.intent ?? null,
+      }] : [],
+    },
+  } as WorkshopPreviewWorkerViewState;
+}
+
+/** An in-memory stand-in for the Worker-backed session: it holds one view state and records intents. */
+function createSessionFake(fixture: SelectionFixture, options: Readonly<{ pendingIntents?: boolean }> = {}) {
+  const state = viewState(fixture);
+  const setPackageIntent = vi.fn<SessionPort['setPackageIntent']>(() => (
+    options.pendingIntents
+      ? new Promise<never>(() => undefined)
+      : Promise.resolve(state)
+  ));
+  const unused = async (): Promise<never> => {
+    throw new Error('Not used by package intent actions');
+  };
+  const port: SessionPort = {
+    getSnapshot: () => state,
+    getRevision: () => 1,
+    getRegistrySnapshotSource: () => 'current',
+    subscribe: () => () => undefined,
+    connect: () => () => undefined,
+    dispose: () => undefined,
+    start: async () => state,
+    importCardFile: async () => state,
+    importCardBytes: async () => state,
+    importTavernSnapshot: async () => state,
+    setPackageIntent,
+    setPackageIntents: async () => state,
+    repair: async () => state,
+    undo: async () => state,
+    resetChanges: async () => state,
+    applyDirectSwitch: async () => state,
+    selectComponent: async () => state,
+    applyPackageContent: async () => state,
+    createTavernApplyPlan: unused,
+    loadLocalPreviewNodeDetail: unused,
+    loadLocalPreviewEntryContentDetail: unused,
+  };
+  return { port, setPackageIntent };
+}
+
+/** Pages start the session once mounted; the actions then read its package selection. */
+function StartSession() {
+  const { actions } = useWorkshopPreviewClient();
+  useEffect(() => {
+    void actions.start();
+  }, [actions]);
+  return null;
 }
 
 /** Real card composition: actions and meaningful status below them share command state. */
-function DirectoryCard({ interactive }: Readonly<{ interactive: boolean }>) {
+function DirectoryCard({ interactive = true }: Readonly<{ interactive?: boolean }>) {
   return (
     <>
       <DirectoryPackageIntentStatus item={item} />
@@ -114,323 +155,141 @@ function DirectoryCard({ interactive }: Readonly<{ interactive: boolean }>) {
   );
 }
 
-describe('consumer package intent actions', () => {
-  beforeEach(() => {
-    mockedPreview.setPackageIntent.mockReset();
-    mockedPreview.setPackageIntent.mockResolvedValue(true);
-    mockedPreview.value = {
-      commandState: {
-        lastIntent: null,
-        status: 'idle',
-        successToken: 0,
-      },
-      selection: packageSelection(),
-    };
-  });
+async function renderInSession(
+  ui: ReactNode,
+  fixture: SelectionFixture = {},
+  options: Readonly<{ pendingIntents?: boolean }> = {},
+) {
+  const session = createSessionFake(fixture, options);
+  const start = vi.spyOn(session.port, 'start');
+  const tree = (children: ReactNode) => (
+    <ToastProvider>
+      <WorkshopPreviewSessionBoundary
+        reportingAvailable={false}
+        presentRegistryFailure={testRegistryFailurePresenter}
+        createSession={() => session.port}
+      >
+        <StartSession />
+        {children}
+      </WorkshopPreviewSessionBoundary>
+    </ToastProvider>
+  );
+  const view = render(tree(ui));
+  await waitFor(() => expect(start).toHaveBeenCalled());
+  await act(async () => undefined);
+  return {
+    setPackageIntent: session.setPackageIntent,
+    rerender: (next: ReactNode) => view.rerender(tree(next)),
+  };
+}
 
+const installedOlder = { actual: '1.0.0', proposed: '1.0.0' } as const;
+const installedLatest = { actual: '3.0.0', proposed: '3.0.0' } as const;
+
+describe('directory card actions', () => {
   it.each([false, true])('offers an explicit update for an older installed version (pinned: %s)', async (hardPinned) => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({
-        actual: '1.0.0',
-        proposed: '1.0.0',
-        hardPinned,
-        intent: hardPinned ? { operation: 'pin', version: '1.0.0' } : null,
-      }),
-    };
-    renderWithNotices(<DirectoryCard interactive />);
+    const { setPackageIntent } = await renderInSession(<DirectoryCard />, {
+      ...installedOlder,
+      hardPinned,
+      intent: hardPinned ? { operation: 'pin', version: '1.0.0' } : null,
+    });
 
-    expect(screen.queryByTitle(/^Pinned;/i) !== null).toBe(hardPinned);
-
-    expect(screen.getByRole('status')).toHaveAccessibleName(/Installed v1\.0\.0/);
-    const update = screen.getByRole('button', { name: "Update" });
-    expect(update).toBeEnabled();
+    expect(screen.queryByTitle(t('version_pinned_choose_another_version')) !== null).toBe(hardPinned);
+    expect(screen.getByRole('status')).toHaveAccessibleName(new RegExp(`^${t('installed_value', { value1: 'v1.0.0' })}`, 'u'));
     // The card keeps one install control; uninstalling stays on the package page and in Local Preview.
-    expect(screen.queryByRole('button', { name: "Uninstall" })).not.toBeInTheDocument();
-    if (hardPinned) expect(screen.getByRole('button', { name: "Unpin" })).toBeEnabled();
-    fireEvent.click(update);
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId,
-      { operation: 'pin', version: '3.0.0' },
-    ));
+    expect(screen.queryByRole('button', { name: t('uninstall') })).not.toBeInTheDocument();
+    if (hardPinned) expect(screen.getByRole('button', { name: t('unpin') })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: t('update') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'pin', version: '3.0.0' }));
   });
 
-  it.each([
+  it.each<SelectionFixture>([
     { actual: '3.0.0', proposed: '3.0.0' },
     { actual: '10.0.0', proposed: '10.0.0' },
     { actual: '1.0.0', proposed: '2.0.0' },
     { actual: '1.0.0', proposedMember: false },
     { actualMember: true, proposedMember: true },
     { proposed: '1.0.0' },
-  ])('does not offer an update for a non-upgradable selection: %j', (selection) => {
-    mockedPreview.value = { ...mockedPreview.value, selection: packageSelection(selection) };
-    renderWithNotices(<DirectoryCard interactive />);
-    expect(screen.queryByRole('button', { name: /Update/i })).not.toBeInTheDocument();
-  });
-
-  it.each(['pending', 'unsupported', 'read-only'])('disables updates while %s', (gate) => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      commandState: {
-        lastIntent: null,
-        status: gate === 'pending' ? 'pending' : 'idle',
-        successToken: 0,
-      },
-      selection: packageSelection({
-        actual: '1.0.0', proposed: '1.0.0', unsupportedCard: gate === 'unsupported',
-      }),
-    };
-    renderWithNotices(<DirectoryCard interactive={gate !== 'read-only'} />);
-    expect(screen.getByRole('button', { name: "Update" })).toBeDisabled();
-  });
-
-  it('keeps directory + unlocked and exact pin paths separate', async () => {
-    renderWithNotices(<DirectoryCard interactive />);
-
-    fireEvent.click(screen.getByRole('button', { name: "Install" }));
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId,
-      { operation: 'add-unlocked' },
-    ));
-    fireEvent.change(screen.getByLabelText("Pin Actions Fixture version"), {
-      target: { value: '2.0.0' },
-    });
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId,
-      { operation: 'pin', version: '2.0.0' },
-    ));
-    expect(screen.getAllByRole('option')).toHaveLength(4);
+  ])('does not offer an update for a non-upgradable selection: %j', async (selection) => {
+    await renderInSession(<DirectoryCard />, selection);
+    expect(screen.queryByRole('button', { name: t('update') })).not.toBeInTheDocument();
   });
 
   it.each([
-    [{ proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } }, "Cancel installation", 'clear', 'Will install'],
-    [{ proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, "Cancel", 'clear', 'Will install'],
-    [{ actual: '3.0.0', proposedMember: false, intent: { operation: 'remove', version: null } }, "Undo uninstall", 'clear', "will uninstall"],
-  ] as const)('runs the directory %s action: %s', async (selection, label, operation, status) => {
-    mockedPreview.value = { ...mockedPreview.value, selection: packageSelection(selection) };
-    renderWithNotices(<DirectoryCard interactive />);
-    expect(screen.getByRole('status')).toHaveAccessibleName(new RegExp(status));
-    const action = screen.getByRole('button', { name: label });
-    expect(screen.getByRole('group', { name: "Actions Fixture installation plan" }))
-      .toContainElement(action);
-    if (label === "Undo uninstall") {
-      expect(screen.queryByRole('button', { name: /^(Cancel|Uninstall)$/ })).not.toBeInTheDocument();
-    }
-    fireEvent.click(action);
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId, { operation },
-    ));
+    ['unsupported', { ...installedOlder, unsupportedCard: true }, true],
+    ['read-only', installedOlder, false],
+  ] as const)('disables updates on an %s card', async (_gate, selection, interactive) => {
+    await renderInSession(<DirectoryCard interactive={interactive} />, selection);
+    expect(screen.getByRole('button', { name: t('update') })).toBeDisabled();
   });
 
-  it('marks an installed work instead of offering uninstall on the card', () => {
-    mockedPreview.value = { ...mockedPreview.value, selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }) };
-    const { container } = renderWithNotices(<DirectoryCard interactive />);
-    expect(screen.getByRole('status')).toHaveAccessibleName(/Installed/);
-    expect(container.querySelector('.c-pub-card-installed')).toHaveTextContent("Installed");
-    expect(screen.queryByRole('button', { name: "Uninstall" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Installed" })).not.toBeInTheDocument();
+  it('disables the update while its plan change is pending', async () => {
+    await renderInSession(<DirectoryCard />, installedOlder, { pendingIntents: true });
+    const update = screen.getByRole('button', { name: t('update') });
+    fireEvent.click(update);
+    await waitFor(() => expect(update).toBeDisabled());
+    expect(screen.getByRole('group', { name: t('value_installation_plan', { value1: displayName }) }))
+      .toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('installs with the version chosen automatically', async () => {
+    const { setPackageIntent } = await renderInSession(<DirectoryCard />);
+    fireEvent.click(screen.getByRole('button', { name: t('install') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'add-unlocked' }));
+  });
+
+  it('pins the version picked from the card’s version list', async () => {
+    const { setPackageIntent } = await renderInSession(<DirectoryCard />);
+    const versions = screen.getByRole('combobox', { name: `${t('pin')} ${displayName} ${t('version_246')}` });
+    // A prompt, then every recent version.
+    expect(within(versions).getAllByRole('option')).toHaveLength(4);
+    fireEvent.change(versions, { target: { value: '2.0.0' } });
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'pin', version: '2.0.0' }));
+  });
+
+  // `data-reveal-on-hover` is the stylesheet's contract: a plain Install waits for the card's hover or focus.
+  it('keeps a plain Install for the card hover', async () => {
+    await renderInSession(<DirectoryCard />);
+    expect(screen.getByRole('button', { name: t('install') })).toHaveAttribute('data-reveal-on-hover', 'true');
+  });
+
+  it('shows a planned install’s Cancel installation without waiting for hover', async () => {
+    await renderInSession(<DirectoryCard />, { proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } });
+    expect(screen.getByRole('button', { name: t('cancel_installation') })).not.toHaveAttribute('data-reveal-on-hover');
   });
 
   it.each([
-    [{}, "Install", { operation: 'pin', version: '2.0.0' }],
-    [{ actual: '1.0.0', proposed: '1.0.0' }, "Switch version", { operation: 'pin', version: '2.0.0' }],
-    [{ actual: '2.0.0', proposed: '2.0.0' }, "Pin this version", { operation: 'pin', version: '2.0.0' }],
-    [{ proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, "Unpin", { operation: 'add-unlocked' }],
-    [{ actual: '2.0.0', proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, "Unpin", { operation: 'clear' }],
-  ] as const)('runs the exact-release %s action: %s', async (selection, label, intent) => {
-    mockedPreview.value = { ...mockedPreview.value, selection: packageSelection(selection) };
-    renderWithNotices(<ExactReleaseIntentActions {...exactReleaseProps} />);
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: label }));
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(packageId, intent));
+    [{ proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } }, 'cancel_installation', t('will_install_value', { value1: 'v3.0.0' })],
+    [{ proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, 'cancel', t('will_install_value', { value1: 'v2.0.0' })],
+    [{ actual: '3.0.0', proposedMember: false, intent: { operation: 'remove', version: null } }, 'undo_uninstall', t('value_will_uninstall', { value1: t('installed_value', { value1: 'v3.0.0' }) })],
+  ] as const)('clears the planned change from the card: %j', async (selection, label, status) => {
+    const { setPackageIntent } = await renderInSession(<DirectoryCard />, selection);
+    expect(screen.getByRole('status')).toHaveAccessibleName(new RegExp(`^${status}`, 'u'));
+    const plan = screen.getByRole('group', { name: t('value_installation_plan', { value1: displayName }) });
+    fireEvent.click(within(plan).getByRole('button', { name: t(label) }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
   });
 
-  it('retains the installed exact release without creating a hard pin', async () => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({
-        actual: '2.0.0',
-        proposedMember: false,
-        intent: { operation: 'remove', version: null },
-      }),
-    };
-    const view = renderWithNotices(
-      <ExactReleaseIntentActions {...exactReleaseProps} />,
-    );
-
-    expect(screen.getByRole('status')).toHaveTextContent(/will uninstall/i);
-    fireEvent.click(screen.getByRole('button', { name: "Undo uninstall" }));
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId,
-      { operation: 'clear' },
-    ));
-    expect(mockedPreview.setPackageIntent).not.toHaveBeenCalledWith(
-      packageId,
-      { operation: 'pin', version: '2.0.0' },
-    );
-
-    view.rerender(
-      <ExactReleaseIntentActions {...exactReleaseProps} version="3.0.0" />,
-    );
-    expect(screen.getByRole('button', { name: "Undo uninstall" })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: "Switch version" }));
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
-      packageId,
-      { operation: 'pin', version: '3.0.0' },
-    ));
+  it('offers only Undo uninstall for a planned removal', async () => {
+    await renderInSession(<DirectoryCard />, { actual: '3.0.0', proposedMember: false, intent: { operation: 'remove', version: null } });
+    expect(screen.getByRole('button', { name: t('undo_uninstall') })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('cancel') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('uninstall') })).not.toBeInTheDocument();
   });
 
-  it('cancels a planned install from the exact release page', async () => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({
-        proposed: '2.0.0',
-        intent: { operation: 'pin', version: '2.0.0' },
-      }),
-    };
-    renderWithNotices(
-      <ExactReleaseIntentActions {...exactReleaseProps} />,
-    );
-
-    expect(screen.getByRole('status')).toHaveTextContent("Will install v2.0.0");
-    fireEvent.click(screen.getByRole('button', { name: "Cancel installation" }));
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId,
-      { operation: 'clear' },
-    ));
+  it('marks an installed work instead of offering uninstall on the card', async () => {
+    await renderInSession(<DirectoryCard />, installedLatest);
+    expect(screen.getByRole('status')).toHaveAccessibleName(t('installed_value', { value1: 'v3.0.0' }));
+    // The plan row repeats the status as a quiet mark, not as a control.
+    const plan = screen.getByRole('group', { name: t('value_installation_plan', { value1: displayName }) });
+    expect(within(plan).getByText(t('installed'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('uninstall') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('installed') })).not.toBeInTheDocument();
   });
 
-  it('keeps yanked releases readonly except for uninstalling an actual install', async () => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
-    };
-    renderWithNotices(
-      <ExactReleaseIntentActions {...exactReleaseProps} version="1.0.0" availability="yanked" />,
-    );
-
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: "Uninstall" }));
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId,
-      { operation: 'remove' },
-    ));
-  });
-
-  it('retains a removed actual release even after it is yanked', async () => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({
-        actual: '1.0.0',
-        proposedMember: false,
-        intent: { operation: 'remove', version: null },
-      }),
-    };
-    renderWithNotices(
-      <ExactReleaseIntentActions {...exactReleaseProps} version="1.0.0" availability="yanked" />,
-    );
-
-    expect(screen.getByRole('status')).toHaveTextContent(/will uninstall/i);
-    fireEvent.click(screen.getByRole('button', { name: "Undo uninstall" }));
-    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
-      packageId,
-      { operation: 'clear' },
-    ));
-  });
-
-  it('offers no action for an uninstalled yanked release', () => {
-    renderWithNotices(
-      <ExactReleaseIntentActions {...exactReleaseProps} version="1.0.0" availability="yanked" />,
-    );
-
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('blocks unsupported-card candidates while keeping actual removal available', () => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({
-        actual: '1.0.0',
-        proposed: '1.0.0',
-        unsupportedCard: true,
-      }),
-    };
-    const view = renderWithNotices(
-      <ExactReleaseIntentActions {...exactReleaseProps} />,
-    );
-    expect(screen.getByRole('button', { name: "Switch version" })).toBeDisabled();
-    expect(screen.getByRole('button', { name: "Uninstall" })).toBeEnabled();
-    expect(screen.getByText(/This card version can't install extensions/))
-      .toBeInTheDocument();
-
-    view.rerender(
-      <ExactReleaseIntentActions {...exactReleaseProps} version="1.0.0" availability="yanked" />,
-    );
-    expect(screen.getByRole('button', { name: "Uninstall" })).toBeEnabled();
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-  });
-
-  it('keeps installation information in status text and reserves buttons for actions', () => {
-    const view = renderWithNotices(<DirectoryCard interactive />);
-
-    // The enabled install action already conveys uninstalled state; omit a redundant status row.
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Install" })).toBeEnabled();
-
-    // Status displays the installed version; buttons contain only executable actions.
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
-    };
-    view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('status')).toHaveTextContent("Installed");
-    expect(screen.queryByRole('button', { name: "Installed" })).not.toBeInTheDocument();
-
-    // Composite switch/uninstall plans need their complete status beyond the button label.
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ actual: '2.0.0', proposed: '3.0.0' }),
-    };
-    view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('status'))
-      .toHaveAccessibleName("Installed v2.0.0, will switch to v3.0.0");
-  });
-
-  it('marks an installed older release as updatable, matching the Update action', () => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
-    };
-    const view = renderWithNotices(<DirectoryCard interactive />);
-
-    const status = screen.getByRole('status');
-    expect(status).toHaveTextContent("Update available");
-    expect(status).toHaveAccessibleName(/Installed v1\.0\.0/);
-    expect(screen.getByRole('button', { name: "Update" })).toBeEnabled();
-
-    // A planned switch is pending, not updatable, even though a newer release exists.
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ actual: '1.0.0', proposed: '2.0.0' }),
-    };
-    view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('status')).toHaveTextContent("Pending switch");
-    expect(screen.getByRole('status')).not.toHaveTextContent("Update available");
-
-    // The latest release installed is simply installed.
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
-    };
-    view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('status')).toHaveTextContent("Installed");
-    expect(screen.getByRole('status')).not.toHaveTextContent("Update available");
-  });
-
-  it('keeps unavailable feedback and share focusable but inert', () => {
-    renderWithNotices(<DirectoryCard interactive />);
-
-    for (const [name, hint] of [["Feedback", "Feedback unavailable"], ["Share", "Sharing unavailable"]] as const) {
+  it('keeps unavailable feedback and share focusable but inert', async () => {
+    const { setPackageIntent } = await renderInSession(<DirectoryCard />);
+    for (const [name, hint] of [[t('feedback'), t('feedback_is_not_available_yet')], [t('share'), t('sharing_is_not_available_yet')]] as const) {
       const button = screen.getByRole('button', { name });
       expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(button).toHaveAccessibleDescription(hint);
@@ -438,159 +297,223 @@ describe('consumer package intent actions', () => {
       expect(button).toHaveFocus();
       fireEvent.click(button);
     }
-    expect(mockedPreview.setPackageIntent).not.toHaveBeenCalled();
+    expect(setPackageIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe('directory card status', () => {
+  it('omits the status row while the enabled Install says the work is not installed', async () => {
+    await renderInSession(<DirectoryCard />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('install') })).toBeEnabled();
   });
 
-  it("shows only the unsupported-card note without the redundant not-installed prefix", () => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ unsupportedCard: true }),
-    };
-    renderWithNotices(<DirectoryCard interactive />);
-
+  it.each([
+    ['an installed older release', installedOlder, t('update_available'), `${t('installed_value', { value1: 'v1.0.0' })}, ${t('update_available_vvalue', { value1: '3.0.0' })}`],
+    ['a planned switch', { actual: '1.0.0', proposed: '2.0.0' }, t('pending_switch'), t('value_will_switch_to_value', { value1: t('installed_value', { value1: 'v1.0.0' }), value2: 'v2.0.0' })],
+    ['the latest release installed', installedLatest, t('installed'), t('installed_value', { value1: 'v3.0.0' })],
+  ] as const)('labels %s and names its versions in full', async (_case, selection, label, name) => {
+    await renderInSession(<DirectoryCard />, selection);
     const status = screen.getByRole('status');
-    expect(status)
-      .toHaveAccessibleName("This card version can't install extensions");
-    expect(status).not.toHaveTextContent("Not installed");
-    expect(screen.getByRole('button', { name: "Install" })).toBeDisabled();
+    expect(status).toHaveTextContent(label);
+    expect(status).toHaveAccessibleName(name);
   });
 
-  it.each(['available', 'yanked'] as const)(
-    'keeps the %s release status while its action is busy',
-    (availability) => {
-      mockedPreview.value = {
-        ...mockedPreview.value,
-        selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
-        commandState: {
-          lastIntent: { operation: 'remove' },
-          status: 'pending',
-          successToken: 0,
-        },
-      };
-      renderWithNotices(
-        <ExactReleaseIntentActions {...exactReleaseProps} availability={availability} />,
-      );
+  it('shows only the unsupported-card note without the redundant not-installed prefix', async () => {
+    await renderInSession(<DirectoryCard />, { unsupportedCard: true });
+    const status = screen.getByRole('status');
+    expect(status).toHaveAccessibleName(t('this_character_card_version_does_not_support_installing_extensions'));
+    expect(status).not.toHaveTextContent(t('not_installed'));
+    expect(screen.getByRole('button', { name: t('install') })).toBeDisabled();
+  });
 
-      const action = screen.getByRole('button', {
-        name: availability === 'available' ? "Switch version" : "Uninstall",
-      });
-      expect(action).toBeDisabled();
-      expect(action).toHaveAttribute('aria-busy', 'true');
-      expect(action).toHaveAccessibleDescription("Updating plan");
-      expect(screen.getByRole('status')).toHaveTextContent("Installed");
-      expect(screen.getByRole('status')).not.toHaveTextContent("Updating");
-    },
-  );
+  it.each([
+    [{ operation: 'add-unlocked', version: null }, 'will_install_version_selected_automatically'],
+    [{ operation: 'pin', version: '2.0.0' }, 'will_install_version_unconfirmed'],
+  ] as const)('keeps an unresolved %j proposal visible without inventing a version', async (intent, label) => {
+    await renderInSession(<DirectoryCard />, { proposedMember: true, intent });
+    expect(screen.getByRole('status')).toHaveAccessibleName(t(label));
+    expect(screen.queryByRole('button', { name: t('install') })).not.toBeInTheDocument();
+  });
+});
+
+describe('exact release actions', () => {
+  it.each([
+    [{}, 'install', { operation: 'pin', version: '2.0.0' }],
+    [{ actual: '1.0.0', proposed: '1.0.0' }, 'switch_version', { operation: 'pin', version: '2.0.0' }],
+    [{ actual: '2.0.0', proposed: '2.0.0' }, 'pin_this_version', { operation: 'pin', version: '2.0.0' }],
+    [{ proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, 'unpin', { operation: 'add-unlocked' }],
+    [{ actual: '2.0.0', proposed: '2.0.0', hardPinned: true, intent: { operation: 'pin', version: '2.0.0' } }, 'unpin', { operation: 'clear' }],
+  ] as const)('runs the exact-release action for %j: %s', async (selection, label, intent) => {
+    const { setPackageIntent } = await renderInSession(<ExactReleaseIntentActions {...exactReleaseProps} />, selection);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t(label) }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, intent));
+  });
+
+  const plannedRemoval = { actual: '2.0.0', proposedMember: false, intent: { operation: 'remove', version: null } } as const;
+
+  it('retains the installed exact release without creating a hard pin', async () => {
+    const { setPackageIntent } = await renderInSession(<ExactReleaseIntentActions {...exactReleaseProps} />, plannedRemoval);
+    expect(screen.getByRole('status')).toHaveTextContent(t('value_will_uninstall', { value1: t('installed_value', { value1: 'v2.0.0' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('undo_uninstall') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
+    expect(setPackageIntent).not.toHaveBeenCalledWith(packageId, { operation: 'pin', version: '2.0.0' });
+  });
+
+  it('offers a switch next to Undo uninstall on another release of a removed package', async () => {
+    const { setPackageIntent } = await renderInSession(<ExactReleaseIntentActions {...exactReleaseProps} version="3.0.0" />, plannedRemoval);
+    expect(screen.getByRole('button', { name: t('undo_uninstall') })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: t('switch_version') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenLastCalledWith(packageId, { operation: 'pin', version: '3.0.0' }));
+  });
+
+  it('cancels a planned install from the exact release page', async () => {
+    const { setPackageIntent } = await renderInSession(
+      <ExactReleaseIntentActions {...exactReleaseProps} />,
+      { proposed: '2.0.0', intent: { operation: 'pin', version: '2.0.0' } },
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(t('will_install_value', { value1: 'v2.0.0' }));
+    fireEvent.click(screen.getByRole('button', { name: t('cancel_installation') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
+  });
+
+  it('keeps yanked releases readonly except for uninstalling an actual install', async () => {
+    const { setPackageIntent } = await renderInSession(
+      <ExactReleaseIntentActions {...exactReleaseProps} version="1.0.0" availability="yanked" />,
+      installedOlder,
+    );
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: t('uninstall') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'remove' }));
+  });
+
+  it('retains a removed actual release even after it is yanked', async () => {
+    const { setPackageIntent } = await renderInSession(
+      <ExactReleaseIntentActions {...exactReleaseProps} version="1.0.0" availability="yanked" />,
+      { actual: '1.0.0', proposedMember: false, intent: { operation: 'remove', version: null } },
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(t('value_will_uninstall', { value1: t('installed_value', { value1: 'v1.0.0' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('undo_uninstall') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
+  });
+
+  it('offers no action for an uninstalled yanked release', async () => {
+    await renderInSession(<ExactReleaseIntentActions {...exactReleaseProps} version="1.0.0" availability="yanked" />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['available', '2.0.0', ['switch_version', 'uninstall']],
+    ['yanked', '1.0.0', ['uninstall']],
+  ] as const)('blocks unsupported-card candidates on an %s release while keeping removal', async (availability, version, labels) => {
+    await renderInSession(
+      <ExactReleaseIntentActions {...exactReleaseProps} version={version} availability={availability} />,
+      { ...installedOlder, unsupportedCard: true },
+    );
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(labels.map((label) => t(label)));
+    expect(screen.getByRole('button', { name: t('uninstall') })).toBeEnabled();
+    if (availability === 'available') expect(screen.getByRole('button', { name: t('switch_version') })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(t('this_character_card_version_does_not_support_installing_extensions'));
+  });
+
+  it.each([
+    ['available', 'switch_version'],
+    ['yanked', 'uninstall'],
+  ] as const)('keeps the %s release status while its action is busy', async (availability, busyLabel) => {
+    await renderInSession(
+      <ExactReleaseIntentActions {...exactReleaseProps} availability={availability} />,
+      installedOlder,
+      { pendingIntents: true },
+    );
+    fireEvent.click(screen.getByRole('button', { name: t('uninstall') }));
+
+    const action = screen.getByRole('button', { name: t(busyLabel) });
+    await waitFor(() => expect(action).toBeDisabled());
+    expect(action).toHaveAttribute('aria-busy', 'true');
+    expect(action).toHaveAccessibleDescription(t('updating_installation_plan'));
+    expect(screen.getByRole('status')).toHaveTextContent(t('installed_value', { value1: 'v1.0.0' }));
+    expect(screen.getByRole('status')).not.toHaveTextContent(t('updating_installation_plan'));
+  });
+});
+
+describe('directory registry status', () => {
+  function renderStatus(props: Partial<ComponentProps<typeof PackageIntentRegistryStatus>> = {}) {
+    const all = { failurePresentation, interactive: false, onRetry: vi.fn(), status: 'ready' as const, ...props };
+    const view = render(<PackageIntentRegistryStatus {...all} />, { wrapper: ToastProvider });
+    return {
+      ...all,
+      rerender: (next: Partial<ComponentProps<typeof PackageIntentRegistryStatus>>) => (
+        view.rerender(<PackageIntentRegistryStatus {...all} {...next} />)
+      ),
+    };
+  }
 
   it('explains an expired readonly snapshot without offering a retry command', () => {
-    const onRetry = vi.fn();
-    renderWithNotices(
-      <PackageIntentRegistryStatus
-        failurePresentation={failurePresentation}
-        interactive={false}
-        onRetry={onRetry}
-        status="ready"
-      />,
-    );
-
+    renderStatus();
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(/expired/i);
-    expect(alert).toHaveTextContent(/Refresh to adjust/i);
-    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+    expect(alert).toHaveTextContent(t('current_directory_expired'));
+    expect(alert).toHaveTextContent(t('refresh_the_page_before_adjusting_the_installation_plan'));
+    expect(screen.queryByRole('button', { name: t('retry_public_directory') })).not.toBeInTheDocument();
   });
 
   it('describes ordinary registry loading without asking to enable JavaScript', () => {
-    renderWithNotices(
-      <PackageIntentRegistryStatus
-        failurePresentation={failurePresentation}
-        interactive={false}
-        onRetry={vi.fn()}
-        status="loading"
-      />,
-    );
-
+    renderStatus({ status: 'loading' });
     const status = screen.getByRole('dialog');
-    expect(status).toHaveTextContent("Loading");
-    expect(status).not.toHaveTextContent('JavaScript');
+    expect(status).toHaveTextContent(t('loading_public_directory'));
+    expect(screen.queryByText(t('enable_javascript_to_check_and_adjust_installation_plans'))).not.toBeInTheDocument();
   });
 
-  it('dismisses loading manually or automatically without hiding subsequent failures', () => {
+  it('asks to enable JavaScript only where scripts do not run', () => {
+    const markup = renderToStaticMarkup(
+      <PackageIntentRegistryStatus failurePresentation={failurePresentation} interactive={false} onRetry={vi.fn()} status="loading" />,
+    );
+    // DOMParser parses with scripting off, as a browser without JavaScript does.
+    const page = new DOMParser().parseFromString(`<html><body>${markup}</body></html>`, 'text/html');
+    // The parsed page is another document, so the match itself is the assertion.
+    expect(within(page.body).getByText(t('enable_javascript_to_check_and_adjust_installation_plans'))).toBeTruthy();
+  });
+
+  it('closes loading feedback by hand, and still shows a later failure', () => {
+    const view = renderStatus({ status: 'loading' });
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText(close));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    view.rerender({ status: 'failed' });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('closes loading feedback on its own, and hides nothing once the directory is ready', () => {
     vi.useFakeTimers();
     try {
-      const props = { failurePresentation, interactive: false, onRetry: vi.fn() };
-      const view = renderWithNotices(<PackageIntentRegistryStatus {...props} status="loading" />);
-      fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      view.rerender(<PackageIntentRegistryStatus {...props} status="failed" />);
-      expect(screen.getByRole('alert')).toBeInTheDocument();
-      view.rerender(<PackageIntentRegistryStatus {...props} status="loading" />);
+      const view = renderStatus({ status: 'loading' });
       act(() => { vi.advanceTimersByTime(6500); });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      view.rerender(<PackageIntentRegistryStatus {...props} interactive status="ready" />);
+      view.rerender({ interactive: true, status: 'ready' });
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     } finally { vi.useRealTimers(); }
   });
 
-  it('offers JavaScript guidance in the server-rendered noscript fallback', () => {
-    const markup = renderToStaticMarkup(
-      <PackageIntentRegistryStatus
-        failurePresentation={failurePresentation}
-        interactive={false}
-        onRetry={vi.fn()}
-        status="loading"
-      />,
-    );
-    const document = new DOMParser().parseFromString(`<html><body>${markup}</body></html>`, 'text/html');
-    const guidance = within(document.body).getByText(/Enable JavaScript/u);
-
-    expect(guidance.closest('noscript')).not.toBeNull();
-  });
-
   it('keeps a dismissed directory failure quiet across callback changes until a retry or new failure', () => {
-    const props = { failurePresentation, failureId: 'failure-one', interactive: false, onRetry: vi.fn() };
-    const view = renderWithNotices(<PackageIntentRegistryStatus {...props} status="failed" />);
-    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
-    view.rerender(<PackageIntentRegistryStatus {...props} onRetry={vi.fn()} status="failed" />);
-    expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
-    view.rerender(<PackageIntentRegistryStatus {...props} failureId="failure-two" status="failed" />);
-    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent(failurePresentation.title);
-    fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText('Close'));
-    view.rerender(<PackageIntentRegistryStatus {...props} failureId="failure-two" status="loading" />);
-    view.rerender(<PackageIntentRegistryStatus {...props} failureId="failure-two" status="failed" />);
-    expect(screen.getByRole('alertdialog', { hidden: true })).toHaveTextContent(failurePresentation.title);
+    const view = renderStatus({ failureId: 'failure-one', status: 'failed' });
+    const notice = () => screen.queryByRole('alertdialog', { hidden: true });
+    fireEvent.click(within(notice()!).getByLabelText(close));
+    view.rerender({ onRetry: vi.fn() });
+    expect(notice()).not.toBeInTheDocument();
+    view.rerender({ failureId: 'failure-two' });
+    expect(notice()).toHaveTextContent(failurePresentation.title);
+    fireEvent.click(within(notice()!).getByLabelText(close));
+    view.rerender({ failureId: 'failure-two', status: 'loading' });
+    view.rerender({ failureId: 'failure-two', status: 'failed' });
+    expect(notice()).toHaveTextContent(failurePresentation.title);
   });
 
   it('keeps a classified integrity failure and offers retry and copy actions', () => {
-    const onRetry = vi.fn();
-    renderWithNotices(
-      <PackageIntentRegistryStatus
-        failurePresentation={failurePresentation}
-        failureId="e34c4d4a-44fe-4396-b124-946c000d6f26"
-        interactive={false}
-        onRetry={onRetry}
-        status="failed"
-      />,
-    );
-
+    const view = renderStatus({ failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26', status: 'failed' });
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(/could not be verified/i);
-    expect(alert).toHaveTextContent("Installation adjustments paused");
-    expect(screen.getByRole('button', { name: "Copy error", hidden: true })).toBeEnabled();
-    const retry = screen.getByRole('button', { name: "Retry", hidden: true });
-    fireEvent.click(retry);
-    expect(onRetry).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    [{ operation: 'add-unlocked', version: null }, /version selected automatically/i],
-    [{ operation: 'pin', version: '2.0.0' }, /version unconfirmed/i],
-  ] as const)('keeps an unresolved %s proposal visible without inventing a version', (intent, label) => {
-    mockedPreview.value = {
-      ...mockedPreview.value,
-      selection: packageSelection({ proposedMember: true, intent }),
-    };
-    renderWithNotices(<DirectoryCard interactive />);
-    expect(screen.getByRole('status')).toHaveAccessibleName(label);
-    expect(screen.queryByRole('button', { name: "Install" })).not.toBeInTheDocument();
+    expect(alert).toHaveTextContent(failurePresentation.description);
+    expect(alert).toHaveTextContent(t('installation_adjustments_paused'));
+    expect(screen.getByRole('button', { name: copyError, hidden: true })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: t('retry_public_directory'), hidden: true }));
+    expect(view.onRetry).toHaveBeenCalledOnce();
   });
 });

@@ -18,6 +18,10 @@ import {
 } from '@daoyuan/domain/mod-content/manifest';
 import { dymodManifestCodec, migrateVerifiedDymodManifest } from './manifest-codec';
 
+/** A thrown ZodError, identified by one issue's path and code. */
+const zodIssue = (path: readonly PropertyKey[], code: string) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
+
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
 function createManifest(): DymodManifestV1 {
@@ -175,7 +179,8 @@ describe('dymod manifest codec', () => {
     const canonical = requireCanonicalJson(historical);
     expect(dymodManifestCodec.decodeCanonicalWireJson(canonical)).toEqual(historical);
     expect(dymodManifestWireSchemaV1V3.parse(historical)).toEqual(historical);
-    expect(() => dymodManifestCodec.encodeCanonicalJson(historical as unknown as DymodManifestV4)).toThrow();
+    expect(() => dymodManifestCodec.encodeCanonicalJson(historical as unknown as DymodManifestV4))
+      .toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     // The shipped union stays frozen: it never admits v4.
     expect(dymodManifestWireSchemaV1V3.safeParse(createCurrentManifest()).success).toBe(false);
   });
@@ -185,7 +190,9 @@ describe('dymod manifest codec', () => {
     const [toV2, toV3] = dymodManifestPayloadSourceDownlevelFromV4;
     expect([toV2?.schemaVersion, toV3?.schemaVersion]).toEqual([2, 3]);
     expect(toV3?.lower(source)).toEqual(source);
-    expect(toV2?.lower(source)).toBeDefined();
+    // v2 predates entry-content tags and scripts.
+    const { contentVersion: _contentVersion, ordering: { scriptOrder: _scriptOrder, ...v2Ordering }, ...v2Source } = source;
+    expect(toV2?.lower(source)).toEqual({ ...v2Source, ordering: v2Ordering });
     const imaged = withPackageSharedImage({ ...source, files: [] });
     const { files: _imagedFiles, ...imagedSource } = imaged;
     expect(toV2?.lower(imagedSource)).toBeUndefined();
@@ -196,7 +203,7 @@ describe('dymod manifest codec', () => {
     const manifest = createManifest();
     expect(() => dymodManifestCodec.decodeCanonicalWireJson(
       JSON.stringify(manifest, null, 2),
-    )).toThrow('canonical encoding');
+    )).toThrow(zodIssue([], 'custom'));
     expect(dymodManifestSchemaV1.safeParse({ ...manifest, unknown: true }).success).toBe(false);
     expect(dymodManifestCodec.safeDecodeWire({
       ...manifest,
@@ -231,7 +238,13 @@ describe('dymod manifest codec', () => {
       const result = dymodManifestCodec.safeDecodeWire(untrusted);
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.message).toContain('__proto__');
+        // Every manifest version branch refuses the own __proto__ member.
+        expect(result.error.issues).toEqual([expect.objectContaining({
+          code: 'invalid_union',
+          errors: expect.arrayContaining([[
+            expect.objectContaining({ path: ['payload', 'dependencies', '__proto__'], code: 'custom' }),
+          ]]),
+        })]);
       }
     }
   });

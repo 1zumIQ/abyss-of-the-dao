@@ -255,7 +255,7 @@ describe('materialized Registry public reader', () => {
         version: '1.0.0',
         availability: 'available',
         hasReadme: true,
-        artifact: { downloadUrl: expect.stringContaining('/artifact') },
+        artifact: { downloadUrl: `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/1.0.0/artifact` },
       },
     });
     await expect(registry.getReleaseHistory({ packageId })).resolves.toMatchObject({
@@ -287,7 +287,7 @@ describe('materialized Registry public reader', () => {
       version: '1.0.0',
     })).resolves.toMatchObject({
       availability: 'available',
-      completeArtifactUrl: expect.stringContaining('/artifact'),
+      completeArtifactUrl: `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/1.0.0/artifact`,
     });
   });
 

@@ -4,9 +4,11 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import {
   afterEach,
   beforeEach,
@@ -16,6 +18,7 @@ import {
   vi,
 } from 'vitest';
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import type {
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringValidationFindingsPageV1,
@@ -35,6 +38,11 @@ import {
 } from './AuthoringIssues';
 import { DraftEditorProvider, useDraftEditorLifecycle } from '../state';
 import { LoadMoreFindingsButton } from './LoadMoreFindingsButton';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
 
 const api = vi.hoisted(() => ({
   getDraftDiff: vi.fn(),
@@ -116,7 +124,12 @@ function editor(
   } as WorkshopAuthoringEditorReadModelV1;
 }
 
-function FindingsProbe() {
+beforeEach(() => {
+  api.getValidationFindings.mockReset();
+  api.getValidationRun.mockReset();
+});
+
+function FindingsList() {
   const state = useAuthoringValidation();
   return (
     <>
@@ -137,75 +150,87 @@ function FindingsProbe() {
   );
 }
 
-function ValidationProbe() {
-  const state = useAuthoringValidation();
+function findingsView(currentEditor: WorkshopAuthoringEditorReadModelV1) {
   return (
-    <>
-      <output data-testid="validation-status">
-        {state.validation === null
-          ? 'none'
-          : `${state.validation.status}:${state.validation.canSubmit}`}
-      </output>
-      <output data-testid="poll-failure">{state.pollFailure ?? ''}</output>
-    </>
+    <WorkshopDataProvider>
+      <DraftEditorProvider draftId={draftId} revision={7}>
+        <AuthoringIssuesProvider editor={currentEditor}>
+          <FindingsList />
+        </AuthoringIssuesProvider>
+      </DraftEditorProvider>
+    </WorkshopDataProvider>
   );
 }
 
-describe('Authoring validation findings', () => {
-  it('keeps pages within one run and drops them when the run identity changes', async () => {
-    let currentRunId = firstRunId;
-    let finishSecondPage!: () => void;
-    const secondPage = new Promise<void>((resolve) => { finishSecondPage = resolve; });
-    api.getValidationFindings.mockImplementation(
-      async (_draftId: string, offset: number) => {
-        if (currentRunId === firstRunId && offset === 1) await secondPage;
-        const page: WorkshopAuthoringValidationFindingsPageV1 =
-          currentRunId === firstRunId
-            ? {
-                validationRunId: firstRunId,
-                findings: [finding(offset === 0 ? 'first page' : 'second page')],
-                total: 2,
-                nextOffset: offset === 0 ? 1 : null,
-              }
-            : {
-                validationRunId: secondRunId,
-                findings: [finding('new run')],
-                total: 1,
-                nextOffset: null,
-              };
-        return page;
-      },
-    );
+function loadMoreName(displayed: number, total: number, pending = false) {
+  const progress = t('loadmorefindingsbutton.showingOf', { value1: String(displayed), value2: String(total) });
+  return t(pending ? 'loadmorefindingsbutton.loadingMoreIssues' : 'loadmorefindingsbutton.loadMoreIssues', { value1: progress });
+}
 
-    const renderRun = (currentEditor: WorkshopAuthoringEditorReadModelV1) => (
-      <WorkshopDataProvider>
-        <DraftEditorProvider draftId={draftId} revision={7}>
-          <AuthoringIssuesProvider editor={currentEditor}>
-            <FindingsProbe />
-          </AuthoringIssuesProvider>
-        </DraftEditorProvider>
-      </WorkshopDataProvider>
-    );
-    const view = render(renderRun(editor()));
+/** An in-memory findings store: two pages for the first run, one for the second. */
+function serveFindings(options: Readonly<{ secondPage?: Promise<void> }> = {}) {
+  const server = { runId: firstRunId };
+  api.getValidationFindings.mockImplementation(async (_draftId: string, offset: number) => {
+    if (server.runId === firstRunId && offset === 1) await options.secondPage;
+    const page: WorkshopAuthoringValidationFindingsPageV1 = server.runId === firstRunId
+      ? {
+          validationRunId: firstRunId,
+          findings: [finding(offset === 0 ? 'first page' : 'second page')],
+          total: 2,
+          nextOffset: offset === 0 ? 1 : null,
+        }
+      : {
+          validationRunId: secondRunId,
+          findings: [finding('new run')],
+          total: 1,
+          nextOffset: null,
+        };
+    return page;
+  });
+  return server;
+}
+
+describe('Authoring validation findings', () => {
+  it('appends the next findings page of the same run', async () => {
+    serveFindings();
+    render(findingsView(editor()));
 
     expect(await screen.findByText('first page')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Load more/ }));
-    const pending = await screen.findByRole('button', { name: /^Loading issues/ });
-    expect(pending).toBeDisabled();
-    fireEvent.click(pending);
-    expect(api.getValidationFindings.mock.calls).toEqual([[draftId, 0], [draftId, 1]]);
+    fireEvent.click(screen.getByRole('button', { name: loadMoreName(1, 2) }));
+
+    expect(await screen.findByText('second page')).toBeInTheDocument();
+    expect(screen.getByText('first page')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: loadMoreName(2, 2) })).not.toBeInTheDocument();
+  });
+
+  it('disables loading more while the next page is in flight', async () => {
+    let finishSecondPage!: () => void;
+    serveFindings({ secondPage: new Promise<void>((resolve) => { finishSecondPage = resolve; }) });
+    render(findingsView(editor()));
+
+    await screen.findByText('first page');
+    fireEvent.click(screen.getByRole('button', { name: loadMoreName(1, 2) }));
+
+    expect(await screen.findByRole('button', { name: loadMoreName(1, 2, true) })).toBeDisabled();
     await act(async () => { finishSecondPage(); });
     expect(await screen.findByText('second page')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Load more/ })).not.toBeInTheDocument();
+  });
 
-    currentRunId = secondRunId;
-    view.rerender(renderRun(editor(validation(secondRunId))));
+  it('drops pages of an earlier run when the run identity changes', async () => {
+    const server = serveFindings();
+    const view = render(findingsView(editor()));
+    await screen.findByText('first page');
+    fireEvent.click(screen.getByRole('button', { name: loadMoreName(1, 2) }));
+    await screen.findByText('second page');
+
+    server.runId = secondRunId;
+    view.rerender(findingsView(editor(validation(secondRunId))));
+
     expect(await screen.findByText('new run')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByText('first page')).not.toBeInTheDocument();
       expect(screen.queryByText('second page')).not.toBeInTheDocument();
     });
-    expect(api.getValidationFindings).toHaveBeenLastCalledWith(draftId, 0);
   });
 });
 
@@ -226,95 +251,84 @@ describe('Authoring validation run polling', () => {
     vi.useRealTimers();
   });
 
-  function renderQueuedRun() {
-    return render(
-      <WorkshopDataProvider>
-        <DraftEditorProvider draftId={draftId} revision={7}>
-          <AuthoringIssuesProvider editor={editor(queuedValidation(firstRunId))}>
-            <ValidationProbe />
-          </AuthoringIssuesProvider>
-        </DraftEditorProvider>
-      </WorkshopDataProvider>,
-    );
+  /** Serves each run's states in order, repeating the last one. */
+  function serveRuns(states: Readonly<Record<string, Array<WorkshopAuthorValidationRunTransportV1 | Error>>>) {
+    api.getValidationRun.mockImplementation(async (runId: string) => {
+      const queue = states[runId];
+      if (!queue) throw new WorkshopDataError('http', 'unknown run', 404);
+      const next = queue.length > 1 ? queue.shift()! : queue[0]!;
+      if (next instanceof Error) throw next;
+      return next;
+    });
   }
 
-  it('transitions the owned validation view to the completed run without any command', async () => {
-    api.getValidationRun
-      .mockResolvedValueOnce({ ...queuedValidation(firstRunId), status: 'running' })
-      .mockResolvedValue(validation(firstRunId));
-    renderQueuedRun();
+  function renderValidation(
+    currentEditor = editor(queuedValidation(firstRunId)),
+  ) {
+    const wrapper = ({ children }: Readonly<{ children: ReactNode }>) => (
+      <WorkshopDataProvider>
+        <DraftEditorProvider draftId={draftId} editor={currentEditor} revision={7}>
+          <AuthoringIssuesProvider editor={currentEditor}>{children}</AuthoringIssuesProvider>
+        </DraftEditorProvider>
+      </WorkshopDataProvider>
+    );
+    return renderHook(() => ({
+      validation: useAuthoringValidation(),
+      lifecycle: useDraftEditorLifecycle(),
+    }), { wrapper });
+  }
 
-    expect(screen.getByTestId('validation-status')).toHaveTextContent('queued:false');
+  async function advance(milliseconds: number) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
+  }
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('validation-status')).toHaveTextContent('running:false');
+  it('adopts each polled state of a queued run until it completes', async () => {
+    serveRuns({ [firstRunId]: [{ ...queuedValidation(firstRunId), status: 'running' } as WorkshopAuthorValidationRunTransportV1, validation(firstRunId)] });
+    const { result } = renderValidation();
+    expect(result.current.validation.validation).toMatchObject({ status: 'queued', canSubmit: false });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_250);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
-    expect(screen.getByTestId('poll-failure')).toBeEmptyDOMElement();
+    await advance(1_500);
+    expect(result.current.validation.validation).toMatchObject({ status: 'running', canSubmit: false });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(2);
+    await advance(2_250);
+    expect(result.current.validation.validation).toMatchObject({ status: 'completed', canSubmit: true });
+    expect(result.current.validation.pollFailure).toBeNull();
+  });
+
+  it('stops polling once the run completes', async () => {
+    serveRuns({ [firstRunId]: [validation(firstRunId)] });
+    renderValidation();
+    await advance(1_500);
+    const requestsUntilCompleted = api.getValidationRun.mock.calls.length;
+
+    await advance(30_000);
+    expect(api.getValidationRun).toHaveBeenCalledTimes(requestsUntilCompleted);
   });
 
   it('adopts and polls the run a release command reported to the editor', async () => {
-    api.getValidationRun.mockResolvedValue(validation(secondRunId));
-    const currentEditor = editor(validation(firstRunId));
-    function ReleaseCommandProbe() {
-      const { applyReleaseCommand } = useDraftEditorLifecycle();
-      return (
-        <button
-          onClick={() => applyReleaseCommand({
-            command: 'validate_draft',
-            run: queuedValidation(secondRunId),
-          })}
-          type="button"
-        >
-          report run
-        </button>
-      );
-    }
-    render(
-      <WorkshopDataProvider>
-        <DraftEditorProvider draftId={draftId} editor={currentEditor} revision={7}>
-          <AuthoringIssuesProvider editor={currentEditor}>
-            <ValidationProbe />
-            <ReleaseCommandProbe />
-          </AuthoringIssuesProvider>
-        </DraftEditorProvider>
-      </WorkshopDataProvider>,
-    );
-    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
+    serveRuns({ [secondRunId]: [validation(secondRunId)] });
+    const { result } = renderValidation(editor(validation(firstRunId)));
+    expect(result.current.validation.validation).toMatchObject({ validationRunId: firstRunId, status: 'completed' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'report run' }));
-    expect(screen.getByTestId('validation-status')).toHaveTextContent('queued:false');
+    act(() => result.current.lifecycle.applyReleaseCommand({
+      command: 'validate_draft',
+      run: queuedValidation(secondRunId),
+    }));
+    expect(result.current.validation.validation).toMatchObject({ validationRunId: secondRunId, status: 'queued' });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
+    await advance(1_500);
+    expect(result.current.validation.validation).toMatchObject({
+      validationRunId: secondRunId,
+      status: 'completed',
+      canSubmit: true,
     });
-    expect(api.getValidationRun).toHaveBeenCalledWith(secondRunId);
-    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
   });
 
   it('recovers polling when a retry timer fires while the tab is hidden', async () => {
-    api.getValidationRun
-      .mockRejectedValueOnce(new WorkshopDataError('network', 'offline'))
-      .mockResolvedValue(validation(firstRunId));
-    renderQueuedRun();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('poll-failure')).toBeEmptyDOMElement();
+    serveRuns({ [firstRunId]: [new WorkshopDataError('network', 'offline'), validation(firstRunId)] });
+    const { result } = renderValidation();
+    await advance(1_500);
+    expect(result.current.validation.pollFailure).toBeNull();
 
     // SWR schedules the first retry 2.25s after the failure (retryCount
     // starts at 1). Keep the tab hidden through it: a dropped retry would
@@ -324,20 +338,15 @@ describe('Authoring validation run polling', () => {
       configurable: true,
       value: 'hidden',
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3_000);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
+    await advance(3_000);
+    expect(result.current.validation.validation).toMatchObject({ status: 'queued' });
 
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       value: 'visible',
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_250);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
-    expect(screen.getByTestId('poll-failure')).toBeEmptyDOMElement();
+    await advance(2_250);
+    expect(result.current.validation.validation).toMatchObject({ status: 'completed', canSubmit: true });
+    expect(result.current.validation.pollFailure).toBeNull();
   });
 });

@@ -47,14 +47,16 @@ describe('Wiki entry form', () => {
     expect(wikiEntryContentOfForm(wikiEntryFormOfContent(content!), 'character')).toEqual(content);
   });
 
-  it('rejects content the contract does not accept', () => {
-    expect(wikiEntryContentOfForm({ ...form, title: ' ' }, 'lore')).toBeNull();
-    expect(wikiEntryContentOfForm({ ...form, category: 'a/b' }, 'lore')).toBeNull();
-    expect(wikiEntryContentOfForm({ ...form, category: '' }, 'lore')).toBeNull();
-    expect(wikiEntryContentOfForm({ ...form, extras: 'no separator' }, 'character')).toBeNull();
-    expect(wikiEntryContentOfForm({ ...form, extras: 'a: 1\na: 2' }, 'character')).toBeNull();
+  it.each([
+    ['a blank title', { title: ' ' }, 'lore'],
+    ['a category with a slash', { category: 'a/b' }, 'lore'],
+    ['an empty category', { category: '' }, 'lore'],
+    ['an extra without a separator', { extras: 'no separator' }, 'character'],
+    ['a repeated extra', { extras: 'a: 1\na: 2' }, 'character'],
     // A facet has its own field.
-    expect(wikiEntryContentOfForm({ ...form, extras: 'realm: 金丹' }, 'character')).toBeNull();
+    ['a facet written as an extra', { extras: 'realm: 金丹' }, 'character'],
+  ] as const)('rejects %s', (_case, change: Partial<WikiEntryForm>, kind) => {
+    expect(wikiEntryContentOfForm({ ...form, ...change }, kind)).toBeNull();
   });
 
   it('starts a first revision from the released source entry', () => {

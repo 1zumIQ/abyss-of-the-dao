@@ -1,72 +1,72 @@
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { fakeWrappingListLayout } from '@/shared/testing/wrapping-list-layout';
+
 import { LoreKeywordSet } from './LoreKeywordSet';
+import { messages } from './messages';
 
-/** Lays the set out five slots to a row: keywords that show, then the +N token. */
-const PER_ROW = 5;
-const offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')!;
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 
+// Two rows of five slots: keywords that show, then the +N token.
+let restoreLayout: () => void;
 beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
-    configurable: true,
-    get(this: HTMLElement) {
-      const set = this.closest('.c-lore-keys, .c-lore__keys');
-      if (!set) return 0;
-      const slots = [...set.querySelectorAll('[data-lore-key]:not([hidden]), [data-lore-keys-more]')];
-      return Math.floor(slots.indexOf(this) / PER_ROW) * 30;
-    },
-  });
+  restoreLayout = fakeWrappingListLayout(5);
 });
-
-afterAll(() => {
-  Object.defineProperty(HTMLElement.prototype, 'offsetTop', offsetTop);
-});
+afterAll(() => restoreLayout());
 
 afterEach(cleanup);
 
 const keys = (count: number) => Array.from({ length: count }, (_, index) => `key${index + 1}`);
 
-function visibleKeys() {
+/** The keyword items a person can see, without the +N token's item. */
+function shownKeywordItems() {
   return within(screen.getByRole('list')).getAllByRole('listitem')
-    .filter((item) => item.hasAttribute('data-lore-key') && !item.hidden)
-    .map((item) => item.textContent);
+    .filter((item) => within(item).queryByRole('button') === null);
 }
 
-describe('LoreKeywordSet', () => {
+const shownKeywords = () => shownKeywordItems().map((item) => item.textContent);
+
+describe.each(['page', 'modal'] as const)('LoreKeywordSet (%s)', (variant) => {
   it('folds what does not fit in two rows behind a +N token that ends the last row', () => {
-    render(<LoreKeywordSet keys={keys(12)} title="key1" />);
+    render(<LoreKeywordSet keys={keys(12)} title="key1" variant={variant} />);
 
     // Two rows of five: nine keywords and the token.
-    expect(visibleKeys()).toEqual(keys(9));
-    const more = screen.getByRole('button', { name: 'Show all 12 keywords' });
+    expect(shownKeywords()).toEqual(keys(9));
+    const more = screen.getByRole('button', { name: t('showAllKeywords', { count: 12 }), expanded: false });
     expect(more).toHaveTextContent('+3');
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-
-    fireEvent.click(more);
-    expect(visibleKeys()).toEqual(keys(12));
-    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
-    expect(visibleKeys()).toEqual(keys(9));
   });
 
-  it('names the Modal token by what it does next, as its visible text does', () => {
-    render(<LoreKeywordSet keys={keys(12)} title="key1" variant="modal" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all 12 keywords' }));
-    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+  it('opens the folded keywords in place and folds them again', () => {
+    render(<LoreKeywordSet keys={keys(12)} title="key1" variant={variant} />);
+
+    fireEvent.click(screen.getByRole('button', { name: t('showAllKeywords', { count: 12 }) }));
+    expect(shownKeywords()).toEqual(keys(12));
+
+    fireEvent.click(screen.getByRole('button', { name: t('showFewerKeywords'), expanded: true }));
+    expect(shownKeywords()).toEqual(keys(9));
   });
 
   it('shows every keyword without a token when they fit', () => {
-    render(<LoreKeywordSet keys={keys(4)} title="key1" />);
-    expect(visibleKeys()).toEqual(keys(4));
+    render(<LoreKeywordSet keys={keys(4)} title="key1" variant={variant} />);
+    expect(shownKeywords()).toEqual(keys(4));
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('leads with the entry name and labels the set with its count', () => {
+  it('labels the set with its count', () => {
+    render(<LoreKeywordSet keys={['北冥雪原', '北冥']} title="北冥雪原" variant={variant} />);
+    expect(screen.getByRole('list', { name: t('entryKeywordCount', { count: 2 }) })).toBeInTheDocument();
+  });
+});
+
+describe('LoreKeywordSet', () => {
+  it('marks the entry’s own name for the gold token the stylesheet draws', () => {
     render(<LoreKeywordSet keys={['北冥雪原', '北冥']} title="北冥雪原" />);
-    expect(screen.getByRole('list', { name: 'Keywords, 2 in all' })).toBeInTheDocument();
-    expect(screen.getByText('北冥雪原').closest('li')).toHaveClass('is-primary');
-    expect(screen.getByText('北冥').closest('li')).not.toHaveClass('is-primary');
+    // `is-primary` is the hook the stylesheet reads; the emphasis has no accessible equivalent to query.
+    const [entryName, other] = shownKeywordItems();
+    expect(entryName).toHaveTextContent('北冥雪原');
+    expect(entryName).toHaveClass('is-primary');
+    expect(other).not.toHaveClass('is-primary');
   });
 });

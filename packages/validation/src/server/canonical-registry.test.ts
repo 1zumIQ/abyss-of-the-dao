@@ -19,6 +19,10 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
+/** A thrown ZodError, identified by one issue's path and code. */
+const zodIssue = (path: readonly PropertyKey[], code: string) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
+
 describe('validation canonical identities and code registry', () => {
   it('hashes current snapshot envelopes with deterministic JCS', () => {
     const snapshot = createValidStoredValidationSnapshot();
@@ -175,7 +179,7 @@ describe('validation canonical identities and code registry', () => {
     }
     const futureReport = { ...encodedReport.envelope, schemaVersion: 2 };
     expect(() => decodeValidationExecutionReport(futureReport, sha256CanonicalJson(futureReport).sha256))
-      .toThrow();
+      .toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     const extendedReportEnvelope = {
       ...encodedReport.envelope,
       envelopeExtension: true,

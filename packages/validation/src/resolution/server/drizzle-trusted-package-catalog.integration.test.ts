@@ -882,13 +882,14 @@ describe('current trusted catalog identity and reuse', () => {
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
     const initial = await readCatalog(port);
     let rolledBackHash: string | undefined;
+    const rollback = new Error('rollback fixture');
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await expect(inTransaction(async (transaction) => {
         await transaction.execute(sql`update workshop_package_release_entries
           set default_enabled = false where release_id = ${availableRelease.releaseId}`);
         rolledBackHash = (await port.readCurrent(transaction)).catalogHash;
-        throw new Error('rollback fixture');
-      })).rejects.toThrow('rollback fixture');
+        throw rollback;
+      })).rejects.toBe(rollback);
     });
     expect(rolledBackHash).not.toBe(initial.catalogHash);
     expect((await readCatalog(port)).catalogHash).toBe(initial.catalogHash);

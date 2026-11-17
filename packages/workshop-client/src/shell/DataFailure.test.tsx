@@ -1,232 +1,249 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import type { BrowserAuthFacade, BrowserAuthSnapshot } from '@daoyuan/auth/browser';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { DataFailure } from './DataFailure';
+import { messages } from './messages';
+import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
-const auth = vi.hoisted(() => ({
-  facade: {} as { loadSession: ReturnType<typeof vi.fn> },
-  loadSession: vi.fn(),
-  snapshot: {
-    status: 'authenticated',
-    sessionRevision: 1,
-    session: { sessionKey: 'session-a' },
-  } as {
-    status: 'authenticated' | 'unauthenticated';
-    sessionRevision: number;
-    session?: { sessionKey: string };
-  },
+vi.mock('next/navigation', () => ({
+  notFound: () => { throw new Error('notFound'); },
+  useRouter: () => ({ refresh: () => undefined }),
 }));
 
-vi.mock('./useWorkshopBrowserAuth', () => ({
-  useWorkshopBrowserAuth: () => ({
-    facade: auth.facade,
-    snapshot: auth.snapshot,
-  }),
-}));
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
 
-vi.mock('./LoginAction', () => ({
-  LoginAction: ({ children = 'Sign in with Discord', secondaryAction }: { children?: string; secondaryAction?: ReactNode }) => (
-    <>{secondaryAction}<button type="button">{children}</button></>
-  ),
-}));
+const FAILURE_ID = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
 
-beforeEach(() => {
-  auth.loadSession.mockReset();
-  auth.facade.loadSession = auth.loadSession;
-  auth.snapshot = {
-    status: 'authenticated',
-    sessionRevision: 1,
-    session: { sessionKey: 'session-a' },
+type Session = NonNullable<BrowserAuthSnapshot['session']>;
+
+/**
+ * An auth facade holding a session snapshot; `loadSession` is the forced
+ * reconciliation read the failure state may issue.
+ */
+function createAuthFacade(initial: Pick<BrowserAuthSnapshot, 'status' | 'sessionRevision'> & { sessionKey?: string }) {
+  const listeners = new Set<() => void>();
+  const snapshotOf = ({ sessionKey, ...state }: typeof initial): BrowserAuthSnapshot => ({
+    ...state,
+    consumerAuthorizations: [],
+    flow: { generation: 0, phase: 'idle' },
+    ...(sessionKey ? { session: { sessionKey } as Session } : {}),
+  });
+  let snapshot = snapshotOf(initial);
+  const loadSession = vi.fn(async (_options?: { force?: boolean }) => (
+    snapshot.session
+      ? { kind: 'authenticated', session: snapshot.session }
+      : { kind: 'unauthenticated', reason: 'missing' }
+  ));
+  const facade = {
+    start: () => undefined,
+    stop: () => undefined,
+    setSurface: () => undefined,
+    loadSession,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    subscribeLoginResults: () => () => undefined,
+    subscribeSessionChanges: () => () => undefined,
+    getSnapshot: () => snapshot,
+    cancelLogin: () => undefined,
+  } as unknown as BrowserAuthFacade;
+  return {
+    facade,
+    /** Forced reconciliation reads, excluding the provider's own start-up load. */
+    forcedLoads: () => loadSession.mock.calls.filter(([options]) => options?.force === true),
+    publish(next: typeof initial) {
+      snapshot = snapshotOf(next);
+      act(() => { for (const listener of listeners) listener(); });
+    },
   };
-});
+}
+
+type FailureProps = Partial<ComponentProps<typeof DataFailure>> & Pick<ComponentProps<typeof DataFailure>, 'error'>;
+
+function renderFailure(
+  props: FailureProps,
+  auth = createAuthFacade({ status: 'authenticated', sessionRevision: 1, sessionKey: 'session-a' }),
+) {
+  const failure = (next: FailureProps) => (
+    <WorkshopBrowserAuthProvider createFacade={() => auth.facade}>
+      <DataFailure
+        forbiddenDescription="This account cannot review content."
+        forbiddenTitle="This account does not have review permissions"
+        onRetry={vi.fn()}
+        returnTo="/workshop/review"
+        scopeLabel="Review desk"
+        {...next}
+      />
+    </WorkshopBrowserAuthProvider>
+  );
+  const view = render(failure(props));
+  return { auth, rerender: (next: FailureProps) => view.rerender(failure(next)) };
+}
 
 describe('DataFailure', () => {
-  it('reconciles an authenticated 401 once and never falls back to a login claim', async () => {
-    auth.loadSession.mockResolvedValue({
-      kind: 'authenticated',
-      session: { sessionKey: 'session-a' },
+  describe('401 with an authenticated browser session', () => {
+    function stillUnauthorized() {
+      return vi.fn(async () => {
+        throw new WorkshopDataError('http', 'still unauthorized', 401);
+      });
+    }
+
+    it('checks the sign-in state first', async () => {
+      renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: stillUnauthorized() });
+
+      expect(screen.getByRole('heading', { name: t('workshopauthenticationfailure.checkingSignInState') }))
+        .toBeInTheDocument();
+      await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') });
     });
-    const retry = vi.fn(async () => {
-      throw new WorkshopDataError('http', 'still unauthorized', 401);
+
+    it('reports an out-of-sync sign-in after a forced session read and one retry', async () => {
+      const retry = stillUnauthorized();
+      const { auth } = renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: retry });
+
+      expect(await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') }))
+        .toBeInTheDocument();
+      expect(auth.forcedLoads()).toHaveLength(1);
+      expect(retry).toHaveBeenCalledOnce();
     });
-    const view = render(
-      <DataFailure
-        error={new WorkshopDataError('http', 'unauthorized', 401)}
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        onRetry={retry}
-        returnTo="/workshop/review"
-        scopeLabel="Review desk"
-      />,
-    );
 
-    expect(screen.getByRole('heading', { name: "Checking sign-in state" }))
-      .toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: /Sign-in needs to be refreshed/ }))
-      .toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
-      .not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Sign in again" })).toBeInTheDocument();
-    expect(auth.loadSession).toHaveBeenCalledOnce();
-    expect(auth.loadSession).toHaveBeenCalledWith({ force: true });
-    expect(retry).toHaveBeenCalledOnce();
+    it('offers signing in again rather than a first sign-in', async () => {
+      renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: stillUnauthorized() });
+      await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') });
 
-    view.rerender(
-      <DataFailure
-        error={new WorkshopDataError('http', 'unauthorized again', 401)}
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        onRetry={retry}
-        returnTo="/workshop/review"
-        scopeLabel="Review desk"
-      />,
-    );
-    auth.snapshot = {
-      status: 'authenticated',
-      sessionRevision: 2,
-      session: { sessionKey: 'session-a' },
-    };
-    view.rerender(
-      <DataFailure
-        error={new WorkshopDataError('http', 'unauthorized after refresh', 401)}
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        onRetry={retry}
-        returnTo="/workshop/review"
-        scopeLabel="Review desk"
-      />,
-    );
-    await waitFor(() => expect(auth.loadSession).toHaveBeenCalledOnce());
-    expect(retry).toHaveBeenCalledOnce();
+      expect(screen.getByRole('button', { name: t('workshopauthenticationfailure.signInAgain') })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: t('workshoploginaction.signInWithDiscord') }))
+        .not.toBeInTheDocument();
+    });
+
+    it('reconciles only once across later 401s and session refreshes', async () => {
+      const retry = stillUnauthorized();
+      const { auth, rerender } = renderFailure({ error: new WorkshopDataError('http', 'unauthorized', 401), onRetry: retry });
+      await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') });
+
+      rerender({ error: new WorkshopDataError('http', 'unauthorized again', 401), onRetry: retry });
+      auth.publish({ status: 'authenticated', sessionRevision: 2, sessionKey: 'session-a' });
+      rerender({ error: new WorkshopDataError('http', 'unauthorized after refresh', 401), onRetry: retry });
+
+      await waitFor(() => expect(auth.forcedLoads()).toHaveLength(1));
+      expect(retry).toHaveBeenCalledOnce();
+    });
   });
 
-  it('offers login only when the fresh browser session is absent', async () => {
-    auth.snapshot = { status: 'unauthenticated', sessionRevision: 2 };
-
-    render(
-      <DataFailure
-        contextDescription="Include this page link in your report."
-        error={new WorkshopDataError('http', 'unauthorized', 401)}
-        fallbackTitle="Review data is temporarily unavailable"
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        onRetry={vi.fn()}
-        returnTo="/workshop/review"
-        scopeLabel="Review desk"
-      />,
+  it('offers sign-in, without the page context, when the browser session is absent', () => {
+    const { auth } = renderFailure(
+      {
+        contextDescription: 'Include this page link in your report.',
+        error: new WorkshopDataError('http', 'unauthorized', 401),
+        fallbackTitle: 'Review data is temporarily unavailable',
+      },
+      createAuthFacade({ status: 'unauthenticated', sessionRevision: 2 }),
     );
 
-    expect(screen.getByRole('heading', { name: 'Sign in to manage the Workshop' }))
-      .toBeInTheDocument();
-    expect(screen.getByRole('alert'))
-      .toHaveTextContent('Review desk needs a Discord sign-in. Embedded Tavern sessions don’t count.');
-    expect(screen.getByRole('button', { name: "Sign in with Discord" }))
-      .toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: t('failurestate.signInToManageTheWorkshop') })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('failurestate.needsADiscordSignIn', { scope: 'Review desk' }));
+    expect(screen.getByRole('button', { name: t('workshoploginaction.signInWithDiscord') })).toBeInTheDocument();
     expect(screen.getByRole('alert')).not.toHaveTextContent('Include this page link');
-    expect(auth.loadSession).not.toHaveBeenCalled();
+    expect(auth.forcedLoads()).toHaveLength(0);
   });
 
-  it('presents forbidden access without recommending another login', () => {
-    const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
-    render(
-      <DataFailure
-        contextDescription="Include this page link in your report."
-        error={new WorkshopDataError('http', 'private permission detail', 403, 'FORBIDDEN', null, failureId)}
-        fallbackTitle="Review data is temporarily unavailable"
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        onRetry={vi.fn()}
-        returnTo="/workshop/review"
-        scopeLabel="Review desk"
-      />,
-    );
+  describe('forbidden access', () => {
+    function renderForbidden() {
+      renderFailure({
+        contextDescription: 'Include this page link in your report.',
+        error: new WorkshopDataError('http', 'private permission detail', 403, 'FORBIDDEN', null, FAILURE_ID),
+        fallbackTitle: 'Review data is temporarily unavailable',
+      });
+    }
 
-    expect(screen.getByRole('heading', { name: "This account does not have review permissions" }))
-      .toBeInTheDocument();
-    expect(screen.getByText('This account cannot review content.')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).not.toHaveTextContent('Include this page link');
-    expect(screen.queryByRole('button', { name: "Sign in with Discord" }))
-      .not.toBeInTheDocument();
-    // A refusal says who can help; it carries no diagnostics line.
-    expect(screen.getByRole('alert')).not.toHaveTextContent(/Diagnostics/u);
-    expect(screen.getByRole('alert')).not.toHaveTextContent('private permission detail');
+    it('explains the refusal with the page’s own copy and no sign-in', () => {
+      renderForbidden();
+
+      expect(screen.getByRole('heading', { name: 'This account does not have review permissions' })).toBeInTheDocument();
+      expect(screen.getByText('This account cannot review content.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: t('workshoploginaction.signInWithDiscord') }))
+        .not.toBeInTheDocument();
+    });
+
+    it('carries no context, diagnostics line or server detail', () => {
+      renderForbidden();
+
+      const alert = screen.getByRole('alert');
+      expect(alert).not.toHaveTextContent('Include this page link');
+      expect(alert).not.toHaveTextContent(t('failuredetails.line'));
+      expect(alert).not.toHaveTextContent('private permission detail');
+    });
   });
 
-  it('draws a failed read as the page panel with a quiet diagnostics line', () => {
-    const failureId = 'adaba7e9-acea-430e-a6f3-f56364f52f0d';
-    render(
-      <DataFailure
-        error={new WorkshopDataError('http', 'private detail', 503, 'SERVICE_UNAVAILABLE', null, failureId)}
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        onRetry={vi.fn()}
-        pageLabel="Works"
-        returnTo="/workshop/admin/packages"
-        scopeLabel="Administration"
-      />,
-    );
+  describe('failed read', () => {
+    function renderUnavailable() {
+      renderFailure({
+        error: new WorkshopDataError('http', 'private detail', 503, 'SERVICE_UNAVAILABLE', null, FAILURE_ID),
+        pageLabel: 'Works',
+        returnTo: '/workshop/admin/packages',
+        scopeLabel: 'Administration',
+      });
+    }
 
-    expect(screen.getByRole('heading', { name: 'Works couldn’t load' })).toBeInTheDocument();
-    expect(screen.getByRole('alert'))
-      .toHaveTextContent('The server didn’t answer. Your search and filters are kept; try again in a moment.');
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
-    fireEvent.click(screen.getByText('Diagnostics · copy for support'));
-    expect(screen.getByText(/Diagnostic ID:/u)).toBeVisible();
-    expect(screen.getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
-    expect(screen.getByRole('alert')).not.toHaveTextContent('private detail');
+    it('titles the failure after the page and offers a retry', () => {
+      renderUnavailable();
+
+      expect(screen.getByRole('heading', { name: t('failurestate.couldNotLoad', { page: 'Works' }) })).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(t('failurestate.theServerDidNotAnswer'));
+      expect(screen.getByRole('button', { name: t('failurestate.tryAgain') })).toBeEnabled();
+      expect(screen.getByRole('alert')).not.toHaveTextContent('private detail');
+    });
+
+    it('reveals the failure ID behind a quiet diagnostics line', () => {
+      renderUnavailable();
+
+      fireEvent.click(screen.getByText(t('failuredetails.line')));
+
+      expect(screen.getByText(new RegExp(FAILURE_ID, 'u'))).toBeVisible();
+    });
   });
 
-  it('retries a recoverable data failure through the shared action', () => {
+  it('adds the page context to a recoverable failure and retries through the shared action', () => {
     const retry = vi.fn();
-    render(
-      <DataFailure
-        contextDescription="Include this page link in your report."
-        error={new WorkshopDataError('network', 'offline')}
-        fallbackTitle="Review data is temporarily unavailable"
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        onRetry={retry}
-        returnTo="/workshop/review"
-        scopeLabel="Review desk"
-      />,
-    );
+    renderFailure({
+      contextDescription: 'Include this page link in your report.',
+      error: new WorkshopDataError('network', 'offline'),
+      fallbackTitle: 'Review data is temporarily unavailable',
+      onRetry: retry,
+    });
 
-    expect(screen.getByRole('heading', { name: 'Review desk couldn’t load' }))
+    expect(screen.getByRole('heading', { name: t('failurestate.couldNotLoad', { page: 'Review desk' }) }))
       .toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(/The server didn’t answer\./u);
+    expect(screen.getByRole('alert')).toHaveTextContent(t('failurestate.theServerDidNotAnswer'));
     expect(screen.getByRole('alert')).toHaveTextContent('Include this page link in your report.');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: t('failurestate.tryAgain') }));
 
     expect(retry).toHaveBeenCalledOnce();
   });
 
   it('keeps a missing record in place when the page gives its missing state', () => {
-    render(
-      <DataFailure
-        error={new WorkshopDataError('http', 'missing', 404)}
-        forbiddenDescription="This account cannot review content."
-        forbiddenTitle="This account does not have review permissions"
-        missing={{
-          title: 'This work isn’t here',
-          description: 'It may have been deleted, or the link is wrong.',
-          action: <a href="/workshop/admin/packages">Back to Works</a>,
-        }}
-        notFoundWhenMissing
-        onRetry={vi.fn()}
-        returnTo="/workshop/admin/packages/1"
-        scopeLabel="Administration"
-      />,
-    );
+    renderFailure({
+      error: new WorkshopDataError('http', 'missing', 404),
+      missing: {
+        title: 'This work isn’t here',
+        description: 'It may have been deleted, or the link is wrong.',
+        action: <a href="/workshop/admin/packages">Back to Works</a>,
+      },
+      notFoundWhenMissing: true,
+      returnTo: '/workshop/admin/packages/1',
+      scopeLabel: 'Administration',
+    });
 
     expect(screen.getByRole('heading', { name: 'This work isn’t here' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Works' }))
-      .toHaveAttribute('href', '/workshop/admin/packages');
-    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Works' })).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(screen.queryByRole('button', { name: t('failurestate.tryAgain') })).not.toBeInTheDocument();
   });
 });
-

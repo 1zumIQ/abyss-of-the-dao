@@ -1,30 +1,23 @@
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { fakeWrappingListLayout } from '@/shared/testing/wrapping-list-layout';
+
 import { InfoGrid, type InfoGridCharacter } from './InfoGrid';
+import { messages } from './messages';
 
 const writeClipboardText = vi.hoisted(() => vi.fn());
 vi.mock('@daoyuan/ui/clipboard', () => ({ writeClipboardText }));
 
-/** Lays the alias list out five slots to a row: aliases that show, then the +N token. */
-const PER_ROW = 5;
-const offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')!;
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 
+// Two rows of five slots: aliases that show, then the +N token.
+let restoreLayout: () => void;
 beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
-    configurable: true,
-    get(this: HTMLElement) {
-      const list = this.closest('.c-facts__alias-list');
-      if (!list) return 0;
-      const slots = [...list.querySelectorAll('[data-fact-alias]:not([hidden]), [data-fact-aliases-more]')];
-      return Math.floor(slots.indexOf(this.closest('[data-fact-alias]') ?? this) / PER_ROW) * 30;
-    },
-  });
+  restoreLayout = fakeWrappingListLayout(5);
 });
-
-afterAll(() => {
-  Object.defineProperty(HTMLElement.prototype, 'offsetTop', offsetTop);
-});
+afterAll(() => restoreLayout());
 
 afterEach(() => {
   cleanup();
@@ -43,14 +36,36 @@ const yaoxi: InfoGridCharacter = {
 
 const aliasNames = (count: number) => Array.from({ length: count }, (_, index) => `alias${index + 1}`);
 
-function visibleAliases() {
-  return [...document.querySelectorAll<HTMLElement>('[data-fact-alias]')]
-    .filter((item) => !item.hidden)
-    .map((item) => item.querySelector('.c-facts__alias-text')!.textContent);
+/** The aliases a person can see and copy, in order. */
+function shownAliases(names: readonly string[]) {
+  return names.filter((alias) => screen.queryByRole('button', { name: t('copyAlias', { p0: alias }) }));
+}
+
+/** The value a fact's term labels. */
+function definitionOf(term: string) {
+  const index = screen.getAllByRole('term').findIndex((item) => item.textContent === term);
+  return screen.getAllByRole('definition')[index]!;
+}
+
+/**
+ * What the polite live regions announce. They carry no role, so no role query
+ * reaches them; `aria-live` is the accessibility contract they keep.
+ */
+function announcements() {
+  return [...document.querySelectorAll('[aria-live]')].map((region) => region.textContent).filter(Boolean);
 }
 
 describe('InfoGrid', () => {
-  it('lists the aliases, then each fact, and links a fact to its filtered gallery', () => {
+  it('lists the aliases, then each fact', () => {
+    render(<InfoGrid character={yaoxi} />);
+
+    expect(screen.getAllByRole('term').map((term) => term.textContent))
+      .toEqual([t('aliases'), t('world'), t('affiliation'), t('realm'), t('gender')]);
+    expect(shownAliases(yaoxi.aliases)).toEqual(['瑶汐宫主', '广寒宫之主']);
+    expect(definitionOf(t('gender'))).toHaveTextContent('女');
+  });
+
+  it('links a filterable fact to its filtered gallery and leaves the rest plain text', () => {
     render(
       <InfoGrid
         character={yaoxi}
@@ -58,103 +73,93 @@ describe('InfoGrid', () => {
       />,
     );
 
-    const panel = document.querySelector('dl.c-facts')!;
-    expect([...panel.querySelectorAll(':scope > div > dt')].map((label) => label.textContent))
-      .toEqual(['Aliases', 'World', 'Faction', 'Realm', 'Gender']);
-    expect(visibleAliases()).toEqual(['瑶汐宫主', '广寒宫之主']);
-    expect(screen.getByRole('link', { name: 'Filter the gallery by 玄天界' }))
+    expect(within(definitionOf(t('world'))).getByRole('link', { name: t('filterGallery', { p0: '玄天界' }) }))
       .toHaveAttribute('href', '/v55?world=玄天界');
-    expect(screen.getByRole('link', { name: 'Filter the gallery by 广寒宫' }))
+    expect(screen.getByRole('link', { name: t('filterGallery', { p0: '广寒宫' }) }))
       .not.toHaveAttribute('target');
-    // A fact without a filter is plain text.
-    expect(within(panel as HTMLElement).getByText('大乘后期').closest('a')).toBeNull();
+    const realm = definitionOf(t('realm'));
+    expect(realm).toHaveTextContent('大乘后期');
+    expect(within(realm).queryByRole('link')).toBeNull();
+    expect(within(realm).queryByRole('button')).toBeNull();
   });
 
   it('opens a fact’s gallery in a new tab from an embed', () => {
     render(<InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} openLinksInNewTab />);
 
-    expect(screen.getByRole('link', { name: 'Filter the gallery by 玄天界' }))
+    expect(screen.getByRole('link', { name: t('filterGallery', { p0: '玄天界' }) }))
       .toHaveAttribute('target', '_blank');
   });
 
-  it('filters the gallery behind it in place and says so in the cell until it clears', () => {
+  it('filters the gallery behind it in place and announces it until it clears', () => {
     vi.useFakeTimers();
     const filterInPlace = vi.fn(() => true);
     render(<InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} filterInPlace={filterInPlace} />);
 
-    const world = screen.getByRole('button', { name: 'Filter the gallery by 玄天界' });
-    fireEvent.click(world);
+    fireEvent.click(screen.getByRole('button', { name: t('filterGallery', { p0: '玄天界' }) }));
 
     expect(filterInPlace).toHaveBeenCalledWith('/v55?world=玄天界');
-    expect(world.closest('.c-facts__cell')).toHaveClass('is-done');
-    expect(screen.getByTestId('fact-filter-status')).toHaveTextContent('Filtered');
-
+    expect(announcements()).toEqual([t('filtered')]);
     act(() => {
       vi.advanceTimersByTime(1600);
     });
-    expect(world.closest('.c-facts__cell')).not.toHaveClass('is-done');
-    expect(screen.getByTestId('fact-filter-status')).toBeEmptyDOMElement();
+    expect(announcements()).toEqual([]);
   });
 
   it('confirms nothing when the gallery could not be filtered in place', () => {
     render(<InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} filterInPlace={() => false} />);
 
-    const world = screen.getByRole('button', { name: 'Filter the gallery by 玄天界' });
-    fireEvent.click(world);
+    fireEvent.click(screen.getByRole('button', { name: t('filterGallery', { p0: '玄天界' }) }));
 
-    expect(world.closest('.c-facts__cell')).not.toHaveClass('is-done');
+    expect(announcements()).toEqual([]);
   });
 
-  it('copies an alias and says so in place until it clears', async () => {
+  it('copies an alias and announces it until it clears', async () => {
     vi.useFakeTimers();
     writeClipboardText.mockResolvedValue({ ok: true, method: 'clipboard-api' });
     render(<InfoGrid character={yaoxi} />);
 
-    const alias = screen.getByRole('button', { name: 'Copy alias 广寒宫之主' });
     await act(async () => {
-      fireEvent.click(alias);
+      fireEvent.click(screen.getByRole('button', { name: t('copyAlias', { p0: '广寒宫之主' }) }));
     });
 
     expect(writeClipboardText).toHaveBeenCalledWith('广寒宫之主', { operation: 'copy-character-alias' });
-    expect(alias).toHaveClass('is-done');
-    expect(screen.getByTestId('alias-copy-status')).toHaveTextContent('Copied');
-
+    expect(announcements()).toEqual([t('aliasCopied')]);
     act(() => {
       vi.advanceTimersByTime(1600);
     });
-    expect(alias).not.toHaveClass('is-done');
-    expect(screen.getByTestId('alias-copy-status')).toBeEmptyDOMElement();
+    expect(announcements()).toEqual([]);
   });
 
   it('says nothing was copied when the clipboard refuses', async () => {
     writeClipboardText.mockResolvedValue({ ok: false, reason: 'permission-denied' });
     render(<InfoGrid character={yaoxi} />);
 
-    const alias = screen.getByRole('button', { name: 'Copy alias 瑶汐宫主' });
     await act(async () => {
-      fireEvent.click(alias);
+      fireEvent.click(screen.getByRole('button', { name: t('copyAlias', { p0: '瑶汐宫主' }) }));
     });
 
-    expect(alias).not.toHaveClass('is-done');
+    expect(announcements()).toEqual([]);
   });
 
   it('folds aliases past two rows behind a +N token that ends the last row', () => {
-    render(<InfoGrid character={{ ...yaoxi, aliases: aliasNames(13) }} />);
+    const aliases = aliasNames(13);
+    render(<InfoGrid character={{ ...yaoxi, aliases }} />);
 
-    expect(visibleAliases()).toEqual(aliasNames(9));
-    const more = screen.getByRole('button', { name: 'Show all 13 aliases' });
+    expect(shownAliases(aliases)).toEqual(aliasNames(9));
+    const more = screen.getByRole('button', { name: t('showAllAliases', { p0: 13 }) });
     expect(more).toHaveTextContent('+4');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(more);
-    expect(visibleAliases()).toEqual(aliasNames(13));
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
-    expect(visibleAliases()).toEqual(aliasNames(9));
+    expect(shownAliases(aliases)).toEqual(aliases);
+    fireEvent.click(screen.getByRole('button', { name: t('collapse'), expanded: true }));
+    expect(shownAliases(aliases)).toEqual(aliasNames(9));
   });
 
   it('says there is no information for a character without aliases', () => {
     render(<InfoGrid character={{ ...yaoxi, aliases: [] }} />);
 
-    expect(screen.getByText('No information')).toBeInTheDocument();
+    expect(definitionOf(t('aliases'))).toHaveTextContent(t('noInformation'));
     expect(screen.queryByRole('button')).toBeNull();
   });
 });

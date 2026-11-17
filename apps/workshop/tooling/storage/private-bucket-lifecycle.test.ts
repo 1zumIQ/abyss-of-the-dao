@@ -83,8 +83,9 @@ describe('Script Review artifacts lifecycle plan', () => {
     ['the artifacts prefix under another id', expiryRule('artifacts-30d', { prefix: 'script-review/artifacts/' })],
     ['part of the artifacts prefix', expiryRule('evaluations-7d', { prefix: 'script-review/artifacts/evaluations/' })],
   ])('refuses another expiry rule covering %s', (_case, conflicting) => {
+    // Refusals are plain operator errors; the rule they name is the part that matters.
     expect(() => planScriptReviewArtifactsLifecycle([defaultMultipartRule, conflicting]))
-      .toThrow(`Lifecycle rule ${conflicting.id} expires`);
+      .toThrow(conflicting.id);
   });
 
   it('preserves non-expiry rules on durable prefixes', () => {
@@ -101,10 +102,12 @@ describe('Script Review artifacts lifecycle plan', () => {
   });
 
   it('refuses a duplicated rule id', () => {
-    expect(() => planScriptReviewArtifactsLifecycle([artifactsRule, artifactsRule])).toThrow('more than once');
+    expect(() => planScriptReviewArtifactsLifecycle([artifactsRule, artifactsRule])).toThrow(artifactsRule.id);
   });
 
   it('refuses a rule list it cannot decode', () => {
-    expect(() => planScriptReviewArtifactsLifecycle([{ enabled: true, conditions: {} }])).toThrow();
+    expect(() => planScriptReviewArtifactsLifecycle([{ enabled: true, conditions: {} }])).toThrow(expect.objectContaining({
+      name: 'ZodError', issues: [expect.objectContaining({ path: [0, 'id'] })],
+    }));
   });
 });

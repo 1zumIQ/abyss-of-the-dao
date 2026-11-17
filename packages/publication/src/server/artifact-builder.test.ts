@@ -605,11 +605,11 @@ describe('publication artifact builder', () => {
   it('fails before build when the caller substitutes a catalog for the frozen approval', async () => {
     const input = fixture();
     const [manifest, ...remainingManifests] = input.trustedCatalog.cardManifests;
-    expect(manifest).toBeDefined();
+    if (!manifest) throw new Error('Expected a trusted card manifest fixture');
     const driftedCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
       ...input.trustedCatalog,
       cardManifests: [{
-        ...manifest!,
+        ...manifest,
         cardManifestHash: `sha256:${'f'.repeat(64)}`,
       }, ...remainingManifests],
     });

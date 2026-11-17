@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,13 @@ import {
   type WorkshopPackageGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 
+import { messages } from '../messages';
 import { PackagesData } from './PackagesData';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const savedPendingSync = t('packagemoderationaction.statusRegisteredPublicDirectorySyncPending');
+const savedReloadFailed = t('packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot');
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
 
@@ -88,17 +95,17 @@ const unavailable = () => Response.json(
 async function unlist() {
   render(<WorkshopDataProvider scopeKey="admin-session"><PackagesData query={query} /></WorkshopDataProvider>);
   const table = await screen.findByRole('table');
-  fireEvent.pointerDown(within(table).getByRole('button', { name: 'More for 青云宗扩展' }), {
+  fireEvent.pointerDown(within(table).getByRole('button', { name: t('packagegovernance.moreFor', { title: '青云宗扩展' }) }), {
     button: 0,
     ctrlKey: false,
   });
   await flushPendingUpdates();
-  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Unlist…' }));
+  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: t('packagegovernance.unlist') }));
   await flushPendingUpdates();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Unlisting reason' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: t('packagemoderationaction.unlistingReason') }), {
     target: { value: 'Policy violation' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm unlisting 青云宗扩展' }));
+  fireEvent.click(screen.getByRole('button', { name: `${t('packagemoderationaction.confirmUnlisting')} 青云宗扩展` }));
 }
 
 describe('PackagesData after an unlisting commits', () => {
@@ -107,8 +114,8 @@ describe('PackagesData after an unlisting commits', () => {
 
     await unlist();
 
-    expect(await screen.findByText('Saved. Refresh to see the latest result.')).toBeInTheDocument();
-    expect(screen.queryByText('Saved. The directory updates shortly.')).not.toBeInTheDocument();
+    expect(await screen.findByText(savedReloadFailed)).toBeInTheDocument();
+    expect(screen.queryByText(savedPendingSync)).not.toBeInTheDocument();
   });
 
   it('confirms the change once the list reloaded', async () => {
@@ -116,7 +123,7 @@ describe('PackagesData after an unlisting commits', () => {
 
     await unlist();
 
-    expect(await screen.findByText('Saved. The directory updates shortly.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('Saved. Refresh to see the latest result.')).not.toBeInTheDocument());
+    expect(await screen.findByText(savedPendingSync)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(savedReloadFailed)).not.toBeInTheDocument());
   });
 });

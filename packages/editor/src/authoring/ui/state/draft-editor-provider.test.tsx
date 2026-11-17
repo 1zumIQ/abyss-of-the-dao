@@ -4,14 +4,17 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { translate } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
@@ -23,26 +26,14 @@ import {
   useDraftEditorLifecycle,
   useDraftCoordinatorSelector,
   useDraftSection,
+  type DraftSectionController,
 } from './draft-editor-provider';
 import type { DraftSectionAdapter } from './draft-mutation-coordinator';
 
 type Value = Readonly<{ text: string }>;
+type Editor = WorkshopAuthoringEditorReadModelV1;
 
-const api = vi.hoisted(() => ({ getEditorShell: vi.fn() }));
-
-vi.mock('../api/editor-shell', () => ({ getEditorShell: api.getEditorShell }));
-
-function deferred<Value>() {
-  let resolve!: (value: Value) => void;
-  const promise = new Promise<Value>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
-}
-
-function editor(
-  overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
-): WorkshopAuthoringEditorReadModelV1 {
+function editor(overrides: Partial<Editor> = {}): Editor {
   return {
     package: {
       packageRecordId: '01890f00-0000-7000-8000-000000000001',
@@ -86,10 +77,7 @@ function editor(
   };
 }
 
-function EditorLifecycleProbe() {
-  const { editor: current } = useDraftEditorLifecycle();
-  return <output>{current.stage}:{String(current.draft.frozen)}:{current.draft.displayName}</output>;
-}
+const lockedPermissions = { canEdit: false, canValidate: false, canSubmit: false } as const;
 
 const submittedOutcome: Extract<
   WorkshopAuthorSubmitDraftOutcomeTransportV1,
@@ -122,24 +110,55 @@ const submittedOutcome: Extract<
   },
 };
 
-function LifecycleSubmitProbe() {
-  const lifecycle = useDraftEditorLifecycle();
-  useDraftWebMcpStructuralAnchor('release');
-  return (
-    <>
-      <output>
-        {lifecycle.editor.stage}:{String(lifecycle.editor.draft.frozen)}
-      </output>
-      <button type="button" onClick={() => lifecycle.applyReleaseCommand({ command: 'submit_draft', outcome: submittedOutcome })}>
-        apply submission
-      </button>
-    </>
+/** In-memory editor read endpoint: serves the current editor; reads can be held in order. */
+function createEditorServer(initial: Editor) {
+  let current = initial;
+  const reads: string[] = [];
+  const holds: Promise<void>[] = [];
+  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    if (!path.endsWith('/editor')) throw new Error(`Unhandled request ${path}`);
+    reads.push(path);
+    // The read sees the state when it arrives; a held response is delivered later.
+    const body = current;
+    const hold = holds.shift();
+    if (hold) await hold;
+    return Response.json({ schemaVersion: 1, data: body });
+  });
+  return {
+    fetch: fetchStub,
+    reads,
+    serve(next: Editor) { current = next; },
+    /** Holds the next unheld read until the returned release is called. */
+    hold() {
+      let release!: () => void;
+      holds.push(new Promise<void>((resolve) => { release = resolve; }));
+      return () => act(async () => { release(); await Promise.resolve(); });
+    },
+  };
+}
+
+let server: ReturnType<typeof createEditorServer>;
+
+function lifecycleWrapper(initial: Editor) {
+  return ({ children }: Readonly<{ children: ReactNode }>) => (
+    <DraftEditorProvider draftId={initial.draft.draftId} editor={initial} revision={initial.draft.revision}>
+      {children}
+    </DraftEditorProvider>
   );
+}
+
+function renderLifecycle(initial: Editor) {
+  server = createEditorServer(initial);
+  vi.stubGlobal('fetch', server.fetch);
+  return renderHook(() => useDraftEditorLifecycle(), { wrapper: lifecycleWrapper(initial) });
 }
 
 type RegisteredTool = Readonly<{ name: string }>;
 
-function installModelContext(activeTools: Map<string, RegisteredTool>) {
+/** The browser's WebMCP registry: tools stay active until their registration signal aborts. */
+function installModelContext() {
+  const activeTools = new Map<string, RegisteredTool>();
   Object.defineProperty(document, 'modelContext', {
     configurable: true,
     value: {
@@ -154,293 +173,193 @@ function installModelContext(activeTools: Map<string, RegisteredTool>) {
       },
     },
   });
+  return activeTools;
 }
 
-const adapters: Readonly<Record<string, DraftSectionAdapter<Value>>> = {
-  basic: {
-    load: async () => ({ revision: 1, value: { text: 'basic' } }),
-    save: async (_value, revision) => ({ revision: revision + 1, changed: true }),
-  },
-  readme: {
-    load: async () => ({ revision: 1, value: { text: 'readme' } }),
-    save: async (_value, revision) => ({ revision: revision + 1, changed: true }),
-  },
-};
+const sectionAdapter = (text: string): DraftSectionAdapter<Value> => ({
+  load: async () => ({ revision: 1, value: { text } }),
+  save: async (_value, revision) => ({ revision: revision + 1, changed: true }),
+});
 
-function SectionProbe({ sectionId }: Readonly<{ sectionId: 'basic' | 'readme' }>) {
-  const controller = useDraftSection(sectionId, {
-    revision: 1,
-    value: { text: sectionId },
-  }, adapters[sectionId]!);
-  return (
-    <button type="button" onClick={() => controller.update({ text: `${sectionId}-changed` })}>
-      {sectionId}:{controller.snapshot.value.text}
-    </button>
-  );
-}
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, 'modelContext');
+});
 
-function CapturedSectionProbe() {
-  const controller = useDraftSection('basic', {
-    revision: 1,
-    value: { text: 'basic' },
-  }, adapters.basic!);
-  const [completion, setCompletion] = useState('');
-  return (
-    <>
-      <button type="button" onClick={async () => {
-        controller.update({ text: 'changed' });
-        await Promise.resolve();
-        setCompletion(`${controller.snapshot.value.text}/${controller.readSnapshot().value.text}`);
-      }}>
-        Change captured section
-      </button>
-      <output aria-label="Current render value">{controller.snapshot.value.text}</output>
-      <output aria-label="Async completion values">{completion}</output>
-    </>
-  );
-}
-
-function RevisionProbe() {
-  const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
-  return <output>revision:{revision}</output>;
-}
-
-describe('DraftEditorProvider section subscriptions', () => {
-  beforeEach(() => {
-    api.getEditorShell.mockReset();
-  });
-
-  afterEach(() => {
-    Reflect.deleteProperty(document, 'modelContext');
-  });
-
+describe('DraftEditorProvider navigation saves', () => {
   it('keeps dismissed navigation-save progress quiet across language changes', async () => {
-    const saved = deferred<{ revision: number; changed: boolean }>();
-    const adapter = { ...adapters.basic!, save: () => saved.promise };
+    let finishSave!: (result: Readonly<{ revision: number; changed: boolean }>) => void;
+    const adapter: DraftSectionAdapter<Value> = {
+      ...sectionAdapter('basic'),
+      save: () => new Promise((resolve) => { finishSave = resolve; }),
+    };
+    let section!: DraftSectionController<Value>;
     function NavigationProbe() {
-      const section = useDraftSection('basic', { revision: 1, value: { text: 'basic' } }, adapter);
-      return <>
-        <button type="button" onClick={() => section.update({ text: 'changed' })}>Change draft</button>
-        <a href="/next" onClick={(event) => event.preventDefault()}>Leave draft</a>
-        <output aria-label="Save state">{section.snapshot.state}</output>
-      </>;
+      section = useDraftSection('basic', { revision: 1, value: { text: 'basic' } }, adapter);
+      return <a href="/next" onClick={(event) => event.preventDefault()}>Leave draft</a>;
     }
     render(<LocaleProvider><ToastProvider>
       <DraftEditorProvider draftId="draft-navigation" revision={1}><NavigationProbe /></DraftEditorProvider>
     </ToastProvider></LocaleProvider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Change draft' }));
+    act(() => section.update({ text: 'changed' }));
     fireEvent.click(screen.getByRole('link', { name: 'Leave draft' }));
-    await waitFor(() => expect(screen.getByLabelText('Save state')).toHaveTextContent('saving'));
-    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText('Close'));
+    await waitFor(() => expect(section.readSnapshot().state).toBe('saving'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByLabelText(translate(uiMessages, 'en', 'close')));
+
     try {
       act(() => setClientLocale('zh'));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await act(async () => saved.resolve({ revision: 2, changed: true }));
-      expect(screen.getByLabelText('Save state')).toHaveTextContent('clean');
+      await act(async () => finishSave({ revision: 2, changed: true }));
+      expect(section.readSnapshot().state).toBe('clean');
     } finally {
       act(() => setClientLocale('en'));
     }
   });
+});
 
-  it('refreshes the single editor lifecycle owner when the window regains focus', async () => {
+describe('DraftEditorProvider editor lifecycle', () => {
+  it('refreshes the editor lifecycle owner when the window regains focus', async () => {
     const initial = editor();
-    api.getEditorShell.mockResolvedValue(editor({
+    const { result } = renderLifecycle(initial);
+    expect(result.current.editor.draft.displayName).toBe('当前标题');
+    server.serve(editor({
       stage: 'rejected',
-      draft: {
-        ...initial.draft,
-        displayName: '审核后的标题',
-        frozen: true,
-      },
-      permissions: {
-        ...initial.permissions,
-        canEdit: false,
-        canValidate: false,
-        canSubmit: false,
-      },
+      draft: { ...initial.draft, displayName: '审核后的标题', frozen: true },
+      permissions: { ...initial.permissions, ...lockedPermissions },
     }));
-    render(
-      <DraftEditorProvider
-        draftId={initial.draft.draftId}
-        editor={initial}
-        revision={initial.draft.revision}
-      >
-        <EditorLifecycleProbe />
-      </DraftEditorProvider>,
-    );
 
-    expect(screen.getByText('draft:false:当前标题')).toBeVisible();
     window.dispatchEvent(new Event('focus'));
 
-    await waitFor(() => {
-      expect(screen.getByText('rejected:true:审核后的标题')).toBeVisible();
-    });
-    expect(api.getEditorShell).toHaveBeenCalledWith(initial.draft.draftId);
+    await waitFor(() => expect(result.current.editor.stage).toBe('rejected'));
+    expect(result.current.editor.draft).toMatchObject({ displayName: '审核后的标题', frozen: true });
+    expect(server.reads).toEqual([`/workshop/api/drafts/${initial.draft.draftId}/editor`]);
   });
 
-  it('keeps submission frozen when an older editor refresh completes last', async () => {
-    const initial = editor();
-    const oldRefresh = deferred<WorkshopAuthoringEditorReadModelV1>();
-    const submittedRefresh = deferred<WorkshopAuthoringEditorReadModelV1>();
-    api.getEditorShell
-      .mockImplementationOnce(() => oldRefresh.promise)
-      .mockImplementationOnce(() => submittedRefresh.promise);
-    const activeTools = new Map<string, RegisteredTool>();
-    installModelContext(activeTools);
-    render(
-      <DraftEditorProvider
-        draftId={initial.draft.draftId}
-        editor={initial}
-        revision={initial.draft.revision}
-      >
-        <LifecycleSubmitProbe />
-      </DraftEditorProvider>,
-    );
+  describe('when an older editor refresh completes after a submission', () => {
+    async function submitDuringSlowRefresh() {
+      const initial = editor();
+      server = createEditorServer(initial);
+      vi.stubGlobal('fetch', server.fetch);
+      const activeTools = installModelContext();
+      const { result } = renderHook(() => {
+        const lifecycle = useDraftEditorLifecycle();
+        useDraftWebMcpStructuralAnchor('release');
+        return lifecycle;
+      }, { wrapper: lifecycleWrapper(initial) });
+      await act(async () => {
+        await vi.dynamicImportSettled();
+      });
+      await waitFor(() => expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(true));
 
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
-    await waitFor(() => {
-      expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(true);
-      expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(true);
-    });
-    window.dispatchEvent(new Event('focus'));
-    expect(api.getEditorShell).toHaveBeenCalledOnce();
+      const releaseOldRefresh = server.hold();
+      window.dispatchEvent(new Event('focus'));
+      server.serve(editor({
+        stage: 'awaiting_review',
+        draft: { ...initial.draft, frozen: true },
+        submission: {
+          submissionId: submittedOutcome.submission.submissionId,
+          version: submittedOutcome.submission.version,
+          submittedAt: submittedOutcome.submission.submittedAt,
+        },
+        permissions: { ...initial.permissions, ...lockedPermissions },
+      }));
+      act(() => result.current.applyReleaseCommand({ command: 'submit_draft', outcome: submittedOutcome }));
+      await waitFor(() => expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false));
+      await releaseOldRefresh();
+      return { result, activeTools };
+    }
 
-    fireEvent.click(screen.getByRole('button', { name: 'apply submission' }));
-    expect(screen.getByText('awaiting_review:true')).toBeVisible();
-    expect(api.getEditorShell).toHaveBeenCalledTimes(2);
+    it('keeps the draft frozen awaiting review', async () => {
+      const { result } = await submitDuringSlowRefresh();
 
-    const authoritative = editor({
-      stage: 'awaiting_review',
-      draft: { ...initial.draft, frozen: true },
-      submission: {
-        submissionId: submittedOutcome.submission.submissionId,
-        version: submittedOutcome.submission.version,
-        submittedAt: submittedOutcome.submission.submittedAt,
-      },
-      permissions: {
-        ...initial.permissions,
-        canEdit: false,
-        canValidate: false,
-        canSubmit: false,
-      },
+      expect(result.current.editor.stage).toBe('awaiting_review');
+      expect(result.current.editor.draft.frozen).toBe(true);
     });
-    await act(async () => {
-      submittedRefresh.resolve(authoritative);
-      await submittedRefresh.promise;
-    });
-    await waitFor(() => {
+
+    it('keeps the editing tools unregistered', async () => {
+      const { activeTools } = await submitDuringSlowRefresh();
+
       expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
       expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
     });
-
-    await act(async () => {
-      oldRefresh.resolve(initial);
-      await oldRefresh.promise;
-      await Promise.resolve();
-    });
-    expect(screen.getByText('awaiting_review:true')).toBeVisible();
-    expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
-    expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
   });
 
-  it('shares simultaneous publication refreshes and displays their server result', async () => {
-    const initial = editor({
-      stage: 'publishing',
-      draft: { ...editor().draft, frozen: true },
-    });
-    const latest = deferred<WorkshopAuthoringEditorReadModelV1>();
-    api.getEditorShell.mockImplementationOnce(() => latest.promise);
-    render(
-      <DraftEditorProvider
-        draftId={initial.draft.draftId}
-        editor={initial}
-        revision={initial.draft.revision}
-      >
-        <EditorLifecycleProbe />
-      </DraftEditorProvider>,
-    );
+  // One read per trigger burst is a load contract for the editor endpoint.
+  it('shares simultaneous publication refreshes and shows their server result', async () => {
+    const initial = editor({ stage: 'publishing', draft: { ...editor().draft, frozen: true } });
+    const { result } = renderLifecycle(initial);
+    server.serve(editor({ stage: 'published', draft: { ...initial.draft, frozen: true } }));
 
     window.dispatchEvent(new Event('focus'));
     window.dispatchEvent(new Event('online'));
-    expect(api.getEditorShell).toHaveBeenCalledOnce();
 
-    await act(async () => {
-      latest.resolve(editor({
-        stage: 'published',
-        draft: { ...initial.draft, frozen: true },
-      }));
-      await latest.promise;
-    });
-    expect(screen.getByText('published:true:当前标题')).toBeVisible();
+    await waitFor(() => expect(result.current.editor.stage).toBe('published'));
+    expect(server.reads).toHaveLength(1);
   });
 
-  it('does not overlap slow approved-stage polls and stops after a stable stage', async () => {
-    vi.useFakeTimers();
-    try {
-      const initial = editor({ stage: 'approved' });
-      const firstPoll = deferred<WorkshopAuthoringEditorReadModelV1>();
-      api.getEditorShell
-        .mockImplementationOnce(() => firstPoll.promise)
-        .mockResolvedValue(editor({ stage: 'published' }));
-      render(
-        <DraftEditorProvider
-          draftId={initial.draft.draftId}
-          editor={initial}
-          revision={initial.draft.revision}
-        >
-          <EditorLifecycleProbe />
-        </DraftEditorProvider>,
-      );
+  describe('approved-stage polling', () => {
+    it('does not start another poll while a slow one is still pending', async () => {
+      vi.useFakeTimers();
+      renderLifecycle(editor({ stage: 'approved' }));
+      server.hold();
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(20_000);
       });
-      expect(api.getEditorShell).toHaveBeenCalledOnce();
 
+      expect(server.reads).toHaveLength(1);
+    });
+
+    it('shows the published stage and stops polling once the stage is stable', async () => {
+      vi.useFakeTimers();
+      const { result } = renderLifecycle(editor({ stage: 'approved' }));
+      const releaseFirstPoll = server.hold();
       await act(async () => {
-        firstPoll.resolve(initial);
-        await firstPoll.promise;
         await vi.advanceTimersByTimeAsync(5_000);
       });
-      expect(api.getEditorShell).toHaveBeenCalledTimes(2);
-      expect(screen.getByText('published:false:当前标题')).toBeVisible();
+      server.serve(editor({ stage: 'published' }));
+      await releaseFirstPoll();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(15_000);
       });
-      expect(api.getEditorShell).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
+
+      expect(result.current.editor.stage).toBe('published');
+      expect(server.reads).toHaveLength(2);
+    });
   });
+});
+
+describe('DraftEditorProvider sections', () => {
+  function renderSections() {
+    return renderHook(() => ({
+      basic: useDraftSection('basic', { revision: 1, value: { text: 'basic' } }, sectionAdapter('basic')),
+      readme: useDraftSection('readme', { revision: 1, value: { text: 'readme' } }, sectionAdapter('readme')),
+      revision: useDraftCoordinatorSelector((snapshot) => snapshot.revision),
+    }), {
+      wrapper: ({ children }) => <DraftEditorProvider draftId="draft-1" revision={1}>{children}</DraftEditorProvider>,
+    });
+  }
 
   it('keeps section values isolated while editing without advancing the saved revision', () => {
-    render(
-      <DraftEditorProvider draftId="draft-1" revision={1}>
-        <SectionProbe sectionId="basic" />
-        <SectionProbe sectionId="readme" />
-        <RevisionProbe />
-      </DraftEditorProvider>,
-    );
+    const { result } = renderSections();
 
-    fireEvent.click(screen.getByRole('button', { name: 'basic:basic' }));
+    act(() => result.current.basic.update({ text: 'basic-changed' }));
 
-    expect(screen.getByRole('button', { name: 'basic:basic-changed' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'readme:readme' })).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('revision:1');
+    expect(result.current.basic.snapshot.value.text).toBe('basic-changed');
+    expect(result.current.readme.snapshot.value.text).toBe('readme');
+    expect(result.current.revision).toBe(1);
   });
 
-  it('keeps render snapshots fixed while imperative completion reads stay current', async () => {
-    render(
-      <DraftEditorProvider draftId="draft-1" revision={1}>
-        <CapturedSectionProbe />
-      </DraftEditorProvider>,
-    );
+  it('keeps a captured render snapshot fixed while imperative reads stay current', () => {
+    const { result } = renderSections();
+    const captured = result.current.basic;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Change captured section' }));
+    act(() => captured.update({ text: 'changed' }));
 
-    expect(screen.getByLabelText('Current render value')).toHaveTextContent('changed');
-    await waitFor(() => expect(screen.getByLabelText('Async completion values')).toHaveTextContent('basic/changed'));
+    expect(captured.snapshot.value.text).toBe('basic');
+    expect(captured.readSnapshot().value.text).toBe('changed');
+    expect(result.current.basic.snapshot.value.text).toBe('changed');
   });
 });

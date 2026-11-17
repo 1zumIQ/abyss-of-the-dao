@@ -215,10 +215,8 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       new WorkshopTavernApplyPlanError('plan-invalid', 'regex-ownership-ambiguous'),
     );
 
-    expect(recheck.ui?.error.retryable).toBe(true);
-    expect(presentWorkshopPreviewUiMessage(recheck.ui!.error.message, 'en')).toMatch(/Check again/u);
-    expect(reread.ui?.error.retryable).toBe(false);
-    expect(presentWorkshopPreviewUiMessage(reread.ui!.error.message, 'en')).toMatch(/Read the character again/u);
+    expect(recheck.ui?.error).toMatchObject({ retryable: true, message: { kind: 'tavern-plan-rejection', next: 'recheck' } });
+    expect(reread.ui?.error).toMatchObject({ retryable: false, message: { kind: 'tavern-plan-rejection', next: 'reread' } });
     expect(reread.report?.projection).toMatchObject({ reason: 'regex-ownership-ambiguous', retryable: false });
   });
 
@@ -293,16 +291,16 @@ describe('local input and download recovery', () => {
     expect(local.report).not.toBeNull();
   });
   it.each([
-    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'Re-export'],
-    ['LOCAL_SNAPSHOT_INVALID_JSON', 'Re-export'],
-    ['LOCAL_SNAPSHOT_FILE_READ_FAILED', 'Select it again'],
-    ['LOCAL_SNAPSHOT_CARD_INVALID', 'exported'],
-  ] as const)('keeps %s actionable without remote reporting', (reason, fragment) => {
+    'LOCAL_SNAPSHOT_INVALID_UTF8',
+    'LOCAL_SNAPSHOT_INVALID_JSON',
+    'LOCAL_SNAPSHOT_FILE_READ_FAILED',
+    'LOCAL_SNAPSHOT_CARD_INVALID',
+  ] as const)('keeps %s actionable without remote reporting', (reason) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
       category: 'input', code: 'CARD_INVALID', stage: null, reason,
     }));
-    expect(text(result)).toContain(fragment);
-    expect(result.ui?.error.code).toBe(reason);
+    // The input message names its own reason, so the UI words what to do about that file.
+    expect(result.ui?.error).toMatchObject({ code: reason, message: { kind: 'input', reason } });
     expect(result.report).toBeNull();
   });
 
@@ -320,11 +318,11 @@ describe('local input and download recovery', () => {
     expect(result.ui?.error).toMatchObject({
       retryable: false,
       profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
+      message: { kind: 'profile-limit', violation: { budget: 'entries', actual: 10_241, limit: 10_240 } },
     });
-    expect(text(result)).toContain("Too much content");
+    // The numbers are interpolated into the copy, grouped.
     expect(text(result)).toContain('10,241');
     expect(text(result)).toContain('10,240');
-    expect(text(result)).not.toContain("Retry");
     expect(result.report).toBeNull();
   });
 
@@ -351,11 +349,9 @@ describe('local input and download recovery', () => {
       stage: 'release-document-load',
       retryable: false,
       profileViolation: { budget: 'releases', actual: 769, limit: 768 },
+      message: { kind: 'profile-limit', violation: { budget: 'releases', actual: 769, limit: 768 } },
     });
-    expect(text(result)).toContain("Too much content");
-    expect(text(result)).toContain("Installed extensions");
     expect(text(result)).toContain('769');
-    expect(text(result)).not.toContain("Retry");
   });
 
   it('presents the exceeded budget in the active locale', () => {
@@ -384,8 +380,9 @@ describe('local input and download recovery', () => {
       },
     }));
 
-    expect(text(result)).toContain("Extensions and components");
+    expect(result.ui?.error.message).toMatchObject({ kind: 'profile-limit', violation: { budget: 'graphNodes' } });
     expect(text(result)).toContain('1,537');
+    // The budget reads as countable content, never as its internal name.
     expect(text(result)).not.toContain('graphNodes');
     expect(result.ui?.error.retryable).toBe(false);
   });

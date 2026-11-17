@@ -23,6 +23,11 @@ export default {
   ],
   testSupportEntries: [
     {
+      id: 'script-review.test.messages',
+      entryFile: 'packages/script-review/testing/messages.ts',
+      importPath: '@daoyuan/script-review/testing/messages',
+    },
+    {
       id: 'script-review.test.report-fixtures',
       entryFile: 'packages/script-review/testing/report-fixtures.ts',
       importPath: '@daoyuan/script-review/testing/report-fixtures',

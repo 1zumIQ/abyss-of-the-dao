@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
 import type {
   SampleFrame,
   SampleReport,
@@ -35,9 +36,9 @@ async function openDirectory(page: Page, query = '') {
 
 async function sampleClick(page: Page, name: string): Promise<SampleReport> {
   await page.getByRole('button', { name, exact: true }).click();
-  // The fixture arms the sample inside the click handler and finishes after 1.5s;
-  // wait it out instead of polling, so the measurement is not interleaved with reads.
-  await page.waitForTimeout(1_900);
+  // The fixture arms the sample inside the click handler and records it when it finishes; check for it
+  // only twice a second so reads barely interleave with the measurement.
+  await page.waitForFunction((label) => window.__directorySample?.label === label, name, { polling: 500, timeout: 10_000 });
   const sample = await page.evaluate(() => window.__directorySample);
   if (!sample) throw new Error(`Sample for ${name} was not recorded`);
   expect(sample.label).toBe(name);
@@ -105,7 +106,8 @@ test('directory reorder animates the cards and stays within the interaction budg
   });
   for (let step = 0; step < 8; step += 1) {
     await page.mouse.wheel(0, 200);
-    await page.waitForTimeout(60);
+    // Let the scroll paint before the next notch, as a reader's wheel does.
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
   await expect.poll(() => page.evaluate(() => window.__directorySample?.label ?? null)).toBe('scroll');
   const scroll = await page.evaluate(() => window.__directorySample);
@@ -120,7 +122,7 @@ test('mobile icon segments use the shared control height', async ({ page }) => {
   const sortControl = page.locator('.c-directory-sort--mobile');
   const box = await sortControl.boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.height).toBe(40);
+  expect(Math.abs(box!.height - await tokenLength(page, '--navigation-control-size-mobile'))).toBeLessThanOrEqual(0.5);
 });
 
 test('filtering a download ranking reuses known counts without hiding the grid', async ({ page }) => {
