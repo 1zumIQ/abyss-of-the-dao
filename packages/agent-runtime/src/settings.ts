@@ -10,22 +10,26 @@ import { agentSdkRevisionSchema } from '@daoyuan/agent-runtime/sdk';
  * shared, so every task's settings are edited and validated the same way.
  */
 
-/** How an Agent reaches its model: three direct provider APIs or Cloudflare AI Gateway. */
+/** How an Agent reaches its model: directly, through the Gateway catalog, or through a native Gateway endpoint. */
 export const agentAccessSchema = z.enum([
   'openai-compatible',
   'openai-responses',
   'anthropic',
   'ai-gateway',
+  'ai-gateway-anthropic',
 ]);
 
 export type AgentAccess = z.infer<typeof agentAccessSchema>;
+
+const ANTHROPIC_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 /** Reasoning effort each access method's provider options accept. */
 const EFFORTS = Object.freeze({
   'openai-compatible': ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
   'openai-responses': ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  anthropic: ['low', 'medium', 'high', 'xhigh', 'max'],
+  anthropic: ANTHROPIC_EFFORTS,
   'ai-gateway': ['low', 'medium', 'high'],
+  'ai-gateway-anthropic': ANTHROPIC_EFFORTS,
 } as const satisfies Record<AgentAccess, readonly string[]>);
 
 const slugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/u);
@@ -119,7 +123,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     gateway: slugSchema.nullable(),
   }).superRefine((row, context) => {
     const issue = (column: string, message: string) => context.addIssue({ code: 'custom', path: [column], message });
-    if (row.access === 'ai-gateway') {
+    if (row.access === 'ai-gateway' || row.access === 'ai-gateway-anthropic') {
       // AI Gateway holds the provider credentials and has no base URL of its own.
       if (row.base_url !== null) issue('base_url', 'AI Gateway access has no base URL');
       if (row.api_key_secret !== null) issue('api_key_secret', 'AI Gateway access needs no key');
@@ -186,6 +190,10 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     }
     // AI Gateway names models by catalog ID (`<author>/<model>`) or Workers AI ID (`@cf/...`).
     if (provider.data.access === 'ai-gateway' && !agent.data.model.includes('/')) {
+      return { kind: 'invalid', problems: ['agent.model'] };
+    }
+    // The Anthropic endpoint takes vendor model IDs, without a Gateway catalog prefix.
+    if (provider.data.access === 'ai-gateway-anthropic' && agent.data.model.includes('/')) {
       return { kind: 'invalid', problems: ['agent.model'] };
     }
     return {

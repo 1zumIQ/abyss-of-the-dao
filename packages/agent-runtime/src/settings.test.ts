@@ -24,6 +24,15 @@ const taskB = createAgentSettingsPolicy({
 });
 
 describe('createAgentSettingsPolicy', () => {
+  it.each([
+    ['claude-sonnet-5-5', { kind: 'configured' }],
+    ['anthropic/claude-sonnet-5.5', { kind: 'invalid', problems: ['agent.model'] }],
+  ])('expects a vendor model ID for native Anthropic Gateway access: %s', (model, expected) => {
+    const native = { ...provider, access: 'ai-gateway-anthropic', api_key_secret: null, gateway: 'wiki' };
+    expect(taskA.decode(rows({ agent: { ...agent, model, effort: 'medium' }, providers: [native] })))
+      .toMatchObject(expected);
+  });
+
   it('decodes rows under its own limits and key secret prefix', () => {
     const decoded = taskA.decode(rows());
     expect(decoded).toMatchObject({

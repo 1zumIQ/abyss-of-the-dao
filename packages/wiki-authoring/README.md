@@ -16,5 +16,6 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
+| WikiSummaryAgent settings | Unversioned operator-edited SQLite rows | The Workshop Durable Object holds the provider and model selection. `agent-runtime/settings` reads existing access modes and accepts `ai-gateway-anthropic` with a vendor model ID. Select a supported provider and model before rolling back to a Worker that predates the new access mode. |
 | Wiki publication Workflow input | initial v1, unreleased | The task of one run: `publish` with the origin that requested it, `retain`, or `takedown` with the package and entry. Queued instances keep it across a deployment; no Production instance has been created, so the origin and the takedown task were added in place. An input this version cannot read fails its run without a step. `wiki-authoring/publication` |
 | Wiki generation Workflow input | initial v1, unreleased | One lane of a run: the run, lane, package, release, actor and entry groups, and whether the run rewrites. Queued instances keep it across a deployment; no Production instance has been created, so `rewrite` was added in place, and an input without it reads as no rewrite. An input this version cannot read fails its run without a step. `wiki-authoring/agent/generation` |

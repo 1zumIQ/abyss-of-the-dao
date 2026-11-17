@@ -41,7 +41,7 @@ the target's Workshop as the operator (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN` or
 | `storage wiki-sdk publish --target <t> --commit <sha> [--apply]` | Publishes a Wiki SDK commit to the private bucket |
 
 A target whose Wrangler environment binds no namespace ID blocks `publish`,
-`status` and `takedown`. Production does until its namespace exists.
+`status` and `takedown`.
 
 ## Publication
 
@@ -214,9 +214,9 @@ they do after retention.
 ## Source switch
 
 `DAOYUAN_WIKI_DATASET_SOURCE` on the Wiki Worker selects `kv` or `assets`
-(the default: the catalog compiled into the deployment). Preview reads `kv`.
-Production and local development read `assets`. The switch exists for one
-Production release and is removed, with the asset loaders, after it.
+(the default: the catalog compiled into the deployment). Preview and
+Production read `kv`. Local development defaults to `assets`. Retire the
+switch and the asset loaders after the first Production release using KV.
 
 Set or remove the variable on the Worker (dashboard: Settings, Variables and
 Secrets), not in `wrangler.jsonc`, which local development also runs. Through
@@ -278,7 +278,14 @@ the target has all of:
    object (Cloudflare's Durable Object data studio), the `agent` row naming
    the provider, the model and the published commit as `sdk_revision`.
 3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
-   AI Gateway for `ai-gateway` access.
+   AI Gateway. Use `ai-gateway` with a Gateway catalog model ID, or
+   `ai-gateway-anthropic` with an official Anthropic model ID such as
+   `claude-opus-5-5`. The latter uses Anthropic's native protocol and the key
+   registered on the Gateway. Changing to another Claude model only changes
+   the `agent.model` row.
+
+Before rolling back to a Workshop Worker that predates `ai-gateway-anthropic`,
+select a provider row and model ID supported by that Worker.
 
 ```bash
 pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit>          # Plan the upload
