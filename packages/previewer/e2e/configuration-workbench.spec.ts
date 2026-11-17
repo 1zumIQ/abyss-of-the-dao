@@ -135,6 +135,48 @@ function commandBarTask(page: Page) {
   return page.locator('[class*="commandBar__task"]');
 }
 
+test('the browse rail expands and collapses with visible snapshot motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(fixture.origin);
+  const rail = page.getByRole('complementary', { name: browseName });
+  await expect(rail).toHaveAttribute('data-expanded', 'false');
+
+  for (const expanded of [true, false]) {
+    const motion = await page.evaluate(async () => {
+      const control = Reflect.get(window, 'configurationRailToggle') as { onToggle(): void };
+      const startViewTransition = document.startViewTransition.bind(document);
+      let transition: ViewTransition | undefined;
+      document.startViewTransition = (callback) => {
+        transition = startViewTransition(callback);
+        document.startViewTransition = startViewTransition;
+        return transition;
+      };
+      control.onToggle();
+      if (!transition) throw new Error('The Browse rail changed without a view transition');
+      await transition.ready;
+      const snapshotAnimation = (pseudoElement: string) => {
+        const animation = document.getAnimations().find((candidate) => (
+          candidate.effect instanceof KeyframeEffect
+          && candidate.effect.pseudoElement === pseudoElement
+        ));
+        if (!animation || animation.playState !== 'running' || !(animation.effect instanceof KeyframeEffect)) {
+          throw new Error(`The ${pseudoElement} snapshot is not animating`);
+        }
+        return animation.effect.getKeyframes();
+      };
+      const [railFrom, railTo] = snapshotAnimation('::view-transition-group(configuration-rail)');
+      const [mapFrom, mapTo] = snapshotAnimation('::view-transition-group(configuration-map)');
+      const [revealFrom, revealTo] = snapshotAnimation('::view-transition-new(configuration-rail)');
+      await transition.finished;
+      return { railFrom, railTo, mapFrom, mapTo, revealFrom, revealTo };
+    });
+    expect(motion.railFrom.width).not.toBe(motion.railTo.width);
+    expect(motion.mapFrom.transform).not.toBe(motion.mapTo.transform);
+    expect(motion.revealFrom.clipPath).not.toBe(motion.revealTo.clipPath);
+    await expect(rail).toHaveAttribute('data-expanded', String(expanded));
+  }
+});
+
 // A desktop with the browse rail open, a laptop and the 64rem tablet where the rail folds.
 for (const size of [{ width: 1600, height: 1000 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
   test(`the folded overview fits the workbench without page scroll at ${size.width}px`, async ({ page }) => {
