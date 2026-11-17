@@ -480,8 +480,6 @@
   border-radius: var(--radius-full);
   background: var(--background);
   box-shadow: var(--segment-track-shadow);
-  backdrop-filter: blur(0.5rem) saturate(130%);
-  -webkit-backdrop-filter: blur(0.5rem) saturate(130%);
 }
 
 /* The indicator spans the active segment; segment widths follow the cell

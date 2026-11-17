@@ -45,6 +45,7 @@ import {
   configurationGroupName,
   configurationGroupStatus,
   configurationItemFacts,
+  configurationItemRemoving,
   configurationItemStatusText,
   configurationItemVersion,
   configurationRangeText,
@@ -293,11 +294,14 @@ export function ConfigurationMap({
 }: ConfigurationMapProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
-  const layout = useMemo(() => (
-    variant === 'phone'
-      ? layoutConfigurationMap(overview.nodes, overview.edges, configurationMapPhoneGeometry)
-      : layoutConfigurationMap(overview.nodes, overview.edges)
-  ), [overview, variant]);
+  // A focus anchors on its item: what conflicts with it sits directly under it, as the boards draw the focus.
+  const anchorId = focus ? selectedId : null;
+  const layout = useMemo(() => layoutConfigurationMap(
+    overview.nodes,
+    overview.edges,
+    variant === 'phone' ? configurationMapPhoneGeometry : undefined,
+    { anchorId },
+  ), [anchorId, overview, variant]);
   const nodeSize = variant === 'phone' ? configurationMapPhoneGeometry : configurationMapNodeSize;
   const canvasRef = useRef<HTMLDivElement | null>(null);
   // The part of the canvas a fit uses: on a phone, what the dock, tab bar or a half-height sheet leaves clear.
@@ -529,6 +533,7 @@ export function ConfigurationMap({
       phone ? { missing: missingCountOf.get(node.id) ?? 0 } : null,
     );
     const version = configurationItemVersion(node.node);
+    const removing = configurationItemRemoving(node.node, node.status);
     return (
       <button
         {...common}
@@ -539,7 +544,7 @@ export function ConfigurationMap({
         key={node.id}
       >
         <span className={styles.card__top}>
-          <span aria-hidden="true" className={styles.dot} data-tone={node.status} />
+          <span aria-hidden="true" className={styles.dot} data-tone={removing ? 'inactive' : node.status} />
           <TypeIcon aria-hidden="true" className={styles.card__icon} />
           <span className={styles.card__name}>{name}</span>
           {node.type === 'dlc' || node.type === 'mod' || node.type === 'core'
@@ -548,7 +553,7 @@ export function ConfigurationMap({
         </span>
         <span className={styles.card__status}>
           {version ? <code>{version}</code> : null}
-          <span data-tone={node.status}>{status}</span>
+          <span data-tone={removing ? 'removed' : node.status}>{status}</span>
         </span>
         <span className={styles.card__facts}>{configurationItemFacts(node, t)}</span>
       </button>

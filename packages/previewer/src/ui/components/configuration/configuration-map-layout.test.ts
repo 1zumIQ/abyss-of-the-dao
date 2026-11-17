@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { foldConfigurationGraph } from '@daoyuan/previewer/view-model';
+import { focusConfigurationGraph, foldConfigurationGraph } from '@daoyuan/previewer/view-model';
 
 import {
   configurationTestIds as ids,
@@ -33,6 +33,30 @@ describe('layoutConfigurationMap', () => {
   it('puts a missing requirement just right of what requires it', () => {
     const stub = overview.nodes.find((node) => node.kind === 'missing')!;
     expect(column(stub.id)).toBe(column(ids.lingshou) + 1);
+  });
+
+  it('heads its column with a missing requirement', () => {
+    const stub = overview.nodes.find((node) => node.kind === 'missing')!;
+    expect(layout.nodes.get(stub.id)!.row).toBe(0);
+  });
+
+  it('puts what conflicts with a focus’s item directly under it, in its column', () => {
+    const focus = focusConfigurationGraph(heavyConfigurationGraph(), ids.qingyun, 2);
+    for (const geometry of [undefined, configurationMapPhoneGeometry]) {
+      const focused = layoutConfigurationMap(focus.nodes, focus.edges, geometry, { anchorId: ids.qingyun });
+      const qingyun = focused.nodes.get(ids.qingyun)!;
+      const leijie = focused.nodes.get(ids.leijie)!;
+      expect(leijie.column).toBe(qingyun.column);
+      expect(leijie.row).toBe(qingyun.row + 1);
+      const stub = focus.nodes.find((node) => node.kind === 'missing');
+      if (stub) expect(focused.nodes.get(stub.id)!.row).toBe(0);
+      for (const edge of focus.edges) {
+        if (edge.kind !== 'dependency' && edge.kind !== 'bundle') continue;
+        const source = focused.nodes.get(edge.sourceId)!;
+        const target = focused.nodes.get(edge.targetId)!;
+        if (source.column !== target.column) expect(source.column).toBeLessThan(target.column);
+      }
+    }
   });
 
   it('keeps conflicting items in one column next to each other', () => {
