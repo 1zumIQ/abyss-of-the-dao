@@ -84,7 +84,7 @@ export function ReleaseGovernance({
         pkg={pkg}
       />
 
-      <section aria-label={translateCopy("packagegovernance.versions")} className="l-stack">
+      <section aria-label={translateCopy("packagegovernance.versions")} className="c-admin-versions">
         <p className="c-admin-section-lead">{translateCopy("releasegovernance.sectionLead")}</p>
         {releases.items.length === 0 ? (
           <p className="c-empty-note">{translateCopy("thisPackageHasNoPublishedVersions")}</p>
@@ -135,13 +135,6 @@ export function ReleaseGovernance({
                       <td>{status(release)}</td>
                       <td>
                         {formatAdministrationDateTime(release.availabilityUpdatedAt, locale)}
-                        {release.withdrawnBy === null ? null : (
-                          <span className="c-admin-version__by">
-                            {translateCopy("releasegovernance.withdrawnBy", {
-                              name: release.withdrawnBy.displayName,
-                            })}
-                          </span>
-                        )}
                       </td>
                       <td data-cell="actions">
                         <div className="c-admin-table__actions">

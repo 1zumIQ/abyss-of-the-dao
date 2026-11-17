@@ -56,12 +56,21 @@ function TestDrawer({ open, onOpenChange, eyebrow, title, closeLabel, footer, ch
   </section>;
 }
 
-function TestReturnActions() {
-  return <a href="/dashboard">Return to dashboard</a>;
+/** The delivery's failure state, reduced to the facts it is handed and its actions. */
+function TestDataFailure({ failure, onRetry }: ComponentProps<NotificationAdministrationHost['DataFailure']>) {
+  return <section role="alert" aria-label="Data failure">
+    <p>{`Error code：${failure.code ?? 'none'}`}</p>
+    {failure.code === 'UNAUTHENTICATED' ? <button type="button">Sign in</button> : null}
+    <button type="button" onClick={onRetry}>{onRetry ? 'Try again' : 'Reload page'}</button>
+  </section>;
 }
 
-function TestLoginAction() {
-  return <button type="button">Sign in</button>;
+/** The delivery's stale note over the content it keeps, with the content's actions paused. */
+function TestStaleData({ failure, subject, onRetry, children }: ComponentProps<NotificationAdministrationHost['StaleData']>) {
+  return <>
+    {failure ? <p role="alert">{`Couldn’t refresh the ${subject}: ${failure.code ?? 'none'}`}<button type="button" onClick={onRetry}>Retry</button></p> : null}
+    <fieldset disabled={failure !== null}>{children}</fieldset>
+  </>;
 }
 
 function useTestSessionKey(): string | null {
@@ -73,8 +82,8 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
   Frame: TestFrame,
   Loading: TestLoading,
   Drawer: TestDrawer,
-  ReturnActions: TestReturnActions,
-  LoginAction: TestLoginAction,
+  DataFailure: TestDataFailure,
+  StaleData: TestStaleData,
   FailureDetails: TestFailureDetails,
   useSessionKey: useTestSessionKey,
   describeFailure: (facts, operation) => ({

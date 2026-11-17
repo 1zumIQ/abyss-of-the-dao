@@ -86,6 +86,7 @@ import {
   configurationGroupFacts,
   configurationGroupName,
   configurationGroupTitle,
+  configurationItemRemoving,
   configurationItemStatusText,
   configurationItemVersion,
   configurationMissingTarget,
@@ -671,6 +672,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       end: listRowEnd(node, status),
       hasUpdate: node.availableUpdateVersion !== null,
       publisherKey: publisher,
+      removing: configurationItemRemoving(node, status),
     };
   }, [labelOf, nodesById, statuses, t]);
   const listView = useMemo(() => {

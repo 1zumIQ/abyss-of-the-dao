@@ -472,6 +472,13 @@
   white-space: nowrap;
 }
 
+/* Toolbar buttons press down to 92%, like the top bar's icons. */
+.c-filter-panel__scroll-top:active:not(:disabled),
+.c-filter-panel__portrait-option:active:not(:disabled),
+.c-filter-panel__favorites:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
 .c-filter-panel__desktop {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

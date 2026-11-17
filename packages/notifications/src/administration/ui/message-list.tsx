@@ -255,8 +255,10 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   const retractDetails = client.failureDetails(retractError, 'retract_notifications');
   const unconfirmed = retractError instanceof NotificationAdministrationClientError && retractError.outcomeUnknown;
 
-  return <ListState state={state} operation="list_messages" onAccessFailure={onAccessFailure}>
-    {data ? <>
+  return <ListState
+    state={state}
+    onAccessFailure={onAccessFailure}
+    head={data ? <>
       {renderTabs(data.tabs)}
       {retracted !== null ? <p className="c-workshop-notice" data-tone="success" role="status">{copy('retracted', { count: number(retracted) })}</p> : null}
       <AdministrationToolbar>
@@ -294,6 +296,9 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
           { count: number(data.total) },
         )}</AdministrationCount>
       </AdministrationToolbar>
+    </> : null}
+  >
+    {data ? <>
       {selectionCount > 0 ? <div aria-label={copy('selection')} className="c-admin-bulkbar" role="region">
         <span className="c-admin-bulkbar__count">
           {selected.all ? copy('allSelected', { count: number(data.total) }) : copy('selected', { count: number(selectionCount) })}

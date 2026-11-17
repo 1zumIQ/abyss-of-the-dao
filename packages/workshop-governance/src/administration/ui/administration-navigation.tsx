@@ -274,7 +274,7 @@ function useManagementNavigationMenu(
 
   const label = translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings");
   // The ⋯ button takes the menu's own name, as the boards give it.
-  return { label, triggerLabel: () => label, items };
+  return { label, triggerLabel: () => label, items, variant: 'administration' };
 }
 
 /** Desktop rail: destinations grouped by job; the current one carries aria-current. */
@@ -390,7 +390,11 @@ export function ManagementPage({
       <div className="c-admin-layout__nav">
         <AdministrationNavigation section={section} />
       </div>
-      <div aria-busy={busy || undefined} className="c-admin-layout__main l-page">
+      <div
+        aria-busy={busy || undefined}
+        className="c-admin-layout__main l-page"
+        data-head={entityHead ? 'entity' : 'page'}
+      >
         {entityHead ? (
           <>
             <MobileShellChrome menu={entityChrome?.menu ?? mobileMenu} search={search} title={title} />

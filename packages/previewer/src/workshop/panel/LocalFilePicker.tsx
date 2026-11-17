@@ -5,7 +5,7 @@ import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-m
 
 import { Button } from '@daoyuan/ui/button';
 import { MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
-import { FileText, FolderOpen } from 'lucide-react';
+import { FileIcon, FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
@@ -111,7 +111,7 @@ export function LocalFilePicker({
   // The file's name, then what replacing it does, or the format before a card is read.
   const details = (
     <p className={styles.fileStrip}>
-      <FileText aria-hidden="true" className={styles.fileIcon} />
+      <FileIcon aria-hidden="true" className={styles.fileIcon} />
       <span aria-live="polite" className={styles.fileName} id={statusId}>
         <strong>
           {selectedFileName

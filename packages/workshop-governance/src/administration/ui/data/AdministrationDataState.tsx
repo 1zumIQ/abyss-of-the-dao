@@ -42,7 +42,7 @@ export function isAdministrationRecordMissing(error: unknown): boolean {
 }
 
 /** How a list or record names itself while a failed refresh pauses it; see StaleData. */
-type AdministrationStaleCopy =Readonly<{
+type AdministrationStaleCopy = Readonly<{
   /** "list" in "Showing the list from 9:41 AM". */
   subject?: string;
   /** What is paused: "Refreshing failed, so unlisting and restoring are paused until it works." */
@@ -118,7 +118,8 @@ export function AdministrationDataState<Data>({
   );
 }
 
-function AdministrationStaleData({
+/** Content a failed refresh keeps readable, under the administration note, with its actions paused. */
+export function AdministrationStaleData({
   children,
   error,
   reset,
