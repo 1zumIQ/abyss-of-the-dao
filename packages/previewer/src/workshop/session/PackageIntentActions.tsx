@@ -282,6 +282,9 @@ export function DirectoryPackageIntentAction({
     : undefined;
   const otherActions = secondaryActions.filter((action) => action !== cancelInstall);
   const installedMark = primary?.intent == null && selection.actual && selection.proposed;
+  // A plain Install on a directory card waits for the card's hover or focus on desktop, as in production.
+  const revealInstallOnHover = !selection.actual && !selection.proposed && !selection.hardPinned
+    && primary?.intent?.operation === 'add-unlocked' && command.state.status === 'idle';
   const actionBarRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
   const fullUtilitiesRef = useRef<HTMLSpanElement>(null);
@@ -368,6 +371,7 @@ export function DirectoryPackageIntentAction({
           className="c-action-button"
           size="sm"
           data-tone={primary.icon === 'update' ? 'update' : undefined}
+          data-reveal-on-hover={revealInstallOnHover || undefined}
           aria-busy={pending}
           title={pending ? t("updating_installation_plan") : primary?.label}
           type="button"

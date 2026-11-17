@@ -6,6 +6,7 @@ import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-mes
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
 import { cn } from '@daoyuan/ui/cn';
+import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { IdCard } from 'lucide-react';
 import {
   useCallback,
@@ -20,6 +21,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   configurationCategories,
@@ -381,7 +383,19 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   const wideRail = containerBreakpoints ? wideBody : wideViewport;
   const [railPreference, setRailPreference] = useState<boolean | null>(null);
   const railExpanded = railPreference ?? wideRail;
-  const toggleRail = () => setRailPreference(!railExpanded);
+  const workRef = useRef<HTMLDivElement | null>(null);
+  // Folding the rail runs as a view transition, so its snapshots slide and fade instead of the grid re-laying out
+  // (and the map refitting) every frame; the attribute scopes the snapshot names to this one change.
+  const toggleRail = () => {
+    const work = workRef.current;
+    work?.setAttribute('data-rail-motion', '');
+    const transition = animateGridReflow(() => flushSync(() => setRailPreference(!railExpanded)));
+    if (!transition) {
+      work?.removeAttribute('data-rail-motion');
+      return;
+    }
+    void transition.finished.finally(() => work?.removeAttribute('data-rail-motion')).catch(() => undefined);
+  };
   // One collapse control: the top bar's leading toggle opens and collapses the Browse rail.
   useRailToggle(phone ? null : {
     expanded: railExpanded,
@@ -990,7 +1004,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   return (
     <div className={styles.body} data-breakpoints={containerBreakpoints ? 'container' : undefined} ref={bodyRef}>
       {commandBar?.({ openChecks })}
-      <div className={styles.work} data-rail={railExpanded ? 'expanded' : 'collapsed'}>
+      <div className={styles.work} data-rail={railExpanded ? 'expanded' : 'collapsed'} ref={workRef}>
         <ConfigurationBrowseRail
           categories={hasCard ? categories : null}
           expanded={railExpanded}

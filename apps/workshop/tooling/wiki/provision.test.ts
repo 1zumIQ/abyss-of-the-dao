@@ -20,10 +20,7 @@ describe('Wiki publication destination', () => {
   });
 
   it('blocks Production until it binds a namespace', async () => {
-    await expect(readWikiPublicationDestination(workshopRoot, 'production')).rejects.toMatchObject({
-      status: 'blocked',
-      message: expect.stringContaining('not configured for production'),
-    });
+    await expect(readWikiPublicationDestination(workshopRoot, 'production')).rejects.toMatchObject({ status: 'blocked' });
   });
 
   it('fails on an unparsable configuration', async () => {
@@ -41,5 +38,7 @@ it('starts operator runs with the persisted Workflow input', () => {
     .toMatchObject({ success: true, data: { data: { task: 'takedown', entry } } });
   // The Workflow would refuse the run; the command fails before it starts one.
   expect(() => workshopWikiPublication.workflowParams({ task: 'takedown', entry: { ...entry, packageId: 'pack' } }))
-    .toThrow();
+    .toThrow(expect.objectContaining({
+      name: 'ZodError', issues: [expect.objectContaining({ path: ['data', 'entry', 'packageId'] })],
+    }));
 });

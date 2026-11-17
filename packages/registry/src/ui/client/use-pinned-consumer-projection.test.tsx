@@ -1,18 +1,14 @@
 /** @vitest-environment jsdom */
 
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
-import { useMemo } from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { useMemo, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopConsumerRegistryQueryV1 } from '@daoyuan/registry/client';
+import type {
+  WorkshopConsumerRegistryQueryResultV1,
+  WorkshopConsumerRegistryQueryV1,
+} from '@daoyuan/registry/client';
 import {
   consumerDirectoryPageCodec,
   consumerPublisherPageCodec,
@@ -22,24 +18,57 @@ import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
 } from '@daoyuan/registry/domain/contracts';
+import {
+  WorkshopConsumerRegistryContext,
+  type WorkshopConsumerRegistryContextValue,
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import {
   usePinnedDirectoryProjection,
   usePinnedPublisherProjection,
 } from './use-pinned-consumer-projection';
 
-const mockedRegistry = vi.hoisted(() => ({
-  query: vi.fn(),
-  retry: vi.fn(),
-  value: {} as Record<string, unknown>,
-}));
+type QueryOutcome = Readonly<{ resolve(result: WorkshopConsumerRegistryQueryResultV1): void; reject(reason: unknown): void }>;
 
-vi.mock(
-  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext',
-  () => ({
-    useWorkshopConsumerRegistry: () => mockedRegistry.value,
-  }),
-);
+/**
+ * The Registry session boundary. Each query waits until a test settles the latest one, so a test controls when
+ * the pinned Index answers; superseded reads stay pending.
+ */
+function createRegistrySession() {
+  const queries: QueryOutcome[] = [];
+  let pendingRetry: ((succeeded: boolean) => void) | null = null;
+  const session = {
+    retries: 0,
+    value: {} as WorkshopConsumerRegistryContextValue,
+    get pendingQueries() { return queries.length; },
+    answer(result: WorkshopConsumerRegistryQueryResultV1) { queries.pop()!.resolve(result); },
+    fail() { queries.pop()!.reject(new Error('Registry unavailable')); },
+    settleRetry(succeeded: boolean) { pendingRetry?.(succeeded); pendingRetry = null; },
+    update(changes: Partial<WorkshopConsumerRegistryContextValue>) { session.value = { ...session.value, ...changes }; },
+  };
+  session.value = {
+    status: 'ready',
+    failureReason: null,
+    registrySnapshotSource: 'current',
+    readOnly: false,
+    consumerRegistry: {
+      query: () => new Promise((resolve, reject) => { queries.push({ resolve, reject }); }),
+    },
+    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+    retry: () => {
+      session.retries += 1;
+      return new Promise<boolean>((resolve) => { pendingRetry = resolve; });
+    },
+    copyPinnedBytesForPreview: vi.fn(),
+  };
+  return session;
+}
+
+let registry: ReturnType<typeof createRegistrySession>;
+
+function RegistrySession({ children }: Readonly<{ children: ReactNode }>) {
+  return <WorkshopConsumerRegistryContext.Provider value={registry.value}>{children}</WorkshopConsumerRegistryContext.Provider>;
+}
 
 function directoryPage(name: string, version: string): ConsumerDirectoryPageV1 {
   return {
@@ -61,502 +90,228 @@ function directoryPage(name: string, version: string): ConsumerDirectoryPageV1 {
   };
 }
 
-const directoryQuery = (query: string | null): WorkshopConsumerRegistryQueryV1 => ({
+const encodedPage = (name: string, version = '1.0.0') => consumerDirectoryPageCodec.encode(directoryPage(name, version));
+const directoryResult = (name: string): WorkshopConsumerRegistryQueryResultV1 => ({
   kind: 'directory',
-  query: packageListQueryCodec.encode({
-    query,
-    type: 'all',
-    tag: null,
-    cursor: null,
-    limit: 30,
-  }),
+  projection: encodedPage(name, '2.0.0'),
 });
 
-function ProjectionState({
-  initialProjection,
-  query,
-  routeKey,
-}: Readonly<{
-  initialProjection: unknown | null;
-  query: WorkshopConsumerRegistryQueryV1;
-  routeKey: string;
-}>) {
-  const pinned = usePinnedDirectoryProjection({
-    initialProjection,
-    query,
-    routeKey,
+const directoryQuery = (query: string | null): WorkshopConsumerRegistryQueryV1 => ({
+  kind: 'directory',
+  query: packageListQueryCodec.encode({ query, type: 'all', tag: null, cursor: null, limit: 30 }),
+});
+const allQuery = directoryQuery(null);
+
+type DirectoryProps = Readonly<{ initialProjection: unknown | null; query: WorkshopConsumerRegistryQueryV1; routeKey: string }>;
+
+function renderDirectory(props: DirectoryProps) {
+  return renderHook((current: DirectoryProps) => usePinnedDirectoryProjection(current), {
+    initialProps: props,
+    wrapper: RegistrySession,
   });
-  return (
-    <>
-      <output
-        data-testid="projection"
-        data-interactive={String(pinned.interactive)}
-        data-source={pinned.source}
-        data-status={pinned.status}
-        data-unavailable={String(pinned.unavailable)}
-      >
-        {pinned.projection?.items[0]?.latestRelease.displayName ?? 'closed'}
-      </output>
-      <button type="button" onClick={pinned.retry}>retry</button>
-    </>
-  );
 }
 
-function PublisherProjectionState({
-  initialProjection,
-  publisherId,
-}: Readonly<{
-  initialProjection: unknown | null;
-  publisherId: string;
-}>) {
-  const query = useMemo(() => ({
-    kind: 'publisher' as const,
+type PublisherProps = Readonly<{ publisherId: string; initialProjection: unknown | null }>;
+
+/** A publisher route: its query is stable for the route, as the page memoizes it. */
+function usePublisherRoute({ publisherId, initialProjection }: PublisherProps) {
+  const query = useMemo((): WorkshopConsumerRegistryQueryV1 => ({
+    kind: 'publisher',
     publisherId,
-    query: publisherPackageListQueryCodec.encode({
-      cursor: null,
-      limit: 30,
-      query: null,
-    }),
+    query: publisherPackageListQueryCodec.encode({ cursor: null, limit: 30, query: null }),
   }), [publisherId]);
-  const pinned = usePinnedPublisherProjection({
-    initialProjection,
-    query,
-    routeKey: `publisher:${publisherId}`,
-  });
-  return (
-    <output
-      data-testid="publisher-projection"
-      data-source={pinned.source}
-      data-status={pinned.status}
-      data-unavailable={String(pinned.unavailable)}
-    >
-      {pinned.projection?.publisher.currentDisplayName ?? 'closed'}
-    </output>
-  );
+  return usePinnedPublisherProjection({ initialProjection, query, routeKey: `publisher:${publisherId}` });
 }
 
-describe('pinned consumer projection generation ownership', () => {
-  beforeEach(() => {
-    mockedRegistry.query.mockReset();
-    mockedRegistry.retry.mockReset();
-    mockedRegistry.retry.mockResolvedValue(true);
-    mockedRegistry.value = {
-      consumerRegistry: { query: mockedRegistry.query },
-      failureReason: null,
-      readOnly: false,
-      retry: mockedRegistry.retry,
-      status: 'ready',
-    };
+const shownName = (projection: ConsumerDirectoryPageV1 | null) => projection?.items[0]?.latestRelease.displayName ?? null;
+
+beforeEach(() => {
+  registry = createRegistrySession();
+});
+
+describe('pinned consumer projection before a Registry Index is pinned', () => {
+  it('falls back to the server projection when the first Registry read fails', async () => {
+    const { result } = renderDirectory({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' });
+
+    await act(async () => registry.fail());
+
+    expect(result.current).toMatchObject({ status: 'failed', source: 'server', unavailable: false, interactive: false });
+    expect(shownName(result.current.projection)).toBe('Server Alpha');
   });
 
-  it('allows SSR fallback only when the tab has never pinned a Registry Index', async () => {
-    mockedRegistry.query.mockRejectedValue(new Error('bootstrap unavailable'));
-    render(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Alpha', '1.0.0'),
-        )}
-        query={directoryQuery(null)}
-        routeKey="directory:all"
-      />,
-    );
+  it('shows one loading retry however often it is requested', async () => {
+    const { result } = renderDirectory({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:retry' });
+    await act(async () => registry.fail());
 
-    await waitFor(() => {
-      expect(screen.getByTestId('projection')).toHaveAttribute('data-status', 'failed');
+    act(() => {
+      result.current.retry();
+      result.current.retry();
     });
-    expect(screen.getByTestId('projection')).toHaveTextContent('Server Alpha');
-    expect(screen.getByTestId('projection')).toHaveAttribute('data-source', 'server');
-    expect(screen.getByTestId('projection')).toHaveAttribute(
-      'data-unavailable',
-      'false',
-    );
+
+    expect(registry.retries).toBe(1);
+    expect(result.current.status).toBe('loading');
   });
 
-  it('retries the same route in place after Registry bootstrap recovers', async () => {
-    let resolveRetry!: (value: boolean) => void;
-    mockedRegistry.retry.mockReturnValue(new Promise((resolve) => {
-      resolveRetry = resolve;
-    }));
-    mockedRegistry.query
-      .mockRejectedValueOnce(new Error('bootstrap unavailable'))
-      .mockResolvedValueOnce({
-        kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(
-          directoryPage('Recovered Registry', '2.0.0'),
-        ),
-      });
-    render(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Alpha', '1.0.0'),
-        )}
-        query={directoryQuery(null)}
-        routeKey="directory:retry"
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('projection')).toHaveAttribute(
-        'data-status',
-        'failed',
-      );
-    });
+  it('reads the same route again in place once the Registry recovers', async () => {
+    const { result } = renderDirectory({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:retry' });
+    await act(async () => registry.fail());
+    act(() => result.current.retry());
 
-    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
-    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
-    expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('projection')).toHaveAttribute(
-      'data-status',
-      'loading',
-    );
+    await act(async () => registry.settleRetry(true));
+    await act(async () => registry.answer(directoryResult('Recovered Registry')));
 
-    await act(async () => resolveRetry(true));
-    await waitFor(() => {
-      expect(screen.getByTestId('projection')).toHaveTextContent(
-        'Recovered Registry',
-      );
-    });
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({ status: 'ready', source: 'registry', interactive: true });
+    expect(shownName(result.current.projection)).toBe('Recovered Registry');
   });
 
-  it('does not duplicate a failed Registry bootstrap during one retry', async () => {
-    mockedRegistry.query.mockRejectedValue(
-      new Error('bootstrap unavailable'),
-    );
-    mockedRegistry.retry.mockResolvedValue(false);
-    render(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Alpha', '1.0.0'),
-        )}
-        query={directoryQuery(null)}
-        routeKey="directory:offline-retry"
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('projection')).toHaveAttribute(
-        'data-status',
-        'failed',
-      );
-    });
+  it('stays failed without reading again when the Registry does not recover', async () => {
+    const { result } = renderDirectory({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:offline' });
+    await act(async () => registry.fail());
+    act(() => result.current.retry());
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'retry' }));
-      await Promise.resolve();
-    });
+    await act(async () => registry.settleRetry(false));
 
-    expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('projection')).toHaveAttribute(
-      'data-status',
-      'failed',
-    );
+    expect(result.current.status).toBe('failed');
+    expect(registry.pendingQueries).toBe(0);
+  });
+});
+
+describe('pinned consumer projection after a Registry Index is pinned', () => {
+  async function pinRoute(props: DirectoryProps, name = 'Registry Beta') {
+    const view = renderDirectory(props);
+    await act(async () => registry.answer(directoryResult(name)));
+    await waitFor(() => expect(view.result.current.interactive).toBe(true));
+    return view;
+  }
+
+  it('keeps the pinned Registry projection, read-only, after the snapshot expires on the same route', async () => {
+    const { result, rerender } = await pinRoute({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' });
+
+    registry.update({ readOnly: true, status: 'expired' });
+    rerender({ initialProjection: encodedPage('Server Gamma', '3.0.0'), query: allQuery, routeKey: 'directory:all' });
+    await act(async () => registry.fail());
+
+    expect(result.current).toMatchObject({ status: 'failed', source: 'registry', interactive: false });
+    expect(shownName(result.current.projection)).toBe('Registry Beta');
   });
 
-  it('retains the exact Registry projection after same-route snapshot expiry', async () => {
-    mockedRegistry.query.mockResolvedValueOnce({
-      kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(
-        directoryPage('Registry Beta', '2.0.0'),
-      ),
-    });
-    const query = directoryQuery(null);
-    const view = render(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Alpha', '1.0.0'),
-        )}
-        query={query}
-        routeKey="directory:all"
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('projection')).toHaveTextContent('Registry Beta');
-    });
+  it('shows a second mount the cached projection, loading and not interactive, while it reads', async () => {
+    const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
+    await pinRoute(props);
 
-    mockedRegistry.query.mockRejectedValueOnce(new Error('snapshot expired'));
-    mockedRegistry.value = {
-      ...mockedRegistry.value,
-      readOnly: true,
-      status: 'expired',
-    };
-    view.rerender(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Gamma', '3.0.0'),
-        )}
-        query={query}
-        routeKey="directory:all"
-      />,
-    );
+    const { result } = renderDirectory(props);
 
-    await waitFor(() => {
-      expect(screen.getByTestId('projection')).toHaveAttribute('data-status', 'failed');
-    });
-    expect(screen.getByTestId('projection')).toHaveTextContent('Registry Beta');
-    expect(screen.getByTestId('projection')).toHaveAttribute(
-      'data-source',
-      'registry',
-    );
-    expect(screen.getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'false',
-    );
-    expect(screen.getByTestId('projection')).not.toHaveTextContent('Server Gamma');
+    expect(result.current).toMatchObject({ status: 'loading', source: 'registry', interactive: false });
+    expect(shownName(result.current.projection)).toBe('Registry Beta');
   });
 
-  it('shares failure health and keeps cache-only remounts read-only', async () => {
-    const initialProjection = consumerDirectoryPageCodec.encode(
-      directoryPage('Server Alpha', '1.0.0'),
-    );
-    const registryProjection = consumerDirectoryPageCodec.encode(
-      directoryPage('Registry Beta', '2.0.0'),
-    );
-    const query = directoryQuery(null);
-    let rejectSecond!: (reason: unknown) => void;
-    mockedRegistry.query
-      .mockResolvedValueOnce({
-        kind: 'directory',
-        projection: registryProjection,
-      })
-      .mockReturnValueOnce(new Promise((_, reject) => {
-        rejectSecond = reject;
-      }));
-    const projection = () => (
-      <ProjectionState
-        initialProjection={initialProjection}
-        query={query}
-        routeKey="directory:shared"
-      />
-    );
-    const first = render(projection());
-    await waitFor(() => {
-      expect(within(first.container).getByTestId('projection')).toHaveAttribute(
-        'data-interactive',
-        'true',
-      );
-    });
+  it.each([
+    { readOnly: true, interactive: false },
+    { readOnly: false, interactive: true },
+  ])('follows the session read-only flag ($readOnly) on a settled mount', async ({ readOnly, interactive }) => {
+    const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
+    const { result, rerender } = await pinRoute(props);
 
-    const second = render(projection());
-    expect(within(second.container).getByTestId('projection'))
-      .toHaveTextContent('Registry Beta');
-    expect(within(second.container).getByTestId('projection')).toHaveAttribute(
-      'data-status',
-      'loading',
-    );
-    expect(within(second.container).getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'false',
-    );
+    registry.update({ readOnly });
+    rerender(props);
 
-    mockedRegistry.value = {
-      ...mockedRegistry.value,
-      readOnly: true,
-    };
-    first.rerender(projection());
-    second.rerender(projection());
-    expect(within(first.container).getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'false',
-    );
-    expect(within(second.container).getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'false',
-    );
+    expect(result.current.interactive).toBe(interactive);
+  });
 
-    mockedRegistry.value = {
-      ...mockedRegistry.value,
-      readOnly: false,
-    };
-    first.rerender(projection());
-    second.rerender(projection());
-    expect(within(first.container).getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'true',
-    );
-    expect(within(second.container).getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'false',
-    );
+  it('marks every mount of the route failed when a later read fails', async () => {
+    const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
+    const first = await pinRoute(props);
+    const second = renderDirectory(props);
 
-    await act(async () => rejectSecond(new Error('snapshot unavailable')));
-    expect(within(first.container).getByTestId('projection'))
-      .toHaveAttribute('data-status', 'failed');
-    expect(within(second.container).getByTestId('projection'))
-      .toHaveAttribute('data-status', 'failed');
-    expect(within(first.container).getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'false',
-    );
+    await act(async () => registry.fail());
 
+    expect(first.result.current).toMatchObject({ status: 'failed', interactive: false });
+    expect(second.result.current).toMatchObject({ status: 'failed', interactive: false });
+  });
+
+  it('remounts a failed route with its cached projection, failed and read-only', async () => {
+    const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
+    const first = await pinRoute(props);
+    const second = renderDirectory(props);
+    await act(async () => registry.fail());
     first.unmount();
     second.unmount();
-    mockedRegistry.query.mockReturnValueOnce(new Promise(() => undefined));
-    const remounted = render(projection());
-    expect(within(remounted.container).getByTestId('projection'))
-      .toHaveTextContent('Registry Beta');
-    expect(within(remounted.container).getByTestId('projection')).toHaveAttribute(
-      'data-status',
-      'failed',
-    );
-    expect(within(remounted.container).getByTestId('projection')).toHaveAttribute(
-      'data-interactive',
-      'false',
-    );
+
+    const { result } = renderDirectory(props);
+
+    expect(result.current).toMatchObject({ status: 'failed', source: 'registry', interactive: false });
+    expect(shownName(result.current.projection)).toBe('Registry Beta');
   });
 
-  it('uses the empty server snapshot during selective hydration', async () => {
-    const query = directoryQuery(null);
-    mockedRegistry.query.mockResolvedValueOnce({
-      kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(
-        directoryPage('Registry Pinned', '2.0.0'),
-      ),
-    });
-    const client = render(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Initial', '1.0.0'),
-        )}
-        query={query}
-        routeKey="directory:hydration"
-      />,
-    );
-    await waitFor(() => {
-      expect(client.getByTestId('projection')).toHaveTextContent('Registry Pinned');
-    });
-    client.unmount();
+  it('renders the server projection on the server without reading the Registry', async () => {
+    const view = await pinRoute({ initialProjection: encodedPage('Server Initial'), query: allQuery, routeKey: 'directory:hydration' });
+    view.unmount();
+    let serverResult: ReturnType<typeof usePinnedDirectoryProjection> | undefined;
+    function ServerRender() {
+      serverResult = usePinnedDirectoryProjection({
+        initialProjection: encodedPage('Server Hydration', '3.0.0'),
+        query: allQuery,
+        routeKey: 'directory:hydration',
+      });
+      return null;
+    }
 
-    const queryCount = mockedRegistry.query.mock.calls.length;
-    const serverMarkup = renderToString(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Hydration', '3.0.0'),
-        )}
-        query={query}
-        routeKey="directory:hydration"
-      />,
-    );
+    renderToString(<RegistrySession><ServerRender /></RegistrySession>);
 
-    expect(serverMarkup).toContain('Server Hydration');
-    expect(serverMarkup).not.toContain('Registry Pinned');
-    expect(serverMarkup).toContain('data-source="server"');
-    expect(mockedRegistry.query).toHaveBeenCalledTimes(queryCount);
+    expect(serverResult).toMatchObject({ source: 'server', status: 'loading' });
+    expect(shownName(serverResult!.projection)).toBe('Server Hydration');
+    expect(registry.pendingQueries).toBe(0);
   });
 
-  it('fails closed on an uncached route and restores only its cached Registry route', async () => {
-    mockedRegistry.query.mockResolvedValueOnce({
-      kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(
-        directoryPage('Registry Alpha', '2.0.0'),
-      ),
-    });
-    const firstQuery = directoryQuery(null);
-    const view = render(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Alpha', '1.0.0'),
-        )}
-        query={firstQuery}
-        routeKey="directory:all"
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('projection')).toHaveTextContent('Registry Alpha');
-    });
+  it('shows nothing for an uncached route while it reads, rather than another route or the server', async () => {
+    const { result, rerender } = await pinRoute({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' }, 'Registry Alpha');
 
-    let rejectSecond!: (reason: unknown) => void;
-    mockedRegistry.query.mockReturnValueOnce(new Promise((_, reject) => {
-      rejectSecond = reject;
-    }));
-    const secondQuery = directoryQuery('second');
-    view.rerender(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Server Second', '3.0.0'),
-        )}
-        query={secondQuery}
-        routeKey="directory:second"
-      />,
-    );
+    rerender({ initialProjection: encodedPage('Server Second', '3.0.0'), query: directoryQuery('second'), routeKey: 'directory:second' });
 
-    expect(screen.getByTestId('projection')).toHaveTextContent('closed');
-    expect(screen.getByTestId('projection')).toHaveAttribute('data-status', 'loading');
-    expect(screen.getByTestId('projection')).not.toHaveTextContent('Registry Alpha');
-    expect(screen.getByTestId('projection')).not.toHaveTextContent('Server Second');
-
-    await act(async () => rejectSecond(new Error('route unavailable')));
-    expect(screen.getByTestId('projection')).toHaveTextContent('closed');
-    expect(screen.getByTestId('projection')).toHaveAttribute('data-status', 'failed');
-    expect(screen.getByTestId('projection')).toHaveAttribute(
-      'data-unavailable',
-      'true',
-    );
-
-    let rejectReturn!: (reason: unknown) => void;
-    mockedRegistry.query.mockReturnValueOnce(new Promise((_, reject) => {
-      rejectReturn = reject;
-    }));
-    view.rerender(
-      <ProjectionState
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('Changed Server Alpha', '4.0.0'),
-        )}
-        query={firstQuery}
-        routeKey="directory:all"
-      />,
-    );
-    expect(screen.getByTestId('projection')).toHaveTextContent('Registry Alpha');
-    expect(screen.getByTestId('projection')).not.toHaveTextContent('Server Second');
-    expect(screen.getByTestId('projection')).not.toHaveTextContent('Changed Server Alpha');
-
-    await act(async () => rejectReturn(new Error('return unavailable')));
-    expect(screen.getByTestId('projection')).toHaveTextContent('Registry Alpha');
-    expect(screen.getByTestId('projection')).toHaveAttribute('data-status', 'failed');
-    expect(screen.getByTestId('projection')).toHaveAttribute(
-      'data-source',
-      'registry',
-    );
+    expect(result.current).toMatchObject({ status: 'loading', source: 'none', projection: null });
   });
 
-  it('treats authoritative Registry not-found as establishing takeover', async () => {
+  it('fails closed on an uncached route whose read fails', async () => {
+    const { result, rerender } = await pinRoute({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' }, 'Registry Alpha');
+    rerender({ initialProjection: encodedPage('Server Second', '3.0.0'), query: directoryQuery('second'), routeKey: 'directory:second' });
+
+    await act(async () => registry.fail());
+
+    expect(result.current).toMatchObject({ status: 'failed', source: 'none', projection: null, unavailable: true });
+  });
+
+  it('restores only the cached Registry projection on returning to a pinned route', async () => {
+    const { result, rerender } = await pinRoute({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' }, 'Registry Alpha');
+    rerender({ initialProjection: encodedPage('Server Second', '3.0.0'), query: directoryQuery('second'), routeKey: 'directory:second' });
+    await act(async () => registry.fail());
+
+    rerender({ initialProjection: encodedPage('Changed Server Alpha', '4.0.0'), query: allQuery, routeKey: 'directory:all' });
+    expect(shownName(result.current.projection)).toBe('Registry Alpha');
+
+    await act(async () => registry.fail());
+    expect(result.current).toMatchObject({ status: 'failed', source: 'registry' });
+    expect(shownName(result.current.projection)).toBe('Registry Alpha');
+  });
+
+  it('treats an authoritative Registry not-found as pinning, so a later route fails closed', async () => {
     const firstPublisherId = `pub_v1_${'a'.repeat(32)}`;
     const secondPublisherId = `pub_v1_${'b'.repeat(32)}`;
-    mockedRegistry.query.mockResolvedValueOnce({
-      kind: 'not-found',
-      resource: 'publisher',
+    const { result, rerender } = renderHook(usePublisherRoute, {
+      initialProps: { publisherId: firstPublisherId, initialProjection: null } as PublisherProps,
+      wrapper: RegistrySession,
     });
-    const view = render(
-      <PublisherProjectionState
-        initialProjection={null}
-        publisherId={firstPublisherId}
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('publisher-projection'))
-        .toHaveAttribute('data-status', 'not-found');
-    });
+    await act(async () => registry.answer({ kind: 'not-found', resource: 'publisher' }));
+    expect(result.current.status).toBe('not-found');
 
-    mockedRegistry.query.mockRejectedValueOnce(new Error('route unavailable'));
-    view.rerender(
-      <PublisherProjectionState
-        initialProjection={consumerPublisherPageCodec.encode({
-          publisher: {
-            publisherId: secondPublisherId,
-            currentDisplayName: 'Server Publisher',
-            currentAvatarUrl: null,
-          },
-          packages: { items: [], nextCursor: null },
-        })}
-        publisherId={secondPublisherId}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('publisher-projection'))
-        .toHaveAttribute('data-unavailable', 'true');
+    rerender({
+      publisherId: secondPublisherId,
+      initialProjection: consumerPublisherPageCodec.encode({
+        publisher: { publisherId: secondPublisherId, currentDisplayName: 'Server Publisher', currentAvatarUrl: null },
+        packages: { items: [], nextCursor: null },
+      }),
     });
-    expect(screen.getByTestId('publisher-projection')).toHaveTextContent('closed');
-    expect(screen.getByTestId('publisher-projection'))
-      .not.toHaveTextContent('Server Publisher');
+    await act(async () => registry.fail());
+
+    expect(result.current).toMatchObject({ unavailable: true, projection: null });
   });
 });

@@ -32,17 +32,18 @@ function previewState(
 }
 
 describe('Workshop preview session status', () => {
-  it('presents a session-only analysis state in the active locale', () => {
+  it.each(['en', 'zh'] as const)('presents a session-only analysis state in %s', (locale) => {
+    const t = translator(locale);
     const state = previewState({ status: 'no-verdict', verdict: null, reason: 'check-incomplete' });
-    expect(workshopPreviewSessionStatus(state, translator('en')).label).toBe('Checks incomplete');
-    expect(workshopPreviewSessionStatus(state, translator('zh'))).toEqual({
-      label: '检查未完成',
-      detail: '部分内容加载失败，请重试。',
+    expect(workshopPreviewSessionStatus(state, t)).toEqual({
+      label: t('overlay.check-incomplete.title'),
+      detail: t('overlay.check-incomplete.description'),
       tone: 'neutral',
     });
   });
 
-  it('summarizes warnings from the overlay state in the active locale', () => {
+  it.each(['en', 'zh'] as const)('summarizes warnings from the overlay state, counted, in %s', (locale) => {
+    const t = translator(locale);
     const base = createEmptyLocalPreviewProjectionV1('pending-card-context');
     const state = previewState({ status: 'verdict', verdict: 'valid-with-warnings', reason: null }, {
       ...base,
@@ -65,10 +66,9 @@ describe('Workshop preview session status', () => {
         }],
       },
     });
-    expect(workshopPreviewSessionStatus(state, translator('en')).detail).toBe('Warnings: 1');
-    expect(workshopPreviewSessionStatus(state, translator('zh'))).toEqual({
-      label: '检查通过',
-      detail: '1 项需留意',
+    expect(workshopPreviewSessionStatus(state, t)).toEqual({
+      label: t('checks_passed'),
+      detail: t('overlay.warning.title', { count: 1 }),
       tone: 'warning',
     });
   });

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,6 +11,10 @@ import {
 } from '@daoyuan/notifications/contracts';
 import { ADMINISTRATION_TEST_API_PATH, administrationTestSession, AdministrationTestHost } from '../../../testing/administration-host';
 import { NotificationAdministrationPage } from './administration-page';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
 
 const NOW = Date.UTC(2026, 10, 15, 12);
 const review = { key: 'workflow:review', kind: 'workflow' as const, name: 'Review decisions', username: null };
@@ -45,62 +50,132 @@ function mount() {
   return render(<AdministrationTestHost searchParams="?tab=personal"><NotificationAdministrationPage /></AdministrationTestHost>);
 }
 
+/** The cell of `row` under the column headed `column`. */
+function cellUnder(table: HTMLElement, row: HTMLElement, column: string): HTMLElement {
+  const index = within(table).getAllByRole('columnheader').findIndex((header) => header.textContent?.startsWith(column));
+  expect(index).toBeGreaterThanOrEqual(0);
+  return within(row).getAllByRole('cell')[index]!;
+}
+
+/** The list's count among the page's live regions. */
+const announced = () => screen.getAllByRole('status').map((status) => status.textContent);
+
+/** A chip filter's button: its label and the current choice. */
+const chip = (label: string, value: string) => `${label}: ${value}`;
+
+const openTable = () => screen.findByRole('table', { name: t('tabPersonal') });
+
+/** The drawer's read of the approved message. */
+const detail = (call: Call) => (call.url.pathname.endsWith(approved.id)
+  ? Response.json(adminNotificationCodec.encode({
+    id: approved.id, title: approved.title, body: '恭喜！\n正在发布。', polls: [], closesAt: null,
+    audience: 'personal', publishedAt: approved.publishedAt, contentRevision: 1,
+  }))
+  : undefined);
+
 const lists = (calls: readonly Call[]) => calls.filter((call) => call.method === 'GET' && call.url.pathname.endsWith('/messages'));
 
 beforeEach(() => { administrationTestSession.key = 'admin-first-session'; });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('personal notifications', () => {
-  it('names recipients and senders, and marks what is not recorded for older messages', async () => {
+  it('names each recipient with their @username', async () => {
     serve(() => undefined);
     mount();
-    const table = await screen.findByRole('table', { name: 'Personal' });
-    const [first, second, third] = within(table).getAllByRole('row').slice(1);
-    expect(first).toHaveTextContent('清风@qingfeng');
-    expect(first).toHaveTextContent('Review decisionsWorkflow');
-    expect(within(first!).getByText('Unread')).toBeVisible();
-    expect(second).toHaveTextContent('Unknown recipient');
-    expect(second).toHaveTextContent('Unknown sender');
-    expect(second).toHaveTextContent('Not recorded');
-    expect(third).toHaveTextContent('白泽Administrator');
-    expect(third).toHaveTextContent('Dismissed');
-    expect(screen.getByRole('status')).toHaveTextContent('6,912 in 7 days');
+    const table = await openTable();
+    const [first, second] = within(table).getAllByRole('row').slice(1);
+    const recipient = cellUnder(table, first!, t('recipientColumn'));
+    expect(within(recipient).getByText('清风')).toBeVisible();
+    expect(within(recipient).getByText('@qingfeng')).toBeVisible();
+    expect(cellUnder(table, second!, t('recipientColumn'))).toHaveTextContent(t('unknownRecipient'));
+  });
+
+  it.each([
+    [0, review.name, 'senderKind.workflow'],
+    [2, baize.name, 'senderKind.administrator'],
+  ] as const)('names row %i’s sender %s with its kind', async (index, name, kind) => {
+    serve(() => undefined);
+    mount();
+    const table = await openTable();
+    const sender = cellUnder(table, within(table).getAllByRole('row').slice(1)[index]!, t('senderColumn'));
+    expect(within(sender).getByText(name)).toBeVisible();
+    expect(within(sender).getByText(t(kind))).toBeVisible();
+  });
+
+  it.each([
+    [0, 'readState.unread'],
+    [1, 'readUnknown'],
+    [2, 'readState.dismissed'],
+  ] as const)('gives row %i’s read state as %s', async (index, key) => {
+    serve(() => undefined);
+    mount();
+    const table = await openTable();
+    expect(cellUnder(table, within(table).getAllByRole('row').slice(1)[index]!, t('readColumn')))
+      .toHaveTextContent(t(key));
+  });
+
+  it('marks an older message without a recorded sender', async () => {
+    serve(() => undefined);
+    mount();
+    const table = await openTable();
+    expect(cellUnder(table, within(table).getAllByRole('row').slice(1)[1]!, t('senderColumn')))
+      .toHaveTextContent(t('unknownSender'));
+  });
+
+  it('counts the messages sent in the default window', async () => {
+    serve(() => undefined);
+    mount();
+    await openTable();
+    expect(announced()).toContain(t('sentWindow.7d', { count: '6,912' }));
   });
 
   it('keeps search, sender, age and read filters in the request', async () => {
     const calls = serve(() => undefined);
     mount();
-    await screen.findByRole('table', { name: 'Personal' });
-    fireEvent.click(within(screen.getByRole('group', { name: 'Sent' })).getByRole('button', { name: '7 days' }));
+    await openTable();
+    fireEvent.click(within(screen.getByRole('group', { name: t('sentColumn') })).getByRole('button', { name: t('sent7d') }));
     await waitFor(() => expect(Object.fromEntries(lists(calls).at(-1)!.url.searchParams)).toEqual({ sent: '7d' }));
-    fireEvent.pointerDown(screen.getByRole('button', { name: /^Sender:/u }), { button: 0, ctrlKey: false });
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Review decisions' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: chip(t('senderColumn'), t('any')) }), { button: 0, ctrlKey: false });
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: review.name }));
     await waitFor(() => expect(lists(calls).at(-1)!.url.searchParams.get('sender')).toBe(review.key));
-    fireEvent.pointerDown(screen.getByRole('button', { name: /^Read:/u }), { button: 0, ctrlKey: false });
-    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Unread' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search personal notifications' }), { target: { value: '@qingfeng' } });
+    fireEvent.pointerDown(screen.getByRole('button', { name: chip(t('readColumn'), t('any')) }), { button: 0, ctrlKey: false });
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: t('readState.unread') }));
+    fireEvent.change(screen.getByRole('searchbox', { name: t('searchPersonal') }), { target: { value: '@qingfeng' } });
     await waitFor(() => expect(Object.fromEntries(lists(calls).at(-1)!.url.searchParams))
       .toEqual({ sent: '7d', sender: review.key, read: 'unread', q: '@qingfeng' }));
-    expect(screen.getByRole('button', { name: /^Sender: Review decisions/u })).toBeVisible();
+    expect(screen.getByRole('button', { name: chip(t('senderColumn'), review.name) })).toBeVisible();
   });
 
-  it('widens a full-page selection to everything matching and retracts it by filter after confirming the count', async () => {
+  it('widens a full-page selection to everything matching', async () => {
+    serve(() => undefined);
+    mount();
+    await openTable();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: t('selectPage') }));
+    const bar = screen.getByRole('region', { name: t('selection') });
+    expect(bar).toHaveTextContent(t('selected', { count: '3' }));
+    fireEvent.click(within(bar).getByRole('button', { name: t('selectAll', { count: '6,912' }) }));
+
+    expect(bar).toHaveTextContent(t('allSelected', { count: '6,912' }));
+  });
+
+  it('retracts everything matching by filter after confirming the count', async () => {
     let retracted = false;
     const calls = serve((call) => {
       if (call.method === 'POST') { retracted = true; return Response.json(retractNotificationsResultCodec.encode({ retracted: 6_912, remaining: false })); }
       return retracted ? personal([]) : undefined;
     });
     mount();
-    await screen.findByRole('table', { name: 'Personal' });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select this page' }));
-    const bar = screen.getByRole('region', { name: 'Selection' });
-    expect(bar).toHaveTextContent('3 selected');
-    fireEvent.click(within(bar).getByRole('button', { name: 'Select all 6,912 matching' }));
-    expect(bar).toHaveTextContent('All 6,912 matching selected');
-    fireEvent.click(within(bar).getByRole('button', { name: 'Retract…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Retract 6,912 notifications?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Retract' }));
-    await waitFor(() => expect(screen.getAllByRole('status')[0]).toHaveTextContent('6,912 notifications retracted.'));
+    await openTable();
+    fireEvent.click(screen.getByRole('checkbox', { name: t('selectPage') }));
+    const bar = screen.getByRole('region', { name: t('selection') });
+    fireEvent.click(within(bar).getByRole('button', { name: t('selectAll', { count: '6,912' }) }));
+    fireEvent.click(within(bar).getByRole('button', { name: t('retractAction') }));
+
+    const dialog = await screen.findByRole('dialog', { name: t('retractHeading', { count: '6,912' }) });
+    fireEvent.click(within(dialog).getByRole('button', { name: t('retract') }));
+
+    await waitFor(() => expect(announced()).toContain(t('retracted', { count: '6,912' })));
     const post = calls.find((call) => call.method === 'POST')!;
     expect(post.url.pathname).toBe(`${ADMINISTRATION_TEST_API_PATH}/retractions`);
     expect(retractNotificationsCommandCodec.decode(post.body).data.target)
@@ -113,26 +188,40 @@ describe('personal notifications', () => {
       ? Response.json(retractNotificationsResultCodec.encode({ retracted: 1, remaining: ++rounds < 2 }))
       : undefined));
     mount();
-    await screen.findByRole('table', { name: 'Personal' });
-    fireEvent.click(screen.getByRole('checkbox', { name: `Select “${legacy.title}” to Unknown recipient` }));
-    fireEvent.click(within(screen.getByRole('region', { name: 'Selection' })).getByRole('button', { name: 'Retract…' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Retract 1 notifications?' })).getByRole('button', { name: 'Retract' }));
+    await openTable();
+    fireEvent.click(screen.getByRole('checkbox', {
+      name: t('selectMessage', { title: legacy.title, recipient: t('unknownRecipient') }),
+    }));
+    fireEvent.click(within(screen.getByRole('region', { name: t('selection') })).getByRole('button', { name: t('retractAction') }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: t('retractHeading', { count: '1' }) }))
+      .getByRole('button', { name: t('retract') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const posts = calls.filter((call) => call.method === 'POST');
     expect(posts).toHaveLength(2);
     expect(retractNotificationsCommandCodec.decode(posts[0]!.body).data.target).toEqual({ type: 'ids', ids: [legacy.id] });
   });
 
-  it('opens one message in the drawer with its body and narrows the list to its sender', async () => {
-    const calls = serve((call) => (call.url.pathname.endsWith(approved.id)
-      ? Response.json(adminNotificationCodec.encode({ id: approved.id, title: approved.title, body: '恭喜！\n正在发布。', polls: [], closesAt: null, audience: 'personal', publishedAt: approved.publishedAt, contentRevision: 1 }))
-      : undefined));
+  it('opens one message in the drawer with its body and ID', async () => {
+    serve(detail);
+    mount();
+
+    fireEvent.click(await screen.findByRole('button', { name: approved.title }));
+
+    const drawer = await screen.findByRole('dialog', { name: approved.title });
+    expect(await within(drawer).findByText(/恭喜！/u)).toBeVisible();
+    expect(within(drawer).getByText(approved.id)).toBeVisible();
+    expect(within(drawer).getByRole('button', { name: t('copyLabel', { label: t('notificationId') }) }))
+      .toBeInTheDocument();
+  });
+
+  it('narrows the list to the drawer message’s sender and closes the drawer', async () => {
+    const calls = serve(detail);
     mount();
     fireEvent.click(await screen.findByRole('button', { name: approved.title }));
     const drawer = await screen.findByRole('dialog', { name: approved.title });
-    expect(await within(drawer).findByText(/恭喜！/u)).toBeVisible();
-    expect(within(drawer).getByText('Notification ID').parentElement).toHaveTextContent(approved.id);
-    fireEvent.click(within(drawer).getByRole('button', { name: 'All from this sender' }));
+
+    fireEvent.click(within(drawer).getByRole('button', { name: t('allFromSender') }));
+
     await waitFor(() => expect(lists(calls).at(-1)!.url.searchParams.get('sender')).toBe(review.key));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

@@ -152,6 +152,7 @@ describe('Workshop DYM Tavern projection', () => {
       const findings = checked.results.flatMap((rule) => rule.findings);
       expect(findings).toEqual([expect.objectContaining({ code, path })]);
       if (['keys', 'secondary_keys', 'trimStrings'].includes(path[0])) {
+        // The author-facing finding states the limits it enforces; the interpolated values are the behaviour.
         expect(findings[0]?.message).toContain(
           `${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item`,
         );
@@ -410,7 +411,7 @@ describe('Workshop DYM Tavern projection', () => {
       marker,
       regexSource.id,
       true,
-    )).toThrow('Tavern Regex V1');
+    )).toThrow(TypeError);
     expect(projectWorkshopDymodRegexToTavernV2(
       regexSource,
       marker,

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import {
   DraftEditorProvider,
@@ -12,6 +13,12 @@ import {
 } from '../state';
 import { AutosaveStatus } from './AutosaveStatus';
 import { EditorSectionSelect } from './EditorSectionSelect';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const sectionSelect = () => screen.getByRole('combobox', { name: t('editorsectionselect.switchEditorSection') });
 
 const mockUsePathname = vi.hoisted(
   () => vi.fn(() => '/workshop/drafts/draft-1/basic'),
@@ -72,8 +79,8 @@ describe('EditorSectionSelect', () => {
     renderSelect();
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
-    fireEvent.change(screen.getByRole('combobox', { name: "Switch section" }), {
+    fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
+    fireEvent.change(sectionSelect(), {
       target: { value: 'readme' },
     });
     await flushPendingUpdates();
@@ -92,14 +99,14 @@ describe('EditorSectionSelect', () => {
     renderSelect();
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
-    fireEvent.change(screen.getByRole('combobox', { name: "Switch section" }), {
+    fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
+    fireEvent.change(sectionSelect(), {
       target: { value: 'readme' },
     });
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: "Version conflict" })).toBeVisible();
+    expect(screen.getByRole('button', { name: t('autosavestatus.versionConflict') })).toBeVisible();
   });
 
   it('keeps the current section when saving fails', async () => {
@@ -107,13 +114,13 @@ describe('EditorSectionSelect', () => {
     renderSelect();
     await flushPendingUpdates();
 
-    fireEvent.click(screen.getByRole('button', { name: "Modify draft" }));
-    const select = screen.getByRole('combobox', { name: "Switch section" });
+    fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
+    const select = sectionSelect();
     fireEvent.change(select, { target: { value: 'readme' } });
     await flushPendingUpdates();
 
     expect(mockPush).not.toHaveBeenCalled();
     expect(select).toHaveValue('basic');
-    expect(screen.getByRole('button', { name: "Save failed. Click to retry." })).toBeVisible();
+    expect(screen.getByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).toBeVisible();
   });
 });

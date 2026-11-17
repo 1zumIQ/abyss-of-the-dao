@@ -7,29 +7,53 @@ import { CopyErrorButton } from './CopyErrorButton';
 const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
 const nextFailureId = '725f2d27-bf41-4b29-9e11-dc02b01b9794';
 
+/** Copy owned by @daoyuan/ui's diagnostics button, whose catalog isn't exported. */
+const copyErrorCopy = {
+  copy: 'Copy error',
+  copied: /copied.*copy error/iu,
+} as const;
+
 describe('Workshop copy error button', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it('copies the current failure privately and clears feedback when it changes', async () => {
-    let copied = '';
-    vi.stubGlobal('navigator', { clipboard: { writeText: async (value: string) => { copied = value; } } });
-    const view = render(<CopyErrorButton failure={{ failureId, code: 'DIRECTORY_UNAVAILABLE' }} />);
+  function stubClipboard() {
+    const clipboard = { text: '' };
+    vi.stubGlobal('navigator', { clipboard: { writeText: async (value: string) => { clipboard.text = value; } } });
+    return clipboard;
+  }
 
-    expect(screen.queryByText(/Diagnostics|Diagnostic ID|DIRECTORY_UNAVAILABLE/u)).not.toBeInTheDocument();
+  it('keeps the failure details off the page', () => {
+    render(<CopyErrorButton failure={{ failureId, code: 'DIRECTORY_UNAVAILABLE' }} />);
+
     expect(document.body).not.toHaveTextContent(failureId);
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    expect(document.body).not.toHaveTextContent('DIRECTORY_UNAVAILABLE');
+  });
 
-    expect(await screen.findByRole('button', { name: /copied.*copy error/iu })).toBeEnabled();
-    expect(screen.getByRole('status')).toHaveTextContent('Copied');
-    expect(copied).toContain(failureId);
-    expect(copied).toContain('DIRECTORY_UNAVAILABLE');
+  it('copies the current failure and confirms it', async () => {
+    const clipboard = stubClipboard();
+    render(<CopyErrorButton failure={{ failureId, code: 'DIRECTORY_UNAVAILABLE' }} />);
+
+    fireEvent.click(screen.getByRole('button', { name: copyErrorCopy.copy }));
+
+    expect(await screen.findByRole('button', { name: copyErrorCopy.copied })).toBeEnabled();
+    expect(screen.getByRole('status')).not.toBeEmptyDOMElement();
+    expect(clipboard.text).toContain(failureId);
+    expect(clipboard.text).toContain('DIRECTORY_UNAVAILABLE');
+  });
+
+  it('clears the feedback and copies only the new failure after it changes', async () => {
+    const clipboard = stubClipboard();
+    const view = render(<CopyErrorButton failure={{ failureId, code: 'DIRECTORY_UNAVAILABLE' }} />);
+    fireEvent.click(screen.getByRole('button', { name: copyErrorCopy.copy }));
+    await screen.findByRole('button', { name: copyErrorCopy.copied });
 
     view.rerender(<CopyErrorButton failure={{ failureId: nextFailureId }} />);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
-    await screen.findByRole('button', { name: /^Copied/u });
-    expect(copied).toContain(nextFailureId);
-    expect(copied).not.toContain(failureId);
+    fireEvent.click(screen.getByRole('button', { name: copyErrorCopy.copy }));
+    await screen.findByRole('button', { name: copyErrorCopy.copied });
+
+    expect(clipboard.text).toContain(nextFailureId);
+    expect(clipboard.text).not.toContain(failureId);
   });
 
   it('omits the control when the report contains no safe details', () => {

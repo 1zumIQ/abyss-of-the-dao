@@ -25,6 +25,7 @@ import { build } from 'esbuild';
 import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
 import path from 'node:path';
 import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
+import { openHostDocument } from '../fixtures/host-document';
 
 skipUnavailableCloudWebkit('DPoP');
 
@@ -36,7 +37,8 @@ const ATTEMPT_ID = 'a'.repeat(32);
 const POLL_SECRET = 's'.repeat(43);
 const DPOP_ACCESS_TOKEN = 'access.payload.signature';
 
-test('Tauri widgets open external Auth and resume their embed sessions', async ({ baseURL, page }) => {
+test('Tauri widgets open external Auth and resume their embed sessions', async ({ baseURL, page, request }) => {
+  test.setTimeout(60_000);
   if (!baseURL) throw new Error('Expected a Playwright baseURL.');
   const appOrigin = new URL(baseURL).origin;
   const [applauseBundle, termBundle] = await Promise.all([
@@ -117,8 +119,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
     });
   });
 
-  await page.goto('/v52');
-  await page.setContent(`
+  await openHostDocument(page, `
     <!doctype html>
     <script
       type="module"
@@ -164,8 +165,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
 
   authenticated = false;
   externalAttemptCompleted = false;
-  await page.goto('/v52');
-  await page.setContent(`
+  await openHostDocument(page, `
     <!doctype html>
     <script
       type="module"
@@ -173,13 +173,17 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
     ></script>
   `);
   await page.waitForFunction(() => Boolean(customElements.get('dao-modal-frame')));
+  // A development server compiles the embed route on its first request; the
+  // frame's own readiness deadline is not meant to absorb that.
+  const termEmbedPath = '/embed/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+  await expect.poll(async () => (await request.get(termEmbedPath)).status(), { timeout: 20_000 }).toBe(200);
   await page.evaluate((src) => {
     const frame = document.createElement('dao-modal-frame') as HTMLElement & {
       loadTrusted(href: string): boolean;
     };
     document.body.append(frame);
     if (!frame.loadTrusted(src)) throw new Error('Term frame rejected trusted embed URL');
-  }, `${appOrigin}/embed/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`);
+  }, `${appOrigin}${termEmbedPath}`);
 
   const termFrameHost = page.locator('dao-modal-frame');
   await expect(termFrameHost).toHaveAttribute('data-frame-ready', 'true');

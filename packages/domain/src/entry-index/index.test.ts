@@ -12,6 +12,10 @@ const firstEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
 const workshopOrigin = 'https://workshop.example';
 
+/** A thrown ZodError, identified by one issue's path and code. */
+const zodIssue = (path: readonly PropertyKey[], code: string) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
+
 function createValidEnvelope() {
   return createWorkshopEntryIndexV1({
     revision: 7,
@@ -128,7 +132,7 @@ describe('Workshop installed entry index protocol', () => {
         displayName: '雪女',
         primaryKeys: ['x'.repeat(WORKSHOP_CONTENT_LIMITS.keyword + 1)],
       }],
-    })).toThrow();
+    })).toThrow(zodIssue(['data', 'entries', 0, 'primaryKeys', 0], 'too_big'));
 
     expect(() => createWorkshopEntryIndexV1({
       revision: 8,
@@ -142,7 +146,7 @@ describe('Workshop installed entry index protocol', () => {
         displayName: '雪女',
         primaryKeys: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, () => '雪女'),
       }],
-    })).toThrow();
+    })).toThrow(zodIssue(['data', 'entries', 0, 'primaryKeys'], 'too_big'));
 
     expect(workshopEntryIndexCodecV1.safeDecode({
       ...envelope,
@@ -198,7 +202,7 @@ describe('Workshop installed entry index protocol', () => {
         revision: 1,
         workshopOrigin: invalidOrigin,
         entries: [],
-      })).toThrow();
+      })).toThrow(zodIssue(['data', 'workshopOrigin'], 'custom'));
     }
 
     expect(createWorkshopEntryIndexV1({

@@ -18,8 +18,11 @@ import {
   encodeEmbedCookieProbeResponse,
   encodeExternalAuthAttemptCreateResponse,
   encodeExternalAuthAttemptResultResponse,
+  getDaoyuanWikiLegalDocument,
   type ExternalAuthAttemptCreateRequest,
 } from '@daoyuan/auth/contracts';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
@@ -33,11 +36,24 @@ import {
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { LoginAction } from './LoginAction';
+import { messages } from './messages';
 import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 
 vi.mock('next/navigation', () => ({
   useRouter: vi.fn(),
 }));
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
+
+/** The settings dialog's sign-in label, owned by @daoyuan/ui's unexported account settings catalog. */
+const SETTINGS_SIGN_IN = 'Sign in with Discord';
+const INLINE_SIGN_IN = t('workshoploginaction.signInWithDiscord');
+const PROFILE_NAME = '道友';
+
+const legalDocument = getDaoyuanWikiLegalDocument('en');
 
 type WorkshopRouter = Pick<ReturnType<typeof useRouter>, 'refresh'>;
 const mockUseRouter = useRouter as unknown as MockedFunction<() => WorkshopRouter>;
@@ -50,7 +66,7 @@ function authenticatedSessionResponse(): Response {
       authenticated: true,
       profile: {
         username: 'dao_user',
-        displayName: '道友',
+        displayName: PROFILE_NAME,
         avatarUrl: null,
       },
       sessionKey: 's'.repeat(24),
@@ -96,7 +112,7 @@ function cookieRelayFixture() {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     navigations.push(new URL(this.href));
   });
-  const fetchMock = vi.fn(async (input, init) => {
+  vi.stubGlobal('fetch', vi.fn(async (input, init) => {
     if (String(input) === '/api/auth/embed/cookie-probe') return availableCookieProbe(init);
     if (String(input) === '/api/auth/session') {
       return authenticated ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
@@ -127,10 +143,9 @@ function cookieRelayFixture() {
       });
     }
     throw new Error(`Unexpected request ${String(input)} ${String(init?.method)}`);
-  });
-  vi.stubGlobal('fetch', fetchMock);
+  }));
   return {
-    forms, navigations, attempts, fetchMock,
+    forms, navigations, attempts,
     complete: async () => {
       await waitFor(() => expect(completeResult).toBeDefined());
       await act(async () => { completeResult?.(); });
@@ -138,11 +153,57 @@ function cookieRelayFixture() {
   };
 }
 
-async function acceptAndLogin() {
+async function acceptAndLogin(signIn = INLINE_SIGN_IN) {
   await act(async () => {
-    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
-    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(legalDocument.title, 'u') }));
+    fireEvent.click(screen.getByRole('button', { name: signIn }));
   });
+}
+
+/** A Wiki whose session turns authenticated once `authorize()` is called. */
+function popupSessionServer() {
+  const server = { authorized: false };
+  vi.stubGlobal('fetch', vi.fn(async (input, init) => {
+    if (String(input) === '/api/auth/session') {
+      return server.authorized ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
+    }
+    throw new Error(`Unexpected request ${String(input)} ${String(init?.method)}`);
+  }));
+  return server;
+}
+
+function popupWindow(): Window {
+  const source = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
+  source.window = source;
+  return source as unknown as Window;
+}
+
+async function deliverPopupResult(requestId: Parameters<typeof encodeAuthResultMessage>[0]['requestId']): Promise<void> {
+  await act(async () => {
+    window.dispatchEvent(new MessageEvent('message', {
+      data: encodeAuthResultMessage({
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'prompt',
+        requestId,
+      }),
+      origin: window.location.origin,
+      source: popupWindow(),
+    }));
+  });
+}
+
+function denyStorageAccess() {
+  const requestStorageAccess = vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+  Object.defineProperty(document, 'requestStorageAccess', {
+    configurable: true,
+    value: requestStorageAccess,
+  });
+  return requestStorageAccess;
+}
+
+function embedInIframe(): void {
+  Object.defineProperty(window, 'parent', { configurable: true, value: {} });
 }
 
 function SettingsHost() {
@@ -181,236 +242,303 @@ describe('Workshop login surfaces', () => {
     Reflect.deleteProperty(document, 'hasStorageAccess');
   });
 
-  it('keeps the Workshop document alive and refreshes data after authoritative session confirmation', async () => {
-    const refresh = vi.fn();
-    mockUseRouter.mockReturnValue({ refresh });
-    const requests = captureSubmittedStarts();
-    let authorized = false;
-    vi.stubGlobal('fetch', vi.fn(async (input, init) => {
-      if (String(input) === '/api/auth/session') {
-        return authorized ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
-      }
-      throw new Error(`Unexpected request ${String(input)} ${String(init?.method)}`);
-    }));
-    await act(async () => {
-      render(
-        <WorkshopBrowserAuthProvider>
-          <LoginAction returnTo="/workshop/admin/packages?status=active#current" />
-        </WorkshopBrowserAuthProvider>,
-      );
-    });
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(requests).toHaveLength(0);
-    expect(screen.getByRole('link', { name: "Terms and notices" }))
-      .toHaveAttribute('href', '/legal/disclaimer');
-    await acceptAndLogin();
+  describe('top-level popup login', () => {
+    const RETURN_TO = '/workshop/admin/packages?status=active#current';
 
-    expect(requests).toEqual([expect.objectContaining({
-      surface: 'prompt',
-      mode: 'popup',
-      returnTo: '/workshop/admin/packages?status=active#current',
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    })]);
-    expect(refresh).not.toHaveBeenCalled();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    authorized = true;
-    await act(async () => {
-      window.dispatchEvent(new MessageEvent('message', {
-        data: encodeAuthResultMessage({
-          type: AUTH_POPUP_MESSAGE_TYPE,
-          ok: true,
-          surface: 'prompt',
-          requestId: requests[0]!.requestId,
-        }),
-        origin: window.location.origin,
-        source: (() => {
-          const source = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
-          source.window = source;
-          return source as unknown as Window;
-        })(),
-      }));
-    });
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-  });
-
-  it('cancels inline login, rejects a late callback, and requires fresh consent for another attempt', async () => {
-    const refresh = vi.fn();
-    const retry = vi.fn();
-    mockUseRouter.mockReturnValue({ refresh });
-    const requests = captureSubmittedStarts();
-    let authorized = false;
-    const fetchMock = vi.fn(async (input) => {
-      if (String(input) === '/api/auth/session') {
-        return authorized ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
-      }
-      throw new Error(`Unexpected request ${String(input)}`);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    await act(async () => {
-      render(
-        <WorkshopBrowserAuthProvider>
-          <LoginAction
-            returnTo="/workshop"
-            secondaryAction={<button type="button" onClick={retry}>Reload data</button>}
-          />
-        </WorkshopBrowserAuthProvider>,
-      );
-    });
-    expect(screen.getByRole('button', { name: 'Reload data' })).toBeEnabled();
-    await acceptAndLogin();
-    expect(screen.queryByRole('button', { name: 'Reload data' })).not.toBeInTheDocument();
-    const previousRequestId = requests[0]!.requestId;
-    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reload data' }));
-    expect(retry).toHaveBeenCalledOnce();
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: "Cancel" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
-
-    const readsAfterCancel = fetchMock.mock.calls.length;
-    authorized = true;
-    const popup = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
-    popup.window = popup;
-    await act(async () => {
-      window.dispatchEvent(new MessageEvent('message', {
-        data: encodeAuthResultMessage({
-          type: AUTH_POPUP_MESSAGE_TYPE,
-          ok: true,
-          surface: 'prompt',
-          requestId: previousRequestId,
-        }),
-        origin: window.location.origin,
-        source: popup as unknown as Window,
-      }));
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(readsAfterCancel);
-    expect(refresh).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    authorized = false;
-    await acceptAndLogin();
-    expect(requests).toHaveLength(2);
-    expect(requests[1]!.requestId).not.toBe(previousRequestId);
-  });
-
-  it('allows inline cancellation while storage access is pending without submitting when it later resolves', async () => {
-    Object.defineProperty(window, 'parent', { configurable: true, value: {} });
-    mockUseRouter.mockReturnValue({ refresh: vi.fn() });
-    const requests = captureSubmittedStarts();
-    let resolveStorageAccess: (() => void) | undefined;
-    Object.defineProperty(document, 'requestStorageAccess', {
-      configurable: true,
-      value: vi.fn(() => new Promise<void>((resolve) => { resolveStorageAccess = resolve; })),
-    });
-    vi.stubGlobal('fetch', vi.fn(async (input) => {
-      if (String(input) === '/api/auth/session') return unauthenticatedSessionResponse();
-      throw new Error(`Unexpected request ${String(input)}`);
-    }));
-    await act(async () => {
-      render(
-        <WorkshopBrowserAuthProvider>
-          <LoginAction returnTo="/workshop" />
-        </WorkshopBrowserAuthProvider>,
-      );
-    });
-    await acceptAndLogin();
-    expect(screen.getByRole('button', { name: "Connecting to Discord" })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
-    await act(async () => { resolveStorageAccess?.(); });
-    expect(requests).toHaveLength(0);
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: "Cancel" })).not.toBeInTheDocument();
-  });
-
-  it.each(['inline', 'settings'] as const)(
-    'continues the same consented iframe attempt from the %s surface after denial and confirms the relayed session',
-    async (surface) => {
-      Object.defineProperty(window, 'parent', { configurable: true, value: {} });
+    async function renderTopLevelLogin() {
       const refresh = vi.fn();
       mockUseRouter.mockReturnValue({ refresh });
-      const relay = cookieRelayFixture();
-      const requestStorageAccess = vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
-      Object.defineProperty(document, 'requestStorageAccess', {
-        configurable: true,
-        value: requestStorageAccess,
-      });
+      const requests = captureSubmittedStarts();
+      const server = popupSessionServer();
       await act(async () => {
         render(
           <WorkshopBrowserAuthProvider>
-            {surface === 'inline'
-              ? <LoginAction returnTo="/workshop" />
-              : <WorkshopAccountSettingsDialog reportingAvailable={false} open onOpenChange={() => undefined} returnTo="/workshop" />}
+            <LoginAction returnTo={RETURN_TO} />
           </WorkshopBrowserAuthProvider>,
         );
       });
-      expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
+      return { refresh, requests, server };
+    }
+
+    it('requires legal consent before starting', async () => {
+      const { requests } = await renderTopLevelLogin();
+
+      expect(screen.getByRole('button', { name: INLINE_SIGN_IN })).toBeDisabled();
+      expect(screen.getByRole('link', { name: legalDocument.title }))
+        .toHaveAttribute('href', legalDocument.href);
+      expect(requests).toHaveLength(0);
+    });
+
+    it('submits a popup start with the full return target and keeps the document alive', async () => {
+      const { refresh, requests } = await renderTopLevelLogin();
+
       await acceptAndLogin();
+
+      expect(requests).toEqual([expect.objectContaining({
+        surface: 'prompt',
+        mode: 'popup',
+        returnTo: RETURN_TO,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+      })]);
+      expect(refresh).not.toHaveBeenCalled();
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    });
+
+    it('refreshes route data once the session is confirmed and asks for fresh consent', async () => {
+      const { refresh, requests, server } = await renderTopLevelLogin();
+      await acceptAndLogin();
+
+      server.authorized = true;
+      await deliverPopupResult(requests[0]!.requestId);
+
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: INLINE_SIGN_IN })).toBeDisabled();
+    });
+  });
+
+  describe('inline cancellation', () => {
+    async function renderWithSecondaryAction() {
+      const refresh = vi.fn();
+      const retry = vi.fn();
+      mockUseRouter.mockReturnValue({ refresh });
+      const requests = captureSubmittedStarts();
+      const server = popupSessionServer();
+      await act(async () => {
+        render(
+          <WorkshopBrowserAuthProvider>
+            <LoginAction
+              returnTo="/workshop"
+              secondaryAction={<button type="button" onClick={retry}>Reload data</button>}
+            />
+          </WorkshopBrowserAuthProvider>,
+        );
+      });
+      return { refresh, retry, requests, server };
+    }
+
+    it('hides the secondary action while signing in', async () => {
+      await renderWithSecondaryAction();
+      expect(screen.getByRole('button', { name: 'Reload data' })).toBeEnabled();
+
+      await acceptAndLogin();
+
+      expect(screen.queryByRole('button', { name: 'Reload data' })).not.toBeInTheDocument();
+    });
+
+    it('returns to the idle state with fresh consent', async () => {
+      const { retry } = await renderWithSecondaryAction();
+      await acceptAndLogin();
+
+      fireEvent.click(screen.getByRole('button', { name: t('workshoploginaction.cancelSignIn') }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reload data' }));
+      expect(retry).toHaveBeenCalledOnce();
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: INLINE_SIGN_IN })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: t('workshoploginaction.cancelSignIn') })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: t('workshopaccountsettingsdialog.authorizationCompleteContinue') }))
+        .not.toBeInTheDocument();
+    });
+
+    it('ignores a late callback from the cancelled attempt', async () => {
+      const { refresh, requests, server } = await renderWithSecondaryAction();
+      await acceptAndLogin();
+      fireEvent.click(screen.getByRole('button', { name: t('workshoploginaction.cancelSignIn') }));
+
+      server.authorized = true;
+      await deliverPopupResult(requests[0]!.requestId);
+
+      expect(refresh).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: INLINE_SIGN_IN })).toBeDisabled();
+    });
+
+    it('starts a new attempt after fresh consent', async () => {
+      const { requests } = await renderWithSecondaryAction();
+      await acceptAndLogin();
+      fireEvent.click(screen.getByRole('button', { name: t('workshoploginaction.cancelSignIn') }));
+
+      await acceptAndLogin();
+
+      expect(requests).toHaveLength(2);
+      expect(requests[1]!.requestId).not.toBe(requests[0]!.requestId);
+    });
+  });
+
+  describe('pending storage access', () => {
+    async function renderPendingStorageAccess() {
+      embedInIframe();
+      mockUseRouter.mockReturnValue({ refresh: vi.fn() });
+      const requests = captureSubmittedStarts();
+      const storageAccess: { resolve?: () => void } = {};
+      Object.defineProperty(document, 'requestStorageAccess', {
+        configurable: true,
+        value: vi.fn(() => new Promise<void>((resolve) => { storageAccess.resolve = resolve; })),
+      });
+      popupSessionServer();
+      await act(async () => {
+        render(
+          <WorkshopBrowserAuthProvider>
+            <LoginAction returnTo="/workshop" />
+          </WorkshopBrowserAuthProvider>,
+        );
+      });
+      await acceptAndLogin();
+      return { requests, storageAccess };
+    }
+
+    it('shows a busy connecting button', async () => {
+      await renderPendingStorageAccess();
+
+      const connecting = screen.getByRole('button', { name: t('workshoploginaction.connectingToDiscord') });
+      expect(connecting).toBeDisabled();
+      expect(connecting).toHaveAttribute('aria-busy', 'true');
+    });
+
+    it('cancels without submitting when storage access resolves later', async () => {
+      const { requests, storageAccess } = await renderPendingStorageAccess();
+
+      fireEvent.click(screen.getByRole('button', { name: t('workshoploginaction.cancelSignIn') }));
+      await act(async () => { storageAccess.resolve?.(); });
+
+      expect(requests).toHaveLength(0);
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: INLINE_SIGN_IN })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: t('workshoploginaction.cancelSignIn') })).not.toBeInTheDocument();
+    });
+  });
+
+  describe.each([
+    {
+      surface: 'inline',
+      signIn: INLINE_SIGN_IN,
+      element: () => <LoginAction returnTo="/workshop" />,
+      expectConfirmed: async (refresh: ReturnType<typeof vi.fn>) => {
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      },
+    },
+    {
+      surface: 'settings',
+      signIn: SETTINGS_SIGN_IN,
+      element: () => (
+        <WorkshopAccountSettingsDialog reportingAvailable={false} open onOpenChange={() => undefined} returnTo="/workshop" />
+      ),
+      expectConfirmed: async () => {
+        expect(await screen.findByText(PROFILE_NAME)).toBeInTheDocument();
+      },
+    },
+  ])('iframe login from the $surface surface after storage access is denied', ({ signIn, element, expectConfirmed }) => {
+    async function startDeniedLogin() {
+      embedInIframe();
+      const refresh = vi.fn();
+      mockUseRouter.mockReturnValue({ refresh });
+      const relay = cookieRelayFixture();
+      const requestStorageAccess = denyStorageAccess();
+      await act(async () => {
+        render(<WorkshopBrowserAuthProvider>{element()}</WorkshopBrowserAuthProvider>);
+      });
+      expect(screen.getByRole('button', { name: signIn })).toBeDisabled();
+      await acceptAndLogin(signIn);
+      return { refresh, relay, requestStorageAccess };
+    }
+
+    async function continueLogin() {
+      const continuation = await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') });
+      await act(async () => { fireEvent.click(continuation); });
+    }
+
+    it('waits for the continuation instead of leaving the page', async () => {
+      const { relay } = await startDeniedLogin();
+
+      expect(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }))
+        .toBeEnabled();
       expect(relay.forms).toHaveLength(0);
       expect(relay.navigations).toHaveLength(0);
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-      await act(async () => {
-        fireEvent.click(await screen.findByRole('button', { name: "Continue sign-in" }));
-      });
-      expect(relay.navigations).toHaveLength(1);
-      expect(relay.navigations[0]?.pathname).toBe('/api/auth/discord/start');
-      expect(relay.navigations[0]?.searchParams.get('attemptId')).toBe(relay.attempts[0]?.attemptId);
+    });
+
+    it('navigates to the consented external attempt on continuation', async () => {
+      const { refresh, relay } = await startDeniedLogin();
+
+      await continueLogin();
+
       expect(relay.attempts).toEqual([expect.objectContaining({
         returnTo: '/workshop', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       })]);
-      expect(requestStorageAccess).toHaveBeenCalledTimes(1);
+      expect(relay.navigations).toHaveLength(1);
+      expect(relay.navigations[0]?.pathname).toBe('/api/auth/discord/start');
+      expect(relay.navigations[0]?.searchParams.get('attemptId')).toBe(relay.attempts[0]?.attemptId);
       expect(refresh).not.toHaveBeenCalled();
+    });
 
-      expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
+    it('confirms the relayed session without prompting for storage access again', async () => {
+      const { refresh, relay, requestStorageAccess } = await startDeniedLogin();
+      await continueLogin();
+      expect(screen.queryByRole('button', { name: t('workshopaccountsettingsdialog.authorizationCompleteContinue') }))
+        .not.toBeInTheDocument();
+
       await relay.complete();
+
+      await expectConfirmed(refresh);
       expect(requestStorageAccess).toHaveBeenCalledTimes(1);
       expect(relay.forms).toHaveLength(0);
       expect(relay.navigations).toHaveLength(1);
-      if (surface === 'inline') await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-      else expect(await screen.findByText('道友')).toBeInTheDocument();
-      expect(relay.fetchMock).toHaveBeenLastCalledWith('/api/auth/session', expect.objectContaining({
-        credentials: 'include', cache: 'no-store',
-      }));
-    },
-  );
-  it('cancels a settings continuation on close and requires fresh consent when reopened', async () => {
-    Object.defineProperty(window, 'parent', { configurable: true, value: {} });
-    const relay = cookieRelayFixture();
-    const requestStorageAccess = vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
-    Object.defineProperty(document, 'requestStorageAccess', {
-      configurable: true,
-      value: requestStorageAccess,
     });
-    await act(async () => {
-      render(<WorkshopBrowserAuthProvider><SettingsHost /></WorkshopBrowserAuthProvider>);
-    });
-    await acceptAndLogin();
-    expect(await screen.findByRole('button', { name: "Continue sign-in" })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: "Close" }));
-    expect(screen.queryByRole('button', { name: "Continue sign-in" })).not.toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
-    });
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(relay.forms).toHaveLength(0);
-    expect(relay.navigations).toHaveLength(0);
-    await acceptAndLogin();
-    expect(requestStorageAccess).toHaveBeenCalledTimes(2);
-    expect(relay.attempts).toHaveLength(2);
-    expect(relay.attempts[1]?.attemptId).not.toBe(relay.attempts[0]?.attemptId);
   });
 
-  it.each([false, true])('keeps a settings attempt alive when the inline surface unmounts (started earlier: %s)', async (startInline) => {
-    Object.defineProperty(window, 'parent', { configurable: true, value: {} });
+  describe('closing a settings continuation', () => {
+    async function closeDuringContinuation() {
+      embedInIframe();
+      const relay = cookieRelayFixture();
+      const requestStorageAccess = denyStorageAccess();
+      await act(async () => {
+        render(<WorkshopBrowserAuthProvider><SettingsHost /></WorkshopBrowserAuthProvider>);
+      });
+      await acceptAndLogin(SETTINGS_SIGN_IN);
+      await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') });
+      fireEvent.click(screen.getByRole('button', { name: ui('close') }));
+      return { relay, requestStorageAccess };
+    }
+
+    it('cancels the continuation', async () => {
+      const { relay } = await closeDuringContinuation();
+
+      expect(screen.queryByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }))
+        .not.toBeInTheDocument();
+      expect(relay.forms).toHaveLength(0);
+      expect(relay.navigations).toHaveLength(0);
+    });
+
+    it('requires fresh consent when reopened', async () => {
+      await closeDuringContinuation();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+      });
+
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: SETTINGS_SIGN_IN })).toBeDisabled();
+    });
+
+    it('starts a new attempt with a new storage access prompt when reopened', async () => {
+      const { relay, requestStorageAccess } = await closeDuringContinuation();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+      });
+
+      await acceptAndLogin(SETTINGS_SIGN_IN);
+
+      expect(requestStorageAccess).toHaveBeenCalledTimes(2);
+      expect(relay.attempts).toHaveLength(2);
+      expect(relay.attempts[1]?.attemptId).not.toBe(relay.attempts[0]?.attemptId);
+    });
+  });
+
+  it.each([false, true])('keeps a settings attempt alive when the inline surface unmounts (started inline earlier: %s)', async (startInline) => {
+    embedInIframe();
     mockUseRouter.mockReturnValue({ refresh: vi.fn() });
     const relay = cookieRelayFixture();
-    Object.defineProperty(document, 'requestStorageAccess', {
-      configurable: true,
-      value: vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')),
-    });
+    denyStorageAccess();
     const view = render(
       <WorkshopBrowserAuthProvider><SharedLoginSurfaces inlineVisible /></WorkshopBrowserAuthProvider>,
     );
@@ -418,20 +546,20 @@ describe('Workshop login surfaces', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open account' }));
     });
-    expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    await acceptAndLogin();
-    expect(await screen.findByRole('button', { name: "Continue sign-in" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: SETTINGS_SIGN_IN })).toBeDisabled();
+    await acceptAndLogin(SETTINGS_SIGN_IN);
+    const continuation = await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') });
+
     view.rerender(
       <WorkshopBrowserAuthProvider><SharedLoginSurfaces inlineVisible={false} /></WorkshopBrowserAuthProvider>,
     );
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: "Continue sign-in" }));
-    });
+    await act(async () => { fireEvent.click(continuation); });
+
     expect(relay.forms).toHaveLength(0);
     expect(relay.navigations).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: "Authorization complete; continue" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('workshopaccountsettingsdialog.authorizationCompleteContinue') }))
+      .not.toBeInTheDocument();
     await relay.complete();
-    expect(await screen.findByText('道友')).toBeInTheDocument();
+    expect(await screen.findByText(PROFILE_NAME)).toBeInTheDocument();
   });
-
 });

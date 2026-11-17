@@ -4,6 +4,7 @@ import { renderWithNotificationOwner as render } from '@daoyuan/notifications/te
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
+import { messages as cardMessages } from '@/features/gallery/components/messages';
 import { GalleryClient } from "./GalleryClient";
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
@@ -15,7 +16,7 @@ import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferenc
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { writeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
-import type { LocalizedText } from '@daoyuan/i18n/core';
+import { translate, type LocalizedText } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
@@ -33,6 +34,14 @@ const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 
 // Keep the gallery adapter and useCatalogSearch real; control only provider outcomes.
+
+const viewDetails = (name: string) => translate(cardMessages, 'en', 'viewCharacterDetails', { p0: name });
+
+/** The gallery card a character's details link sits on. */
+function cardOf(name: string) {
+  return screen.getAllByRole('article').find((card) => within(card).queryByRole('link', { name: viewDetails(name) }));
+}
+
 vi.mock('@/shared/search/search-provider', () => ({
   getWikiCatalogSearchProvider: searchMocks.get,
   resetWikiCatalogSearchProvider: searchMocks.reset,
@@ -328,8 +337,8 @@ describe('Gallery application integration', () => {
     renderGallery({ showModalInteractionSnapshot: true });
 
     expect(await screen.findByText('2/2 characters')).toBeInTheDocument();
-    const linCard = screen.getByTestId('character-card-林若悠');
-    await user.click(within(linCard).getByRole('link', { name: "View 林若悠 details" }));
+    const linCard = cardOf('林若悠')!;
+    await user.click(within(linCard).getByRole('link', { name: viewDetails('林若悠') }));
 
     const backgroundSearch = '?searchMode=fulltext&world=%E7%8E%84%E5%A4%A9%E7%95%8C&world=%E4%BB%99%E7%95%8C&sort=legacy';
     await waitFor(() => {
@@ -575,8 +584,8 @@ describe('Gallery application integration', () => {
 
     await user.click(screen.getByRole('button', { name: "Favorites" }));
 
-    expect(screen.getByTestId('character-card-林若悠')).toBeInTheDocument();
-    expect(screen.queryByTestId('character-card-乔梦玉')).not.toBeInTheDocument();
+    expect(cardOf('林若悠')).toBeDefined();
+    expect(cardOf('乔梦玉')).toBeUndefined();
 
     await flushPendingUpdates();
   });
@@ -737,7 +746,7 @@ describe('Gallery with the Workshop source', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workshop characters' })).toBeInTheDocument();
     expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']);
-    const linCard = screen.getByTestId('character-card-Lin');
+    const linCard = cardOf('Lin')!;
     expect(within(linCard).getByText('蜀山剑门、天剑宗')).toBeInTheDocument();
     expect(within(linCard).getByText('未知')).toBeInTheDocument();
     expect(within(linCard).getByText('Golden Core')).toBeInTheDocument();
@@ -814,7 +823,7 @@ describe('Gallery with the Workshop source', () => {
 
     function options(group: string) {
       return within(screen.getByRole('group', { name: group })).getAllByRole('checkbox')
-        .map((checkbox) => document.querySelector(`label[for="${checkbox.id}"]`)!.textContent);
+        .map((checkbox) => (checkbox as HTMLInputElement).labels?.[0]?.textContent);
     }
     expect(options('Gender')).toEqual(['男', '女']);
     expect(options('World')).toEqual(['玄天界', '未知']);

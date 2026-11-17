@@ -564,7 +564,7 @@ export type ConsumerReleaseStyleDetailPageV1 = z.infer<
   typeof consumerReleaseStyleDetailPageSchemaV1
 >;
 
-class ReleaseDocumentPresentationError extends Error {
+export class ReleaseDocumentPresentationError extends Error {
   constructor(options?: ErrorOptions, message = 'ReleaseDocument cannot be projected safely') {
     super(message, options);
     this.name = 'ReleaseDocumentPresentationError';

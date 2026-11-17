@@ -43,6 +43,8 @@ function deploymentInput(target: 'preview' | 'production') {
   };
 }
 
+// Input errors are plain operator errors listing each invalid variable as "- NAME"
+// (no code field), so the tests pin the variable name the operator must fix.
 describe('Cloudflare Wrangler command boundary', () => {
   it('derives each public origin from its Wrangler custom domain route', () => {
     const config = {
@@ -88,9 +90,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{ pattern: 'unexpected.example', custom_domain: true }],
-    }, input, '/tmp/wiki/dist/server')).toThrow(
-      'Built Worker route does not match deployment input.',
-    );
+    }, input, '/tmp/wiki/dist/server')).toThrow('route does not match deployment input');
   });
 
   it('materializes one flat environment with plaintext Worker vars', () => {
@@ -302,7 +302,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     expect(() => parseDeploymentInput('preview', {
       ...deploymentInput('preview'),
       DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
-    }, TARGET_ORIGINS.preview)).toThrow('SENTRY_DSN');
+    }, TARGET_ORIGINS.preview)).toThrow(/^- SENTRY_DSN$/mu);
     expect(() => parseDeploymentInput('preview', {
       ...deploymentInput('preview'),
       NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',

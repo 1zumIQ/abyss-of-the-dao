@@ -2,10 +2,9 @@
 
 import {
   act,
-  fireEvent,
-  render,
-  screen,
+  renderHook,
 } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import {
   afterEach,
   beforeEach,
@@ -77,27 +76,15 @@ function completedRun(): WorkshopAuthorValidationRunTransportV1 {
   };
 }
 
-function PollProbe() {
-  const state = useValidationRunPolling('draft-1', validationRunId);
-  return (
-    <>
-      <output
-        aria-label="Validation status"
-      >
-        {state.data?.status ?? (state.error ? 'error' : 'waiting')}
-      </output>
-      {state.stopped ? <p role="alert">Validation refresh stopped</p> : null}
-      <button onClick={state.retry} type="button">retry</button>
-    </>
+function renderPoll() {
+  const wrapper = ({ children }: Readonly<{ children: ReactNode }>) => (
+    <WorkshopDataProvider>{children}</WorkshopDataProvider>
   );
+  return renderHook(() => useValidationRunPolling('draft-1', validationRunId), { wrapper });
 }
 
-function renderPoll() {
-  return render(
-    <WorkshopDataProvider>
-      <PollProbe />
-    </WorkshopDataProvider>,
-  );
+async function advance(milliseconds: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
 }
 
 beforeEach(() => {
@@ -118,70 +105,77 @@ afterEach(() => {
 });
 
 describe('validation run SWR polling', () => {
-  it('starts at 1.5 seconds, backs off, and stops on a terminal run', async () => {
+  it('waits 1.5 seconds before the first poll', async () => {
+    api.getValidationRun.mockResolvedValue(run('queued'));
+    const { result } = renderPoll();
+
+    await advance(1_499);
+    expect(api.getValidationRun).not.toHaveBeenCalled();
+    await advance(1);
+    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
+    expect(result.current.data?.status).toBe('queued');
+  });
+
+  it('backs off to 2.25 seconds and adopts the next run state', async () => {
     api.getValidationRun
       .mockResolvedValueOnce(run('queued'))
       .mockResolvedValueOnce(completedRun());
-    renderPoll();
+    const { result } = renderPoll();
+    await advance(1_500);
 
-    expect(api.getValidationRun).not.toHaveBeenCalled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('status', { name: 'Validation status' })).toHaveTextContent('queued');
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_250);
-    });
+    await advance(2_250);
     expect(api.getValidationRun).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('status', { name: 'Validation status' })).toHaveTextContent('completed');
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(2);
+    expect(result.current.data?.status).toBe('completed');
   });
 
-  it('stops after three consecutive errors and resumes only on explicit retry', async () => {
-    api.getValidationRun.mockRejectedValue(
-      new WorkshopDataError('network', 'offline'),
-    );
-    renderPoll();
+  it('stops polling on a terminal run', async () => {
+    api.getValidationRun.mockResolvedValue(completedRun());
+    const { result } = renderPoll();
+    await advance(1_500);
+    expect(result.current.data?.status).toBe('completed');
 
-    for (const delay of [1_500, 2_250, 3_375]) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(delay);
-      });
-    }
-    expect(api.getValidationRun).toHaveBeenCalledTimes(3);
-    expect(screen.getByRole('alert')).toHaveTextContent('Validation refresh stopped');
+    await advance(30_000);
+    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
+  });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
+  it('stops after three consecutive errors', async () => {
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    const { result } = renderPoll();
+
+    for (const delay of [1_500, 2_250, 3_375]) await advance(delay);
     expect(api.getValidationRun).toHaveBeenCalledTimes(3);
+    expect(result.current.stopped).toBe(true);
+    expect(result.current.error).toBeInstanceOf(WorkshopDataError);
+
+    await advance(30_000);
+    expect(api.getValidationRun).toHaveBeenCalledTimes(3);
+  });
+
+  it('resumes a stopped poll only on explicit retry', async () => {
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    const { result } = renderPoll();
+    for (const delay of [1_500, 2_250, 3_375]) await advance(delay);
 
     api.getValidationRun.mockResolvedValueOnce(completedRun());
-    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
     await act(async () => {
+      result.current.retry();
       await Promise.resolve();
     });
-    expect(api.getValidationRun).toHaveBeenCalledTimes(4);
-    expect(screen.getByRole('status', { name: 'Validation status' })).toHaveTextContent('completed');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    expect(result.current.data?.status).toBe('completed');
+    expect(result.current.stopped).toBe(false);
   });
 
   it('cancels hidden-tab retries when the polling owner unmounts', async () => {
     api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
     const view = renderPoll();
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    await advance(1_500);
     expect(api.getValidationRun).toHaveBeenCalledOnce();
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-    await act(async () => { await vi.advanceTimersByTimeAsync(2_250); });
+    await advance(2_250);
 
     view.unmount();
-    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await advance(30_000);
 
     expect(api.getValidationRun).toHaveBeenCalledOnce();
     // After SWR's bounded cleanup timers settle, no recurring retry remains.
@@ -213,13 +207,20 @@ describe('revision-pinned Draft projections', () => {
     };
   }
 
-  it('enables projections only when every coordinator-owned value is saved', () => {
-    expect(isDraftProjectionSafe(snapshot('clean'))).toBe(true);
-    expect(isDraftProjectionSafe(snapshot('dirty', 2, 1))).toBe(false);
-    expect(isDraftProjectionSafe(snapshot('saving'))).toBe(false);
-    expect(isDraftProjectionSafe(snapshot('reconciling'))).toBe(false);
-    expect(isDraftProjectionSafe(snapshot('conflict'))).toBe(false);
-    expect(draftProjectionRevision(snapshot('clean'))).toBe(7);
-    expect(draftProjectionRevision(snapshot('dirty', 2, 1))).toBeNull();
+  it.each([
+    { name: 'clean', state: snapshot('clean'), safe: true },
+    { name: 'dirty', state: snapshot('dirty', 2, 1), safe: false },
+    { name: 'saving', state: snapshot('saving'), safe: false },
+    { name: 'reconciling', state: snapshot('reconciling'), safe: false },
+    { name: 'conflict', state: snapshot('conflict'), safe: false },
+  ])('treats a $name section as projection-safe: $safe', ({ state, safe }) => {
+    expect(isDraftProjectionSafe(state)).toBe(safe);
+  });
+
+  it.each([
+    { name: 'clean', state: snapshot('clean'), revision: 7 },
+    { name: 'dirty', state: snapshot('dirty', 2, 1), revision: null },
+  ])('pins projections of a $name draft to revision $revision', ({ state, revision }) => {
+    expect(draftProjectionRevision(state)).toBe(revision);
   });
 });

@@ -10,11 +10,24 @@ import {
 } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopAuthoringApiError } from '../../failures';
 
+import { messages as authoringMessages } from '../../messages';
 import { EntryImagePicker } from './EntryImagePicker';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const selectImageDialog = t('entryimagepicker.selectImage');
+const dropZone = t('entryimagequickupload.selectEntryImage');
+const upload = translate(authoringMessages, 'en', 'imagequickupload.upload');
+const close = translate(uiMessages, 'en', 'close');
+// @daoyuan/ui keeps the diagnostics catalog private to its CopyErrorButton.
+const copyError = 'Copy error';
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const alphaId = 'asset_018f0000-0000-7000-8000-000000000002';
@@ -71,47 +84,68 @@ function Harness() {
 }
 
 describe('EntryImagePicker accessibility', () => {
-  it('uses roving listbox focus, arrows/Home/End, and typeahead', async () => {
+  async function openPicker() {
     render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
+    const trigger = screen.getByRole('button', { name: 'Entity images' });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
+    return {
+      trigger,
+      dialog,
+      clear: within(dialog).getByRole('option', { name: t('entryimagepicker.noImage') }),
+      alpha: within(dialog).getByRole('option', { name: /Alpha/u }),
+      beta: within(dialog).getByRole('option', { name: /Beta/u }),
+    };
+  }
 
-    const dialog = await screen.findByRole('dialog', { name: "Select image" });
-    const clear = within(dialog).getByRole('option', { name: "No image" });
-    const alpha = within(dialog).getByRole('option', { name: /Alpha/u });
-    const beta = within(dialog).getByRole('option', { name: /Beta/u });
+  it('focuses the selected option and keeps only it in the tab order', async () => {
+    const { alpha, beta } = await openPicker();
+
     await waitFor(() => expect(beta).toHaveFocus());
     expect(beta).toHaveAttribute('tabindex', '0');
     expect(alpha).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('moves focus with Home and wraps arrows past the first option', async () => {
+    const { beta, clear } = await openPicker();
+    await waitFor(() => expect(beta).toHaveFocus());
 
     fireEvent.keyDown(beta, { key: 'Home' });
     expect(clear).toHaveFocus();
     fireEvent.keyDown(clear, { key: 'ArrowLeft' });
     expect(beta).toHaveFocus();
+  });
+
+  it('moves focus to the option a typed letter starts', async () => {
+    const { alpha, beta } = await openPicker();
+    await waitFor(() => expect(beta).toHaveFocus());
+
     fireEvent.keyDown(beta, { key: 'a' });
+
     expect(alpha).toHaveFocus();
   });
 
-  it('restores the opener after either choosing an option or closing', async () => {
-    render(<Harness />);
-    const trigger = screen.getByRole('button', { name: 'Entity images' });
+  it('restores the opener after choosing an option', async () => {
+    const { alpha, trigger } = await openPicker();
 
-    fireEvent.click(trigger);
-    let dialog = await screen.findByRole('dialog', { name: "Select image" });
-    fireEvent.click(within(dialog).getByRole('option', { name: /Alpha/u }));
+    fireEvent.click(alpha);
+
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(trigger).toHaveTextContent('Alpha');
+  });
 
-    fireEvent.click(trigger);
-    dialog = await screen.findByRole('dialog', { name: "Select image" });
-    fireEvent.click(within(dialog).getByRole('button', { name: "Close" }));
+  it('restores the opener after closing', async () => {
+    const { dialog, trigger } = await openPicker();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: close }));
+
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  it('locks the picker during upload and ignores completion after unmount', async () => {
+  async function startPendingUpload(onChange = vi.fn()) {
     const pending = deferred<string>();
-    const onChange = vi.fn();
     const onQuickUpload = vi.fn(() => pending.promise);
-    const { unmount } = render(
+    const view = render(
       <EntryImagePicker
         ariaLabel="Entity images"
         assets={assets}
@@ -122,20 +156,22 @@ describe('EntryImagePicker accessibility', () => {
         value={null}
       />,
     );
-
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
-    const dialog = await screen.findByRole('dialog', { name: "Select image" });
+    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: "Select image" }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: dropZone }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
+    fireEvent.click(within(dialog).getByRole('button', { name: upload }));
+    await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(file, expect.any(Function)));
+    return { dialog, pending, unmount: view.unmount };
+  }
 
-    await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(
-      file,
-      expect.any(Function),
-    ));
-    expect(within(dialog).queryByRole('button', { name: "Close" })).not.toBeInTheDocument();
+  it('locks the picker during an upload', async () => {
+    const onChange = vi.fn();
+    const { dialog } = await startPendingUpload(onChange);
+
+    expect(within(dialog).queryByRole('button', { name: close })).not.toBeInTheDocument();
     for (const option of within(dialog).getAllByRole('option')) {
       expect(option).toBeDisabled();
     }
@@ -143,12 +179,18 @@ describe('EntryImagePicker accessibility', () => {
     expect(dialog).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('option', { name: /Alpha/u }));
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores an upload that completes after unmount', async () => {
+    const onChange = vi.fn();
+    const { pending, unmount } = await startPendingUpload(onChange);
 
     unmount();
     await act(async () => {
       pending.resolve(alphaId);
       await pending.promise;
     });
+
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -169,15 +211,15 @@ describe('EntryImagePicker accessibility', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
-    const dialog = await screen.findByRole('dialog', { name: "Select image" });
+    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: "Select image" }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: dropZone }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
+    fireEvent.click(within(dialog).getByRole('button', { name: upload }));
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(alphaId));
-    expect(screen.queryByRole('dialog', { name: "Select image" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: selectImageDialog })).not.toBeInTheDocument();
   });
 
   it('reports failures and unlocks the picker after Strict Mode effect replay', async () => {
@@ -196,15 +238,15 @@ describe('EntryImagePicker accessibility', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
-    const dialog = await screen.findByRole('dialog', { name: "Select image" });
+    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(within(dialog).getByRole('button', { name: "Select image" }), {
+    fireEvent.drop(within(dialog).getByRole('button', { name: dropZone }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
+    fireEvent.click(within(dialog).getByRole('button', { name: upload }));
 
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: "Close" })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: close })).toBeEnabled();
     for (const option of within(dialog).getAllByRole('option')) {
       expect(option).toBeEnabled();
     }
@@ -284,7 +326,7 @@ describe('EntryImagePicker accessibility', () => {
     });
 
     const alert = await screen.findByRole('alert');
-    fireEvent.click(within(alert).getByRole('button', { name: 'Copy error' }));
+    fireEvent.click(within(alert).getByRole('button', { name: copyError }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(failureId)));
   });
 });

@@ -1,18 +1,34 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import type {
   WorkshopAuthoringAssetDescriptorV1,
   WorkshopAuthoringAssetsReadModelV1,
+  WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringStyleListV1,
 } from '@daoyuan/editor/authoring/domain';
 
 import { WorkshopAuthoringApiError } from '../../api/request';
+import { messages as authoringMessages } from '../../messages';
 import { DraftEditorProvider } from '../../state';
+import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { AssetStylesWorkspace } from './AssetStylesWorkspace';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const authoringText = (key: keyof typeof authoringMessages.en) => translate(authoringMessages, 'en', key);
+const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) => (
+  translate(uiMessages, 'en', key, parameters)
+);
+const workspaceErrorLabel = { label: t('assetstylesworkspace.imagesAndStyles'), tone: ui('error') };
 
 const api = vi.hoisted(() => ({
   deleteAsset: vi.fn(),
@@ -36,9 +52,13 @@ vi.mock('../../api/assets', async (importOriginal) => ({
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: api.uploadAndAttachImage,
 }));
-vi.mock('../AuthoringIssues', () => ({ useAuthoringFieldIssues: () => [] }));
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
+const editor = {
+  draft: { draftId },
+  validation: null,
+  rejection: null,
+} as unknown as WorkshopAuthoringEditorReadModelV1;
 const assets = {
   draftId,
   revision: 1,
@@ -99,50 +119,131 @@ const libraryAssets = {
   ],
 } satisfies WorkshopAuthoringAssetsReadModelV1;
 
-describe('AssetStylesWorkspace asset library', () => {
-  it('renders asset previews and offers mutations only for non-cover assets', async () => {
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={libraryAssets} editable selectedStyle={null} styles={styles} />
-      </DraftEditorProvider>,
-    );
-    // AssetGallery activates virtualization in a microtask; jsdom stays on the initial static grid without layout.
-    await act(async () => { await Promise.resolve(); });
+function renderWorkspace(
+  props: Partial<Parameters<typeof AssetStylesWorkspace>[0]> = {},
+  extra: ReactNode = null,
+) {
+  return render(
+    <DraftEditorProvider draftId={draftId} revision={1}>
+      <AuthoringIssuesProvider editor={editor}>
+        <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} {...props} />
+        {extra}
+      </AuthoringIssuesProvider>
+    </DraftEditorProvider>,
+  );
+}
 
-    expect(screen.getByText('角色主肖像')).toBeInTheDocument();
-    expect(screen.getByText('场景底图')).toBeInTheDocument();
-    expect(screen.getAllByRole('img', { name: '角色主肖像' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: "Change path" })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: "Delete" })).toHaveLength(2);
+// AssetGallery activates virtualization in a microtask; jsdom stays on the initial static grid without layout.
+async function flushGallery() {
+  await act(async () => { await Promise.resolve(); });
+}
+
+/** The library card whose preview carries this label. */
+function assetCard(label: string): HTMLElement {
+  const card = screen.getAllByRole('article').find((article) => (
+    within(article).queryByRole('img', { name: label }) !== null
+  ));
+  if (!card) throw new TypeError(`Expected an asset card for ${label}`);
+  return card;
+}
+
+function uploadPanel() {
+  return screen.getByRole('region', { name: t('assetstylesworkspace.uploadImage') });
+}
+
+function uploadButton() {
+  return within(uploadPanel()).getByRole('button', { name: t('assetstylesworkspace.uploadImage') });
+}
+
+function nameField() {
+  return screen.getByRole('textbox', { name: t('assetstylesworkspace.imageName') });
+}
+
+function pathField() {
+  return screen.getByRole('textbox', { name: t('assetstylesworkspace.filePath') });
+}
+
+function dropImage() {
+  fireEvent.drop(screen.getByRole('button', { name: t('assetstylesworkspace.selectDropOrPasteAnImage') }), {
+    dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
+  });
+}
+
+function moveButton(direction: 'up' | 'down', path: string) {
+  return screen.getByRole('button', {
+    name: t(direction === 'up' ? 'assetstylesworkspace.moveUp' : 'assetstylesworkspace.moveDown', { value1: path }),
+  });
+}
+
+describe('AssetStylesWorkspace asset library', () => {
+  it('shows a preview for every image in the library', async () => {
+    renderWorkspace({ assets: libraryAssets });
+    await flushGallery();
+
+    for (const asset of libraryAssets.assets) {
+      expect(screen.getByRole('img', { name: asset.label })).toBeInTheDocument();
+    }
   });
 
-  it('shows rename and delete failures inside the open dialog', async () => {
-    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
-    api.deleteAsset.mockReset().mockRejectedValue(new Error('Offline'));
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={libraryAssets} editable selectedStyle={null} styles={styles} />
-      </DraftEditorProvider>,
-    );
-    await act(async () => { await Promise.resolve(); });
+  it('offers path and delete actions on ordinary images but not on the cover', async () => {
+    renderWorkspace({ assets: libraryAssets });
+    await flushGallery();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Change path' })[0]!);
-    const renameDialog = screen.getByRole('dialog');
-    fireEvent.change(within(renameDialog).getByLabelText('New path'), {
+    const portrait = assetCard('角色主肖像');
+    expect(within(portrait).getByRole('button', { name: t('assetcardcontent.changePath') })).toBeEnabled();
+    expect(within(portrait).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled();
+    const cover = assetCard('封面');
+    expect(within(cover).queryByRole('button')).not.toBeInTheDocument();
+    expect(cover).toHaveTextContent(t('assetcardcontent.manageTheCoverInBasicInformation'));
+  });
+
+  it('shows a rename failure inside the open dialog and keeps it retryable', async () => {
+    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    renderWorkspace({ assets: libraryAssets });
+    await flushGallery();
+
+    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: t('assetstylesworkspace.newFilePath') }), {
       target: { value: 'assets/renamed.webp' },
     });
-    fireEvent.click(within(renameDialog).getByRole('button', { name: 'Change path' }));
-    expect(await within(renameDialog).findByRole('alert')).toHaveTextContent('Couldn’t rename the image');
-    expect(within(renameDialog).getByRole('button', { name: 'Change path' })).toBeEnabled();
-    fireEvent.click(within(renameDialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.changePath') }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(t('assetstylesworkspace.theImageCouldNotBeRenamed'));
+    expect(within(dialog).getByRole('button', { name: t('assetcardcontent.changePath') })).toBeEnabled();
+  });
+
+  it('shows a delete failure inside the open dialog and keeps it retryable', async () => {
+    api.deleteAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    renderWorkspace({ assets: libraryAssets });
+    await flushGallery();
+
+    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.delete') }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(t('assetstylesworkspace.theImageCouldNotBeDeleted'));
+    expect(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled();
+  });
+
+  it('clears a rename failure once the dialog is cancelled', async () => {
+    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    renderWorkspace({ assets: libraryAssets });
+    await flushGallery();
+
+    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    const renameDialog = screen.getByRole('dialog');
+    fireEvent.change(within(renameDialog).getByRole('textbox', { name: t('assetstylesworkspace.newFilePath') }), {
+      target: { value: 'assets/renamed.webp' },
+    });
+    fireEvent.click(within(renameDialog).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    await within(renameDialog).findByRole('alert');
+    fireEvent.click(within(renameDialog).getByRole('button', { name: authoringText('promptdialogcontent.cancel') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]!);
-    const deleteDialog = screen.getByRole('dialog');
-    expect(within(deleteDialog).queryByRole('alert')).not.toBeInTheDocument();
-    fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Delete' }));
-    expect(await within(deleteDialog).findByRole('alert')).toHaveTextContent('Couldn’t delete the image');
-    expect(within(deleteDialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
+    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.delete') }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('focuses a deep-linked asset beyond the initial gallery window', async () => {
@@ -155,23 +256,10 @@ describe('AssetStylesWorkspace asset library', () => {
         path: `assets/image-${index + 1}.webp`,
       })),
     } satisfies WorkshopAuthoringAssetsReadModelV1;
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace
-          assets={manyAssets}
-          editable
-          selectedAssetId="asset_019f7920-0000-7000-8000-00000000001e"
-          selectedStyle={null}
-          styles={styles}
-        />
-      </DraftEditorProvider>,
-    );
-    await act(async () => { await Promise.resolve(); });
+    renderWorkspace({ assets: manyAssets, selectedAssetId: 'asset_019f7920-0000-7000-8000-00000000001e' });
+    await flushGallery();
 
-    const target = screen.getAllByRole('article').find((article) => (
-      within(article).queryByRole('img', { name: '图片 15' }) !== null
-    ));
-    expect(target).toBeDefined();
+    const target = assetCard('图片 15');
     await waitFor(() => expect(target).toHaveFocus());
   });
 });
@@ -191,47 +279,30 @@ describe('AssetStylesWorkspace style ordering', () => {
     vi.useRealTimers();
   });
 
-  it('exposes reorder failure and restores the saved order', async () => {
+  it('exposes a reorder failure and restores the saved order', async () => {
     api.reorderStyles.mockRejectedValue(new Error('Offline'));
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
-      </DraftEditorProvider>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: "Move assets/a.css down" }));
+    renderWorkspace();
+    fireEvent.click(moveButton('down', 'assets/a.css'));
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "View Images and styles error" })); });
-    expect(screen.getByRole('dialog', { name: "Images and styles error" })).toHaveTextContent('Restored');
-    expect(screen.getByRole('button', { name: "Move assets/a.css up" })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) }));
+    });
+
+    expect(screen.getByRole('dialog', { name: ui('feedbackDetails', workspaceErrorLabel) }))
+      .toHaveTextContent(t('assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved'));
+    expect(moveButton('up', 'assets/a.css')).toBeDisabled();
   });
 
   it('saves only the final CSS order ten seconds after the latest move', async () => {
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace
-          assets={assets}
-          editable
-          selectedStyle={null}
-          styles={styles}
-        />
-      </DraftEditorProvider>,
-    );
+    renderWorkspace();
 
-    fireEvent.click(screen.getByRole('button', { name: "Move assets/a.css down" }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    fireEvent.click(screen.getByRole('button', { name: "Move assets/a.css down" }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9_999);
-    });
-
+    fireEvent.click(moveButton('down', 'assets/a.css'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    fireEvent.click(moveButton('down', 'assets/a.css'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_999); });
     expect(api.reorderStyles).not.toHaveBeenCalled();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(api.reorderStyles).toHaveBeenCalledOnce();
     expect(api.reorderStyles).toHaveBeenCalledWith({
       draftId,
@@ -240,53 +311,59 @@ describe('AssetStylesWorkspace style ordering', () => {
     });
   });
 
-  it('saves pending CSS order before deleting a style and removes its path from the list', async () => {
-    api.deleteStyle.mockResolvedValue({ revision: 3, changed: true });
-    api.getStyleList.mockResolvedValue({
-      draftId,
-      revision: 3,
-      styles: styles.styles.slice(1),
-    });
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace
-          assets={assets}
-          editable
-          selectedStyle={{ draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 }}
-          styles={styles}
-        />
-      </DraftEditorProvider>,
-    );
-    await act(async () => { await Promise.resolve(); });
-    fireEvent.click(screen.getByRole('button', { name: 'Move assets/a.css down' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await act(async () => {
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  describe('deleting a style with a pending order', () => {
+    beforeEach(() => {
+      api.deleteStyle.mockResolvedValue({ revision: 3, changed: true });
+      api.getStyleList.mockResolvedValue({
+        draftId,
+        revision: 3,
+        styles: styles.styles.slice(1),
+      });
     });
 
-    expect(api.reorderStyles).toHaveBeenCalledWith({
-      draftId,
-      expectedRevision: 1,
-      styleOrder: ['assets/b.css', 'assets/a.css', 'assets/c.css'],
+    async function moveThenDeleteSelectedStyle() {
+      renderWorkspace({
+        selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
+      });
+      await act(async () => { await Promise.resolve(); });
+      fireEvent.click(moveButton('down', 'assets/a.css'));
+      fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
+      await act(async () => {
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('assetcardcontent.delete') }));
+      });
+    }
+
+    it('saves the pending CSS order before deleting the style', async () => {
+      await moveThenDeleteSelectedStyle();
+
+      expect(api.reorderStyles).toHaveBeenCalledWith({
+        draftId,
+        expectedRevision: 1,
+        styleOrder: ['assets/b.css', 'assets/a.css', 'assets/c.css'],
+      });
+      expect(api.deleteStyle).toHaveBeenCalledWith({ draftId, expectedRevision: 2, path: 'assets/a.css' });
     });
-    expect(api.deleteStyle).toHaveBeenCalledWith({ draftId, expectedRevision: 2, path: 'assets/a.css' });
-    expect(screen.queryByRole('button', { name: 'Move assets/a.css down' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Move assets/b.css up' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Move assets/c.css down' })).toBeDisabled();
+
+    it('removes the deleted style from the ordered list', async () => {
+      await moveThenDeleteSelectedStyle();
+
+      expect(screen.queryByRole('button', { name: t('assetstylesworkspace.moveDown', { value1: 'assets/a.css' }) }))
+        .not.toBeInTheDocument();
+      expect(moveButton('up', 'assets/b.css')).toBeDisabled();
+      expect(moveButton('down', 'assets/c.css')).toBeDisabled();
+    });
   });
 });
 
-
 describe('AssetStylesWorkspace upload feedback', () => {
+  let reportProgress: ((percentage: number) => void) | undefined;
+  let resolveUpload: (value: { attached: { revision: number } }) => void;
+  let rejectUpload: (error: Error) => void;
+
   beforeEach(() => {
+    reportProgress = undefined;
     api.uploadAndAttachImage.mockReset();
     api.getAssets.mockReset();
-  });
-
-  it.each(['success', 'failure'] as const)('keeps upload feedback on the button until %s', async (outcome) => {
-    let reportProgress: ((percentage: number) => void) | undefined;
-    let resolveUpload!: (value: { attached: { revision: number } }) => void;
-    let rejectUpload!: (error: Error) => void;
     api.uploadAndAttachImage.mockImplementationOnce((input: {
       onProgress: (percentage: number) => void;
     }) => {
@@ -296,40 +373,47 @@ describe('AssetStylesWorkspace upload feedback', () => {
         rejectUpload = reject;
       });
     });
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
-      </DraftEditorProvider>,
-    );
-    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
-      target: { value: '封面' },
-    });
-    fireEvent.drop(screen.getByRole('button', { name: "Choose an image" }), {
-      dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
-    });
-    const upload = screen.getByRole('button', { name: "Upload" });
+  });
+
+  async function startUpload() {
+    renderWorkspace();
+    fireEvent.change(nameField(), { target: { value: '封面' } });
+    dropImage();
+    const upload = uploadButton();
     fireEvent.click(upload);
     await waitFor(() => expect(reportProgress).toBeDefined());
+    return upload;
+  }
+
+  it('marks the upload button busy and reports progress on it', async () => {
+    const upload = await startUpload();
+
     expect(upload).toBeDisabled();
     expect(upload).toHaveAttribute('aria-busy', 'true');
     act(() => reportProgress?.(42));
     expect(within(upload).getByRole('status')).toHaveTextContent('42%');
     act(() => reportProgress?.(100));
-    expect(within(upload).getByRole('status')).toHaveTextContent('Processing…');
+    expect(within(upload).getByRole('status')).toHaveTextContent(t('assetstylesworkspace.processingImage'));
+  });
 
-    await act(async () => {
-      if (outcome === 'success') resolveUpload({ attached: { revision: 2 } });
-      else rejectUpload(new Error('Offline'));
-    });
+  it('confirms a finished upload and keeps the spent selection from being re-sent', async () => {
+    const upload = await startUpload();
+    await act(async () => { resolveUpload({ attached: { revision: 2 } }); });
+
     expect(upload).toHaveAttribute('aria-busy', 'false');
     expect(within(upload).queryByRole('status')).not.toBeInTheDocument();
-    if (outcome === 'success') {
-      expect(screen.getByText("Image uploaded.")).toBeInTheDocument();
-      expect(upload).toBeDisabled();
-    } else {
-      expect(screen.getByRole('alert')).toBeInTheDocument();
-      expect(upload).toBeEnabled();
-    }
+    expect(within(uploadPanel()).getByText(t('assetstylesworkspace.imageUploaded'))).toBeInTheDocument();
+    expect(upload).toBeDisabled();
+  });
+
+  it('reports a failed upload and lets it be sent again', async () => {
+    const upload = await startUpload();
+    await act(async () => { rejectUpload(new Error('Offline')); });
+
+    expect(upload).toHaveAttribute('aria-busy', 'false');
+    expect(within(upload).queryByRole('status')).not.toBeInTheDocument();
+    expect(within(uploadPanel()).getByRole('alert')).toBeInTheDocument();
+    expect(upload).toBeEnabled();
   });
 });
 
@@ -361,35 +445,24 @@ describe('AssetStylesWorkspace upload path handling', () => {
     api.getAssets.mockReset();
   });
 
-  function dropImage() {
-    fireEvent.drop(screen.getByRole('button', { name: "Choose an image" }), {
-      dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
-    });
-  }
+  it('suggests the next free path for a new image', async () => {
+    renderWorkspace({ assets: occupiedAssets });
+    await flushGallery();
+    fireEvent.change(nameField(), { target: { value: '第二张' } });
 
-  // Flush AssetGallery virtualization activation after rendering so state updates stay inside act.
-  async function flushGallery() {
-    await act(async () => { await Promise.resolve(); });
-  }
+    expect(pathField()).toHaveValue('assets/image-2.webp');
+  });
 
   it('refuses to upload a path that is already taken', async () => {
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
-      </DraftEditorProvider>,
-    );
+    renderWorkspace({ assets: occupiedAssets });
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
-      target: { value: '第二张' },
-    });
-    const pathInput = screen.getByRole('textbox', { name: "Path" });
-    expect(pathInput).toHaveValue('assets/image-2.webp');
-    fireEvent.change(pathInput, { target: { value: 'assets/image.webp' } });
-
-    expect(pathInput).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('alert')).toHaveTextContent("Another image uses this path");
+    fireEvent.change(nameField(), { target: { value: '第二张' } });
+    fireEvent.change(pathField(), { target: { value: 'assets/image.webp' } });
     dropImage();
-    expect(screen.getByRole('button', { name: "Upload" })).toBeDisabled();
+
+    expect(pathField()).toBeInvalid();
+    expect(pathField()).toHaveAccessibleDescription(authoringText('failure.assetPathConflict'));
+    expect(uploadButton()).toBeDisabled();
     expect(api.uploadAndAttachImage).not.toHaveBeenCalled();
   });
 
@@ -410,61 +483,55 @@ describe('AssetStylesWorkspace upload path handling', () => {
         },
       }],
     });
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
-      </DraftEditorProvider>,
-    );
+    renderWorkspace();
     await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
-      target: { value: '新图片' },
-    });
+    fireEvent.change(nameField(), { target: { value: '新图片' } });
     dropImage();
-    fireEvent.click(screen.getByRole('button', { name: "Upload" }));
+    fireEvent.click(uploadButton());
 
-    await screen.findByText("Image uploaded.");
+    await within(uploadPanel()).findByText(t('assetstylesworkspace.imageUploaded'));
     expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
       operation: { kind: 'create', label: '新图片', path: 'assets/image.webp' },
     }));
-    await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: "Path" })).toHaveValue('assets/image-2.webp');
-    });
+    await waitFor(() => expect(pathField()).toHaveValue('assets/image-2.webp'));
   });
 
-  it('keeps an attach failure visible instead of clearing it on retry-save', async () => {
-    api.uploadAndAttachImage.mockRejectedValue(new WorkshopAuthoringApiError(
-      409,
-      'ASSET_PATH_CONFLICT',
-      'The Workshop asset path is already in use',
-    ));
-    render(
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
-        <AutosaveStatus />
-      </DraftEditorProvider>,
-    );
-    await flushGallery();
-    fireEvent.change(screen.getByRole('textbox', { name: "Name" }), {
-      target: { value: '第二张' },
+  describe('when attaching the upload fails', () => {
+    beforeEach(() => {
+      api.uploadAndAttachImage.mockRejectedValue(new WorkshopAuthoringApiError(
+        409,
+        'ASSET_PATH_CONFLICT',
+        'The Workshop asset path is already in use',
+      ));
     });
-    dropImage();
-    fireEvent.click(screen.getByRole('button', { name: "Upload" }));
 
-    await waitFor(() => {
-      expect(screen.getAllByText(/Another image uses this path/i).length).toBeGreaterThan(0);
+    async function failAttach() {
+      renderWorkspace({ assets: occupiedAssets }, <AutosaveStatus />);
+      await flushGallery();
+      fireEvent.change(nameField(), { target: { value: '第二张' } });
+      dropImage();
+      fireEvent.click(uploadButton());
+      await waitFor(() => {
+        expect(within(uploadPanel()).getByRole('alert')).toHaveTextContent(authoringText('failure.assetPathConflict'));
+      });
+    }
+
+    it('keeps the failure visible and does not re-send the image on an ordinary save retry', async () => {
+      await failAttach();
+      fireEvent.click(screen.getByRole('button', { name: t('stateCopy.saveFailedClickToRetry') }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).toBeInTheDocument();
+      });
+      expect(within(uploadPanel()).getByRole('alert')).toHaveTextContent(authoringText('failure.assetPathConflict'));
+      expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(1);
     });
-    const retrySave = screen.getByRole('button', { name: "Save failed. Click to retry." });
-    fireEvent.click(retrySave);
 
-    // Ordinary saving neither hides this failure as saved nor retries image uploads.
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Save failed. Click to retry." })).toBeInTheDocument();
+    it('names the failed operation in the save failure details for log correlation', async () => {
+      await failAttach();
+      fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.viewSaveFailureDetails') }));
+
+      expect(screen.getByRole('dialog', { name: t('autosavestatus.saveDidNotComplete') })).toHaveTextContent('attach_image');
     });
-    expect(screen.getAllByText(/Another image uses this path/i).length).toBeGreaterThan(0);
-    expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(1);
-
-    // Failure details expose the real operation name for correlation with server logs.
-    fireEvent.click(screen.getByRole('button', { name: "View details" }));
-    expect(screen.getByRole('dialog', { name: "Not saved" })).toHaveTextContent('attach_image');
   });
 });

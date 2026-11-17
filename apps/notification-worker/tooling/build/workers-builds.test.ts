@@ -9,6 +9,7 @@ describe('parseWorkersBuildTarget', () => {
   });
 
   it('rejects a trigger without a valid target', () => {
+    // Operator-facing error with no code or field detail.
     expect(() => parseWorkersBuildTarget({})).toThrow('Invalid Notification Worker Workers Builds input');
     expect(() => parseWorkersBuildTarget({ DAOYUAN_ENVIRONMENT: 'development' })).toThrow('Invalid Notification Worker Workers Builds input');
   });

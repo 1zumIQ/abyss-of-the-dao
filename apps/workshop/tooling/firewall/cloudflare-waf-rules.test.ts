@@ -139,16 +139,18 @@ describe('Workshop artifact Cloudflare WAF plan', () => {
       enabled: false,
     });
     delete state.id;
+    // Operator-facing refusal with no code; it names the rule it cannot update.
     expect(() => planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.custom, [state]))
-      .toThrow('without an ID');
+      .toThrow(`without an ID: ${refs.methodDeny}`);
   });
 
   it('refuses a managed rule that fails to decode', () => {
     const broken = serverRule(refs.methodDeny, {
       expression: 42,
     });
-    expect(() => planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.custom, [broken]))
-      .toThrow('Invalid managed Cloudflare WAF rule');
+    expect(() => planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.custom, [broken])).toThrow(expect.objectContaining({
+      cause: expect.objectContaining({ name: 'ZodError', issues: [expect.objectContaining({ path: ['expression'] })] }),
+    }));
   });
 
   it('keeps unmanaged rules in the preservation fingerprint, managed out', () => {

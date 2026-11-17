@@ -6,7 +6,8 @@ const context = { workspaceRoot: '/nonexistent', repositoryRoot: '/nonexistent',
 
 describe('workshopRevalidationSmoke', () => {
   it('rejects a partial scoped run before reading credentials', () => {
-    expect(() => workshopRevalidationSmoke.command({ target: 'preview', page: '/workshop' })).toThrow();
+    // The usage line is the CLI's operator-facing contract; there is no error code.
+    expect(() => workshopRevalidationSmoke.command({ target: 'preview', page: '/workshop' })).toThrow('requires --target');
   });
 
   it('blocks without the target Cloudflare deployment input', async () => {
