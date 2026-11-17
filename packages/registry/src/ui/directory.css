@@ -1342,6 +1342,14 @@
   display: inline-flex;
 }
 
+.c-pub-card-utility-slot {
+  display: inline-grid;
+}
+
+.c-pub-card-utility-slot > * {
+  grid-area: 1 / 1;
+}
+
 :is(.c-pub-card-placeholders, .c-pub-card-utility-menu) .c-pub-card-placeholder,
 .c-pub-card-favorite-slot .c-pub-favorite,
 .c-pub-card-utilities .c-pub-card-utility-toggle {
@@ -1392,9 +1400,14 @@
   background: var(--accent);
 }
 
-/* As in production: the ⋯ fades in when a narrow card folds its utilities, and turns while its menu is open. */
+/* The ⋯ and the version pin share a slot as the utilities change layout. */
 .c-pub-card-utilities .c-pub-card-utility-toggle {
-  animation: card-utility-toggle-in 160ms var(--ease-out);
+  transition: opacity 160ms var(--ease-out);
+}
+
+.c-pub-card-utilities .c-pub-card-utility-toggle:disabled {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .c-pub-card-utility-toggle svg {
@@ -1403,10 +1416,6 @@
 
 .c-pub-card-utility-toggle[data-state="open"] svg {
   transform: rotate(180deg);
-}
-
-@keyframes card-utility-toggle-in {
-  from { opacity: 0; }
 }
 
 .c-pub-card-utility-menu {
@@ -1484,12 +1493,9 @@
   .c-pub-card :is(.c-pub-card__type, .c-pub-card__media-version, .c-pub-card__media-meta),
   .c-pub-card-leading > [data-reveal-on-hover],
   .c-pub-card-placeholders,
+  .c-pub-card-utilities .c-pub-card-utility-toggle,
   .c-pub-card-utility-toggle svg {
     transition: none;
-  }
-
-  .c-pub-card-utilities .c-pub-card-utility-toggle {
-    animation: none;
   }
 
   .c-pub-card-utility-menu[data-state] {
