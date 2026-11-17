@@ -222,6 +222,17 @@ describe('consumer package intent actions', () => {
     ));
   });
 
+  it('keeps a plain Install for the card hover, and every other action always shown', () => {
+    renderWithNotices(<DirectoryCard interactive />);
+    expect(screen.getByRole('button', { name: "Install" })).toHaveAttribute('data-reveal-on-hover', 'true');
+  });
+
+  it('shows a planned install\'s Cancel installation without waiting for hover', () => {
+    mockedPreview.value = { ...mockedPreview.value, selection: packageSelection({ proposed: '3.0.0', intent: { operation: 'add-unlocked', version: null } }) };
+    renderWithNotices(<DirectoryCard interactive />);
+    expect(screen.getByRole('button', { name: "Cancel installation" })).not.toHaveAttribute('data-reveal-on-hover');
+  });
+
   it('marks an installed work instead of offering uninstall on the card', () => {
     mockedPreview.value = { ...mockedPreview.value, selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }) };
     const { container } = renderWithNotices(<DirectoryCard interactive />);
