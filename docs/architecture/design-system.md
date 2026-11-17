@@ -17,6 +17,7 @@ behavior stays with its App feature, as the
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
+| Enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
 | Mobile filter sheet chrome, section labels and choice chips | `@daoyuan/ui/filter-sheet` and `packages/ui/src/styles/drawer.css` |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |

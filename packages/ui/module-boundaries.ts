@@ -17,6 +17,7 @@ export default {
       './legal-consent.css': 'ui.legal-consent-styles',
       './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
+      './motion.css': 'ui.motion-styles',
       './theme.css': 'ui.theme-styles',
       './toast.css': 'ui.toast-styles',
       './topbar.css': 'ui.topbar-styles',

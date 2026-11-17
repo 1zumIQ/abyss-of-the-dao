@@ -64,6 +64,7 @@
     "./messages": "./src/components/ui-messages.ts",
     "./mobile-shell": "./src/components/mobile-shell.tsx",
     "./mobile-shell.css": "./src/styles/mobile-shell.css",
+    "./motion.css": "./src/styles/motion.css",
     "./native-select": "./src/components/native-select.tsx",
     "./notice": "./src/components/notice.tsx",
     "./notice.css": "./src/styles/notice.css",

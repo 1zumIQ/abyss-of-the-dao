@@ -1,6 +1,6 @@
 /*
  * Desktop configuration workbench: the command bar above three panels (browse rail, overview map, inspector).
- * Flat colour only: active states are solid tints with a 1px ring; motion is opacity alone.
+ * Flat colour only: active states are solid tints with a 1px ring; motion is opacity and transform alone.
  */
 
 .body {
@@ -37,6 +37,87 @@
 
   :where(.body:not([data-breakpoints="container"])) > .work[data-rail="expanded"] {
     grid-template-columns: 14.5rem minmax(0, 1fr) 21.5rem;
+  }
+}
+
+/*
+ * Folding the Browse rail runs as a view transition (the top bar's toggle): the grid snaps once and the snapshots
+ * move, so nothing re-lays out or refits per frame. Each group keeps its new box (no width or height animation, so the
+ * motion stays on the compositor); only the images fade and slide. The rail's snapshots slide and fade at its start
+ * edge while the map's cross-fade inside the map's own panel.
+ */
+:global(:root.is-grid-reflow) .work[data-rail-motion] > .rail {
+  view-transition-name: configuration-rail;
+}
+
+:global(:root.is-grid-reflow) .work[data-rail-motion] > .map {
+  view-transition-name: configuration-map;
+}
+
+::view-transition-group(configuration-rail),
+::view-transition-group(configuration-map) {
+  animation: none;
+}
+
+/* The map's snapshots stay inside its own panel, so the old, wider map never ghosts over the opening rail. */
+::view-transition-group(configuration-map) {
+  overflow: clip;
+  border-radius: 0.875rem;
+}
+
+/* Unscaled snapshots: the rail's pinned to its start edge, the map's to its end edge, which does not move. */
+::view-transition-old(configuration-rail),
+::view-transition-new(configuration-rail),
+::view-transition-old(configuration-map),
+::view-transition-new(configuration-map) {
+  inline-size: auto;
+  block-size: auto;
+}
+
+::view-transition-old(configuration-map),
+::view-transition-new(configuration-map) {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+::view-transition-old(configuration-rail) {
+  animation: configuration-rail-out 160ms var(--ease-in-out) both;
+}
+
+::view-transition-new(configuration-rail) {
+  animation: configuration-rail-in 280ms var(--ease-out) both;
+}
+
+::view-transition-old(configuration-map) {
+  animation: configuration-map-out 200ms var(--ease-in-out) both;
+}
+
+::view-transition-new(configuration-map) {
+  animation: configuration-map-in 280ms var(--ease-out) both;
+}
+
+@keyframes configuration-rail-out {
+  to { opacity: 0; transform: translateX(-0.75rem); }
+}
+
+@keyframes configuration-rail-in {
+  from { opacity: 0; transform: translateX(-0.75rem); }
+}
+
+@keyframes configuration-map-out {
+  to { opacity: 0; }
+}
+
+@keyframes configuration-map-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(configuration-rail),
+  ::view-transition-new(configuration-rail),
+  ::view-transition-old(configuration-map),
+  ::view-transition-new(configuration-map) {
+    animation: none;
   }
 }
 
