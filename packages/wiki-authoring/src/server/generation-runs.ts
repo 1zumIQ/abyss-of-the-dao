@@ -481,6 +481,7 @@ export function readWikiGenerationRun(
         settledAt: wikiGenerationRunEntries.settledAt,
         base: wikiEntries.headRevisionId,
         proposalSummary: sql<string | null>`${wikiGenerationRunEntries.proposal} -> 'data' ->> 'summary'`,
+        acceptedRevisionPruned: wikiGenerationRunEntries.acceptedRevisionPruned,
         currentSummary: sql<string | null>`${wikiEntryRevisions.document} -> 'data' ->> 'summary'`,
       })
       .from(wikiGenerationRunEntries)
@@ -498,10 +499,13 @@ export function readWikiGenerationRun(
     const appliedIds = new Set(applied.map(({ revisionId }) => revisionId));
     return {
       run: runRow(row),
-      entries: entries.map(({ base, proposalSummary, currentSummary, ...entry }) => ({
+      entries: entries.map(({ base, proposalSummary, currentSummary, acceptedRevisionPruned, ...entry }) => ({
         ...entry,
         ...(proposalSummary === null ? {} : {
-          proposal: { summary: proposalSummary, currentSummary, base, applied: appliedIds.has(wikiGenerationOperationId(runId, entry.entryId)) },
+          proposal: {
+            summary: proposalSummary, currentSummary, base,
+            applied: acceptedRevisionPruned || appliedIds.has(wikiGenerationOperationId(runId, entry.entryId)),
+          },
         }),
       })),
     };

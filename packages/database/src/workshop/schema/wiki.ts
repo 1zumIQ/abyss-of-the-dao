@@ -38,7 +38,7 @@ export const wikiBuiltinDatasets = pgTable('workshop_wiki_builtin_datasets', {
 });
 
 /**
- * Permanent editorial history. The revision ID is the operation ID of the
+ * Editorial history retained until operator pruning. The revision ID is the operation ID of the
  * selection that committed it, so a retried request finds its own revision.
  * The document is validated by the Wiki entry document codec, not by SQL.
  */
@@ -266,6 +266,8 @@ export const wikiGenerationRunEntries = pgTable(
     revisionId: uuid('revision_id'),
     /** The generated Wiki document awaiting an administrator's approval. */
     proposal: jsonb('proposal').$type<unknown>(),
+    /** Preserves approval when maintenance removes the revision that applied it. */
+    acceptedRevisionPruned: boolean('accepted_revision_pruned').notNull().default(false),
     settledAt: timestamp('settled_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
@@ -281,7 +283,7 @@ export const wikiGenerationRunEntries = pgTable(
       sql`(${table.lane} is null) = (${table.outcome} = 'skipped')
         and (${table.lane} is null or ${table.lane} between 0 and 3)
         and (${table.settledAt} is null) = (${table.outcome} = 'pending')
-        and (${table.revisionId} is not null) = (${table.outcome} = 'selected')
+        and (${table.revisionId} is null or ${table.outcome} = 'selected')
         and (${table.reason} is not null) = (${table.outcome} in ('skipped', 'superseded', 'failed'))
         and (${table.problems} is null or ${table.outcome} = 'refused')
         and (${table.reason} is null or char_length(${table.reason}) between 1 and 64)
@@ -289,7 +291,8 @@ export const wikiGenerationRunEntries = pgTable(
     ),
     check(
       'workshop_wiki_generation_run_entries_proposal_shape',
-      sql`(${table.proposal} is not null) = (${table.outcome}::text = 'proposed')`,
+      sql`(${table.proposal} is not null) = (${table.outcome}::text = 'proposed')
+        and (not ${table.acceptedRevisionPruned} or ${table.outcome}::text = 'proposed')`,
     ),
   ],
 );

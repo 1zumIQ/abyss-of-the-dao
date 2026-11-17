@@ -354,7 +354,10 @@ export type WikiGenerationLaneRuntime = Readonly<{
   /** Clears a failed turn's conversation, keeping the workspace and settings. */
   clearTurn(): Promise<void>;
   readCommitted(operationIds: readonly string[]): Promise<readonly string[]>;
-  select(input: WikiGeneratedRevisionInput): Promise<WikiGeneratedRevisionOutcome>;
+  select(input: WikiGeneratedRevisionInput): Promise<
+    | { status: 'selected'; revision: { revisionId: string } }
+    | Exclude<WikiGeneratedRevisionOutcome, { status: 'selected' }>
+  >;
   readProposed(runId: string, entryIds: readonly string[]): Promise<readonly string[]>;
   propose(input: WikiGeneratedProposalInput): Promise<boolean>;
   /** Starts one publication run. A failed start loses nothing, so it never throws. */
@@ -527,7 +530,7 @@ export async function runWikiGenerationLane(
         }
         const outcome = await runtime.select({
           ...documentInput,
-          operationId: wikiGenerationOperationId(input.runId, entryId),
+          runId: input.runId,
           model: prepared.model,
           writingRuleRevision: prepared.sdkRevision,
           actorProfileId: input.actorProfileId,

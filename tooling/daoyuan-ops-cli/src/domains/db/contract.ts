@@ -7,6 +7,20 @@ import { defineOperationContract, inProvision } from '../../kernel/operation';
 /** Workshop database operations. */
 const publisherId = z.string().min(1).describe('Existing publisher ID');
 
+export const dbWikiHistoryPruneContract = defineOperationContract({
+  id: 'db.wiki-history.prune',
+  summary: 'Plan removal of named Workshop Wiki runs and revisions; with --apply, remove them',
+  input: z.strictObject({
+    target: targetSchema,
+    run: z.array(z.uuid()).optional().describe('Generation run ID to delete, including all its results (repeatable)'),
+    revision: z.array(z.uuid()).optional().describe('Wiki entry revision ID to delete (repeatable)'),
+    apply: switchFlag('Remove the named records in one database transaction'),
+  }),
+  mutating: true,
+  runsIn: inProvision('wikiHistory'),
+  timeoutMs: 120_000,
+});
+
 export const dbPreflightContract = defineOperationContract({
   id: 'db.preflight',
   summary: 'Read database identity, privileges, journal waterline and row counts (read-only)',
