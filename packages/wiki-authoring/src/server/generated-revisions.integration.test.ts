@@ -103,12 +103,12 @@ async function proposalForHumanPage() {
     lanes: [[entryId]], skipped: [],
   }));
   await testDatabase.execute((database) => recordGeneratedWikiProposal(database, {
-    operationId: randomUUID(), runId, entryId, releaseId: r3, version: '3.0.0',
+    runId, entryId, releaseId: r3, version: '3.0.0',
     content: { ...lore('Generated body'), summary: 'An independent proposed summary.' },
-    images: [], related: [], model: MODEL, writingRuleRevision: SDK_REVISION, actorProfileId: editor,
+    images: [], related: [],
   }));
   const accept = () => testDatabase.execute((database) => acceptGeneratedWikiSummary(database, {
-    operationId: randomUUID(), runId, entryId, base: current.revisionId, actorProfileId: editor,
+    runId, entryId, base: current.revisionId, actorProfileId: editor,
   }));
   return { runId, current, accept };
 }
@@ -140,8 +140,9 @@ describe('generated summary proposals', () => {
     }] });
     expect((await testDatabase.execute(readWikiPublicationSelections)).entries[0]?.revisionId).toBe(current.revisionId);
     const revision = selected(await accept());
-    const stored = await testDatabase.execute((database) => readWikiEntryRevision(database, entryId, revision.revisionId));
-    expect(wikiEntryDocumentCodec.decode(stored?.document).data).toMatchObject({
+    const currentState = await testDatabase.execute((database) => readWikiEntryEditorState(database, entryId));
+    expect(currentState?.head?.revisionId).toBe(revision.revisionId);
+    expect(wikiEntryDocumentCodec.decode(currentState?.head?.document).data).toMatchObject({
       body: 'Edited body', summary: 'An independent proposed summary.',
     });
     expect(await detail()).toMatchObject({ entries: [{ proposal: { applied: true } }] });
