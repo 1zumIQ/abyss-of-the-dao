@@ -68,7 +68,7 @@ export async function agentCredentialAvailable(
   access: Pick<AgentModelAccess, 'keySecretPrefix'>,
   provider: AgentProvider,
 ): Promise<boolean> {
-  return provider.access === 'ai-gateway'
+  return provider.access === 'ai-gateway' || provider.access === 'ai-gateway-anthropic'
     ? env.AI !== undefined
     : await agentProviderKey(env, access, provider) !== null;
 }
@@ -147,7 +147,8 @@ async function createProviderModel(
   const { provider, model, effort } = settings;
   const baseURL = provider.baseUrl ?? undefined;
   switch (provider.access) {
-    case 'ai-gateway': {
+    case 'ai-gateway':
+    case 'ai-gateway-anthropic': {
       if (env.AI === undefined) throw new Error(`The ${access.agent} needs the AI binding for AI Gateway access`);
       const { createAI } = await import('agents/models/ai-sdk');
       const ai = createAI({
@@ -157,6 +158,15 @@ async function createProviderModel(
         // Every turn reads its own material; a cached answer is not this attempt's.
         skipCache: true,
       });
+      if (provider.access === 'ai-gateway-anthropic') {
+        // The native SDK owns model capabilities; Gateway supplies the key.
+        const { createAnthropic } = await import('@ai-sdk/anthropic');
+        const anthropic = createAnthropic({ apiKey: 'managed-by-ai-gateway' });
+        return {
+          model: ai(anthropic(model)),
+          providerOptions: effort === null ? {} : { anthropic: { effort } },
+        };
+      }
       return {
         // Settings require AI Gateway models to name their author, as catalog and Workers AI IDs do.
         model: ai(
