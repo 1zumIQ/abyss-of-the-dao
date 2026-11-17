@@ -31,6 +31,7 @@ describe('Workers Response Store invalidation acceptance', () => {
   it.each(['purge', 'invalidate'] as const)('rejects an unsuccessful edge %s so callers can retry', async operation => {
     const { store, handler } = fixture();
     store[operation].mockResolvedValueOnce({ backingStoreUpdated: true, edgePurgeAccepted: false });
+    // The patched vinext handler throws a plain Error with only this message (patches/@vinext__cloudflare).
     await expect(handler.revalidateTag('public-pages', { expire: operation === 'purge' ? 0 : 60 }))
       .rejects.toThrow('Cloudflare cache purge failed');
   });

@@ -1,0 +1,82 @@
+# Writing tests
+
+A test states one behaviour and fails only when that behaviour changes. Copy
+edits, restyling, a renamed CSS class or a moved helper must not fail it. These
+rules apply to Vitest unit and component tests and to Playwright browser suites
+alike.
+
+## Find things the way people do
+
+- Query by role and accessible name, label or text a person reads. Take the name
+  from the owning package's message catalog, never a typed literal:
+
+  ```ts
+  import { translate } from '@daoyuan/i18n/core';
+  import { messages } from './messages';
+
+  const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+    translate(messages, 'en', key, parameters);
+
+  screen.getByRole('button', { name: t('reviewworkspace.closeReviewWorkspace') });
+  ```
+
+  A copy edit then changes nothing, and a removed key fails typechecking instead
+  of a run nobody watches. `packages/script-review/src/ui/ReportPanel.test.tsx`
+  is the model.
+- Copy itself is a catalog's concern. Test wording only where wording is the
+  behaviour: a plural rule, an interpolated value, a locale fallback. Do that
+  once, in one `it.each` over locales.
+- Read state from the accessibility tree (`aria-expanded`, `aria-current`,
+  `aria-pressed`, `disabled`), not from class names, `data-*` probes, test IDs
+  or `parentElement` walks. Use `within(region)` to scope instead of walking the
+  DOM.
+- Don't glue label and value into one string (`'Package IDmod:…'`). Find the
+  label's element, then assert its value.
+- Assert DOM order only when reading order is the requirement.
+
+## Assert outcomes, not wiring
+
+- Mock only real boundaries: network, storage, the clock, the Tavern host,
+  `next/navigation`, third-party widgets. Render real sibling components and
+  real hooks.
+- Prefer an in-memory fake with state over `vi.fn()` chains. Assert what a
+  person or caller observes. Keep call assertions for side-effect contracts (a
+  write, a delete, a message sent), and assert the arguments that matter.
+- Errors: assert the error class or its `code`, kind or Zod issue path, not its
+  English message.
+- The expected value comes from a literal, an independent oracle
+  (`node:crypto` for SHA-256) or a shipped fixture, never from the code under
+  test.
+- Don't pin a constant to its own literal. Pin it only when it's a shipped or
+  persisted contract, and say which.
+
+## One behaviour per test
+
+- Name the behaviour: "keeps the draft when the save fails".
+- One action and its outcome per test, about five assertions. Split a test that
+  walks through phases.
+- Vary data with `it.each`, not copied tests.
+- Fixtures carry the data; the test asserts the few fields it's about, with
+  `toMatchObject` rather than a deep equal of the whole object. Byte goldens are
+  for shipped artifacts only.
+
+## Browser suites
+
+- Every suite runs in a gate: `pnpm check` for unit tests, `verify:local` for
+  browser suites. A suite outside every gate rots; wire it in or delete it.
+- Fixture pages mount the same shell production mounts, so phone controls that
+  live in the shell's dock exist in the fixture too.
+- Geometry: assert containment (`child.right <= container.right`), no overflow
+  (`scrollWidth <= clientWidth`, no page scroll) and alignment between two
+  elements. Never assert against literal viewport pixels.
+- Viewports: one width per breakpoint where behaviour changes (a phone width
+  and a desktop width, plus a boundary when the boundary is the subject). Don't
+  loop identical assertions over many widths.
+- No fixed sleeps (`waitForTimeout`). Wait on observable state:
+  `expect(...).toBeVisible()`, `toBeInViewport()`, `expect.poll` on a value,
+  `element.getAnimations()` settling.
+- A missing fixture row fails the test; never `test.skip` on a condition the
+  fixture should guarantee.
+- Unit tests already cover component behaviour. A browser test covers what only
+  a real browser shows: layout, scrolling, focus, pointer and keyboard,
+  animation.

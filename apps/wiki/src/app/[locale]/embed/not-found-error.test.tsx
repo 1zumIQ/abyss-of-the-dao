@@ -1,66 +1,89 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { translate } from '@daoyuan/i18n/core';
+import {
+  createEmbedCloseMessage,
+  createEmbedErrorMessage,
+  createEmbedRouteChangeMessage,
+  encodeDaoyuanEmbedMessage,
+  type IframeToParentEmbedMessage,
+} from '@daoyuan/modal/embed/protocol/messages';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { messages } from '@/app/composition/route-messages';
+
 import EmbedError from './error';
 import EmbedNotFound from './not-found';
-import {
-  postEmbedClose,
-  postEmbedError,
-} from '@daoyuan/modal/embed/ui/modal-bridge';
 
-vi.mock('@daoyuan/modal/embed/ui/modal-bridge', () => {
-  const postEmbedClose = vi.fn();
-  const postEmbedError = vi.fn();
-  return {
-    EmbedModalBridge: ({ children, canonicalPath }: { children: React.ReactNode; canonicalPath: string }) => (
-      <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
-        {children}
-      </div>
-    ),
-    postEmbedClose,
-    postEmbedError,
-  };
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const closeDetails = translate(modalMessages, 'en', 'closeDetails');
+
+// The host page is the boundary: the embed speaks to it through `window.parent.postMessage`.
+const originalParent = Object.getOwnPropertyDescriptor(window, 'parent')!;
+const postMessage = vi.fn();
+
+beforeEach(() => {
+  Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage } as unknown as Window });
+  // The embed error boundary logs the failure it reports.
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
-describe('embed route error states', () => {
-  beforeEach(() => {
-    vi.mocked(postEmbedClose).mockClear();
-    vi.mocked(postEmbedError).mockClear();
+afterEach(() => {
+  Object.defineProperty(window, 'parent', originalParent);
+  postMessage.mockReset();
+  vi.restoreAllMocks();
+});
+
+const posted = (message: IframeToParentEmbedMessage) => [encodeDaoyuanEmbedMessage(message), '*'];
+
+const renderError = (retry = vi.fn()) => render(<EmbedError error={new Error('boom')} unstable_retry={retry} />);
+
+describe.each([
+  { state: 'not-found', path: '/embed/not-found', title: t('embedNotFound'), renderState: () => render(<EmbedNotFound />) },
+  { state: 'error', path: '/embed/error', title: t('embedUnavailable'), renderState: () => renderError() },
+])('the embed $state state', ({ path, title, renderState }) => {
+  it('shows its dialog and tells the host page its path', () => {
+    renderState();
+
+    expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument();
+    expect(postMessage).toHaveBeenCalledWith(...posted(createEmbedRouteChangeMessage(path)));
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('renders the shared not-found page in the embed dialog and closes the embed', async () => {
+  it('asks the host page to close the embed from its close button', async () => {
     const user = userEvent.setup();
+    renderState();
 
-    render(<EmbedNotFound />);
+    await user.click(within(screen.getByRole('dialog', { name: title })).getByRole('button', { name: closeDetails }));
 
-    expect(screen.getByTestId('embed-bridge')).toHaveAttribute('data-canonical-path', '/embed/not-found');
-    expect(screen.getByRole('heading', { name: 'Embedded content not found' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Close details' }));
+    expect(postMessage).toHaveBeenCalledWith(...posted(createEmbedCloseMessage()));
+  });
+});
 
-    expect(postEmbedClose).toHaveBeenCalledTimes(1);
+describe('the embed error state', () => {
+  it('reports the failure to the host page', () => {
+    renderError();
+
+    expect(postMessage).toHaveBeenCalledWith(...posted(createEmbedErrorMessage('Wiki embed failed', '/embed/error')));
   });
 
-  it('reports embed errors with diagnostics, retries and closes the embed', async () => {
+  it('carries diagnostics for the embed render operation', async () => {
+    renderError();
+
+    // The disclosure's own words are @daoyuan/ui's unexported copy; its report names the Wiki's operation.
+    await waitFor(() => {
+      expect(within(screen.getByRole('dialog', { name: t('embedUnavailable') })).getByRole('group'))
+        .toHaveTextContent('render_embed');
+    });
+  });
+
+  it('retries the route', async () => {
     const user = userEvent.setup();
-    const error = new Error('boom');
     const retry = vi.fn();
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    renderError(retry);
 
-    render(<EmbedError error={error} unstable_retry={retry} />);
+    await user.click(screen.getByRole('button', { name: t('retry') }));
 
-    expect(screen.getByTestId('embed-bridge')).toHaveAttribute('data-canonical-path', '/embed/error');
-    expect(postEmbedError).toHaveBeenCalledWith('Wiki embed failed', '/embed/error');
-    await user.click(await screen.findByText('Diagnostics'));
-    expect(screen.getByText(/Operation: render_embed/u)).toBeInTheDocument();
-    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('render_embed failed'), error);
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole('button', { name: 'Close details' }));
-
-    expect(postEmbedClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -258,7 +258,7 @@ describe('download ranking service', () => {
     expect(fixture.backgroundTasks).toHaveLength(1);
     await fixture.backgroundTasks[0]?.();
     expect(fixture.cache.set).toHaveBeenCalledWith(
-      expect.stringContaining(':preview:'),
+      `workshop:artifact-download-rankings:v1:schema-2:preview:${registrySnapshot().descriptor.indexSha256}`,
       expect.objectContaining({ schemaVersion: 2 }),
       expect.objectContaining({
         ttl: DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
@@ -442,7 +442,8 @@ describe('download ranking service', () => {
     await expect(fixture.service.readPage({
       pageNumber: Number.MAX_SAFE_INTEGER,
       pageSize: 100,
-    })).rejects.toThrow('page is invalid');
+    })).rejects.toBeInstanceOf(TypeError);
+    expect(fixture.readCurrent).not.toHaveBeenCalled();
     expect(fixture.counts.readSnapshot).not.toHaveBeenCalled();
   });
 });

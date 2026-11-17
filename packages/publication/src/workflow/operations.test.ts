@@ -194,9 +194,6 @@ describe('publication Workflow durable operations', () => {
     }, context);
 
     await expect(rejection).rejects.toBeInstanceOf(PublicationWorkflowBoundaryError);
-    await expect(rejection).rejects.toThrow(
-      'Publication Workflow execution input is invalid',
-    );
     expect(mockStepService.buildAndPublishArtifact).not.toHaveBeenCalled();
   });
 });

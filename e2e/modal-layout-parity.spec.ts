@@ -1,8 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { startModalLayoutServer } from './fixtures/modal-layout-server';
+import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+/** Longer than the vertical cover's wheel-gesture idle period. */
+const WHEEL_GESTURE_GAP_MS = 200;
 let fixture: Awaited<ReturnType<typeof startModalLayoutServer>>;
 let runtimeErrors: string[] = [];
 let consoleMessages: string[] = [];
@@ -307,7 +310,7 @@ for (const input of ['wheel', 'touch'] as const) {
       if (session) {
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
         await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 150 }] });
-        await page.waitForTimeout(30);
+        await nextFrames(page);
         await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 200 }] });
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       } else {
@@ -315,14 +318,19 @@ for (const input of ['wheel', 'touch'] as const) {
         // One wheel burst must stop at the summary end, including its trailing events.
         for (const delta of [10, 10, 400, 40]) {
           await page.mouse.wheel(0, delta);
-          await page.waitForTimeout(30);
+          await nextFrames(page);
         }
       }
       await expect(reveal).toBeVisible();
       await expect(end).toBeInViewport({ ratio: 0.99 });
       await expect(body).toHaveCount(0);
-      await page.waitForTimeout(200);
+      // Trailing wheel or touch momentum must not carry past the summary end.
+      await waitForSettledPage(page);
       await expect(end).toBeInViewport({ ratio: 0.99 });
+      // A wheel gesture ends after a quiet period with no event to observe
+      // (WHEEL_GESTURE_IDLE_MS, 120 ms, in @daoyuan/modal's vertical cover).
+      // The gap is the input contract, so it is the one timed wait here.
+      if (!session) await page.waitForTimeout(WHEEL_GESTURE_GAP_MS);
 
       if (session) {
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
@@ -576,7 +584,7 @@ for (const width of [1280, 390]) {
             await session.send('Input.dispatchTouchEvent', {
               type: 'touchMove', touchPoints: [{ x, y: y + (to.y + to.height / 2 - y) * progress }],
             });
-            await page.waitForTimeout(35);
+            await nextFrames(page);
           }
           await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
           await expect(dialog.getByRole('button', { name: 'portrait 5', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -623,10 +631,10 @@ for (const width of [1280, 390]) {
           await target.hover();
           await expectPortraitPreviewPaint(dialog, true);
           await dialog.getByRole('button', { name: 'portrait 2', exact: true }).hover();
-          await page.waitForTimeout(320);
+          await waitForSettledPage(page);
           await page.mouse.move(1, 1);
           await expectPortraitPreviewPaint(dialog, false);
-          await page.waitForTimeout(300);
+          await waitForSettledPage(page);
           await session.send('Page.stopScreencast');
         } finally {
           await session.detach();

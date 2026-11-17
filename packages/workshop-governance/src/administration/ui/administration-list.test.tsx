@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +13,9 @@ import {
   AdministrationSearchField,
   useAdministrationSearch,
 } from './administration-list';
+import { messages } from './messages';
+
+const COPIED = translate(messages, 'en', 'administrationlist.copied');
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
 
@@ -53,51 +57,76 @@ describe('administration list search', () => {
     );
   });
 
-  it('keeps text composed with an input method local until it is committed', () => {
+  it('keeps text composed with an input method local while it is composed', () => {
     render(<SearchHarness value="" />);
     const field = screen.getByRole('searchbox', { name: 'Search works' });
 
     fireEvent.compositionStart(field);
     fireEvent.change(field, { target: { value: 'qing' } });
     act(() => vi.advanceTimersByTime(1000));
+
     expect(field).toHaveValue('qing');
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('commits composed text once the input method commits it', () => {
+    render(<SearchHarness value="" />);
+    const field = screen.getByRole('searchbox', { name: 'Search works' });
+    fireEvent.compositionStart(field);
+    fireEvent.change(field, { target: { value: 'qing' } });
 
     fireEvent.change(field, { target: { value: '青' } });
     fireEvent.compositionEnd(field);
     act(() => vi.advanceTimersByTime(300));
+
     expect(router.replace).toHaveBeenCalledWith(
       '/workshop/admin/packages?q=%E9%9D%92&packageType=mod',
       { scroll: false },
     );
   });
 
-  it('keeps typing that follows its own commit and takes a search the URL gains elsewhere', () => {
+  it('keeps typing that follows its own commit when the URL catches up', () => {
     const view = render(<SearchHarness value="" />);
     const field = screen.getByRole('searchbox', { name: 'Search works' });
+    fireEvent.change(field, { target: { value: 'snow' } });
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.change(field, { target: { value: 'snow p' } });
 
+    view.rerender(<SearchHarness value="snow" />);
+
+    expect(field).toHaveValue('snow p');
+  });
+
+  it('takes a search the URL gains elsewhere and drops the pending commit', () => {
+    const view = render(<SearchHarness value="" />);
+    const field = screen.getByRole('searchbox', { name: 'Search works' });
     fireEvent.change(field, { target: { value: 'snow' } });
     act(() => vi.advanceTimersByTime(300));
     fireEvent.change(field, { target: { value: 'snow p' } });
     view.rerender(<SearchHarness value="snow" />);
-    expect(field).toHaveValue('snow p');
 
     view.rerender(<SearchHarness value="" />);
-    expect(field).toHaveValue('');
     act(() => vi.advanceTimersByTime(300));
+
+    expect(field).toHaveValue('');
     expect(router.replace).toHaveBeenCalledTimes(1);
   });
 
-  it('focuses the field on / unless the reader is typing elsewhere', () => {
-    render(<><input aria-label="Reason" /><SearchHarness value="" /></>);
-    const field = screen.getByRole('searchbox', { name: 'Search works' });
-    const other = screen.getByRole('textbox', { name: 'Reason' });
+  it('focuses the field on /', () => {
+    render(<SearchHarness value="" />);
 
     fireEvent.keyDown(document.body, { key: '/' });
-    expect(field).toHaveFocus();
 
+    expect(screen.getByRole('searchbox', { name: 'Search works' })).toHaveFocus();
+  });
+
+  it('leaves / to a reader typing elsewhere', () => {
+    render(<><input aria-label="Reason" /><SearchHarness value="" /></>);
+    const other = screen.getByRole('textbox', { name: 'Reason' });
     other.focus();
+
     fireEvent.keyDown(other, { key: '/' });
+
     expect(other).toHaveFocus();
   });
 });
@@ -133,7 +162,7 @@ describe('administration row menu', () => {
     const menu = await copyFromMenu();
 
     expect(writeText).toHaveBeenCalledWith('dlc:daoyuan.snow');
-    expect(within(menu).getByRole('status')).toHaveTextContent('Copied');
+    expect(within(menu).getByRole('status')).toHaveTextContent(COPIED);
   });
 
   it('shows the ID for manual copying when the clipboard refuses it', async () => {

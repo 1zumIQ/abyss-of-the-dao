@@ -69,7 +69,7 @@ describe('Workshop modal entry projection', () => {
       };
       const value = { ...harness.value, now: () => Date.parse(kind === 'expired' ? '2026-07-28T00:00:00Z' : '2026-07-21T00:00:00Z'), loadSnapshot: async () => altered };
       const result = loadWorkshopModalEntryWithDependencies({ packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId }, value);
-      if (kind === 'expired') await expect(result).rejects.toThrow();
+      if (kind === 'expired') await expect(result).rejects.toMatchObject({ code: 'REGISTRY_SNAPSHOT_EXPIRED' });
       else await expect(result).resolves.toBeNull();
       expect(harness.loadVerified).not.toHaveBeenCalled();
     }

@@ -1,15 +1,29 @@
 /** @vitest-environment jsdom */
 
+import { translate } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { describe, expect, it, vi } from 'vitest';
+
+import { uiMessages } from '@daoyuan/ui/messages';
+
 import { HeaderSearch } from './HeaderSearch';
+import { messages } from './search-messages';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const searchModeName = (mode: 'directorySearchModes.basic' | 'directorySearchModes.entries') =>
+  translate(uiMessages, 'en', 'searchMode', { label: t(mode) });
+const searchbox = () => screen.getByRole('searchbox', { name: t('searchform.searchPublicContent') });
 
 // Match the App Router entry selected by Next.js in the application build.
 vi.mock('next/form', async () => ({
   default: (await import('next/dist/client/app-dir/form')).default,
 }));
+
+function lastSearchParams(onUrlUpdate: ReturnType<typeof vi.fn>) {
+  return onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams | undefined;
+}
 
 describe('HeaderSearch', () => {
   it.each(['brief', 'detailed'] as const)('navigates from other routes without a document submission (%s)', (mode) => {
@@ -25,9 +39,9 @@ describe('HeaderSearch', () => {
         </NuqsTestingAdapter>
       </AppRouterContext.Provider>,
     );
-    if (mode === 'detailed') fireEvent.click(screen.getByRole('button', { name: 'Search mode: Basic' }));
+    if (mode === 'detailed') fireEvent.click(screen.getByRole('button', { name: searchModeName('directorySearchModes.basic') }));
     const query = '山海 & foo+bar #1';
-    fireEvent.change(screen.getByRole('searchbox', { name: "Search public content" }), { target: { value: query } });
+    fireEvent.change(searchbox(), { target: { value: query } });
 
     expect(fireEvent.submit(screen.getByRole('search'))).toBe(false);
     expect(push).toHaveBeenCalledOnce();
@@ -43,13 +57,14 @@ describe('HeaderSearch', () => {
         <HeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    fireEvent.change(screen.getByRole('searchbox', { name: "Search public content" }), { target: { value: '  山海  ' } });
+    fireEvent.change(searchbox(), { target: { value: '  山海  ' } });
+
     fireEvent.submit(screen.getByRole('search'));
-    await waitFor(() => expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get('query')).toBe('山海'));
-    const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams as URLSearchParams;
-    expect(params.get('type')).toBe('mod');
-    expect(params.get('tag')).toBe('story');
-    expect(params.has('cursor')).toBe(false);
+
+    await waitFor(() => expect(lastSearchParams(onUrlUpdate)?.get('query')).toBe('山海'));
+    expect(lastSearchParams(onUrlUpdate)?.get('type')).toBe('mod');
+    expect(lastSearchParams(onUrlUpdate)?.get('tag')).toBe('story');
+    expect(lastSearchParams(onUrlUpdate)?.has('cursor')).toBe(false);
   });
 
   it('clears only the query from the search field; the theme keeps its chip', async () => {
@@ -59,57 +74,54 @@ describe('HeaderSearch', () => {
         <HeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    const clear = screen.getByRole('button', { name: "Clear" });
-    fireEvent.click(clear);
-    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-    const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams as URLSearchParams;
-    expect(params.has('query')).toBe(false);
-    expect(params.get('tag')).toBe('story');
+
+    fireEvent.click(screen.getByRole('button', { name: t('searchform.clearFilters') }));
+
+    await waitFor(() => expect(lastSearchParams(onUrlUpdate)).toBeDefined());
+    expect(lastSearchParams(onUrlUpdate)?.has('query')).toBe(false);
+    expect(lastSearchParams(onUrlUpdate)?.get('tag')).toBe('story');
   });
 
-  it('hides the clear button without a query and on other routes', () => {
+  it.each([
+    ['without a query', '?tag=story', true],
+    ['on other routes', '?query=shan+hai', false],
+  ])('hides the clear button %s', (_, searchParams, directory) => {
     render(
-      <NuqsTestingAdapter searchParams="?tag=story" hasMemory>
-        <HeaderSearch directory />
+      <NuqsTestingAdapter searchParams={searchParams} hasMemory>
+        <HeaderSearch directory={directory} />
       </NuqsTestingAdapter>,
     );
-    expect(screen.queryByRole('button', { name: "Clear" })).not.toBeInTheDocument();
 
-    render(
-      <NuqsTestingAdapter searchParams="?query=shan+hai" hasMemory>
-        <HeaderSearch directory={false} />
-      </NuqsTestingAdapter>,
-    );
-    expect(screen.queryByRole('button', { name: "Clear" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('searchform.clearFilters') })).not.toBeInTheDocument();
   });
 
   it('keeps publisher search on the publisher route even before hydration', () => {
     const action = '/workshop/publishers/pub_v1_example';
     render(<NuqsTestingAdapter><HeaderSearch directory action={action} /></NuqsTestingAdapter>);
+
     expect(screen.getByRole('search')).toHaveAttribute('action', action);
   });
 
   it('offers a directory search from other Workshop routes with brief default', () => {
     render(<NuqsTestingAdapter><HeaderSearch directory={false} /></NuqsTestingAdapter>);
+
+    // The form's action and field name are the document-submission contract before hydration.
     expect(screen.getByRole('search')).toHaveAttribute('action', '/workshop');
-    expect(screen.getByRole('searchbox', { name: "Search public content" })).toHaveAttribute('name', 'query');
-    expect(screen.getByRole('button', { name: 'Search mode: Basic' })).toBeInTheDocument();
+    expect(searchbox()).toHaveAttribute('name', 'query');
+    expect(screen.getByRole('button', { name: searchModeName('directorySearchModes.basic') })).toBeInTheDocument();
   });
 
-  it('defaults to brief search mode and toggles to detailed mode in directory', async () => {
+  it('toggles the directory search to the detailed mode and writes it to the URL', async () => {
     const onUrlUpdate = vi.fn();
     render(
       <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate}>
         <HeaderSearch directory />
       </NuqsTestingAdapter>,
     );
-    const modeSwitch = screen.getByRole('button', { name: 'Search mode: Basic' });
-    expect(modeSwitch).toBeInTheDocument();
 
-    fireEvent.click(modeSwitch);
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Search mode: + entries' })).toBeInTheDocument();
-    });
-    expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get('searchMode')).toBe('detailed');
+    fireEvent.click(screen.getByRole('button', { name: searchModeName('directorySearchModes.basic') }));
+
+    expect(await screen.findByRole('button', { name: searchModeName('directorySearchModes.entries') })).toBeInTheDocument();
+    expect(lastSearchParams(onUrlUpdate)?.get('searchMode')).toBe('detailed');
   });
 });

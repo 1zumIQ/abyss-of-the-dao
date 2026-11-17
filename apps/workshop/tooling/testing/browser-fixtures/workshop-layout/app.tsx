@@ -31,18 +31,22 @@ const view = window.location.pathname.slice(1);
 const longPackageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79';
 const longWorkTitle = '青云宗扩展：山门、剑冢与门下弟子全集合订版（含灵脉同步与宗门签到）';
 
+/** Production always mounts the Workshop mobile shell, so phone controls in its dock exist here too. */
 function Shell({ workspace = false, children }: Readonly<{ workspace?: boolean; children: ReactNode }>) {
-  const content = <main className="c-workshop-main" id="workshop-main-content">{children}</main>;
   return (
     <div className={`c-workshop-shell${workspace ? ' c-workshop-shell--workspace' : ''}`}>
-      {parameters.has('shell') ? <MobileShell
-        title="Snow v5.2.2"
+      <MobileShell
+        appearance="bar"
         linkComponent={({ href, ...props }) => <a href={href} {...props} />}
+        scrollToTop
         tabs={[
           { key: 'review', label: locale === 'zh' ? '管理' : 'Manage', icon: ShieldCheck, href: '#review', active: true },
           { key: 'wiki', label: 'WIKI', icon: BookOpen, href: '#wiki', standalone: true },
         ]}
-      >{content}</MobileShell> : content}
+        title="Snow v5.2.2"
+      >
+        <main className="c-workshop-main" id="workshop-main-content">{children}</main>
+      </MobileShell>
     </div>
   );
 }

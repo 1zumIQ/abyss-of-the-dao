@@ -31,29 +31,41 @@ describe('directory sorted items', () => {
     expect(ids(view.result.current)).toEqual(expected);
   });
 
-  it('reacts to arriving download counts and sort changes without remounting', () => {
-    let sort: 'latest' | 'downloads' = 'latest';
-    let counts: ReadonlyMap<string, number> | null = null;
-    const view = renderHook(() => useDirectorySortedItems(items, sort, counts));
-    expect(ids(view.result.current)).toEqual(ids(items));
+  /** Renders the hook under props the case can change, without remounting. */
+  function renderSorted(sort: 'latest' | 'downloads', counts: ReadonlyMap<string, number> | null) {
+    return renderHook(
+      (props: { sort: 'latest' | 'downloads'; counts: ReadonlyMap<string, number> | null }) =>
+        useDirectorySortedItems(items, props.sort, props.counts),
+      { initialProps: { sort, counts } },
+    );
+  }
 
-    sort = 'downloads';
-    view.rerender();
-    expect(ids(view.result.current)).toEqual(ids(items));
+  it('keeps the incoming order for downloads until counts arrive', () => {
+    const view = renderSorted('latest', null);
 
-    counts = new Map([
-      ['dlc:daoyuan.alpha', 1],
-      ['dlc:daoyuan.beta', 5],
-    ]);
-    view.rerender();
+    view.rerender({ sort: 'downloads', counts: null });
+
+    expect(ids(view.result.current)).toEqual(ids(items));
+  });
+
+  it('reorders by downloads as counts arrive', () => {
+    const view = renderSorted('downloads', null);
+
+    view.rerender({ sort: 'downloads', counts: new Map([['dlc:daoyuan.alpha', 1], ['dlc:daoyuan.beta', 5]]) });
     expect(ids(view.result.current)[0]).toBe('dlc:daoyuan.beta');
+    view.rerender({ sort: 'downloads', counts: new Map([
+      ['dlc:daoyuan.alpha', 1], ['dlc:daoyuan.beta', 5], ['dlc:daoyuan.gamma', 20],
+    ]) });
 
-    counts = new Map([...counts, ['dlc:daoyuan.gamma', 20]]);
-    view.rerender();
     expect(ids(view.result.current)[0]).toBe('dlc:daoyuan.gamma');
+  });
 
-    sort = 'latest';
-    view.rerender();
+  it('returns to the incoming order when switching back to latest', () => {
+    const counts = new Map([['dlc:daoyuan.beta', 5]]);
+    const view = renderSorted('downloads', counts);
+
+    view.rerender({ sort: 'latest', counts });
+
     expect(ids(view.result.current)).toEqual(ids(items));
   });
 });

@@ -49,6 +49,8 @@ describe('Workshop Next build trust boundary', () => {
     });
   });
 
+  // The build fails with a plain operator error (no code); its message is what the
+  // build log shows, so these tests pin it to tell it from other config failures.
   it('fails an enabled build closed when its Registry trust root is absent', async () => {
     clearBuildEnvironment();
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');

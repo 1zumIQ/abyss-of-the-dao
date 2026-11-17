@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
@@ -20,6 +21,21 @@ import {
   ScriptReviewReportCleanupSection,
   UploadCleanupSection,
 } from './cleanup-administration';
+import { messages } from './messages';
+
+const tIn = (locale: Locale) => (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, locale, key, parameters);
+const t = tIn('en');
+const tZh = tIn('zh');
+const RETRY = t('cleanupreprocessaction.reprocess');
+const CONFIRM_RETRY = t('cleanupreprocessaction.confirmReprocessing');
+const SCHEDULED = t('cleanupreprocessaction.registered');
+const REPORT_LANE = t('scriptreviewreportcleanupsection.scriptAnalysisReportCleanup');
+/** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
+const diagnosticsCopy = {
+  summary: 'Diagnostics',
+  copy: { en: 'Copy diagnostics', zh: '复制诊断信息' },
+} as const;
 
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 
@@ -38,6 +54,11 @@ const item: WorkshopScriptReviewReportCleanupItemV2 = {
   scheduling: false,
 };
 
+async function retry() {
+  fireEvent.click(screen.getByRole('button', { name: RETRY }));
+  fireEvent.click(screen.getByRole('button', { name: CONFIRM_RETRY }));
+}
+
 beforeEach(() => {
   fetchMutation.mockClear();
   vi.stubGlobal('fetch', fetchMutation);
@@ -49,27 +70,41 @@ afterEach(() => {
 });
 
 describe('ScriptReviewReportCleanupSection', () => {
-  it('presents a deleted package issue and retries it through its own route', async () => {
+  it('heads a stalled lane with its title and columns', () => {
     render(<ScriptReviewReportCleanupSection items={[item]} />);
 
-    const section = screen.getByRole('region', { name: 'Script analysis report cleanup' });
-    expect(within(section).getByRole('heading', { name: 'Script analysis report cleanup' }))
-      .toBeInTheDocument();
+    const section = screen.getByRole('region', { name: REPORT_LANE });
+    expect(within(section).getByRole('heading', { name: REPORT_LANE })).toBeInTheDocument();
     expect(within(section).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      'Item', 'Status', 'Scheduled', 'Overdue', 'Reports awaiting deletion', 'Latest failure', 'Actions',
+      t('cleanuprow.item'),
+      t('cleanuprow.status'),
+      t('cleanuprow.scheduled'),
+      t('cleanuprow.delayed'),
+      t('cleanuprow.pendingReports'),
+      t('cleanuprow.latestFailure'),
+      t('cleanuprow.actions'),
     ]);
-    const [, row] = within(section).getAllByRole('row');
-    expect(within(row!).getAllByRole('cell').slice(0, 6).map((cell) => cell.textContent)).toEqual([
-      '—Script analysis reports of deleted contentNo linked package',
-      'Awaiting deletion',
-      expect.any(String),
-      '3 hours',
-      '3',
-      expect.stringMatching(/^REPORT_DELETE_FAILED/u),
-    ]);
+  });
 
-    fireEvent.click(within(section).getByRole('button', { name: 'Retry cleanup' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+  it('presents a deleted package issue in its row', () => {
+    render(<ScriptReviewReportCleanupSection items={[item]} />);
+
+    const [, row] = within(screen.getByRole('region', { name: REPORT_LANE })).getAllByRole('row');
+    const [identity, state, , overdue, reports, failure] = within(row!).getAllByRole('cell');
+    expect(within(identity!).getByText(t('scriptreviewreportcleanupsection.analysisReportsOfADeletedPackage')))
+      .toBeInTheDocument();
+    expect(within(identity!).getByText(t('cleanuprow.noLinkedWork'))).toBeInTheDocument();
+    expect(state).toHaveTextContent(t('scriptreviewreportstatelabels.awaitingDeletion'));
+    // The delay is worded from the hours overdue.
+    expect(overdue).toHaveTextContent(t('formatdelay.hours', { value1: '3' }));
+    expect(reports).toHaveTextContent('3');
+    expect(within(failure!).getByText('REPORT_DELETE_FAILED')).toBeInTheDocument();
+  });
+
+  it('retries a deleted package issue through its own route', async () => {
+    render(<ScriptReviewReportCleanupSection items={[item]} />);
+
+    await retry();
 
     await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));
     const [url, request] = fetchMutation.mock.calls[0]!;
@@ -85,37 +120,57 @@ describe('ScriptReviewReportCleanupSection', () => {
   it('says a task is scheduling instead of offering another recovery', () => {
     render(<ScriptReviewReportCleanupSection items={[{ ...item, scheduling: true }]} />);
 
-    expect(screen.getByText('Scheduling')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Retry cleanup|Scheduling/u })).toBeNull();
+    expect(screen.getByText(t('cleanupreprocessaction.scheduling'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('cleanupreprocessaction.scheduling') })).toBeNull();
   });
 
-  it('keeps conflict diagnostics beside a notice that follows the active locale', async () => {
+  describe('when the retry conflicts', () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
-    fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
-      schemaVersion: 1,
-      data: { code: 'CLEANUP_STATE_CONFLICT', message: 'Private cleanup diagnostic' },
-    }), { status: 409, headers: { 'X-Workshop-Failure-Id': failureId } }));
     const onReadModelChanged = vi.fn(async () => undefined);
-    render(<LocaleProvider initialLocale="en"><ScriptReviewReportCleanupSection
-      items={[item]} onReadModelChanged={onReadModelChanged}
-    /></LocaleProvider>);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
-    expect(await screen.findByText(/Cleanup task changed/u)).toBeInTheDocument();
-    expect(onReadModelChanged).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: 'Retry cleanup' })).toBeEnabled();
-    fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u')))
-      .toHaveTextContent('CLEANUP_STATE_CONFLICT');
-    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
-    expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
+    async function conflictedRetry() {
+      fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
+        schemaVersion: 1,
+        data: { code: 'CLEANUP_STATE_CONFLICT', message: 'Private cleanup diagnostic' },
+      }), { status: 409, headers: { 'X-Workshop-Failure-Id': failureId } }));
+      render(<LocaleProvider initialLocale="en"><ScriptReviewReportCleanupSection
+        items={[item]} onReadModelChanged={onReadModelChanged}
+      /></LocaleProvider>);
+      await retry();
+      await screen.findByText(t('conflictmessages.cleanupStateChangedRefreshAndRetry'));
+    }
 
-    act(() => { setClientLocale('zh'); });
-    expect(screen.getByText(/清理任务状态已变化/u)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeVisible();
-    expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
-    expect(fetchMutation).toHaveBeenCalledOnce();
+    beforeEach(() => onReadModelChanged.mockClear());
+
+    it('says the task changed, refreshes the lane and offers the retry again', async () => {
+      await conflictedRetry();
+
+      expect(onReadModelChanged).toHaveBeenCalledOnce();
+      expect(screen.getByRole('button', { name: RETRY })).toBeEnabled();
+      expect(fetchMutation).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the failure ID and code in the diagnostics, never the server message', async () => {
+      await conflictedRetry();
+
+      fireEvent.click(screen.getByText(diagnosticsCopy.summary));
+      expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent('CLEANUP_STATE_CONFLICT');
+      expect(screen.getByRole('button', { name: diagnosticsCopy.copy.en })).toBeVisible();
+      expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
+    });
+
+    it('rewords the notice when the active locale changes', async () => {
+      await conflictedRetry();
+      fireEvent.click(screen.getByText(diagnosticsCopy.summary));
+
+      act(() => { setClientLocale('zh'); });
+
+      expect(screen.getByText(tZh('conflictmessages.cleanupStateChangedRefreshAndRetry'))).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: diagnosticsCopy.copy.zh })).toBeVisible();
+      expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
+      expect(fetchMutation).toHaveBeenCalledOnce();
+    });
   });
 
   it('keeps registration committed when its read-model refresh fails', async () => {
@@ -127,19 +182,22 @@ describe('ScriptReviewReportCleanupSection', () => {
     const onReadModelChanged = vi.fn(async () => { throw new Error('Refresh unavailable'); });
     render(<ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
-    expect(await screen.findByText(/Scheduled\. Refresh/u)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Scheduled' })).toBeDisabled();
-    expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument();
+    await retry();
+
+    expect(await screen.findByText(t('cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe')))
+      .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: SCHEDULED })).toBeDisabled();
+    expect(screen.queryByText(diagnosticsCopy.summary)).not.toBeInTheDocument();
     expect(fetchMutation).toHaveBeenCalledOnce();
   });
 
   it('collapses a clear lane to one line', () => {
     render(<ScriptReviewReportCleanupSection items={[]} />);
 
-    const section = screen.getByRole('region', { name: 'Script analysis report cleanup' });
-    expect(section).toHaveTextContent('Script analysis report cleanupNo report cleanup needs attention.');
+    const section = screen.getByRole('region', { name: REPORT_LANE });
+    expect(within(section).getByText(REPORT_LANE)).toBeInTheDocument();
+    expect(within(section).getByText(t('scriptreviewreportcleanupsection.reportCleanupHasCompletedOrIsWaitingOrRetrying')))
+      .toBeInTheDocument();
     expect(within(section).queryByRole('table')).not.toBeInTheDocument();
   });
 });
@@ -156,53 +214,80 @@ describe('cleanup item owners', () => {
     overdueMilliseconds: 3 * 60 * 60 * 1_000,
     scheduling: false,
   };
+  const uploadRow = () => within(screen.getByRole('table')).getAllByRole('row')[1]!;
 
-  it('names the work and its publisher, linking to their pages', () => {
+  it('links the work and its publisher to their pages', () => {
     render(<UploadCleanupSection items={[upload]} />);
 
-    const [, row] = within(screen.getByRole('table')).getAllByRole('row');
-    expect(within(row!).getByRole('link', { name: '雷劫重制' }))
+    expect(within(uploadRow()).getByRole('link', { name: '雷劫重制' }))
       .toHaveAttribute('href', `/workshop/admin/packages/${workRecordId}`);
-    expect(within(row!).getByRole('link', { name: '雷霆工作室' }))
+    expect(within(uploadRow()).getByRole('link', { name: '雷霆工作室' }))
       .toHaveAttribute('href', `/workshop/admin/publishers/${ownerId}`);
-    expect(row).toHaveTextContent('Image uploadfor 雷劫重制 · by 雷霆工作室');
-    expect(row).not.toHaveTextContent(upload.work.packageId);
+    expect(uploadRow()).not.toHaveTextContent(upload.work.packageId);
+  });
+
+  it('names the item and whose it is', () => {
+    render(<UploadCleanupSection items={[upload]} />);
+
+    expect(within(uploadRow()).getByText(t('cleanupkind.upload'))).toBeInTheDocument();
+    expect(uploadRow()).toHaveTextContent(`${t('cleanuprow.for')} 雷劫重制 · ${t('cleanuprow.by')} 雷霆工作室`);
   });
 
   it('names an unpublished work without linking to versions it does not have', () => {
     render(<UploadCleanupSection items={[{ ...upload, work: { ...upload.work, title: null }, publisher: null }]} />);
 
-    const [, row] = within(screen.getByRole('table')).getAllByRole('row');
-    expect(row).toHaveTextContent('for an unpublished work');
-    expect(within(row!).queryByRole('link')).toBeNull();
+    expect(uploadRow()).toHaveTextContent(`${t('cleanuprow.for')} ${t('cleanuprow.unpublishedWork')}`);
+    expect(within(uploadRow()).queryByRole('link')).toBeNull();
   });
 
   it('names the item in the viewer\'s language', () => {
     render(<LocaleProvider initialLocale="en"><UploadCleanupSection items={[upload]} /></LocaleProvider>);
     act(() => { setClientLocale('zh'); });
 
-    const [, row] = within(screen.getByRole('table')).getAllByRole('row');
-    expect(row).toHaveTextContent('所属作品 雷劫重制 · 发布者 雷霆工作室');
-    expect(row).not.toHaveTextContent(/Image upload|for |by /u);
+    expect(within(uploadRow()).getByText(tZh('cleanupkind.upload'))).toBeInTheDocument();
+    expect(uploadRow()).toHaveTextContent(`${tZh('cleanuprow.for')} 雷劫重制 · ${tZh('cleanuprow.by')} 雷霆工作室`);
+    expect(uploadRow()).not.toHaveTextContent(t('cleanupkind.upload'));
   });
 });
 
 describe('CleanupLaneSummary', () => {
-  it('counts each lane, links to it, and marks a lane still loading', () => {
+  function renderSummary() {
     render(<CleanupLaneSummary lanes={{
       uploads: undefined,
       privateObjects: { items: [], nextCursor: null },
       publications: { items: [{ ...item, overdueMilliseconds: 26 * 60 * 60 * 1_000 }], nextCursor: { plannedAt: '' } },
       scriptReviewReports: { items: [item], nextCursor: null },
     }} />);
+    return within(screen.getByRole('navigation', { name: t('cleanuplanes.label') })).getAllByRole('link');
+  }
 
-    const lanes = within(screen.getByRole('navigation', { name: 'Cleanup lanes' })).getAllByRole('link');
-    expect(lanes.map((lane) => [lane.textContent, lane.getAttribute('href')])).toEqual([
-      ['—Expired upload cleanup', '#cleanup-uploads'],
-      ['1+Publication asset cleanup1 failing', '#cleanup-publications'],
-      ['0Private asset reclamationNothing stalled', '#cleanup-private-objects'],
-      ['1Script analysis report cleanup1 failing', '#cleanup-script-review-reports'],
+  it('links to each lane in the page\'s order', () => {
+    expect(renderSummary().map((lane) => lane.getAttribute('href'))).toEqual([
+      '#cleanup-uploads',
+      '#cleanup-publications',
+      '#cleanup-private-objects',
+      '#cleanup-script-review-reports',
     ]);
+  });
+
+  it.each([
+    ['a lane still loading with a dash', 0, '—', t('uploadcleanupsection.expiredUploadCleanup'), null],
+    ['a lane with more pages with a plus', 1, '1+', t('publicationcleanupsection.publicationAssetCleanup'),
+      t('cleanuplanes.failing', { count: '1' })],
+    ['a clear lane as nothing stalled', 2, '0', t('privateobjectcleanupsection.privateAssetReclamation'),
+      t('cleanuplanes.clear')],
+    ['a failing lane by its failures', 3, '1', REPORT_LANE, t('cleanuplanes.failing', { count: '1' })],
+  ])('counts %s', (_case, index, count, title, meta) => {
+    const lane = renderSummary()[index]!;
+
+    expect(within(lane).getByText(count)).toBeInTheDocument();
+    expect(within(lane).getByText(title)).toBeInTheDocument();
+    if (meta === null) {
+      // A lane not read yet claims no clear state.
+      expect(lane).not.toHaveTextContent(t('cleanuplanes.clear'));
+    } else {
+      expect(within(lane).getByText(meta)).toBeInTheDocument();
+    }
   });
 });
 
@@ -231,9 +316,9 @@ describe('cleanup lanes', () => {
     fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 201 }));
     render(renderLane());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
-    expect(await screen.findByText('Retry scheduled.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Scheduled' })).toBeDisabled();
+    await retry();
+
+    expect(await screen.findByText(t('resultmessages.reprocessingScheduled'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: SCHEDULED })).toBeDisabled();
   });
 });

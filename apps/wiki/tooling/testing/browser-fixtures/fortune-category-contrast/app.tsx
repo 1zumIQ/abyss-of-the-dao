@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 import { FORTUNE_CATEGORIES } from '@daoyuan/content/fortune/domain';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
@@ -34,12 +36,15 @@ const data: FortuneSummaryData = {
 
 function Fixture() {
   const [revision, setRevision] = useState(0);
-  return <WikiCatalogDataProvider>
-    <button type="button" onClick={() => setRevision((value) => value + 1)}>Reset selection</button>
-    <FortunePageProvider key={revision} version="v53" initialData={data}>
-      <VirtualizedFortuneGrid fortunes={data.fortunes} />
-    </FortunePageProvider>
-  </WikiCatalogDataProvider>;
+  // The fortune search state reads the App Router, as it does in the shipped page.
+  return <AppRouterContext.Provider value={createFixtureAppRouter('fortune-category-contrast')}>
+    <WikiCatalogDataProvider>
+      <button type="button" onClick={() => setRevision((value) => value + 1)}>Reset selection</button>
+      <FortunePageProvider key={revision} version="v53" initialData={data}>
+        <VirtualizedFortuneGrid fortunes={data.fortunes} />
+      </FortunePageProvider>
+    </WikiCatalogDataProvider>
+  </AppRouterContext.Provider>;
 }
 
 createRoot(document.getElementById('root')!).render(<Fixture />);

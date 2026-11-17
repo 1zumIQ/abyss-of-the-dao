@@ -34,6 +34,8 @@ function dependencies(
   };
 }
 
+// The DRIFT/CURRENT/VERIFIED log prefixes are this operator CLI's report format, and its
+// refusals are plain errors, so the tests pin those phrases.
 describe('Workshop public bucket CORS synchronization', () => {
   it('normalizes only Wrangler\'s exact missing-policy response', () => {
     expect(decodeMissingWranglerCorsPolicy(

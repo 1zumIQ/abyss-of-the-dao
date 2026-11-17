@@ -122,7 +122,8 @@ for (const scrollY of [0, 2000]) {
     // again while layout/animations are in flight. Do not await each state.
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
-      await page.waitForTimeout(40);
+      // One painted frame between clicks: the next lands while the previous reflow is still animating.
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     }
     expect(await page.evaluate(() => window.sidebarExpandedStates))
       .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 === 0)));

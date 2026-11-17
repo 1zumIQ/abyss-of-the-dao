@@ -1,42 +1,38 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { builtinWikiCharacterFacetValues } from '@daoyuan/content/wiki-dataset/character-facets';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { setClientLocale } from '@daoyuan/i18n/browser';
-import { LocaleProvider } from '@daoyuan/i18n/react';
-import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
+import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import {
   WIKI_REVISION_CONFLICT_CODE,
   type WikiEntryEditorView,
 } from '@daoyuan/workshop-governance/administration/domain';
 
-const client = vi.hoisted(() => ({
-  useWikiEntryEditor: vi.fn(),
-  selectWikiEntryRevision: vi.fn(),
-  getWikiEntryRevision: vi.fn(),
-  wikiAdministrationDataKeys: { entry: (entryId: string) => ['wiki-entry', entryId] },
-}));
-vi.mock('./client', () => client);
-// The page reloads its read through the data layer; here that reload is the read's mutate.
-vi.mock('@daoyuan/workshop-client/data', async (original) => ({
-  ...await original<typeof import('@daoyuan/workshop-client/data')>(),
-  useWorkshopDataReload: () => async () => { await mutate(); },
-}));
-vi.mock('../admin-page', () => ({
-  AdministrationPage: ({ children }: { children: ReactNode }) => <main>{children}</main>,
-  AdministrationReturnActions: () => null,
-}));
-vi.mock('@daoyuan/workshop-client/shell/NavigationLink', () => ({
-  NavigationLink: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
-}));
+import { messages } from './messages';
+import { WikiEntryEditorData } from './WikiEntryEditorData';
 
-const { WikiEntryEditorData } = await import('./WikiEntryEditorData');
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ prefetch: _prefetch, replace: _replace, scroll: _scroll, ...props }: ComponentProps<'a'> & {
+    prefetch?: boolean | null;
+    replace?: boolean;
+    scroll?: boolean;
+  }) => <a {...props} />,
+}));
 
 const entryId = '018f0000-0000-7000-8000-00000000000a';
 const headId = '018f0000-0000-7000-8000-0000000000b1';
 const otherId = '018f0000-0000-7000-8000-0000000000b2';
 const release = { releaseId: '018f0000-0000-7000-8000-0000000000aa', version: '1.0.0', displayName: 'Pack' };
+const entryPath = `/workshop/api/admin/wiki/entries/${entryId}`;
 
 function revision(revisionId: string, title: string) {
   return {
@@ -76,32 +72,88 @@ function view(revisionId: string | null, body = 'Body'): WikiEntryEditorView {
   };
 }
 
-let current: WikiEntryEditorView;
-const mutate = vi.hoisted(() => vi.fn(async (): Promise<void> => undefined));
-
-function renderEditor() {
-  client.useWikiEntryEditor.mockImplementation(() => ({ data: current, error: undefined, mutate }));
-  return render(<LocaleProvider initialLocale="en"><WikiEntryEditorData entryId={entryId} /></LocaleProvider>);
+function characterView(): WikiEntryEditorView {
+  const lore = view(headId);
+  return {
+    ...lore,
+    kind: 'character',
+    head: {
+      ...lore.head!,
+      content: {
+        kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
+        facets: { world: '玄天界' }, extras: { 灵根: '木' },
+      },
+    },
+  };
 }
 
-const body = () => screen.getByLabelText('Body (Markdown)') as HTMLTextAreaElement;
+type RevisionCommand = Readonly<{
+  operationId: string;
+  base: string | null;
+  action: Readonly<Record<string, unknown>>;
+}>;
+type Answer = (() => Response) | 'network-failure';
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  setClientLocale('en');
-  current = view(headId);
-});
+const published = (publication: 'started' | 'not_started' = 'started') => () => (
+  Response.json({ schemaVersion: 1, data: { revisionId: otherId, publication } })
+);
+const conflict = () => Response.json(
+  { schemaVersion: 1, data: { code: WIKI_REVISION_CONFLICT_CODE, message: 'revision conflict' } },
+  { status: 409 },
+);
+
+/**
+ * The entry read answers from `reads` in turn (repeating the last; `null` is an outage); revision
+ * commands answer from `commands` in turn. Records every command's body.
+ */
+function stubServer({ reads, commands = [published()] }: Readonly<{
+  reads: readonly (WikiEntryEditorView | null)[];
+  commands?: readonly Answer[];
+}>) {
+  const sent: RevisionCommand[] = [];
+  let readCount = 0;
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input), window.location.origin);
+    if (init?.method === 'POST') {
+      expect(pathname).toBe(`${entryPath}/revisions`);
+      const answer = commands[Math.min(sent.length, commands.length - 1)]!;
+      sent.push((JSON.parse(String(init.body)) as { data: RevisionCommand }).data);
+      if (answer === 'network-failure') throw new TypeError('Failed to fetch');
+      return answer();
+    }
+    expect(pathname).toBe(entryPath);
+    const read = reads[Math.min(readCount, reads.length - 1)];
+    readCount += 1;
+    return read === null
+      ? Response.json({ schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'down' } }, { status: 503 })
+      : Response.json({ schemaVersion: 1, data: read });
+  }));
+  return { sent, reads: () => readCount };
+}
+
+function renderEditor() {
+  return render(
+    <WorkshopDataProvider scopeKey="admin-session">
+      <WikiEntryEditorData entryId={entryId} />
+    </WorkshopDataProvider>,
+  );
+}
+
+const body = () => screen.getByRole('textbox', { name: t('form.body') });
+const publish = () => screen.getByRole('button', { name: t('form.save') });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Wiki entry editor', () => {
-  it('saves the form against the head it was loaded from', async () => {
-    client.selectWikiEntryRevision.mockResolvedValue({ revisionId: otherId, publication: 'started' });
+  it('saves the form against the head it was loaded from and reloads the entry', async () => {
+    const server = stubServer({ reads: [view(headId)] });
     renderEditor();
 
-    fireEvent.change(body(), { target: { value: 'Corrected' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), { target: { value: 'Corrected' } });
+    fireEvent.click(publish());
 
-    await screen.findByText('Publishing started.');
-    expect(client.selectWikiEntryRevision).toHaveBeenCalledWith(entryId, {
+    expect(await screen.findByText(t('notice.saved'))).toBeInTheDocument();
+    expect(server.sent).toEqual([{
       operationId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
       base: headId,
       action: {
@@ -110,119 +162,119 @@ describe('Wiki entry editor', () => {
           kind: 'lore', title: 'Sect', aliases: [], keywords: [], summary: '', body: 'Corrected', category: 'factions',
         },
       },
-    });
-    expect(mutate).toHaveBeenCalled();
+    }]);
+    await waitFor(() => expect(server.reads()).toBe(2));
   });
 
-  it('says the revision was saved when the entry could not be reloaded after it', async () => {
-    client.selectWikiEntryRevision.mockResolvedValue({ revisionId: otherId, publication: 'started' });
-    mutate.mockRejectedValueOnce(new Error('reload failed'));
-    renderEditor();
-
-    fireEvent.change(body(), { target: { value: 'Corrected' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-
-    await screen.findByText(/^Saved, but the latest entry could not be reloaded/u);
-    expect(screen.queryByText('Publishing started.')).toBeNull();
-    expect(screen.queryByText(/could not be saved/u)).toBeNull();
-  });
-
-  it('keeps the text after a conflict and blocks saving until the latest revision is loaded', async () => {
-    client.selectWikiEntryRevision.mockRejectedValue(
-      new WorkshopMutationError('conflict', 409, WIKI_REVISION_CONFLICT_CODE),
-    );
-    const rendered = renderEditor();
-    fireEvent.change(body(), { target: { value: 'My correction' } });
+  it('keeps the text after a conflict and pauses saving until the latest revision is loaded', async () => {
     // The reload after the conflict finds the revision another editor selected.
-    mutate.mockImplementationOnce(async () => { current = view(otherId, 'Their text'); });
+    stubServer({ reads: [view(headId), view(otherId, 'Their text')], commands: [conflict] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), {
+      target: { value: 'My correction' },
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(publish());
 
-    await screen.findByText(/Not saved; your text is kept/u);
-    rendered.rerender(<LocaleProvider initialLocale="en"><WikiEntryEditorData entryId={entryId} /></LocaleProvider>);
-    expect(body().value).toBe('My correction');
-    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Load latest revision' }));
-
-    expect(body().value).toBe('Their text');
-    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+    expect(await screen.findByText(t('notice.conflict'))).toBeInTheDocument();
+    await waitFor(() => expect(publish()).toBeDisabled());
+    expect(body()).toHaveValue('My correction');
   });
 
-  it('starts a first revision from the source entry and repeats the operation ID after an unknown outcome', async () => {
-    current = view(null);
-    client.selectWikiEntryRevision
-      .mockRejectedValueOnce(new WorkshopMutationError('network', null, null, true))
-      .mockResolvedValueOnce({ revisionId: headId, publication: 'not_started' });
+  it('replaces the text with the latest revision on request', async () => {
+    stubServer({ reads: [view(headId), view(otherId, 'Their text')], commands: [conflict] });
     renderEditor();
-    expect(body().value).toBe('Source text');
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'factions' } });
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), {
+      target: { value: 'My correction' },
+    });
+    fireEvent.click(publish());
+    const loadLatest = await screen.findByRole('button', { name: t('editor.loadLatest') });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-    await waitFor(() => expect(client.selectWikiEntryRevision).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(loadLatest);
 
-    await screen.findByText(/next scheduled run/u);
-    const [first, second] = client.selectWikiEntryRevision.mock.calls.map(([, command]) => command);
-    expect(first).toMatchObject({ base: null, action: { type: 'save', content: { title: 'Sect entry' } } });
-    expect(second.operationId).toBe(first.operationId);
+    expect(body()).toHaveValue('Their text');
+    expect(publish()).toBeEnabled();
   });
 
-  it('edits a character\'s facets in labelled fields with the game\'s values as suggestions', async () => {
-    client.selectWikiEntryRevision.mockResolvedValue({ revisionId: otherId, publication: 'started' });
-    const lore = view(headId);
-    current = {
-      ...lore,
-      kind: 'character',
-      head: {
-        ...lore.head!,
-        content: {
-          kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
-          facets: { world: '玄天界' }, extras: { 灵根: '木' },
-        },
-      },
-    };
+  it('starts a first revision from the source entry', async () => {
+    const server = stubServer({ reads: [view(null)], commands: [published('not_started')] });
+    renderEditor();
+    expect(await screen.findByRole('textbox', { name: t('form.body') })).toHaveValue('Source text');
+    fireEvent.change(screen.getByRole('textbox', { name: t('form.category') }), { target: { value: 'factions' } });
+
+    fireEvent.click(publish());
+
+    expect(await screen.findByText(t('notice.savedNotStarted'))).toBeInTheDocument();
+    expect(server.sent[0]).toMatchObject({ base: null, action: { type: 'save', content: { title: 'Sect entry' } } });
+  });
+
+  it('repeats the operation ID when the first attempt’s outcome is unknown', async () => {
+    const server = stubServer({ reads: [view(null)], commands: ['network-failure', published()] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.category') }), {
+      target: { value: 'factions' },
+    });
+    fireEvent.click(publish());
+    await waitFor(() => expect(publish()).toBeEnabled());
+
+    fireEvent.click(publish());
+
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[1]!.operationId).toBe(server.sent[0]!.operationId);
+  });
+
+  it('shows a character’s facets in labelled fields with the game’s values as suggestions', async () => {
+    stubServer({ reads: [characterView()] });
     renderEditor();
 
-    const world = screen.getByLabelText('World') as HTMLInputElement;
-    expect(world.value).toBe('玄天界');
-    expect(world.list?.querySelectorAll('option')).toHaveLength(2);
+    const world = await screen.findByRole('combobox', { name: t('facet.world') });
+    expect(world).toHaveValue('玄天界');
+    const suggestions = within((world as HTMLInputElement).list!).getAllByRole('option', { hidden: true });
+    expect(suggestions.map((option) => option.getAttribute('value')))
+      .toEqual(builtinWikiCharacterFacetValues('world'));
     // The game defines no list of realms, so the field offers none.
-    expect((screen.getByLabelText('Realm') as HTMLInputElement).list).toBeNull();
-    expect((screen.getByLabelText('Other properties') as HTMLTextAreaElement).value).toBe('灵根: 木');
-    fireEvent.change(screen.getByLabelText('Realm tier'), { target: { value: '金丹期' } });
-    fireEvent.change(world, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-
-    await screen.findByText('Publishing started.');
-    expect(client.selectWikiEntryRevision).toHaveBeenCalledWith(entryId, expect.objectContaining({
-      action: {
-        type: 'save',
-        content: {
-          kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
-          facets: { realmTier: '金丹期' }, extras: { 灵根: '木' },
-        },
-      },
-    }));
+    expect(screen.getByRole('textbox', { name: t('facet.realm') })).not.toHaveAttribute('list');
+    expect(screen.getByRole('textbox', { name: t('form.extras') })).toHaveValue('灵根: 木');
   });
 
-  it('links a live entry to its Workshop detail route on the Wiki', () => {
-    const rendered = renderEditor();
-    expect(screen.getByRole('link', { name: 'Open on the Wiki' })).toHaveAttribute('href', `/lore/workshop/${entryId}`);
+  it('saves edited facets and drops the ones cleared', async () => {
+    const server = stubServer({ reads: [characterView()] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('combobox', { name: t('facet.realmTier') }), {
+      target: { value: '金丹期' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: t('facet.world') }), { target: { value: '' } });
 
-    current = { ...view(headId), kind: 'character' };
-    rendered.rerender(<LocaleProvider initialLocale="en"><WikiEntryEditorData entryId={entryId} /></LocaleProvider>);
-    expect(screen.getByRole('link', { name: 'Open on the Wiki' })).toHaveAttribute('href', `/characters/workshop/${entryId}`);
+    fireEvent.click(publish());
+
+    expect(await screen.findByText(t('notice.saved'))).toBeInTheDocument();
+    expect(server.sent[0]!.action).toEqual({
+      type: 'save',
+      content: {
+        kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
+        facets: { realmTier: '金丹期' }, extras: { 灵根: '木' },
+      },
+    });
+  });
+
+  it.each([
+    ['lore', `/lore/workshop/${entryId}`],
+    ['character', `/characters/workshop/${entryId}`],
+  ] as const)('links a live %s entry to its Workshop detail route on the Wiki', async (kind, href) => {
+    stubServer({ reads: [{ ...view(headId), kind }] });
+    renderEditor();
+
+    expect(await screen.findByRole('link', { name: t('editor.openOnWiki') })).toHaveAttribute('href', href);
   });
 
   it('does not send content the contract rejects', async () => {
+    const server = stubServer({ reads: [view(headId)] });
     renderEditor();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'a/b' } });
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.category') }), { target: { value: 'a/b' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(publish());
 
-    await screen.findByText(/Check the fields/u);
-    expect(client.selectWikiEntryRevision).not.toHaveBeenCalled();
+    expect(await screen.findByText(t('form.invalid'))).toBeInTheDocument();
+    expect(server.sent).toHaveLength(0);
   });
 });

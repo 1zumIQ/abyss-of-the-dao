@@ -135,37 +135,39 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     await waitFor(() => expect(testState.subscriberLoaded)
       .toHaveBeenCalledTimes(1));
     await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("Connecting")).toBeInTheDocument();
+  });
 
-    act(() => {
-      fixture.publish({
-        status: 'ready',
-        releaseId: 'release-1',
-        generation: 1,
-        dismissible: true,
-      });
-    });
-    expect(screen.getByText("Connected")).toBeInTheDocument();
+  // The labels belong to @daoyuan/workshop-client's shell catalog, which that
+  // package does not export; this slot only has to follow the bridge state.
+  it.each([
+    [{ status: 'connecting' }, 'Connecting'],
+    [{ status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true }, 'Connected'],
+    [{ status: 'failed', reason: 'controller-incompatible' }, 'Connection failed'],
+    [{ status: 'invalidated', reason: 'closed', dismissible: true }, 'Connection expired'],
+  ] satisfies ReadonlyArray<readonly [WorkshopTavernBridgeState, string]>)(
+    'shows the %o bridge state in embed mode',
+    async (state, label) => {
+      const fixture = createBridgeFixture();
+      testState.bridge = fixture.bridge;
+      setWindowParent({ postMessage: () => undefined });
+      render(<WorkshopTavernConnectionBadgeSlot reportingAvailable={false} />);
+      await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
 
-    act(() => {
-      fixture.publish({
-        status: 'failed',
-        reason: 'controller-incompatible',
-      });
-    });
-    expect(screen.getByText("Connection failed")).toBeInTheDocument();
+      act(() => fixture.publish(state));
+      expect(screen.getByText(label)).toBeInTheDocument();
+    },
+  );
 
-    act(() => {
-      fixture.publish({
-        status: 'invalidated',
-        reason: 'closed',
-        dismissible: true,
-      });
-    });
-    expect(screen.getByText("Connection expired")).toBeInTheDocument();
+  it('shows nothing once the bridge becomes unavailable', async () => {
+    const fixture = createBridgeFixture();
+    testState.bridge = fixture.bridge;
+    setWindowParent({ postMessage: () => undefined });
+    const view = render(<WorkshopTavernConnectionBadgeSlot reportingAvailable={false} />);
+    await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.container.textContent).not.toBe(''));
 
     act(() => fixture.publish({ status: 'unavailable' }));
-    expect(screen.queryByText(/Tavern/u)).not.toBeInTheDocument();
+    expect(view.container.textContent).toBe('');
   });
 
   it('follows new Tavern themes without overriding local switches between them', async () => {

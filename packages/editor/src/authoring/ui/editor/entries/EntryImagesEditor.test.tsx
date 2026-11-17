@@ -3,8 +3,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import { EntryImagesEditor } from './EntryImagesEditor';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
 
 type Images = ComponentProps<typeof EntryImagesEditor>['images'];
 
@@ -53,12 +58,12 @@ describe('EntryImagesEditor', () => {
       />,
     );
 
-    fireEvent.drop(screen.getByRole('button', { name: 'Entry image 1' }), {
+    fireEvent.drop(screen.getByRole('button', { name: t('entryimageseditor.entryImage', { value1: 1 }) }), {
       dataTransfer: { files: [new File(['portrait'], 'portrait.png', { type: 'image/png' })] },
     });
     await waitFor(() => expect(finishUpload).toBeTypeOf('function'));
-    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'night' } });
-    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'edited' } });
+    fireEvent.change(screen.getByRole('textbox', { name: t('entryimageseditor.theme') }), { target: { value: 'night' } });
+    fireEvent.change(screen.getByRole('textbox', { name: t('entryimageseditor.noteOptional') }), { target: { value: 'edited' } });
 
     await act(async () => {
       finishUpload(uploadedId);
@@ -68,7 +73,7 @@ describe('EntryImagesEditor', () => {
       { assetId: uploadedId, theme: 'night', tags: [], comment: 'edited' },
       { assetId: null, theme: 'second', tags: [] },
     ]);
-    expect(screen.getByLabelText('Theme')).toHaveValue('night');
-    expect(screen.getByLabelText('Note (optional)')).toHaveValue('edited');
+    expect(screen.getByRole('textbox', { name: t('entryimageseditor.theme') })).toHaveValue('night');
+    expect(screen.getByRole('textbox', { name: t('entryimageseditor.noteOptional') })).toHaveValue('edited');
   });
 });

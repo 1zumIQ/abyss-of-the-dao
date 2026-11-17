@@ -5,7 +5,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ReviewPublicationTaskV1 } from '@daoyuan/review/domain';
 
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { reviewDisplayMessages } from '@daoyuan/review/testing/messages';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
+
+import { messages } from './messages';
 import { PublicationOperations } from './publication-operations';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
+  translate(messages, 'en', key, parameters)
+);
+const shell = (key: keyof typeof workshopShellMessages.en) => translate(workshopShellMessages, 'en', key);
 
 const publicationId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a04';
@@ -38,27 +48,40 @@ const failedTask: ReviewPublicationTaskV1 = {
 };
 
 describe('PublicationOperations', () => {
-  it('names a task by its work and links it to the review that approved it', () => {
+  function renderFailedTask() {
     render(<PublicationOperations
       operations={{ items: [failedTask], nextCursor: null }}
       hasPreviousPage={false}
       onNextPage={null}
       onPreviousPage={() => undefined}
-      renderRetry={() => <button type="button">{"Retry publication"}</button>}
+      renderRetry={() => <button type="button">Retry this task</button>}
     />);
+    const tasks = screen.getByRole('region', { name: t('publicationoperations.publicationTasks') });
+    return within(tasks).getByRole('row', { name: /雷劫重制/u });
+  }
 
-    const tasks = screen.getByRole('region', { name: "Publication tasks" });
-    const row = within(tasks).getByRole('row', { name: /雷劫重制/u });
-    expect(within(row).getByText('v1.0.0 · 雷霆工作室')).toBeVisible();
+  it('names a task by its work, version and publisher, without the package ID', () => {
+    const row = renderFailedTask();
+
+    expect(within(row).getByText(t('publicationoperations.versionBy', { value1: '1.0.0', value2: '雷霆工作室' }))).toBeVisible();
     expect(within(row).queryByText(failedTask.operation.packageId)).not.toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: /Approved by 墨轩/u }))
+  });
+
+  it('links a task to the review that approved it and to its publication record', () => {
+    const row = renderFailedTask();
+
+    expect(within(row).getByRole('link', { name: /墨轩/u }))
       .toHaveAttribute('href', `/workshop/review/submissions/${submissionId}`);
-    expect(within(row).getByRole('link', { name: 'Publication record of 雷劫重制 v1.0.0' }))
+    expect(within(row).getByRole('link', { name: t('publicationoperations.publicationRecordOf', { value1: '雷劫重制 v1.0.0' }) }))
       .toHaveAttribute('href', `/workshop/review/publications/${publicationId}`);
-    expect(within(row).getByRole('button', { name: "Retry publication" })).toBeEnabled();
-    // The board states the failure in one line under the status; the code rides in its title.
-    expect(within(row).getByText(/ · can be retried$/u)).toBeVisible();
+  });
+
+  it('states a failure in one line with its code in the title, beside the retry the page supplies', () => {
+    const row = renderFailedTask();
+
+    expect(within(row).getByText(new RegExp(` · ${t('publicationoperations.canBeRetried')}$`, 'u'))).toBeVisible();
     expect(within(row).getByTitle(/PUBLICATION_INFRASTRUCTURE_UNAVAILABLE/u)).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Retry this task' })).toBeEnabled();
   });
 
   it('names official DLC as official and opens the record from a phone row', () => {
@@ -83,8 +106,13 @@ describe('PublicationOperations', () => {
       renderRetry={() => null}
     />);
 
-    const phoneRows = screen.getByRole('list', { name: 'Publication tasks' });
-    expect(within(phoneRows).getByRole('link', { name: /寒山雪境.*v1\.0\.0 · Official.*Publishing/u }))
+    const phoneRows = screen.getByRole('list', { name: t('publicationoperations.publicationTasks') });
+    expect(within(phoneRows).getByRole('link', {
+      name: new RegExp(`寒山雪境.*${t('publicationoperations.versionBy', {
+        value1: '1\\.0\\.0',
+        value2: t('publicationoperations.official'),
+      })}.*${translate(reviewDisplayMessages, 'en', 'statuspresentation.publishing')}`, 'u'),
+    }))
       .toHaveAttribute('href', `/workshop/review/publications/${publicationId}`);
   });
 
@@ -99,9 +127,9 @@ describe('PublicationOperations', () => {
       renderRetry={() => null}
     />);
 
-    expect(screen.getByText('No publication tasks need attention.')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: "Next page" }));
-    fireEvent.click(screen.getByRole('button', { name: "Previous page" }));
+    expect(screen.getByText(t('publicationoperations.noPublicationTasksNeedAttention'))).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: shell('pagerlabels.nextPage') }));
+    fireEvent.click(screen.getByRole('button', { name: shell('pagerlabels.previousPage') }));
     expect(onNextPage).toHaveBeenCalledOnce();
     expect(onPreviousPage).toHaveBeenCalledOnce();
   });

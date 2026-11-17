@@ -25,6 +25,15 @@ import {
 } from '../../testing/fixtures';
 
 import { NotificationBell, NotificationProvider, useNotificationMenuItem } from './index';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { notificationMessages } from './messages';
+import { uiMessages } from '@daoyuan/ui/messages';
+
+const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
+
+const t = (key: keyof typeof notificationMessages.en, parameters?: MessageParameters) =>
+  translate(notificationMessages, 'en', key, parameters);
 
 type NotificationAuth = ComponentProps<typeof NotificationProvider>['auth'];
 
@@ -77,7 +86,7 @@ function MobileCenter({ identity }: { identity: NotificationAuth }) {
 }
 
 function openMobileMenu() {
-  const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
+  const trigger = screen.getByRole('button', { name: tUi('openSettings') });
   fireEvent.pointerDown(trigger);
   fireEvent.click(trigger);
 }
@@ -146,27 +155,27 @@ describe('Notification center', () => {
     const restore = server.hold('restore');
     render(<Center />);
     await connectInBackground();
-    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
-    const dismissButton = await screen.findByRole('button', { name: 'Dismiss notification: Dismissible notice' });
+    fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
+    const dismissButton = await screen.findByRole('button', { name: t('dismiss', { title: 'Dismissible notice' }) });
     dismissButton.focus();
     fireEvent.click(dismissButton);
     expect(screen.queryByRole('button', { name: /^Dismissible notice/ })).toBeNull();
-    await screen.findByRole('button', { name: 'Notifications' });
+    await screen.findByRole('button', { name: t('notifications') });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Neighbor notice/ }));
-    expect(screen.queryByRole('button', { name: 'Back to notifications' })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('back') })).toBeNull();
     await waitFor(() => expect(server.mark(target.id)).toMatchObject({ dismissed: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByText('Restoring…')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('undo') }));
+    expect(screen.getByText(t('restoring'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('undo') })).toBeNull();
     await waitFor(() => expect(restore.request).toBeDefined());
     restore.release();
-    expect(await screen.findByText('Restored.')).toBeTruthy();
-    expect(screen.queryByText('Dismissed.')).toBeNull();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' }).getAttribute('aria-expanded')).toBe('false'));
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    expect(await screen.findByText(t('restored'))).toBeTruthy();
+    expect(screen.queryByText(t('dismissed'))).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: t('notifications') }).getAttribute('aria-expanded')).toBe('false'));
+    fireEvent.click(screen.getByRole('button', { name: t('notifications') }));
     const restored = await screen.findByRole('button', { name: /^Dismissible notice/ });
-    expect(within(restored).getByText('Read')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+    expect(within(restored).getByText(t('read'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('notifications') })).toBeTruthy();
   });
 
   it('does not recreate a closed pending Undo toast when restoration fails', async () => {
@@ -174,18 +183,18 @@ describe('Notification center', () => {
     const restore = server.hold('restore');
     render(<Center />);
     await connectInBackground();
-    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Restorable notice' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Restorable notice' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('undo') }));
     await waitFor(() => expect(restore.request).toBeDefined());
-    expect(screen.getByText('Restoring…')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByText(t('restoring'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: tUi('close') }));
     restore.release(fakeReply.error('UNAVAILABLE'));
     await act(() => server.flush());
-    expect(screen.queryByText('Restoring…')).toBeNull();
-    expect(screen.queryByText('Restored.')).toBeNull();
-    expect(screen.queryByText('Couldn’t restore.')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByText(t('restoring'))).toBeNull();
+    expect(screen.queryByText(t('restored'))).toBeNull();
+    expect(screen.queryByText(t('restoreFailed'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('undo') })).toBeNull();
   });
 
   it.each([false, true])('localizes an active dismissal and a pending Undo result (failed: %s)', async (failed) => {
@@ -193,22 +202,22 @@ describe('Notification center', () => {
     const restore = server.hold('restore');
     render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
     await connectInBackground();
-    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Authored notification' }));
-    await screen.findByText('Dismissed.');
+    fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Authored notification' }) }));
+    await screen.findByText(t('dismissed'));
     await act(() => setClientLocale('zh'));
     expect(screen.getByText('已隐藏通知。')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     await waitFor(() => expect(restore.request).toBeDefined());
     expect(screen.getByText('恢复中…')).toBeTruthy();
     await act(() => setClientLocale('en'));
-    expect(screen.getByText('Restoring…')).toBeTruthy();
+    expect(screen.getByText(t('restoring'))).toBeTruthy();
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     // A server error does not prove the Undo was not saved; the list decides.
     expect(await screen.findByText(failed ? 'Couldn’t confirm restoring. The list shows the actual state.' : 'Restored.')).toBeTruthy();
     await act(() => setClientLocale('zh'));
     expect(screen.getByText(failed ? '未能确认是否已恢复，列表显示实际状态。' : '已恢复通知。')).toBeTruthy();
-    expect(screen.queryByText('Restoring…')).toBeNull();
+    expect(screen.queryByText(t('restoring'))).toBeNull();
   });
 
   it.each([false, true])('keeps a closed Undo result quiet if the earlier dismissal fails later (restore failed: %s)', async (failed) => {
@@ -217,16 +226,16 @@ describe('Notification center', () => {
     const restore = server.hold('restore');
     render(<Center />);
     await connectInBackground();
-    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Restorable notice' }));
+    fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Restorable notice' }) }));
     await waitFor(() => expect(dismissal.request).toBeDefined());
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: t('undo') }));
     await waitFor(() => expect(restore.request).toBeDefined());
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     await screen.findByText(failed
       ? 'Couldn’t confirm restoring. The list shows the actual state.'
       : 'Restored.');
-    fireEvent.click(within(screen.getByRole(failed ? 'alertdialog' : 'dialog', { hidden: true })).getByLabelText('Close'));
+    fireEvent.click(within(screen.getByRole(failed ? 'alertdialog' : 'dialog', { hidden: true })).getByLabelText(tUi('close')));
     dismissal.release(fakeReply.error('UNAVAILABLE'));
     await act(() => server.flush());
     expect(screen.queryByRole('alertdialog', { hidden: true })).not.toBeInTheDocument();
@@ -252,17 +261,17 @@ describe('Notification center', () => {
     const dismissal = server.hold('dismiss');
     render(<Center />);
     await connectInBackground();
-    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Rollback notice' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
+    fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Rollback notice' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: t('notifications') }));
     await waitFor(() => expect(dismissal.request).toBeDefined());
     dismissal.release(fakeReply.error('UNAVAILABLE'));
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     expect((await screen.findAllByText(/Couldn’t confirm hiding/)).length).toBeGreaterThan(0);
     await advance(500);
-    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('view') })).toBeNull();
     expect(screen.queryByText(item.title)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
+    fireEvent.click(screen.getByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
     expect(await screen.findByRole('button', { name: /^Rollback notice/ })).toBeTruthy();
   });
 
@@ -271,7 +280,7 @@ describe('Notification center', () => {
     const pending: NotificationAuth = { loading: true, scope: null, onRequireLogin: vi.fn(), onSessionExpired: vi.fn() };
     const mounted = render(<MobileCenter identity={pending} />);
     openMobileMenu();
-    const pendingItem = await screen.findByRole('menuitem', { name: 'Notifications' });
+    const pendingItem = await screen.findByRole('menuitem', { name: t('notifications') });
     expect(pendingItem.getAttribute('aria-disabled')).toBe('true');
     // A tap during session resolution must not be swallowed by the login gate.
     selectMobileMenuItem('Notifications');
@@ -281,8 +290,8 @@ describe('Notification center', () => {
     mounted.rerender(<MobileCenter identity={auth} />);
     selectMobileMenuItem('Notifications');
     const drawer = await screen.findByRole('dialog');
-    expect(within(drawer).getByRole('button', { name: 'Refresh' })).toBeTruthy();
-    expect(within(drawer).getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(within(drawer).getByRole('button', { name: t('refresh') })).toBeTruthy();
+    expect(within(drawer).getByRole('button', { name: tUi('close') })).toBeTruthy();
     expect(await within(drawer).findByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
   });
 
@@ -291,7 +300,7 @@ describe('Notification center', () => {
     render(<Center double />);
     expect(server.sockets).toHaveLength(0);
     await connectInBackground();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Notifications, 1 unread' })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: t('unreadNotifications', { count: '1' }) })).toHaveLength(2));
     expect(server.sockets).toHaveLength(2);
     expect(server.connected('feed')).toHaveLength(1);
     expect(server.connected('user')).toHaveLength(1);
@@ -303,7 +312,7 @@ describe('Notification center', () => {
     server.seed(details());
     render(<Center />);
     expect(server.sockets).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: t('notifications') }));
     expect(await screen.findByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
     expect(server.sockets).toHaveLength(2);
   });
@@ -319,7 +328,7 @@ describe('Notification center', () => {
     expect(server.requestsOf('read')).toEqual([]);
     await openDetail(/Edited vote/);
     await waitFor(() => expect(server.requestsOf('read')).toMatchObject([{ notificationId: item.id, stage: 1 }]));
-    await within(screen.getByRole('dialog')).findByText('Read');
+    await within(screen.getByRole('dialog')).findByText(t('read'));
     await advance(1_000);
     expect(server.requestsOf('read')).toHaveLength(1);
   });
@@ -329,23 +338,23 @@ describe('Notification center', () => {
     const mounted = render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     await screen.findByRole('button', { name: /^Old account notice 2/ });
-    await screen.findByRole('button', { name: 'Notifications, 2 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '2' }) });
     const oldSockets = [...server.sockets];
     const late = server.hold('snapshot');
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: t('refresh') }));
     await waitFor(() => expect(late.request).toBeDefined());
 
     server.reset().seed(plainNotice({ title: 'New account notice' }));
     mounted.rerender(<Center identity={{ ...auth, scope: 'login-b' }} />);
     expect(oldSockets.every((socket) => !socket.live)).toBe(true);
     // Neither the old account's count nor its cached badge carries over.
-    await screen.findByRole('button', { name: 'Notifications' });
+    await screen.findByRole('button', { name: t('notifications') });
     await connectInBackground();
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
 
     late.release();
     await act(() => server.flush());
-    expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('unreadNotifications', { count: '1' }) })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }));
     await screen.findByRole('button', { name: /^New account notice/ });
     expect(screen.queryByRole('button', { name: /^Old account notice/ })).toBeNull();
@@ -358,9 +367,9 @@ describe('Notification center', () => {
     await connectInBackground();
     server.publish(plainNotice({ id: notificationIdFixture(2), title: 'Published meanwhile' }));
     await act(() => server.flush());
-    expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('notifications') })).toBeTruthy();
     server.sendHello('user');
-    await screen.findByRole('button', { name: 'Notifications, 2 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '2' }) });
     await advance(500);
     expect(screen.queryByText('Published meanwhile')).toBeNull();
   });
@@ -386,11 +395,11 @@ describe('Notification center', () => {
     server.closeAll(4401, 'feed');
     await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(initialSockets.every((socket) => !socket.live)).toBe(true));
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: t('notifications') }));
     await connectInBackground();
     expect(server.sockets).toHaveLength(4);
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
+    fireEvent.click(screen.getByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
     expect(await screen.findByRole('button', { name: /^Reauthenticated notice/ })).toBeTruthy();
     expect(server.requestsOf('read')).toEqual([]);
   });
@@ -456,23 +465,23 @@ describe('Notification center', () => {
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const entry = await screen.findByRole('button', { name: /^Older unread notice/ });
-    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    fireEvent.click(screen.getByRole('button', { name: t('loadMore') }));
     await screen.findByRole('button', { name: /^Already read notice/ });
     fireEvent.click(entry);
     await screen.findByRole('heading', { name: item.title });
-    await within(screen.getByRole('dialog')).findByText('Read');
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back to notifications' }));
+    await within(screen.getByRole('dialog')).findByText(t('read'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('back') }));
     const pendingFrames: FrameRequestCallback[] = [];
     vi.mocked(window.requestAnimationFrame).mockImplementation((callback) => {
       pendingFrames.push(callback);
       return pendingFrames.length;
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Back to notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: t('back') }));
     await screen.findByRole('button', { name: /^Already read notice/ });
     await act(() => pendingFrames.splice(0).forEach((frame) => frame(0)));
     expect(screen.getAllByRole('listitem')).toHaveLength(21);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Older unread notice/ })));
-    expect(within(screen.getByRole('button', { name: /^Older unread notice/ })).getByText('Read')).toBeTruthy();
+    expect(within(screen.getByRole('button', { name: /^Older unread notice/ })).getByText(t('read'))).toBeTruthy();
     // Reading a row changes neither the list's loaded pages nor its connections.
     expect(server.requestsOf('page')).toHaveLength(1);
     expect(server.requestsOf('snapshot')).toEqual([]);
@@ -490,12 +499,12 @@ describe('Notification center', () => {
     server.seed(plainNotice({ id: notificationIdFixture(2), title: 'Older notice' }), { publishedAt: now - 2_000 });
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    fireEvent.click(await screen.findByRole('button', { name: t('loadMore') }));
     const older = await screen.findByRole('button', { name: /^Older notice/ });
-    expect(within(older).getByText('Read')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Dismiss notification: Older notice' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Dismiss notification: Newest notice' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
+    expect(within(older).getByText(t('read'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('dismiss', { title: 'Older notice' }) })).toBeNull();
+    expect(screen.getByRole('button', { name: t('dismiss', { title: 'Newest notice' }) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('unreadNotifications', { count: '1' }) })).toBeTruthy();
   });
 
   it('localizes a new arrival without changing its authored title and opens its detail from the toast action', async () => {
@@ -503,23 +512,23 @@ describe('Notification center', () => {
     server.seed(details());
     render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
     await connectInBackground();
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     // The baseline resolves silently: pre-existing unread items are not arrivals.
     await advance(500);
     expect(screen.queryByText('Weekly vote')).toBeNull();
     server.publish(fresh);
     await screen.findByText('Fresh announcement');
-    expect(screen.getByText('Site-wide · Voting open')).toBeTruthy();
+    expect(screen.getByText(`${t('global')} · ${t('active')}`)).toBeTruthy();
     await act(() => setClientLocale('zh'));
     expect(screen.getByText('Fresh announcement')).toBeTruthy();
     expect(screen.getByText('全站 · 投票中')).toBeTruthy();
     expect(screen.getByRole('button', { name: '查看' })).toBeTruthy();
     await act(() => setClientLocale('en'));
-    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    fireEvent.click(screen.getByRole('button', { name: t('view') }));
     // The center opened directly on the arrival's detail view.
     await screen.findByRole('heading', { name: 'Fresh announcement' });
     await screen.findByRole('radio', { name: 'Forest' });
-    expect(screen.getByRole('button', { name: 'Back to notifications' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('back') })).toBeTruthy();
     await waitFor(() => expect(server.requestsOf('read')).toMatchObject([{ notificationId: fresh.id }]));
   });
 
@@ -528,11 +537,11 @@ describe('Notification center', () => {
     server.seed(details());
     render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
     await connectInBackground();
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     for (const arrival of arrivals) server.publish(arrival);
     await screen.findByText('Arrival 2');
     expect(screen.getAllByRole('dialog')).toHaveLength(3);
-    expect(screen.getAllByRole('button', { name: 'View' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: t('view') })).toHaveLength(2);
     expect(screen.getByText('Arrival 1')).toBeTruthy();
     expect(screen.queryByText('Arrival 3')).toBeNull();
     await act(() => setClientLocale('zh'));
@@ -544,26 +553,26 @@ describe('Notification center', () => {
     const item = details({ closesAt: Date.now() + CONNECT_DELAY_MS + 2_000 });
     render(<Center />);
     await connectInBackground();
-    await screen.findByRole('button', { name: 'Notifications' });
+    await screen.findByRole('button', { name: t('notifications') });
 
     server.publish(item);
     await screen.findByText(item.title);
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
 
     // Reading the invitation on another client lowers this client's count.
     server.writeMark(item.id, 1);
-    await screen.findByRole('button', { name: 'Notifications' });
+    await screen.findByRole('button', { name: t('notifications') });
     await advance(2_000);
     await waitFor(() => expect(screen.getAllByText(item.title)).toHaveLength(2));
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
 
     // A count that falls and recovers must not repeat the same stage's toast.
     server.writeMark(item.id, 2);
-    await screen.findByRole('button', { name: 'Notifications' });
+    await screen.findByRole('button', { name: t('notifications') });
     server.reset().seed(item);
     server.closeAll(1006);
     await advance(1_500);
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     expect(screen.getAllByText(item.title)).toHaveLength(2);
   });
 
@@ -571,16 +580,16 @@ describe('Notification center', () => {
     server.seed(plainNotice({ id: notificationIdFixture(1), title: 'Unread at connect' }));
     render(<Center />);
     await connectInBackground();
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     server.closeAll(1006);
     await act(() => server.flush());
     server.seed(plainNotice({ id: notificationIdFixture(2), title: 'Missed while disconnected' }));
     await advance(1_500);
-    await screen.findByRole('button', { name: 'Notifications, 2 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '2' }) });
     await advance(500);
     expect(screen.queryByText('Unread at connect')).toBeNull();
     expect(screen.queryByText('Missed while disconnected')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('view') })).toBeNull();
   });
 
   it('does not toast into an open center', async () => {
@@ -591,26 +600,26 @@ describe('Notification center', () => {
     server.publish(plainNotice({ id: notificationIdFixture(2), title: 'Live notice' }));
     await screen.findByRole('button', { name: /^Live notice/ });
     await advance(500);
-    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('view') })).toBeNull();
   });
 
   it('shows the cached badge and an unavailable center when the sockets are blocked', async () => {
     server.seed(details());
     const first = render(<Center />);
     await connectInBackground();
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     first.unmount();
 
     server.handshakes.feed = 'fail';
     server.handshakes.user = 'fail';
     server.ticketReply = 503;
     render(<Center />);
-    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
+    await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
+    fireEvent.click(screen.getByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Can’t reach notifications. Check your connection and try again.')).toBeTruthy();
+    expect(within(alert).getByText(t('connectionFailed'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Weekly vote/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('unreadNotifications', { count: '1' }) })).toBeTruthy();
   });
 
   it('shows a skeleton until both hellos have landed', async () => {
@@ -635,7 +644,7 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
+    fireEvent.click(screen.getByRole('button', { name: t('submit') }));
 
     expect(await screen.findByText(/Couldn’t confirm your vote\./u)).toBeTruthy();
     // The reread returned the same saved choices (none); the unsaved draft is gone.
@@ -652,12 +661,12 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     offline = true;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
+    fireEvent.click(screen.getByRole('button', { name: t('submit') }));
 
     expect(await screen.findByText(/or reload the poll/u)).toBeTruthy();
     expect(screen.queryByText(/saved choices are shown/u)).toBeNull();
     offline = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: t('reloadPoll') }));
 
     expect(await screen.findByText(/saved choices are shown/u)).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
@@ -674,15 +683,15 @@ describe('Notification center', () => {
     // The content changes without this browser having heard about it yet.
     server.seed({ ...item, body: `${item.body}\n\nUpdated notification body`, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] });
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
+    fireEvent.click(screen.getByRole('button', { name: t('submit') }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u);
     expect(await screen.findByRole('region', { name: 'Choose the updated theme' })).toBeTruthy();
     expect(screen.getByText('Updated notification body')).toBeTruthy();
     expect(server.requestsOf('vote').map((request) => request.vote.contentRevision)).toEqual([1]);
     fireEvent.click(screen.getByRole('radio', { name: 'Ocean' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
+    fireEvent.click(screen.getByRole('button', { name: t('submit') }));
     await waitFor(() => expect(server.requestsOf('vote').map((request) => request.vote.contentRevision)).toEqual([1, 2]));
-    await screen.findByRole('button', { name: 'Update vote' });
+    await screen.findByRole('button', { name: t('replace') });
   });
 
   it.each(['read', 'vote'] as const)('saves independent single/multiple votes before a delayed %s response resolves', async (firstOperation) => {
@@ -696,41 +705,41 @@ describe('Notification center', () => {
     const multiple = within(screen.getByRole('region', { name: 'Choose places' }));
     fireEvent.click(single.getByRole('radio', { name: 'Forest' }));
     fireEvent.click(single.getByRole('radio', { name: 'Ocean' }));
-    fireEvent.click(single.getByRole('button', { name: 'Vote' }));
+    fireEvent.click(single.getByRole('button', { name: t('submit') }));
     if (firstOperation === 'vote') {
       await waitFor(() => expect(delayed.request).toBeDefined());
-      expect(single.getByRole('button', { name: 'Submitting…' })).toHaveProperty('disabled', true);
+      expect(single.getByRole('button', { name: t('submitting') })).toHaveProperty('disabled', true);
     }
     expect(multiple.getByRole('checkbox', { name: 'Forest' })).toHaveProperty('disabled', false);
     expect(multiple.getByRole('checkbox', { name: 'Ocean' })).toHaveProperty('disabled', false);
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Forest' }));
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Ocean' }));
-    expect(multiple.getByRole('button', { name: 'Vote' })).toHaveProperty('disabled', false);
-    fireEvent.click(multiple.getByRole('button', { name: 'Vote' }));
+    expect(multiple.getByRole('button', { name: t('submit') })).toHaveProperty('disabled', false);
+    fireEvent.click(multiple.getByRole('button', { name: t('submit') }));
     await waitFor(() => expect(server.requestsOf('vote')).toHaveLength(2));
     expect(server.requestsOf('vote')[0].vote).toMatchObject({ pollId, selectedOptionIds: [optionB] });
     expect(server.requestsOf('vote')[1].vote).toMatchObject({ pollId: pollTwo, selectedOptionIds: [optionA, optionB] });
     for (const question of firstOperation === 'read' ? ['Choose a theme', 'Choose places'] : ['Choose places']) {
       const poll = within(screen.getByRole('region', { name: question }));
-      await poll.findByRole('button', { name: 'Update vote' });
+      await poll.findByRole('button', { name: t('replace') });
       expect(poll.getByText(/Voted/)).toBeTruthy();
     }
     if (firstOperation === 'vote') {
       expect(within(screen.getByRole('region', { name: 'Choose a theme' }))
-        .getByRole('button', { name: 'Submitting…' })).toHaveProperty('disabled', true);
+        .getByRole('button', { name: t('submitting') })).toHaveProperty('disabled', true);
     }
     delayed.release();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Update vote' })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: t('replace') })).toHaveLength(2));
     for (const question of ['Choose a theme', 'Choose places']) {
       const poll = within(screen.getByRole('region', { name: question }));
-      expect(poll.getByRole('button', { name: 'Update vote' })).toBeTruthy();
+      expect(poll.getByRole('button', { name: t('replace') })).toBeTruthy();
       expect(poll.getByText(/Voted/)).toBeTruthy();
     }
     // Each poll's own vote moved its own results: Ocean leads one, and both options tie in the other.
     const singleResults = within(screen.getByRole('region', { name: 'Choose a theme' }));
-    expect(singleResults.getAllByText('Rank 1')).toHaveLength(1);
-    expect(singleResults.getByText('2 votes')).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Choose places' })).getAllByText('Rank 1')).toHaveLength(2);
+    expect(singleResults.getAllByText(t('rank', { rank: '1' }))).toHaveLength(1);
+    expect(singleResults.getByText(t('votes', { count: '2' }))).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Choose places' })).getAllByText(t('rank', { rank: '1' }))).toHaveLength(2);
     expect(screen.getByRole('radio', { name: 'Ocean' })).toHaveProperty('checked', true);
     expect(screen.getByRole('checkbox', { name: 'Forest' })).toHaveProperty('checked', true);
     expect(screen.getByRole('checkbox', { name: 'Ocean' })).toHaveProperty('checked', true);
@@ -749,7 +758,7 @@ describe('Notification center', () => {
       expect(within(poll).getByRole('radio', { name: `Theme ${theme}` })).toBeTruthy();
       expect(within(poll).getAllByRole('img', { name: new RegExp(`^Theme ${theme}, image `) })).toHaveLength(count);
     }
-    expect(within(poll).getByRole('img', { name: 'Theme 1, image 1' }).getAttribute('src'))
+    expect(within(poll).getByRole('img', { name: t('optionImage', { label: 'Theme 1', number: '1' }) }).getAttribute('src'))
       .toBe('https://media.example.com/notifications/theme-1/schematic-1.png');
   });
 
@@ -758,13 +767,13 @@ describe('Notification center', () => {
     render(<Center />);
     await openDetail(/Next illustration theme/);
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
-    const trigger = within(poll).getByRole('button', { name: 'Theme 1, image 2' });
+    const trigger = within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 1', number: '2' }) });
     fireEvent.click(trigger);
-    const preview = await screen.findByRole('dialog', { name: 'Theme 1, image 2' });
-    expect(within(preview).getByRole('img', { name: 'Theme 1, image 2' }).getAttribute('src'))
+    const preview = await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '2' }) });
+    expect(within(preview).getByRole('img', { name: t('optionImage', { label: 'Theme 1', number: '2' }) }).getAttribute('src'))
       .toBe('https://media.example.com/notifications/theme-1/schematic-2.png');
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Theme 1, image 2' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '2' }) })).toBeNull());
     // The preview click never casts a vote.
     expect(within(poll).getByRole('radio', { name: 'Theme 1' })).toHaveProperty('checked', false);
   });
@@ -774,44 +783,44 @@ describe('Notification center', () => {
     render(<Center />);
     await openDetail(/Next illustration theme/);
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
-    fireEvent.click(within(poll).getByRole('button', { name: 'Theme 1, image 1' }));
+    fireEvent.click(within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 1', number: '1' }) }));
 
-    const preview = await screen.findByRole('dialog', { name: 'Theme 1, image 1' });
+    const preview = await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '1' }) });
     expect(within(preview).getByText('1 / 14')).toBeTruthy();
-    expect(within(preview).getByRole('button', { name: 'Previous image' })).toHaveProperty('disabled', true);
+    expect(within(preview).getByRole('button', { name: t('previousImage') })).toHaveProperty('disabled', true);
 
     fireEvent.keyDown(preview, { key: 'ArrowRight' });
-    expect(await screen.findByRole('dialog', { name: 'Theme 1, image 2' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '2' }) })).toBeTruthy();
 
     // Button navigation crosses option boundaries within the flattened gallery
     // (options are listed in ranked order: Theme 1, 3, 4, 2).
-    fireEvent.click(within(preview).getByRole('button', { name: 'Next image' }));
-    fireEvent.click(within(preview).getByRole('button', { name: 'Next image' }));
-    expect(await screen.findByRole('dialog', { name: 'Theme 3, image 1' })).toBeTruthy();
+    fireEvent.click(within(preview).getByRole('button', { name: t('nextImage') }));
+    fireEvent.click(within(preview).getByRole('button', { name: t('nextImage') }));
+    expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 3', number: '1' }) })).toBeTruthy();
     expect(within(preview).getByText('4 / 14')).toBeTruthy();
 
     // Only clear horizontal swipes switch images. Fire complete touch lists because
     // the dialog scroll-lock listener also observes document-level touch events.
-    const image = within(preview).getByRole('img', { name: 'Theme 3, image 1' });
+    const image = within(preview).getByRole('img', { name: t('optionImage', { label: 'Theme 3', number: '1' }) });
     const swipeStart = { clientX: 200, clientY: 300 };
     fireEvent.touchStart(image, { touches: [swipeStart], targetTouches: [swipeStart], changedTouches: [swipeStart] });
     fireEvent.touchEnd(image, { touches: [], targetTouches: [], changedTouches: [{ clientX: 170, clientY: 305 }] });
-    expect(screen.getByRole('dialog', { name: 'Theme 3, image 1' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: t('optionImage', { label: 'Theme 3', number: '1' }) })).toBeTruthy();
     fireEvent.touchStart(image, { touches: [swipeStart], targetTouches: [swipeStart], changedTouches: [swipeStart] });
     fireEvent.touchEnd(image, { touches: [], targetTouches: [], changedTouches: [{ clientX: 80, clientY: 300 }] });
-    expect(await screen.findByRole('dialog', { name: 'Theme 3, image 2' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 3', number: '2' }) })).toBeTruthy();
     fireEvent.keyDown(preview, { key: 'ArrowLeft' });
-    expect(await screen.findByRole('dialog', { name: 'Theme 3, image 1' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 3', number: '1' }) })).toBeTruthy();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Theme 3, image 1' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('optionImage', { label: 'Theme 3', number: '1' }) })).toBeNull());
 
     // The last image disables forward navigation.
-    fireEvent.click(within(poll).getByRole('button', { name: 'Theme 2, image 2' }));
-    const last = await screen.findByRole('dialog', { name: 'Theme 2, image 2' });
+    fireEvent.click(within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 2', number: '2' }) }));
+    const last = await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 2', number: '2' }) });
     expect(within(last).getByText('14 / 14')).toBeTruthy();
-    expect(within(last).getByRole('button', { name: 'Next image' })).toHaveProperty('disabled', true);
-    fireEvent.click(within(last).getByRole('button', { name: 'Previous image' }));
-    expect(await screen.findByRole('dialog', { name: 'Theme 2, image 1' })).toBeTruthy();
+    expect(within(last).getByRole('button', { name: t('nextImage') })).toHaveProperty('disabled', true);
+    fireEvent.click(within(last).getByRole('button', { name: t('previousImage') }));
+    expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 2', number: '1' }) })).toBeTruthy();
   });
 
   it('keeps option images visible and enlargeable when voting has ended', async () => {
@@ -821,9 +830,9 @@ describe('Notification center', () => {
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
     expect(within(poll).getByRole('radio', { name: 'Theme 4' })).toHaveProperty('disabled', true);
     expect(within(poll).getAllByRole('img', { name: /^Theme 4, image / })).toHaveLength(5);
-    expect(within(poll).queryByRole('button', { name: 'Vote' })).toBeNull();
-    fireEvent.click(within(poll).getByRole('button', { name: 'Theme 4, image 5' }));
-    expect(await screen.findByRole('dialog', { name: 'Theme 4, image 5' })).toBeTruthy();
+    expect(within(poll).queryByRole('button', { name: t('submit') })).toBeNull();
+    fireEvent.click(within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 4', number: '5' }) }));
+    expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 4', number: '5' }) })).toBeTruthy();
   });
 
   it('shows voting progress for read and unread open polls, and omits it once closed', async () => {
@@ -838,7 +847,7 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     for (const [title, state] of [['Read vote', 'Read'], ['Unread vote', 'Unread']]) {
       const entry = await screen.findByRole('button', { name: new RegExp(`^${title}.*${state}`) });
-      expect(within(entry).getByRole('progressbar', { name: 'Voting time elapsed' }).getAttribute('aria-valuenow')).toBe('50');
+      expect(within(entry).getByRole('progressbar', { name: t('votingProgress') }).getAttribute('aria-valuenow')).toBe('50');
     }
     expect(within(screen.getByRole('button', { name: /^Closed vote/ })).queryByRole('progressbar')).toBeNull();
   });
@@ -859,17 +868,17 @@ describe('Notification center', () => {
     });
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-    await screen.findByRole('button', { name: 'Load more' });
+    await screen.findByRole('button', { name: t('loadMore') });
     // Reaching the footer fetches the next page without a click.
     await act(async () => { observers.at(-1)?.callback([{ isIntersecting: true }]); });
-    const loadingButton = await screen.findByRole('button', { name: 'Loading…' });
+    const loadingButton = await screen.findByRole('button', { name: t('loading') });
     expect(loadingButton).toHaveProperty('disabled', true);
     await waitFor(() => expect(pageOne.request).toBeDefined());
     pageOne.release();
     await screen.findByRole('button', { name: /^Older notice/ });
     // Both pages are in: the footer becomes the end-of-list note.
-    expect(await screen.findByText('That’s all.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    expect(await screen.findByText(t('allCaughtUp'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('loadMore') })).toBeNull();
     expect(server.requestsOf('page')).toHaveLength(1);
   });
 
@@ -879,14 +888,14 @@ describe('Notification center', () => {
       .seed(details(), { dismissed: true, readStage: 1 })
       .seed(plainNotice({ id: notificationIdFixture(2), title: 'Older visible notice' }), { publishedAt: 1 });
     render(<Center />);
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
-    const loadMore = await screen.findByRole('button', { name: 'Load more' });
-    expect(screen.queryByText('No notifications yet.')).toBeNull();
-    expect(screen.queryByText('That’s all.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('notifications') }));
+    const loadMore = await screen.findByRole('button', { name: t('loadMore') });
+    expect(screen.queryByText(t('empty'))).toBeNull();
+    expect(screen.queryByText(t('allCaughtUp'))).toBeNull();
     fireEvent.click(loadMore);
     expect(await screen.findByRole('button', { name: /^Older visible notice/ })).toBeTruthy();
-    expect(await screen.findByText('That’s all.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    expect(await screen.findByText(t('allCaughtUp'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('loadMore') })).toBeNull();
   });
 
   it('shows a centered alert with a retry action when the list fails, then recovers', async () => {
@@ -897,13 +906,13 @@ describe('Notification center', () => {
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Can’t reach notifications. Check your connection and try again.')).toBeTruthy();
+    expect(within(alert).getByText(t('connectionFailed'))).toBeTruthy();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    fireEvent.click(within(alert).getByRole('button', { name: 'Copy diagnostics' }));
+    fireEvent.click(within(alert).getByRole('button', { name: t('copyDiagnostics') }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Stage: transport')));
     expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications.read_list');
-    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    const retry = within(alert).getByRole('button', { name: t('retry') });
     server.handshakes.feed = 'accept';
     server.handshakes.user = 'accept';
     fireEvent.click(retry);

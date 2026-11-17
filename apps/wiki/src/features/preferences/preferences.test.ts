@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_PORTRAIT_PREFERENCES,
   DEFAULT_PORTRAIT_COOKIE_NAME,
   DEFAULT_VERSION_COOKIE_NAME,
   FAVORITES_STORAGE_KEY,
@@ -17,6 +16,8 @@ import {
 
 describe('preferences domain helpers', () => {
   it('exports the existing storage keys used by the gallery', () => {
+    // Persisted contracts: these localStorage keys and cookie names live in users'
+    // browsers, so renaming one silently drops saved favourites and preferences.
     expect(FAVORITES_STORAGE_KEY).toBe('daoyuan_character_gallery_favorites');
     expect(VERSION_STORAGE_KEY).toBe('daoyuan_character_gallery_version');
     expect(PORTRAIT_STORAGE_KEY).toBe('daoyuan_character_gallery_portrait');
@@ -32,7 +33,7 @@ describe('preferences domain helpers', () => {
   it('migrates scalar portrait variants to independent preferences', () => {
     expect(portraitPreferencesFromVariant('female')).toEqual({ female: true, special: false });
     expect(portraitPreferencesFromVariant(' FEMALE ')).toEqual({ female: true, special: false });
-    expect(portraitPreferencesFromVariant('male')).toEqual(DEFAULT_PORTRAIT_PREFERENCES);
+    expect(portraitPreferencesFromVariant('male')).toEqual({ female: false, special: false });
     expect(portraitPreferencesFromVariant('special')).toEqual({ female: false, special: true });
     expect(portraitPreferencesFromVariant('bad')).toBeUndefined();
     expect(portraitPreferencesFromVariant(null)).toBeUndefined();

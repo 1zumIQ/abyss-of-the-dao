@@ -46,7 +46,9 @@ describe('Wiki SDK publication', () => {
 
   it('refuses to publish a Wiki SDK without the reference index', async () => {
     const deps = dependencies(['AGENTS.md', 'guides/writing.md']);
-    await expect(publishWikiSdk('preview', 'main', true, deps)).rejects.toThrow('builtin reference index');
+    await expect(publishWikiSdk('preview', 'main', true, deps)).rejects.toMatchObject({
+      name: 'ZodError', issues: [expect.objectContaining({ path: ['data', 'trusted'] })],
+    });
     expect(deps.upload).not.toHaveBeenCalled();
   });
 });
@@ -108,8 +110,10 @@ describe('exportWikiBuiltinReferences', () => {
 
   it('writes nothing into a directory that is not a Wiki SDK checkout of this contract', async () => {
     directory = await mkdtemp(join(tmpdir(), 'wiki-sdk-'));
-    await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])])).rejects.toThrow('no readable sdk.json');
+    await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])]))
+      .rejects.toMatchObject({ cause: { code: 'ENOENT' } });
     await writeFile(join(directory, 'sdk.json'), JSON.stringify({ ...descriptor, contract: 9 }));
+    // Operator-facing refusal with no code; it names the contract the checkout must have.
     await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])])).rejects.toThrow('contract 2');
     expect(await readdir(directory)).toEqual(['sdk.json']);
   });

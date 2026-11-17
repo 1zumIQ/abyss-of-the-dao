@@ -78,9 +78,10 @@ describe('visible publication state', () => {
       latestAttempt: { attemptId: input.attemptId, status: 'running' },
     } as const;
     expect(projectVisiblePublicationState(facts).canRetry).toBe(false);
+    // The facts above project cleanly, so the moved fence is the only fault.
     expect(() => projectVisiblePublicationState({
       ...facts,
       activeAttemptId: objectId,
-    })).toThrow(/fence/u);
+    })).toThrow(TypeError);
   });
 });

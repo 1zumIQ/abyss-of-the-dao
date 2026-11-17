@@ -33,6 +33,11 @@ import {
 } from './contracts';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 
+// The combined record budget is the snapshot schemas' only root-level refinement.
+const combinedRecordBudgetIssue = expect.objectContaining({
+  issues: [expect.objectContaining({ path: [], code: 'custom' })],
+});
+
 function regex() {
   return {
     id: '11111111-1111-4111-8111-111111111111',
@@ -210,9 +215,7 @@ describe('Tavern observation capacity', () => {
     expect(workshopTavernSnapshotSchemaV3.safeParse(input).success).toBe(true);
     input.externalRegexes.push({ scope: 'preset', regex: regex() });
     expect(workshopTavernSnapshotSchemaV3.safeParse(input).success).toBe(false);
-    expect(() => encodeWorkshopTavernSnapshotBytesV5(input)).toThrowError(
-      /combined record budget/,
-    );
+    expect(() => encodeWorkshopTavernSnapshotBytesV5(input)).toThrowError(combinedRecordBudgetIssue);
   });
 
   it('counts character scripts in the combined record budget of the v6 writer', () => {
@@ -238,7 +241,7 @@ describe('Tavern observation capacity', () => {
       .toHaveLength(8_192);
     input.externalRegexes = [{ scope: 'preset', regex: regex() }];
     expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
-    expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(/combined record budget/);
+    expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(combinedRecordBudgetIssue);
     // An unusable item is a record too.
     input.externalRegexes = [];
     input.unusableItems = [{ scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true }];
@@ -316,7 +319,7 @@ describe('Tavern observation capacity', () => {
     );
     expect(() => decodeWorkshopTavernSnapshotBytes(
       new Uint8Array(limit + 1),
-    )).toThrow();
+    )).toThrow(expect.objectContaining({ issues: [expect.objectContaining({ path: [], code: 'custom' })] }));
     expect(() => encodeWorkshopTavernSnapshotBytes({ ...input, cardName: null } as never))
       .toThrowError(ZodError);
   }, 60_000);
