@@ -12,7 +12,7 @@ import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@daoyuan/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
-import { memo, type AnimationEvent, type ComponentProps, type MouseEvent, type ReactNode, useId, useState, useEffect } from 'react';
+import { memo, type AnimationEvent, type ComponentProps, type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef, useState, useEffect } from 'react';
 import {
   ArrowUpToLine,
   ChevronDown,
@@ -440,16 +440,47 @@ function FilterAccordionSection({
   // Set only by the reader opening the group, and cleared when its reveal ends, so the reveal never replays when
   // the browser renders or shows the panel again (see .is-revealing in gallery.css).
   const [revealing, setRevealing] = useState(false);
+  // Closing plays a short exit first and hides the panel when it ends. Without a running exit (reduced motion, or no
+  // Web Animations support) the panel hides at once.
+  const [collapsing, setCollapsing] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const expanded = open && !collapsing;
   const toggle = () => {
-    setRevealing(!open);
-    setOpen(!open);
+    if (expanded) {
+      setRevealing(false);
+      setCollapsing(true);
+      return;
+    }
+    setCollapsing(false);
+    setRevealing(true);
+    setOpen(true);
   };
+
+  useLayoutEffect(() => {
+    if (!collapsing) return;
+    const animations = panelRef.current?.getAnimations?.() ?? [];
+    const finish = () => {
+      setCollapsing(false);
+      setOpen(false);
+    };
+    if (animations.length === 0) {
+      finish();
+      return;
+    }
+    let current = true;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (current) finish();
+    });
+    return () => {
+      current = false;
+    };
+  }, [collapsing]);
 
   return (
     <FieldSet className={className ? `c-filter-group ${className}` : 'c-filter-group'} aria-label={title}>
       <FieldLegend className="sr-only">{title}</FieldLegend>
       <div className="c-filter-group__head">
-        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
+        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={expanded} aria-controls={panelId} onClick={toggle}>
           <span className="c-filter-group__accordion-label">
             <span>{title}</span>
             <span>{countLabel}</span>
@@ -461,8 +492,8 @@ function FilterAccordionSection({
           variant="ghost"
           size="icon"
           className="c-filter-group__accordion-toggle"
-          aria-label={open ? t('collapseFilterGroup') : t('expandFilterGroup')}
-          aria-expanded={open}
+          aria-label={expanded ? t('collapseFilterGroup') : t('expandFilterGroup')}
+          aria-expanded={expanded}
           aria-controls={panelId}
           onClick={toggle}
         >
@@ -470,8 +501,9 @@ function FilterAccordionSection({
         </Button>
       </div>
       <div
+        ref={panelRef}
         id={panelId}
-        className={cn('c-filter-group__accordion-panel', revealing && 'is-revealing')}
+        className={cn('c-filter-group__accordion-panel', revealing && 'is-revealing', collapsing && 'is-collapsing')}
         hidden={!open}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) setRevealing(false);
@@ -492,7 +524,8 @@ function popCheckOnCheck(event: MouseEvent<HTMLButtonElement>) {
 }
 
 function endCheckPop(event: AnimationEvent<HTMLButtonElement>) {
-  delete event.currentTarget.dataset.popping;
+  // The shared check mark's own entrance ends inside the box first; only the box's pop clears the flag.
+  if (event.target === event.currentTarget) delete event.currentTarget.dataset.popping;
 }
 
 /**
