@@ -86,6 +86,43 @@ describe('Review desk', () => {
     expect(screen.getAllByRole('heading')).toHaveLength(1);
   });
 
+  it('counts failed publishing tasks on the Publishing tab from the other tabs', () => {
+    mocks.queue.data = {
+      allowedPackageTypes: ['mod'],
+      lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
+      items: [],
+      nextCursor: null,
+    };
+    mocks.operations.data = {
+      items: [
+        { operation: { status: 'failed' } },
+        { operation: { status: 'succeeded' } },
+        { operation: { status: 'failed' } },
+      ],
+      nextCursor: null,
+    };
+
+    render(<QueueData desk={waiting} />);
+
+    expect(within(screen.getByRole('navigation', { name: 'Review desk' }))
+      .getByRole('link', { name: /Publishing\s*2 failed/u })).toBeInTheDocument();
+  });
+
+  it('leaves the failed count out when the publishing read fails', () => {
+    mocks.queue.data = {
+      allowedPackageTypes: ['mod'],
+      lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
+      items: [],
+      nextCursor: null,
+    };
+    mocks.operations.error = new WorkshopDataError('http', 'Forbidden', 403, 'REVIEW_FORBIDDEN');
+
+    render(<QueueData desk={waiting} />);
+
+    expect(within(screen.getByRole('navigation', { name: 'Review desk' }))
+      .getByRole('link', { name: 'Publishing' })).toBeInTheDocument();
+  });
+
   it('keeps an access failure inside the desk frame', () => {
     mocks.queue.error = new WorkshopDataError('http', 'Forbidden', 403, 'REVIEW_FORBIDDEN');
 

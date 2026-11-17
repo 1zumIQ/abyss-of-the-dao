@@ -266,7 +266,7 @@ function ManifestEntryRow({ entry }: Readonly<{ entry: ManifestEntry }>) {
         {sourceBacked ? entry.sourceBinding.sourceName : entry.targetIdentity.scriptName}
         <small title={provenance}>{entry.entryId}</small>
       </span>
-      <span>{entry.kind}</span>
+      <span>{translateCopy(`cardmanifestcatalog.kind.${entry.kind}`)}</span>
       <span>
         {entry.defaultEnabled
           ? translateCopy("cardmanifestcatalog.enabledByDefault")

@@ -110,8 +110,11 @@ export type MobileShellMenuItem =
       ariaLabel?: string;
       icon?: LucideIcon;
       trailing?: ReactNode;
-      /** Accent: a host session's way out, drawn gold on a soft gold row when it leads the menu. */
-      tone?: 'accent';
+      /**
+       * Accent: a host session's way out, drawn gold on a soft gold row when it leads the menu.
+       * Danger: a destructive command, such as unlisting a work, drawn in the error colour with its icon.
+       */
+      tone?: 'accent' | 'danger';
       disabled?: boolean;
       onSelect?: () => void;
     }
@@ -145,6 +148,11 @@ export type MobileShellMenuRegistration = {
    */
   triggerLabel?: (badgeCount: number | undefined) => string | undefined;
   items: readonly MobileShellMenuItem[];
+  /**
+   * Administration: the admin pages' menu, as their phone boards draw it: as tall as its rows, group labels set
+   * as plain captions and quiet trailing text.
+   */
+  variant?: 'administration';
 };
 
 /** The shared "Light mode" menu row. Every shell registers the same toggle through this hook so Wiki and Workshop mobile menus stay consistent. */
@@ -769,6 +777,7 @@ function MobileTopBar({
             items={menuItems}
             footerItems={menuFooterItems}
             triggerRef={menuTriggerRef}
+            variant={menu?.variant}
           />
         ) : null}
       </div>
@@ -932,6 +941,7 @@ type MobileMenuProps = {
   items: readonly MobileShellMenuItem[];
   footerItems: readonly MobileShellMenuItem[];
   triggerRef?: Ref<HTMLButtonElement>;
+  variant?: MobileShellMenuRegistration['variant'];
 };
 
 function MobileMenu({
@@ -944,6 +954,7 @@ function MobileMenu({
   items,
   footerItems,
   triggerRef,
+  variant,
 }: MobileMenuProps) {
   const t = useTranslations(uiMessages);
   const bar = appearance === 'bar';
@@ -980,6 +991,7 @@ function MobileMenu({
           collisionPadding={bar ? 10 : 12}
           className="c-mobile-menu"
           data-appearance={appearance}
+          data-variant={variant}
           aria-label={label}
         >
           {items.map(render)}

@@ -40,6 +40,14 @@ export type ConfigurationMapEdgeRoute = Readonly<{
   marker: ConfigurationMapPoint | null;
 }>;
 
+type ConfigurationMapLayoutOptions = Readonly<{
+  /**
+   * The item a focus centres on. What conflicts with it joins its column, directly under it, wherever that keeps
+   * what each item builds on to its right.
+   */
+  anchorId?: string | null;
+}>;
+
 type ConfigurationMapLayout = Readonly<{
   nodes: ReadonlyMap<string, ConfigurationMapNodePosition>;
   edges: ReadonlyMap<string, ConfigurationMapEdgeRoute>;
@@ -63,13 +71,16 @@ function rankOf(node: ConfigurationOverviewNodeV1): number {
 /**
  * Layered layout, deterministic and synchronous: what an item builds on sits to its right. Core items share the
  * last column, stacked in dependency order, so a chain through the core costs no extra column. Columns order their
- * cards by the rows of what they point to; conflicting cards sit together.
+ * cards by the rows of what they point to; a missing requirement heads its column and conflicting cards sit
+ * together, what conflicts with a focus's anchor directly under it.
  */
 export function layoutConfigurationMap(
   nodes: readonly ConfigurationOverviewNodeV1[],
   edges: readonly ConfigurationOverviewEdgeV1[],
   geometry: ConfigurationMapGeometry = DESKTOP_GEOMETRY,
+  options: ConfigurationMapLayoutOptions = {},
 ): ConfigurationMapLayout {
+  const anchorId = options.anchorId ?? null;
   const { columnGap: COLUMN_GAP, rowGap: ROW_GAP } = geometry;
   const byId = new Map(nodes.map((node) => [node.id, node] as const));
   const isCore = (id: string) => {
@@ -77,10 +88,12 @@ export function layoutConfigurationMap(
     return node?.kind === 'item' && node.type === 'core';
   };
   const targets = new Map<string, string[]>();
+  const sources = new Map<string, string[]>();
   for (const edge of edges) {
     if (edge.kind === 'conflict' || edge.kind === 'missing') continue;
     if (!byId.has(edge.sourceId) || !byId.has(edge.targetId)) continue;
     targets.set(edge.sourceId, [...(targets.get(edge.sourceId) ?? []), edge.targetId]);
+    sources.set(edge.targetId, [...(sources.get(edge.targetId) ?? []), edge.sourceId]);
   }
 
   // Height: the longest path to the core or to something that builds on nothing drawn. Cycles count once.
@@ -120,6 +133,20 @@ export function layoutConfigurationMap(
     node.id,
     isCore(node.id) ? lastColumn : maxHeight - Math.max(0, height.get(node.id) ?? 0),
   ] as const));
+  const conflicts = edges.filter((edge) => edge.kind === 'conflict');
+  // A focus's anchor keeps what conflicts with it in its own column, when what that item builds on and what builds
+  // on it still sit to either side.
+  const fitsColumn = (id: string, index: number) => !isCore(id)
+    && (targets.get(id) ?? []).every((target) => (column.get(target) ?? 0) > index)
+    && (sources.get(id) ?? []).every((source) => (column.get(source) ?? 0) < index);
+  if (anchorId !== null && column.has(anchorId)) {
+    const anchorColumn = column.get(anchorId)!;
+    for (const conflict of conflicts) {
+      const partner = conflict.sourceId === anchorId ? conflict.targetId : conflict.targetId === anchorId ? conflict.sourceId : null;
+      if (partner === null || !column.has(partner) || column.get(partner) === anchorColumn) continue;
+      if (fitsColumn(partner, anchorColumn)) column.set(partner, anchorColumn);
+    }
+  }
   for (const node of nodes) {
     if (node.kind !== 'missing') continue;
     const declarers = node.requiredByNodeIds.map((id) => column.get(id) ?? 0);
@@ -132,7 +159,7 @@ export function layoutConfigurationMap(
     (columns[index] ??= []).push(node.id);
   }
   const rowOf = new Map<string, number>();
-  const conflicts = edges.filter((edge) => edge.kind === 'conflict');
+  const isMissing = (id: string) => byId.get(id)?.kind === 'missing';
   for (let index = columns.length - 1; index >= 0; index -= 1) {
     const ids = columns[index] ?? [];
     const barycenter = (id: string) => {
@@ -143,15 +170,23 @@ export function layoutConfigurationMap(
       const leftCenter = barycenter(left);
       const rightCenter = barycenter(right);
       if (isCore(left) && isCore(right)) return coreDepthOf(right) - coreDepthOf(left) || compareText(left, right);
+      // A missing requirement heads its column.
+      if (isMissing(left) !== isMissing(right)) return isMissing(left) ? -1 : 1;
       if (leftCenter !== rightCenter) return leftCenter < rightCenter ? -1 : 1;
       return rankOf(byId.get(left)!) - rankOf(byId.get(right)!) || compareText(left, right);
     });
-    // Conflicting cards in one column sit next to each other.
+    // Conflicting cards in one column sit next to each other; what conflicts with the anchor sits directly under it.
     for (const conflict of conflicts) {
       const first = ids.indexOf(conflict.sourceId);
       const second = ids.indexOf(conflict.targetId);
-      if (first < 0 || second < 0 || Math.abs(first - second) === 1) continue;
-      const [anchor, moving] = first < second ? [conflict.sourceId, conflict.targetId] : [conflict.targetId, conflict.sourceId];
+      if (first < 0 || second < 0) continue;
+      const [anchor, moving] = conflict.sourceId === anchorId
+        ? [conflict.sourceId, conflict.targetId]
+        : conflict.targetId === anchorId || first > second
+          ? [conflict.targetId, conflict.sourceId]
+          : [conflict.sourceId, conflict.targetId];
+      if (anchor !== anchorId && Math.abs(first - second) === 1) continue;
+      if (ids.indexOf(moving) === ids.indexOf(anchor) + 1) continue;
       ids.splice(ids.indexOf(moving), 1);
       ids.splice(ids.indexOf(anchor) + 1, 0, moving);
     }

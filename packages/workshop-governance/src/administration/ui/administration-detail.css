@@ -329,19 +329,19 @@
   font-size: var(--text-xs);
 }
 
-/* A version row: the number, a quiet mark on the latest, and who withdrew it under its status time. */
+/* The Versions tab: lead, table and pager, 20px apart as the board spaces them. */
+.c-admin-versions {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* A version row: the number and a quiet mark on the latest. */
 .c-admin-version {
   font-weight: 600;
 }
 
 .c-admin-version__latest {
   margin-inline-start: var(--space-2);
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-admin-version__by {
-  display: block;
   color: var(--text-faint);
   font-size: var(--text-xs);
 }

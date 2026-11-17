@@ -60,6 +60,14 @@ export type ConfigurationStatusNode = Pick<
 >;
 
 /**
+ * An adjusted item the adjustments take out: "Will uninstall" or "Will deactivate". Its dot and status read muted,
+ * as the boards draw an item on its way out, rather than in the adjusted gold.
+ */
+export function configurationItemRemoving(node: Pick<ConfigurationStatusNode, 'membership'>, status: ConfigurationItemStatusV1): boolean {
+  return status === 'changed' && node.membership.actual && !node.membership.proposed;
+}
+
+/**
  * One short status for a card or list row, in the board's words: "Conflict", "Install · conflict", "Requires 藏道书阁",
  * "Will uninstall", "Version locked", "2 adjusted", "Update 1.4.0", "Required" and "Activated". `requires` names
  * what a missing requirement leaves unselected. A phone card's 140px says less, as its board does: "Conflict" for an

@@ -185,7 +185,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
             <Settings aria-hidden="true" />
           </button>
-          <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={t('workshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+          <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={g('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
         </div>
       </Topbar>
       {!hasSidebar && section !== 'changelog' && section !== 'rankings' ? <div className="c-header__row c-header__row--breadcrumbs">

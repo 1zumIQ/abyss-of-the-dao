@@ -6,6 +6,19 @@
   pointer-events: none;
 }
 
+/* Skeleton cards rise in with the same 640ms entrance, staggered 45ms per column up to 270ms. */
+.c-gallery-loading__grid > .c-character-card--loading {
+  animation: c-gallery-card-in 640ms var(--ease-out) backwards;
+  animation-delay: calc(min(var(--column, 0), 6) * 45ms);
+}
+
+.c-gallery-loading__grid > :nth-child(2) { --column: 1; }
+.c-gallery-loading__grid > :nth-child(3) { --column: 2; }
+.c-gallery-loading__grid > :nth-child(4) { --column: 3; }
+.c-gallery-loading__grid > :nth-child(5) { --column: 4; }
+.c-gallery-loading__grid > :nth-child(6) { --column: 5; }
+.c-gallery-loading__grid > :nth-child(n + 7) { --column: 6; }
+
 /* Ready cards rise 0.875rem and settle from 98% over 640ms, staggered by row and column (gallery-reveal.ts). */
 .c-reveal-completing .c-character-card:not(.c-character-card--loading) {
   animation: c-gallery-card-in 640ms var(--ease-out) backwards;
@@ -38,6 +51,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 
+  .c-gallery-loading__grid > .c-character-card--loading,
   .c-reveal-completing .c-character-card:not(.c-character-card--loading),
   .c-reveal-completing .c-character-virtual-grid__featured-group::before,
   :root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {

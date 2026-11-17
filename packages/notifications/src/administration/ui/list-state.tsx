@@ -74,6 +74,9 @@ export function ListState<Data>({ state, onAccessFailure, head, children }: Read
 
   return <>
     {head}
-    <StaleData failure={error ?? null} subject={copy('staleSubject')} onRetry={retry}>{children}</StaleData>
+    {/* The paused region keeps the page's 20px rhythm between its selection bar, table and pager. */}
+    <StaleData failure={error ?? null} subject={copy('staleSubject')} onRetry={retry}>
+      <div className="c-notification-admin-list">{children}</div>
+    </StaleData>
   </>;
 }

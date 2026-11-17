@@ -160,7 +160,9 @@ export function TavernSnapshotPicker({
           type="button"
           variant="outline"
         >
-          {t("cancel")}</Button>
+          <X aria-hidden="true" data-icon="inline-start" />
+          {t("cancel")}
+        </Button>
       ) : null}
       <Button
         aria-label={applying ? t("applying_to_sillytavern") : t("confirm_apply_to_sillytavern")}
