@@ -4,12 +4,16 @@ import { workshopRegistryPublicCacheTag, type RegistryPublicCacheScope } from '@
 
 import {
   WorkshopRegistryError,
+} from '@daoyuan/registry/domain/errors';
+import {
   registryReleaseReadmeRawApiPath,
+} from '@daoyuan/registry/domain/routes';
+import {
   type PackageListResponseDataV1,
   type PublicExactReleaseDetail,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 
 import {
   createWorkshopRegistryHttpHandlers,

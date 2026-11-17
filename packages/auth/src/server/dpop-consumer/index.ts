@@ -1,10 +1,8 @@
 import 'server-only';
 
 export {
-  DPOP_ACCESS_TOKEN_TTL_SECONDS,
   DPOP_CONSUMER_POLICIES,
   DPOP_CONSUMER_POLICY_SCHEMA_VERSION,
-  DPOP_GRANT_TTL_SECONDS,
   DPOP_PROOF_CLOCK_SKEW_SECONDS,
   DPOP_PROOF_MAX_AGE_SECONDS,
   DPOP_PROOF_REPLAY_TTL_SECONDS,
@@ -23,14 +21,12 @@ export {
   type DpopConsumerReplayClaim,
   type DpopConsumerReplayPort,
 } from './ports';
+export { createRedisDpopReplayPort } from './redis-replay';
 export {
   DPOP_ACCESS_TOKEN_KEY_SALT,
   DPOP_ACCESS_TOKEN_SCHEMA_VERSION,
   DPOP_ACCESS_TOKEN_TYPE,
-  DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_KEY_SALT,
-  DPOP_GRANT_SCHEMA_VERSION,
-  DPOP_GRANT_TYPE,
   createDpopAccessTokenClaims,
   createDpopGrantClaims,
   deriveDpopAccessTokenKey,

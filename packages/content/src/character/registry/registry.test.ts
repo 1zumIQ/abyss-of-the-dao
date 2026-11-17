@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   applauseCharacterRegistryCodec,
+  getApplauseCharacterById,
+  getApplauseCharacterByName,
 } from './registry';
 
 describe('applause registry codec', () => {
@@ -42,4 +44,9 @@ describe('applause registry codec', () => {
     });
   });
 
+  it('looks up a permanent identity by its canonical name', () => {
+    expect(getApplauseCharacterByName('林若悠')).toBe(getApplauseCharacterById(2));
+    expect(getApplauseCharacterByName('林若悠')?.characterId).toBe(2);
+    expect(getApplauseCharacterByName('不存在的人物')).toBeUndefined();
+  });
 });

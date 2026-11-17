@@ -3,9 +3,9 @@ import 'server-only';
 import {
   isPublishedCardCoreVersion,
   loadPublishedCardManifestSnapshot,
-  publishedCardCoreVersions,
   type PublishedCardManifestSnapshot,
 } from '@daoyuan/card-data/manifests';
+import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 import {
   WorkshopCardManifestAdministrationSchemaVersion,
@@ -94,12 +94,12 @@ export async function readCardManifestAdministrationView(
   requestedCoreVersion?: string,
 ): Promise<CardManifestAdministrationViewV1 | null> {
   const selectedVersion = requestedCoreVersion
-    ?? publishedCardCoreVersions.at(-1);
+    ?? CARD_MANIFEST_CORE_VERSIONS.at(-1);
   if (!selectedVersion || !isPublishedCardCoreVersion(selectedVersion)) {
     return null;
   }
   const snapshotsInPublishedOrder = await Promise.all(
-    publishedCardCoreVersions.map(loadPublishedCardManifestSnapshot),
+    CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardManifestSnapshot),
   );
   const snapshotsByVersion = new Map(
     snapshotsInPublishedOrder.map((snapshot) => [

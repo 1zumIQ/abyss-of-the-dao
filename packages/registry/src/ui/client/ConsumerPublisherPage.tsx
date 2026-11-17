@@ -5,6 +5,7 @@ import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useCallback, useMemo } from 'react';
+import { Star } from 'lucide-react';
 import { publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import { PublisherProfile } from '@daoyuan/registry/ui/PublisherProfile';
@@ -21,6 +22,7 @@ import {
   directoryScopeEmptyState,
   useDirectoryScope,
 } from './directory/DirectoryScopeFilters';
+import { PackageFavoriteButton } from './favorites/PackageFavoriteButton';
 import { useDirectorySearchMode } from './directory/use-directory-search-mode';
 import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
@@ -29,6 +31,7 @@ import { useDirectoryQueryState, useDirectorySortState } from './directory/use-d
 import { useDirectoryCollection } from './directory/use-directory-collection';
 import { useDirectoryEntrySearch } from './directory/use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './directory/DirectoryEntrySearchStatus';
+import { DirectoryFilterChips, useDirectoryEmptyAction } from './directory/DirectoryFilterChips';
 
 type ConsumerPublisherPageProps = Readonly<{
   initialProjection: unknown | null;
@@ -68,16 +71,26 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   );
   // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
-    <DirectoryPackageAction item={item} interactive={pinned.interactive} />
+    <DirectoryPackageAction
+      item={item}
+      interactive={pinned.interactive}
+      favorite={<PackageFavoriteButton packageId={item.packageId} displayName={item.latestRelease.displayName} />}
+    />
   ), [DirectoryPackageAction, pinned.interactive]);
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageStatus, pinned.interactive]);
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t,
+    query.query !== null || query.type !== 'all' || query.tag !== null);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
+  // The sidebar no longer carries a reset; chips and the empty state offer it, as on the public directory.
+  const filterControls = { query, setQuery, setType, setTag };
+  const emptyAction = useDirectoryEmptyAction({
+    filters: filterControls, scope, installedScope, onScopeChange, onInstalledScopeChange,
+  });
 
-  return <ConsumerDirectoryLayout query={query} setQuery={setQuery} setTag={setTag} setType={setType}
-    title={t("publisher_s_packages")} source={pinned.source}
+  return <ConsumerDirectoryLayout query={query} setTag={setTag} setType={setType}
+    source={pinned.source}
     navigation={<ConsumerBackLink fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}>{t("back_to_directory")}</ConsumerBackLink>}
     mobileChrome={<DirectoryMobileChrome title={page?.publisher.currentDisplayName ?? t("publisher_s_packages")}
       scope={scope}
@@ -103,9 +116,12 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
         />}
-        title={t("public_packages")} titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope !== 'installed'}
+        filters={<DirectoryFilterChips {...filterControls} />}
+        title={t("public_packages")} titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope === 'all'}
         emptyTitle={scopeEmpty?.title ?? t("this_publisher_has_no_public_packages_yet")}
         emptyDescription={scopeEmpty?.description ?? t("approved_and_published_versions_will_appear_here")}
+        emptyIcon={scope === 'favorited' ? Star : undefined}
+        emptyAction={emptyAction}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_packages")}</p>
           : collection.failed ? <div role="alert">{t("remaining_packages_temporarily_unavailable")}<Button type="button" variant="outline" onClick={collection.retry}>{t("retry_loading")}</Button></div>
           : null}
@@ -119,7 +135,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
 /** Prerendered publisher shell shown until the URL-driven page renders on the client. */
 export function ConsumerPublisherPageFallback() {
   const t = useTranslations(registryMessages);
-  return <ConsumerDirectoryLayoutFallback title={t("publisher_s_packages")}
+  return <ConsumerDirectoryLayoutFallback
     navigation={<ConsumerBackLink fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}>{t("back_to_directory")}</ConsumerBackLink>}
     banner={<div className="c-directory__banner c-app-entrance__lead"><h1>{t("publisher_s_packages")}</h1></div>} />;
 }

@@ -10,6 +10,7 @@ export default {
   ],
   allowedEdges: {
     'i18n.browser': ['i18n.internal'],
+    'i18n.routing': ['i18n.internal'],
     'i18n.middleware': ['i18n.internal', 'i18n.routing'],
   },
   entryFamilies: {

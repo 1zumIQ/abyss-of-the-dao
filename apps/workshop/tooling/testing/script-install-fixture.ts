@@ -15,9 +15,11 @@ import {
   releaseDocumentCounts,
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import { encodeRegistryIndexWire, identifyRegistryIndex, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { encodeRegistryIndexWire, identifyRegistryIndex, RegistryIndexSchemaVersion, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
-import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
+import {
+  createPublishedWorkshopTrustedCatalogLoader,
+} from '@daoyuan/validation/resolution/server/published-catalog';
 import { submissionContentDataSchema, type SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -97,7 +99,7 @@ const built = await Promise.all(releases.map(async release => {
   const archive = await buildDymodArchive(compiled, { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: submission.package, packageRecordId: release.recordId, trustedCatalog } });
   // The ReleaseDocument follows the signed Manifest's version and entry-content tag, as the projector does.
   const document = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, {
-    schemaVersion: 3, contentVersion: compiled.manifestVersion === 3 ? compiled.manifestPayloadSource.contentVersion : 1,
+    schemaVersion: compiled.manifestVersion === 4 ? 4 : 3, contentVersion: compiled.manifestVersion === 2 ? 1 : compiled.manifestPayloadSource.contentVersion,
     package: submission.package, summary: submission.summary, tags: submission.tags,
     artifact: { sha256: archive.artifactSha256, byteLength: archive.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' },
     dependencies: submission.dependencies, conflicts: submission.conflicts, entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {},
@@ -107,7 +109,8 @@ const built = await Promise.all(releases.map(async release => {
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
 const index: RegistryIndex = {
-  schemaVersion: 5, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory),
+  // The current Index; the encoder down-levels it to the lowest version that represents it.
+  schemaVersion: RegistryIndexSchemaVersion, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory),
   packages: ['mixed', 'script_only'].map(name => {
     const members = built.filter(item => item.release.name === name).reverse();
     const first = members[0]!;

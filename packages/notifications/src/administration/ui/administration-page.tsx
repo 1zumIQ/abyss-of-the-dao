@@ -1,17 +1,23 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import useSWR from 'swr';
-import { Bell, ChevronLeft, ChevronRight, CircleAlert, Globe, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useSWRConfig } from 'swr';
+import { Plus } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
+import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
-import { StatePanel } from '@daoyuan/ui/state-panel';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
-import { messages } from './messages';
+import { AdministrationTabs, useAdministrationNumberFormat } from './administration-list';
+import { AnnouncementList } from './announcement-list';
 import { NotificationAdministrationClientError } from './client';
 import { useNotificationAdministration } from './host';
+import { accessFailureError, accessFailureOf, NOTIFICATION_LIST_PARAMETERS, type AccessFailure, type NotificationListTabs } from './list-state';
+import { MessageList } from './message-list';
+import { SenderList } from './sender-list';
+import { messages } from './messages';
 import './notification-management.css';
 
 const NotificationForm = dynamic(
@@ -21,30 +27,35 @@ const NotificationForm = dynamic(
 
 function NotificationEditorLoading() {
   const copy = useTranslations(messages);
-  return <p role="status">{copy('opening')}</p>;
+  const { host: { Loading } } = useNotificationAdministration();
+  return <Loading title={copy('title')} description={copy('opening')} shape="record" />;
 }
 
-type AccessFailure = 'loginRequired' | 'denied';
+const NOTIFICATION_TABS = ['announcements', 'personal', 'senders'] as const;
+type NotificationTab = (typeof NOTIFICATION_TABS)[number];
 
-function accessFailure(error: unknown): AccessFailure | null {
-  if (!(error instanceof NotificationAdministrationClientError)) return null;
-  return error.code === 'UNAUTHENTICATED' ? 'loginRequired' : error.code === 'FORBIDDEN' ? 'denied' : null;
-}
+/**
+ * The URL keeps the open list and its search and filters; every other list's filters drop on
+ * switching. It also names the open editor (`new` or the edited notification's ID), so the crumb
+ * back to the list closes it.
+ */
+const listParsers = {
+  tab: parseAsStringLiteral(NOTIFICATION_TABS).withDefault('announcements'),
+  editor: parseAsString,
+  ...Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name) => [name, parseAsString])) as Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], typeof parseAsString>,
+};
+const clearedFilters = Object.fromEntries(NOTIFICATION_LIST_PARAMETERS.map((name) => [name, null]));
 
+/**
+ * A refusal in the frame, in place of the lists: the delivery's sign-in or not-allowed state. Its
+ * retry reloads the page; signing in as someone else remounts management.
+ */
 function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure }>) {
   const copy = useTranslations(messages);
-  const { host: { FailureDetails, LoginAction, ReturnActions } } = useNotificationAdministration();
-  return <StatePanel
-    icon={<ShieldCheck strokeWidth={1.5} />}
-    eyebrow={copy('title')}
-    title={copy('accessHeading')}
-    description={<span role="alert">{copy(failure)}</span>}
-    action={<div className="c-workshop-access-actions">
-      {failure === 'loginRequired' ? <LoginAction /> : null}
-      <ReturnActions />
-    </div>}
-    details={<FailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}
-  />;
+  const { host: { DataFailure, Frame } } = useNotificationAdministration();
+  return <Frame title={copy('title')} lead={copy('lead')}>
+    <DataFailure failure={accessFailureError(failure)} />
+  </Frame>;
 }
 
 /** Server-confirmed access failures render without loading or offering management. */
@@ -56,28 +67,48 @@ export function NotificationAdministrationPage({ accessFailure: failure }: Reado
 
 function NotificationManagement() {
   const copy = useTranslations(messages);
-  const { client, host: { Frame, FailureDetails, ReturnActions } } = useNotificationAdministration();
-  const { deleteNotification, loadNotification, loadNotifications, failureDetails: notificationFailureDetails } = client;
-  const [page, setPage] = useState(0);
-  const [editor, setEditor] = useState<AdminNotification | 'new' | null>(null);
+  const number = useAdministrationNumberFormat();
+  const { client, host: { Frame, FailureDetails } } = useNotificationAdministration();
+  const { deleteNotification, loadNotification, failureDetails: notificationFailureDetails } = client;
+  const { mutate } = useSWRConfig();
+  const [{ tab, editor: editorParam, ...values }, setList] = useQueryStates(listParsers, { history: 'replace', shallow: true });
+  const [editorState, setEditorState] = useState<AdminNotification | 'new' | null>(null);
+  const editorKey = editorState === null ? null : editorState === 'new' ? 'new' : editorState.id;
+  const editor = editorKey !== null && editorKey === editorParam ? editorState : null;
   const [notice, setNotice] = useState<'saved' | 'deleted' | null>(null);
   const [opening, setOpening] = useState(false);
   const [openingError, setOpeningError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState<AdminNotification | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<unknown>(null);
-  const [mutationAccessFailure, setMutationAccessFailure] = useState<AccessFailure | null>(null);
-  const listHeading = useRef<HTMLHeadingElement>(null);
-  const state = useSWR(['notification-administration', page], () => loadNotifications(page), {
-    refreshInterval: 0,
-    shouldRetryOnError: false,
-    revalidateOnFocus: false,
-  });
-  const denied = mutationAccessFailure ?? accessFailure(state.error) ?? accessFailure(openingError) ?? accessFailure(deleteError);
+  const [listAccessFailure, setListAccessFailure] = useState<AccessFailure | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const denied = listAccessFailure ?? accessFailureOf(openingError) ?? accessFailureOf(deleteError);
+
+  // An editor the URL names but this page did not open (a reload, signing in again) closes.
+  useEffect(() => {
+    if (editorParam !== null && editorKey !== editorParam) void setList({ editor: null });
+  }, [editorKey, editorParam, setList]);
+
+  function openEditor(next: AdminNotification | 'new') {
+    setEditorState(next);
+    void setList({ editor: next === 'new' ? 'new' : next.id });
+  }
+
+  /** Every loaded list page refetches, so the counts in the tabs stay in step. */
+  const refreshLists = useCallback(
+    () => mutate((key) => Array.isArray(key) && key[0] === 'notification-administration'),
+    [mutate],
+  );
+
+  function returnToList() {
+    requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus());
+  }
 
   function closeEditor() {
-    setEditor(null);
-    requestAnimationFrame(() => listHeading.current?.focus());
+    setEditorState(null);
+    void setList({ editor: null });
+    returnToList();
   }
 
   async function open(id: string, action: 'edit' | 'delete') {
@@ -87,7 +118,7 @@ function NotificationManagement() {
     setNotice(null);
     try {
       const notification = await loadNotification(id);
-      if (action === 'edit') setEditor(notification);
+      if (action === 'edit') openEditor(notification);
       else { setDeleting(notification); setDeleteError(null); }
     } catch (error) { setOpeningError(error); }
     finally { setOpening(false); }
@@ -101,81 +132,70 @@ function NotificationManagement() {
       await deleteNotification(deleting.id, deleteNotificationCommandCodec.encode({ expectedContentRevision: deleting.contentRevision }));
       setDeleting(null);
       setNotice('deleted');
-      // Remove only the confirmed item immediately, then refresh this page.
-      // The final item on a later page returns to the preceding page.
-      const lastOnPage = state.data?.items.length === 1 && page > 0;
-      await state.mutate((current) => current ? { ...current, items: current.items.filter((item) => item.id !== deleting.id) } : current, { revalidate: false });
-      if (lastOnPage) setPage((value) => value - 1);
-      else void state.mutate();
-      requestAnimationFrame(() => listHeading.current?.focus());
+      void refreshLists();
+      returnToList();
     } catch (error) { setDeleteError(error); }
     finally { setDeleteBusy(false); }
   }
 
+  const renderTabs = (counts: NotificationListTabs) => <div ref={tabsRef}>
+    <AdministrationTabs<NotificationTab>
+      label={copy('tabs')}
+      value={tab}
+      tabs={[
+        { value: 'announcements', label: copy('tabAnnouncements'), count: number(counts.announcements ?? 0) },
+        { value: 'personal', label: copy('tabPersonal'), count: number(counts.personal ?? 0) },
+        {
+          value: 'senders',
+          label: copy('tabSenders'),
+          count: counts.pausedSenders ? copy('pausedCount', { count: number(counts.pausedSenders) }) : number(counts.senders ?? 0),
+          attention: (counts.pausedSenders ?? 0) > 0,
+        },
+      ]}
+      onChange={(next) => { setNotice(null); setOpeningError(null); void setList({ ...clearedFilters, tab: next === 'announcements' ? null : next }); }}
+    />
+  </div>;
+
   if (denied) return <NotificationAccessState failure={denied} />;
-  if (!state.data) return <StatePanel
-    icon={state.error ? <CircleAlert strokeWidth={1.5} /> : undefined}
-    title={copy('title')}
-    description={state.error ? <span role="alert">{copy('unavailable')}</span> : <span role="status">{copy('loading')}</span>}
-    action={state.error ? <><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><ReturnActions /></> : undefined}
-    details={(() => {
-      const details = notificationFailureDetails(state.error, 'list_notifications');
-      return details ? <FailureDetails {...details} /> : undefined;
-    })()}
-  />;
 
   const conflict = deleteError instanceof NotificationAdministrationClientError && deleteError.code === 'CONTENT_REVISION_CONFLICT';
   const deleteFailure = !(deleteError instanceof NotificationAdministrationClientError) ? 'deleteFailed'
     : conflict ? 'deleteConflict'
       : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
   const deleteDetails = notificationFailureDetails(deleteError, 'delete_notification');
-  // The notice names the open failure first, then a failed list refresh over loaded data.
-  const noticeDetails = notificationFailureDetails(openingError, 'read_notification')
-    ?? notificationFailureDetails(state.error, 'list_notifications');
-  return <Frame title={copy('title')} lead={copy('lead')}>
+  const openingDetails = notificationFailureDetails(openingError, 'read_notification');
+  const url = { values, update: (change: Partial<Record<(typeof NOTIFICATION_LIST_PARAMETERS)[number], string | null>>) => { void setList(change); } };
+  const showSender = (senderKey: string) => { setNotice(null); void setList({ ...clearedFilters, tab: 'personal', sender: senderKey }); };
+  const listProps = { url, onShowSender: showSender, busy: opening, onOpen: (id: string, action: 'edit' | 'delete') => { void open(id, action); }, renderTabs, onAccessFailure: setListAccessFailure };
+  const newAudience = tab === 'personal' ? 'people' : 'global';
+  const editorPersonal = editor === 'new' ? newAudience === 'people' : editor?.audience === 'personal';
+  const openNewEditor = () => { setNotice(null); openEditor('new'); };
+  return <Frame
+    title={editor === null ? copy('title') : editor === 'new' ? copy(newAudience === 'people' ? 'newMessage' : 'newAnnouncement') : copy('editHeading')}
+    lead={editor === null ? copy('lead') : copy(editorPersonal ? 'personalSummary' : 'globalSummary')}
+    parent={editor === null ? undefined : { label: copy('title'), search: tab === 'announcements' ? '' : `?tab=${tab}` }}
+    actions={editor || tab === 'senders' ? undefined : tab === 'personal'
+      ? <Button variant="outline" disabled={opening} onClick={openNewEditor}>{copy('newMessage')}</Button>
+      : <Button disabled={opening} onClick={openNewEditor}><Plus aria-hidden="true" />{copy('newAnnouncement')}</Button>}
+  >
+    {editor || tab === 'senders' ? null : <MobileShellDock>
+      <MobileShellDockAction disabled={opening} icon={<Plus aria-hidden="true" />} onClick={openNewEditor} variant="primary">
+        {copy(tab === 'personal' ? 'newMessage' : 'newAnnouncement')}
+      </MobileShellDockAction>
+    </MobileShellDock>}
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
       notification={editor === 'new' ? undefined : editor}
-      onAccessFailure={setMutationAccessFailure}
+      initialAudience={newAudience}
+      onAccessFailure={setListAccessFailure}
       onCancel={closeEditor}
-      onSaved={() => { closeEditor(); setNotice('saved'); if (page !== 0 && editor === 'new') setPage(0); else void state.mutate(); }}
-    /> : <div className="l-stack">
-      <div className="c-section-head">
-        <div className="c-section-head__title">
-          <div className="c-section-head__heading"><h2 ref={listHeading} tabIndex={-1}>{copy('published')}</h2></div>
-          <p className="c-section-head__description">{copy('listHint')}</p>
-        </div>
-        <div className="c-section-head__actions">
-          <Button variant="outline" disabled={state.isValidating} onClick={() => { setOpeningError(null); void state.mutate(); }}><RefreshCw aria-hidden="true" />{copy('refresh')}</Button>
-          <Button disabled={opening} onClick={() => { setNotice(null); setEditor('new'); }}><Plus aria-hidden="true" />{copy('new')}</Button>
-        </div>
-      </div>
+      onSaved={() => { closeEditor(); setNotice('saved'); void refreshLists(); }}
+    /> : <div className="c-notification-admin-page">
       {notice ? <p className="c-workshop-notice" data-tone="success" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
-      {openingError || state.error ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : state.error ? copy('refreshHint') : copy('unavailable')}</p> : null}
-      {(openingError || state.error) && noticeDetails ? <FailureDetails {...noticeDetails} /> : null}
+      {openingError ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : copy('unavailable')}</p> : null}
+      {openingError && openingDetails ? <FailureDetails {...openingDetails} /> : null}
       {opening ? <p className="c-feedback-text" role="status">{copy('opening')}</p> : null}
-      {state.data.items.length === 0 ? <div className="c-empty">
-        <Bell aria-hidden="true" className="c-empty__icon" /><h3 className="c-empty__title">{copy('emptyTitle')}</h3><p className="c-empty__description">{copy('emptyHint')}</p>
-      </div> : <ul className="c-rowlist" aria-label={copy('currentPage')}>
-        {state.data.items.map((notification) => <li key={notification.id} className="c-rowlist__row">
-          <span className="c-notification-management__avatar" aria-hidden="true">{notification.audience === 'global' ? <Globe /> : <UserRound />}</span>
-          <div className="c-rowlist__main">
-            <span className="c-rowlist__meta">{copy(notification.audience === 'global' ? 'globalLabel' : 'personalLabel')}</span>
-            <h3 className="c-rowlist__name">{notification.title}</h3>
-          </div>
-          <div className="c-rowlist__actions">
-            <Button variant="outline" disabled={opening} onClick={() => { void open(notification.id, 'edit'); }} aria-label={`${copy('edit')}: ${notification.title}`}><Pencil aria-hidden="true" />{copy('edit')}</Button>
-            <Button variant="destructive" disabled={opening} onClick={() => { void open(notification.id, 'delete'); }} aria-label={`${copy('delete')}: ${notification.title}`}><Trash2 aria-hidden="true" />{copy('delete')}</Button>
-          </div>
-        </li>)}
-      </ul>}
-      <nav className="c-list-pagination c-list-pagination--outline" aria-label={copy('published')}>
-        <span className="c-list-pagination__caption">{copy('page', { number: page + 1 })}</span>
-        <div className="c-list-pagination__actions">
-          <Button variant="outline" disabled={page === 0 || opening} onClick={() => setPage((value) => value - 1)}><ChevronLeft aria-hidden="true" />{copy('previous')}</Button>
-          <Button variant="outline" disabled={!state.data.hasMore || opening} onClick={() => setPage((value) => value + 1)}>{copy('next')}<ChevronRight aria-hidden="true" /></Button>
-        </div>
-      </nav>
+      {tab === 'personal' ? <MessageList {...listProps} /> : tab === 'senders' ? <SenderList {...listProps} /> : <AnnouncementList {...listProps} />}
     </div>}
     <Dialog open={deleting !== null} onOpenChange={(open) => { if (!open && !deleteBusy) { setDeleting(null); setDeleteError(null); } }}>
       <DialogContent className="c-notification-management__dialog" showCloseButton={!deleteBusy}>

@@ -1,97 +1,50 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  CLOUDFLARE_WAF_PHASES,
-  type CloudflareWafRuleState,
-} from '@daoyuan/cloudflare-waf/rules';
+import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
 
-import {
-  CLOUDFLARE_WAF_RULE_REFS,
-  cloudflareWafPreservationFingerprint,
-  createCloudflareWafRules,
-  planCloudflareWafRules,
-} from './cloudflare-waf-rules';
+import { applauseCloudflareWafScope } from './cloudflare-waf-rules';
 
-function desiredByRef(ref: string) {
-  const rule = createCloudflareWafRules().find((item) => item.ref === ref);
-  if (!rule) throw new Error(`Missing desired Cloudflare WAF rule: ${ref}`);
-  return rule;
-}
+const { toolkit, phases } = applauseCloudflareWafScope;
+const custom = CLOUDFLARE_WAF_PHASES.custom;
 
-function serverRule(ref: string): CloudflareWafRuleState {
-  const desired = desiredByRef(ref);
-  return {
-    id: `cf-${ref}`,
-    ref,
-    description: desired.description,
-    expression: desired.expression,
-    action: desired.action,
-    enabled: desired.enabled,
-    ...(desired.ratelimit ? { ratelimit: desired.ratelimit } : {}),
-  };
-}
-
-describe('applause Cloudflare WAF rules', () => {
-  it('maps rate limits to the Rulesets API characteristics and thresholds', () => {
-    const readRule = desiredByRef(CLOUDFLARE_WAF_RULE_REFS.readRateLimit);
-    expect(readRule).toMatchObject({
-      phase: CLOUDFLARE_WAF_PHASES.ratelimit,
-      expression: expect.stringContaining(
-        'http.host in {"daoyuan.mayuworld.com" '
-          + '"preview.example.com"}',
-      ),
-      ratelimit: {
-        characteristics: ['cf.colo.id', 'ip.src'],
-        period: 10,
-        requests_per_period: 60,
-        mitigation_timeout: 10,
-      },
-    });
-    expect(readRule.expression).not.toContain(' matches ');
-    expect(readRule.expression).toContain(
-      'http.request.uri.path in {"/api/v1/characters/applause/quota"',
-    );
-    expect(desiredByRef(CLOUDFLARE_WAF_RULE_REFS.writeRateLimit))
-      .toMatchObject({
-        ratelimit: {
-          characteristics: ['cf.colo.id', 'ip.src'],
-          requests_per_period: 30,
-        },
-      });
-  });
-
-  it('preserves the live emergency-stop state during structural sync', () => {
-    const activated = {
-      ...serverRule(CLOUDFLARE_WAF_RULE_REFS.previewEmergency),
-      enabled: true,
-    };
-    const plan = planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.custom, [
-      serverRule(CLOUDFLARE_WAF_RULE_REFS.methodDeny),
-      activated,
-      serverRule(CLOUDFLARE_WAF_RULE_REFS.productionEmergency),
+describe('Applause Cloudflare WAF rules', () => {
+  it('retains the method filter and both emergency refs in the custom phase', () => {
+    expect(phases).toEqual([custom]);
+    const { add } = toolkit.planCloudflareWafRules(custom, []);
+    expect(add.map(({ ref, enabled }) => ({ ref, enabled }))).toEqual([
+      { ref: 'daoyuan_wiki_applause_method_deny', enabled: true },
+      { ref: 'daoyuan_wiki_applause_preview_emergency_stop', enabled: false },
+      { ref: 'daoyuan_wiki_applause_production_emergency_stop', enabled: false },
     ]);
-
-    expect(plan.add).toHaveLength(0);
-    expect(plan.update).toHaveLength(0);
-    expect(plan.reuse).toHaveLength(3);
+    const hostMatch = 'http.host in {"daoyuan.mayuworld.com" "preview.example.com"}';
+    const path = '/api/v1/characters/applause';
+    const reads = `http.request.uri.path in {"${path}/quota" "${path}/quota/" `
+      + `"${path}/rankings" "${path}/rankings/" "${path}/rankings/weekly" "${path}/rankings/weekly/"}`;
+    expect(add[0]?.expression).toBe(
+      `(${hostMatch} and http.request.uri.path in {"${path}" "${path}/"} and (not http.request.method in {"POST"})) or `
+      + `(${hostMatch} and ${reads} and (not http.request.method in {"GET" "HEAD"}))`,
+    );
+    expect(add[1]?.expression).toContain('http.host eq "preview.example.com"');
+    expect(add[2]?.expression).toContain('http.host eq "daoyuan.mayuworld.com"');
   });
 
-  it('fingerprints unmanaged rules while excluding owned refs', () => {
-    const unmanaged: CloudflareWafRuleState = {
-      id: 'unmanaged-id',
-      ref: 'third_party_rule',
-      expression: 'true',
-      action: 'log',
+  it('preserves live emergency state and leaves legacy rate refs unmanaged', () => {
+    const liveRules = toolkit.planCloudflareWafRules(custom, []).add.map((rule) => ({
+      ...rule,
+      id: `cf-${rule.ref}`,
       enabled: true,
-      providerExtension: { revision: 1 },
-    };
-    const managed = serverRule(CLOUDFLARE_WAF_RULE_REFS.methodDeny);
+    }));
+    const plan = toolkit.planCloudflareWafRules(custom, liveRules);
+    expect(plan.update).toEqual([]);
+    expect(plan.reuse).toHaveLength(3);
 
-    expect(cloudflareWafPreservationFingerprint([unmanaged, managed]))
-      .toBe(cloudflareWafPreservationFingerprint([unmanaged]));
-    expect(cloudflareWafPreservationFingerprint([
-      { ...unmanaged, providerExtension: { revision: 2 } },
-      managed,
-    ])).not.toBe(cloudflareWafPreservationFingerprint([unmanaged, managed]));
+    const legacy = [
+      { id: 'read', ref: 'daoyuan_wiki_applause_read_rate_limit', enabled: true },
+      { id: 'write', ref: 'daoyuan_wiki_applause_write_rate_limit', enabled: true },
+    ];
+    expect(toolkit.planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.ratelimit, legacy))
+      .toEqual({ add: [], update: [], reuse: [] });
+    expect(toolkit.cloudflareWafPreservationFingerprint(legacy))
+      .not.toBe(toolkit.cloudflareWafPreservationFingerprint([]));
   });
 });

@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { blocked } from '@daoyuan/cli/operation';
 
-import type { ImageSyncSummary, ImagesProvision } from '@daoyuan/ops-cli/app';
+import type { ImageSyncSummary, ImagesProvision } from '@daoyuan/app-manifest/provisions';
 import type { CapabilityContext, inProvision } from '../../../kernel/operation';
 import { provisionContext } from '../../../kernel/provision-context';
 
@@ -33,7 +33,7 @@ export async function runImageSync(
   const images = context.subject.provision;
   const versions = images.selectVersions(input);
   const cdnBaseUrl = requireAssetOrigin(context);
-  const { entries, current } = await context.steps.run('read-catalog', async () => images.readCatalog(versions, input.all));
+  const { entries, current } = await context.steps.run('read-catalog', async () => images.readCatalog(versions));
   const { manifest: next, summary } = await context.steps.run(
     input.verifyContent ? 'verify-objects' : input.dryRun ? 'plan-uploads' : 'apply-uploads',
     () => images.sync({

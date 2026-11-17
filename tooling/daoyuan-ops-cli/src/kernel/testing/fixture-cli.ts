@@ -12,11 +12,12 @@ import { fixtureContract } from './fixture-operation';
  */
 const repositoryRoot = fileURLToPath(new URL('../../../../..', import.meta.url)).replace(/\/$/u, '');
 const fixtureModule = fileURLToPath(new URL('./fixture-operation.ts', import.meta.url));
-const envelope = await runCli(process.argv.slice(2), {
-  registry: [command(['test', 'fixture'], { ...fixtureContract, timeoutMs: 60_000 })],
+const outcome = await runCli(process.argv.slice(2), {
+  registry: [command(['test', 'fixture'], { ...fixtureContract, execution: 'envelope', timeoutMs: 60_000 })],
   repositoryRoot,
   environment: process.env,
   stdin: Readable.from([]),
   moduleOf: () => fixtureModule,
 });
-process.exit(emitEnvelope(envelope));
+if ('streamed' in outcome) throw new Error('unexpected streamed run');
+process.exit(emitEnvelope(outcome));

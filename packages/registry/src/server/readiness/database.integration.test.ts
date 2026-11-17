@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
-  type WorkshopPGliteTestDatabase,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleRegistryReadinessDatabasePort } from './database';
 
@@ -35,12 +35,12 @@ describe('Workshop Registry readiness database', () => {
         [objectId, pathname, hash, `https://workshop-content.example/${pathname}`, `index-${generation}`]);
         await database.query(`insert into workshop_registry_snapshots (
           snapshot_id, request_id, environment, trust_domain, generation,
-          source_hash, index_object_id, index_pathname, index_sha256, index_byte_length,
+          source_hash, index_object_id,
           status, descriptor_envelope, descriptor_hash, published_pointer_etag,
           objects_verified_at, published_at
-        ) values ($1, $1, 'preview', 'preview', $2, $3, $4, $5, $3, 10,
-          'published', $6::jsonb, $3, $7, now(), now())`,
-        [snapshotId, generation, hash, objectId, pathname, JSON.stringify({
+        ) values ($1, $1, 'preview', 'preview', $2, $3, $4,
+          'published', $5::jsonb, $3, $6, now(), now())`,
+        [snapshotId, generation, hash, objectId, JSON.stringify({
           trustDomain: 'preview', generation: String(generation), indexPath: pathname,
           indexSha256: hash, indexByteLength: 10,
         }), `pointer-${generation}`]);

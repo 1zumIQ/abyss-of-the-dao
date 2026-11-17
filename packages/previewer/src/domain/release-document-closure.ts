@@ -3,17 +3,15 @@ import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   assertRegistryPreviewClosureBudgetUsageV1,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
-
-export type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 /**
  * The one closure budget a preview verifies. It derives from the Tavern host
@@ -133,7 +131,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV5;
+  package: RegistryAvailablePackageV6;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';

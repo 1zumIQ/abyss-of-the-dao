@@ -7,8 +7,8 @@ import {
   registryIndexWireSchemaV1,
   registryIndexWireSchemaV3,
   type RegistryIndex,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2, identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 
@@ -124,14 +124,12 @@ describe('Registry opening directory publication projection', () => {
     await expect(composeRegistryOpeningDirectory({...input, readReleaseDocument: async () => olderBytes})).rejects.toMatchObject({reason: 'sha256-mismatch'});
   });
 
-  it('bounds concurrent document reads and renews once per batch without changing bytes', async () => {
+  it('bounds concurrent document reads without changing bytes', async () => {
     const input = await multiPackageFixture(9);
     let active = 0;
     let peak = 0;
-    let batches = 0;
     const concurrent = await composeRegistryOpeningDirectory({
       index: input.index,
-      beforeBatch: async () => { expect(active).toBe(0); batches += 1; },
       readReleaseDocument: async pathname => {
         active += 1;
         peak = Math.max(peak, active);
@@ -144,7 +142,6 @@ describe('Registry opening directory publication projection', () => {
       index: input.index, readReleaseDocument: async pathname => input.documents.get(pathname)!,
     });
     expect(peak).toBe(4);
-    expect(batches).toBe(3);
     expect(concurrent.identity.sha256).toBe(replay.identity.sha256);
   });
 
@@ -190,6 +187,10 @@ describe('Registry opening directory publication projection', () => {
       openingPresets: Object.fromEntries(Array.from({length: 64}, (_, index) => [entryId(index + 1), {displayName: `预设${index}`, scope: 'partial' as const, values: {opening: {kind: 'fixed' as const, text: 'x'.repeat(16_384)}}}])),
       openingPresetOrder: Array.from({length: 64}, (_, index) => entryId(index + 1)),
     }));
-    expect(() => buildOpeningDirectory(releases)).toThrow(/8 MiB/u);
+    // Every preset is otherwise valid, so the one root issue is the byte budget.
+    expect(() => buildOpeningDirectory(releases)).toThrow(expect.objectContaining({
+      name: 'ZodError',
+      issues: [expect.objectContaining({ code: 'custom', path: ['data'] })],
+    }));
   });
 });

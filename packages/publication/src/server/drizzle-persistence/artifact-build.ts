@@ -6,10 +6,12 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 import {
   privateStoreIdentityForEnvironment,
   publicationObjectPathnameSchema,
+} from '@daoyuan/publication/domain/shared';
+import {
   type PublicationBuildData,
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPublicationBuilds,
   workshopReleasePublicationObjectLineage,
@@ -30,7 +32,6 @@ import {
   decodePlan,
   exactFence,
   failure,
-  hasLiveFence,
   iso,
   lockPublication,
   mapObject,
@@ -44,7 +45,7 @@ export async function readSealedBuild(
 ): Promise<PublicationPersistenceResult<PublicationBuildState>> {
   const publication = await lockPublication(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
-  if (!exactFence(publication, fence) || !await hasLiveFence(transaction, fence)) {
+  if (!exactFence(publication, fence)) {
     return failure('fence_lost');
   }
   if (publication.objectPlanSealedAt === null) return success(null);
@@ -157,7 +158,6 @@ export async function sealBuild(
   if (!publication) return failure('not_found');
   if (
     !exactFence(publication, record.fence)
-    || !await hasLiveFence(transaction, record.fence)
   ) return failure('fence_lost');
 
   let plan;
@@ -281,8 +281,6 @@ export async function sealBuild(
         blurDataUrl: descriptor.kind === 'asset' ? descriptor.blurDataURL : null,
         status: 'planned' as const,
         updatedByAttemptId: record.fence.attemptId,
-        updatedByGeneration: record.fence.generation,
-        updatedByWorkflowRunId: record.fence.workflowRunId,
         createdAt: sql`statement_timestamp()`,
         updatedAt: sql`statement_timestamp()`,
       };
@@ -293,8 +291,6 @@ export async function sealBuild(
     releasePublicationId: candidateBuild.releasePublicationId,
     plannedReleaseId: candidateBuild.buildPlan.data.plannedReleaseId,
     attemptId: record.fence.attemptId,
-    generation: record.fence.generation,
-    workflowRunId: record.fence.workflowRunId,
     artifactObjectId: candidateBuild.artifactObjectId,
     buildPlanHash: candidateBuild.buildPlanHash,
     buildProfileHash: candidateBuild.buildProfileHash,

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 import { publicWikiRoute } from '@/shared/routing/public-route';
-import { useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { useModalInteractionActions } from '@/features/modal/navigation/ModalInteractionProvider';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import {
@@ -55,7 +55,7 @@ function buildCharacterSequenceEntries(items: ChangelogItem[]): ModalCharacterSe
 }
 
 export function ChangelogModalNavigationState({ items }: { items: ChangelogItem[] }) {
-  const { patchModalInteractionState } = useModalInteraction();
+  const { patchModalInteractionState } = useModalInteractionActions();
   const characterSequenceEntries = useMemo(() => buildCharacterSequenceEntries(items), [items]);
 
   useEffect(() => {

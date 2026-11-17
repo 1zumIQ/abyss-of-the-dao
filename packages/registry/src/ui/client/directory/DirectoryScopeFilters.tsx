@@ -15,26 +15,44 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { ArrowUpCircle, Boxes, CircleCheck, List, Star, type LucideIcon } from 'lucide-react';
+import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
 import type { IsPackageUpdatable } from '@daoyuan/registry/action-slots';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
+import { useFavoritePackages } from '../favorites/use-favorite-packages';
+
 type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
 
-type DirectoryScope = 'all' | 'installed';
-type DirectoryInstalledScope = 'all' | 'updatable';
+const DIRECTORY_SCOPES = ['all', 'installed', 'favorited'] as const;
+const DIRECTORY_INSTALLED_SCOPES = ['all', 'updatable'] as const;
+type DirectoryScope = (typeof DIRECTORY_SCOPES)[number];
+type DirectoryInstalledScope = (typeof DIRECTORY_INSTALLED_SCOPES)[number];
+
+/** Shallow replace keeps scope changes out of Back history while the URL carries them across page returns. */
+const SCOPE_URL_OPTIONS = Object.freeze({ history: 'replace' as const, shallow: true });
+const directoryScopeParser = parseAsStringLiteral(DIRECTORY_SCOPES)
+  .withDefault('all').withOptions(SCOPE_URL_OPTIONS);
+const directoryInstalledScopeParser = parseAsStringLiteral(DIRECTORY_INSTALLED_SCOPES)
+  .withDefault('all').withOptions(SCOPE_URL_OPTIONS);
 
 export interface DirectoryScopeControls {
   scope: DirectoryScope;
   onScopeChange(scope: DirectoryScope): void;
   installedScope?: DirectoryInstalledScope;
   onInstalledScopeChange?(scope: DirectoryInstalledScope): void;
+  /** Installed works among the loaded ones with a newer release; the installed option marks them with a dot. */
+  updatableCount?: number;
 }
 
 type ScopeItem = Readonly<{ packageId: string; latestRelease: { version: string } }>;
 
-/** Directory scope is an in-session display filter over loaded items. It does not change URL state or Registry queries. */
+/**
+ * Directory scope is a display filter over loaded items. It lives in the URL (`scope`, `installed`) so returning
+ * from a package page restores it, but it never changes Registry queries. The favorited scope reads this
+ * browser's favorites, which are empty until the client has read storage.
+ */
 export function useDirectoryScope<Item extends ScopeItem>(
   items: readonly Item[],
   installedPackageIds: ReadonlySet<string>,
@@ -45,23 +63,32 @@ export function useDirectoryScope<Item extends ScopeItem>(
   onScopeChange: (scope: DirectoryScope) => void;
   onInstalledScopeChange: (scope: DirectoryInstalledScope) => void;
   visibleItems: readonly Item[];
+  updatableCount: number;
 } {
-  const [scope, setScope] = useState<DirectoryScope>('all');
-  const [installedScope, setInstalledScope] = useState<DirectoryInstalledScope>('all');
+  const [scope, setScopeState] = useQueryState('scope', directoryScopeParser);
+  const [installedScope, setInstalledScopeState] = useQueryState('installed', directoryInstalledScopeParser);
+  const setScope = useCallback((next: DirectoryScope) => { void setScopeState(next); }, [setScopeState]);
+  const setInstalledScope = useCallback((next: DirectoryInstalledScope) => {
+    void setInstalledScopeState(next);
+  }, [setInstalledScopeState]);
+  const favoritePackageIds = useFavoritePackages().packageIds;
+  const updatableItems = useMemo(() => items.filter((item) => (
+    installedPackageIds.has(item.packageId)
+    && isPackageUpdatable(item.packageId, item.latestRelease.version) === true
+  )), [installedPackageIds, isPackageUpdatable, items]);
   const visibleItems = useMemo(() => {
+    if (scope === 'favorited') return items.filter((item) => favoritePackageIds.has(item.packageId));
     if (scope !== 'installed') return items;
-    return items.filter((item) => (
-      installedPackageIds.has(item.packageId)
-      && (installedScope !== 'updatable'
-        || isPackageUpdatable(item.packageId, item.latestRelease.version) === true)
-    ));
-  }, [installedPackageIds, installedScope, isPackageUpdatable, items, scope]);
+    if (installedScope === 'updatable') return updatableItems;
+    return items.filter((item) => installedPackageIds.has(item.packageId));
+  }, [favoritePackageIds, installedPackageIds, installedScope, items, scope, updatableItems]);
   return {
     scope,
     installedScope,
     onScopeChange: setScope,
     onInstalledScopeChange: setInstalledScope,
     visibleItems,
+    updatableCount: updatableItems.length,
   };
 }
 
@@ -71,8 +98,16 @@ export function useDirectoryScope<Item extends ScopeItem>(
  */
 export function directoryScopeEmptyState(
   scope: DirectoryScope,
-  installedScope: DirectoryInstalledScope, t: MessageTranslator = englishTranslation
+  installedScope: DirectoryInstalledScope, t: MessageTranslator = englishTranslation,
+  /** Whether a query, type or theme narrows the scope; favorites then say so instead of "none yet". */
+  filtersActive = false,
 ): Readonly<{ title: string; description: string }> | null {
+  if (scope === 'favorited') {
+    return {
+      title: t(filtersActive ? "no_favorited_content_under_the_current_filters" : "no_favorited_content_yet"),
+      description: t("select_the_star_on_a_work_to_keep_it_here"),
+    };
+  }
   if (scope !== 'installed') return null;
   return installedScope === 'updatable'
     ? { title: t("no_updates_available_under_the_current_filters"), description: t("content_appears_here_when_an_installed_extension_releases_a_new_versio") }
@@ -82,9 +117,8 @@ export function directoryScopeEmptyState(
 const SCOPE_OPTIONS = [
   { value: 'all', label: "all_works", icon: Boxes },
   { value: 'installed', label: "installed", icon: CircleCheck },
+  { value: 'favorited', label: "favorited", icon: Star },
 ] as const;
-
-const FAVORITES_OPTION = { label: "favorited", icon: Star, title: "favorites_are_not_available_yet" } as const;
 
 /**
  * Compact layouts use icons, retaining accessible labels. Keep them legible at 0.75rem and use a distinct glyph
@@ -101,15 +135,19 @@ const INSTALLED_SCOPE_OPTIONS = [
  * option holds the group's tab stop. Compact layouts replace the label with
  * the icon and keep the accessible name.
  */
-function ScopeOption({ label, icon: Icon, checked, tabbable, className, disabled, title, compact = false, onSelect, onKeyDown, optionRef }: Readonly<{
+function ScopeOption({ label, accessibleLabel = label, icon: Icon, checked, tabbable, className, compact = false, fillWhenChecked = false, marked = false, onSelect, onKeyDown, optionRef }: Readonly<{
   label: string;
+  /** The option's name when it says more than its visible label, such as how many updates wait. */
+  accessibleLabel?: string;
   icon: LucideIcon;
   checked: boolean;
   tabbable: boolean;
   className: string;
-  disabled?: boolean;
-  title?: string;
   compact?: boolean;
+  /** A glyph that fills while its option is chosen, as the favorites star does. */
+  fillWhenChecked?: boolean;
+  /** Draws the gold dot after the label. */
+  marked?: boolean;
   onSelect?: () => void;
   onKeyDown?(event: ReactKeyboardEvent<HTMLButtonElement>): void;
   optionRef?(node: HTMLButtonElement | null): void;
@@ -119,17 +157,16 @@ function ScopeOption({ label, icon: Icon, checked, tabbable, className, disabled
       type="button"
       role="radio"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={accessibleLabel}
       className={className}
-      disabled={disabled}
-      title={title}
       tabIndex={tabbable ? 0 : -1}
       ref={optionRef}
       onClick={onSelect}
       onKeyDown={onKeyDown}
     >
-      <Icon aria-hidden="true" />
+      <Icon aria-hidden="true" fill={fillWhenChecked && checked ? 'currentColor' : 'none'} />
       {compact ? null : <span>{label}</span>}
+      {marked && !compact ? <span className="c-directory-scope__dot" aria-hidden="true" /> : null}
     </button>
   );
 }
@@ -145,6 +182,7 @@ export function DirectoryScopeFilters({
   onScopeChange,
   installedScope = 'all',
   onInstalledScopeChange,
+  updatableCount = 0,
   compact = false,
 }: DirectoryScopeControls & { compact?: boolean }) {
   const t = useTranslations(registryMessages);
@@ -204,6 +242,20 @@ export function DirectoryScopeFilters({
     event: ReactKeyboardEvent<HTMLButtonElement>,
     currentIndex: number,
   ): void => {
+    // Arrowing past either end of the sub options leaves the installed cell
+    // for its level-1 neighbor, so every scope stays reachable by keyboard.
+    const neighbor = event.key === 'ArrowLeft' && currentIndex === 0 ? -1
+      : event.key === 'ArrowRight' && currentIndex === INSTALLED_SCOPE_OPTIONS.length - 1 ? 1
+        : 0;
+    if (neighbor !== 0) {
+      const installedIndex = SCOPE_OPTIONS.findIndex((option) => option.value === 'installed');
+      const next = SCOPE_OPTIONS[installedIndex + neighbor];
+      if (!next) return;
+      event.preventDefault();
+      onScopeChange(next.value);
+      scopeButtons.current.get(next.value)?.focus({ preventScroll: true });
+      return;
+    }
     const nextIndex = resolveRovingFocusIndex(
       event.key,
       currentIndex,
@@ -224,8 +276,7 @@ export function DirectoryScopeFilters({
       aria-label={t("directory_scope")}
       data-scope={scope}
       style={{
-        /* The two selectable scopes plus the disabled favorites placeholder. */
-        '--scope-control-count': SCOPE_OPTIONS.length + 1,
+        '--scope-control-count': SCOPE_OPTIONS.length,
         /* Leads the list controls; the sort capsule follows it on the shared entrance timeline. */
         '--app-entrance-segment-index': 0,
       } as CSSProperties}
@@ -233,11 +284,12 @@ export function DirectoryScopeFilters({
       {SCOPE_OPTIONS.map((option, optionIndex) => {
         const active = scope === option.value;
         const installed = option.value === 'installed';
-        // Roving tabindex, one stop per group: the level-1 group always stops
-        // at its first option, because the checked installed radio fades out
-        // while the sub options are expanded. The checked sub option carries
-        // the second stop.
-        const tabbable = optionIndex === 0;
+        const updatesWaiting = installed && updatableCount > 0;
+        // Roving tabindex, one stop per group: the level-1 group stops at the
+        // checked option, except installed, whose radio fades out while its
+        // sub options are expanded; then the first option keeps the stop and
+        // the checked sub option carries the second.
+        const tabbable = scope === 'installed' ? optionIndex === 0 : active;
         return (
           <div
             key={option.value}
@@ -246,11 +298,16 @@ export function DirectoryScopeFilters({
           >
             <ScopeOption
               label={t(option.label)}
+              accessibleLabel={updatesWaiting
+                ? t("installed_with_updates_value", { value1: updatableCount })
+                : undefined}
+              marked={updatesWaiting && !active}
               icon={option.icon}
               checked={active}
               tabbable={tabbable}
               className="c-directory-scope__option"
               compact={compact}
+              fillWhenChecked={option.value === 'favorited'}
               optionRef={(node) => {
                 if (node) scopeButtons.current.set(option.value, node);
                 else scopeButtons.current.delete(option.value);
@@ -322,18 +379,6 @@ export function DirectoryScopeFilters({
           </div>
         );
       })}
-      <div className="c-directory-scope__cell">
-        <ScopeOption
-          label={t(FAVORITES_OPTION.label)}
-          icon={FAVORITES_OPTION.icon}
-          title={t(FAVORITES_OPTION.title)}
-          disabled
-          checked={false}
-          tabbable={false}
-          className="c-directory-scope__option"
-          compact={compact}
-        />
-      </div>
     </div>
   );
 }

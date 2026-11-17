@@ -1,9 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { zoneOfPathname } from '@daoyuan/content/zones';
+
 import {
   createRegistryLosslessCanonicalWireSchema,
+  REGISTRY_CURRENT_PATHNAME_V1,
+  REGISTRY_DISCOVERY_PATH_V1,
+  registryIndexPathnameSchemaV1,
+  registryIndexPathnameV1,
+  registryOpeningDirectoryPathnameV1,
 } from './authority';
+import { registryOpeningDirectoryPathnameSchemaV1 } from './snapshot-common';
+
+describe('Workshop Registry object pathnames', () => {
+  const sha256 = 'a'.repeat(64);
+
+  it('keeps the shipped V1 pathnames, served inside the Workshop zone', () => {
+    expect(REGISTRY_CURRENT_PATHNAME_V1).toBe('workshop-static/registry/v1/current.json');
+    expect(REGISTRY_DISCOVERY_PATH_V1).toBe('/workshop-static/registry/v1/current.json');
+    expect(registryIndexPathnameV1(sha256)).toBe(`workshop-static/registry/v1/indexes/${sha256}.json`);
+    expect(registryOpeningDirectoryPathnameV1(sha256))
+      .toBe(`workshop-static/registry/v1/opening-directories/${sha256}.json`);
+    expect(zoneOfPathname(REGISTRY_DISCOVERY_PATH_V1)).toBe('workshop');
+  });
+
+  it('accepts only the hash-addressed pathnames it builds', () => {
+    expect(registryIndexPathnameSchemaV1.safeParse(registryIndexPathnameV1(sha256)).success).toBe(true);
+    expect(registryOpeningDirectoryPathnameSchemaV1.safeParse(
+      registryOpeningDirectoryPathnameV1(sha256),
+    ).success).toBe(true);
+    expect(registryIndexPathnameSchemaV1.safeParse(
+      registryIndexPathnameV1(sha256).replace('.json', 'xjson'),
+    ).success).toBe(false);
+    expect(registryOpeningDirectoryPathnameSchemaV1.safeParse(
+      registryIndexPathnameV1(sha256),
+    ).success).toBe(false);
+  });
+});
 
 describe('Workshop Registry lossless canonical wire schema', () => {
   it('preserves domain issue paths', () => {

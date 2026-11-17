@@ -23,6 +23,7 @@ const femalePortrait = { url: '/portraits/lin-female.webp', width: 720, height: 
 
 const characters: GalleryCharacter[] = [{
   id: 1,
+  entryId: 'wiki:1',
   name: '林若悠',
   aliases: ['若悠'],
   affiliation: '玉灵宫',
@@ -36,12 +37,13 @@ const characters: GalleryCharacter[] = [{
   femalePortrait,
 }];
 
+const SOURCE = { kind: 'builtin', version: 'v51' } as const;
 const characterSequenceEntries: [] = [];
 const getGalleryModalRouteScope = () => ({ backgroundSearch: '?q=%E6%9E%97' });
 
 function OpeningProbe({ consumePendingTarget }: { consumePendingTarget: () => string | undefined }) {
   useGalleryPendingModalTargetOpening({
-    version: 'v51',
+    source: SOURCE,
     characters,
     characterSequenceEntries,
     getGalleryModalRouteScope,

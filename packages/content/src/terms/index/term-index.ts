@@ -1,5 +1,6 @@
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
-import { characterCardSummary, type CharacterRecord } from '@daoyuan/content/character/domain';
+import { characterCardSummary } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
@@ -14,7 +15,6 @@ export type BuildTermIndexInput = {
   appOrigin: string;
   characters: readonly CharacterRecord[];
   loreEntries: readonly LoreRecord[];
-  summariesById?: Readonly<Record<string, string>>;
 };
 
 export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
@@ -23,10 +23,10 @@ export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
   const appOrigin = normalizeOrigin(input.appOrigin);
   const characterRecords = input.characters
     .filter((character) => character.enabled)
-    .map((character) => buildCharacterTermRecord(input.version, appOrigin, character, input.summariesById));
+    .map((character) => buildCharacterTermRecord(input.version, appOrigin, character));
   const loreRecords = input.loreEntries
     .filter((entry) => entry.enabled)
-    .map((entry) => buildLoreTermRecord(input.version, appOrigin, entry, input.summariesById));
+    .map((entry) => buildLoreTermRecord(input.version, appOrigin, entry));
 
   return {
     sourceVersion: input.version,
@@ -42,7 +42,6 @@ function buildCharacterTermRecord(
   version: ConcreteVersionKey,
   origin: string,
   character: CharacterRecord,
-  summariesById: BuildTermIndexInput['summariesById'],
 ): TermRecord {
   const path = characterPath(version, character.name);
   const id = `character:${character.name}`;
@@ -51,7 +50,7 @@ function buildCharacterTermRecord(
     kind: 'character',
     title: character.name,
     terms: uniqueTerms([character.name, ...character.aliases]),
-    summary: summariesById?.[id] ?? characterCardSummary(character),
+    summary: characterCardSummary(character),
     href: absoluteUrl(origin, path),
     embedHref: absoluteUrl(origin, `/embed${path}`),
     priority: 10,
@@ -64,7 +63,6 @@ function buildLoreTermRecord(
   version: ConcreteVersionKey,
   origin: string,
   entry: LoreRecord,
-  summariesById: BuildTermIndexInput['summariesById'],
 ): TermRecord {
   const path = loreEntryPath(version, entry);
   const id = `lore:${entry.category}:${entry.id}`;
@@ -75,7 +73,7 @@ function buildLoreTermRecord(
     kind: 'lore',
     title: entry.title,
     terms: uniqueTerms([entry.title, ...entry.keys]),
-    summary: summariesById?.[id] ?? fallbackSummary,
+    summary: fallbackSummary,
     href: absoluteUrl(origin, path),
     embedHref: absoluteUrl(origin, `/embed${path}`),
     category: entry.category,

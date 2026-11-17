@@ -3,9 +3,22 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
+} from '@daoyuan/database/testing/workshop/pglite';
+import {
   readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+} from '@daoyuan/database/tooling/workshop/local-pglite';
+
+// Guard triggers RAISE SQLSTATE 23514 without a constraint name, so the raising
+// trigger function (PostgreSQL's error context) names the guard; constraint
+// violations carry their SQLSTATE and constraint name.
+const guardTriggerRejection = (functionName: string) => ({
+  code: '23514',
+  where: expect.stringContaining(`function ${functionName}(`),
+});
+const checkViolation = (constraint: string) => ({ code: '23514', constraint });
+const uniqueViolation = (constraint: string) => ({ code: '23505', constraint });
+const foreignKeyViolation = (constraint: string) => ({ code: '23503', constraint });
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -104,10 +117,10 @@ describe('Workshop PostgreSQL foundation', () => {
         'dsk_v1_${'e'.repeat(64)}', 'pub_v1_${'e'.repeat(32)}',
         'invalid', 'Invalid', -1
       )
-    `)).rejects.toThrow('workshop_publisher_profiles_security_revision_range');
+    `)).rejects.toMatchObject(checkViolation('workshop_publisher_profiles_security_revision_range'));
     await expect(database.exec(
       `update workshop_packages set slug = 'renamed' where package_record_id = '${packageRecordId}'`,
-    )).rejects.toThrow('Workshop package identity is immutable');
+    )).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_identity'));
   });
 
   it('enforces package availability as a monotonic state machine', async () => {
@@ -138,9 +151,7 @@ describe('Workshop PostgreSQL foundation', () => {
         $1, $2, $1, statement_timestamp(), statement_timestamp(),
         1, statement_timestamp()
       )
-    `, [profileId, publisherId])).rejects.toThrow(
-      'Workshop package must start active at availability revision zero',
-    );
+    `, [profileId, publisherId])).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_availability'));
 
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
@@ -154,9 +165,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_packages
       set availability_revision = availability_revision + 2
       where package_record_id = $1
-    `, [packageRecordId])).rejects.toThrow(
-      'Workshop package availability tuple is immutable without a state transition',
-    );
+    `, [packageRecordId])).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_availability'));
 
     await expect(database.query(`
       with transition as (
@@ -175,9 +184,7 @@ describe('Workshop PostgreSQL foundation', () => {
         updated_at = transition.changed_at
       from transition
       where package.package_record_id = $1
-    `, [packageRecordId, profileId])).rejects.toThrow(
-      'Invalid Workshop package availability transition',
-    );
+    `, [packageRecordId, profileId])).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_availability'));
 
     await database.query(`
       with transition as (
@@ -221,9 +228,7 @@ describe('Workshop PostgreSQL foundation', () => {
         availability_revision = availability_revision + 1,
         updated_at = availability_updated_at
       where package_record_id = $1
-    `, [packageRecordId])).rejects.toThrow(
-      'Invalid Workshop package availability transition',
-    );
+    `, [packageRecordId])).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_availability'));
 
     await database.query(`
       with transition as (
@@ -293,9 +298,7 @@ describe('Workshop PostgreSQL foundation', () => {
           availability_updated_at = availability_updated_at + interval '1 millisecond',
           updated_at = availability_updated_at + interval '1 millisecond'
         where package_record_id = $1
-      `, [packageRecordId])).rejects.toThrow(
-        'workshop_packages_availability_revision_range',
-      );
+      `, [packageRecordId])).rejects.toMatchObject(checkViolation('workshop_packages_availability_revision_range'));
     });
   });
 
@@ -310,6 +313,33 @@ describe('Workshop PostgreSQL foundation', () => {
     expect(indexes.rows[0]?.indexdef).toMatch(
       /\(package_record_id, created_at\)$/u,
     );
+  });
+
+  it('keeps release-scoped publication keys unique while package images share one key', async () => {
+    const indexes = await database.query<{ indexname: string; indexdef: string }>(`
+      select indexname, indexdef
+      from pg_indexes
+      where schemaname = 'public'
+        and tablename in ('workshop_release_publication_objects', 'workshop_blob_cleanup_items')
+        and indexdef like '%(environment, store_identity, pathname)%'
+      order by indexname
+    `);
+    expect(indexes.rows.map(({ indexname }) => indexname)).toEqual([
+      'workshop_blob_cleanup_items_release_destination_unique',
+      'workshop_release_publication_objects_release_destination_unique',
+      'workshop_release_publication_objects_shared_image_idx',
+    ]);
+    const definition = (name: string) => indexes.rows.find(({ indexname }) => indexname === name)?.indexdef;
+    for (const name of [
+      'workshop_blob_cleanup_items_release_destination_unique',
+      'workshop_release_publication_objects_release_destination_unique',
+    ]) {
+      expect(definition(name)).toMatch(/^CREATE UNIQUE INDEX /u);
+      expect(definition(name)).toMatch(/WHERE \(split_part\(pathname, '\/'::text, 3\) = 'releases'::text\)$/u);
+    }
+    expect(definition('workshop_release_publication_objects_shared_image_idx')).toMatch(/^CREATE INDEX /u);
+    expect(definition('workshop_release_publication_objects_shared_image_idx'))
+      .toMatch(/WHERE \(split_part\(pathname, '\/'::text, 3\) = 'assets'::text\)$/u);
   });
 
   it('allows legacy profiles without a Discord ID and enforces unique bindings', async () => {
@@ -338,9 +368,7 @@ describe('Workshop PostgreSQL foundation', () => {
     await expect(database.query(`
       update workshop_publisher_profiles set discord_account_id = $2
       where profile_id = $1
-    `, [legacyProfileId, discordAccountId])).rejects.toThrow(
-      'workshop_publisher_profiles_discord_account_id_unique',
-    );
+    `, [legacyProfileId, discordAccountId])).rejects.toMatchObject(uniqueViolation('workshop_publisher_profiles_discord_account_id_unique'));
   });
 
   it('rotates subject lookup keys without permitting profile replacement', async () => {
@@ -368,10 +396,10 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_publisher_profiles
       set publisher_id = 'pub_v2_${'e'.repeat(32)}'
       where profile_id = '${isolatedProfileId}'
-    `)).rejects.toThrow('Workshop publisher identity is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_profile_identity'));
     await expect(database.exec(`
       delete from workshop_publisher_profiles where profile_id = '${isolatedProfileId}'
-    `)).rejects.toThrow('Workshop publisher profile identity is permanent');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_profile_identity'));
   });
 
   it('enforces one unfinished version workflow per package', async () => {
@@ -381,7 +409,7 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789ac0', '${packageRecordId}', '${profileId}'
       )
-    `)).rejects.toThrow('workshop_package_version_workflows_active_package_unique');
+    `)).rejects.toMatchObject(uniqueViolation('workshop_package_version_workflows_active_package_unique'));
   });
 
   it('keeps package creation request identity immutable', async () => {
@@ -389,49 +417,26 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_package_creation_intents
       set command_hash = '${'b'.repeat(64)}'
       where created_by_profile_id = '${profileId}' and client_request_id = '${workItemId}'
-    `)).rejects.toThrow('Workshop package creation intent identity is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_creation_intent'));
     await expect(database.exec(`
       update workshop_package_creation_intents
       set package_record_id = null, work_item_id = null
       where created_by_profile_id = '${profileId}' and client_request_id = '${workItemId}'
-    `)).rejects.toThrow('Workshop package creation intent result is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_creation_intent'));
     await expect(database.exec(`
       delete from workshop_package_creation_intents
       where created_by_profile_id = '${profileId}' and client_request_id = '${workItemId}'
-    `)).rejects.toThrow('Workshop package creation intent is permanent');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_creation_intent'));
   });
 
-  it('requires a creation intent to address its actor-owned workflow and Draft', async () => {
-    const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789ac8';
-    await database.exec(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
-      ) values (
-        '${otherProfileId}', 'dsk_v1_${'f'.repeat(64)}',
-        'pub_v1_${'f'.repeat(32)}', 'other', 'Other'
-      )
-    `);
-    await expect(database.exec(`
-      insert into workshop_package_creation_intents (
-        created_by_profile_id, client_request_id, command_hash,
-        package_record_id, work_item_id
-      ) values (
-        '${otherProfileId}', '01890d57-02d8-7cc1-98a1-123456789ac9',
-        '${'b'.repeat(64)}', '${packageRecordId}', '${workItemId}'
-      )
-    `)).rejects.toThrow(
-      'Workshop package creation intent requires its actor-owned workflow and Draft',
-    );
+  it('requires a creation intent to record its created workflow', async () => {
     await expect(database.exec(`
       insert into workshop_package_creation_intents (
         created_by_profile_id, client_request_id, command_hash
       ) values (
         '${profileId}', '01890d57-02d8-7cc1-98a1-123456789aca', '${'b'.repeat(64)}'
       )
-    `)).rejects.toThrow(
-      'Workshop package creation intent requires its actor-owned workflow and Draft',
-    );
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_package_creation_intent'));
   });
 
   it('enforces exact revision increments and freezes content permanently', async () => {
@@ -439,7 +444,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_authoring_drafts
       set content_hash = '${'d'.repeat(64)}', payload_bytes = 45
       where draft_id = '${draftId}'
-    `)).rejects.toThrow('must increment revision exactly once');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_draft_update'));
 
     await database.exec(`
       begin;
@@ -470,7 +475,7 @@ describe('Workshop PostgreSQL foundation', () => {
           content_hash = '${'e'.repeat(64)}', payload_bytes = 43,
           updated_at = now()
       where draft_id = '${draftId}'
-    `)).rejects.toThrow('Frozen Workshop drafts are immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_draft_update'));
   });
 
   it('rejects authoring number-mode bigints outside the JavaScript integer boundary', async () => {
@@ -497,12 +502,12 @@ describe('Workshop PostgreSQL foundation', () => {
         update workshop_authoring_drafts
         set revision = 9007199254740992
         where draft_id = '${draftId}'
-      `)).rejects.toThrow('workshop_authoring_drafts_revision_nonnegative');
+      `)).rejects.toMatchObject(checkViolation('workshop_authoring_drafts_revision_nonnegative'));
       await expect(database.exec(`
         update workshop_authoring_drafts
         set payload_bytes = 9007199254740992
         where draft_id = '${draftId}'
-      `)).rejects.toThrow('workshop_authoring_drafts_payload_bytes_nonnegative');
+      `)).rejects.toMatchObject(checkViolation('workshop_authoring_drafts_payload_bytes_nonnegative'));
     });
   });
 
@@ -520,10 +525,10 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_security_audit_events
       set event_type = 'rewritten'
       where event_id = '${eventId}'
-    `)).rejects.toThrow('Workshop security audit event history is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_security_audit_event_mutation'));
     await expect(database.exec(`
       delete from workshop_security_audit_events where event_id = '${eventId}'
-    `)).rejects.toThrow('Workshop security audit event history is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_security_audit_event_mutation'));
   });
 
   it('allows one chronological role revocation but preserves all grant history', async () => {
@@ -538,7 +543,7 @@ describe('Workshop PostgreSQL foundation', () => {
       set revoked_at = granted_at - interval '1 second',
           revoked_by_profile_id = '${profileId}'
       where role_grant_id = '${grantId}'
-    `)).rejects.toThrow('workshop_role_grants_revoked_after_granted');
+    `)).rejects.toMatchObject(checkViolation('workshop_role_grants_revoked_after_granted'));
     await database.exec(`
       update workshop_role_grants
       set revoked_at = now(), revoked_by_profile_id = '${profileId}'
@@ -546,17 +551,17 @@ describe('Workshop PostgreSQL foundation', () => {
     `);
     await expect(database.exec(`
       update workshop_role_grants set role = 'moderator' where role_grant_id = '${grantId}'
-    `)).rejects.toThrow('role grant identity is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_role_grant_update'));
     await expect(database.exec(`
       delete from workshop_role_grants where role_grant_id = '${grantId}'
-    `)).rejects.toThrow('Workshop role grant history is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_role_grant_update'));
     await expect(database.exec(`
       insert into workshop_role_grants (
         role_grant_id, profile_id, role, grant_source
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789ac2', '${profileId}', 'admin', 'bootstrap'
       )
-    `)).rejects.toThrow('workshop_role_grants_bootstrap_once_unique');
+    `)).rejects.toMatchObject(uniqueViolation('workshop_role_grants_bootstrap_once_unique'));
   });
 
   it('uses the absolute upload deadline as the only normalization lifetime', async () => {
@@ -565,56 +570,38 @@ describe('Workshop PostgreSQL foundation', () => {
         insert into workshop_image_upload_intents (
           upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
           environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-          private_object_id, lease_id, lease_acquired_at, attempt_count,
-          upload_deadline_at, created_at
-        ) values (
-          '01890d57-02d8-7cc1-98a1-123456789a31',
-          '01890d57-02d8-7cc1-98a1-123456789a32', '${profileId}',
-          '${packageRecordId}', '${draftId}', 'preview', 'processing', 1024, 'image/png',
-          ${normalizedImageReservationBytes},
-          '01890d57-02d8-7cc1-98a1-123456789a33',
-          '01890d57-02d8-7cc1-98a1-123456789a34',
-          statement_timestamp() + interval '3 minutes', 1,
-          statement_timestamp() + interval '3 minutes', statement_timestamp()
-        )
-      `)).rejects.toThrow('workshop_upload_intents_lease_shape');
-
-      await expect(database.exec(`
-        insert into workshop_image_upload_intents (
-          upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-          environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-          private_object_id, attempt_count, upload_deadline_at, ready_at,
+          private_object_id, upload_deadline_at, ready_at,
           quota_released_at, created_at
         ) values (
           '01890d57-02d8-7cc1-98a1-123456789a35',
           '01890d57-02d8-7cc1-98a1-123456789a36', '${profileId}',
           '${packageRecordId}', '${draftId}', 'preview', 'ready', 1024, 'image/png', 0,
-          '01890d57-02d8-7cc1-98a1-123456789a37', 1,
+          '01890d57-02d8-7cc1-98a1-123456789a37',
           statement_timestamp() + interval '3 minutes',
           statement_timestamp() + interval '3 minutes', statement_timestamp(),
           statement_timestamp()
         )
-      `)).rejects.toThrow('workshop_upload_intents_deadline');
+      `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_deadline'));
 
       await expect(database.exec(`
         insert into workshop_image_upload_intents (
           upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
           environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-          private_object_id, attempt_count, upload_deadline_at, ready_at,
+          private_object_id, upload_deadline_at, ready_at,
           attachment_fingerprint, attached_asset_id, attached_draft_revision, attached_at,
           quota_released_at, created_at
         ) values (
           '01890d57-02d8-7cc1-98a1-123456789a38',
           '01890d57-02d8-7cc1-98a1-123456789a39', '${profileId}',
           '${packageRecordId}', '${draftId}', 'preview', 'attached', 1024, 'image/png', 0,
-          '01890d57-02d8-7cc1-98a1-123456789a3a', 1,
+          '01890d57-02d8-7cc1-98a1-123456789a3a',
           statement_timestamp() + interval '3 minutes',
           statement_timestamp() + interval '2 minutes', '${'a'.repeat(64)}',
           '01890d57-02d8-7cc1-98a1-123456789a3b', 1,
           statement_timestamp() + interval '3 minutes', statement_timestamp(),
           statement_timestamp()
         )
-      `)).rejects.toThrow('workshop_upload_intents_deadline');
+      `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_deadline'));
     });
   });
 
@@ -630,14 +617,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        private_object_id,
         upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
         'preview', 'processing', 1024, 'image/png', ${normalizedImageReservationBytes},
-        '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ad9',
-        now(), 1,
+        '${privateObjectId}',
         now() + interval '3 minutes'
       );
       update workshop_profile_usage
@@ -669,7 +655,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
       set state = 'ready',
-          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where upload_intent_id = '${uploadIntentId}';
@@ -699,9 +684,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_private_image_objects
       set blur_data_url = 'data:image/webp;base64,AAAB'
       where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow(
-      'Workshop private image identity and normalized metadata are immutable',
-    );
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_private_image_object_update'));
 
     const attachmentFingerprint = '7'.repeat(64);
     await database.exec(`
@@ -716,7 +699,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_image_upload_intents
       set attachment_fingerprint = '${'6'.repeat(64)}'
       where upload_intent_id = '${uploadIntentId}'
-    `)).rejects.toThrow('attachment result is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_image_upload_intent_update'));
 
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
@@ -730,58 +713,23 @@ describe('Workshop PostgreSQL foundation', () => {
         '01890d57-02d8-7cc1-98a1-123456789ad7',
         now() + interval '3 minutes'
       )
-    `)).rejects.toThrow('workshop_upload_intents_owner_request_unique');
-
-    const otherPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789adb';
-    const otherWorkItemId = '01890d57-02d8-7cc1-98a1-123456789adc';
-    const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789add';
-    await database.exec(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
-      ) values (
-        '${otherPackageRecordId}', 'mod', 'other', '${profileId}', '${publisherId}', '${profileId}'
-      );
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, created_by_profile_id
-      ) values (
-        '${otherWorkItemId}', '${otherPackageRecordId}', '${profileId}'
-      );
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-        created_by_profile_id, updated_by_profile_id
-      ) values (
-        '${otherDraftId}', '${otherWorkItemId}', '{"schemaVersion":1,"data":{}}',
-        '${'8'.repeat(64)}', 29, '${profileId}', '${profileId}'
-      );
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values (
-        '${otherPackageRecordId}', '${otherWorkItemId}', '${profileId}', 29
-      );
-    `);
-    await expect(database.exec(`
-      insert into workshop_draft_private_image_references (
-        draft_id, asset_id, private_object_id, package_record_id
-      ) values (
-        '${otherDraftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}'
-      )
-    `)).rejects.toThrow('current editable allocation');
+    `)).rejects.toMatchObject(uniqueViolation('workshop_upload_intents_owner_request_unique'));
 
     await expect(database.exec(`
       update workshop_draft_private_image_references
       set private_object_id = '${privateObjectId}'
       where draft_id = '${draftId}' and asset_id = '${assetId}'
-    `)).rejects.toThrow('Workshop immutable row cannot be updated');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_row_update'));
     await expect(database.exec(`
       update workshop_private_image_objects
       set reference_count = 2
       where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow('references own the reference count');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_private_image_object_update'));
     await expect(database.exec(`
       update workshop_private_image_objects
-      set state = 'pending_delete', pending_delete_at = now(), delete_next_attempt_at = now()
+      set state = 'pending_delete', pending_delete_at = now()
       where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow();
+    `)).rejects.toMatchObject(checkViolation('workshop_private_images_reference_shape'));
 
     await database.exec(`
       delete from workshop_draft_private_image_references
@@ -811,37 +759,23 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       update workshop_private_image_objects
       set state = 'pending_delete', pending_delete_at = unreferenced_at,
-          delete_next_attempt_at = unreferenced_at,
           updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}';
     `);
 
     await expect(database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789ad8',
-          delete_attempt_count = 1
-      where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow('workshop_private_images_delete_lease_shape');
-
-    await expect(database.exec(`
       insert into workshop_draft_private_image_references (
         draft_id, asset_id, private_object_id, package_record_id
       ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}')
-    `)).rejects.toThrow('not active and referenceable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_sync_private_image_reference_count'));
     await expect(database.exec(`
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = pending_delete_at + interval '1 minute',
-          delete_next_attempt_at = null, updated_at = clock_timestamp()
+          updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow('current delete lease');
+    `)).rejects.toMatchObject(checkViolation('workshop_private_images_quota_release_shape'));
     await database.exec(`
       begin;
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789ad8',
-          delete_lease_acquired_at = pending_delete_at + interval '1 second',
-          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
-          delete_attempt_count = 1, updated_at = clock_timestamp()
-      where private_object_id = '${privateObjectId}';
       update workshop_profile_usage
       set unpublished_private_blob_bytes = unpublished_private_blob_bytes - 4096,
           updated_at = clock_timestamp()
@@ -849,8 +783,6 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = pending_delete_at + interval '1 minute',
           quota_released_at = pending_delete_at + interval '1 minute',
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_next_attempt_at = null,
           updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}';
       commit;
@@ -858,35 +790,20 @@ describe('Workshop PostgreSQL foundation', () => {
     await expect(database.exec(`
       delete from workshop_private_image_objects
       where private_object_id = '${privateObjectId}'
-    `)).rejects.toThrow('Workshop immutable row cannot be updated');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_row_update'));
 
     await expect(database.exec(`
       update workshop_profile_usage
       set unpublished_private_blob_bytes = 134217728,
           private_blob_reserved_bytes = 1
       where profile_id = '${profileId}'
-    `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
+    `)).rejects.toMatchObject(checkViolation('workshop_profile_usage_private_blob_total_range'));
   });
 
   it('reconciles bounded upload reservations and preserves immutable facts', async () => {
     const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ba0';
     const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ba1';
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ba2';
-
-    await expect(database.exec(`
-      insert into workshop_image_upload_intents (
-        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, upload_deadline_at
-      ) values (
-        '01890d57-02d8-7cc1-98a1-123456789ba3',
-        '01890d57-02d8-7cc1-98a1-123456789ba4', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
-        ${imageUploadPeakReservationBytes(1024)},
-        '01890d57-02d8-7cc1-98a1-123456789ba5',
-        now() + interval '3 minutes'
-      )
-    `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
 
     await database.exec(`
       begin;
@@ -928,7 +845,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_image_upload_intents
       set declared_byte_length = 2048
       where upload_intent_id = '${uploadIntentId}'
-    `)).rejects.toThrow('Workshop image upload intent identity is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_image_upload_intent_update'));
 
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
@@ -942,7 +859,7 @@ describe('Workshop PostgreSQL foundation', () => {
         1024, '01890d57-02d8-7cc1-98a1-123456789ba8',
         now() + interval '3 minutes'
       )
-    `)).rejects.toThrow('workshop_upload_intents_kind_reserved_bytes');
+    `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_kind_reserved_bytes'));
 
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
@@ -957,7 +874,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '01890d57-02d8-7cc1-98a1-123456789bab',
         now() + interval '3 minutes 1 second'
       )
-    `)).rejects.toThrow('workshop_upload_intents_deadline');
+    `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_deadline'));
   });
 
   it('shares content-addressed entry-content objects under their own invariants', async () => {
@@ -993,8 +910,7 @@ describe('Workshop PostgreSQL foundation', () => {
         where profile_id = '${profileId}';
         commit;
         update workshop_image_upload_intents
-        set state = 'processing', lease_id = '${input.clientRequestId.slice(0, -2)}ff',
-            lease_acquired_at = now(), attempt_count = 1, updated_at = now()
+        set state = 'processing', updated_at = now()
         where upload_intent_id = '${input.uploadIntentId}';
       `);
     }
@@ -1035,8 +951,7 @@ describe('Workshop PostgreSQL foundation', () => {
         where private_object_id = '${input.privateObjectId}';
         update workshop_image_upload_intents
         set state = 'ready', resolved_private_object_id = '${input.privateObjectId}',
-            lease_id = null, lease_acquired_at = null,
-            ready_at = statement_timestamp(), updated_at = statement_timestamp()
+              ready_at = statement_timestamp(), updated_at = statement_timestamp()
         where upload_intent_id = '${input.uploadIntentId}';
         commit;
       `);
@@ -1067,7 +982,7 @@ describe('Workshop PostgreSQL foundation', () => {
         512, 'application/json', ${imageUploadPeakReservationBytes(512)},
         '01890d57-02d8-7cc1-98a1-123456789c06', now() + interval '3 minutes'
       )
-    `)).rejects.toThrow('workshop_upload_intents_kind_reserved_bytes');
+    `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_kind_reserved_bytes'));
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
@@ -1079,7 +994,7 @@ describe('Workshop PostgreSQL foundation', () => {
         ${3 * 1024 * 1024 + 19 + 1}, 'application/json', ${3 * 1024 * 1024 + 19 + 1},
         '01890d57-02d8-7cc1-98a1-123456789c06', now() + interval '3 minutes'
       )
-    `)).rejects.toThrow('workshop_upload_intents_kind_declared_shape');
+    `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_kind_declared_shape'));
 
     const firstUpload = {
       uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789c10',
@@ -1100,7 +1015,7 @@ describe('Workshop PostgreSQL foundation', () => {
         'sha256:${regexSha256}', '${regexSha256}', 'application/json',
         'entry-content-canonical-json-v1', 512, 2
       )
-    `)).rejects.toThrow('pathname is not content-addressed');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_validate_private_image_insert'));
     await expect(database.exec(`
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -1112,7 +1027,7 @@ describe('Workshop PostgreSQL foundation', () => {
         'sha256:${regexSha256}', '${regexSha256}', 'application/json',
         'entry-content-canonical-json-v1', 1, 1, 512, 2
       )
-    `)).rejects.toThrow('workshop_private_images_kind_facets');
+    `)).rejects.toMatchObject(checkViolation('workshop_private_images_kind_facets'));
     await storeFreshEntryContent({
       ...firstUpload,
       sha256: regexSha256,
@@ -1146,7 +1061,7 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '${draftId}', '${assetId}', '${firstUpload.privateObjectId}', '${packageRecordId}'
       )
-    `)).rejects.toThrow('not active and referenceable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_sync_private_image_reference_count'));
     await expect(database.exec(`
       insert into workshop_draft_entry_content_references (
         draft_id, entry_id, package_record_id, private_object_id, blob_id, resource_kind
@@ -1154,7 +1069,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${draftId}', '${scriptEntryId}', '${packageRecordId}',
         '${firstUpload.privateObjectId}', 'sha256:${regexSha256}', 'script_entry'
       )
-    `)).rejects.toThrow('workshop_draft_entry_content_object_fk');
+    `)).rejects.toMatchObject(foreignKeyViolation('workshop_draft_entry_content_object_fk'));
 
     const reusedUpload = {
       uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789c20',
@@ -1174,7 +1089,7 @@ describe('Workshop PostgreSQL foundation', () => {
         'sha256:${regexSha256}', '${regexSha256}', 'application/json',
         'entry-content-canonical-json-v1', 512, 2
       )
-    `)).rejects.toThrow('workshop_private_images_live_path_unique');
+    `)).rejects.toMatchObject(uniqueViolation('workshop_private_images_live_path_unique'));
     await database.exec(`
       begin;
       update workshop_profile_usage
@@ -1183,7 +1098,6 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_image_upload_intents
       set state = 'ready', reserved_bytes = 0, quota_released_at = statement_timestamp(),
           resolved_private_object_id = '${firstUpload.privateObjectId}',
-          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(), updated_at = statement_timestamp()
       where upload_intent_id = '${reusedUpload.uploadIntentId}';
       commit;
@@ -1194,7 +1108,7 @@ describe('Workshop PostgreSQL foundation', () => {
           attached_asset_id = '${assetId}', attached_draft_revision = 1,
           attached_at = statement_timestamp(), updated_at = statement_timestamp()
       where upload_intent_id = '${reusedUpload.uploadIntentId}'
-    `)).rejects.toThrow('workshop_upload_intents_kind_attachment_shape');
+    `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_kind_attachment_shape'));
     await database.exec(`
       update workshop_image_upload_intents
       set state = 'attached', attachment_fingerprint = '${'7'.repeat(64)}',
@@ -1206,7 +1120,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_image_upload_intents
       set resolved_private_object_id = null
       where upload_intent_id = '${reusedUpload.uploadIntentId}'
-    `)).rejects.toThrow('upload resolution is immutable');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_image_upload_intent_update'));
 
     const usage = await database.query<{
       unpublished_private_blob_bytes: number;
@@ -1242,13 +1156,7 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       update workshop_private_image_objects
       set state = 'pending_delete', pending_delete_at = unreferenced_at,
-          delete_next_attempt_at = unreferenced_at, updated_at = clock_timestamp()
-      where private_object_id = '${firstUpload.privateObjectId}';
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789c0f',
-          delete_lease_acquired_at = pending_delete_at,
-          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
-          delete_attempt_count = 1, updated_at = clock_timestamp()
+          updated_at = clock_timestamp()
       where private_object_id = '${firstUpload.privateObjectId}';
       begin;
       update workshop_profile_usage
@@ -1257,8 +1165,6 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = statement_timestamp(),
           quota_released_at = statement_timestamp(),
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_next_attempt_at = null,
           updated_at = statement_timestamp()
       where private_object_id = '${firstUpload.privateObjectId}';
       commit;
@@ -1316,14 +1222,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        private_object_id,
         upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
         'preview', 'processing', 2048, 'image/webp', ${normalizedImageReservationBytes},
-        '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ae9',
-        now(), 1,
+        '${privateObjectId}',
         now() + interval '3 minutes'
       );
       update workshop_profile_usage
@@ -1356,7 +1261,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
       set state = 'ready',
-          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where upload_intent_id = '${uploadIntentId}';
@@ -1374,14 +1278,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, state, declared_byte_length, declared_media_type, reserved_bytes,
-        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        private_object_id,
         upload_deadline_at
       ) values (
         '${plannedUploadIntentId}', '01890d57-02d8-7cc1-98a1-123456789af5', '${profileId}',
         '${packageRecordId}', '${draftId}', 'preview', 'processing',
         4096, 'image/png', ${normalizedImageReservationBytes},
-        '${plannedPrivateObjectId}', '01890d57-02d8-7cc1-98a1-123456789af9',
-        now(), 1,
+        '${plannedPrivateObjectId}',
         now() + interval '3 minutes'
       );
       update workshop_profile_usage
@@ -1485,35 +1388,22 @@ describe('Workshop PostgreSQL foundation', () => {
       set state = 'active', blob_url = 'https://private.example/${plannedPrivateObjectId}',
           etag = 'late-etag', unreferenced_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('current normalization lease');
+    `)).rejects.toMatchObject(guardTriggerRejection('workshop_guard_private_image_object_update'));
 
     await database.exec(`
       begin;
       update workshop_private_image_objects
       set state = 'pending_delete', pending_delete_at = statement_timestamp(),
-          delete_next_attempt_at = statement_timestamp(), updated_at = statement_timestamp()
+          updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}';
       update workshop_image_upload_intents
-      set state = 'expired', lease_id = null, lease_acquired_at = null,
+      set state = 'expired',
           expired_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where upload_intent_id = '${plannedUploadIntentId}';
       commit;
     `);
-    await expect(database.exec(`
-      update workshop_private_image_objects
-      set state = 'deleted', deleted_at = statement_timestamp(),
-          quota_released_at = statement_timestamp(), delete_next_attempt_at = null,
-          updated_at = statement_timestamp()
-      where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('current delete lease');
     await database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af8',
-          delete_lease_acquired_at = pending_delete_at,
-          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
-          delete_attempt_count = 1
-      where private_object_id = '${plannedPrivateObjectId}';
       begin;
       update workshop_profile_usage
       set unpublished_private_blob_bytes = unpublished_private_blob_bytes - 4096,
@@ -1522,9 +1412,7 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = statement_timestamp(),
           quota_released_at = statement_timestamp(),
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_failure_code = null,
-          delete_next_attempt_at = null,
+          delete_failure_code = null,
           updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}';
       commit;
@@ -1535,13 +1423,11 @@ describe('Workshop PostgreSQL foundation', () => {
       unpublished_private_blob_bytes: number;
       private_blob_reserved_bytes: number;
       quota_released_at: Date | null;
-      delete_next_attempt_at: Date | null;
     }>(`
       select object.state, intent.reserved_bytes::int,
              usage.unpublished_private_blob_bytes::int,
              usage.private_blob_reserved_bytes::int,
-             object.quota_released_at,
-             object.delete_next_attempt_at
+             object.quota_released_at
       from workshop_private_image_objects as object
       join workshop_image_upload_intents as intent
         on intent.upload_intent_id = object.source_upload_intent_id
@@ -1555,15 +1441,6 @@ describe('Workshop PostgreSQL foundation', () => {
       unpublished_private_blob_bytes: 2048,
       private_blob_reserved_bytes: 0,
       quota_released_at: expect.any(Date),
-      delete_next_attempt_at: null,
     }]);
-    await expect(database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af6',
-          delete_lease_acquired_at = deleted_at + interval '1 minute',
-          delete_lease_expires_at = deleted_at + interval '6 minutes',
-          delete_attempt_count = 2
-      where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('workshop_private_images_delete_lease_shape');
   });
 });

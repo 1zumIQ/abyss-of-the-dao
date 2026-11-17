@@ -3,10 +3,6 @@ import { GET as getDirectCharacter } from './[version]/characters/[name]/route';
 import { GET as getDirectLore } from './[version]/lore/[category]/[entry]/route';
 import { GET as getNegotiatedCharacter } from './negotiated/[version]/characters/[name]/route';
 import { GET as getNegotiatedLore } from './negotiated/[version]/lore/[category]/[entry]/route';
-import {
-  generateCharacterMarkdownStaticParams,
-  generateLoreMarkdownStaticParams,
-} from '@/app/composition/publishing-server-composition';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -15,6 +11,9 @@ const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
+
+// Unregistered versions keep their 404 out of the response cache.
+vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   redirect: (path: string) => redirectMock(path),
@@ -69,11 +68,9 @@ describe('agent Markdown route handlers', () => {
     expect(body).toContain('# 境界');
   });
 
-  it('returns not found and skips static params when agent-friendly output is disabled', async () => {
+  it('returns not found when agent-friendly output is disabled', async () => {
     vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
 
-    await expect(generateCharacterMarkdownStaticParams()).resolves.toEqual([]);
-    await expect(generateLoreMarkdownStaticParams()).resolves.toEqual([]);
     await expect(getDirectCharacter(new Request('https://dao.example.com'), {
       params: Promise.resolve({ version: 'v52', name: '林若悠' }),
     })).rejects.toThrow('NEXT_NOT_FOUND');

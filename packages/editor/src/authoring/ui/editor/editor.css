@@ -208,28 +208,6 @@
 }
 
 /* Shared mobile shell chrome is visible at 40rem or narrower. */
-.c-ed-mobile-chrome__save {
-  display: flex;
-  min-block-size: var(--control-block-size-mobile);
-  align-items: center;
-  padding-inline: var(--space-1);
-}
-
-.c-ed-mobile-chrome__save > .c-ed-save--compact {
-  grid-column: auto;
-  min-height: auto;
-  padding-inline: 0;
-}
-
-.c-ed-mobile-chrome__save .c-ed-save__action {
-  display: inline-flex;
-  min-inline-size: var(--control-block-size-mobile);
-  min-block-size: var(--control-block-size-mobile);
-  align-items: center;
-  justify-content: center;
-  padding-inline: var(--space-2);
-}
-
 .c-ed-mobile-chrome__issues {
   border-radius: var(--radius-full);
   color: var(--gold-bright);
@@ -253,21 +231,15 @@
   padding-block-start: var(--space-4);
 }
 
-.c-ed-back {
+/* The header back button shows the arrow alone; its link carries the accessible name. */
+.c-back-button .c-ed-back__label {
   display: none;
-  width: fit-content;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.c-ed-back:hover {
-  color: var(--text);
 }
 
 .c-ed-back__icon {
   flex: 0 0 auto;
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
 .c-ed-heading {
@@ -693,10 +665,6 @@
   .c-ed-side__body {
     min-height: var(--ed-viewport-content-block-size);
     padding-block-start: 0;
-  }
-
-  .c-ed-back {
-    display: inline-flex;
   }
 
   .c-ed-nav {

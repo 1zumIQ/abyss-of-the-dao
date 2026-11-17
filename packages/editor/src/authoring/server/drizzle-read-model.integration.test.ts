@@ -10,16 +10,20 @@ import {
   authoringDraftDataSchema,
   materializedAuthoringDraftDataSchema,
   type AuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
-import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
+} from '@daoyuan/domain/mod-content/draft';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
-  createWorkshopRequestIdentity,
-  type WorkshopDatabaseTransaction,
 } from '@daoyuan/workshop-governance/identity/server';
+import {
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+} from '@daoyuan/workshop-governance/identity/server/config';
+import {
+  createWorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   projectAuthoringDraftToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
@@ -28,11 +32,13 @@ import {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   encodeSubmissionContent,
-  encodeValidatedSnapshotSubmissionCandidate,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/canonical';
+import {
+  encodeValidatedSnapshotSubmissionCandidate,
+} from '@daoyuan/validation/server/submission-projection';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
@@ -43,7 +49,7 @@ import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
@@ -52,10 +58,10 @@ import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
-import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draft-slice-storage';
 import type {
   AuthoringDraftSliceAddressV2,
@@ -79,9 +85,10 @@ import {
   readAuthoringStyle,
   readAuthoringStyleList,
 } from './section-read-query';
-import type {
-  WorkshopAuthoringEditorPageRequest,
-  WorkshopAuthoringEditorPageSection,
+import {
+  encodeAuthoringReadResponse,
+  type WorkshopAuthoringEditorPageRequest,
+  type WorkshopAuthoringEditorPageSection,
 } from './read-model';
 
 const ids = {
@@ -104,7 +111,6 @@ const ids = {
   sourceIntent: '019b1022-8a8e-7a86-96e8-3d458ac39011',
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac39012',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac39013',
-  validationClaim: '019b1022-8a8e-7a86-96e8-3d458ac39014',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac39016',
   decision: '019b1022-8a8e-7a86-96e8-3d458ac39017',
   feedback: '019b1022-8a8e-7a86-96e8-3d458ac39018',
@@ -375,7 +381,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
     assets: {
       [coverAssetId]: privateDraftAsset(
         'Submitted cover',
-        WORKSHOP_COVER_ASSET_PATH,
+        WORKSHOP_DYMOD_COVER_ASSET_PATH,
         coverPrivateObjectId,
         coverSha256,
       ),
@@ -477,23 +483,20 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
   await database.query(`
     insert into workshop_validation_runs (
       validation_run_id, snapshot_id, ruleset_version, status,
-      claim_token, claim_generation, attempt_count,
-      claim_acquired_at, report_envelope, report_hash,
+      report_envelope, report_hash,
       error_count, warning_count, info_count,
       submission_candidate_envelope, submission_content_hash,
       submission_payload_bytes, created_by_profile_id, created_at, deadline_at,
       started_at, completed_at, updated_at
     ) values (
-      $1, $2, 'authoring-read-v1', 'completed', $3, 1, 1,
-      '2026-07-19T02:00:00Z', $4::jsonb, $5, 0, 0, 0,
-      $6::jsonb, $5, $7, $8, '2026-07-19T02:00:00Z',
+      $1, $2, 'authoring-read-v1', 'completed', $3::jsonb, $4, 0, 0, 0,
+      $5::jsonb, $4, $6, $7, '2026-07-19T02:00:00Z',
       '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
       '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
     )
   `, [
     ids.validationRun,
     ids.snapshot,
-    ids.validationClaim,
     JSON.stringify(validationResult),
     input.contentHash,
     JSON.stringify(input.contentEnvelope ?? validationResult),
@@ -770,7 +773,7 @@ describe('Workshop authoring private read models', () => {
     expect(result.basic?.displayName).toBe('Active');
     expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', localId: 0, label: 'Snow', order: 0 }]);
     expect(result.styles?.styles).toEqual([{ path: 'assets/large.css', order: 0, byteLength: 3 * 512 * 1024 }]);
-    expect(result.basicPage).toMatchObject({ editable: true, basic: result.basic });
+    expect(result.basicPage).toMatchObject({ editable: true, redirectSection: null, basic: result.basic });
     await expect(inTransaction((transaction) => readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId })))
       .rejects.toBeDefined();
   });
@@ -893,7 +896,7 @@ describe('Workshop authoring private read models', () => {
       ),
       [coverAssetId]: privateDraftAsset(
         'Cover',
-        WORKSHOP_COVER_ASSET_PATH,
+        WORKSHOP_DYMOD_COVER_ASSET_PATH,
         coverPrivateObjectId,
         '9'.repeat(64),
       ),
@@ -985,7 +988,7 @@ describe('Workshop authoring private read models', () => {
       },
       assets: {
         [coverAssetId]: {
-          label: 'Submitted cover', path: WORKSHOP_COVER_ASSET_PATH, blobId: `sha256:${'9'.repeat(64)}`,
+          label: 'Submitted cover', path: WORKSHOP_DYMOD_COVER_ASSET_PATH, blobId: `sha256:${'9'.repeat(64)}`,
           source: {
             kind: 'draft_private', environment: 'preview', privateObjectId: coverPrivateObjectId,
             blobId: `sha256:${'9'.repeat(64)}`, sha256: '9'.repeat(64), mimeType: 'image/webp',
@@ -1376,23 +1379,18 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          dispatch_updated_at,
-          claim_token, claim_generation, attempt_count,
-          claim_acquired_at, report_envelope, report_hash,
+          report_envelope, report_hash,
           error_count, warning_count, info_count, created_by_profile_id,
           created_at, deadline_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v1', 'completed',
-          '2026-07-19T02:00:00Z', $3, 1, 1,
-          statement_timestamp(), $4::jsonb, $5,
-          1, 0, 0, $6, '2026-07-19T02:00:00Z',
+          $1, $2, 'authoring-read-v1', 'completed', $3::jsonb, $4,
+          1, 0, 0, $5, '2026-07-19T02:00:00Z',
           '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
           '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
         )
       `, [
         ids.validationRun,
         ids.snapshot,
-        ids.validationClaim,
         JSON.stringify(encodedReport.envelope),
         encodedReport.reportHash,
         ids.owner,
@@ -1633,15 +1631,11 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          dispatch_updated_at,
-          claim_token, claim_generation, attempt_count,
-          claim_acquired_at, report_envelope, report_hash,
+          report_envelope, report_hash,
           created_by_profile_id, created_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v2', 'failed',
-          statement_timestamp() + interval '1 second', $3, 1, 1,
-          statement_timestamp() + interval '1 second', $4::jsonb, $5,
-          $6, statement_timestamp() + interval '1 second',
+          $1, $2, 'authoring-read-v2', 'failed', $3::jsonb, $4,
+          $5, statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second'
@@ -1649,7 +1643,6 @@ describe('Workshop authoring private read models', () => {
       `, [
         ids.newerValidation,
         ids.snapshot,
-        ids.removedValidation,
         JSON.stringify(newerUnboundReport.envelope),
         newerUnboundReport.reportHash,
         ids.owner,
@@ -1999,9 +1992,11 @@ describe('Workshop authoring private read models', () => {
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     )).resolves.toMatchObject({ contentSummary: { hasReadme: true } });
-    await expect(inTransaction(
+    const readme = await inTransaction(
       (transaction) => readModel.readReadme(transaction, owner, ids.activeDraft),
-    )).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
+    );
+    expect(() => encodeAuthoringReadResponse('README', { schemaVersion: 1, data: readme }))
+      .toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
   });
 
   it('does not create a publisher profile while reading an unknown verified identity', async () => {

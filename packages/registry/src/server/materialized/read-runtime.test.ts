@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   buildRegistryCurrentBlobPathname,
   type WorkshopBlobReadStorePort,
@@ -376,10 +376,15 @@ describe('Workshop materialized Registry SSR runtime', () => {
       },
     });
 
-    await expect(runtime.loadSnapshot()).resolves.toMatchObject({
-      descriptor: { generation: '1' },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(requestSignal?.aborted).toBe(false);
+    vi.useFakeTimers();
+    try {
+      await expect(runtime.loadSnapshot()).resolves.toMatchObject({
+        descriptor: { generation: '1' },
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(requestSignal?.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

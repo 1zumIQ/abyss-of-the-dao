@@ -40,20 +40,31 @@
     // One Sandbox container per Script Review stage run runs JS-X-Ray and webcrack.
     "WorkshopScriptReviewSandbox": { "type": "durable-object", "storage": "sqlite" },
     // The singleton Script Review Agent settings, which operators edit in the Cloudflare dashboard.
-    "WorkshopScriptReviewSettings": { "type": "durable-object", "storage": "sqlite" }
+    "WorkshopScriptReviewSettings": { "type": "durable-object", "storage": "sqlite" },
+    // One WikiSummaryAgent per lane of a Wiki generation run starts that lane's Workflow and writes its groups.
+    "WorkshopWikiSummaryAgent": { "type": "durable-object", "storage": "sqlite" },
+    // The singleton WikiSummaryAgent settings, which operators edit in the Cloudflare dashboard.
+    "WorkshopWikiAgentSettings": { "type": "durable-object", "storage": "sqlite" }
   },
   "services": [
-    { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+    { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" },
+    // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
+    { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki-preview", "entrypoint": "WikiCatalogPointerBinding" }
   ],
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
       { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
       { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
-      { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
+      { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" },
+      { "name": "WORKSHOP_WIKI_SUMMARY_AGENT", "class_name": "WorkshopWikiSummaryAgent" },
+      { "name": "WORKSHOP_WIKI_AGENT_SETTINGS", "class_name": "WorkshopWikiAgentSettings" }
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "ratelimits": [
+    { "name": "ARTIFACT_RATE_LIMITER", "namespace_id": "13003", "simple": { "limit": 50, "period": 10 } }
+  ],
   "hyperdrive": [
     {
       "binding": "WORKSHOP_DATABASE",
@@ -80,9 +91,17 @@
       "remote": true
     }
   ],
+  // Wiki Datasets: local development simulates this namespace and Preview
+  // binds its own by ID. Production binds one once an operator has created
+  // it; until then its publication Workflow stops at its first check.
+  "kv_namespaces": [
+    { "binding": "WIKI_DATASETS" }
+  ],
   // Containers are not inherited: each environment names its own Sandbox image
   // application. Local development needs Docker for them, so it opts in with
-  // DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true (vite.config.ts).
+  // DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true (vite.config.ts) and builds
+  // the Dockerfile. Preview and Production reference the published image by
+  // digest (containers/script-review/published.json), so deploying needs no Docker.
   "containers": [
     {
       "name": "daoyuan-workshop-local-script-review-sandbox",
@@ -90,8 +109,8 @@
       "scheduling_policy": "durable_object",
       "images": {
         "script-review": {
-          "dockerfile": "./containers/script-review/Dockerfile",
-          "build_context": "./containers/script-review"
+          "dockerfile": "./.wrangler/script-review-image/Dockerfile",
+          "build_context": "./.wrangler/script-review-image"
         }
       }
     }
@@ -112,6 +131,21 @@
       "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
       "name": "daoyuan-workshop-local-script-review",
       "class_name": "WorkshopScriptReviewWorkflow"
+    },
+    // The sole writer of the Wiki catalog pointer: one instance projects at a
+    // time, and the retention run takes the same slot. Instances created by a
+    // binding `schedules` entry would bypass this limit, so cron starts it.
+    {
+      "binding": "WIKI_PUBLICATION_WORKFLOW",
+      "name": "daoyuan-workshop-local-wiki-publication",
+      "class_name": "WikiPublicationWorkflow",
+      "concurrency": { "limit": 1 }
+    },
+    // One instance per lane of a Wiki generation run, started by that lane's WikiSummaryAgent.
+    {
+      "binding": "WORKSHOP_WIKI_GENERATION_WORKFLOW",
+      "name": "daoyuan-workshop-local-wiki-generation",
+      "class_name": "WorkshopWikiGenerationWorkflow"
     }
   ],
   // Local development has no AI binding: classification calls a billed remote
@@ -130,19 +164,26 @@
   "env": {
     "production": {
       "name": "daoyuan-workshop",
+      "ratelimits": [
+        { "name": "ARTIFACT_RATE_LIMITER", "namespace_id": "11003", "simple": { "limit": 50, "period": 10 } }
+      ],
       "placement": {
         "region": "aws:ap-east-1"
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "services": [
-        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications", "entrypoint": "NotificationAdministration" }
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications", "entrypoint": "NotificationAdministration" },
+        // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
+        { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki", "entrypoint": "WikiCatalogPointerBinding" }
       ],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
-          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" },
+          { "name": "WORKSHOP_WIKI_SUMMARY_AGENT", "class_name": "WorkshopWikiSummaryAgent" },
+          { "name": "WORKSHOP_WIKI_AGENT_SETTINGS", "class_name": "WorkshopWikiAgentSettings" }
         ]
       },
       "workers_dev": false,
@@ -253,15 +294,12 @@
           "class_name": "WorkshopScriptReviewSandbox",
           "scheduling_policy": "durable_object",
           "images": {
-            "script-review": {
-              "dockerfile": "./containers/script-review/Dockerfile",
-              "build_context": "./containers/script-review"
-            }
+            "script-review": { "image": "registry.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/daoyuan-workshop-script-review@sha256:1718c8f7da66280d58348d762738538f3da88ccf199364c69ab4fa77e8fe95db" }
           }
         }
       ],
       // Script Review classification goes through this environment's AI
-      // Gateway (script-review-classifier.ts); not inherited.
+      // Gateway (script-review-gateway.ts); not inherited.
       "ai": { "binding": "AI" },
       // Share the Agent provider credential with Preview through Secrets Store.
       "secrets_store_secrets": [
@@ -286,6 +324,21 @@
           "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
           "name": "daoyuan-workshop-script-review",
           "class_name": "WorkshopScriptReviewWorkflow"
+        },
+        // The sole writer of the Wiki catalog pointer: one instance projects at a
+        // time, and the retention run takes the same slot. Instances created by a
+        // binding `schedules` entry would bypass this limit, so cron starts it.
+        {
+          "binding": "WIKI_PUBLICATION_WORKFLOW",
+          "name": "daoyuan-workshop-wiki-publication",
+          "class_name": "WikiPublicationWorkflow",
+          "concurrency": { "limit": 1 }
+        },
+        // One instance per lane of a Wiki generation run, started by that lane's WikiSummaryAgent.
+        {
+          "binding": "WORKSHOP_WIKI_GENERATION_WORKFLOW",
+          "name": "daoyuan-workshop-wiki-generation",
+          "class_name": "WorkshopWikiGenerationWorkflow"
         }
       ],
       "triggers": {
@@ -298,6 +351,9 @@
     },
     "preview": {
       "name": "daoyuan-workshop-preview",
+      "ratelimits": [
+        { "name": "ARTIFACT_RATE_LIMITER", "namespace_id": "12003", "simple": { "limit": 50, "period": 10 } }
+      ],
       "placement": {
         "region": "aws:ap-southeast-1"
       },
@@ -310,14 +366,18 @@
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "services": [
-        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" },
+        // The Wiki catalog pointer that publication reads and advances; the Wiki refreshes its pages after each advance.
+        { "binding": "WIKI_CATALOG_POINTER", "service": "daoyuan-wiki-preview", "entrypoint": "WikiCatalogPointerBinding" }
       ],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
-          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" },
+          { "name": "WORKSHOP_WIKI_SUMMARY_AGENT", "class_name": "WorkshopWikiSummaryAgent" },
+          { "name": "WORKSHOP_WIKI_AGENT_SETTINGS", "class_name": "WorkshopWikiAgentSettings" }
         ]
       },
       "workers_dev": false,
@@ -340,6 +400,10 @@
           "binding": "WORKSHOP_DATABASE",
           "id": "6b1b4100c5ed44729f85372639074d42"
         }
+      ],
+      // daoyuan-wiki-preview-datasets: written here, read by the Preview Wiki.
+      "kv_namespaces": [
+        { "binding": "WIKI_DATASETS", "id": "1f5dcd03a3304b768c5f38e451d0297b" }
       ],
       "r2_buckets": [
         { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-workshop-preview-response-cache" },
@@ -431,10 +495,7 @@
           "class_name": "WorkshopScriptReviewSandbox",
           "scheduling_policy": "durable_object",
           "images": {
-            "script-review": {
-              "dockerfile": "./containers/script-review/Dockerfile",
-              "build_context": "./containers/script-review"
-            }
+            "script-review": { "image": "registry.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/daoyuan-workshop-script-review@sha256:1718c8f7da66280d58348d762738538f3da88ccf199364c69ab4fa77e8fe95db" }
           }
         }
       ],
@@ -444,6 +505,11 @@
       "secrets_store_secrets": [
         {
           "binding": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE",
+          "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
+          "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
+        },
+        {
+          "binding": "WIKI_AGENT_KEY_MAGPIE",
           "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
           "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
         }
@@ -463,6 +529,21 @@
           "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
           "name": "daoyuan-workshop-preview-script-review",
           "class_name": "WorkshopScriptReviewWorkflow"
+        },
+        // The sole writer of the Wiki catalog pointer: one instance projects at a
+        // time, and the retention run takes the same slot. Instances created by a
+        // binding `schedules` entry would bypass this limit, so cron starts it.
+        {
+          "binding": "WIKI_PUBLICATION_WORKFLOW",
+          "name": "daoyuan-workshop-preview-wiki-publication",
+          "class_name": "WikiPublicationWorkflow",
+          "concurrency": { "limit": 1 }
+        },
+        // One instance per lane of a Wiki generation run, started by that lane's WikiSummaryAgent.
+        {
+          "binding": "WORKSHOP_WIKI_GENERATION_WORKFLOW",
+          "name": "daoyuan-workshop-preview-wiki-generation",
+          "class_name": "WorkshopWikiGenerationWorkflow"
         }
       ],
       "triggers": {

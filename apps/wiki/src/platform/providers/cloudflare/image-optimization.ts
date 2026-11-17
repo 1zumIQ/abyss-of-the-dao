@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopDymodReleaseAssetPathnameSchemaV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { workshopDymodReleaseAssetPathnameSchema } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
 
 import {
@@ -96,7 +96,7 @@ function parseRequestedWidth(value: string): number {
 function workshopImagePathFromCloudflareSource(source: string): string | null {
   if (!source.startsWith(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX)) return null;
   const pathname = source.slice(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX.length);
-  return workshopDymodReleaseAssetPathnameSchemaV1.safeParse(pathname).success ? `/${pathname}` : null;
+  return workshopDymodReleaseAssetPathnameSchema.safeParse(pathname).success ? `/${pathname}` : null;
 }
 
 function parseImageRequest(url: URL): Readonly<{

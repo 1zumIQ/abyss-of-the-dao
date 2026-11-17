@@ -15,12 +15,9 @@ import {
 } from '@daoyuan/editor/authoring/domain';
 import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
 import { syncDraftEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
-import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
-import {
-  packageVersionSchema,
-  type AuthoringDraftSliceAddressV2,
-  type ReadonlyAuthoringDraftData,
-} from '@daoyuan/domain/mod-content';
+import { collectDraftEntryContentSources, type ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
@@ -51,7 +48,7 @@ import {
   workshopPrivateImageObjects,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   and,
   asc,

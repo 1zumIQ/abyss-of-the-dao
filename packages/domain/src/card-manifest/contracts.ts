@@ -30,6 +30,7 @@ import {
 } from './dependency-graph';
 import { compareCardSourceNamesBinary } from './binary-text';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
@@ -55,22 +56,9 @@ export const cardComponentIdSchema = z.string().regex(
   message: 'CardComponent ID must use NFC normalization',
 });
 
-const dlcPackageIdSchema = z.string().regex(
-  /^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
-);
-
-const modPackageIdSchema = z.string().regex(
-  /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
-);
-
-export const externalResolverNodeIdSchema = z.union([
-  dlcPackageIdSchema,
-  modPackageIdSchema,
-]);
-
 export const resolverNodeIdSchema = z.union([
   cardComponentIdSchema,
-  externalResolverNodeIdSchema,
+  packageIdSchemaV1,
 ]);
 
 export const builtinEntryIdSchema = z.string().regex(
@@ -140,6 +128,14 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
   (value) => value === value.toLowerCase(),
   { message: 'Source Regex ID must be a lowercase UUIDv4' },
 );
+
+/**
+ * The base-card collections a source binding names: the card's Worldbook
+ * entries, Regexes and Tavern Helper scripts, in the order a CardManifest
+ * lists its source-backed entries.
+ */
+export const CARD_SOURCE_TYPES = Object.freeze(['worldbook', 'regex', 'script'] as const);
+export type CardSourceType = typeof CARD_SOURCE_TYPES[number];
 
 export const worldbookSourceBindingSchemaV1 = z.strictObject({
   sourceType: z.literal('worldbook'),
@@ -562,7 +558,6 @@ export const cardManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
   dataSchema: cardManifestDataSchemaV1,
   persistedSchema: cardManifestEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type CardCoreVersion = z.infer<typeof cardCoreVersionSchema>;

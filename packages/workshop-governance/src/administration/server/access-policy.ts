@@ -91,3 +91,18 @@ export function requireNotificationAdministrationAccess(
     'Notification administration permission is required',
   );
 }
+
+/** Wiki content operations use the existing moderator and administrator access. */
+export function requireWikiContentAdministrationAccess(
+  request: Request,
+  requestIdentity: WorkshopActorReader,
+  environment: WorkshopEnvironment = process.env,
+): Promise<void> {
+  return requireAdministrationCapability(
+    request,
+    requestIdentity,
+    environment,
+    'moderate_packages',
+    'Workshop moderation permission is required',
+  );
+}

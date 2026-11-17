@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import type { SearchHit } from '@daoyuan/search/ranking';
-import type {
-  CatalogSearchIdentity,
-  WikiCatalogSearchProvider,
-} from './search-provider';
+import type { WikiCatalogSearchProvider } from './search-provider';
+import { useCatalogSearchSession } from './CatalogSearchSessionProvider';
+import type { CatalogSearchSession } from './search-session';
+import type { CatalogSearchIdentity } from './search-source';
 
 type CatalogSearchProviderModule = typeof import('./search-provider');
 
@@ -14,26 +15,36 @@ function loadCatalogSearchProviderModule(): Promise<CatalogSearchProviderModule>
 }
 
 type CatalogSearchProviderLoader = Readonly<{
+  /** True once the page was refreshed because its earlier session's resources were gone. */
+  refreshed: boolean;
   load(): Promise<WikiCatalogSearchProvider>;
   reset(): Promise<void>;
 }>;
 
+type SearchResourceSession = Pick<CatalogSearchSession, 'searchRevision' | 'token'>;
+
 function createCatalogSearchProviderLoader(
   identity: CatalogSearchIdentity,
+  session: SearchResourceSession | null,
   expectedKeys: readonly string[],
+  refreshed: boolean,
 ): CatalogSearchProviderLoader {
   let providerPromise: Promise<WikiCatalogSearchProvider> | undefined;
 
   return {
+    refreshed,
     load() {
-      providerPromise ??= loadCatalogSearchProviderModule().then((providerModule) => (
-        providerModule.getWikiCatalogSearchProvider(identity, expectedKeys)
-      ));
+      providerPromise ??= session === null
+        ? Promise.reject(new Error('The page supplied no Catalog search session'))
+        : loadCatalogSearchProviderModule().then((providerModule) => (
+          providerModule.getWikiCatalogSearchProvider(identity, session, expectedKeys)
+        ));
       return providerPromise;
     },
     async reset() {
+      if (session === null) return;
       const providerModule = await loadCatalogSearchProviderModule();
-      providerModule.resetWikiCatalogSearchProvider(identity);
+      providerModule.resetWikiCatalogSearchProvider(identity, session);
     },
   };
 }
@@ -80,6 +91,8 @@ export function useCatalogSearch({
   preload(): void;
   retry(): void;
 }> {
+  const router = useRouter();
+  const session = useCatalogSearchSession(identity.sourceVersion);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Readonly<{
     loader: CatalogSearchProviderLoader;
@@ -87,17 +100,33 @@ export function useCatalogSearch({
     includeContent: boolean;
     state: Extract<CatalogSearchState, { status: 'ready' | 'error' }>;
   }> | null>(null);
+  // The session whose resources were gone. The page is refreshed once to
+  // resolve current revisions; it supplies a new session object when that lands.
+  const [staleSession, setStaleSession] = useState<CatalogSearchSession | null>(null);
+  const refreshRequested = useRef(false);
+  const latest = useRef({ session, router });
+  useEffect(() => {
+    latest.current = { session, router };
+  });
+  const refreshed = staleSession !== null && session !== staleSession;
+  const awaitingRefresh = staleSession !== null && session === staleSession;
   const providerLoader = useMemo(
     () => createCatalogSearchProviderLoader({
       scope: identity.scope,
       sourceVersion: identity.sourceVersion,
-    }, expectedKeys),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- An explicit retry must replace the sticky provider loader even when its resource identity is unchanged.
+    }, session === null ? null : {
+      searchRevision: session.searchRevision,
+      token: session.token,
+    }, expectedKeys, refreshed),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- An explicit retry or a landed refresh must replace the sticky provider loader even when its resource identity is unchanged; an unrelated re-render with an equal session must not.
     [
       attempt,
       expectedKeys,
       identity.scope,
       identity.sourceVersion,
+      session?.searchRevision,
+      session?.token,
+      refreshed,
     ],
   );
 
@@ -110,6 +139,21 @@ export function useCatalogSearch({
       return provider.search(query, controller.signal, { includeContent });
     }).then((outcome) => {
       if (!outcome || controller.signal.aborted) return;
+      if (
+        outcome.status === 'unavailable'
+        && outcome.reason === 'stale-resource'
+        && !providerLoader.refreshed
+      ) {
+        if (refreshRequested.current) return;
+        const { session: current, router: navigation } = latest.current;
+        if (current !== null) {
+          refreshRequested.current = true;
+          setStaleSession(current);
+          // A retained provider would keep requesting the gone resources.
+          void providerLoader.reset().finally(() => navigation.refresh());
+          return;
+        }
+      }
       if (outcome.status === 'success') {
         setResult({
           loader: providerLoader,
@@ -165,6 +209,7 @@ export function useCatalogSearch({
 
   const state = useMemo<CatalogSearchState>(() => {
     if (!enabled) return { status: 'idle' };
+    if (awaitingRefresh) return { status: 'loading' };
     if (result?.loader === providerLoader && result.query === query && result.includeContent === includeContent) {
       return result.state;
     }
@@ -172,7 +217,7 @@ export function useCatalogSearch({
       return { ...result.state, isUpdating: true };
     }
     return { status: 'loading' };
-  }, [enabled, includeContent, providerLoader, query, result]);
+  }, [awaitingRefresh, enabled, includeContent, providerLoader, query, result]);
 
   return { state, preload, retry };
 }

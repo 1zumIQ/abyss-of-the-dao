@@ -4,7 +4,9 @@ import type {
   TermWidgetLoaderTarget,
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
-import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { listMissingEmbedCapabilities, readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+import { TERM_WIDGET_REQUIRED_CAPABILITIES } from '../browser-requirements';
 
 type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 
@@ -58,6 +60,8 @@ type PreviewDiagnosticsEnvironment = {
     mutationObserver: boolean;
     pointerEvents: boolean;
   };
+  /** Public API names of features the Widget requires and this engine lacks. */
+  missingRequiredFeatures: readonly string[];
 };
 
 export type PreviewDiagnosticsSnapshot = {
@@ -182,6 +186,10 @@ export function readPreviewDiagnosticsEnvironment(
       mutationObserver: capabilities.mutationObserver,
       pointerEvents: capabilities.pointerEvents,
     },
+    missingRequiredFeatures: listMissingEmbedCapabilities(
+      capabilities,
+      TERM_WIDGET_REQUIRED_CAPABILITIES,
+    ),
   };
 }
 
@@ -189,12 +197,7 @@ export function concludePreviewDiagnostics(
   snapshot: PreviewDiagnosticsSnapshot,
 ): PreviewDiagnosticConclusion {
   const { state, environment } = snapshot;
-  const unsupportedFeatures = [
-    environment.features.customElements,
-    environment.features.shadowRoot,
-    environment.features.attachShadow,
-    environment.features.mutationObserver,
-  ].some((supported) => !supported);
+  const missingFeatures = environment.missingRequiredFeatures;
 
   if (state.loaderStatus === 'error') {
     const error = state.errors.at(-1);
@@ -205,10 +208,10 @@ export function concludePreviewDiagnostics(
         : 'Term Widget loader failed.',
     };
   }
-  if (unsupportedFeatures) {
+  if (missingFeatures.length > 0) {
     return {
       severity: 'error',
-      message: 'The WebView lacks Custom Elements, Shadow DOM, or MutationObserver required by the Widget.',
+      message: `The WebView lacks ${missingFeatures.join(', ')} required by the Widget.`,
     };
   }
   if (!environment.hasChat) {
@@ -346,15 +349,13 @@ function rectanglesOverlap(first: DOMRect, second: DOMRect): boolean {
     && first.bottom > second.top;
 }
 
-const MAX_REPORTED_CAUSES = 3;
-
-/** The message plus a bounded cause chain, so a wrapped failure keeps its origin. */
+/** The message plus the causes a report covers, so a wrapped failure keeps its origin. */
 export function describePreviewDiagnosticError(error: unknown): string {
   if (!(error instanceof Error)) return describeNonError(error);
   const parts = [error.message];
   const seen = new Set<unknown>([error]);
   let cause = error.cause;
-  while (cause !== undefined && parts.length <= MAX_REPORTED_CAUSES && !seen.has(cause)) {
+  while (cause !== undefined && parts.length <= REPORTED_FAILURE_LIMITS.causes && !seen.has(cause)) {
     seen.add(cause);
     parts.push(cause instanceof Error ? `${cause.name}: ${cause.message}` : describeNonError(cause));
     cause = cause instanceof Error ? cause.cause : undefined;

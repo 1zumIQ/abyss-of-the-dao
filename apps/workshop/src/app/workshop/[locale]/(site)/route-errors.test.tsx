@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import ConfigurationError from './(consumer)/configurations/error';
@@ -11,6 +11,15 @@ import AuthoringDashboardError from './(private)/dashboard/error';
 import DraftEditorError from './(private)/drafts/error';
 import WorkshopReviewError from './(private)/review/error';
 import WorkshopError from './error';
+
+// The administration boundary renders inside the management frame, whose rail and menu navigate.
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/workshop/admin/packages',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean | null }) => <a {...props} />,
+}));
 
 function createSensitiveError(): Error {
   return Object.assign(
@@ -27,7 +36,7 @@ const cases: readonly {
 }[] = [
   {
     name: 'Workshop root',
-    title: "Workshop could not be opened",
+    title: "Couldn't open Workshop",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopError error={createSensitiveError()} unstable_retry={retry} />
@@ -35,15 +44,15 @@ const cases: readonly {
   },
   {
     name: 'configurations',
-    title: "The local preview could not be displayed",
-    actionLabel: "Try again",
+    title: "Couldn't show the local preview",
+    actionLabel: "Retry",
     renderBoundary: retry => (
       <ConfigurationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'administration',
-    title: "The administration area is temporarily unavailable",
+    title: "Administration unavailable",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopAdministrationError error={createSensitiveError()} reset={retry} />
@@ -51,7 +60,7 @@ const cases: readonly {
   },
   {
     name: 'create',
-    title: "The creation form could not be opened",
+    title: "Couldn't open the creation form",
     actionLabel: "Retry",
     renderBoundary: retry => (
       <CreatePackageError error={createSensitiveError()} reset={retry} />
@@ -59,7 +68,7 @@ const cases: readonly {
   },
   {
     name: 'dashboard',
-    title: "The creation center could not be opened",
+    title: "Couldn't open the creation center",
     actionLabel: "Retry",
     renderBoundary: retry => (
       <AuthoringDashboardError error={createSensitiveError()} reset={retry} />
@@ -67,7 +76,7 @@ const cases: readonly {
   },
   {
     name: 'drafts',
-    title: "The draft could not be opened",
+    title: "Couldn't open the draft",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <DraftEditorError error={createSensitiveError()} reset={retry} />
@@ -75,7 +84,7 @@ const cases: readonly {
   },
   {
     name: 'review',
-    title: "Review data is temporarily unavailable",
+    title: "Review data unavailable",
     actionLabel: "Reload",
     renderBoundary: retry => (
       <WorkshopReviewError error={createSensitiveError()} reset={retry} />
@@ -109,5 +118,17 @@ describe.each(cases)('$name route error', ({
       expect.any(String),
       expect.objectContaining({ digest: 'private-digest' }),
     ));
+  });
+});
+
+describe('administration route error', () => {
+  it('keeps the management rail around the failed page', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    render(<WorkshopAdministrationError error={createSensitiveError()} reset={vi.fn()} />);
+
+    expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Works' })).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(screen.getByRole('alert')).toHaveTextContent('Administration unavailable');
   });
 });

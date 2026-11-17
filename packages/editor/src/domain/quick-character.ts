@@ -3,8 +3,8 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern
 import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
 import { createBlankAuthoringDraft } from './blank-draft';
-import { createDraftEntry, type DraftEntryIdentityFactory } from './entry-mutations';
-import { quickCharacterEntry } from '@daoyuan/editor/domain/kinds';
+import { createDraftEntry } from './entry-mutations';
+import { quickCharacterEntry, type DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import { quickCharacterNameSchema, quickCharacterTitle } from './quick-character-contracts';
 
 /** Initializes ordinary authoring content; the editing experience stays on the package. */

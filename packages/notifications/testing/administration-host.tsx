@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import type { ComponentProps, ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 
 import {
@@ -28,21 +29,48 @@ function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
   return <details><summary>Diagnostics</summary><p>{lines.join('\n')}</p></details>;
 }
 
-function TestFrame({ title, lead, children }: Readonly<{ title: string; lead: string; children: ReactNode }>) {
+function TestFrame({ title, lead, actions, children }: Readonly<{ title: string; lead: string; actions?: ReactNode; children: ReactNode }>) {
   return <main>
     <nav aria-label="Administration navigation" />
     <h1>{title}</h1>
     <p>{lead}</p>
+    {actions}
     {children}
   </main>;
 }
 
-function TestReturnActions() {
-  return <a href="/dashboard">Return to dashboard</a>;
+/** The delivery's loading layer, reduced to what it announces. */
+function TestLoading({ title, description }: ComponentProps<NotificationAdministrationHost['Loading']>) {
+  return <div role="status" aria-label={title}>{description}</div>;
 }
 
-function TestLoginAction() {
-  return <button type="button">Sign in</button>;
+/** A labelled region in place of the delivery's side drawer. */
+function TestDrawer({ open, onOpenChange, eyebrow, title, closeLabel, footer, children }: ComponentProps<NotificationAdministrationHost['Drawer']>) {
+  if (!open) return null;
+  return <section role="dialog" aria-label={title}>
+    {eyebrow ? <p>{eyebrow}</p> : null}
+    <h2>{title}</h2>
+    <button type="button" onClick={() => onOpenChange(false)}>{closeLabel}</button>
+    {children}
+    {footer}
+  </section>;
+}
+
+/** The delivery's failure state, reduced to the facts it is handed and its actions. */
+function TestDataFailure({ failure, onRetry }: ComponentProps<NotificationAdministrationHost['DataFailure']>) {
+  return <section role="alert" aria-label="Data failure">
+    <p>{`Error code：${failure.code ?? 'none'}`}</p>
+    {failure.code === 'UNAUTHENTICATED' ? <button type="button">Sign in</button> : null}
+    <button type="button" onClick={onRetry}>{onRetry ? 'Try again' : 'Reload page'}</button>
+  </section>;
+}
+
+/** The delivery's stale note over the content it keeps, with the content's actions paused. */
+function TestStaleData({ failure, subject, onRetry, children }: ComponentProps<NotificationAdministrationHost['StaleData']>) {
+  return <>
+    {failure ? <p role="alert">{`Couldn’t refresh the ${subject}: ${failure.code ?? 'none'}`}<button type="button" onClick={onRetry}>Retry</button></p> : null}
+    <fieldset disabled={failure !== null}>{children}</fieldset>
+  </>;
 }
 
 function useTestSessionKey(): string | null {
@@ -52,8 +80,10 @@ function useTestSessionKey(): string | null {
 export const administrationTestHost: NotificationAdministrationHost = Object.freeze({
   apiPath: ADMINISTRATION_TEST_API_PATH,
   Frame: TestFrame,
-  ReturnActions: TestReturnActions,
-  LoginAction: TestLoginAction,
+  Loading: TestLoading,
+  Drawer: TestDrawer,
+  DataFailure: TestDataFailure,
+  StaleData: TestStaleData,
   FailureDetails: TestFailureDetails,
   useSessionKey: useTestSessionKey,
   describeFailure: (facts, operation) => ({
@@ -71,8 +101,12 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
 });
 
 /** Notification administration under the test host, with one data cache per session. */
-export function AdministrationTestHost({ children }: Readonly<{ children: ReactNode }>) {
-  return <SWRConfig key={administrationTestSession.key ?? 'anonymous'} value={{ provider: () => new Map() }}>
-    <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
-  </SWRConfig>;
+export function AdministrationTestHost({ children, searchParams }: Readonly<{ children: ReactNode; searchParams?: string }>) {
+  // Resetting nuqs's queue happens while the adapter renders, and announces aborted keys to the
+  // mounted page, so an update still queued from a tab switch would update the page mid-render.
+  return <NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} searchParams={searchParams}>
+    <SWRConfig key={administrationTestSession.key ?? 'anonymous'} value={{ provider: () => new Map() }}>
+      <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
+    </SWRConfig>
+  </NuqsTestingAdapter>;
 }

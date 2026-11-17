@@ -139,8 +139,8 @@ catalogs:
       specifier: ^4.0.4
       version: 4.0.4
     '@types/node':
-      specifier: ^22.10.2
-      version: 22.19.20
+      specifier: ^24.19.2
+      version: 24.19.2
     '@types/pg':
       specifier: ^8.21.0
       version: 8.21.0
@@ -162,9 +162,12 @@ catalogs:
     '@unpic/react':
       specifier: 1.0.2
       version: 1.0.2
+    '@upstash/ratelimit':
+      specifier: 2.2.0
+      version: 2.2.0
     '@upstash/redis':
-      specifier: ^1.38.0
-      version: 1.38.0
+      specifier: 1.38.2
+      version: 1.38.2
     '@vercel/analytics':
       specifier: ^2.0.1
       version: 2.0.1
@@ -192,9 +195,6 @@ catalogs:
     '@vue/compiler-sfc':
       specifier: 3.5.42
       version: 3.5.42
-    '@xyflow/react':
-      specifier: ^12.11.2
-      version: 12.11.2
     '@zip.js/zip.js':
       specifier: 2.8.31
       version: 2.8.31
@@ -243,9 +243,6 @@ catalogs:
     ejs:
       specifier: 3.1.10
       version: 3.1.10
-    elkjs:
-      specifier: ^0.12.0
-      version: 0.12.0
     esbuild:
       specifier: ^0.28.2
       version: 0.28.2
@@ -501,12 +498,12 @@ overrides:
 patchedDependencies:
   '@base-ui/react@1.9.0': 9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117
   '@orama/orama@3.1.18': b95442e75170555e98e60fc002f6c694341538611dff65a2f206a5d7cda9bc0e
-  '@vinext/cloudflare@1.3.3': 0b8b488c50788356292d199288804ce3b76313b2dd5c9d96c22f674bcaa15378
-  '@xyflow/react@12.11.2': ab6ff3f7af74771ef875d367e5d8cf58bd1bf686691a51224616c97c3def1043
-  '@xyflow/system@0.0.79': 4f86ffbd054a8e47e99663d24d41cdfdc9a6e8fdac0315898e83d14111ef66e2
+  '@vinext/cloudflare@1.3.3': 2b61c9bba876b792b9335a3a6fe970f6b58d9722140de4082c0360189eb3d0fb
   decode-named-character-reference@1.3.0: 57711bc39bf7593a7c8ce912d550c765f4243361fd719469c4dd63de352d9de3
   eslint-plugin-react-hooks@7.1.1: 1ca5bf9a320b2a3c12c1643d9023e8d11518f4e107e46832f07efc6fde4771c1
-  vinext@1.4.3: 53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626
+  picomatch@2.3.2: 84f71d25ea3d9dda45dbdd1219b566e2b35945c39f3648b1844f43d21d0ba3d6
+  picomatch@4.0.7: e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909
+  vinext@1.4.3: 30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7
   zod@4.4.3: bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760
 
 importers:
@@ -518,7 +515,7 @@ importers:
         version: 1.61.1
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -539,7 +536,7 @@ importers:
         version: 11.5.0
       sharp:
         specifier: 'catalog:'
-        version: 0.35.5(@types/node@22.19.20)
+        version: 0.35.5(@types/node@24.19.2)
       tsx:
         specifier: 'catalog:'
         version: 4.22.4
@@ -557,7 +554,7 @@ importers:
         version: link:../../packages/ip-badge
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -566,26 +563,26 @@ importers:
         version: 19.3.1(react@19.3.1)
       vinext:
         specifier: 'catalog:'
-        version: 1.4.3(patch_hash=53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626)(@types/node@22.19.20)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 1.4.3(patch_hash=30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7)(@types/node@24.19.2)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.63.1(@types/node@22.19.20)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+        version: 1.63.1(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/ops-cli':
-        specifier: workspace:*
-        version: link:../../tooling/daoyuan-ops-cli
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -594,10 +591,10 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       '@vitejs/plugin-rsc':
         specifier: 'catalog:'
-        version: 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -618,13 +615,13 @@ importers:
         version: 56.2.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(encoding@0.1.13)(rollup@4.62.4)
       vite:
         specifier: 'catalog:'
-        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+        version: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -638,30 +635,27 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261019.1
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/ops-cli':
-        specifier: workspace:*
-        version: link:../../tooling/daoyuan-ops-cli
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
-      jsonc-parser:
-        specifier: 'catalog:'
-        version: 3.3.1
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -673,10 +667,10 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -718,7 +712,7 @@ importers:
         version: link:../../packages/terms-widget
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -729,6 +723,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -738,9 +735,6 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/ops-cli':
-        specifier: workspace:*
-        version: link:../../tooling/daoyuan-ops-cli
       '@next/env':
         specifier: 'catalog:'
         version: 16.4.2
@@ -755,7 +749,7 @@ importers:
         version: 30.0.0
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -764,10 +758,10 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       '@vitejs/plugin-vue':
         specifier: 'catalog:'
-        version: 6.0.8(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(vue@3.5.42(typescript@5.9.3))
+        version: 6.0.8(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(vue@3.5.42(typescript@5.9.3))
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
@@ -800,16 +794,16 @@ importers:
         version: 56.2.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(encoding@0.1.13)(rollup@4.62.4)
       vite:
         specifier: 'catalog:'
-        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+        version: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       vue:
         specifier: 'catalog:'
         version: 3.5.42(typescript@5.9.3)
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
 
   apps/wiki:
     dependencies:
@@ -828,12 +822,12 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../../packages/content
+      '@daoyuan/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
-      '@daoyuan/domain':
-        specifier: workspace:*
-        version: link:../../packages/domain
       '@daoyuan/http':
         specifier: workspace:*
         version: link:../../packages/http
@@ -872,34 +866,31 @@ importers:
         version: link:../../packages/wiki-observability
       '@sentry/cloudflare':
         specifier: 'catalog:'
-        version: 10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+        version: 10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))
       '@sentry/core':
         specifier: 'catalog:'
         version: 10.76.2
       '@sentry/nextjs':
         specifier: 'catalog:'
-        version: 10.76.2(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(encoding@0.1.13)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
+        version: 10.76.2(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(encoding@0.1.13)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@upstash/redis':
         specifier: 'catalog:'
-        version: 1.38.0
+        version: 1.38.2
       '@vercel/analytics':
         specifier: 'catalog:'
-        version: 2.0.1(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))
+        version: 2.0.1(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))
       '@vercel/functions':
         specifier: 'catalog:'
         version: 3.7.5(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.21.1)
       '@vercel/speed-insights':
         specifier: 'catalog:'
-        version: 2.0.0(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))
+        version: 2.0.0(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))
       '@vinext/cloudflare':
         specifier: 'catalog:'
-        version: 1.3.3(patch_hash=0b8b488c50788356292d199288804ce3b76313b2dd5c9d96c22f674bcaa15378)(9729b3138bb49d56ce09f20757627d98)
-      ipaddr.js:
-        specifier: 'catalog:'
-        version: 2.4.0
+        version: 1.3.3(patch_hash=2b61c9bba876b792b9335a3a6fe970f6b58d9722140de4082c0360189eb3d0fb)(ba89b5cc0d4c8dbd480e77d92332adb8)
       jose:
         specifier: 'catalog:'
         version: 6.2.3
@@ -908,10 +899,10 @@ importers:
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       nuqs:
         specifier: 'catalog:'
-        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       overlayscrollbars:
         specifier: 'catalog:'
         version: 2.16.0
@@ -945,19 +936,19 @@ importers:
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.63.1(@types/node@22.19.20)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+        version: 1.63.1(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
+      '@daoyuan/build-analysis':
+        specifier: workspace:*
+        version: link:../../tooling/build-analysis
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/ops-cli':
-        specifier: workspace:*
-        version: link:../../tooling/daoyuan-ops-cli
-      '@daoyuan/verification':
-        specifier: workspace:*
-        version: link:../../tooling/verification
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
@@ -981,7 +972,7 @@ importers:
         version: 14.6.1(@testing-library/dom@10.4.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -990,10 +981,10 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       '@vitejs/plugin-rsc':
         specifier: 'catalog:'
-        version: 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
@@ -1017,7 +1008,7 @@ importers:
         version: 3.3.1
       miniflare:
         specifier: 'catalog:'
-        version: 5.20261006.1-alpha(@types/node@22.19.20)
+        version: 5.20261006.1-alpha(@types/node@24.19.2)
       oxc-transform-react:
         specifier: 'catalog:'
         version: 0.152.0
@@ -1038,31 +1029,28 @@ importers:
         version: 56.2.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(encoding@0.1.13)(rollup@4.62.4)
       vinext:
         specifier: 'catalog:'
-        version: 1.4.3(patch_hash=53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626)(@types/node@22.19.20)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 1.4.3(patch_hash=30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7)(@types/node@24.19.2)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       vite:
         specifier: 'catalog:'
-        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+        version: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
 
   apps/workshop:
     dependencies:
-      '@ai-sdk/anthropic':
-        specifier: 'catalog:'
-        version: 4.0.90(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      '@ai-sdk/openai':
-        specifier: 'catalog:'
-        version: 4.0.104(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       '@cloudflare/computer':
         specifier: 'catalog:'
-        version: 0.8.0(@cloudflare/workers-types@5.20261019.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 0.8.0(@cloudflare/workers-types@5.20261019.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       '@cloudflare/think':
         specifier: 'catalog:'
-        version: 0.22.0(96a975c1cb70e7dcda0756e1298e2c1c)
+        version: 0.22.0(4b8abeed2daa95c53ccd404a91121630)
+      '@daoyuan/agent-runtime':
+        specifier: workspace:*
+        version: link:../../packages/agent-runtime
       '@daoyuan/assets':
         specifier: workspace:*
         version: link:../../packages/assets
@@ -1114,6 +1102,9 @@ importers:
       '@daoyuan/publication':
         specifier: workspace:*
         version: link:../../packages/publication
+      '@daoyuan/redis':
+        specifier: workspace:*
+        version: link:../../packages/redis
       '@daoyuan/registry':
         specifier: workspace:*
         version: link:../../packages/registry
@@ -1135,9 +1126,9 @@ importers:
       '@daoyuan/validation':
         specifier: workspace:*
         version: link:../../packages/validation
-      '@daoyuan/workflow-dispatch':
+      '@daoyuan/wiki-authoring':
         specifier: workspace:*
-        version: link:../../packages/workflow-dispatch
+        version: link:../../packages/wiki-authoring
       '@daoyuan/workshop-client':
         specifier: workspace:*
         version: link:../../packages/workshop-client
@@ -1158,31 +1149,22 @@ importers:
         version: 10.76.2
       '@sentry/cloudflare':
         specifier: 'catalog:'
-        version: 10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+        version: 10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))
       '@sentry/core':
         specifier: 'catalog:'
         version: 10.76.2
       '@sentry/nextjs':
         specifier: 'catalog:'
-        version: 10.76.2(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(encoding@0.1.13)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
-      '@upstash/redis':
-        specifier: 'catalog:'
-        version: 1.38.0
+        version: 10.76.2(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(encoding@0.1.13)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
       '@vinext/cloudflare':
         specifier: 'catalog:'
-        version: 1.3.3(patch_hash=0b8b488c50788356292d199288804ce3b76313b2dd5c9d96c22f674bcaa15378)(9729b3138bb49d56ce09f20757627d98)
+        version: 1.3.3(patch_hash=2b61c9bba876b792b9335a3a6fe970f6b58d9722140de4082c0360189eb3d0fb)(ba89b5cc0d4c8dbd480e77d92332adb8)
       agents:
         specifier: 'catalog:'
-        version: 0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      ai:
-        specifier: 'catalog:'
-        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
-      elkjs:
-        specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       image-size:
         specifier: 'catalog:'
         version: 2.0.4
@@ -1194,10 +1176,10 @@ importers:
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       nuqs:
         specifier: 'catalog:'
-        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       p-map:
         specifier: 'catalog:'
         version: 7.0.5
@@ -1221,7 +1203,7 @@ importers:
         version: 0.0.1
       sharp:
         specifier: 'catalog:'
-        version: 0.35.5(@types/node@22.19.20)
+        version: 0.35.5(@types/node@24.19.2)
       swr:
         specifier: 'catalog:'
         version: 2.4.2(react@19.3.1)
@@ -1234,19 +1216,22 @@ importers:
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
-        version: 1.63.1(@types/node@22.19.20)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+        version: 1.63.1(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
+      '@daoyuan/build-analysis':
+        specifier: workspace:*
+        version: link:../../tooling/build-analysis
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/ops-cli':
+      '@daoyuan/data':
         specifier: workspace:*
-        version: link:../../tooling/daoyuan-ops-cli
-      '@daoyuan/verification':
-        specifier: workspace:*
-        version: link:../../tooling/verification
+        version: link:../../packages/data
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
@@ -1270,7 +1255,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/pg':
         specifier: 'catalog:'
         version: 8.21.0
@@ -1282,10 +1267,10 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       '@vitejs/plugin-rsc':
         specifier: 'catalog:'
-        version: 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
@@ -1306,7 +1291,7 @@ importers:
         version: 29.1.1(@noble/hashes@2.4.0)
       miniflare:
         specifier: 'catalog:'
-        version: 5.20261006.1-alpha(@types/node@22.19.20)
+        version: 5.20261006.1-alpha(@types/node@24.19.2)
       oxc-transform-react:
         specifier: 'catalog:'
         version: 0.152.0
@@ -1327,16 +1312,16 @@ importers:
         version: 5.9.3
       vinext:
         specifier: 'catalog:'
-        version: 1.4.3(patch_hash=53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626)(@types/node@22.19.20)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 1.4.3(patch_hash=30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7)(@types/node@24.19.2)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       vite:
         specifier: 'catalog:'
-        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+        version: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
 
   e2e:
     devDependencies:
@@ -1376,9 +1361,6 @@ importers:
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../packages/ui
-      '@daoyuan/verification':
-        specifier: workspace:*
-        version: link:../tooling/verification
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1
@@ -1387,7 +1369,7 @@ importers:
         version: 4.3.0
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -1411,7 +1393,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       sharp:
         specifier: 'catalog:'
-        version: 0.35.5(@types/node@22.19.20)
+        version: 0.35.5(@types/node@24.19.2)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -1423,7 +1405,53 @@ importers:
         version: 5.9.3
       vinext:
         specifier: 'catalog:'
-        version: 1.4.3(patch_hash=53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626)(@types/node@22.19.20)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 1.4.3(patch_hash=30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7)(@types/node@24.19.2)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/agent-runtime:
+    dependencies:
+      '@ai-sdk/anthropic':
+        specifier: 'catalog:'
+        version: 4.0.90(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@ai-sdk/openai':
+        specifier: 'catalog:'
+        version: 4.0.104(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@cloudflare/think':
+        specifier: 'catalog:'
+        version: 0.22.0(4b8abeed2daa95c53ccd404a91121630)
+      agents:
+        specifier: 'catalog:'
+        version: 0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/applause:
     dependencies:
@@ -1484,7 +1512,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -1493,10 +1521,10 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@upstash/redis':
         specifier: 'catalog:'
-        version: 1.38.0
+        version: 1.38.2
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1514,13 +1542,16 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/assets:
     dependencies:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../data
@@ -1538,13 +1569,13 @@ importers:
         version: link:../workshop-governance
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
       sharp:
         specifier: 'catalog:'
-        version: 0.35.5(@types/node@22.19.20)
+        version: 0.35.5(@types/node@24.19.2)
       uuid:
         specifier: 'catalog:'
         version: 14.0.1
@@ -1560,7 +1591,7 @@ importers:
         version: 0.5.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1575,7 +1606,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/auth:
     dependencies:
@@ -1633,7 +1664,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -1642,7 +1673,7 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@upstash/redis':
         specifier: 'catalog:'
-        version: 1.38.0
+        version: 1.38.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1654,7 +1685,7 @@ importers:
         version: 29.1.1(@noble/hashes@2.4.0)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
@@ -1666,10 +1697,13 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/blob:
     dependencies:
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
@@ -1679,9 +1713,6 @@ importers:
       aws4fetch:
         specifier: 'catalog:'
         version: 1.0.20
-      semver:
-        specifier: 'catalog:'
-        version: 7.8.5
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -1694,10 +1725,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
-      '@types/semver':
-        specifier: 'catalog:'
-        version: 7.7.1
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1709,7 +1737,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/cache:
     dependencies:
@@ -1722,7 +1750,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1734,7 +1762,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/card-data:
     dependencies:
@@ -1763,18 +1791,18 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
-      '@daoyuan/ops-cli':
-        specifier: workspace:*
-        version: link:../../tooling/daoyuan-ops-cli
       '@types/ejs':
         specifier: 'catalog:'
         version: 3.1.5
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/semver':
         specifier: 'catalog:'
         version: 7.7.1
@@ -1795,7 +1823,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/character-creator:
     dependencies:
@@ -1817,6 +1845,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/rules':
         specifier: workspace:*
         version: link:../rules
@@ -1853,10 +1884,10 @@ importers:
         version: 30.0.0
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@vitejs/plugin-vue':
         specifier: 'catalog:'
-        version: 6.0.8(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(vue@3.5.42(typescript@5.9.3))
+        version: 6.0.8(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(vue@3.5.42(typescript@5.9.3))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1871,7 +1902,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       vue-tsc:
         specifier: 'catalog:'
         version: 3.3.11(typescript@5.9.3)
@@ -1887,7 +1918,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1899,7 +1930,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/config:
     dependencies:
@@ -1926,14 +1957,14 @@ importers:
         version: 8.12.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -1942,7 +1973,7 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -1976,6 +2007,12 @@ importers:
       remark-breaks:
         specifier: 'catalog:'
         version: 4.0.0
+      remark-gfm:
+        specifier: 'catalog:'
+        version: 4.0.1
+      remark-parse:
+        specifier: 'catalog:'
+        version: 11.0.0
       semver:
         specifier: 'catalog:'
         version: 7.8.5
@@ -2003,7 +2040,7 @@ importers:
         version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -2015,7 +2052,7 @@ importers:
         version: 7.7.1
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2024,7 +2061,7 @@ importers:
         version: 29.1.1(@noble/hashes@2.4.0)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -2033,10 +2070,10 @@ importers:
         version: 5.9.3
       vite:
         specifier: 'catalog:'
-        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+        version: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/crypto:
     dependencies:
@@ -2055,7 +2092,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2067,7 +2104,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/data:
     dependencies:
@@ -2106,7 +2143,7 @@ importers:
         version: 0.0.1
       sharp:
         specifier: 'catalog:'
-        version: 0.35.5(@types/node@22.19.20)
+        version: 0.35.5(@types/node@24.19.2)
       validator:
         specifier: 'catalog:'
         version: 13.15.35
@@ -2114,18 +2151,18 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../../tooling/app-manifest
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
-      '@daoyuan/ops-cli':
-        specifier: workspace:*
-        version: link:../../tooling/daoyuan-ops-cli
       '@types/cli-progress':
         specifier: 'catalog:'
         version: 3.11.6
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/semver':
         specifier: 'catalog:'
         version: 7.7.1
@@ -2146,10 +2183,10 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
-        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+        version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
 
   packages/database:
     dependencies:
@@ -2164,7 +2201,7 @@ importers:
         version: link:../workshop-observability
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       p-map:
         specifier: 'catalog:'
         version: 7.0.5
@@ -2186,7 +2223,7 @@ importers:
         version: 0.5.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/pg':
         specifier: 'catalog:'
         version: 8.21.0
@@ -2210,7 +2247,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/domain:
     dependencies:
@@ -2280,7 +2317,7 @@ importers:
         version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/semver':
         specifier: 'catalog:'
         version: 7.7.1
@@ -2295,7 +2332,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/editor:
     dependencies:
@@ -2373,13 +2410,16 @@ importers:
         version: 3.14.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      nuqs:
+        specifier: 'catalog:'
+        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -2425,7 +2465,7 @@ importers:
         version: 14.6.1(@testing-library/dom@10.4.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/pg':
         specifier: 'catalog:'
         version: 8.21.0
@@ -2440,7 +2480,7 @@ importers:
         version: 7.7.1
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2464,7 +2504,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/http:
     devDependencies:
@@ -2473,7 +2513,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2485,7 +2525,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/i18n:
     dependencies:
@@ -2494,10 +2534,10 @@ importers:
         version: 1.1.1
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-intl:
         specifier: 'catalog:'
-        version: 4.14.9(@swc/helpers@0.5.23)(@types/react@19.2.17)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 4.14.9(@swc/helpers@0.5.23)(@types/react@19.2.17)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -2516,7 +2556,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -2540,7 +2580,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/ip-badge:
     dependencies:
@@ -2568,7 +2608,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2580,7 +2620,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/modal:
     dependencies:
@@ -2614,7 +2654,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -2623,7 +2663,7 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2638,7 +2678,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/monitoring:
     dependencies:
@@ -2653,7 +2693,7 @@ importers:
         version: 10.76.2
       '@sentry/cloudflare':
         specifier: 'catalog:'
-        version: 10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+        version: 10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))
       '@sentry/core':
         specifier: 'catalog:'
         version: 10.76.2
@@ -2672,7 +2712,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2687,7 +2727,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/notifications:
     dependencies:
@@ -2717,7 +2757,10 @@ importers:
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      nuqs:
+        specifier: 'catalog:'
+        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -2751,7 +2794,7 @@ importers:
         version: 14.6.1(@testing-library/dom@10.4.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -2769,7 +2812,7 @@ importers:
         version: 29.1.1(@noble/hashes@2.4.0)
       miniflare:
         specifier: 'catalog:'
-        version: 5.20261006.1-alpha(@types/node@22.19.20)
+        version: 5.20261006.1-alpha(@types/node@24.19.2)
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
@@ -2784,13 +2827,16 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/previewer:
     dependencies:
       '@dagrejs/graphlib':
         specifier: 'catalog:'
         version: 4.0.1
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto
@@ -2824,18 +2870,12 @@ importers:
       '@radix-ui/react-dismissable-layer':
         specifier: 'catalog:'
         version: 1.1.12(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@xyflow/react':
-        specifier: 'catalog:'
-        version: 12.11.2(patch_hash=ab6ff3f7af74771ef875d367e5d8cf58bd1bf686691a51224616c97c3def1043)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      elkjs:
-        specifier: 'catalog:'
-        version: 0.12.0
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       p-map:
         specifier: 'catalog:'
         version: 7.0.5
@@ -2872,7 +2912,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -2884,7 +2924,7 @@ importers:
         version: 7.7.1
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -2917,10 +2957,10 @@ importers:
         version: 5.9.3
       vite:
         specifier: 'catalog:'
-        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+        version: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/publication:
     dependencies:
@@ -2930,6 +2970,9 @@ importers:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
@@ -2951,9 +2994,6 @@ importers:
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
-      '@daoyuan/workflow-dispatch':
-        specifier: workspace:*
-        version: link:../workflow-dispatch
       '@daoyuan/workshop-governance':
         specifier: workspace:*
         version: link:../workshop-governance
@@ -2962,7 +3002,7 @@ importers:
         version: link:../workshop-observability
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       p-map:
         specifier: 'catalog:'
         version: 7.0.5
@@ -2974,7 +3014,7 @@ importers:
         version: 0.0.1
       sharp:
         specifier: 'catalog:'
-        version: 0.35.5(@types/node@22.19.20)
+        version: 0.35.5(@types/node@24.19.2)
       uuid:
         specifier: 'catalog:'
         version: 14.0.1
@@ -2990,7 +3030,7 @@ importers:
         version: 0.5.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/pg':
         specifier: 'catalog:'
         version: 8.21.0
@@ -3008,7 +3048,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)
       miniflare:
         specifier: 'catalog:'
-        version: 5.20261006.1-alpha(@types/node@22.19.20)
+        version: 5.20261006.1-alpha(@types/node@24.19.2)
       pg:
         specifier: 'catalog:'
         version: 8.22.0
@@ -3020,7 +3060,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/publishing:
     dependencies:
@@ -3078,7 +3118,7 @@ importers:
         version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -3087,7 +3127,7 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3105,16 +3145,19 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/redis:
     dependencies:
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
+      '@upstash/ratelimit':
+        specifier: 'catalog:'
+        version: 2.2.0(@upstash/redis@1.38.2)
       '@upstash/redis':
         specifier: 'catalog:'
-        version: 1.38.0
+        version: 1.38.2
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -3124,7 +3167,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3136,7 +3179,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/registry:
     dependencies:
@@ -3152,6 +3195,9 @@ importers:
       '@daoyuan/card-data':
         specifier: workspace:*
         version: link:../card-data
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto
@@ -3173,6 +3219,9 @@ importers:
       '@daoyuan/publication':
         specifier: workspace:*
         version: link:../publication
+      '@daoyuan/redis':
+        specifier: workspace:*
+        version: link:../redis
       '@daoyuan/rules':
         specifier: workspace:*
         version: link:../rules
@@ -3194,21 +3243,18 @@ importers:
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@upstash/redis':
-        specifier: 'catalog:'
-        version: 1.38.0
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       nuqs:
         specifier: 'catalog:'
-        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3246,9 +3292,6 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
-      '@daoyuan/workshop-governance':
-        specifier: workspace:*
-        version: link:../workshop-governance
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.5.4
@@ -3266,7 +3309,7 @@ importers:
         version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/pg':
         specifier: 'catalog:'
         version: 8.21.0
@@ -3284,7 +3327,7 @@ importers:
         version: 2.6.1
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -3296,7 +3339,7 @@ importers:
         version: 29.1.1(@noble/hashes@2.4.0)
       miniflare:
         specifier: 'catalog:'
-        version: 5.20261006.1-alpha(@types/node@22.19.20)
+        version: 5.20261006.1-alpha(@types/node@24.19.2)
       pg:
         specifier: 'catalog:'
         version: 8.22.0
@@ -3314,13 +3357,16 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/review:
     dependencies:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
@@ -3362,7 +3408,7 @@ importers:
         version: 9.0.0
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       jsondiffpatch:
         specifier: 'catalog:'
         version: 0.7.6
@@ -3371,7 +3417,7 @@ importers:
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3394,9 +3440,6 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
-      '@daoyuan/workflow-dispatch':
-        specifier: workspace:*
-        version: link:../workflow-dispatch
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.5.4
@@ -3408,7 +3451,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/pg':
         specifier: 'catalog:'
         version: 8.21.0
@@ -3420,7 +3463,7 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3438,7 +3481,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/rule-engine:
     dependencies:
@@ -3460,10 +3503,13 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/rules:
     dependencies:
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto
@@ -3500,7 +3546,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/semver':
         specifier: 'catalog:'
         version: 7.7.1
@@ -3515,7 +3561,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/schema:
     dependencies:
@@ -3534,7 +3580,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3546,10 +3592,16 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/script-review:
     dependencies:
+      '@cloudflare/think':
+        specifier: 'catalog:'
+        version: 0.22.0(4b8abeed2daa95c53ccd404a91121630)
+      '@daoyuan/agent-runtime':
+        specifier: workspace:*
+        version: link:../agent-runtime
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
@@ -3577,9 +3629,6 @@ importers:
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../ui
-      '@daoyuan/workflow-dispatch':
-        specifier: workspace:*
-        version: link:../workflow-dispatch
       '@daoyuan/workshop-client':
         specifier: workspace:*
         version: link:../workshop-client
@@ -3589,9 +3638,12 @@ importers:
       '@daoyuan/workshop-observability':
         specifier: workspace:*
         version: link:../workshop-observability
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
@@ -3611,6 +3663,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
@@ -3625,7 +3680,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -3634,7 +3689,7 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       acorn:
         specifier: 'catalog:'
         version: 8.17.0
@@ -3655,7 +3710,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       webcrack:
         specifier: 'catalog:'
         version: 2.16.0
@@ -3677,6 +3732,9 @@ importers:
       '@orama/tokenizers':
         specifier: 'catalog:'
         version: 3.1.18
+      pinyin-pro:
+        specifier: 'catalog:'
+        version: 3.28.2
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -3686,7 +3744,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3698,7 +3756,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/sharing:
     dependencies:
@@ -3753,7 +3811,7 @@ importers:
         version: 14.6.1(@testing-library/dom@10.4.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -3762,10 +3820,10 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@upstash/redis':
         specifier: 'catalog:'
-        version: 1.38.0
+        version: 1.38.2
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3780,7 +3838,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/tavern-runtime:
     dependencies:
@@ -3844,7 +3902,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -3862,7 +3920,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/terms-widget:
     dependencies:
@@ -3881,6 +3939,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/tavern-runtime':
         specifier: workspace:*
         version: link:../tavern-runtime
@@ -3902,7 +3963,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3917,7 +3978,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/ui:
     dependencies:
@@ -3950,7 +4011,7 @@ importers:
         version: 4.25.11(@babel/runtime@7.29.7)(@codemirror/autocomplete@6.20.3)(@codemirror/language@6.12.4)(@codemirror/lint@6.9.7)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.43.6)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@unpic/react':
         specifier: 'catalog:'
-        version: 1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -3962,7 +4023,7 @@ importers:
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-themes:
         specifier: 'catalog:'
         version: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4005,7 +4066,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -4032,7 +4093,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/validation:
     dependencies:
@@ -4042,6 +4103,9 @@ importers:
       '@daoyuan/card-data':
         specifier: workspace:*
         version: link:../card-data
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../database
@@ -4060,9 +4124,6 @@ importers:
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
-      '@daoyuan/workflow-dispatch':
-        specifier: workspace:*
-        version: link:../workflow-dispatch
       '@daoyuan/workshop-governance':
         specifier: workspace:*
         version: link:../workshop-governance
@@ -4071,7 +4132,7 @@ importers:
         version: link:../workshop-observability
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       semver:
         specifier: 'catalog:'
         version: 7.8.5
@@ -4096,7 +4157,7 @@ importers:
         version: 0.5.4
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/semver':
         specifier: 'catalog:'
         version: 7.7.1
@@ -4111,7 +4172,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/webmcp:
     dependencies:
@@ -4133,7 +4194,80 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/wiki-authoring:
+    dependencies:
+      '@cloudflare/think':
+        specifier: 'catalog:'
+        version: 0.22.0(4b8abeed2daa95c53ccd404a91121630)
+      '@daoyuan/agent-runtime':
+        specifier: workspace:*
+        version: link:../agent-runtime
+      '@daoyuan/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@daoyuan/blob':
+        specifier: workspace:*
+        version: link:../blob
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
+      '@daoyuan/database':
+        specifier: workspace:*
+        version: link:../database
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@daoyuan/search':
+        specifier: workspace:*
+        version: link:../search
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.5.4
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/wiki-observability:
     dependencies:
@@ -4158,7 +4292,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -4179,41 +4313,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  packages/workflow-dispatch:
-    dependencies:
-      '@daoyuan/schema':
-        specifier: workspace:*
-        version: link:../schema
-      '@daoyuan/workshop-observability':
-        specifier: workspace:*
-        version: link:../workshop-observability
-      server-only:
-        specifier: 'catalog:'
-        version: 0.0.1
-      zod:
-        specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
-    devDependencies:
-      '@daoyuan/config':
-        specifier: workspace:*
-        version: link:../config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 22.19.20
-      eslint:
-        specifier: 'catalog:'
-        version: 9.39.5(jiti@2.7.0)
-      tsrs:
-        specifier: 'catalog:'
-        version: 0.18.0-ts7.1.0-dev.20260929
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/workshop-client:
     dependencies:
@@ -4237,7 +4337,7 @@ importers:
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -4271,7 +4371,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -4280,7 +4380,7 @@ importers:
         version: 19.2.3(@types/react@19.2.17)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -4301,7 +4401,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/workshop-governance:
     dependencies:
@@ -4343,16 +4443,19 @@ importers:
         version: link:../workshop-observability
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
       next:
         specifier: 'catalog:'
-        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -4380,7 +4483,7 @@ importers:
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/pg':
         specifier: 'catalog:'
         version: 8.21.0
@@ -4390,9 +4493,12 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.2.3(@types/react@19.2.17)
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -4413,7 +4519,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/workshop-observability:
     dependencies:
@@ -4450,7 +4556,7 @@ importers:
         version: link:../config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -4465,7 +4571,66 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  tooling/app-manifest:
+    dependencies:
+      '@daoyuan/cli':
+        specifier: workspace:*
+        version: link:../cli
+      '@daoyuan/cloudflare-waf':
+        specifier: workspace:*
+        version: link:../../packages/cloudflare-waf
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  tooling/build-analysis:
+    dependencies:
+      '@vue/compiler-sfc':
+        specifier: 'catalog:'
+        version: 3.5.42
+      acorn:
+        specifier: 'catalog:'
+        version: 8.17.0
+      resolve.exports:
+        specifier: 'catalog:'
+        version: 2.0.3
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   tooling/cli:
     dependencies:
@@ -4487,7 +4652,7 @@ importers:
         version: link:../../packages/config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -4502,16 +4667,22 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   tooling/daoyuan-ops-cli:
     dependencies:
+      '@daoyuan/app-manifest':
+        specifier: workspace:*
+        version: link:../app-manifest
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../cli
       '@daoyuan/cloudflare-waf':
         specifier: workspace:*
         version: link:../../packages/cloudflare-waf
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -4542,7 +4713,7 @@ importers:
         version: link:../../packages/config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -4554,7 +4725,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   tooling/dev:
     devDependencies:
@@ -4563,7 +4734,7 @@ importers:
         version: link:../../packages/config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
@@ -4597,13 +4768,13 @@ importers:
         version: link:../../packages/config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
       miniflare:
         specifier: 'catalog:'
-        version: 5.20261006.1-alpha(@types/node@22.19.20)
+        version: 5.20261006.1-alpha(@types/node@24.19.2)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4612,10 +4783,13 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   tooling/verification:
     devDependencies:
+      '@daoyuan/build-analysis':
+        specifier: workspace:*
+        version: link:../build-analysis
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -4624,13 +4798,7 @@ importers:
         version: 16.4.2(eslint@9.39.5(jiti@2.7.0))
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
-      '@vue/compiler-sfc':
-        specifier: 'catalog:'
-        version: 3.5.42
-      acorn:
-        specifier: 'catalog:'
-        version: 8.17.0
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -4655,9 +4823,6 @@ importers:
       oxlint-tsgolint:
         specifier: 'catalog:'
         version: 7.0.2005
-      resolve.exports:
-        specifier: 'catalog:'
-        version: 2.0.3
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4672,13 +4837,16 @@ importers:
         version: 8.61.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   tooling/workers-builds:
     dependencies:
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -4688,19 +4856,16 @@ importers:
         version: link:../../packages/config
       '@types/node':
         specifier: 'catalog:'
-        version: 22.19.20
+        version: 24.19.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
 packages:
 
@@ -6258,9 +6423,6 @@ packages:
 
   '@jridgewell/source-map@0.3.11':
     resolution: {integrity: sha512-ZMp1V8ZFcPG5dIWnQLr3NSI1MiCU7UETdS/A0G8V/XWHvJv3ZsFqutJn1Y5RPmAPX6F3BiE397OqveU/9NCuIA==}
-
-  '@jridgewell/sourcemap-codec@1.5.5':
-    resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
@@ -8600,7 +8762,9 @@ packages:
   '@smithy/core@3.29.5':
     resolution: {integrity: sha512-i0dk2t5B+CwV/dcJdUHILYkOQF5lof8f44dFCfDWToGCxjT9YQ+CgHqTAvJxzc3+zqQwm2QtVoJ5IqiNar/CnQ==}
     engines: {node: '>=18.0.0'}
-    deprecated: Deprecated due to a bug in custom logger data redaction. See https://github.com/aws/aws-sdk-js-v3/issues/8393.
+    deprecated: |-
+      Deprecated due to a bug in custom logger data redaction. Upgrade to the latest version. If you used a custom logger with this
+        version, review your logs and rotate any credentials or other secrets. See https://github.com/aws/aws-sdk-js-v3/issues/8393.
 
   '@smithy/fetch-http-handler@5.6.7':
     resolution: {integrity: sha512-3zpg8yqqyXzoK2TsRDdkqVOj2RDBFfLXwCczOZ5c7TWB4eiaebfSCsbMjDPYB3PJ9ihV62QaeadZ+wLadZtNGA==}
@@ -8939,24 +9103,6 @@ packages:
   '@types/cli-progress@3.11.6':
     resolution: {integrity: sha512-cE3+jb9WRlu+uOSAugewNpITJDt1VF8dHOopPO4IABFc3SXYL5WE/+PTz/FCdZRRfIujiWW3n3aMbv1eIGVRWA==}
 
-  '@types/d3-color@3.1.3':
-    resolution: {integrity: sha512-iO90scth9WAbmgv7ogoq57O9YpKmFBbmoEoCHDB2xMBY0+/KVrqAaCDyCE16dUspeOvIxFFRI+0sEtqDqy2b4A==}
-
-  '@types/d3-drag@3.0.7':
-    resolution: {integrity: sha512-HE3jVKlzU9AaMazNufooRJ5ZpWmLIoc90A37WU2JMmeq28w1FQqCZswHZ3xR+SuxYftzHq6WU6KJHvqxKzTxxQ==}
-
-  '@types/d3-interpolate@3.0.4':
-    resolution: {integrity: sha512-mgLPETlrpVV1YRJIglr4Ez47g7Yxjl1lj7YKsiMCb27VJH9W8NVM6Bb9d8kkpG/uAQS5AmbA48q2IAolKKo1MA==}
-
-  '@types/d3-selection@3.0.11':
-    resolution: {integrity: sha512-bhAXu23DJWsrI45xafYpkQ4NtcKMwWnAC/vKrd2l+nxMFuvOT3XMYTIj2opv8vq8AO5Yh7Qac/nSeP/3zjTK0w==}
-
-  '@types/d3-transition@3.0.9':
-    resolution: {integrity: sha512-uZS5shfxzO3rGlu0cC3bjmMFKsXv+SmZZcgp0KD22ts4uGXp5EVYGzu/0YdwZeKmddhcAccYtREJKkPfXkZuCg==}
-
-  '@types/d3-zoom@3.0.8':
-    resolution: {integrity: sha512-iqMC4/YlFCSlO8+2Ii1GGGliCAY4XdeG748w5vQUbevlbDu0zSjH/+jojorQVBK/se0j6DUFNPBGSqD3YWYnDw==}
-
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
 
@@ -8998,6 +9144,9 @@ packages:
 
   '@types/node@22.19.20':
     resolution: {integrity: sha512-6tELRwSDYWW9EdZhbeZmYGZ1/7Djkt+Ah3/ScEYT9cDord7UJzasR/4D3VONg9tQI5CDp+/CZC1AXj2pCFOvpw==}
+
+  '@types/node@24.19.2':
+    resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
 
   '@types/pg@8.21.0':
     resolution: {integrity: sha512-AYdtudzabjLZgVgRZmAnU8bAnVUXzuJX2IYHeSIiIHm68olD+LgQYCGWdtcNYnP0uq9c4S4NibVG3Ni7VbKW7Q==}
@@ -9268,8 +9417,20 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@upstash/core-analytics@0.0.10':
+    resolution: {integrity: sha512-7qJHGxpQgQr9/vmeS1PktEwvNAF7TI4iJDi8Pu2CFZ9YUGHZH4fOP5TfYlZ4aVxfopnELiE4BS4FBjyK7V1/xQ==}
+    engines: {node: '>=16.0.0'}
+
+  '@upstash/ratelimit@2.2.0':
+    resolution: {integrity: sha512-gSydXspG6TJKTh71/gGGv4IGDjD9rXglQfm2jAue2kh4bcfWtEAsG1NW4OqzZd/hubJPojsbOU6AMdS6Xqh0tQ==}
+    peerDependencies:
+      '@upstash/redis': ^1.38.2
+
   '@upstash/redis@1.38.0':
     resolution: {integrity: sha512-wu+dZBptlLy0+MCUEoHmzrY/TnmgDey3+c7EbIGwrLqAvkP8yi5MWZHYGIFtAygmL4Bkz2TdFu+eU0vFPncIcg==}
+
+  '@upstash/redis@1.38.2':
+    resolution: {integrity: sha512-RZ+JaRCVIS+ZTGnjOnDMr+/0aqDxsBb5rV6aW+Pys4SGELwr5lwE3UbLHRCHqMQ5Ulxj0b/CFBHfbmE175Otog==}
 
   '@vercel/analytics@2.0.1':
     resolution: {integrity: sha512-MTQG6V9qQrt1tsDeF+2Uoo5aPjqbVPys1xvnIftXSJYG2SrwXRHnqEvVoYID7BTruDz4lCd2Z7rM1BdkUehk2g==}
@@ -9627,22 +9788,6 @@ packages:
 
   '@xtuc/long@4.2.2':
     resolution: {integrity: sha512-NuHqBY1PB/D8xU6s/thBgOAiAP7HOYDQ32+BFZILJ8ivkUkAHQnWfn6WhL79Owj1qmUnoN/YPhktdIoucipkAQ==}
-
-  '@xyflow/react@12.11.2':
-    resolution: {integrity: sha512-eLAlDWJfWnQEhJwGMjlWdAXO9eYllKpliUmPQlAmOLxz6mExXuzMVDUKLMquixgkrtmMFFtug3jGKmYYld12cA==}
-    peerDependencies:
-      '@types/react': '>=17'
-      '@types/react-dom': '>=17'
-      react: '>=17'
-      react-dom: '>=17'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-
-  '@xyflow/system@0.0.79':
-    resolution: {integrity: sha512-czLyOh91NF0hIzbNzwi8I6GlqG23BHh2435OddfI6uiaLH3xdrdygO93gqgH1Bv9mhy8XPFQJOBn1FTq4LvEWA==}
 
   '@zip.js/zip.js@2.8.31':
     resolution: {integrity: sha512-2NLmow9ax/5IdBbJKxNQp3Ur9mNxmgLfN2Yp/FKNh1ZIGs3OYkiC3AIUfIZouTPSgeW5+F1bzTAZAyD2Y4ZfFA==}
@@ -10078,9 +10223,6 @@ packages:
   class-variance-authority@0.7.1:
     resolution: {integrity: sha512-Ka+9Trutv7G8M6WT6SeiRWz792K5qEqIGEGzXKhAE6xOWAY6pPH8U+9IY3oCMv6kqTmLsv7Xh/2w2RigkePMsg==}
 
-  classcat@5.0.5:
-    resolution: {integrity: sha512-JhZUT7JFcQy/EzW605k/ktHtncoo9vnyW/2GspNYwFlN1C/WmjuV/xtS04e9SOkL2sTdw0VAZ2UGCcQ9lR6p6w==}
-
   cli-progress@3.12.0:
     resolution: {integrity: sha512-tRkV3HJ1ASwm19THiiLIXLO7Im7wlTuKnvkYaTkyoAPefqjNg7W7DHKUlGRxy9vxDvbyCYQkQozvptuMkGCg8A==}
     engines: {node: '>=4'}
@@ -10198,44 +10340,6 @@ packages:
 
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
-
-  d3-color@3.1.0:
-    resolution: {integrity: sha512-zg/chbXyeBtMQ1LbD/WSoW2DpC3I0mpmPdW+ynRTj/x2DAWYrIY7qeZIHidozwV24m4iavr15lNwIwLxRmOxhA==}
-    engines: {node: '>=12'}
-
-  d3-dispatch@3.0.1:
-    resolution: {integrity: sha512-rzUyPU/S7rwUflMyLc1ETDeBj0NRuHKKAcvukozwhshr6g6c5d8zh4c2gQjY2bZ0dXeGLWc1PF174P2tVvKhfg==}
-    engines: {node: '>=12'}
-
-  d3-drag@3.0.0:
-    resolution: {integrity: sha512-pWbUJLdETVA8lQNJecMxoXfH6x+mO2UQo8rSmZ+QqxcbyA3hfeprFgIT//HW2nlHChWeIIMwS2Fq+gEARkhTkg==}
-    engines: {node: '>=12'}
-
-  d3-ease@3.0.1:
-    resolution: {integrity: sha512-wR/XK3D3XcLIZwpbvQwQ5fK+8Ykds1ip7A2Txe0yxncXSdq1L9skcG7blcedkOX+ZcgxGAmLX1FrRGbADwzi0w==}
-    engines: {node: '>=12'}
-
-  d3-interpolate@3.0.1:
-    resolution: {integrity: sha512-3bYs1rOD33uo8aqJfKP3JWPAibgw8Zm2+L9vBKEHJ2Rg+viTR7o5Mmv5mZcieN+FRYaAOWX5SJATX6k1PWz72g==}
-    engines: {node: '>=12'}
-
-  d3-selection@3.0.0:
-    resolution: {integrity: sha512-fmTRWbNMmsmWq6xJV8D19U/gw/bwrHfNXxrIN+HfZgnzqTHp9jOmKMhsTUjXOJnZOdZY9Q28y4yebKzqDKlxlQ==}
-    engines: {node: '>=12'}
-
-  d3-timer@3.0.1:
-    resolution: {integrity: sha512-ndfJ/JxxMd3nw31uyKoY2naivF+r29V+Lc0svZxe1JvvIRmi8hUsrMvdOwgS1o6uBHmiz91geQ0ylPP0aj1VUA==}
-    engines: {node: '>=12'}
-
-  d3-transition@3.0.1:
-    resolution: {integrity: sha512-ApKvfjsSR6tg06xrL434C0WydLr7JewBB3V+/39RMHsaXTOG0zmt/OAXeng5M5LBm0ojmxJrpomQVZ1aPvBL4w==}
-    engines: {node: '>=12'}
-    peerDependencies:
-      d3-selection: 2 - 3
-
-  d3-zoom@3.0.0:
-    resolution: {integrity: sha512-b8AmV3kfQaqWAuacbPuNbL6vahnOJflOhexLzMMNLga62+/nh0JzvJ0aO/5a5MVgUFGS7Hu1P9P03o3fJkDCyw==}
-    engines: {node: '>=12'}
 
   damerau-levenshtein@1.0.8:
     resolution: {integrity: sha512-sdQSFB7+llfUcQHUQO3+B8ERRj0Oa4w9POWMI/puGtuf7gFywGmkaLCElnudfTiKZV+NvHqL0ifzdrI8Ro7ESA==}
@@ -10461,9 +10565,6 @@ packages:
 
   electron-to-chromium@1.5.418:
     resolution: {integrity: sha512-UzS26r3AEbG5wSoGVpJKqwHIU9zwQN7LHdVIThDrJpS0I5KdlXFMEb8543fhc9dVnIIAST6ar8rhwa00AL5MlA==}
-
-  elkjs@0.12.0:
-    resolution: {integrity: sha512-YZcKynxVxYoKIOEpywEPwCFdg+BTbxQRNf3pbwdDCvc8O3kQD8bmIwSxKU1eOTVc4Xo+VG9Te+575mlfvOrhEQ==}
 
   emoji-regex-xs@2.0.1:
     resolution: {integrity: sha512-1QFuh8l7LqUcKe24LsPUNzjrzJQ7pgRwp1QMcZ5MX6mFplk2zQ08NVCM84++1cveaUUYtcCYHmeFEuNg16sU4g==}
@@ -13302,6 +13403,9 @@ packages:
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
+  undici-types@7.24.6:
+    resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
+
   undici-types@8.10.2:
     resolution: {integrity: sha512-7/+aSjzkUoLc92hV22bTW4aGanXf800zbwguhcICs0OAoCF9wDOE4wkopQ+SqfhXZm8mCK8gHpdTs7pZUWzK3w==}
 
@@ -13822,21 +13926,6 @@ packages:
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
-  zustand@4.5.7:
-    resolution: {integrity: sha512-CHOUy7mu3lbD6o6LJLfllpjkzhHXSBlX8B9+qPddUsIfeF5S/UZ5q0kmCsnRqT1UHFQZchNFDDzMbQsuesHWlw==}
-    engines: {node: '>=12.7.0'}
-    peerDependencies:
-      '@types/react': '>=16.8'
-      immer: '>=9.0.6'
-      react: '>=16.8'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      immer:
-        optional: true
-      react:
-        optional: true
-
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
@@ -14103,24 +14192,24 @@ snapshots:
       ai: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
 
-  '@cloudflare/computer@0.8.0(@cloudflare/workers-types@5.20261019.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
+  '@cloudflare/computer@0.8.0(@cloudflare/workers-types@5.20261019.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
     dependencies:
       capnweb: 0.10.0
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261019.1
       ai: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
 
   '@cloudflare/kv-asset-handler@0.5.0': {}
 
-  '@cloudflare/think@0.22.0(96a975c1cb70e7dcda0756e1298e2c1c)':
+  '@cloudflare/think@0.22.0(4b8abeed2daa95c53ccd404a91121630)':
     dependencies:
       '@ai-sdk/anthropic': 4.0.90(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       '@ai-sdk/openai': 4.0.104(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       '@cloudflare/codemode': 0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      '@cloudflare/computer': 0.8.0(@cloudflare/workers-types@5.20261019.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      agents: 0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@cloudflare/computer': 0.8.0(@cloudflare/workers-types@5.20261019.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      agents: 0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       ai: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       chat: 4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       workers-ai-provider: 4.0.1(@ai-sdk/anthropic@4.0.90(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@ai-sdk/openai@4.0.104(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@ai-sdk/provider@4.0.34)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))
@@ -14141,14 +14230,14 @@ snapshots:
     optionalDependencies:
       workerd: 1.20261006.1
 
-  '@cloudflare/vite-plugin@1.63.1(@types/node@22.19.20)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))':
+  '@cloudflare/vite-plugin@1.63.1(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))':
     dependencies:
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261006.1)
-      miniflare: 5.20261006.1-alpha(@types/node@22.19.20)
+      miniflare: 5.20261006.1-alpha(@types/node@24.19.2)
       unenv: 2.0.0-rc.24
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       workerd: 1.20261006.1
-      wrangler: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+      wrangler: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
       ws: 8.21.0
     transitivePeerDependencies:
       - '@types/node'
@@ -15062,8 +15151,6 @@ snapshots:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
 
-  '@jridgewell/sourcemap-codec@1.5.5': {}
-
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
   '@jridgewell/trace-mapping@0.3.31':
@@ -15713,7 +15800,7 @@ snapshots:
       detect-libc: 2.1.2
       is-glob: 4.0.3
       node-addon-api: 7.1.1
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
     optionalDependencies:
       '@parcel/watcher-android-arm64': 2.6.0
       '@parcel/watcher-darwin-arm64': 2.6.0
@@ -16594,10 +16681,10 @@ snapshots:
       '@rollup/pluginutils': 5.4.0(rollup@4.62.4)
       commondir: 1.0.1
       estree-walker: 2.0.2
-      fdir: 6.5.0(picomatch@4.0.7)
+      fdir: 6.5.0(picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909))
       is-reference: 1.2.1
       magic-string: 0.30.21
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
     optionalDependencies:
       rollup: 4.62.4
 
@@ -16605,7 +16692,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.9
       estree-walker: 2.0.2
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
     optionalDependencies:
       rollup: 4.62.4
 
@@ -16802,7 +16889,7 @@ snapshots:
       '@sentry/cli-win32-i686': 3.8.0
       '@sentry/cli-win32-x64': 3.8.0
 
-  '@sentry/cloudflare@10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))':
+  '@sentry/cloudflare@10.76.2(@cloudflare/workers-types@5.20261019.1)(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@sentry/core': 10.76.2
@@ -16810,7 +16897,7 @@ snapshots:
       magic-string: 0.30.21
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261019.1
-      wrangler: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
+      wrangler: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2)
 
   '@sentry/conventions@0.16.0': {}
 
@@ -16822,7 +16909,7 @@ snapshots:
     dependencies:
       '@sentry/core': 10.76.2
 
-  '@sentry/nextjs@10.76.2(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(encoding@0.1.13)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))':
+  '@sentry/nextjs@10.76.2(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(encoding@0.1.13)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@rollup/plugin-commonjs': 28.0.1(rollup@4.62.4)
@@ -16836,7 +16923,7 @@ snapshots:
       '@sentry/server-utils': 10.76.2
       '@sentry/vercel-edge': 10.76.2
       '@sentry/webpack-plugin': 5.4.1(encoding@0.1.13)(rollup@4.62.4)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
-      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       rollup: 4.62.4
       stacktrace-parser: 0.1.11
     transitivePeerDependencies:
@@ -17243,27 +17330,6 @@ snapshots:
     dependencies:
       '@types/node': 22.19.20
 
-  '@types/d3-color@3.1.3': {}
-
-  '@types/d3-drag@3.0.7':
-    dependencies:
-      '@types/d3-selection': 3.0.11
-
-  '@types/d3-interpolate@3.0.4':
-    dependencies:
-      '@types/d3-color': 3.1.3
-
-  '@types/d3-selection@3.0.11': {}
-
-  '@types/d3-transition@3.0.9':
-    dependencies:
-      '@types/d3-selection': 3.0.11
-
-  '@types/d3-zoom@3.0.8':
-    dependencies:
-      '@types/d3-interpolate': 3.0.4
-      '@types/d3-selection': 3.0.11
-
   '@types/debug@4.1.13':
     dependencies:
       '@types/ms': 2.1.0
@@ -17310,6 +17376,10 @@ snapshots:
   '@types/node@22.19.20':
     dependencies:
       undici-types: 6.21.0
+
+  '@types/node@24.19.2':
+    dependencies:
+      undici-types: 7.24.6
 
   '@types/pg@8.21.0':
     dependencies:
@@ -17494,13 +17564,13 @@ snapshots:
     dependencies:
       unpic: 4.2.2
 
-  '@unpic/react@1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@unpic/react@1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@unpic/core': 1.0.3
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
-      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
   '@unrs/resolver-binding-android-arm-eabi@1.12.2':
     optional: true
@@ -17572,13 +17642,26 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.12.2':
     optional: true
 
+  '@upstash/core-analytics@0.0.10':
+    dependencies:
+      '@upstash/redis': 1.38.0
+
+  '@upstash/ratelimit@2.2.0(@upstash/redis@1.38.2)':
+    dependencies:
+      '@upstash/core-analytics': 0.0.10
+      '@upstash/redis': 1.38.2
+
   '@upstash/redis@1.38.0':
     dependencies:
       uncrypto: 0.1.3
 
-  '@vercel/analytics@2.0.1(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))':
+  '@upstash/redis@1.38.2':
+    dependencies:
+      uncrypto: 0.1.3
+
+  '@vercel/analytics@2.0.1(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))':
     optionalDependencies:
-      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       vue: 3.5.42(typescript@5.9.3)
 
@@ -17807,7 +17890,7 @@ snapshots:
       glob: 13.0.6
       graceful-fs: 4.2.11
       node-gyp-build: 4.8.4
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       resolve-from: 5.0.0
     transitivePeerDependencies:
       - encoding
@@ -17843,12 +17926,12 @@ snapshots:
       - rollup
       - supports-color
 
-  '@vercel/og@1.0.3(@types/node@22.19.20)':
+  '@vercel/og@1.0.3(@types/node@24.19.2)':
     dependencies:
       '@resvg/resvg-wasm': 2.4.1
       satori: 0.33.5
     optionalDependencies:
-      sharp: 0.35.5(@types/node@22.19.20)
+      sharp: 0.35.5(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
 
@@ -17925,9 +18008,9 @@ snapshots:
       - bare-abort-controller
       - react-native-b4a
 
-  '@vercel/speed-insights@2.0.0(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))':
+  '@vercel/speed-insights@2.0.0(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vue@3.5.42(typescript@5.9.3))':
     optionalDependencies:
-      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       vue: 3.5.42(typescript@5.9.3)
 
@@ -17944,23 +18027,23 @@ snapshots:
       json-schema-to-ts: 1.6.4
       ts-morph: 12.0.0
 
-  '@vinext/cloudflare@1.3.3(patch_hash=0b8b488c50788356292d199288804ce3b76313b2dd5c9d96c22f674bcaa15378)(9729b3138bb49d56ce09f20757627d98)':
+  '@vinext/cloudflare@1.3.3(patch_hash=2b61c9bba876b792b9335a3a6fe970f6b58d9722140de4082c0360189eb3d0fb)(ba89b5cc0d4c8dbd480e77d92332adb8)':
     dependencies:
       '@cloudflare/workers-response-store': 1.1.5
-      vinext: 1.4.3(patch_hash=53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626)(@types/node@22.19.20)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      vinext: 1.4.3(patch_hash=30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7)(@types/node@24.19.2)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
     optionalDependencies:
-      '@cloudflare/vite-plugin': 1.63.1(@types/node@22.19.20)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+      '@cloudflare/vite-plugin': 1.63.1(@types/node@24.19.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2))
 
   '@vinext/types@1.0.2': {}
 
-  '@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
+  '@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
     optionalDependencies:
       oxc-transform-react: 0.152.0
 
-  '@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
+  '@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
       es-module-lexer: 3.0.4
@@ -17972,12 +18055,12 @@ snapshots:
       srvx: 1.0.6
       strip-literal: 4.0.0
       turbo-stream: 3.2.1
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
-      vitefu: 1.1.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vitefu: 1.1.3(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
     optionalDependencies:
       react-server-dom-webpack: 19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
 
-  '@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
+  '@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
       es-module-lexer: 3.0.4
@@ -17989,25 +18072,25 @@ snapshots:
       srvx: 1.0.6
       strip-literal: 4.0.0
       turbo-stream: 3.2.1
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
-      vitefu: 1.1.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vitefu: 1.1.3(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
     optionalDependencies:
       react-server-dom-webpack: 19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2))
 
-  '@vitejs/plugin-vue@6.0.8(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(vue@3.5.42(typescript@5.9.3))':
+  '@vitejs/plugin-vue@6.0.8(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(vue@3.5.42(typescript@5.9.3))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vue: 3.5.42(typescript@5.9.3)
 
-  '@vitest/mocker@5.0.5(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
+  '@vitest/mocker@5.0.5(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.5
       estree-walker: 3.0.3
       magic-string: 1.4.3
     optionalDependencies:
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
 
   '@vitest/spy@5.0.5': {}
 
@@ -18061,7 +18144,7 @@ snapshots:
       alien-signals: 3.2.1
       muggle-string: 0.4.1
       path-browserify: 1.0.1
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
 
   '@vue/reactivity@3.5.42':
     dependencies:
@@ -18171,31 +18254,6 @@ snapshots:
 
   '@xtuc/long@4.2.2': {}
 
-  '@xyflow/react@12.11.2(patch_hash=ab6ff3f7af74771ef875d367e5d8cf58bd1bf686691a51224616c97c3def1043)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@xyflow/system': 0.0.79(patch_hash=4f86ffbd054a8e47e99663d24d41cdfdc9a6e8fdac0315898e83d14111ef66e2)
-      classcat: 5.0.5
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-      zustand: 4.5.7(@types/react@19.2.17)(react@19.3.1)
-    optionalDependencies:
-      '@types/react': 19.2.17
-      '@types/react-dom': 19.2.3(@types/react@19.2.17)
-    transitivePeerDependencies:
-      - immer
-
-  '@xyflow/system@0.0.79(patch_hash=4f86ffbd054a8e47e99663d24d41cdfdc9a6e8fdac0315898e83d14111ef66e2)':
-    dependencies:
-      '@types/d3-drag': 3.0.7
-      '@types/d3-interpolate': 3.0.4
-      '@types/d3-selection': 3.0.11
-      '@types/d3-transition': 3.0.9
-      '@types/d3-zoom': 3.0.8
-      d3-drag: 3.0.0
-      d3-interpolate: 3.0.1
-      d3-selection: 3.0.0
-      d3-zoom: 3.0.0
-
   '@zip.js/zip.js@2.8.31': {}
 
   abbrev@3.0.1: {}
@@ -18222,7 +18280,7 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  agents@0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)):
+  agents@0.31.0(@ai-sdk/provider@4.0.34)(@cloudflare/codemode@0.5.5(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.3.1)(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)):
     dependencies:
       '@cfworker/json-schema': 4.1.1
       '@modelcontextprotocol/client': 2.3.1
@@ -18241,7 +18299,7 @@ snapshots:
       ai: 7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       chat: 4.43.0(ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       react: 19.3.1
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
 
   ai@7.0.155(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)):
     dependencies:
@@ -18575,8 +18633,6 @@ snapshots:
     dependencies:
       clsx: 2.1.1
 
-  classcat@5.0.5: {}
-
   cli-progress@3.12.0:
     dependencies:
       string-width: 4.2.3
@@ -18671,42 +18727,6 @@ snapshots:
   cssesc@3.0.0: {}
 
   csstype@3.2.3: {}
-
-  d3-color@3.1.0: {}
-
-  d3-dispatch@3.0.1: {}
-
-  d3-drag@3.0.0:
-    dependencies:
-      d3-dispatch: 3.0.1
-      d3-selection: 3.0.0
-
-  d3-ease@3.0.1: {}
-
-  d3-interpolate@3.0.1:
-    dependencies:
-      d3-color: 3.1.0
-
-  d3-selection@3.0.0: {}
-
-  d3-timer@3.0.1: {}
-
-  d3-transition@3.0.1(d3-selection@3.0.0):
-    dependencies:
-      d3-color: 3.1.0
-      d3-dispatch: 3.0.1
-      d3-ease: 3.0.1
-      d3-interpolate: 3.0.1
-      d3-selection: 3.0.0
-      d3-timer: 3.0.1
-
-  d3-zoom@3.0.0:
-    dependencies:
-      d3-dispatch: 3.0.1
-      d3-drag: 3.0.0
-      d3-interpolate: 3.0.1
-      d3-selection: 3.0.0
-      d3-transition: 3.0.1(d3-selection@3.0.0)
 
   damerau-levenshtein@1.0.8: {}
 
@@ -18807,14 +18827,14 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.22.4
 
-  drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0):
+  drizzle-orm@0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261019.1
       '@electric-sql/pglite': 0.5.4
       '@neondatabase/serverless': 1.1.0
       '@opentelemetry/api': 1.9.1
       '@types/pg': 8.21.0
-      '@upstash/redis': 1.38.0
+      '@upstash/redis': 1.38.2
       pg: 8.22.0
 
   dunder-proto@1.0.1:
@@ -18842,8 +18862,6 @@ snapshots:
       jake: 10.9.4
 
   electron-to-chromium@1.5.418: {}
-
-  elkjs@0.12.0: {}
 
   emoji-regex-xs@2.0.1: {}
 
@@ -19464,9 +19482,9 @@ snapshots:
     dependencies:
       pend: 1.2.0
 
-  fdir@6.5.0(picomatch@4.0.7):
+  fdir@6.5.0(picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)):
     optionalDependencies:
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
 
   fflate@0.7.5: {}
 
@@ -19979,7 +19997,7 @@ snapshots:
 
   jest-worker@27.5.1:
     dependencies:
-      '@types/node': 22.19.20
+      '@types/node': 24.19.2
       merge-stream: 2.0.0
       supports-color: 8.1.1
 
@@ -20119,7 +20137,7 @@ snapshots:
       jiti: 2.7.0
       oxc-parser: 0.154.0
       oxc-resolver: 11.24.2
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       smol-toml: 1.9.1
       strip-json-comments: 5.0.3
       tinyglobby: 0.2.17
@@ -20277,7 +20295,7 @@ snapshots:
 
   magic-string@0.30.21:
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
 
   magic-string@1.4.3:
     dependencies:
@@ -20675,7 +20693,7 @@ snapshots:
   micromatch@4.0.8:
     dependencies:
       braces: 3.0.3
-      picomatch: 2.3.2
+      picomatch: 2.3.2(patch_hash=84f71d25ea3d9dda45dbdd1219b566e2b35945c39f3648b1844f43d21d0ba3d6)
 
   mime-db@1.52.0: {}
 
@@ -20696,10 +20714,10 @@ snapshots:
 
   min-indent@1.0.1: {}
 
-  miniflare@5.20261006.1-alpha(@types/node@22.19.20):
+  miniflare@5.20261006.1-alpha(@types/node@24.19.2):
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
-      sharp: 0.35.5(@types/node@22.19.20)
+      sharp: 0.35.5(@types/node@24.19.2)
       undici: 7.30.1
       workerd: 1.20261006.1
       ws: 8.21.0
@@ -20817,7 +20835,7 @@ snapshots:
 
   next-intl-swc-plugin-extractor@4.14.9: {}
 
-  next-intl@4.14.9(@swc/helpers@0.5.23)(@types/react@19.2.17)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1):
+  next-intl@4.14.9(@swc/helpers@0.5.23)(@types/react@19.2.17)(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1):
     dependencies:
       '@eloqnt/config': 0.1.1
       '@eloqnt/format-json': 0.1.0
@@ -20827,7 +20845,7 @@ snapshots:
       '@swc/core': 1.16.18(@swc/helpers@0.5.23)
       icu-minify: 4.14.9
       negotiator: 1.0.0
-      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-intl-swc-plugin-extractor: 4.14.9
       react: 19.3.1
       use-intl: 4.14.9(@types/react@19.2.17)(react@19.3.1)
@@ -20841,7 +20859,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@next/env': 16.4.2
       '@swc/helpers': 0.5.23
@@ -20862,7 +20880,7 @@ snapshots:
       '@next/swc-win32-x64-msvc': 16.4.2
       '@opentelemetry/api': 1.9.1
       '@playwright/test': 1.61.1
-      sharp: 0.35.5(@types/node@22.19.20)
+      sharp: 0.35.5(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@babel/core'
       - '@types/node'
@@ -20930,12 +20948,12 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  nuqs@2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1):
+  nuqs@2.8.9(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1):
     dependencies:
       '@standard-schema/spec': 1.0.0
       react: 19.3.1
     optionalDependencies:
-      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      next: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
   object-assign@4.1.1: {}
 
@@ -21270,9 +21288,9 @@ snapshots:
 
   picocolors@1.1.1: {}
 
-  picomatch@2.3.2: {}
+  picomatch@2.3.2(patch_hash=84f71d25ea3d9dda45dbdd1219b566e2b35945c39f3648b1844f43d21d0ba3d6): {}
 
-  picomatch@4.0.7: {}
+  picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909): {}
 
   pinyin-pro@3.28.2: {}
 
@@ -21808,7 +21826,7 @@ snapshots:
 
   setprototypeof@1.1.1: {}
 
-  sharp@0.35.5(@types/node@22.19.20):
+  sharp@0.35.5(@types/node@24.19.2):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
@@ -21839,7 +21857,7 @@ snapshots:
       '@img/sharp-win32-arm64': 0.35.5
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
-      '@types/node': 22.19.20
+      '@types/node': 24.19.2
 
   shebang-command@2.0.0:
     dependencies:
@@ -22161,8 +22179,8 @@ snapshots:
 
   tinyglobby@0.2.17:
     dependencies:
-      fdir: 6.5.0(picomatch@4.0.7)
-      picomatch: 4.0.7
+      fdir: 6.5.0(picomatch@4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909))
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
 
   tldts-core@7.4.9: {}
 
@@ -22314,6 +22332,8 @@ snapshots:
   undici-types@5.26.5: {}
 
   undici-types@6.21.0: {}
+
+  undici-types@7.24.6: {}
 
   undici-types@8.10.2: {}
 
@@ -22526,41 +22546,41 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  vinext@1.4.3(patch_hash=53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626)(@types/node@22.19.20)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
+  vinext@1.4.3(patch_hash=30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7)(@types/node@24.19.2)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
     dependencies:
-      '@unpic/react': 1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@vercel/og': 1.0.3(@types/node@22.19.20)
+      '@unpic/react': 1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@vercel/og': 1.0.3(@types/node@24.19.2)
       '@vinext/types': 1.0.2
-      '@vitejs/plugin-react': 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@vitejs/plugin-react': 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       ipaddr.js: 2.5.0
       magic-string: 0.30.21
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vite-plugin-commonjs: 0.10.4
       web-vitals: 4.2.4
     optionalDependencies:
-      '@vitejs/plugin-rsc': 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@vitejs/plugin-rsc': 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       react-server-dom-webpack: 19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
     transitivePeerDependencies:
       - '@types/node'
       - next
 
-  vinext@1.4.3(patch_hash=53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626)(@types/node@22.19.20)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
+  vinext@1.4.3(patch_hash=30069977e5016509512454191445cc54d526a7783f70e943d2d22a8172e345c7)(@types/node@24.19.2)(@vitejs/plugin-react@6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
     dependencies:
-      '@unpic/react': 1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@vercel/og': 1.0.3(@types/node@22.19.20)
+      '@unpic/react': 1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@vercel/og': 1.0.3(@types/node@24.19.2)
       '@vinext/types': 1.0.2
-      '@vitejs/plugin-react': 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@vitejs/plugin-react': 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       ipaddr.js: 2.5.0
       magic-string: 0.30.21
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vite-plugin-commonjs: 0.10.4
       web-vitals: 4.2.4
     optionalDependencies:
-      '@vitejs/plugin-rsc': 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@vitejs/plugin-rsc': 0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       react-server-dom-webpack: 19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2))
     transitivePeerDependencies:
       - '@types/node'
@@ -22579,15 +22599,15 @@ snapshots:
       fast-glob: 3.3.3
       magic-string: 0.30.21
 
-  vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1):
+  vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       postcss: 8.5.31
       rolldown: 1.2.14
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 22.19.20
+      '@types/node': 24.19.2
       esbuild: 0.28.2
       fsevents: 2.3.3
       jiti: 2.7.0
@@ -22595,30 +22615,54 @@ snapshots:
       tsx: 4.22.4
       yaml: 2.9.1
 
-  vitefu@1.1.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
+  vitefu@1.1.3(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
     optionalDependencies:
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
 
-  vitest@5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
+  vitest@5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.0.5(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      '@vitest/mocker': 5.0.5(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
       magic-string: 1.4.3
       obug: 3.0.0
-      picomatch: 4.0.7
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
       std-env: 4.3.0
       tinybench: 6.2.2
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
-      vite: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@edge-runtime/vm': 3.2.0
       '@opentelemetry/api': 1.9.1
       '@types/node': 22.19.20
+      jsdom: 29.1.1(@noble/hashes@2.4.0)
+    transitivePeerDependencies:
+      - msw
+
+  vitest@5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)):
+    dependencies:
+      '@types/chai': 5.2.3
+      '@vitest/mocker': 5.0.5(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      chai: 6.3.0
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 1.4.3
+      obug: 3.0.0
+      picomatch: 4.0.7(patch_hash=e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909)
+      std-env: 4.3.0
+      tinybench: 6.2.2
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      vite: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
+      why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@edge-runtime/vm': 3.2.0
+      '@opentelemetry/api': 1.9.1
+      '@types/node': 24.19.2
       jsdom: 29.1.1(@noble/hashes@2.4.0)
     transitivePeerDependencies:
       - msw
@@ -22847,13 +22891,13 @@ snapshots:
       '@ai-sdk/anthropic': 4.0.90(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
       '@ai-sdk/openai': 4.0.104(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
 
-  wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20):
+  wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@24.19.2):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261006.1)
       blake3-wasm: 2.1.5
       esbuild: 0.28.2
-      miniflare: 5.20261006.1-alpha(@types/node@22.19.20)
+      miniflare: 5.20261006.1-alpha(@types/node@24.19.2)
       path-to-regexp: 6.3.0
       unenv: 2.0.0-rc.24
       workerd: 1.20261006.1
@@ -22950,12 +22994,5 @@ snapshots:
   zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760): {}
 
   zod@4.6.7: {}
-
-  zustand@4.5.7(@types/react@19.2.17)(react@19.3.1):
-    dependencies:
-      use-sync-external-store: 1.7.0(react@19.3.1)
-    optionalDependencies:
-      '@types/react': 19.2.17
-      react: 19.3.1
 
   zwitch@2.0.4: {}

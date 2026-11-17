@@ -6,6 +6,11 @@ const getLoreIndexDataMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/platform/catalog', () => ({
   wikiCatalog: { getLoreIndexData: getLoreIndexDataMock },
+  loadCatalogSearchSession: async (version: string) => ({
+    sourceVersion: version,
+    searchRevision: `sha256:${'a'.repeat(64)}`,
+    token: 'a'.repeat(64),
+  }),
 }));
 
 vi.mock("@/features/lore/LoreCatalogShell", () => ({

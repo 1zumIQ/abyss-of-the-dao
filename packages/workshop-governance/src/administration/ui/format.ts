@@ -1,11 +1,29 @@
 import { messages } from './messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
-export function formatAdministrationDateTime(value: string, locale: Locale = DEFAULT_LOCALE): string {
+
+/** Administration times read in one zone, so every list and detail agrees on the day. */
+function administrationDateFormat(
+  locale: Locale,
+  options: Pick<Intl.DateTimeFormatOptions, 'dateStyle' | 'timeStyle'>,
+): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    ...options,
     timeZone: 'Asia/Shanghai',
-  }).format(new Date(value));
+  });
+}
+
+export function formatAdministrationDateTime(value: string, locale: Locale = DEFAULT_LOCALE): string {
+  return administrationDateFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+    .format(new Date(value));
+}
+
+export function formatAdministrationDate(value: string, locale: Locale = DEFAULT_LOCALE): string {
+  return administrationDateFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
+}
+
+/** An account's roles as lists show them: the administrator role before the reviewer role. */
+export function rolesByRank<Role extends 'admin' | 'moderator'>(roles: readonly Role[]): Role[] {
+  return [...roles].sort((left, right) => Number(right === 'admin') - Number(left === 'admin'));
 }
 
 export function roleLabel(role: 'admin' | 'moderator', locale: Locale = DEFAULT_LOCALE): string {

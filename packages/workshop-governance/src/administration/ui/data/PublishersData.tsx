@@ -12,6 +12,7 @@ import type {
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
+import { useAdministrationSearch } from '../administration-list';
 import { PublisherList } from '../publisher-list';
 import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPublishers } from './hooks';
@@ -25,8 +26,19 @@ export function PublishersData({
     hrefFor: (cursors) => publisherAdministrationListRoute({
       cursor: cursors.publishers,
       role: query.role,
+      search: query.search,
       status: query.status,
     }),
+  });
+  const search = useAdministrationSearch({
+    hrefFor: (text) => publisherAdministrationListRoute({
+      role: query.role,
+      search: text,
+      status: query.status,
+    }),
+    label: translateCopy("administrationpublishersdata.searchPublishers"),
+    placeholder: translateCopy("administrationpublishersdata.searchNameUsernameOrPublisherId"),
+    value: query.search,
   });
   const state = useAdministrationPublishers({
     ...query,
@@ -35,14 +47,16 @@ export function PublishersData({
   const returnTo = publisherAdministrationListRoute({
     cursor: pages.cursors.publishers,
     role: query.role,
+    search: query.search,
     status: query.status,
   });
 
   return (
     <AdministrationPage
       lead={translateCopy("administrationpublishersdata.viewAndManagePublisherAccountStatusPermissionsReleasesAnd")}
+      search={search}
       section="publishers"
-      title={translateCopy("administrationpublishersdata.publisherManagement")}
+      title={translateCopy("administrationpublishersdata.publishers")}
     >
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpublishersdata.loadingAccountAndPermissionSummariesForTheCurrentFilters")}
@@ -53,12 +67,13 @@ export function PublishersData({
         {(publishers) => (
           <PublisherList
             pager={pages.pager('publishers', {
+              caption: translateCopy("administrationpublishersdata.perPage", { count: query.limit }),
               nextCursor: publishers.nextCursor,
               pending: state.isLoading,
             })}
             publishers={publishers}
-            role={query.role}
-            status={query.status}
+            query={query}
+            search={search}
           />
         )}
       </AdministrationDataState>

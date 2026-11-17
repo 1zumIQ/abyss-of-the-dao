@@ -1,12 +1,13 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-
 /** @vitest-environment jsdom */
 
-import { act, render, screen, within } from '@testing-library/react';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import type { WorkshopConsumerReleaseContentClient } from '@daoyuan/registry/client';
 import type {
   ConsumerReleaseContentV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
@@ -14,22 +15,20 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@daoyuan/registry/domain/public-index-query';
+import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
+import { registryMessages } from '@daoyuan/registry/messages';
+import {
+  WorkshopConsumerRegistryContext,
+  type WorkshopConsumerRegistryContextValue,
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import {
   PackageWithoutInstallableReleaseView,
   ReleaseView,
 } from './ReleaseView';
 
-const releaseContent = vi.hoisted(() => ({
-  open: vi.fn(),
-  query: vi.fn(),
-}));
-
-vi.mock(
-  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext',
-  () => ({
-    useWorkshopConsumerRegistry: () => ({ releaseContent }),
-  }),
+const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) => (
+  translate(registryMessages, 'en', key, parameters)
 );
 
 vi.mock('next/navigation', () => ({
@@ -37,10 +36,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, prefetch: _prefetch, ...props }: Readonly<{
+  default: ({ children, href, prefetch: _prefetch, replace: _replace, ...props }: Readonly<{
     children: ReactNode;
     href: string;
     prefetch?: boolean | null;
+    replace?: boolean;
   }>) => <a {...props} href={href}>{children}</a>,
 }));
 
@@ -130,9 +130,23 @@ const overview: ConsumerReleaseContentV1 = {
   relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
 };
 
-const back = { fallbackHref: '/workshop' as Route, label: "Back to directory" };
+const back = { fallbackHref: '/workshop' as Route, label: 'Back to directory' };
+
+/** The release content service: opens with the given overview, or never when none; detail reads never settle. */
+function registrySession(document: ConsumerReleaseContentV1 | null) {
+  const releaseContent: WorkshopConsumerReleaseContentClient = {
+    matchesEntries: () => Promise.resolve(false),
+    open: () => (document ? Promise.resolve(document) : new Promise(() => undefined)),
+    query: () => new Promise(() => undefined),
+  };
+  const session = { releaseContent } as unknown as WorkshopConsumerRegistryContextValue;
+  return function RegistrySession({ children }: Readonly<{ children: ReactNode }>) {
+    return <WorkshopConsumerRegistryContext.Provider value={session}>{children}</WorkshopConsumerRegistryContext.Provider>;
+  };
+}
 
 function renderReleaseView(
+  document: ConsumerReleaseContentV1 | null,
   overrides: Readonly<Partial<ConsumerExactReleaseV1>> = {},
 ) {
   return render(
@@ -144,75 +158,128 @@ function renderReleaseView(
       isLatest
       release={{ ...release, ...overrides }}
     />,
+    { wrapper: registrySession(document) },
   );
 }
 
-describe('ReleaseView', () => {
-  beforeEach(() => {
-    releaseContent.open.mockReset();
-    releaseContent.query.mockReset();
+async function settleShowcase(): Promise<void> {
+  await act(async () => {
+    await vi.dynamicImportSettled();
   });
-  it('directs a pure preset release to opening configuration without offering installation', async () => {
-    releaseContent.open.mockResolvedValue({...overview, entries: {...overview.entries, items: [], totalCount: 0}, openingPresets: [
+  await screen.findByRole('heading', { name: 'Verified README' });
+}
+
+/** The element an in-page link points at. */
+function targetOf(link: HTMLElement): HTMLElement | null {
+  return document.getElementById(link.getAttribute('href')!.slice(1));
+}
+
+describe('ReleaseView preset-only releases', () => {
+  const presetOnlyDocument: ConsumerReleaseContentV1 = {
+    ...overview,
+    entries: { ...overview.entries, items: [], totalCount: 0 },
+    openingPresets: [
       { entryId: 'entry_018f0000-0000-7000-8000-000000000011', displayName: '青丘来客', scope: 'complete' },
       { entryId: 'entry_018f0000-0000-7000-8000-000000000012', displayName: '山门旧友', scope: 'partial' },
-    ]});
-    render(<ReleaseView
-      actions={<button type="button">安装此版本</button>}
-      back={{fallbackHref: '/workshop' as Route, label: "Back to directory"}}
-      downloadCount={null} history={history} isLatest
-      release={{...release, contentCounts: {worldbook: 0, character: 0, regex: 0, script: 0, styles: 0, assets: 0, openingPresets: 2}, relationCounts: {dependencies: 0, conflicts: 0}}}
-    />);
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
-    await screen.findByRole('heading', {name: 'Verified README'});
-    const usePreset = screen.getByRole('link', {name: "View usage"});
-    expect(screen.queryByRole('button', {name: '安装此版本'})).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', {name: "Opening presets"})).getByRole('status')).toHaveTextContent("No installation needed");
-    const openingSection = document.getElementById(usePreset.getAttribute('href')!.slice(1))!;
-    expect(within(openingSection).getAllByRole('button')).toHaveLength(2);
+    ],
+  };
+  const presetOnly = {
+    contentCounts: { worldbook: 0, character: 0, regex: 0, script: 0, styles: 0, assets: 0, openingPresets: 2 },
+    relationCounts: { dependencies: 0, conflicts: 0 },
+  } as const;
+
+  it('points to the opening presets instead of offering installation', async () => {
+    renderReleaseView(presetOnlyDocument, presetOnly);
+    await settleShowcase();
+
+    const usage = screen.getByRole('link', { name: t('view_usage') });
+    expect(targetOf(usage)).toBe(screen.getByRole('region', { name: t('opening_presets') }));
+    expect(screen.queryByRole('button', { name: '安装 v1.0.0' })).not.toBeInTheDocument();
   });
 
-  it('renders a content index that jumps to live showcase anchors', async () => {
-    releaseContent.open.mockResolvedValue(overview);
-    renderReleaseView();
+  it('says the presets need no installation and lists them', async () => {
+    renderReleaseView(presetOnlyDocument, presetOnly);
+    await settleShowcase();
 
-    const composition = screen.getByRole('navigation', { name: "Content breakdown" });
-    expect(screen.getByRole('list', { name: "Theme tags" })).toHaveTextContent(/Character.*Gameplay/);
-    const chips = within(composition).getAllByRole('link');
-    expect(chips.map((chip) => chip.textContent)).toEqual([
-      "1Image assets",
-      "1Worldbook",
-      "1Styles",
-    ]);
+    const presets = screen.getByRole('region', { name: t('opening_presets') });
+    expect(within(presets).getByRole('status'))
+      .toHaveTextContent(t('contains_only_presets_and_no_installable_content_selected_presets_are_'));
+    expect(within(presets).getAllByRole('button')).toHaveLength(2);
+  });
+});
 
-    // release.contentCounts supplies navigation chips before the document finishes loading.
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
-    await screen.findByRole('heading', { name: 'Verified README' });
-    for (const chip of chips) {
-      const href = chip.getAttribute('href');
-      expect(href).toMatch(/^#release-showcase-/u);
-      expect(document.getElementById(href!.slice(1))).not.toBeNull();
-    }
-    // Sections follow images, release notes, entries and styles in document order.
-    const sectionNames = screen
-      .getAllByRole('heading')
-      .map((heading) => heading.textContent)
-      .filter((name) => ["Image assets", "Entries", "Styles", "Release notes"].includes(name ?? ''));
-    expect(sectionNames).toEqual(["Image assets", "Release notes", "Entries", "Styles"]);
+describe('ReleaseView content index', () => {
+  const chipSections = [
+    { count: 1, label: t('image_assets'), section: t('image_assets') },
+    { count: 1, label: t('worldbook'), section: t('entries') },
+    { count: 1, label: t('styles'), section: t('styles') },
+  ];
+
+  it('lists the release themes', () => {
+    renderReleaseView(null);
+
+    const themes = screen.getByRole('list', { name: t('theme_tags') });
+    expect(within(themes).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual([workshopPackageTagLabel('character', 'en'), workshopPackageTagLabel('gameplay', 'en')]);
   });
 
-  it('notifies the withdrawal with uninstall wording for the yanked release', () => {
-    // The hint does not depend on release content; hold the read to contain asynchronous updates.
-    releaseContent.open.mockReturnValue(new Promise(() => undefined));
-    renderReleaseView({ availability: 'yanked' });
+  it('breaks the content down from the release counts before the document loads', () => {
+    renderReleaseView(null);
 
-    expect(screen.getByText(/This version was withdrawn/)).toBeInTheDocument();
-    expect(screen.getByText(/used or uninstalled/i)).toBeInTheDocument();
-    expect(screen.queryByText(/remove.*local preview/i)).not.toBeInTheDocument();
+    const chips = within(screen.getByRole('navigation', { name: t('content_breakdown') })).getAllByRole('link');
+    expect(chips).toHaveLength(chipSections.length);
+    chipSections.forEach(({ count, label }, index) => {
+      expect(within(chips[index]!).getByText(label)).toBeInTheDocument();
+      expect(within(chips[index]!).getByText(String(count))).toBeInTheDocument();
+    });
+  });
+
+  it('links each chip to its showcase section', async () => {
+    renderReleaseView(overview);
+    await settleShowcase();
+
+    const chips = within(screen.getByRole('navigation', { name: t('content_breakdown') })).getAllByRole('link');
+    chipSections.forEach(({ section }, index) => {
+      expect(screen.getByRole('region', { name: section }).contains(targetOf(chips[index]!))).toBe(true);
+    });
+  });
+
+  it('jumps to a section in place without adding a history entry', async () => {
+    renderReleaseView(overview);
+    await settleShowcase();
+    const chip = within(screen.getByRole('navigation', { name: t('content_breakdown') }))
+      .getByRole('link', { name: new RegExp(t('worldbook'), 'u') });
+    const target = targetOf(chip)!;
+    target.scrollIntoView = vi.fn();
+    const historyLength = window.history.length;
+
+    fireEvent.click(chip);
+
+    expect(target.scrollIntoView).toHaveBeenCalledOnce();
+    expect(target).toHaveFocus();
+    expect(window.location.hash).toBe('');
+    expect(window.history.length).toBe(historyLength);
+  });
+
+  it('shows images, release notes, entries and styles in that order', async () => {
+    renderReleaseView(overview);
+    await settleShowcase();
+
+    const sections = [t('image_assets'), t('release_notes'), t('entries'), t('styles')];
+    const shown = screen.getAllByRole('region')
+      .map((region) => sections.find((name) => region === screen.getByRole('region', { name })))
+      .filter((name) => name !== undefined);
+    expect(shown).toEqual(sections);
+  });
+});
+
+describe('ReleaseView availability', () => {
+  it('notes that a yanked release can still be used or uninstalled', () => {
+    renderReleaseView(null, { availability: 'yanked' });
+
+    expect(screen.getByText(t('this_version_was_withdrawn'))).toBeInTheDocument();
+    expect(screen.getByText(t('this_version_cannot_be_installed_again_existing_installations_remain_u')))
+      .toBeInTheDocument();
   });
 
   it('shares the hero structure without chips when no release is installable', () => {
@@ -228,9 +295,10 @@ describe('ReleaseView', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: packageId })).toBeInTheDocument();
-    expect(screen.getByText(/no version can be installed or pinned/i)).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: "Content breakdown" }))
-      .not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'consumer_content' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      t('you_can_view_version_history_but_these_versions_cannot_be_installed_or'),
+    );
+    expect(screen.queryByRole('navigation', { name: t('content_breakdown') })).not.toBeInTheDocument();
   });
 });

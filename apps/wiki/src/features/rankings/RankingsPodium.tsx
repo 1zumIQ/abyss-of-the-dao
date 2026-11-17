@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import { RankingsCharacterLink } from './RankingsCharacterLink';
 
-import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
+import { getApplauseBadgeTier } from '@daoyuan/applause/domain';
 
 import type { RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
 import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
@@ -64,6 +64,10 @@ export function RankingsPodium({
                 rank: entry.rank,
               }}
             />
+            {/* Desktop draws the rank as a flat numbered badge in the medal's place. */}
+            <span className="c-rankings-board__podium-badge c-rankings-board__podium-rank" aria-hidden="true">
+              {entry.rank}
+            </span>
             <span className="c-rankings-board__podium-body">
               <span className="c-rankings-board__podium-name">{entry.name}</span>
               {entry.affiliation ? (

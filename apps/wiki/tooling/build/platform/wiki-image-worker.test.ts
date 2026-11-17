@@ -8,6 +8,7 @@ import { parse } from 'jsonc-parser';
 import { Miniflare, Response as MiniflareResponse } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { applauseHttpResponseSchema } from '@daoyuan/applause/protocol';
 import { buildCloudflareWikiImageUrl } from '@/platform/image';
 import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
 
@@ -59,6 +60,12 @@ describe('Wiki image worker runtime', () => {
             DAOYUAN_ASSET_ORIGIN: { type: 'json', value: 'https://assets.example' },
             DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: { type: 'json', value: 'https://workshop-assets.example' },
             IMAGES: { type: 'images', dev: { remote: false } },
+            APPLAUSE_WRITE_RATE_LIMITER: {
+              type: 'rate-limit', namespace: '1', simple: { limit: 1, period: 10 },
+            },
+            APPLAUSE_READ_RATE_LIMITER: {
+              type: 'rate-limit', namespace: '2', simple: { limit: 1, period: 10 },
+            },
           },
           exports: { WikiImageBinding: { type: 'worker' } },
         },
@@ -88,6 +95,33 @@ describe('Wiki image worker runtime', () => {
     sourceStatus = 200;
   });
   afterAll(async () => { await runtime?.dispose(); });
+
+  it('meters Applause before the framework and shares the read bucket across routes and methods', async () => {
+    const request = (suffix: string, method: string, ip = '192.0.2.10') => runtime.dispatchFetch(
+      `https://wiki.example/api/v1/characters/applause${suffix}`,
+      { method, headers: { 'CF-Connecting-IP': ip } },
+    );
+    expect((await request('/quota/?characterIds=1', 'GET')).status).toBe(202);
+    const head = await request('/rankings/weekly/', 'HEAD');
+    expect(head.status).toBe(429);
+    expect(head.headers.get('retry-after')).toBe('10');
+    expect(await head.text()).toBe('');
+    const read = await request('/rankings', 'GET');
+    expect(applauseHttpResponseSchema.parse(await read.json())).toMatchObject({
+      data: { error: { code: 'RATE_LIMITED', retryAfterSeconds: 10 } },
+    });
+    expect((await request('/rankings', 'GET', '192.0.2.11')).status).toBe(202);
+    expect((await request('/', 'POST')).status).toBe(202);
+    const write = await request('', 'POST');
+    expect(write.status).toBe(429);
+    expect(write.headers.get('cache-control')).toBe('no-store');
+    expect(write.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    for (const [suffix, method] of [
+      ['/rankings/future', 'GET'],
+      ['/rankings', 'POST'],
+      ['', 'GET'],
+    ] as const) expect((await request(suffix, method)).status).toBe(202);
+  });
 
   it('keeps gateway checks outside the cached image and Response Store entrypoints', () => {
     const config: unknown = parse(readFileSync(fromProjectRoot('wrangler.jsonc'), 'utf8'));
@@ -124,8 +158,10 @@ describe('Wiki image worker runtime', () => {
     }]);
   });
 
-  it('optimizes published Workshop covers through the existing anonymous image entry', async () => {
-    const pathname = `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`;
+  it.each([
+    ['release-keyed', `packages/01900000-0000-7000-8000-000000000001/releases/1.0.0/assets/${'a'.repeat(64)}.webp`],
+    ['package-shared', `packages/01900000-0000-7000-8000-000000000001/assets/${'a'.repeat(64)}.webp`],
+  ])('optimizes %s published Workshop covers through the existing anonymous image entry', async (_layout, pathname) => {
     const url = `https://wiki.example${buildCloudflareImageUrl(`/_daoyuan/image/${pathname}`, 384)}`;
     const response = await runtime.dispatchFetch(url, { headers: { Cookie: 'private=session', Authorization: 'Bearer private' } });
     expect(response.status).toBe(200);

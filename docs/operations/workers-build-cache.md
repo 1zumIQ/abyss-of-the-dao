@@ -49,15 +49,25 @@ client/server JavaScript, assets, manifests, `BUILD_ID`, Wrangler configuration
 and the source maps needed by the later Sentry preparation. Vinext does not
 provide a persistent incremental compiler cache here; reuse is of a complete
 compilation result. Its generated build ID stays with those exact bytes.
+Locally, the pre-push `pnpm test:e2e:wiki-built-cache` runs the same Wiki task
+with `CLOUDFLARE_ENV=preview` before its built-cache suite, with the local
+cache only.
 
 The task hashes application production sources/configuration, the workspace
-dependency source closure through `transit`, lockfile/external dependencies,
-root CLI/verification tooling, patches, TypeScript/workspace configuration,
+dependency source closure through `transit` and its stylesheets through
+`stylesheets`, lockfile/external dependencies, root CLI/verification tooling,
+patches, TypeScript/workspace configuration,
 the actual Node version/platform/architecture, Node options, and the existing
 App build environment inventory. That inventory includes target, public and
 canonical origins, Registry trust root, Blob origin, Flagship ID, analytics and
 server/browser Sentry configuration. A source, dependency, toolchain or browser
 configuration change invalidates the result. Preview and Production inputs differ.
+Each App's task also hashes the App's local env files: `.env*`, whose names
+Vinext and the Cloudflare Vite plugin select by build mode and
+`CLOUDFLARE_ENV`, and `.dev.vars*`, which the plugin copies into the Worker's
+preview variables. It excludes the checked-in `.env*.example` templates, which
+no build reads. Workers Builds checkouts have none of these files; locally, a
+worktree with other env values never replays another worktree's compilation.
 
 Build UUID, branch and current commit SHA are not compilation inputs. After
 every cache hit or miss, the provider still validates the Worker/container and
@@ -105,6 +115,23 @@ signature key in step across those triggers; rotating it makes older signatures
 miss and rebuild.
 To disable the integration, remove the four variables from the affected triggers.
 Existing builds continue correctly without the service.
+
+## Build machine limits
+
+Measured on a Workers Builds machine on 2026-11-11, after builds that had
+passed began to fail:
+
+- A process may hold 1,024 open files (soft and hard `nofile`). tsx 4.22.4 on
+  Node 24 keeps one file of its transform cache open for every module it
+  loads, so a script that imports more modules than that fails with `EMFILE`.
+  The Wiki's modal asset generator imports about 2,000 generated JSON modules,
+  so `sync:catalog-public` runs it with `TSX_DISABLE_CACHE=1`. Reproduce with
+  `docker run --ulimit nofile=1024:1024` on the `node:24.15.0-bookworm-slim`
+  image.
+- No container can start: mounting `/proc` for a build step or `docker run` is
+  refused. A deployment therefore cannot build a container image. Workshop
+  deploys its published Script Review Sandbox image by digest
+  ([Script Review](../compose/spec/workshop-script-security-review.md)).
 
 ## Verification
 

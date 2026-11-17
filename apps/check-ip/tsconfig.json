@@ -16,5 +16,5 @@
     "tooling/**/*.ts",
     "vite.config.ts"
   ],
-  "exclude": ["node_modules", "src/**/*.test.ts", "src/**/*.test.tsx", "src/app/cloudflare-worker.ts"]
+  "exclude": ["node_modules", "src/**/*.test.ts", "src/**/*.test.tsx", "tooling/**/*.test.ts", "src/app/cloudflare-worker.ts"]
 }

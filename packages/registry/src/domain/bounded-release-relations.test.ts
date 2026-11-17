@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,
 } from './bounded-release-relations';
+
+/** The issues of a rejected parse, with union branches flattened. */
+function zodIssues(run: () => unknown): z.core.$ZodIssue[] {
+  try {
+    run();
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    const flatten = (issues: readonly z.core.$ZodIssue[]): z.core.$ZodIssue[] => issues.flatMap((issue) => (
+      issue.code === 'invalid_union'
+        ? issue.errors.flatMap((branch) => flatten(branch).map((nested) => ({
+          ...nested,
+          path: [...issue.path, ...nested.path],
+        })))
+        : [issue]
+    ));
+    return flatten(error.issues);
+  }
+  throw new Error('Expected a ZodError');
+}
 
 describe('bounded release relations', () => {
   it('uses one deterministic combined limit across dependencies and conflicts', () => {
@@ -31,15 +51,15 @@ describe('bounded release relations', () => {
 
   it('rejects a target that is both required and conflicting', () => {
     const targetId = 'dlc:daoyuan.duplicate';
-    expect(() => projectBoundedReleaseRelations(
+    expect(zodIssues(() => projectBoundedReleaseRelations(
       { [targetId]: '^1.0.0' },
       { [targetId]: '^1.0.0' },
-    )).toThrow();
-    expect(() => boundedReleaseRelationsSchemaV1.parse({
+    ))).toEqual([expect.objectContaining({ code: 'custom', path: ['conflicts', 0, 'targetId'] })]);
+    expect(zodIssues(() => boundedReleaseRelationsSchemaV1.parse({
       dependencies: [{ targetId, range: '^1.0.0' }],
       conflicts: [{ targetId, range: '^1.0.0' }],
       totalCount: 2,
       truncated: false,
-    })).toThrow();
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['conflicts', 0, 'targetId'] })]);
   });
 });

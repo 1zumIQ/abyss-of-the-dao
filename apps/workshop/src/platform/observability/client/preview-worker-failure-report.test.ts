@@ -33,23 +33,28 @@ import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/wor
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   createEmptyWorkshopPreviewWorkerProjection,
-  decodeWorkshopLocalPreviewDetailRequest,
-  encodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
-  workshopPreviewWorkerCurrentViewStateSchema,
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
+  workshopPreviewWorkerViewStateSchema,
+  type WorkshopPreviewWorkerFailure,
+} from '@daoyuan/previewer/worker/protocol';
+import {
+  decodeWorkshopLocalPreviewDetailRequest,
+  encodeWorkshopLocalPreviewDetailResponse,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-  type WorkshopPreviewWorkerFailure,
-  type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV3,
-} from '@daoyuan/previewer/worker/protocol';
+} from '@daoyuan/previewer/worker/detail-protocol';
+import {
+  decodeWorkshopTavernApplyWorkerRequest,
+  encodeWorkshopTavernApplyWorkerResponse,
+  type WorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyWorkerResponse,
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import { respondToLocalPreviewDetailRequest } from '@daoyuan/previewer/worker/runtime-detail';
 import {
   respondToTavernApplyRequest,
+  WorkshopTavernApplyPreflight,
   workshopTavernApplyPlanErrorResponse,
 } from '@daoyuan/previewer/worker/runtime-tavern-apply';
 import { WorkshopTavernApplyPlanFailure } from '@daoyuan/previewer/worker/tavern-apply-plan';
@@ -85,7 +90,7 @@ const evidence: WorkshopTavernApplyPlanFailureEvidenceV1 = {
   omittedRecordedIdObservationCount: 0,
 };
 
-const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+const emptyState = workshopPreviewWorkerViewStateSchema.parse({
   analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
   readOnly: false,
   card: null,
@@ -96,7 +101,7 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
 
 type WorkerAnswers = Readonly<{
   detail?: (request: WorkshopLocalPreviewDetailRequest) => WorkshopLocalPreviewDetailResponse;
-  apply?: (request: WorkshopTavernApplyWorkerRequestV1) => WorkshopTavernApplyWorkerResponseV3;
+  apply?: (request: WorkshopTavernApplyWorkerRequest) => WorkshopTavernApplyWorkerResponse;
   failure?: WorkshopPreviewWorkerFailure;
 }>;
 
@@ -121,9 +126,14 @@ function createWorker(answers: WorkerAnswers): WorkshopPreviewWorkerLike {
     },
     postMessage(message: unknown, transfer: readonly Transferable[] = []) {
       const received = structuredClone(message, { transfer: [...transfer] });
-      const apply = workshopTavernApplyWorkerRequestCodec.safeDecode(received);
-      if (apply.success) {
-        reply(workshopTavernApplyWorkerResponseCodec.encode(answers.apply!(apply.data.data)));
+      let apply: WorkshopTavernApplyWorkerRequest | null = null;
+      try {
+        apply = decodeWorkshopTavernApplyWorkerRequest(received);
+      } catch {
+        // Not a Tavern apply request.
+      }
+      if (apply !== null) {
+        reply(encodeWorkshopTavernApplyWorkerResponse(answers.apply!(apply)));
         return;
       }
       let detail: WorkshopLocalPreviewDetailRequest | null = null;
@@ -139,7 +149,7 @@ function createWorker(answers: WorkerAnswers): WorkshopPreviewWorkerLike {
       // Bootstrap is scaffolding here. Under jsdom, cloned Registry bytes come
       // from another realm than the decoder's Uint8Array, so only the action
       // identity is read from the Preview request.
-      const { data: action } = received as { data: { sessionRevision: number; actionId: string } };
+      const action = received as { sessionRevision: number; actionId: string };
       reply(encodeWorkshopPreviewWorkerResponse({
         sessionRevision: action.sessionRevision,
         actionId: action.actionId,
@@ -306,6 +316,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     const unexpected = new TypeError('Plan projection read a missing entry', {
       cause: new RangeError('Entry index 4 is out of range'),
     });
+    const preflight = new WorkshopTavernApplyPreflight(reportCaughtWorkshopBrowserFailure);
     const session = createSession({
       apply: (request) => respondToTavernApplyRequest(request, {
         reportFailure: reportCaughtWorkshopBrowserFailure,
@@ -319,7 +330,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
         evidenceClosure: null,
         packageContent: new Map(),
         createProjection: () => { throw unexpected; },
-      } as unknown as Parameters<typeof respondToTavernApplyRequest>[1]).response,
+      } as unknown as Parameters<typeof respondToTavernApplyRequest>[1], preflight).response,
     });
     try {
       const error = await session.createTavernApplyPlan('snapshot_unexpected_fixture').catch((reason: unknown) => reason);

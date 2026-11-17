@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import { completeDiscordOAuthCallback } from '@daoyuan/auth/wiki/discord-oauth';
+import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
 import {
   authServiceUnavailable,
   clearOAuthStateCookie,
+  readConsumerSubjectRuntimeConfig,
   readDiscordOAuthRuntimeConfig,
   setAuthCookie,
 } from '@/platform/auth/server';
 import { AUTH_NO_STORE_HEADERS } from '@/platform/auth/server/response';
-import { getApplauseAccountIdentifier, readApplauseRuntimeConfig } from '@/platform/applause/config';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import {
   createRuntimeDpopAttemptRepository,
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     createDpopAttemptRepository: () => createRuntimeDpopAttemptRepository(config.environment),
     createExternalEmbedAttemptRepository: () => createRuntimeExternalEmbedAttemptRepository(config.environment),
     createEmbedGrantRepository: () => createRuntimeEmbedGrantRepository(config.environment),
-    resolveDpopSubject: discordId => getApplauseAccountIdentifier(discordId, readApplauseRuntimeConfig()),
+    resolveDpopSubject: discordId => derivePseudonymousConsumerSubject(discordId, readConsumerSubjectRuntimeConfig()),
     reportFailure: logWikiServerFailure,
     noStoreHeaders: AUTH_NO_STORE_HEADERS,
   });

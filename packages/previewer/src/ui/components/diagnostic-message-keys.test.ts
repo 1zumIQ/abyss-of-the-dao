@@ -16,7 +16,7 @@ function copy(item: Pick<LocalPreviewDiagnosticOverlayItemV1, 'code' | 'titleVar
 describe('local preview diagnostic copy', () => {
   it('explains that incomplete installation content is restored after confirming the proposal', () => {
     const { title, description } = copy({ code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED' });
-    expect(title).toContain("installation content incomplete");
+    expect(title).toContain("Installed content incomplete");
     expect(description).toContain("before applying");
     expect(description).toContain("will be restored");
     expect(description).not.toMatch(/previous.*unfinished/i);
@@ -49,8 +49,8 @@ describe('local preview diagnostic copy', () => {
   it.each(['CARD_COMPONENT_SELECTION_INVALID', 'TAVERN_COMPONENT_SELECTION_INVALID'] as const)(
     '%s explains complete host recovery', (code) => {
       const { description } = copy({ code });
-      expect(description).toContain("complete backup");
-      expect(description).toContain("additional binding");
+      expect(description).toContain("complete, valid backup");
+      expect(description).toContain("extra binding");
       expect(description).toMatch(/read.*again/i);
       expect(description).not.toMatch(/reapply|apply again/iu);
     },

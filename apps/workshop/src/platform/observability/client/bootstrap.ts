@@ -9,8 +9,8 @@ import * as Sentry from '@sentry/nextjs';
 import {
   sanitizeWorkshopSentryEvent,
   workshopFailureFingerprint,
-  type SanitizedWorkshopFailure,
 } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import {
   setWorkshopClientRemoteReporter,
   setWorkshopClientWatermarkReporter,

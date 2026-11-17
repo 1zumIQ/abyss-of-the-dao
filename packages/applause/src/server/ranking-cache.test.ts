@@ -10,7 +10,6 @@ import {
   APPLAUSE_SCHEMA_VERSION,
   encodeApplauseRankingResponse,
   encodeApplauseWeeklyResponse,
-  type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/applause/protocol';
@@ -19,6 +18,7 @@ import {
 } from '@daoyuan/content/character/registry';
 import {
   getBeijingPeriods,
+  type ApplausePeriods,
 } from '@daoyuan/applause/domain';
 import {
   createApplauseRankingCache,
@@ -187,10 +187,10 @@ describe('Applause ranking cache', () => {
       timezone: currentWeekly.timezone,
       periods: currentWeekly.periods,
       characters: currentWeekly.characters,
-      featuredTopByVersion: { v52: { state: 'ready', source: 'current' } },
     });
-    await expect(cache.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
+    await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
+    runtime.values.set(weeklyKey, encodeApplauseWeeklyResponse(currentWeekly));
     nowMs = AS_OF_MS + APPLAUSE_FULL_CHAIN_FRESH_MS;
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 

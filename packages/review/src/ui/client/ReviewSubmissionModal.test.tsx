@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { translate } from '@daoyuan/i18n/core';
+import { registryMessages } from '@daoyuan/registry/messages';
+import { reviewDisplayMessages } from '@daoyuan/review/testing/messages';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -11,6 +14,11 @@ import {
   ReviewSubmissionModal,
   type ReviewSubmissionModalDetail,
 } from './ReviewSubmissionModal';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const display = (key: keyof typeof reviewDisplayMessages.en) => translate(reviewDisplayMessages, 'en', key);
+const registry = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
 
 // Complete Worldbook entity with required fields, matching the entries.test.ts fixture shape.
 const worldbookRaw: ReviewSubmissionEntryRawTransport = {
@@ -130,10 +138,10 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(screen.getByRole('dialog', { name: '雪原世界书' })).toBeInTheDocument();
-    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
-    expect(screen.getByText('正文内容')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "Open complete entry JSON" })).toHaveAttribute(
+    const dialog = screen.getByRole('dialog', { name: '雪原世界书' });
+    expect(within(dialog).getByText(t('entrysummarybadges.recursionDisabled'))).toBeVisible();
+    expect(within(dialog).getByText('正文内容')).toBeVisible();
+    expect(within(dialog).getByRole('link', { name: t('entrymodalbody.openCompleteEntryJson') })).toHaveAttribute(
       'href',
       expect.stringContaining('/entries/entry_worldbook_1'),
     );
@@ -156,13 +164,13 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(screen.getByRole('dialog', { name: '修饰脚本' })).toBeInTheDocument();
-    expect(screen.getByText("Find Regex")).toBeInTheDocument();
-    expect(screen.getByText('/a/g')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: '修饰脚本' });
+    expect(within(dialog).getByRole('heading', { name: t('regexmodalcontent.findRegex') })).toBeVisible();
+    expect(within(dialog).getByText('/a/g')).toBeVisible();
   });
 
   it('renders a script entry as an inert structured modal', () => {
-    const view = render(
+    render(
       <ReviewSubmissionModal
         assetPreviewById={new Map()}
         detail={{
@@ -178,13 +186,15 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(screen.getByRole('dialog', { name: '回合计数' })).toBeInTheDocument();
-    expect(screen.getByText('Tavern Helper script')).toBeInTheDocument();
-    expect(screen.getByText('Disable')).toBeInTheDocument();
-    expect(screen.getByText('export const rounds = 0;').tagName).toBe('CODE');
-    expect(screen.getByText('重置')).toBeInTheDocument();
-    expect(view.container.ownerDocument.querySelector('iframe, script')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open complete entry JSON' }))
+    const dialog = screen.getByRole('dialog', { name: '回合计数' });
+    expect(within(dialog).getByText(t('reviewsubmissionmodal.tavernHelperScript'))).toBeVisible();
+    expect(within(dialog).getByText(t('entrysummarybadges.disable'))).toBeVisible();
+    expect(within(dialog).getByText(registry('script_shown_as_text'))).toBeVisible();
+    expect(within(dialog).getAllByRole('code')).toContainEqual(expect.objectContaining({
+      textContent: 'export const rounds = 0;',
+    }));
+    expect(within(dialog).getByText('重置')).toBeVisible();
+    expect(within(dialog).getByRole('link', { name: t('entrymodalbody.openCompleteEntryJson') }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_script_1'));
   });
 
@@ -205,8 +215,8 @@ describe('ReviewSubmissionModal', () => {
       />,
     );
 
-    expect(screen.getByText(/"unexpected": "shape"/u)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open complete entry JSON' }))
+    expect(screen.getByText(/"unexpected": "shape"/u)).toBeVisible();
+    expect(screen.getByRole('link', { name: display('reviewentryview.openCompleteEntryJson') }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
   });
 
@@ -225,7 +235,7 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('status'));
-    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('reviewsubmissionmodal.reload') })).not.toBeInTheDocument();
     expect(onRetry).not.toHaveBeenCalled();
 
     rerender(
@@ -241,7 +251,7 @@ describe('ReviewSubmissionModal', () => {
     );
 
     expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('alert'));
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: t('reviewsubmissionmodal.reload') }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 });

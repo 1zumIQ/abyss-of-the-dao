@@ -2,12 +2,11 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  DymodManifestSchemaVersion,
-  dymodManifestSchemaV3,
+  dymodManifestSchemaV4,
   dymodManifestWireSchema,
-  type DymodManifestV3,
   type DymodManifestWire,
 } from './manifest-wire';
+import { DymodManifestSchemaVersion, type DymodManifestV4 } from '@daoyuan/domain/mod-content/manifest';
 
 function invalidJsonError(error: unknown): z.ZodError {
   return new z.ZodError([{
@@ -38,13 +37,14 @@ export function migrateVerifiedDymodManifest(
     case 1:
     case 2:
     case 3:
+    case 4:
       return manifest;
   }
 }
 
 export const dymodManifestCodec = Object.freeze({
   schemaVersion: DymodManifestSchemaVersion,
-  currentSchema: dymodManifestSchemaV3,
+  currentSchema: dymodManifestSchemaV4,
   persistedSchema: dymodManifestWireSchema,
 
   decodeWire(value: unknown): DymodManifestWire {
@@ -78,11 +78,11 @@ export const dymodManifestCodec = Object.freeze({
     return manifest;
   },
 
-  encode(manifest: DymodManifestV3): DymodManifestV3 {
-    return dymodManifestSchemaV3.parse(manifest);
+  encode(manifest: DymodManifestV4): DymodManifestV4 {
+    return dymodManifestSchemaV4.parse(manifest);
   },
 
-  encodeCanonicalJson(manifest: DymodManifestV3): string {
-    return requireCanonicalJson(dymodManifestSchemaV3.parse(manifest));
+  encodeCanonicalJson(manifest: DymodManifestV4): string {
+    return requireCanonicalJson(dymodManifestSchemaV4.parse(manifest));
   },
 });

@@ -27,16 +27,38 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   },
 }); });
 
+const cacheLife = vi.hoisted(() => vi.fn());
+vi.mock('next/cache', () => ({ cacheLife }));
+
 describe('lore category layout', () => {
   beforeEach(() => {
     loreCatalogContentState.suspended = false;
     loreCatalogContentMock.mockClear();
+    cacheLife.mockClear();
+  });
+
+  it('renders the not-found page of a parameter the route rejects instead of throwing', async () => {
+    // The route's static params reject both; vinext renders their not-found page through this layout.
+    render(await LoreCategoryLayout({
+      children: <div>Category not found</div>,
+      params: Promise.resolve({ version: 'v52', category: '不存在的分类' }),
+    }));
+    expect(screen.getByTestId('lore-catalog')).toHaveTextContent('Category not found');
+
+    loreCatalogContentMock.mockClear();
+    render(await LoreCategoryLayout({
+      children: <div>Version not found</div>,
+      params: Promise.resolve({ version: 'v99', category: '境界体系' }),
+    }));
+    expect(screen.getByText('Version not found')).toBeInTheDocument();
+    expect(loreCatalogContentMock).not.toHaveBeenCalled();
+    expect(cacheLife).not.toHaveBeenCalled();
   });
 
   it('renders the catalog shell from the category layout boundary', async () => {
     render(await LoreCategoryLayout({
       children: <div>Lore content</div>,
-      params: Promise.resolve({ version: 'v52' }),
+      params: Promise.resolve({ version: 'v52', category: '境界体系' }),
     }));
 
     expect(screen.getByTestId('lore-catalog')).toHaveTextContent('Lore content');
@@ -50,10 +72,10 @@ describe('lore category layout', () => {
 
     render(await LoreCategoryLayout({
       children: <div>Lore content</div>,
-      params: Promise.resolve({ version: 'v52' }),
+      params: Promise.resolve({ version: 'v52', category: '境界体系' }),
     }));
 
-    expect(screen.getByRole('status')).toHaveTextContent("Loading lore content");
+    expect(screen.getByRole('status')).toHaveTextContent("Loading lore");
     expect(screen.getByRole('status').closest('[aria-busy="true"]')).toBeNull();
   });
 });

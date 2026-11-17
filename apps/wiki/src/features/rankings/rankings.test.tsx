@@ -13,7 +13,6 @@ import { RankingsBoardUnavailable } from "./RankingsBoardUnavailable";
 import { RankingsPeriodNav } from "./RankingsPeriodNav";
 import { RankingsPodium } from "./RankingsPodium";
 
-const selectedSegmentsMock = vi.hoisted(() => vi.fn((): string[] => []));
 const pushMock = vi.hoisted(() => vi.fn());
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
@@ -40,7 +39,6 @@ vi.mock('next/link', async () => {
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({
-    useSelectedLayoutSegments: selectedSegmentsMock,
     useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   });
 });
@@ -128,7 +126,7 @@ describe('RankingsBoard', () => {
       />,
     );
 
-    const podium = screen.getByRole('list', { name: 'Top three this period' });
+    const podium = screen.getByRole('list', { name: 'Top three' });
     expect(within(podium).getAllByRole('link').map((link) => link.textContent)).toEqual([
       expect.stringContaining('甲'),
       expect.stringContaining('乙'),
@@ -185,7 +183,7 @@ describe('RankingsPeriodNav', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent('Week 31, 2026');
+    expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('Week 31, 2026');
   });
 
   it('renders a disabled kind instead of a dead link when a kind has no periods yet', () => {
@@ -210,15 +208,13 @@ describe('RankingsBoardChrome', () => {
     yearly: ['2025', '2026'],
   } as const;
 
-  it('derives the active kind, period and chronological siblings from the route segments', () => {
-    selectedSegmentsMock.mockReturnValue(['weekly', '2026-W31']);
-
-    render(<RankingsBoardChrome latest={latest} periods={periods} />);
+  it('shows the active kind, period and chronological siblings of the board the page shows', () => {
+    render(<RankingsBoardChrome period={{ kind: 'weekly', periodId: '2026-W31' }} latest={latest} periods={periods} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Rankings' })).toBeInTheDocument();
     expect(screen.getByText('Final results')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Weekly' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent('Week 31');
+    expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('Week 31');
     expect(screen.getByRole('link', { name: 'Previous period' })).toHaveAttribute(
       'href',
       '/applause/rankings/weekly/2026-W30',
@@ -227,12 +223,10 @@ describe('RankingsBoardChrome', () => {
   });
 
   it('exposes both siblings for a middle period of another kind', () => {
-    selectedSegmentsMock.mockReturnValue(['monthly', '2026-06']);
-
-    render(<RankingsBoardChrome latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'monthly', periodId: '2026-06' }} latest={latest} periods={periods} />);
 
     expect(screen.getByRole('link', { name: 'Monthly' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: /Select a ranking period/ })).toHaveTextContent('June 2026');
+    expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('June 2026');
     expect(screen.getByRole('link', { name: 'Next period' })).toHaveAttribute(
       'href',
       '/applause/rankings/monthly/2026-07',
@@ -240,17 +234,13 @@ describe('RankingsBoardChrome', () => {
   });
 
   it('marks the open year as in progress', () => {
-    selectedSegmentsMock.mockReturnValue(['yearly', '2026']);
-
-    render(<RankingsBoardChrome latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'yearly', periodId: '2026' }} latest={latest} periods={periods} />);
 
     expect(screen.getByText('In progress')).toBeInTheDocument();
     expect(screen.queryByText('Final results')).toBeNull();
   });
 
-  it('falls back to the weekly board without siblings outside period routes', () => {
-    selectedSegmentsMock.mockReturnValue([]);
-
+  it('falls back to the weekly board without siblings on a page that shows no board', () => {
     render(<RankingsBoardChrome latest={latest} periods={periods} />);
 
     expect(screen.getByRole('link', { name: 'Weekly' })).toHaveAttribute('aria-current', 'page');
@@ -271,7 +261,7 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Select period/ }));
 
     const calendar = await screen.findByRole('group', { name: 'July 2026' });
     expect(within(calendar).getByRole('button', { name: 'Week 30, 2026' })).toHaveAttribute('aria-current', 'page');
@@ -292,7 +282,7 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Select period/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: /Latest/ }));
     expect(pushMock).toHaveBeenCalledWith('/applause/rankings/monthly/2026-08');
@@ -308,7 +298,7 @@ describe('RankingsPeriodPicker', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Select a ranking period/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Select period/ }));
 
     const grid = await screen.findByRole('group', { name: '2026' });
     expect(within(grid).getByRole('button', { name: 'August 2026' })).toHaveAttribute('aria-current', 'page');
@@ -322,6 +312,6 @@ describe('RankingsBoardUnavailable', () => {
     render(<RankingsBoardUnavailable titleId="test-unavailable" title="Weekly rankings · 2026-W31" />);
 
     expect(screen.getByText("Weekly rankings · 2026-W31")).toBeInTheDocument();
-    expect(screen.getByText("Rankings data is currently unavailable. Try again later.")).toBeInTheDocument();
+    expect(screen.getByText("Rankings unavailable. Try again later.")).toBeInTheDocument();
   });
 });

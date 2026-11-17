@@ -11,7 +11,7 @@ import { encodeFavoriteListPreference, encodeVersionPreference } from '@/feature
 
 function Probe() {
   const {
-    favoriteNames,
+    favoriteIds,
     favoriteList,
     defaultVersion,
     portraitPreferences,
@@ -28,14 +28,14 @@ function Probe() {
   ].filter(Boolean).join('+') || 'male';
   return (
     <div>
-      <p data-testid="favorites">{[...favoriteNames].join(',')}</p>
+      <p data-testid="favorites">{[...favoriteIds].join(',')}</p>
       <p data-testid="favorite-list">{favoriteList.join(',')}</p>
       <p data-testid="version">{defaultVersion}</p>
       <p data-testid="portrait">{activePortraitPreferences}</p>
       <p data-testid="image-nai">{String(imagePreferences.nai)}</p>
       <p data-testid="image-real">{String(imagePreferences.real)}</p>
       <p data-testid="favorites-hydrated">{String(isFavoriteListHydrated)}</p>
-      <button type="button" onClick={() => toggleFavorite('林若悠')}>toggle favorite</button>
+      <button type="button" onClick={() => toggleFavorite('wiki:2')}>toggle favorite</button>
       <button type="button" onClick={() => setDefaultVersion('v49')}>set version</button>
       <button type="button" onClick={() => setPortraitPreference('female', true)}>enable female</button>
       <button type="button" onClick={() => setPortraitPreference('special', true)}>enable special</button>
@@ -60,7 +60,7 @@ function ImportProbe() {
         type="button"
         onClick={() => {
           const nextResult = mergeImportedPreferences({
-            favorites: ['韩立', '林若悠'],
+            favorites: ['wiki:139', 'wiki:2'],
             defaultVersion: 'v52',
           });
           setResult(nextResult.ok ? 'ok' : nextResult.code);
@@ -93,8 +93,8 @@ describe('UserPreferencesProvider', () => {
       </UserPreferencesProvider>,
     );
 
-    await waitFor(() => expect(screen.getByTestId('favorites')).toHaveTextContent('林若悠,乔梦玉'));
-    expect(screen.getByTestId('favorite-list')).toHaveTextContent('林若悠,乔梦玉');
+    await waitFor(() => expect(screen.getByTestId('favorites')).toHaveTextContent('wiki:2,wiki:251'));
+    expect(screen.getByTestId('favorite-list')).toHaveTextContent('wiki:2,wiki:251');
     expect(screen.getByTestId('version')).toHaveTextContent('v50');
     expect(screen.getByTestId('portrait')).toHaveTextContent('female');
     await waitFor(() => {
@@ -107,8 +107,8 @@ describe('UserPreferencesProvider', () => {
     await user.click(screen.getByRole('button', { name: 'toggle favorite' }));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
-        schemaVersion: 1,
-        data: ['乔梦玉'],
+        schemaVersion: 2,
+        data: ['wiki:251'],
       });
     });
 
@@ -138,13 +138,30 @@ describe('UserPreferencesProvider', () => {
       </UserPreferencesProvider>,
     );
 
-    await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('林若悠,乔梦玉'));
+    await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('wiki:2,wiki:251'));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
-        schemaVersion: 1,
-        data: ['林若悠', '乔梦玉'],
+        schemaVersion: 2,
+        data: ['wiki:2', 'wiki:251'],
       });
     });
+  });
+
+  it('rewrites a stored v1 name list as permanent character IDs after hydration', async () => {
+    // Frozen v1 bytes; `云无羁` is not a registry name, so it is dropped.
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, '{"schemaVersion":1,"data":["林若悠","云无羁","乔梦玉","林若悠"]}');
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY))
+        .toBe('{"schemaVersion":2,"data":["wiki:2","wiki:251"]}');
+    });
+    expect(screen.getByTestId('favorite-list')).toHaveTextContent('wiki:2,wiki:251');
   });
 
   it('normalizes corrupt version storage to the initial concrete version', async () => {
@@ -299,11 +316,11 @@ describe('UserPreferencesProvider', () => {
     await user.click(screen.getByRole('button', { name: 'import preferences' }));
 
     expect(screen.getByTestId('import-result')).toHaveTextContent('ok');
-    await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('韩立,林若悠,乔梦玉'));
+    await waitFor(() => expect(screen.getByTestId('favorite-list')).toHaveTextContent('wiki:139,wiki:2,wiki:251'));
     expect(screen.getByTestId('version')).toHaveTextContent('v52');
     expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      data: ['韩立', '林若悠', '乔梦玉'],
+      schemaVersion: 2,
+      data: ['wiki:139', 'wiki:2', 'wiki:251'],
     });
     expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toEqual({
       schemaVersion: 1,
@@ -313,7 +330,7 @@ describe('UserPreferencesProvider', () => {
   });
 
   it('does not update provider state when import persistence fails', async () => {
-    const previousFavoriteListRaw = encodeFavoriteListPreference(['乔梦玉']);
+    const previousFavoriteListRaw = encodeFavoriteListPreference(['wiki:251']);
     const previousVersionRaw = encodeVersionPreference('v49');
     const importedVersionRaw = encodeVersionPreference('v52');
     const nativeSetItem = Storage.prototype.setItem;
@@ -344,14 +361,14 @@ describe('UserPreferencesProvider', () => {
     await user.click(screen.getByRole('button', { name: 'import preferences' }));
 
     expect(screen.getByTestId('import-result')).toHaveTextContent('migration_storage_not_saved');
-    expect(screen.getByTestId('favorite-list')).toHaveTextContent('乔梦玉');
+    expect(screen.getByTestId('favorite-list')).toHaveTextContent('wiki:251');
     expect(screen.getByTestId('version')).toHaveTextContent('v49');
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(previousFavoriteListRaw);
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(previousVersionRaw);
   });
 
   it('reports unavailable storage without changing preferences when import snapshots cannot be read', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['乔梦玉']));
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:251']));
     window.localStorage.setItem(VERSION_STORAGE_KEY, encodeVersionPreference('v49'));
     const { result } = renderHook(useUserPreferences, {
       wrapper: ({ children }) => (
@@ -363,15 +380,15 @@ describe('UserPreferencesProvider', () => {
       throw new DOMException('Storage access denied', 'SecurityError');
     });
 
-    const imported = result.current.mergeImportedPreferences({ favorites: ['韩立'], defaultVersion: 'v52' });
+    const imported = result.current.mergeImportedPreferences({ favorites: ['wiki:139'], defaultVersion: 'v52' });
 
     expect(imported).toMatchObject({ ok: false, code: 'migration_storage_unavailable', error: expect.any(String) });
-    expect(result.current.favoriteList).toEqual(['乔梦玉']);
+    expect(result.current.favoriteList).toEqual(['wiki:251']);
     expect(result.current.defaultVersion).toBe('v49');
   });
 
   it('keeps a favorites list from a newer version instead of writing over it', async () => {
-    const newerRaw = JSON.stringify({ schemaVersion: 2, data: { names: ['林若悠'] } });
+    const newerRaw = JSON.stringify({ schemaVersion: 3, data: { ids: ['wiki:2'] } });
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, newerRaw);
     const { result } = renderHook(useUserPreferences, {
       wrapper: ({ children }) => (
@@ -383,12 +400,12 @@ describe('UserPreferencesProvider', () => {
     expect(result.current.favoriteStorage.issue).toEqual({
       kind: 'unreadable',
       reason: 'future-version',
-      schemaVersion: 2,
+      schemaVersion: 3,
       byteLength: new TextEncoder().encode(newerRaw).byteLength,
     });
-    act(() => result.current.toggleFavorite('韩立'));
+    act(() => result.current.toggleFavorite('wiki:139'));
 
-    expect(result.current.favoriteList).toEqual(['韩立']);
+    expect(result.current.favoriteList).toEqual(['wiki:139']);
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
   });
 
@@ -405,13 +422,13 @@ describe('UserPreferencesProvider', () => {
       reason: 'malformed-json',
       schemaVersion: null,
     }));
-    act(() => result.current.toggleFavorite('韩立'));
+    act(() => result.current.toggleFavorite('wiki:139'));
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe('{"schemaVersion":1,');
 
     act(() => result.current.favoriteStorage.replaceStored());
 
     await waitFor(() => {
-      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['韩立']));
+      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['wiki:139']));
     });
     expect(result.current.favoriteStorage.issue).toBeNull();
   });
@@ -426,55 +443,55 @@ describe('UserPreferencesProvider', () => {
     });
     await waitFor(() => expect(result.current.favoriteStorage.issue).toMatchObject({ reason: 'invalid' }));
 
-    const imported = result.current.mergeImportedPreferences({ favorites: ['韩立'], defaultVersion: 'v52' });
+    const imported = result.current.mergeImportedPreferences({ favorites: ['wiki:139'], defaultVersion: 'v52' });
 
     expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable', error: expect.stringContaining('could not be read') });
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(invalidRaw);
   });
 
   it('keeps favorites a newer tab wrote after this tab hydrated', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['林若悠']));
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
     const { result } = renderHook(useUserPreferences, {
       wrapper: ({ children }) => (
         <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
       ),
     });
-    await waitFor(() => expect(result.current.favoriteList).toEqual(['林若悠']));
-    const newerRaw = JSON.stringify({ schemaVersion: 2, data: { names: ['林若悠', '韩立'] } });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['wiki:2']));
+    const newerRaw = JSON.stringify({ schemaVersion: 3, data: { ids: ['wiki:2', 'wiki:139'] } });
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, newerRaw);
 
-    act(() => result.current.toggleFavorite('乔梦玉'));
+    act(() => result.current.toggleFavorite('wiki:251'));
 
     await waitFor(() => expect(result.current.favoriteStorage.issue).toMatchObject({
       kind: 'unreadable',
       reason: 'future-version',
-      schemaVersion: 2,
+      schemaVersion: 3,
     }));
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
-    act(() => result.current.toggleFavorite('韩立'));
+    act(() => result.current.toggleFavorite('wiki:139'));
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
 
     // Only an explicit replacement writes over the bytes this build cannot read.
     act(() => result.current.favoriteStorage.replaceStored());
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY))
-        .toBe(encodeFavoriteListPreference(['林若悠', '乔梦玉', '韩立']));
+        .toBe(encodeFavoriteListPreference(['wiki:2', 'wiki:251', 'wiki:139']));
     });
     expect(result.current.favoriteStorage.issue).toBeNull();
   });
 
   it('refuses an import over favorites a newer tab wrote after hydration', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['林若悠']));
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
     const { result } = renderHook(useUserPreferences, {
       wrapper: ({ children }) => (
         <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
       ),
     });
-    await waitFor(() => expect(result.current.favoriteList).toEqual(['林若悠']));
-    const newerRaw = JSON.stringify({ schemaVersion: 2, data: { names: ['韩立'] } });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['wiki:2']));
+    const newerRaw = JSON.stringify({ schemaVersion: 3, data: { ids: ['wiki:139'] } });
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, newerRaw);
 
-    const imported = result.current.mergeImportedPreferences({ favorites: ['乔梦玉'] });
+    const imported = result.current.mergeImportedPreferences({ favorites: ['wiki:251'] });
 
     expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable', error: expect.stringContaining('could not be read') });
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
@@ -497,27 +514,27 @@ describe('UserPreferencesProvider', () => {
       nativeSetItem.call(this, key, value);
     });
 
-    act(() => result.current.toggleFavorite('韩立'));
+    act(() => result.current.toggleFavorite('wiki:139'));
 
     await waitFor(() => expect(result.current.favoriteStorage.issue).toEqual({ kind: 'unavailable', operation: 'write' }));
-    expect(result.current.favoriteList).toEqual(['韩立']);
+    expect(result.current.favoriteList).toEqual(['wiki:139']);
 
     setItem.mockRestore();
-    act(() => result.current.toggleFavorite('林若悠'));
+    act(() => result.current.toggleFavorite('wiki:2'));
     await waitFor(() => expect(result.current.favoriteStorage.issue).toBeNull());
   });
 
   it('keeps the favorite toggle identity stable across a favorite change', async () => {
     const user = userEvent.setup();
-    const identities: ((name: string) => void)[] = [];
+    const identities: ((id: string) => void)[] = [];
 
     function IdentityProbe() {
-      const { favoriteNames, toggleFavorite } = useUserPreferences();
+      const { favoriteIds, toggleFavorite } = useUserPreferences();
       identities.push(toggleFavorite);
 
       return (
-        <button type="button" onClick={() => toggleFavorite('林若悠')}>
-          {String(favoriteNames.size)}
+        <button type="button" onClick={() => toggleFavorite('wiki:2')}>
+          {String(favoriteIds.size)}
         </button>
       );
     }

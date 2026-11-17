@@ -359,7 +359,7 @@ describe('ApplauseEmbedClient', () => {
           ...owner(1),
           payload: {
             code: 'applause-unconfirmed',
-            message: 'Applause could not be confirmed and may not have been counted',
+            message: 'Applause unconfirmed; it may not have counted',
             retryable: false,
           },
         }),

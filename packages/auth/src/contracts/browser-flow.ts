@@ -15,11 +15,6 @@ export const AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result';
 export const AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect';
 export const AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result';
 
-export const LEGACY_AUTH_RESULT_CHANNEL_NAME = 'daoyuan:auth-result-channel:v1';
-export const LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result:v1';
-export const LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect:v1';
-export const LEGACY_AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result:v1';
-
 const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);
 const authRequestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 
@@ -40,7 +35,7 @@ export const authHttpResponseSchema = z.union([
   authErrorResponseCodec.currentSchema,
 ]);
 
-const currentAuthResultMessageSchema = z.discriminatedUnion('ok', [
+const authResultMessageDataSchema = z.discriminatedUnion('ok', [
   z.object({
     type: z.literal(AUTH_POPUP_MESSAGE_TYPE),
     ok: z.literal(true),
@@ -56,101 +51,28 @@ const currentAuthResultMessageSchema = z.discriminatedUnion('ok', [
     requestId: authRequestIdSchema.optional(),
   }),
 ]);
-const legacyAuthResultMessageSchema = z.discriminatedUnion('ok', [
-  z.object({
-    type: z.literal(LEGACY_AUTH_POPUP_MESSAGE_TYPE),
-    ok: z.literal(true),
-    surface: authSurfaceSchema,
-    grant: z.string().optional(),
-  }),
-  z.object({
-    type: z.literal(LEGACY_AUTH_POPUP_MESSAGE_TYPE),
-    ok: z.literal(false),
-    surface: authSurfaceSchema.optional(),
-    error: z.enum(['cancelled', 'failed']),
-  }),
-]);
-const authResultMessageEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  currentAuthResultMessageSchema,
-);
-const authResultMessagePersistedSchema = z.union([
-  authResultMessageEnvelopeSchema,
-  createUnversionedLegacySchema(z.union([
-    currentAuthResultMessageSchema,
-    legacyAuthResultMessageSchema,
-  ])),
-]);
-
-type PersistedAuthResultMessage = z.infer<typeof authResultMessagePersistedSchema>;
-
-function normalizeAuthResultMessage(persisted: PersistedAuthResultMessage): AuthResultMessage {
-  const message = 'schemaVersion' in persisted ? persisted.data : persisted;
-  if (message.ok) {
-    return { ...message, type: AUTH_POPUP_MESSAGE_TYPE };
-  }
-  return { ...message, type: AUTH_POPUP_MESSAGE_TYPE };
-}
-
-const authResultMessageCodec = createVersionedEnvelopeCodec({
+const authResultMessageCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
-  dataSchema: currentAuthResultMessageSchema,
-  persistedSchema: authResultMessagePersistedSchema,
-  migrate: normalizeAuthResultMessage,
+  dataSchema: authResultMessageDataSchema,
 });
 
 const authResultChannelDataSchema = z.object({
   type: z.literal('auth-result'),
   requestId: authRequestIdSchema,
-  message: currentAuthResultMessageSchema,
+  message: authResultMessageDataSchema,
 });
-const authResultChannelEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authResultChannelDataSchema,
-);
-const legacyAuthResultChannelSchema = z.object({
-  schemaVersion: z.literal(1),
-  type: z.literal('auth-result'),
-  requestId: authRequestIdSchema,
-  message: z.union([legacyAuthResultMessageSchema, currentAuthResultMessageSchema]),
-});
-const authResultChannelPersistedSchema = z.union([
-  authResultChannelEnvelopeSchema,
-  legacyAuthResultChannelSchema,
-]);
-
-const authResultChannelCodec = createVersionedEnvelopeCodec({
+const authResultChannelCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authResultChannelDataSchema,
-  persistedSchema: authResultChannelPersistedSchema,
-  migrate: (persisted) => {
-    if (persisted.schemaVersion === AUTH_BROWSER_SCHEMA_VERSION) return persisted.data;
-    return {
-      type: 'auth-result' as const,
-      requestId: persisted.requestId,
-      message: normalizeAuthResultMessage(persisted.message),
-    };
-  },
 });
 
 const pendingAuthRedirectDataSchema = z.object({
   surface: authSurfaceSchema,
   returnTo: z.string(),
 });
-const pendingAuthRedirectEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  pendingAuthRedirectDataSchema,
-);
-const pendingAuthRedirectPersistedSchema = z.union([
-  pendingAuthRedirectEnvelopeSchema,
-  createUnversionedLegacySchema(pendingAuthRedirectDataSchema),
-]);
-
-const pendingAuthRedirectCodec = createVersionedEnvelopeCodec({
+const pendingAuthRedirectCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: pendingAuthRedirectDataSchema,
-  persistedSchema: pendingAuthRedirectPersistedSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
 });
 
 const embedBootstrapRequestDataSchema = z.object({ grant: z.string() });
@@ -167,7 +89,7 @@ const embedBootstrapRequestCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: embedBootstrapRequestDataSchema,
   persistedSchema: embedBootstrapRequestPersistedSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
+  migrate: (persisted) => persisted,
 });
 
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
@@ -175,7 +97,7 @@ export type AuthErrorResponse = z.infer<typeof authErrorResponseDataSchema>;
 export type AuthSurface = z.infer<typeof authSurfaceSchema>;
 export type AuthStatus = 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 export type AuthPromptReason = 'required' | 'expired';
-export type AuthResultMessage = z.infer<typeof currentAuthResultMessageSchema>;
+export type AuthResultMessage = z.infer<typeof authResultMessageDataSchema>;
 export type ResolvedAuthResultMessage = AuthResultMessage & { surface: AuthSurface };
 export type AuthResultChannelMessage = z.infer<typeof authResultChannelDataSchema>;
 export type PendingAuthRedirect = z.infer<typeof pendingAuthRedirectDataSchema>;
@@ -190,11 +112,6 @@ export type AuthPromptState = {
 
 export function encodeAuthErrorResponse(error: AuthErrorCode) {
   return authErrorResponseCodec.encode({ error });
-}
-
-export function decodeAuthErrorResponse(value: unknown): AuthErrorResponse | null {
-  const decoded = authErrorResponseCodec.safeDecode(value);
-  return decoded.success ? decoded.data.data : null;
 }
 
 export function encodeAuthResultMessage(value: AuthResultMessage) {
@@ -241,7 +158,14 @@ export function resolveAuthResultMessage(
   expectedSurface?: AuthSurface,
 ): ResolvedAuthResultMessage | null {
   const message = decodeAuthResultMessage(value);
-  if (!message) return null;
+  return message ? resolveAuthResultSurface(message, expectedSurface) : null;
+}
+
+/** Binds an already-decoded result, such as a result-channel member, to the pending surface. */
+export function resolveAuthResultSurface(
+  message: AuthResultMessage,
+  expectedSurface?: AuthSurface,
+): ResolvedAuthResultMessage | null {
   if (message.surface && expectedSurface && message.surface !== expectedSurface) return null;
   const surface = message.surface ?? expectedSurface;
   return surface ? { ...message, surface } : null;

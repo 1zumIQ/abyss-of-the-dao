@@ -5,6 +5,12 @@
   ],
   "tasks": {
     "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
+      ],
       "env": [
         "CI",
         "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
@@ -14,6 +20,7 @@
         "DAOYUAN_FONT_ORIGIN",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
         "DAOYUAN_SENTRY_SOURCE_MAPS",
+        "DAOYUAN_WIKI_DATASET_SOURCE",
         "DAOYUAN_WIKI_PLATFORM_PROVIDER",
         "DAOYUAN_WORKSHOP_ZONE_ENABLED",
         "NEXT_PUBLIC_ASSET_CDN_BASE_URL",
@@ -35,6 +42,7 @@
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/verification/run-parallel.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
       ]
     },
@@ -45,6 +53,12 @@
       ]
     },
     "build:cloudflare:compile": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*",
+        "!.env*.example",
+        ".dev.vars*"
+      ],
       "env": [
         "$TURBO_EXTENDS$",
         "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
@@ -52,6 +66,7 @@
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",
         "DAOYUAN_FONT_ORIGIN",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
+        "DAOYUAN_WIKI_DATASET_SOURCE",
         "DAOYUAN_WIKI_PLATFORM_PROVIDER",
         "DAOYUAN_WORKSHOP_ZONE_ENABLED",
         "NEXT_PUBLIC_ASSET_CDN_BASE_URL",
@@ -67,6 +82,31 @@
         "VERCEL_PROJECT_PRODUCTION_URL",
         "WORKSHOP_ZONE_ORIGIN"
       ]
+    },
+    "test:redis:provider": {
+      "cache": false
+    },
+    "test:built-cache": {
+      "dependsOn": [
+        "build:cloudflare:compile"
+      ],
+      "env": [
+        "CI",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "tooling/testing/run-built-cache-acceptance.ts",
+        "src/shared/testing/workshop-datasets.ts",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/e2e/package.json",
+        "$TURBO_ROOT$/e2e/tsconfig.json",
+        "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
+        "$TURBO_ROOT$/e2e/wiki-prefetch-budget.spec.ts"
+      ],
+      "outputs": []
     }
   }
 }

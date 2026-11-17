@@ -22,7 +22,8 @@ vi.mock('next/navigation', async () => {
   return createNextNavigationMock({});
 });
 
-import WeeklyRankingsBoardPage, { generateStaticParams } from './page';
+import { RankingsPeriodBoard } from '../../_components/period-board';
+import { generateStaticParams } from './page';
 
 function mockBoardReady() {
   tryResolveRankingsBoardMock.mockImplementation(async (_kind: string, weekId: string) => ({
@@ -64,15 +65,15 @@ describe('weekly rankings board page', () => {
   it('renders the podium board for a period outside generateStaticParams on first visit', async () => {
     mockBoardReady();
     // '2026-W99' is a well-formed but never-enumerated cycle: with
-    // dynamicParams enabled the page itself must render it on demand.
+    // dynamicParams enabled the page's board must render it on demand.
     const markup = await renderToString(
-      await WeeklyRankingsBoardPage({ params: Promise.resolve({ weekId: '2026-W99' }) }),
+      await RankingsPeriodBoard({ kind: 'weekly', periodId: '2026-W99' }),
     );
 
     expect(markup).toContain('甲');
     expect(markup).toContain('乙');
     expect(markup).not.toContain('丙');
-    expect(markup).not.toContain('Rankings data is currently unavailable');
+    expect(markup).not.toContain('Rankings unavailable');
     expect(tryResolveRankingsBoardMock).toHaveBeenCalledWith('weekly', '2026-W99');
   });
 
@@ -80,10 +81,10 @@ describe('weekly rankings board page', () => {
     tryResolveRankingsBoardMock.mockResolvedValue(undefined);
 
     const markup = await renderToString(
-      await WeeklyRankingsBoardPage({ params: Promise.resolve({ weekId: '2026-W27' }) }),
+      await RankingsPeriodBoard({ kind: 'weekly', periodId: '2026-W27' }),
     );
 
-    expect(markup).toContain('Rankings data is currently unavailable');
+    expect(markup).toContain('Rankings unavailable');
     expect(markup).toContain("Weekly rankings · 2026-W27");
   });
 });

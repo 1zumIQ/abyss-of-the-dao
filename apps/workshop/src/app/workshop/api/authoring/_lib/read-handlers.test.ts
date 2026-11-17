@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
 
 const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),
@@ -15,7 +18,7 @@ vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   },
 }));
 
-vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
+vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', () => ({
   hasWorkshopSession: mocks.hasSession,
 }));
 
@@ -40,7 +43,8 @@ vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({
 
 import { getWorkshopAuthoringDashboardPage } from './dashboard-read-handler';
 import { createUnprovisionedAuthoringDashboardPage, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
-import { workshopAuthoringSectionReadHandlers } from './section-read-handlers';
+import { workshopDraftSectionReads } from '@daoyuan/editor/authoring/server/section-reads';
+import { readWorkshopDraftSection } from './section-read-handlers';
 import {
   getWorkshopAuthoringValidationFindings,
 } from './validation-findings-handler';
@@ -77,16 +81,17 @@ describe('Workshop authoring read HTTP handlers', () => {
       },
     } as unknown as Promise<Readonly<{ draftId: string }>>;
 
-    const response = await workshopAuthoringSectionReadHandlers.getBasic(
+    const response = await readWorkshopDraftSection(
       new Request(`${origin}/workshop/api/drafts/${draftId}/basic`),
       lazyParameters,
+      workshopDraftSectionReads.basic,
     );
 
     expect(response.status).toBe(404);
     expect(parametersRead).toBe(false);
   });
 
-  it('returns a current versioned, private read model and strips server-only additions', async () => {
+  it('returns the reader\'s read model as a current versioned, private response', async () => {
     const basic = {
       draftId,
       revision: 4,
@@ -96,12 +101,13 @@ describe('Workshop authoring read HTTP handlers', () => {
       tags: ['story'],
       updatedAt: '2030-01-01T00:00:00.000Z',
     };
-    mocks.readBasic.mockResolvedValue({ ...basic, sameVersionAddition: true });
+    mocks.readBasic.mockResolvedValue(basic);
     const request = new Request(`${origin}/workshop/api/drafts/${draftId}/basic`);
 
-    const response = await workshopAuthoringSectionReadHandlers.getBasic(
+    const response = await readWorkshopDraftSection(
       request,
       Promise.resolve({ draftId }),
+      workshopDraftSectionReads.basic,
     );
 
     expect(response.status).toBe(200);
@@ -158,9 +164,10 @@ describe('Workshop authoring read HTTP handlers', () => {
   it('uses the same hidden 404 for missing and unauthorized Draft sections', async () => {
     mocks.readBasic.mockResolvedValue(null);
 
-    const response = await workshopAuthoringSectionReadHandlers.getBasic(
+    const response = await readWorkshopDraftSection(
       new Request(`${origin}/workshop/api/drafts/${draftId}/basic`),
       Promise.resolve({ draftId }),
+      workshopDraftSectionReads.basic,
     );
 
     expect(response.status).toBe(404);

@@ -1,10 +1,9 @@
 import 'server-only';
 
-import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -12,10 +11,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 
 import { entryContentObjectHeldByReadyUpload } from './drizzle-entry-content-primitives';
-import {
-  classifyExpiredUpload,
-  lockMaintenanceLedgers,
-} from './drizzle-persistence-primitives';
+import { lockMaintenanceLedgers } from './drizzle-persistence-primitives';
 import type { ExpireUploadRecord } from './persistence';
 
 type DrizzleUploadExpirationResult =
@@ -26,8 +22,7 @@ type DrizzleUploadExpirationResult =
     }>
   | Readonly<{ status: 'not_found' }>
   | Readonly<{ status: 'state_conflict' }>
-  | Readonly<{ status: 'not_due'; retryAt: Date }>
-  | Readonly<{ status: 'lease_held'; retryAt: Date }>;
+  | Readonly<{ status: 'not_due'; retryAt: Date }>;
 
 type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
 type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
@@ -87,7 +82,7 @@ type ExpireDrizzleWorkshopImageUploadInput = ExpireUploadRecord & Readonly<{
 /**
  * Owns the one current transition that terminates a short-lived upload intent.
  * The caller chooses only whether the persisted deadline must be observed;
- * quota, permit, canonical-object and GC handoff settlement stay identical.
+ * quota, canonical-object and GC handoff settlement stay identical.
  */
 export async function expireDrizzleWorkshopImageUpload(
   transaction: WorkshopDatabaseTransaction,
@@ -137,28 +132,15 @@ export async function expireDrizzleWorkshopImageUpload(
     return Object.freeze({ status: 'state_conflict' as const });
   }
   if (
-    input.cause === 'cancel'
-    && intent.state === 'processing'
+    (input.cause === 'deadline' || intent.state === 'processing')
     && intent.uploadDeadlineAt > input.now
   ) {
     return Object.freeze({
-      status: 'lease_held' as const,
+      status: 'not_due' as const,
       retryAt: intent.uploadDeadlineAt,
     });
   }
-  if (input.cause === 'deadline') {
-    const eligibility = classifyExpiredUpload(intent, input);
-    if (eligibility.status === 'terminal') {
-      return Object.freeze({ status: 'state_conflict' as const });
-    }
-    if (eligibility.status !== 'due') return eligibility;
-  }
 
-  await transaction
-    .select({ permitId: workshopImageNormalizationPermits.permitId })
-    .from(workshopImageNormalizationPermits)
-    .where(eq(workshopImageNormalizationPermits.uploadIntentId, intent.uploadIntentId))
-    .for('update');
   // A ready entry-content intent settles the object it resolved to, which a
   // deduplicated upload does not own.
   const objectId = intent.resourceKind !== 'image' && intent.state === 'ready'
@@ -237,17 +219,12 @@ export async function expireDrizzleWorkshopImageUpload(
     reservedBytes: 0,
     quotaReleasedAt: intent.quotaReleasedAt ?? input.now,
     expiredAt: input.now,
-    leaseId: null,
-    leaseAcquiredAt: null,
     updatedAt: input.now,
   }).where(and(
     eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
     eq(workshopImageUploadIntents.state, intent.state),
   )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
   if (!expired) throw new Error('Workshop upload expiration lost its intent lock');
-  await transaction.delete(workshopImageNormalizationPermits).where(
-    eq(workshopImageNormalizationPermits.uploadIntentId, intent.uploadIntentId),
-  );
 
   let gcOutboxId: string | null = null;
   if (object && scheduleObjectGc) {
@@ -255,7 +232,6 @@ export async function expireDrizzleWorkshopImageUpload(
       const [transitioned] = await transaction.update(workshopPrivateImageObjects).set({
         state: 'pending_delete',
         pendingDeleteAt: input.now,
-        deleteNextAttemptAt: input.now,
         updatedAt: input.now,
       }).where(and(
         eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),

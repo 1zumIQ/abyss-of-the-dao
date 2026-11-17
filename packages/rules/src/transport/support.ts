@@ -1,3 +1,4 @@
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   Uint8ArrayReader,
@@ -167,9 +168,10 @@ const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
 const registryIndexSelectedMembershipWireSchema = z.union([
   registryIndexSelectedMembershipProjectionSchema,
   registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.union([z.literal(2), z.literal(3)]), openingDirectory: z.unknown() }),
-  // Index v5 keeps the v4 compact release layout and adds a script count.
+  // Index v5 keeps the v4 compact release layout and adds a script count;
+  // v6 adds a marker to a package-shared thumbnail. Neither changes membership.
   registryIndexSelectedMembershipProjectionSchema.extend({
-    schemaVersion: z.union([z.literal(4), z.literal(5)]),
+    schemaVersion: z.union([z.literal(4), z.literal(5), z.literal(6)]),
     openingDirectory: z.unknown(),
     packages: z.array(registryIndexPackageSchema.extend({
       availability: z.enum(['available', 'withdrawn']).optional(),
@@ -264,25 +266,11 @@ export function base64url(
   value: string,
   stage: WorkshopDymodVerificationStage = 'artifacts',
 ): Uint8Array {
-  try {
-    const padding = '='.repeat((4 - (value.length % 4)) % 4);
-    const decoded = atob(
-      value.replaceAll('-', '+').replaceAll('_', '/') + padding,
-    );
-    const bytes = Uint8Array.from(decoded, (character) => (
-      character.charCodeAt(0)
-    ));
-    const canonical = btoa(String.fromCharCode(...bytes))
-      .replaceAll('+', '-')
-      .replaceAll('/', '_')
-      .replace(/=+$/u, '');
-    if (canonical !== value) {
-      return stage === 'registry-snapshot' ? failRegistry() : fail();
-    }
-    return bytes;
-  } catch (error) {
-    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+  const bytes = decodeCanonicalBase64Url(value);
+  if (bytes === null) {
+    return stage === 'registry-snapshot' ? failRegistry() : fail();
   }
+  return bytes;
 }
 
 
@@ -317,7 +305,7 @@ export function decodeRegistryPackages(
       if (pkg.availability === 'withdrawn') {
         return Object.freeze({ version: historical.data.version, membership: null });
       }
-      const parsed = (index.schemaVersion === 4 || index.schemaVersion === 5
+      const parsed = (index.schemaVersion >= 4
         ? registryIndexCompactReleaseSchema
         : registryIndexAvailableReleaseSchema).safeParse(input);
       if (!parsed.success) return failRegistry(parsed.error);

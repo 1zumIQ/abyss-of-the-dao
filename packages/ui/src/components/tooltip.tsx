@@ -33,9 +33,11 @@ function TooltipContent({
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
-  // The arrow is a filled square that overlaps the bubble, so a visible border
-  // would be interrupted around it. The transparent border only becomes
-  // visible in forced-colors mode.
+  // Radix adds the arrow element's measured height to `sideOffset` and centres
+  // it on the trigger, so the arrow must be the triangle it measures: a rotated
+  // square measures twice what it shows, which pushed the bubble away from the
+  // trigger and off-centre. The transparent border only becomes visible in
+  // forced-colors mode.
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
@@ -43,7 +45,7 @@ function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          "z-select-content w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md border border-transparent bg-foreground px-3 py-1.5 text-xs text-balance text-background duration-100 animate-in fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
+          "z-select-content w-fit origin-(--radix-tooltip-content-transform-origin) rounded-md border border-transparent bg-foreground px-3 py-1.5 text-xs text-balance text-background",
           className,
         )}
         {...props}
@@ -51,7 +53,9 @@ function TooltipContent({
         {children}
         <TooltipPrimitive.Arrow
           aria-hidden="true"
-          className="size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground"
+          width={12}
+          height={6}
+          className="block fill-foreground"
         />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>

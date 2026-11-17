@@ -23,15 +23,11 @@ export default defineDaoyuanVitestConfig({
       },
       {
         find: /^cloudflare:workflows$/u,
-        replacement: fileURLToPath(
-          new URL('./tooling/testing/cloudflare-workflows-stub.ts', import.meta.url),
-        ),
+        replacement: fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/cloudflare-workflows')),
       },
       {
         find: /^(?:agents|@cloudflare\/think(?:\/workflows)?)$/u,
-        replacement: fileURLToPath(
-          new URL('./tooling/testing/cloudflare-agents-stub.ts', import.meta.url),
-        ),
+        replacement: fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk')),
       },
     ],
   },
@@ -46,7 +42,7 @@ export default defineDaoyuanVitestConfig({
       'tooling/**/*.test.ts',
       'tooling/**/*.test.tsx',
     ],
-    exclude: ['**/*.workflow.integration.test.ts', '**/*.workers.test.ts'],
+    exclude: ['**/*.workers.test.ts'],
     setupFiles: ['./tooling/testing/setup/vitest-setup.ts'],
   },
 }, { heavy: true });

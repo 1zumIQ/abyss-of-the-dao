@@ -26,7 +26,7 @@ describe('FavoriteStorageNotice', () => {
   });
 
   it('stays silent while stored favorites are readable', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['林若悠']));
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
 
     renderNotice();
 
@@ -50,7 +50,7 @@ describe('FavoriteStorageNotice', () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Reason: storage.unreadable.malformed-json'));
     expect(writeText.mock.calls[0]?.[0]).not.toContain('not json');
 
-    await user.click(within(toast).getByRole('button', { name: 'Replace saved favorites', hidden: true }));
+    await user.click(within(toast).getByRole('button', { name: 'Replace saved', hidden: true }));
 
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference([]));
@@ -65,9 +65,9 @@ describe('FavoriteStorageNotice', () => {
 
     renderNotice();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/saved by a newer version/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/newer version of this site saved them/);
     const toast = screen.getByRole('alertdialog', { hidden: true });
     expect(within(toast).getByRole('button', { name: 'Reload', hidden: true })).toBeInTheDocument();
-    expect(within(toast).queryByRole('button', { name: 'Replace saved favorites', hidden: true })).not.toBeInTheDocument();
+    expect(within(toast).queryByRole('button', { name: 'Replace saved', hidden: true })).not.toBeInTheDocument();
   });
 });

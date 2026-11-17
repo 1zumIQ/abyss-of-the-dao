@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
 
-import { useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
+import type { CSSProperties, PointerEvent, RefObject } from 'react';
 
 import {
   portraitSwitchThumbTransform,
@@ -13,20 +13,13 @@ import {
 const SEGMENT_SELECTOR = '.c-modal-portrait-switch__button';
 
 function usePreviewHover<Value>(onPreviewChange: (value: Value | null) => void) {
-  const hovered = useRef<EventTarget | null>(null);
   return {
     enter(event: PointerEvent<HTMLElement>, value: Value) {
-      if (event.pointerType !== 'mouse' || hovered.current === event.currentTarget) return;
-      hovered.current = event.currentTarget;
+      if (event.pointerType !== 'mouse') return;
       onPreviewChange(value);
     },
     leave(event: PointerEvent<HTMLElement>) {
       if (event.pointerType !== 'mouse') return;
-      const box = event.currentTarget.getBoundingClientRect();
-      // Snapshot capture can re-hit-test a stationary pointer inside this control.
-      if (event.clientX >= box.left && event.clientX < box.right
-        && event.clientY >= box.top && event.clientY < box.bottom) return;
-      hovered.current = null;
       onPreviewChange(null);
     },
   };
@@ -36,6 +29,8 @@ type PortraitIndexSwitchProps = {
   count: number;
   activeIndex: number;
   imageNoun: string;
+  /** What to add to an image's tooltip, by index: its theme when the author named one. */
+  imageLabels?: readonly (string | undefined)[];
   onChange(index: number): void;
   onPreviewIndexChange(index: number | null): void;
   onTapIndexChange(index: number): void;
@@ -46,6 +41,7 @@ export function PortraitIndexSwitch({
   count,
   activeIndex,
   imageNoun,
+  imageLabels,
   onChange,
   onPreviewIndexChange,
   onTapIndexChange,
@@ -91,15 +87,19 @@ export function PortraitIndexSwitch({
             } as CSSProperties
           : { transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx) }}
       />
-      {Array.from({ length: count }, (_, index) => (
+      {Array.from({ length: count }, (_, index) => {
+        const name = t('numberedImage', { kind: imageNoun, index: index + 1 });
+        const label = imageLabels?.[index];
+        return (
         <button
           key={index}
           type="button"
           className="c-modal-portrait-switch__button"
           data-active={index === activeIndex ? 'true' : undefined}
+          data-theme-label={label}
           aria-pressed={index === activeIndex}
-          aria-label={t('numberedImage', { kind: imageNoun, index: index + 1 })}
-          title={t('numberedImage', { kind: imageNoun, index: index + 1 })}
+          aria-label={name}
+          title={label ? `${name} · ${label}` : name}
           onPointerEnter={(event) => hover.enter(event, index)}
           onMouseDown={(event) => {
             event.preventDefault();
@@ -113,7 +113,8 @@ export function PortraitIndexSwitch({
         >
           {index + 1}
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }

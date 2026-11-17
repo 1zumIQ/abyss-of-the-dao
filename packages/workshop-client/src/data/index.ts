@@ -13,5 +13,7 @@ export type {
 } from './http';
 export {
   isWorkshopDataPaused,
+  useWorkshopDataReload,
   WorkshopDataProvider,
+  workshopDataRetryConfiguration,
 } from './provider';

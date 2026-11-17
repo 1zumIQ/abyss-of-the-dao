@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
 
 import {
@@ -14,7 +15,6 @@ import {
 } from './classifier';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
-  SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   SCRIPT_REVIEW_STAGE_BUDGET_MS,
   scriptReviewStageFailed as failed,
@@ -24,8 +24,8 @@ import {
 } from './stages';
 
 /** A request and its gateway retries, which starts only while the stage budget still covers it. */
-const REQUEST_BUDGET_MS = SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts * SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS
-  + (2 ** (SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts - 1) - 1) * SCRIPT_REVIEW_MODEL_REQUEST_RETRY.retryDelayMs;
+const REQUEST_BUDGET_MS = AGENT_MODEL_REQUEST_RETRY.maxAttempts * SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS
+  + (2 ** (AGENT_MODEL_REQUEST_RETRY.maxAttempts - 1) - 1) * AGENT_MODEL_REQUEST_RETRY.retryDelayMs;
 /** Requests in flight at once, below the Workers limit of six open connections. */
 const CONCURRENCY = 4;
 
@@ -91,7 +91,7 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
 
       const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
       async function classifyScript({ entryId, request }: ScriptRequest): Promise<Classified | Failed> {
-        // A request the budget cannot cover would end as a gateway error and a step retry, not a timeout.
+        // A request the budget cannot cover is not started, so the stage times out visibly instead.
         if (deadline - now() < REQUEST_BUDGET_MS) return FAILURES.timeout;
         const answer = await classifyScriptReviewRequest(options.classifier, {
           attemptId: input.attemptId,

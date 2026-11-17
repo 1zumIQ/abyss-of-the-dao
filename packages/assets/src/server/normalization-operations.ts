@@ -2,8 +2,6 @@ import 'server-only';
 
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   isAuthenticWorkshopImageError,
@@ -14,6 +12,10 @@ import {
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   buildPrivateImageBlobPathname,
@@ -442,7 +444,6 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
             actor,
             environment: blobPlatform.environment,
             uploadIntentId: command.data.uploadIntentId,
-            leaseId: generateId(),
             claimedAt,
             receivedByteLength: source.bytes.byteLength,
             receivedMediaType: source.mediaType,

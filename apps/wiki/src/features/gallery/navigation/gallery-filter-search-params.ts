@@ -10,12 +10,9 @@ import {
   type inferParserType,
   type Nullable,
 } from 'nuqs';
-import {
-  AFFILIATIONS,
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-} from '@daoyuan/content/character/domain';
+import { AFFILIATIONS } from '@daoyuan/content/character/domain';
+import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
+import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
 
 export const GALLERY_SEARCH_MODE_VALUES = ['keywords', 'fulltext'] as const;
@@ -38,7 +35,9 @@ function parseAsFilterSet(values: readonly string[]) {
 
 /**
  * Gallery filter search parameters, in the order a modal background search
- * lists them. Filter sets default to every value of their domain.
+ * lists them. Filter sets default to every value of their domain. The
+ * Workshop gallery's packages are its catalog's, so their filter has no
+ * default here: absent, it selects every package.
  */
 export const galleryFilterSearchParams = {
   q: parseAsString.withDefault(''),
@@ -47,6 +46,7 @@ export const galleryFilterSearchParams = {
   world: parseAsFilterSet(WORLDS),
   realm: parseAsFilterSet(REALM_TIERS),
   affiliation: parseAsFilterSet(AFFILIATIONS),
+  [WORKSHOP_LIST_PACKAGE_PARAM]: commaSeparatedStrings,
   favorites: parseAsBoolean.withDefault(false),
   sort: parseAsStringLiteral(GALLERY_ORDER_MODES).withDefault('discovery'),
 };
@@ -66,16 +66,20 @@ export const GALLERY_FILTER_RESET: Partial<Nullable<GalleryFilterValues>> = Obje
     .map((key) => [key, null]),
 );
 
+/** Filter sets whose values a Workshop package may write itself, beyond the game's. */
+const OPEN_FILTER_SETS: ReadonlySet<string> = new Set<GalleryFilterKey>(['affiliation']);
+
 /**
  * Modal background searches repeat a filter-set parameter per value, list the
- * domain values first in domain order, and read back only domain values.
+ * domain values first in domain order, and read back only domain values,
+ * except from an open set, which keeps every value.
  */
-function parseAsBackgroundFilterSet(values: readonly string[]) {
+function parseAsBackgroundFilterSet(values: readonly string[], open: boolean) {
   const domain = new Set(values);
   return createMultiParser<string[]>({
     parse: (queries) => queries
       .flatMap((query) => query.split(','))
-      .filter((value) => domain.has(value)),
+      .filter((value) => open || domain.has(value)),
     serialize: (selected) => [
       ...values.filter((value) => selected.includes(value)),
       ...new Set(selected.filter((value) => !domain.has(value))),
@@ -89,7 +93,7 @@ function parseAsBackgroundFilterSet(values: readonly string[]) {
 const galleryBackgroundSearchParams = Object.fromEntries(
   Object.entries(galleryFilterSearchParams).map(([key, parser]) => [
     key,
-    Array.isArray(parser.defaultValue) ? parseAsBackgroundFilterSet(parser.defaultValue) : parser,
+    'defaultValue' in parser && Array.isArray(parser.defaultValue) ? parseAsBackgroundFilterSet(parser.defaultValue, OPEN_FILTER_SETS.has(key)) : parser,
   ]),
 ) as GalleryFilterSearchParams;
 

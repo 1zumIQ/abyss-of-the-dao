@@ -4,7 +4,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { Button } from '@daoyuan/ui/button';
-import type { ReactNode } from 'react';
 import { RotateCcw, Undo2, WandSparkles } from 'lucide-react';
 
 import type {
@@ -16,10 +15,11 @@ import styles from './workshop-preview-panel.module.css';
 
 export interface PanelActionsProps {
   preview: WorkshopPreviewContextValue;
-  applyAction?: ReactNode;
   /** Bare variant removes borders, background, and padding for inline header actions. */
   bare?: boolean;
   busy?: boolean;
+  /** Auto-resolve alone, as a small primary button: the phone Checks tab's action. Undo and Reset live elsewhere. */
+  repairOnly?: boolean;
   /**
  * Render automatic resolution feedback in the existing status row, temporarily replacing ordinary content. The
  * action row carries no message and feedback does not change layout height.
@@ -29,20 +29,35 @@ export interface PanelActionsProps {
 
 export function PanelActions({
   preview,
-  applyAction,
   bare = false,
   busy = false,
+  repairOnly = false,
   onRepairFeedback,
 }: PanelActionsProps) {
   const t = useTranslations(localPreviewMessages);
   const { actions, state } = preview;
   const canRepair = state.projection.capabilities.repair;
 
-  if (!canRepair && state.undoDepth === 0 && !applyAction) return null;
+  if (!canRepair && state.undoDepth === 0) return null;
 
   const mutationDisabled = busy
     || state.readOnly
     || state.analysis.status === 'checking';
+
+  if (repairOnly) {
+    return canRepair ? (
+      <Button
+        data-action="repair"
+        disabled={mutationDisabled}
+        onClick={() => {
+          void actions.repair().then(onRepairFeedback);
+        }}
+        size="sm"
+        type="button"
+      >
+        {t("resolve_automatically")}</Button>
+    ) : null;
+  }
 
   return (
     <section
@@ -53,6 +68,7 @@ export function PanelActions({
       <div className={styles.previewActions__buttons}>
         {canRepair ? (
           <Button
+            data-action="repair"
             disabled={mutationDisabled}
             onClick={() => {
               void actions.repair().then(onRepairFeedback);
@@ -94,7 +110,6 @@ export function PanelActions({
             <RotateCcw aria-hidden="true" data-icon="inline-start" />
           </Button>
         ) : null}
-        {applyAction}
       </div>
     </section>
   );

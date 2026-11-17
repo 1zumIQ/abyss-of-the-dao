@@ -10,9 +10,11 @@
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
+@import "@daoyuan/ui/motion.css";
 @import "@daoyuan/ui/app-entrance.css";
 @import "@daoyuan/modal/styles.css";
 @import "@daoyuan/modal/portrait-controls.css";
+@import "@daoyuan/modal/lore.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";
@@ -22,6 +24,7 @@
 @import "@daoyuan/ui/state-panel.css";
 @import "@daoyuan/ui/diagnostics.css";
 @import "@daoyuan/modal/embed/ui/status.css";
+@import "@daoyuan/modal/embed/ui/frame-host.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "@daoyuan/workshop-client/workshop-overlay.css";
 @import "@daoyuan/ui/notice.css";
@@ -82,10 +85,12 @@
   --workshop-gutter: clamp(1rem, 3vw, 2rem);
 }
 
+/* Instant by default so Back restores the saved scroll position without replaying a scroll from the top;
+ * in-page jumps animate on their own (InPageAnchor). */
 html {
   min-width: 0;
   background: var(--bg);
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 /* Local interaction transitions leave the surrounding controls live. */
@@ -124,19 +129,11 @@ body {
   min-height: 100dvh;
   margin: 0;
   color: var(--text);
-  background:
-    radial-gradient(circle at 50% -12%, rgba(255, 255, 255, 0.025), transparent 36rem),
-    var(--bg);
+  background: var(--bg);
   font-family: var(--font-sans);
-  font-size: var(--text-md);
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.5;
   text-rendering: optimizeLegibility;
-}
-
-[data-theme='light'] body {
-  background:
-    radial-gradient(circle at 50% -12%, rgba(160, 124, 44, 0.1), transparent 36rem),
-    var(--bg);
 }
 
 @media (max-width: 40rem) {
@@ -148,6 +145,15 @@ body {
   html::-webkit-scrollbar,
   body::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Borders and outlines default to the theme's line colour, as on the Wiki; without it Tailwind's bare `border`
+   falls back to currentColor and popovers get a bright outline. */
+@layer base {
+  * {
+    border-color: var(--border);
+    outline-color: color-mix(in srgb, var(--ring), transparent 50%);
   }
 }
 

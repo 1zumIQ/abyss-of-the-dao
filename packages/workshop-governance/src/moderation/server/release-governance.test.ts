@@ -9,12 +9,18 @@ import type {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
-import { readWorkshopPackageReleases } from './release-governance';
+import {
+  findWorkshopPackageRecordId,
+  readWorkshopPackageReleaseGovernancePackage,
+  readWorkshopPackageReleases,
+} from './release-governance';
+
+type Persistence = WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction>;
 
 const adapter = {
-  readPackageReleases: vi.fn<
-    WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction>['readPackageReleases']
-  >(),
+  findPackageRecordId: vi.fn<Persistence['findPackageRecordId']>(),
+  readPackage: vi.fn<Persistence['readPackage']>(),
+  readPackageReleases: vi.fn<Persistence['readPackageReleases']>(),
 };
 
 const ids = {
@@ -39,11 +45,16 @@ const readModel: WorkshopPackageReleaseGovernanceReadModelV1 = {
     packageRecordId: ids.packageRecord,
     packageId,
     packageType: 'mod',
-    ownerPublisherId: publisherId,
+    title: 'Snow',
+    publisher: { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
     firstPublishedAt: '2026-07-19T00:00:00.000Z',
+    latestVersion: '1.0.0',
+    releaseCount: 1,
+    wikiEntryCount: 3,
     availability: 'withdrawn',
     availabilityRevision: 1,
     availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+    unlistedBy: { publisherId, displayName: 'Moderator', username: 'moderator' },
   },
   items: [{
     releaseId: ids.release,
@@ -52,7 +63,7 @@ const readModel: WorkshopPackageReleaseGovernanceReadModelV1 = {
     availability: 'available',
     availabilityRevision: 0,
     availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
-    yankedAt: null,
+    withdrawnBy: null,
   }],
   nextCursor: null,
 };
@@ -140,7 +151,7 @@ describe('Workshop package release governance reads', () => {
       items: [{
         ...readModel.items[0]!,
         availability: 'yanked',
-        yankedAt: null,
+        withdrawnBy: null,
       }],
     });
 
@@ -151,5 +162,38 @@ describe('Workshop package release governance reads', () => {
       { cursor: null, limit: 50 },
       adapter,
     )).rejects.toMatchObject({ name: 'ZodError' });
+  });
+});
+
+describe('Workshop work head reads', () => {
+  it('reads the work without its versions for a moderator', async () => {
+    adapter.readPackage.mockReset().mockResolvedValue(readModel.package);
+
+    await expect(readWorkshopPackageReleaseGovernancePackage(
+      moderator,
+      transaction,
+      ids.packageRecord,
+      adapter,
+    )).resolves.toEqual(readModel.package);
+    expect(adapter.readPackage).toHaveBeenCalledWith(transaction, ids.packageRecord);
+  });
+
+  it('resolves a package ID to its record only for a moderator', async () => {
+    adapter.findPackageRecordId.mockReset().mockResolvedValue(ids.packageRecord);
+
+    await expect(findWorkshopPackageRecordId(moderator, transaction, packageId, adapter))
+      .resolves.toBe(ids.packageRecord);
+    expect(adapter.findPackageRecordId).toHaveBeenCalledWith(transaction, packageId);
+
+    adapter.findPackageRecordId.mockClear();
+    await expect(findWorkshopPackageRecordId(
+      { ...moderator, roles: [] },
+      transaction,
+      packageId,
+      adapter,
+    )).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(findWorkshopPackageRecordId(moderator, transaction, 'not a package', adapter))
+      .rejects.toMatchObject({ name: 'ZodError' });
+    expect(adapter.findPackageRecordId).not.toHaveBeenCalled();
   });
 });

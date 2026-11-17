@@ -3,10 +3,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { describe, expect, it, vi } from 'vitest';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
-import {
-  decodeRegistryIndexWire,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
   downloadRankingSnapshotCodec,
 } from '@daoyuan/registry/domain';
@@ -171,9 +169,14 @@ function createFixture(options: Readonly<{
   };
   const backgroundTasks: Array<() => Promise<void>> = [];
   const loadRegistry = vi.fn(async () => snapshot);
+  const readCurrent = vi.fn(async () => ({
+    indexSha256: snapshot.descriptor.indexSha256,
+    hasVerifiedIndex: false,
+    loadSnapshot: loadRegistry,
+  }));
   const service = createDownloadRankingService({
     environment: 'preview',
-    loadRegistry,
+    readCurrent,
     counts,
     cache,
     background: {
@@ -188,6 +191,7 @@ function createFixture(options: Readonly<{
     cache,
     counts,
     loadRegistry,
+    readCurrent,
     resolveCounts: () => resolveCounts?.(),
     service,
     snapshot,
@@ -195,12 +199,34 @@ function createFixture(options: Readonly<{
 }
 
 describe('download ranking service', () => {
+  it('serves pages and counts from a fresh projection for the authenticated Index', async () => {
+    const cacheValue = downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow).toISOString(),
+      registryIdentity: registrySnapshot().descriptor.indexSha256,
+      rankedPackageIds: [alphaPackageId],
+      visiblePackageCounts: { [alphaPackageId]: 7 },
+    });
+    const fixture = createFixture({ cacheValue });
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(7);
+    expect((await fixture.service.readPackages([alphaPackageId, betaPackageId])).data.items)
+      .toEqual([{ packageId: alphaPackageId, downloadCount: 7 }]);
+    expect((await fixture.service.readPage({ pageNumber: 1, pageSize: 1 })).data.items)
+      .toEqual([{ rank: 1, packageId: alphaPackageId, downloadCount: 7 }]);
+    expect(fixture.loadRegistry).not.toHaveBeenCalled();
+    expect(fixture.counts.readSnapshot).not.toHaveBeenCalled();
+
+    fixture.snapshot.descriptor.indexSha256 = sha('f');
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+    expect(fixture.loadRegistry).toHaveBeenCalledOnce();
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+  });
+
   it('preserves a Registry failure and its phase before reading the count authority', async () => {
     const fixture = createFixture();
     const error = Object.assign(new Error('private provider URL and token'), {
       code: 'ECONNRESET',
     });
-    fixture.loadRegistry.mockRejectedValueOnce(error);
+    fixture.readCurrent.mockRejectedValueOnce(error);
 
     await expect(fixture.service.readPackages([alphaPackageId])).rejects.toBe(error);
     expect(readWorkshopFailurePhase(error)).toMatchObject({
@@ -232,8 +258,8 @@ describe('download ranking service', () => {
     expect(fixture.backgroundTasks).toHaveLength(1);
     await fixture.backgroundTasks[0]?.();
     expect(fixture.cache.set).toHaveBeenCalledWith(
-      expect.stringContaining(':preview:'),
-      expect.objectContaining({ schemaVersion: 1 }),
+      `workshop:artifact-download-rankings:v1:schema-2:preview:${registrySnapshot().descriptor.indexSha256}`,
+      expect.objectContaining({ schemaVersion: 2 }),
       expect.objectContaining({
         ttl: DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
         tags: ['workshop-artifact-download-rankings:v1:preview'],
@@ -264,9 +290,7 @@ describe('download ranking service', () => {
     const cached = downloadRankingSnapshotCodec.encode({
       asOf: new Date(authorityNow).toISOString(),
       registryIdentity: registry.descriptor.indexSha256,
-      rankedItems: [
-        { packageId: betaPackageId, downloadCount: 3 },
-      ],
+      rankedPackageIds: [betaPackageId],
       visiblePackageCounts: {
         [betaPackageId]: 3,
       },
@@ -281,20 +305,46 @@ describe('download ranking service', () => {
     expect(fixture.backgroundTasks).toHaveLength(0);
   });
 
+  it('validates a cached snapshot once and reads the cache again only after it goes stale', async () => {
+    const cached = downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow).toISOString(),
+      registryIdentity: registrySnapshot().descriptor.indexSha256,
+      rankedPackageIds: [betaPackageId],
+      visiblePackageCounts: { [betaPackageId]: 3 },
+    });
+    let nowMs = authorityNow;
+    const fixture = createFixture({ cacheValue: cached, now: () => nowMs });
+
+    await fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
+    nowMs += 10_000;
+    await expect(fixture.service.readPackage(betaPackageId)).resolves.toMatchObject({
+      data: { downloadCount: 3 },
+      cache: { sharedMaxAgeSeconds: 1 },
+    });
+    expect(fixture.cache.get).toHaveBeenCalledOnce();
+
+    nowMs += 1;
+    await expect(fixture.service.readPackage(betaPackageId)).resolves.toMatchObject({
+      data: { downloadCount: 5 },
+    });
+    expect(fixture.cache.get).toHaveBeenCalledTimes(2);
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+  });
+
   it.each([
-    ['unknown future cache', {
-      ...downloadRankingSnapshotCodec.encode({
+    ['previous cache shape', {
+      schemaVersion: 1,
+      data: {
         asOf: new Date(authorityNow).toISOString(),
         registryIdentity: registrySnapshot().descriptor.indexSha256,
         rankedItems: [],
         visiblePackageCounts: {},
-      }),
-      schemaVersion: 2,
+      },
     }],
     ['wrong Registry identity', downloadRankingSnapshotCodec.encode({
       asOf: new Date(authorityNow).toISOString(),
       registryIdentity: sha('f'),
-      rankedItems: [],
+      rankedPackageIds: [],
       visiblePackageCounts: {},
     })],
   ])('fails %s closed and reads the durable authority', async (_name, cacheValue) => {
@@ -313,6 +363,9 @@ describe('download ranking service', () => {
       { rank: 2, packageId: betaPackageId, downloadCount: 5 },
     ]);
     await expect(fixture.backgroundTasks[0]?.()).resolves.toBeUndefined();
+    // The isolate keeps the fresh projection it served.
+    await fixture.service.readPackage(betaPackageId);
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -325,7 +378,7 @@ describe('download ranking service', () => {
     const cached = downloadRankingSnapshotCodec.encode({
       asOf: new Date(authorityNow).toISOString(),
       registryIdentity: registrySnapshot().descriptor.indexSha256,
-      rankedItems: [{ packageId: betaPackageId, downloadCount: 3 }],
+      rankedPackageIds: [betaPackageId],
       visiblePackageCounts: { [betaPackageId]: 3 },
     });
     let nowMs = authorityNow + ageMs - 1_000;
@@ -341,12 +394,12 @@ describe('download ranking service', () => {
 
   it('rejects an internally inconsistent cached ranking and rechecks a changed Registry identity', async () => {
     const cached = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         asOf: new Date(authorityNow).toISOString(),
         registryIdentity: registrySnapshot().descriptor.indexSha256,
-        rankedItems: [{ packageId: betaPackageId, downloadCount: 3 }],
-        visiblePackageCounts: { [betaPackageId]: 99 },
+        rankedPackageIds: [betaPackageId],
+        visiblePackageCounts: { [alphaPackageId]: 99 },
       },
     };
     const fixture = createFixture({ cacheValue: cached });
@@ -358,8 +411,12 @@ describe('download ranking service', () => {
     expect(fixture.cache.get.mock.calls[0]).not.toEqual(fixture.cache.get.mock.calls[1]);
   });
 
-  it('coalesces concurrent misses into one authority read', async () => {
+  it('serves concurrent misses during the authority read and cache put without waiting for the put', async () => {
     const fixture = createFixture({ deferCounts: true });
+    let finishPut!: () => void;
+    fixture.cache.set.mockReturnValueOnce(new Promise<void>((resolve) => {
+      finishPut = resolve;
+    }));
     const first = fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
     const second = fixture.service.readPackage(alphaPackageId);
     await vi.waitFor(() => {
@@ -367,7 +424,17 @@ describe('download ranking service', () => {
     });
     fixture.resolveCounts();
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
-    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+    const writing = fixture.backgroundTasks[0]!();
+    try {
+      await expect(fixture.service.readPackages([alphaPackageId])).resolves.toMatchObject({
+        data: { items: [{ packageId: alphaPackageId, downloadCount: 5 }] },
+      });
+      expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+      expect(fixture.cache.set).toHaveBeenCalledOnce();
+    } finally {
+      finishPut();
+      await writing;
+    }
   });
 
   it('rejects unsafe paging before reading Registry or counts', async () => {
@@ -375,7 +442,8 @@ describe('download ranking service', () => {
     await expect(fixture.service.readPage({
       pageNumber: Number.MAX_SAFE_INTEGER,
       pageSize: 100,
-    })).rejects.toThrow('page is invalid');
+    })).rejects.toBeInstanceOf(TypeError);
+    expect(fixture.readCurrent).not.toHaveBeenCalled();
     expect(fixture.counts.readSnapshot).not.toHaveBeenCalled();
   });
 });

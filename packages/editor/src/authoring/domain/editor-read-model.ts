@@ -1,3 +1,4 @@
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
@@ -9,10 +10,13 @@ import {
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   createCurrentVersionedEnvelopeCodec,
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import {
+  packageLocalNameSchema,
+  packageTypeSchemaV1,
+  packageVersionSchema,
+} from '@daoyuan/domain/mod-content/manifest';
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
@@ -32,15 +36,13 @@ import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-
 import {
   validationInfrastructureFailureSchemaV1,
   validationRunStaleReasonSchemaV1,
-} from '@daoyuan/validation/domain/contracts';
+} from '@daoyuan/validation/domain';
 import { z } from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1, workshopAuthoringDashboardStageSchemaV1 } from './dashboard';
 import {
   workshopDraftAssetPreviewTargetSchemaV1,
   workshopPackageRecordIdSchema,
-  workshopPackageSlugSchema,
-  workshopPackageTypeSchema,
 } from './contracts';
 import {
   byWorkshopEntryContentVersion,
@@ -67,10 +69,10 @@ export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
   label: displayTextSchema,
   path: z.string(),
   source: z.enum(['draft_private', 'inherited_release', 'published_release']),
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().safe(),
-  height: z.number().int().positive().safe(),
-  byteLength: z.number().int().positive().safe(),
+  mimeType: normalizedPrivateImageMetadataSchemaV1.shape.mimeType,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+  byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
   previewTarget: workshopDraftAssetPreviewTargetSchemaV1,
 });
 
@@ -303,11 +305,9 @@ export const workshopAuthoringEntrySourceSchemaV1 = byWorkshopEntryContentVersio
   }),
 );
 export const WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION = 1 as const;
-export const workshopAuthoringEntrySourceCodec = createVersionedEnvelopeCodec({
+export const workshopAuthoringEntrySourceCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION,
   dataSchema: workshopAuthoringEntrySourceSchemaV1,
-  persistedSchema: createEnvelopeSchema(1, workshopAuthoringEntrySourceSchemaV1),
-  migrate: (response) => response.data,
 });
 export type WorkshopAuthoringEntrySource = z.infer<typeof workshopAuthoringEntrySourceSchemaV1>;
 
@@ -346,8 +346,8 @@ export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
   package: z.strictObject({
     packageRecordId: workshopPackageRecordIdSchema,
     packageId: z.string().min(1),
-    packageType: workshopPackageTypeSchema,
-    slug: workshopPackageSlugSchema,
+    packageType: packageTypeSchemaV1,
+    slug: packageLocalNameSchema,
     removedAt: timestampSchema.nullable(),
   }),
   stage: workshopAuthoringEditorStageSchemaV1,

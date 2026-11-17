@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  wikiChrome as chrome,
+  wikiFortune as fortune,
+  wikiGallery as gallery,
+  wikiGalleryState as galleryState,
+  wikiLore as lore,
+} from './fixtures/app-copy';
+import {
   expectNoOverlap,
   settleCards,
   type WikiCardFrame,
@@ -14,17 +21,48 @@ declare global {
   }
 }
 
+const filterToggleName = new RegExp(`^(?:${gallery('collapseCharacterFilters')}|${gallery('expandCharacterFilters')})$`, 'u');
+const directoryToggleName = new RegExp(`^(?:${chrome('collapseDirectory')}|${chrome('expandDirectory')})$`, 'u');
+
 test.use({ baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
   isMobile: false, hasTouch: false, viewport: { width: 1730, height: 1000 } });
 
+for (const [catalog, path, emptyTitle, contentName] of [
+  ['character', '/v55', galleryState('noMatchingCharacters'), null],
+  ['lore', '/v55/lore', lore('noMatchingLore'), lore('loreContent')],
+  ['fortune', '/v55/fortunes', fortune('noMatchingFortunes'), fortune('fortuneLibrary')],
+] as const) {
+  test(`empty ${catalog} results fill the desktop content area`, async ({ page }) => {
+    await page.goto(`${path}?q=zz-no-matching-entry-zz`);
+    const emptyState = page.getByRole('status', { name: emptyTitle });
+    // A development server compiles a version's search index on first use.
+    await expect(emptyState).toBeVisible({ timeout: 30_000 });
+    const sidebar = contentName === null
+      ? page.getByRole('region', { name: gallery('characterFilters') })
+      : page.getByRole('complementary').filter({ has: page.getByRole('searchbox') });
+    const panel = contentName === null
+      ? emptyState
+      : page.getByRole('region', { name: contentName }).filter({ has: emptyState });
+
+    await expect.poll(async () => {
+      const [sidebarBottom, panelBottom] = await Promise.all([
+        sidebar.evaluate((element) => element.getBoundingClientRect().bottom),
+        panel.evaluate((element) => element.getBoundingClientRect().bottom),
+      ]);
+      return Math.abs(sidebarBottom - panelBottom);
+    }).toBeLessThan(1);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+  });
+}
+
 async function openGallery(page: Page) {
   await page.goto('/v54');
-  const grid = page.getByRole('region', { name: "Character list", exact: true });
+  const grid = page.getByRole('region', { name: gallery('characterList'), exact: true });
   await expect(grid).toBeVisible();
   await expect(grid).not.toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => grid.getByRole('article').count()).toBeGreaterThan(12);
   await page.evaluate(() => document.fonts.ready);
-  const toggle = page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ });
+  const toggle = page.getByRole('button', { name: filterToggleName });
   // A usable grid can still be entering. Measure sidebar interaction only after
   // the toggle and its ancestors have finished their entrance transforms.
   await toggle.evaluate(async (element) => {
@@ -37,8 +75,30 @@ async function openGallery(page: Page) {
   return toggle;
 }
 
+test('Tab skips a filter group while it fades out', async ({ page }) => {
+  await openGallery(page);
+  const toggle = page.getByRole('button', { name: galleryState('collapseFilterGroup'), exact: true }).first();
+  const panel = page.locator(`id=${await toggle.getAttribute('aria-controls')}`);
+  await toggle.press('Tab');
+  expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await panel.evaluate((element) => {
+    element.addEventListener('animationstart', function pauseExit(event) {
+      if (event.target !== element) return;
+      element.removeEventListener('animationstart', pauseExit);
+      for (const animation of element.getAnimations()) animation.pause();
+    });
+  });
+  await toggle.press('Enter');
+  await expect.poll(() => panel.evaluate((element) => (
+    element.getAnimations().some((animation) => animation.playState === 'paused')
+  ))).toBe(true);
+  await page.keyboard.press('Tab');
+  expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+});
+
 async function captureNextClick(page: Page) {
-  await page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ }).evaluate((button) => {
+  const listName = gallery('characterList');
+  await page.getByRole('button', { name: filterToggleName }).evaluate((button, listName) => {
     button.addEventListener('click', () => {
       window.wikiReflowFrames = [];
       window.wikiReflowDone = false;
@@ -46,7 +106,7 @@ async function captureNextClick(page: Page) {
       const sample = () => {
         window.wikiReflowFrames.push({ time: performance.now() - started, scroll: scrollY,
           overflow: document.documentElement.scrollWidth > innerWidth,
-          cards: Array.from(document.querySelectorAll('section[aria-label="Character list"] article'), (card) => {
+          cards: Array.from(document.querySelectorAll(`[aria-label="${listName}"] article`), (card) => {
             const { x, y, width, height } = card.getBoundingClientRect();
             return { key: card.querySelector('h2')?.textContent ?? '', x, y, width, height };
           }),
@@ -56,7 +116,7 @@ async function captureNextClick(page: Page) {
       };
       sample();
     }, { once: true });
-  });
+  }, listName);
 }
 
 test('Wiki uses the same delayed live reflow without losing visible characters', async ({ page }) => {
@@ -67,14 +127,15 @@ test('Wiki uses the same delayed live reflow without losing visible characters',
     await expect.poll(() => page.evaluate(() => window.wikiReflowDone)).toBe(true);
     const frames = await page.evaluate(() => window.wikiReflowFrames);
     const start = frames[0];
-    const initialVisible = start.cards.filter((card) => card.y < 1000 && card.y + card.height > 0);
+    const viewportHeight = page.viewportSize()!.height;
+    const initialVisible = start.cards.filter((card) => card.y < viewportHeight && card.y + card.height > 0);
     expect(initialVisible.length).toBeGreaterThan(6);
-    const lead = frames.find((frame) => frame.time > 40 && frame.time < 130)!;
-    expect(lead).toBeDefined();
+    // The reflow leads with movement: the first card moves before it resizes.
     const first = start.cards[0];
-    const shifted = lead.cards.find((card) => card.key === first.key)!;
-    expect(Math.abs(shifted.x - first.x)).toBeGreaterThan(1);
-    expect(Math.abs(shifted.width - first.width)).toBeLessThan(1);
+    const lead = frames.map((frame) => frame.cards.find((card) => card.key === first.key))
+      .find((card) => card !== undefined && Math.abs(card.x - first.x) > 1);
+    expect(lead, 'the first card moves during the reflow').toBeDefined();
+    expect(Math.abs(lead!.width - first.width)).toBeLessThan(1);
     for (const frame of frames.filter((sample) => sample.time < 600)) {
       for (const card of initialVisible) expect(frame.cards.some((item) => item.key === card.key)).toBe(true);
     }
@@ -104,7 +165,8 @@ for (const top of [0, 1800]) {
     });
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
-      await page.waitForTimeout(40);
+      // Click again as soon as this press registers, while the reflow it began is still running.
+      await expect.poll(() => page.evaluate(() => window.wikiSidebarExpandedStates.length)).toBe(index + 1);
     }
     expect(await page.evaluate(() => window.wikiSidebarExpandedStates))
       .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 === 0)));
@@ -131,7 +193,7 @@ for (const top of [0, 1800]) {
 for (const route of ['/v54/lore', '/v54/fortunes']) {
   test(`Wiki directory sidebar is interruptible on ${route}`, async ({ page }) => {
     await page.goto(route);
-    const toggle = page.getByRole('button', { name: /^(Collapse|Expand) directory sidebar$/ });
+    const toggle = page.getByRole('button', { name: directoryToggleName });
     await expect(page.getByRole('button', {
       name: /^Notifications(?:, \d+ unread)?$/u,
     })).toBeEnabled();
@@ -150,7 +212,8 @@ for (const route of ['/v54/lore', '/v54/fortunes']) {
     const position = (await toggle.boundingBox())!;
     for (let index = 0; index < 12; index += 1) {
       await page.mouse.click(position.x + position.width / 2, position.y + position.height / 2);
-      await page.waitForTimeout(40);
+      // Click again as soon as this press registers, while the reflow it began is still running.
+      await expect.poll(() => page.evaluate(() => window.wikiSidebarExpandedStates.length)).toBe(index + 1);
     }
     expect(await page.evaluate(() => window.wikiSidebarExpandedStates))
       .toEqual(Array.from({ length: 12 }, (_, index) => String(index % 2 !== 0)));

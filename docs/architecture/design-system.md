@@ -17,15 +17,43 @@ behavior stays with its App feature, as the
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
+| Enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
 | Mobile filter sheet chrome, section labels and choice chips | `@daoyuan/ui/filter-sheet` and `packages/ui/src/styles/drawer.css` |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
 | Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
+| Wiki catalog result states | `apps/wiki/src/shared/shell/CatalogResultsState.tsx` and its stylesheet; use the panel modifier when the notice needs its own surface |
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
 shared component renders identically in each. Apps do not override shared component
 geometry or token values; change the shared owner instead. Workshop's `globals.css`
 adds only layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gutter`).
+
+Dropdown menu actions, checkboxes, radio choices and submenu triggers share their
+row geometry in `@daoyuan/ui/dropdown-menu`. MobileShell uses those same components
+and sets the `--menu-item-*` density properties on its menu surface, so custom
+content such as collapsible version choices inherits the same text, icon and
+spacing sizes. Custom rows reuse these components instead of styling raw Radix
+items independently; icon-only actions keep their own control layout.
+
+## Mobile top bar
+
+`@daoyuan/ui/mobile-shell` gives every control a fixed home by role, so the
+title stays on the bar's centre on every page:
+
+| Slot | Holds | Register with |
+| --- | --- | --- |
+| Lead (one control) | A page's back link, else a host session's close control, else the brand mark | `MobileShellTopBarBack`, `MobileShellSession` |
+| Title and status line | The page title, then one line of state: the page's own (autosave) before the session's (Tavern connection) | `MobileShellChrome` `title`, `MobileShellStatus`, `MobileShellSession` `status` |
+| Tools (two controls) | The page's one tool (search or an issues trigger), then the menu | `MobileShellChrome` `search`, `MobileShellTopBarTool`, `MobileShellChrome` `menu` |
+| Dock, above the tab bar | The page's task as labelled actions, one of them primary: create, pick a file, save, confirm, retry | `MobileShellDock` with `MobileShellDockAction` |
+| Float, beside the dock | Back to top, after scrolling | `MobileShell` `scrollToTop` |
+
+Both sides of the bar keep two controls' width, so a long title ends in an
+ellipsis instead of moving. When a back link holds the lead, the session's
+command becomes the first menu row. Tasks never go into the bar; give them
+words in the dock. Pages reserve `--mobile-shell-float-clearance` below the
+tab bar's clearance so the dock never covers the last content.
 
 ## Tokens
 
@@ -35,6 +63,18 @@ adds only layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gut
 - **Text:** `--text`, `--text-muted` for supporting copy, `--text-faint` for tertiary
   metadata.
 - **Gold** is reserved for the brand, primary actions, the current selection and focus.
+- **Flat surfaces.** Every surface is a flat token fill. No gradient washes, gloss or sheen
+  highlights, inset glows, glass blur or metallic gold; gold is one flat `--gold` or
+  `--gold-bright`. Depth is a hairline plus one soft shadow, and a featured or selected frame
+  is a hairline, never a glow.
+- **Motion:** `--ease-out` for entrances, reveals and colour; `--ease-spring` (a small
+  overshoot) for lifts, presses and toggles; `--duration-fast/base/slow` (140/220/420ms).
+  Content cards lift 0.25rem on the spring; pressed controls scale to 0.92–0.97; skeletons
+  pulse in one flat tone. Everything except colour changes stops under
+  `prefers-reduced-motion`. Feedback motion runs only when the reader acts: a transition, or a
+  class the action sets and the animation's end clears. A keyframe on a rendered state (a checked
+  box, an open panel) replays whenever the browser shows that element again, on hydration and
+  each time a styled scroll region remeasures, so a resize would replay it on every frame.
 - **Status tones:** `--success`, `--warning`, `--error`, `--info`, each with a `-soft`
   surface.
 - **Scales:** `--space-1…16` (0.25rem steps), `--text-xs…2xl`, `--radius-sm…xl/full`,
@@ -70,6 +110,13 @@ an option's hit area spans the track's height and meets its neighbours, whether 
 text pill, an icon or a scope cell. `.c-segmented--fill` spans the container and shares it equally
 between options whose labels may wrap, such as the review decision tabs. Pages do not restate
 option geometry.
+
+## Side panels
+
+`SideDrawer` (`@daoyuan/ui/side-drawer`, Base UI) is the one right-side panel; Workshop
+applies its surface through `WorkshopSideDrawerContent` (`compact`, `default`, `wide`).
+Compose its trigger and close parts with `render`. Links inside it stay links and close
+the drawer through its open state, not a Close part.
 
 ## Mobile filter sheets
 
@@ -169,10 +216,20 @@ configured editor page and supplies its route/Auth/operation bindings.
 | Section empty | `c-empty-note` |
 | Explanation or callout | `c-workshop-notice` (`Notice` for icon, title and action) with `data-tone` |
 | Result of an action | `c-feedback-text` with `data-tone` (`success`, `warning`, `error`), announced with `aria-live` or `role="alert"`; toasts for transient confirmations |
-| Route failure | `RouteError`; unavailable areas use `StatePanel` |
+| Route failure | `RouteErrorScreen`; unavailable, access and whole-page states use `StatePanel` |
+
+`StatePanel` owns layout only. Failures set `tone="error"`; other states keep the
+neutral tone, so gold appears only on the primary action. Actions are standard Buttons
+passed without a wrapper, in the order `default`, `outline`, `ghost`; diagnostics go in
+`details` as `DiagnosticsDisclosure`, whose upload opt-in is the settings
+`SettingsToggleRow`.
 
 ## Responsive and interaction rules
 
+- A desktop directory and its results surface share `--grid-sidebar-gutter`
+  from `@daoyuan/ui/live-grid-reflow.css`. Let the page shell stretch short
+  results into its remaining space; avoid a second viewport height calculation
+  in the empty state. On mobile the shell already reserves space for navigation.
 - Breakpoints: mobile below 40rem, desktop from 64rem; between them components flex.
   Mobile bounds use viewport or root-relative units.
 - In mobile layouts ordinary controls share `--control-block-size-mobile`

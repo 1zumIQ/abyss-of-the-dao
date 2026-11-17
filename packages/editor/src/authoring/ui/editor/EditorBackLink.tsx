@@ -1,11 +1,11 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
+import { ArrowLeft } from 'lucide-react';
+
 import { Button } from '@daoyuan/ui/button';
 
-import {
-  NavigationLink,
-} from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 
 import { authoringDashboardPath } from '../routes';
 
@@ -14,27 +14,15 @@ export interface EditorBackLinkProps {
   appearance?: 'link' | 'ghost';
 }
 
-/** Shared editor escape hatch; the mobile variant hides only the visual label. */
+/**
+ * Shared editor escape hatch; the mobile variant hides only the visual label. It returns to the Creation
+ * Center entry the author came from, keeping its filters and page, and opens a fresh one otherwise.
+ */
 export function EditorBackLink({ appearance = 'link', className }: EditorBackLinkProps) {
   const translateCopy = useTranslations(messages);
   const content = (
     <>
-      <svg
-        className="c-ed-back__icon"
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path
-          d="m9.75 3.5-4.5 4.5 4.5 4.5M5.5 8h5.75"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <ArrowLeft className="c-ed-back__icon" aria-hidden="true" />
       <span className="c-ed-back__label">{translateCopy("creationCenter")}</span>
     </>
   );
@@ -42,16 +30,16 @@ export function EditorBackLink({ appearance = 'link', className }: EditorBackLin
   if (appearance === 'ghost') {
     return (
       <Button asChild className={className} size="sm" variant="ghost">
-        <NavigationLink href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
+        <ReturnLink href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
           {content}
-        </NavigationLink>
+        </ReturnLink>
       </Button>
     );
   }
 
   return (
-    <NavigationLink className={className} href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
+    <ReturnLink className={className} href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
       {content}
-    </NavigationLink>
+    </ReturnLink>
   );
 }

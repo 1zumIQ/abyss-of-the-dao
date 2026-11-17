@@ -58,6 +58,9 @@ export function ReleaseHistory({
                 className="c-pub-history__item"
                 href={href}
                 prefetchMode="full"
+                // Versions are views of one package page: switching replaces the entry, so Back leaves the
+                // package instead of walking through every version visited.
+                replace
                 aria-current={current ? 'page' : undefined}
               >
                 <span className="c-pub-history__version">

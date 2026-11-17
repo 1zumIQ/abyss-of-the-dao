@@ -3,24 +3,20 @@ import {
   catalogSearchArtifactPolicy,
   type CatalogSearchScope,
 } from '@daoyuan/content/search';
-import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import {
   getArtifactSearchProvider,
-  resetArtifactSearchProvider,
   type ArtifactSearchProvider,
   type SearchArtifactIdentity,
-  type SearchArtifactResourceReader,
 } from '@daoyuan/search/artifacts-provider';
 import {
   decodeCatalogSearchArtifactResource as decodeArtifactResource,
   decodeCatalogSearchManifestResource as decodeManifestResource,
   type CatalogSearchArtifactKind,
-  type CatalogSearchResource,
+  type CatalogSearchArtifactResource,
 } from '@daoyuan/search/resource';
 import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
 
 export type CatalogSearchIdentity = SearchArtifactIdentity<ConcreteVersionKey, CatalogSearchScope>;
-export type CatalogSearchResourceReader = SearchArtifactResourceReader<ConcreteVersionKey, CatalogSearchScope>;
 
 /** Project data admission applies equally to generated files and deployed resource readers. */
 export function decodeCatalogSearchManifestResource(
@@ -43,6 +39,8 @@ export function decodeCatalogSearchArtifactResource(
 
 /** Published resources and their verified identities, supplied by the deployment's reader. */
 export type CatalogSearchAssets = Readonly<{
+  /** The search revision these resources carry for a version; it names their manifest. */
+  loadSearchRevision(version: ConcreteVersionKey, request?: Request): Promise<`sha256:${string}`>;
   loadManifest(version: ConcreteVersionKey, request?: Request): ReturnType<typeof decodeCatalogSearchManifestResource>;
   loadArtifact(
     version: ConcreteVersionKey,
@@ -50,37 +48,23 @@ export type CatalogSearchAssets = Readonly<{
     kind: CatalogSearchArtifactKind,
     request?: Request,
     manifest?: CatalogSearchManifest,
-  ): Promise<CatalogSearchResource>;
+  ): Promise<CatalogSearchArtifactResource>;
 }>;
 
-/** Bind project revisions and content admission to the shared index implementation. */
-export function getCatalogSearchProvider(options: Readonly<{
-  cacheNamespace: 'browser' | 'server';
-  identity: CatalogSearchIdentity;
-  expectedKeys: readonly string[];
-  readResource: CatalogSearchResourceReader;
-}>): ArtifactSearchProvider {
-  return getArtifactSearchProvider({
-    ...options,
-    revision: catalogSearchRevisions[options.identity.sourceVersion],
-    policy: catalogSearchArtifactPolicy,
-  });
-}
-
-export function resetCatalogSearchProvider(cacheNamespace: 'browser' | 'server', identity: CatalogSearchIdentity): void {
-  resetArtifactSearchProvider(cacheNamespace, identity, catalogSearchRevisions[identity.sourceVersion]);
-}
-
-export function getServerCatalogSearchProvider(
+export async function getServerCatalogSearchProvider(
   assets: CatalogSearchAssets,
   identity: CatalogSearchIdentity,
   expectedKeys: readonly string[],
   request?: Request,
-): ArtifactSearchProvider {
-  return getCatalogSearchProvider({
+): Promise<ArtifactSearchProvider> {
+  const { sourceVersion, scope } = identity;
+  return getArtifactSearchProvider({
     cacheNamespace: 'server', identity, expectedKeys,
-    readResource: async (target, manifest) => target.kind === 'manifest'
-      ? (await assets.loadManifest(target.version, request)).resource.bytes
-      : (await assets.loadArtifact(target.version, target.scope, target.artifact, request, manifest)).bytes,
+    revision: await assets.loadSearchRevision(sourceVersion, request),
+    policy: catalogSearchArtifactPolicy,
+    resources: {
+      loadManifest: async () => (await assets.loadManifest(sourceVersion, request)).manifest,
+      loadArtifact: (kind, manifest) => assets.loadArtifact(sourceVersion, scope, kind, request, manifest),
+    },
   });
 }

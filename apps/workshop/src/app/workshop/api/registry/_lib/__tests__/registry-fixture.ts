@@ -2,8 +2,14 @@ import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifa
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   registryReleaseReadmeRawApiPath,
-} from '@daoyuan/registry/domain';
-import type { PackageListResponseDataV1, PublicExactReleaseDetail, PublicPackageDetail, PublicPublisherDetailV1, PublicReleaseHistoryV1 } from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/routes';
+import type {
+  PackageListResponseDataV1,
+  PublicExactReleaseDetail,
+  PublicPackageDetail,
+  PublicPublisherDetailV1,
+  PublicReleaseHistoryV1,
+} from '@daoyuan/registry/domain/contracts';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import type { WorkshopRegistryRouteService } from '../handlers';
 

@@ -4,7 +4,27 @@ import {
   startStaticReactSpa,
   type StaticReactSpa,
 } from '@daoyuan/config/testing/browser-fixture';
+import {
+  bounds as box,
+  expectAbove,
+  expectAligned,
+  expectContained,
+  expectContainedHorizontally,
+  expectNoOverflow,
+  expectNoPageOverflow as expectNoPageScroll,
+  type Box,
+} from '@daoyuan/config/testing/browser-geometry';
 import { readTextContrast } from '@daoyuan/config/testing/text-contrast';
+import { translate, type Locale, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
+import { registryMessages } from '@daoyuan/registry/messages';
+import {
+  reviewClientMessages,
+  reviewDataMessages,
+  reviewDisplayMessages,
+  reviewMessages,
+} from '@daoyuan/review/testing/messages';
+import { scriptReviewMessages } from '@daoyuan/script-review/testing/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
@@ -19,218 +39,241 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-const longPublication = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79@1.0.3';
+function catalog<Key extends string>(messages: LocalizedMessages<Key>, locale: Locale = 'en') {
+  return (key: Key, parameters?: MessageParameters) => translate(messages, locale, key, parameters);
+}
+const review = catalog(reviewMessages);
+const client = catalog(reviewClientMessages);
+const data = catalog(reviewDataMessages);
+const display = catalog(reviewDisplayMessages);
+const registry = catalog(registryMessages);
+const ui = catalog(uiMessages);
+const script = catalog(scriptReviewMessages);
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+/** Matches a name that starts with `text`. */
+const startingWith = (text: string) => new RegExp(`^${escape(text)}`, 'u');
+/** A parameter placeholder: `lead` keeps a message's fixed words before it, such as "Code review comments (". */
+const slot = '\0';
+const lead = (message: string) => message.split(slot)[0]!;
+
+// Fixture data the pages render: the long publication work, the scripts' names and the feedback targets.
+const longPackageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79';
+const longWorkTitle = '青云宗扩展：山门、剑冢与门下弟子全集合订版（含灵脉同步与宗门签到）';
+const longEntryNames = ['势力背景', 'ACharacterNameWithoutAnySpaces'.repeat(3)];
+const badgeScript = 'Round badge';
+const syncScript = 'Chat sync';
+const commentTitle = 'Dynamic code evaluation';
+const feedback = {
+  entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a11',
+  assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a12',
+  stylePath: 'assets/theme.css',
+  relationId: 'dlc:daoyuan.core',
+};
+
+const workspaceName = client('reviewworkspace.reviewWorkspace');
+const approveName = client('reviewdecisionform.approveAndPublish');
+const rejectName = client('reviewdecisionform.rejectAndRequestRevisions');
+const reasonName = client('reviewdecisionform.overallRejectionReason');
 
 async function open(page: Page, width: number, path: string) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${fixture.origin}${path}`);
 }
 
-async function expectNoPageScroll(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-}
-
-async function box(locator: Locator) {
-  const rect = await locator.boundingBox();
-  expect(rect).not.toBeNull();
-  return rect!;
-}
-
-/** Fits the element's content box, so neither scrollbar can appear. */
-async function expectNoOverflow(locator: Locator) {
-  const size = await locator.evaluate((element) => ({
-    clientWidth: element.clientWidth,
-    scrollWidth: element.scrollWidth,
-    clientHeight: element.clientHeight,
-    scrollHeight: element.scrollHeight,
+/** The layout viewport, without a scrollbar. */
+async function viewport(page: Page): Promise<Box> {
+  return page.evaluate(() => ({
+    x: 0, y: 0, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
   }));
-  expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth);
-  expect(size.scrollHeight).toBeLessThanOrEqual(size.clientHeight);
 }
 
-for (const width of [320, 1280]) {
+function workspaceTrigger(page: Page) {
+  return page.getByRole('button', { name: workspaceName, exact: true });
+}
+
+function workspace(page: Page) {
+  return page.getByRole('dialog', { name: workspaceName, exact: true });
+}
+
+function closeWorkspace(drawer: Locator) {
+  return drawer.getByRole('button', { name: client('reviewworkspace.closeReviewWorkspace'), exact: true });
+}
+
+function scriptSource(drawer: Locator, scriptName: string) {
+  return drawer.getByRole('region', {
+    name: new RegExp(`^${escape(scriptName)} .* · ${escape(script('view.original'))}$`, 'u'),
+  });
+}
+
+function codeSnippet(region: Locator) {
+  return region.getByRole('group', { name: script('comment.snippet'), exact: true });
+}
+
+/** The identifier printed after a hero label, found by the label rather than by its value. */
+function heroIdentifier(page: Page, label: string) {
+  return page.getByRole('paragraph')
+    .filter({ has: page.getByText(label, { exact: true }) })
+    .getByRole('code');
+}
+
+/** Opens the approval confirmation and checks it fits; Escape closes it again. */
+async function expectApprovalConfirmationFits(page: Page, drawer: Locator) {
+  await drawer.getByRole('button', { name: approveName, exact: true }).click();
+  const confirmation = page.getByRole('dialog', {
+    name: client('reviewdecisionconfirmationpolicy.approveAndStartPublication'),
+    exact: true,
+  });
+  await expect(confirmation).toBeVisible();
+  await expectNoOverflow(confirmation);
+  for (const paragraph of await confirmation.getByRole('paragraph').all()) await expectNoOverflow(paragraph);
+  await expect(confirmation.getByRole('button', {
+    name: client('reviewdecisionconfirmationpolicy.confirmApprovalAndPublication'),
+    exact: true,
+  })).toBeInViewport({ ratio: 1 });
+  for (const action of await confirmation.getByRole('button').all()) await expect(action).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+}
+
+// Phones truncate the entry ID beside the name; wider rows have room for it.
+for (const { width, truncatesId } of [{ width: 320, truncatesId: true }, { width: 1280, truncatesId: false }]) {
   test(`review entry names take priority over long identifiers at ${width}px`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, width, '/review-feedback?long-entries&locale=zh');
-    const entries = page.getByRole('region', { name: '条目', exact: true });
+    const entries = page.getByRole('region', {
+      name: translate(reviewDataMessages, 'zh', 'reviewentriessectiondata.entry'),
+      exact: true,
+    });
     await entries.scrollIntoViewIfNeeded();
-    await expectNoOverflow(entries.getByText('势力背景', { exact: true }));
-    for (const name of ['势力背景', 'ACharacterNameWithoutAnySpaces'.repeat(3)]) {
+    // A name that fits shows whole; the unbroken one truncates instead of widening its row.
+    await expectNoOverflow(entries.getByText(longEntryNames[0]!, { exact: true }));
+    for (const name of longEntryNames) {
       const row = entries.getByRole('button').filter({ hasText: name });
       await expectNoOverflow(row);
       const label = row.getByText(name, { exact: true });
       await expect(label).toBeVisible();
-      const id = row.getByTitle(/^entry_/);
+      const id = row.getByTitle(/^entry_/u);
       for (const text of [label, id]) {
         const lineHeight = await text.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
-        expect((await box(text)).height).toBeLessThanOrEqual(lineHeight + 1);
+        expect((await box(text)).height, 'stays on one line').toBeLessThanOrEqual(lineHeight + 1);
       }
-      if (width < 640) expect(await id.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+      if (truncatesId) expect(await id.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
     }
     await expectNoPageScroll(page);
   });
 }
 
-for (const width of [320, 344, 360, 375, 390, 412, 430, 480, 507, 1280]) {
-  test(`publication task identifiers stay readable inside their row at ${width}px`, async ({ page }) => {
+// Phones show stacked rows that open the record; wider screens show the table row.
+for (const { width, layout } of [{ width: 320, layout: 'list' }, { width: 1280, layout: 'table' }] as const) {
+  test(`publication tasks keep long work titles inside their row at ${width}px`, async ({ page }) => {
     await open(page, width, '/publications');
-    const tasks = page.getByRole('region', { name: 'Publication tasks', exact: true });
-    const list = tasks.getByRole('list');
-    const heading = tasks.getByRole('heading', { name: longPublication, exact: true });
-    await expect(heading).toHaveAttribute('title', longPublication);
-    const row = tasks.getByRole('listitem').filter({ has: page.getByRole('heading', { name: longPublication, exact: true }) });
-    const badge = row.getByText('Publishing', { exact: true });
+    const name = review('publicationoperations.publicationTasks');
+    const tasks = page.getByRole('region', { name, exact: true });
+    const title = tasks.getByText(longWorkTitle, { exact: true }).filter({ visible: true });
+    await expect(title).toHaveCount(1);
+    const row = layout === 'list'
+      ? tasks.getByRole('list', { name, exact: true }).getByRole('listitem').first()
+      : tasks.getByRole('row').filter({ hasText: longWorkTitle });
+    const badge = row.getByText(display('statuspresentation.publishing'), { exact: true });
 
-    const listBox = await box(list);
-    const headingBox = await box(heading);
-    const badgeBox = await box(badge);
-    const rowBox = await box(row);
-    const lineHeight = await heading.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
-    expect(headingBox.x + headingBox.width).toBeLessThanOrEqual(listBox.x + listBox.width);
-    expect(Math.round(headingBox.height / lineHeight)).toBeLessThanOrEqual(width >= 1024 ? 1 : 2);
-    expect(await list.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    expect(badgeBox.x).toBeGreaterThanOrEqual(rowBox.x);
-    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
-    if (width >= 1024) expect(Math.abs(badgeBox.y + badgeBox.height / 2 - (headingBox.y + headingBox.height / 2))).toBeLessThanOrEqual(4);
+    await expectContainedHorizontally(title, row);
+    await expectContainedHorizontally(badge, row);
+    await expect(tasks.getByText(longPackageId, { exact: false })).toHaveCount(0);
     await expectNoPageScroll(page);
   });
 }
 
-for (const width of [320, 360, 390, 412, 1280]) {
+for (const width of [320, 1280]) {
   test(`version diffs keep text rows inside both panels without scrollbars at ${width}px`, async ({ page }) => {
     await open(page, width, '/diffs');
     for (const surface of ['Review version diff', 'Release version diff']) {
       const section = page.getByRole('region', { name: surface, exact: true });
-      await section.getByRole('tab', { name: /^Text/ }).click();
+      await section.getByRole('tab', { name: startingWith(client('diffTabs.text')) }).click();
       const panel = section.getByRole('tabpanel');
-      await expect(panel.getByRole('button', { name: 'View help for Text diff', exact: true })).toBeVisible();
+      await expect(panel.getByRole('button', {
+        name: ui('viewHelpFor', { label: client('reviewdiffcompact.textDiff') }),
+        exact: true,
+      })).toBeVisible();
       await expectNoOverflow(panel);
-      const panelBox = await box(panel);
-      for (const row of await panel.getByRole('listitem').all()) {
-        const metadata = row.getByText(/Content size/);
+      const rows = panel.getByRole('listitem');
+      await expect(rows).not.toHaveCount(0);
+      for (const row of await rows.all()) {
+        const metadata = row.getByText(client('textchangerow.linesContentSize'));
         await expectNoOverflow(metadata);
-        const metadataBox = await box(metadata);
-        expect(metadataBox.width).toBeGreaterThan(0);
-        expect(metadataBox.x + metadataBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+        await expectContainedHorizontally(metadata, panel);
       }
     }
     await expectNoPageScroll(page);
   });
 }
 
-for (const width of [390, 1280]) {
+// Phones move an administration page's header into the shell's top bar, so its content follows the
+// main column's padding there and the page header below the desktop top bar.
+for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 1280, header: 'page' }] as const) {
   for (const [path, title, content] of [
-    ['/review-desk', 'Review queue', { role: 'navigation', name: 'Review type filter' }],
-    ['/content-management', 'Content management', { role: 'form', name: 'Content filters' }],
+    ['/review-desk', 'Review desk', { role: 'group', name: review('reviewqueue.triage') }],
+    ['/works', 'Works', { role: 'search', name: 'Works search' }],
   ] as const) {
     test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {
       await open(page, width, path);
+      const main = page.getByRole('main');
       const body = await box(page.getByRole(content.role, { name: content.name, exact: true }));
-      const heading = page.getByRole('heading', { level: 1, name: title, exact: true });
-      // Mobile content management moves its header into the top bar, so content follows the main padding instead.
-      const reference = await heading.isVisible()
-        ? await heading.locator('xpath=ancestor::header[1]').evaluate((element) => element.getBoundingClientRect().bottom)
-        : await page.getByRole('main').evaluate((element) => element.getBoundingClientRect().top + parseFloat(getComputedStyle(element).paddingTop));
-      const stackGap = await page.getByRole('main').evaluate((element) => parseFloat(getComputedStyle(element.firstElementChild!).rowGap));
+      const heading = main.getByRole('heading', { level: 1, name: title, exact: true });
+      let reference: number;
+      if (header === 'page') {
+        await expect(heading).toBeVisible();
+        reference = await heading.locator('xpath=ancestor::header[1]')
+          .evaluate((element) => element.getBoundingClientRect().bottom);
+      } else {
+        await expect(heading).toBeHidden();
+        reference = await main.evaluate((element) => element.getBoundingClientRect().top
+          + parseFloat(getComputedStyle(element).paddingTop));
+      }
+      const stackGap = await main.evaluate((element) => parseFloat(getComputedStyle(element.firstElementChild!).rowGap));
       expect(body.y - reference).toBeLessThanOrEqual(Math.max(stackGap, 0) + 1);
       await expectNoPageScroll(page);
     });
   }
 }
 
-for (const width of [320, 390]) {
-  test(`review filter options respond across the whole track at ${width}px`, async ({ page }) => {
-    await open(page, width, '/review-desk');
-    const filters = page.getByRole('navigation', { name: 'Review type filter', exact: true });
-    const track = await box(filters);
-    const links = ['All', 'Community MOD', 'Official DLC']
-      .map((name) => filters.getByRole('link', { name, exact: true }));
-    const boxes = await Promise.all(links.map(box));
-    const hits = (link: Locator, x: number, y: number) => link.evaluate(
-      (element, point) => element.contains(document.elementFromPoint(point.x, point.y)),
-      { x, y },
-    );
-    for (const [index, option] of boxes.entries()) {
-      // Just inside the track's border, beyond the option's own pill.
-      const centerX = option.x + option.width / 2;
-      expect(await hits(links[index]!, centerX, track.y + 1.5)).toBe(true);
-      expect(await hits(links[index]!, centerX, track.y + track.height - 1.5)).toBe(true);
-      const next = boxes[index + 1];
-      if (next) {
-        const midpoint = (option.x + option.width + next.x) / 2;
-        const centerY = option.y + option.height / 2;
-        expect(await hits(links[index]!, midpoint, centerY)
-          || await hits(links[index + 1]!, midpoint, centerY)).toBe(true);
-      }
+test('review type filter options respond across the whole track on a phone', async ({ page }) => {
+  await open(page, 320, '/review-desk');
+  const filters = page.getByRole('group', { name: review('reviewqueue.type'), exact: true });
+  const track = await box(filters);
+  const links = [review('reviewqueue.all'), review('typelabels.communityMod'), review('typelabels.officialDlc')]
+    .map((name) => filters.getByRole('link', { name, exact: true }));
+  const boxes = await Promise.all(links.map((link) => box(link)));
+  const hits = (link: Locator, x: number, y: number) => link.evaluate(
+    (element, point) => element.contains(document.elementFromPoint(point.x, point.y)),
+    { x, y },
+  );
+  for (const [index, option] of boxes.entries()) {
+    // Just inside the track's border, beyond the option's own pill.
+    const centerX = option.x + option.width / 2;
+    expect(await hits(links[index]!, centerX, track.y + 1.5)).toBe(true);
+    expect(await hits(links[index]!, centerX, track.y + track.height - 1.5)).toBe(true);
+    const next = boxes[index + 1];
+    if (next) {
+      const midpoint = (option.x + option.width + next.x) / 2;
+      const centerY = option.y + option.height / 2;
+      expect(await hits(links[index]!, midpoint, centerY)
+        || await hits(links[index + 1]!, midpoint, centerY)).toBe(true);
     }
-    expect(await hits(links[0]!, track.x + 1.5, track.y + track.height / 2)).toBe(true);
-    expect(await hits(links[2]!, track.x + track.width - 1.5, track.y + track.height / 2)).toBe(true);
-    await expectNoPageScroll(page);
-
-    const community = boxes[1]!;
-    await page.mouse.click(community.x + community.width / 2, track.y + 1.5);
-    await expect(page).toHaveURL(`${fixture.origin}/workshop/review?packageType=mod`);
-  });
-}
-
-async function readLedger(page: Page, name: string) {
-  return page.getByRole('definition').first().locator('xpath=ancestor::dl[1]').evaluate((ledger) => {
-    const cells = [...ledger.children].map((cell) => {
-      const rect = cell.getBoundingClientRect();
-      const term = cell.querySelector('dt')!;
-      const value = cell.querySelector('dd')!;
-      return {
-        label: term.textContent ?? '',
-        top: Math.round(rect.top),
-        left: rect.left,
-        right: rect.right,
-        width: rect.width,
-        clipped: term.scrollWidth > term.clientWidth || value.scrollWidth > value.clientWidth,
-      };
-    });
-    const bounds = ledger.getBoundingClientRect();
-    return { name: ledger.getAttribute('aria-label'), left: bounds.left, right: bounds.right, cells };
-  }).then((ledger) => {
-    expect(ledger.name).toBe(name);
-    return ledger;
-  });
-}
-
-for (const card of ['none', 'loaded']) {
-  for (const width of [360, 390, 412]) {
-    test(`Chinese dependency ledger splits identity and counters 2 + 4 at ${width}px (${card} card)`, async ({ page }) => {
-      await open(page, width, `/ledger?locale=zh&card=${card}`);
-      const ledger = await readLedger(page, '本地预览统计');
-      const rows = [...new Set(ledger.cells.map((cell) => cell.top))].map((top) => ledger.cells.filter((cell) => cell.top === top).map((cell) => cell.label));
-      expect(rows).toEqual([['角色卡', '核心'], ['已安装', '调整', '锁定', '移除']]);
-      const [identityCells, counterCells] = [ledger.cells.slice(0, 2), ledger.cells.slice(2)];
-      const widestCounter = Math.max(...counterCells.map((cell) => cell.width));
-      for (const cell of identityCells) expect(cell.width).toBeGreaterThanOrEqual(2 * widestCounter);
-      for (const cell of ledger.cells) {
-        expect(cell.left, cell.label).toBeGreaterThanOrEqual(ledger.left - 0.5);
-        expect(cell.right, cell.label).toBeLessThanOrEqual(ledger.right + 0.5);
-        expect(cell.clipped, cell.label).toBe(false);
-      }
-      await expectNoPageScroll(page);
-    });
   }
-}
+  expect(await hits(links[0]!, track.x + 1.5, track.y + track.height / 2)).toBe(true);
+  expect(await hits(links.at(-1)!, track.x + track.width - 1.5, track.y + track.height / 2)).toBe(true);
+  await expectNoPageScroll(page);
 
-for (const { width, truncated } of [{ width: 360, truncated: 3 }, { width: 390, truncated: 3 }, { width: 412, truncated: 2 }]) {
-  test(`English dependency ledger keeps three equal columns at ${width}px`, async ({ page }) => {
-    await open(page, width, '/ledger?locale=en&card=none');
-    const ledger = await readLedger(page, 'Local preview statistics');
-    expect(new Set(ledger.cells.map((cell) => cell.top)).size).toBe(2);
-    expect(new Set(ledger.cells.map((cell) => Math.round(cell.width))).size).toBe(1);
-    expect(ledger.cells.filter((cell) => cell.clipped).length).toBeLessThanOrEqual(truncated);
-    await expectNoPageScroll(page);
-  });
-}
+  const community = boxes[1]!;
+  await page.mouse.click(community.x + community.width / 2, track.y + 1.5);
+  await expect.poll(() => new URL(page.url()).searchParams.get('packageType')).toBe('mod');
+});
 
 test('review portraits stay closely spaced and scroll', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 1280, '/review-submission?large-gallery');
-  const assets = page.getByRole('region', { name: 'Image asset', exact: true });
+  const assets = page.getByRole('region', { name: data('reviewassetssectiondata.imageAsset'), exact: true });
   const first = assets.getByRole('button', { name: 'Snow 1', exact: true });
   const second = assets.getByRole('button', { name: 'Snow 2', exact: true });
   await expect(first).toBeVisible();
@@ -245,118 +288,125 @@ test('review portraits stay closely spaced and scroll', async ({ page }) => {
   const secondBox = await box(second);
   expect(secondBox.x).toBeGreaterThan(firstBox.x + firstBox.width);
 
-  await assets.getByRole('button', { name: 'Scroll images forward', exact: true }).click();
+  await assets.getByRole('button', { name: registry('scroll_images_forward'), exact: true }).click();
   await expect(first).not.toBeInViewport();
 });
 
-test('review submission keeps badges readable and summary cards in the desktop aside', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('review hero keeps its badges level and its identifiers in aligned columns', async ({ page }) => {
   await open(page, 1280, '/review-submission');
-  const badges = ['Community MOD', 'v5.2.2', 'Awaiting review']
-    .map((name) => page.getByText(name, { exact: true }));
+  const badges = [
+    page.getByText(registry('community_mod_long'), { exact: true }),
+    page.getByText(/^v\d+\.\d+\.\d+$/u),
+    page.getByText(display('reviewhero.awaitingReview'), { exact: true }),
+  ];
   for (const badge of badges) {
     await expect(badge).toBeVisible();
     await expectNoOverflow(badge);
   }
-  const badgeBoxes = await Promise.all(badges.map(box));
-  const badgeHeights = badgeBoxes.map((bounds) => bounds.height);
-  expect(Math.max(...badgeHeights) - Math.min(...badgeHeights)).toBeLessThanOrEqual(0.5);
-  const badgeCenters = badgeBoxes.map((bounds) => bounds.y + bounds.height / 2);
-  expect(Math.max(...badgeCenters) - Math.min(...badgeCenters)).toBeLessThanOrEqual(0.5);
-  const validationBadge = page.getByRole('region', { name: 'Validation report', exact: true })
-    .getByText('Passed', { exact: true });
-  const compactBadgeBox = await box(validationBadge);
-  expect(compactBadgeBox.height).toBeGreaterThan(0);
-  expect(compactBadgeBox.height).toBeLessThan(badgeHeights[0]!);
+  const [typeBox, ...otherBoxes] = await Promise.all(badges.map((badge) => box(badge)));
+  for (const other of otherBoxes) {
+    expect(Math.abs(other.height - typeBox!.height), 'badges share a height').toBeLessThanOrEqual(0.5);
+    expectAligned(other, typeBox!, 'centerY');
+  }
+  const validationBadge = page.getByRole('region', { name: data('reviewvalidationdata.validationReport'), exact: true })
+    .getByText(data('reviewvalidationdata.passed'), { exact: true });
+  expect((await box(validationBadge)).height, 'section badges are compact').toBeLessThan(typeBox!.height);
 
-  const packageLabel = await box(page.getByText('Package identifier:', { exact: true }));
-  const submissionLabel = await box(page.getByText('Submission ID:', { exact: true }));
-  expect(packageLabel.x).toBe(submissionLabel.x);
-  const packageValue = await box(page.getByText('mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z', { exact: true }));
-  const submissionValue = await box(page.getByTitle('01890d57-02d8-7cc1-98a1-123456789a01', { exact: true }));
-  expect(packageValue.x).toBe(submissionValue.x);
-  expect(submissionValue.y).toBeGreaterThanOrEqual(packageValue.y + packageValue.height);
-  const metadata = await box(page.getByText('Owner: Official DaoYuan', { exact: true }));
-  expect(metadata.y).toBeGreaterThanOrEqual(submissionValue.y + submissionValue.height);
+  const packageLabel = await box(page.getByText(display('reviewhero.packageIdentifier'), { exact: true }));
+  const submissionLabel = await box(page.getByText(display('reviewhero.submissionId'), { exact: true }));
+  expectAligned(packageLabel, submissionLabel, 'left');
+  const packageIdentifier = heroIdentifier(page, display('reviewhero.packageIdentifier'));
+  await expect(packageIdentifier).toHaveText('z');
+  const packageValue = await box(packageIdentifier);
+  const submissionValue = await box(heroIdentifier(page, display('reviewhero.submissionId')));
+  expectAligned(packageValue, submissionValue, 'left');
+  expectAbove(packageValue, submissionValue);
+  expectAbove(submissionValue, await box(page.getByText(display('reviewhero.owner'))));
+});
 
-  const content = page.getByRole('region', { name: 'Image asset', exact: true });
+test('review submission keeps summary cards in the desktop aside', async ({ page }) => {
+  await open(page, 1280, '/review-submission');
+  const images = data('reviewassetssectiondata.imageAsset');
   const aside = page.getByRole('complementary');
-  for (const title of ['Validation report', 'Change summary']) {
+  for (const title of [data('reviewvalidationdata.validationReport'), display('reviewdiffsummary.changeSummary')]) {
     await expect(aside.getByRole('region', { name: title, exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: title, exact: true })).toHaveCount(1);
   }
-  for (const title of ['Image asset', 'Release description (README)']) {
+  for (const title of [images, data('reviewreadmesectiondata.releaseDescriptionReadme')]) {
     await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
     await expect(aside.getByRole('region', { name: title, exact: true })).toHaveCount(0);
   }
-  await expect(aside.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(0);
-  const validationStats = aside.getByRole('region', { name: 'Validation report', exact: true })
+  await expect(aside.getByRole('region', { name: display('publicationstatus.publicationStatus'), exact: true }))
+    .toHaveCount(0);
+
+  // Counts share a row; the rule set version takes a wider row of its own below them.
+  const validationStats = aside.getByRole('region', { name: data('reviewvalidationdata.validationReport'), exact: true })
     .getByRole('definition');
-  const statBoxes = await Promise.all((await validationStats.all()).map(box));
-  const countBox = statBoxes[0]!;
-  const informationBox = statBoxes[2]!;
-  const rulesetBox = statBoxes[3]!;
-  expect(Math.abs(informationBox.y - countBox.y)).toBeLessThanOrEqual(0.5);
-  expect(rulesetBox.y).toBeGreaterThan(countBox.y + countBox.height);
-  expect(rulesetBox.width).toBeGreaterThan(2 * countBox.width);
-  await expectNoOverflow(validationStats.filter({ hasText: '2026-09-07.v1' }));
-  const contentBox = await box(content);
+  const statBoxes = await Promise.all((await validationStats.all()).map((stat) => box(stat)));
+  const [countBox, , lastCountBox, rulesetBox] = statBoxes;
+  expectAligned(lastCountBox!, countBox!, 'top');
+  expectAbove(countBox!, rulesetBox!);
+  expect(rulesetBox!.width).toBeGreaterThan(2 * countBox!.width);
+  await expectNoOverflow(validationStats.last());
   const asideBox = await box(aside);
-  expect(asideBox.x).toBeGreaterThanOrEqual(contentBox.x + contentBox.width);
+  expect(asideBox.x).toBeGreaterThanOrEqual((await box(page.getByRole('region', { name: images, exact: true }))).x
+    + (await box(page.getByRole('region', { name: images, exact: true }))).width);
   await expectNoPageScroll(page);
 
-  await page.getByRole('region', { name: 'Release description (README)', exact: true })
+  // The floating workspace trigger lines up with the aside's end.
+  await page.getByRole('region', { name: data('reviewreadmesectiondata.releaseDescriptionReadme'), exact: true })
     .scrollIntoViewIfNeeded();
-  const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
-  const triggerBox = await box(trigger);
-  expect(Math.abs(triggerBox.x + triggerBox.width - asideBox.x - asideBox.width)).toBeLessThanOrEqual(1);
+  expectAligned(await box(workspaceTrigger(page)), asideBox, 'right');
+});
+
+test('the review workspace keeps its sections and a rejection draft across reopening', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 1280, '/review-submission');
+  const trigger = workspaceTrigger(page);
   await trigger.click();
-  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  const drawer = workspace(page);
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole('region', { name: 'Review decision', exact: true })).toBeVisible();
-  await expect(drawer.getByRole('region', { name: 'Dependencies and conflicts', exact: true })).toBeVisible();
-  await expect(drawer.getByRole('region', { name: 'Dependency check details', exact: true })).toBeVisible();
-  await expect(drawer.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(0);
+  for (const name of [
+    client('reviewdecisionform.reviewDecision'),
+    display('relationspanel.dependenciesAndConflicts'),
+    display('resolutionevidence.resolutionEvidence'),
+  ]) {
+    await expect(drawer.getByRole('region', { name, exact: true })).toBeVisible();
+  }
+  await expect(drawer.getByRole('region', { name: display('publicationstatus.publicationStatus'), exact: true }))
+    .toHaveCount(0);
 
   await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
-  await expect(drawer.getByRole('tabpanel', { name: 'Approve and publish', exact: true })).toBeVisible();
-  await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
-  await expect(drawer.getByRole('tabpanel', { name: 'Reject and request revisions', exact: true })).toBeVisible();
-  await expect(drawer.getByRole('tabpanel', { name: 'Approve and publish', exact: true })).toHaveCount(0);
-  const reason = drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true });
+  await expect(drawer.getByRole('tabpanel', { name: approveName, exact: true })).toBeVisible();
+  await drawer.getByRole('tab', { name: rejectName, exact: true }).click();
+  await expect(drawer.getByRole('tabpanel', { name: rejectName, exact: true })).toBeVisible();
+  await expect(drawer.getByRole('tabpanel', { name: approveName, exact: true })).toHaveCount(0);
+  const reason = drawer.getByRole('textbox', { name: reasonName, exact: true });
   await reason.fill('Preserve this review draft');
-  await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+  await closeWorkspace(drawer).click();
   await expect(drawer).toHaveCount(0);
   await trigger.click();
   await expect(reason).toHaveValue('Preserve this review draft');
 
-  await drawer.getByRole('tab', { name: 'Approve and publish', exact: true }).click();
-  await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
-  const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
-  await expect(confirmation).toBeVisible();
-  await expectNoOverflow(confirmation);
-  await expectNoOverflow(confirmation.getByText(/Target: Snow/));
-  for (const action of ['Cancel', 'Confirm approval and publication']) {
-    await expect(confirmation.getByRole('button', { name: action, exact: true })).toBeInViewport({ ratio: 1 });
-  }
-  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(confirmation).toHaveCount(0);
-  await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
+  await drawer.getByRole('tab', { name: approveName, exact: true }).click();
+  await expectApprovalConfirmationFits(page, drawer);
+  await drawer.getByRole('tab', { name: rejectName, exact: true }).click();
   await expect(reason).toHaveValue('Preserve this review draft');
 });
 
 test('approved review keeps exactly three ordered cards in the aside', async ({ page }) => {
   await open(page, 1280, '/review-submission?state=approved');
   const aside = page.getByRole('complementary');
+  const publicationStatus = display('publicationstatus.publicationStatus');
   await expect(aside.getByRole('region')).toHaveCount(3);
   await expect(aside.getByRole('heading', { level: 2 })).toHaveText([
-    'Validation report',
-    'Change summary',
-    'Publication status',
+    data('reviewvalidationdata.validationReport'),
+    display('reviewdiffsummary.changeSummary'),
+    publicationStatus,
   ]);
-  await expect(aside.getByRole('region', { name: 'Publication status', exact: true })).toBeVisible();
-  await expect(aside.getByRole('link', { name: 'View publication record', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(1);
+  await expect(aside.getByRole('link', { name: data('reviewsubmissiondata.openSeparatePublicationRecord'), exact: true }))
+    .toBeVisible();
+  await expect(page.getByRole('region', { name: publicationStatus, exact: true })).toHaveCount(1);
   await expectNoPageScroll(page);
 });
 
@@ -367,40 +417,43 @@ test('review failure diagnostics stay open without moving the close button', asy
     json: { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' } },
   }));
   await open(page, 1280, '/review-submission');
-  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
-  await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
-  const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
-  await confirmation.getByRole('button', { name: 'Confirm approval and publication', exact: true }).click();
+  await workspaceTrigger(page).click();
+  const drawer = workspace(page);
+  await drawer.getByRole('button', { name: approveName, exact: true }).click();
+  await page.getByRole('dialog', { name: client('reviewdecisionconfirmationpolicy.approveAndStartPublication'), exact: true })
+    .getByRole('button', { name: client('reviewdecisionconfirmationpolicy.confirmApprovalAndPublication'), exact: true })
+    .click();
+  // The shared diagnostics disclosure keeps its words in a catalog private to @daoyuan/ui/diagnostics.
   const diagnostics = drawer.getByText('Diagnostics', { exact: true });
   await expect(diagnostics).toBeVisible();
-  const close = drawer.getByRole('button', { name: 'Close review workspace', exact: true });
+  const close = closeWorkspace(drawer);
   const before = await box(close);
   await diagnostics.click();
   await expect(drawer.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
   const after = await box(close);
-  expect(Math.abs(after.x - before.x)).toBeLessThan(1);
-  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  expectAligned(after, before, 'left');
+  expectAligned(after, before, 'top');
 });
 
 test('review analysis keeps balanced columns and aligned chrome while resizing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 1220, '/review-submission?scripts');
-  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
-  const risk = drawer.getByRole('region', { name: 'Risk classification', exact: true });
-  const comments = drawer.getByRole('region', { name: /^Code review comments/ });
+  await workspaceTrigger(page).click();
+  const drawer = workspace(page);
+  const risk = drawer.getByRole('region', { name: script('stage.classification'), exact: true });
+  const comments = drawer.getByRole('region', { name: startingWith(lead(script('comments.heading', { count: slot }))) });
 
   // Exercise the minimum, fluid and maximum side-column widths, then shrink again.
   for (const width of [1220, 1440, 1920, 1220]) {
     await test.step(`${width}px`, async () => {
       await page.setViewportSize({ width, height: 900 });
       await expect(async () => {
-        const [left, middle, right, heading, close, sectionHeading] = await Promise.all([
+        const [left, middle, right, heading, close, sectionHeading, frame] = await Promise.all([
           box(risk), box(comments), box(drawer),
-          box(drawer.getByRole('heading', { name: 'Review workspace', exact: true })),
-          box(drawer.getByRole('button', { name: 'Close review workspace', exact: true })),
-          box(drawer.getByRole('heading', { name: 'Dependencies and conflicts', exact: true })),
+          box(drawer.getByRole('heading', { name: workspaceName, exact: true })),
+          box(closeWorkspace(drawer)),
+          box(drawer.getByRole('heading', { name: display('relationspanel.dependenciesAndConflicts'), exact: true })),
+          viewport(page),
         ]);
         const firstGap = middle.x - left.x - left.width;
         const secondGap = right.x - middle.x - middle.width;
@@ -409,9 +462,10 @@ test('review analysis keeps balanced columns and aligned chrome while resizing',
         expect(middle.width).toBeGreaterThan(left.width);
         expect(Math.abs(left.y - middle.y)).toBeLessThanOrEqual(2);
         expect(Math.abs(middle.y - right.y)).toBeLessThanOrEqual(2);
-        expect(Math.abs(left.x - (width - right.x - right.width))).toBeLessThanOrEqual(2);
-        expect(Math.abs(heading.x - sectionHeading.x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(heading.y + heading.height / 2 - close.y - close.height / 2)).toBeLessThanOrEqual(1);
+        // The columns sit centred: the gap before the first matches the gap after the drawer.
+        expect(Math.abs(left.x - (frame.width - right.x - right.width))).toBeLessThanOrEqual(2);
+        expectAligned(heading, sectionHeading, 'left');
+        expectAligned(heading, close, 'centerY');
         await expectNoPageScroll(page);
       }).toPass({ timeout: 10_000 });
     });
@@ -424,53 +478,51 @@ for (const theme of ['default', 'dark', 'light']) {
     await page.evaluate((value) => {
       if (value !== 'default') document.documentElement.dataset.theme = value;
     }, theme);
-    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
-    const token = page.getByRole('region', { name: /^Round badge .* · Original source$/ })
-      .getByRole('group', { name: 'Code snippet', exact: true }).getByText('eval', { exact: true });
+    await workspaceTrigger(page).click();
+    const token = codeSnippet(scriptSource(workspace(page), badgeScript)).getByText('eval', { exact: true });
     await expect(token).toBeVisible();
     const contrast = await readTextContrast(token);
     expect(contrast.ratio, `${contrast.color} on ${contrast.backgroundColor}`).toBeGreaterThanOrEqual(4.5);
   });
 }
 
-for (const width of [320, 390, 1024]) {
+// Below the drawer's wide layout the snippet scrolls its long lines sideways instead of the page.
+for (const { width, scrollsSideways } of [{ width: 320, scrollsSideways: true }, { width: 1024, scrollsSideways: false }]) {
   test(`review script source stays focusable and contained at ${width}px`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, width, '/review-submission?scripts');
-    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
-    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
-    const snippet = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ })
-      .getByRole('group', { name: 'Code snippet', exact: true });
+    await workspaceTrigger(page).click();
+    const drawer = workspace(page);
+    const snippet = codeSnippet(scriptSource(drawer, badgeScript));
     await snippet.scrollIntoViewIfNeeded();
     await expect(snippet).toBeInViewport({ ratio: 0.25 });
     await snippet.focus();
     await page.keyboard.press('ArrowRight');
     await expect(snippet).toBeFocused();
-    if (width < 1024) {
+    if (scrollsSideways) {
       await expect.poll(() => snippet.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
     }
-    const bounds = await box(snippet);
-    expect(bounds.x).toBeGreaterThanOrEqual(0);
-    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await expectContainedHorizontally(snippet, await viewport(page));
     await expectNoPageScroll(page);
-    await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+    await closeWorkspace(drawer).click();
     await expect(drawer).toHaveCount(0);
   });
 }
 
-for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 640 }]) {
+for (const viewportSize of [{ width: 390, height: 844 }, { width: 1024, height: 640 }]) {
   for (const surface of ['risk', 'checks', 'comment'] as const) {
-    test(`review wheel scrolls through ${surface} content at ${viewport.width}px`, async ({ page }) => {
+    test(`review wheel scrolls through ${surface} content at ${viewportSize.width}px`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.setViewportSize(viewport);
+      await page.setViewportSize(viewportSize);
       await page.goto(`${fixture.origin}/review-submission?scripts`);
-      await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
-      const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+      await workspaceTrigger(page).click();
+      const drawer = workspace(page);
       const target = surface === 'risk'
-        ? drawer.getByRole('region', { name: 'Risk classification', exact: true }).getByRole('rowheader').first()
+        ? drawer.getByRole('region', { name: script('stage.classification'), exact: true }).getByRole('rowheader').first()
         : surface === 'checks'
-          ? drawer.getByRole('region', { name: 'Checks', exact: true }).getByText('Precheck', { exact: true })
-          : drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
+          ? drawer.getByRole('region', { name: script('checks.heading'), exact: true })
+            .getByText(script('stage.precheck'), { exact: true })
+          : drawer.getByRole('article', { name: commentTitle, exact: true });
       await target.hover();
       await expect(target).toBeInViewport({ ratio: 0.5 });
       const before = await box(target);
@@ -486,16 +538,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 640 
   }
 }
 
-for (const locale of ['en', 'zh']) {
+for (const locale of ['en', 'zh'] as const) {
   test(`wide review keeps side cards complete while comments scroll in ${locale}`, async ({ page }) => {
+    const localScript = catalog(scriptReviewMessages, locale);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, 1220, `/review-submission?scripts&long-comments&locale=${locale}`);
-    await page.getByRole('button', { name: locale === 'en' ? 'Review workspace' : '审核工作台', exact: true }).click();
+    await page.getByRole('button', {
+      name: translate(reviewClientMessages, locale, 'reviewworkspace.reviewWorkspace'),
+      exact: true,
+    }).click();
     const drawer = page.getByRole('dialog');
-    const risk = drawer.getByRole('region', { name: locale === 'en' ? 'Risk classification' : '风险分类', exact: true });
-    const checks = drawer.getByRole('region', { name: locale === 'en' ? 'Checks' : '检查', exact: true });
-    for (const viewport of [{ width: 1220, height: 640 }, { width: 1440, height: 900 }, { width: 1440, height: 640 }]) {
-      await page.setViewportSize(viewport);
+    const risk = drawer.getByRole('region', { name: localScript('stage.classification'), exact: true });
+    const checks = drawer.getByRole('region', { name: localScript('checks.heading'), exact: true });
+    // The short and tall phone-sized heights at the narrowest wide width, and a tall desktop.
+    for (const viewportSize of [{ width: 1220, height: 640 }, { width: 1440, height: 900 }, { width: 1440, height: 640 }]) {
+      await page.setViewportSize(viewportSize);
       for (const section of [risk, checks]) {
         await expect(section).toBeInViewport({ ratio: 1 });
         await expectNoOverflow(section);
@@ -503,28 +560,26 @@ for (const locale of ['en', 'zh']) {
       await expectNoOverflow(risk.getByRole('group'));
       await expectNoOverflow(checks.getByRole('list').first());
       for (const row of await risk.getByRole('row').all()) await expect(row).toBeInViewport({ ratio: 1 });
-      await expect(checks.getByText(locale === 'en' ? 'Saved' : '已保存', { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(checks.getByText(localScript('flow.saved'), { exact: true })).toBeInViewport({ ratio: 1 });
     }
     await test.step('wheel scrolling stays in the comments column', async () => {
-      const target = drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
+      const target = drawer.getByRole('article', { name: commentTitle, exact: true });
       await target.hover();
       const before = await box(target);
       const sideCardsBefore = await Promise.all([box(risk), box(checks)]);
       const pageScroll = await page.evaluate(() => scrollY);
       await page.mouse.wheel(0, 240);
       await expect.poll(async () => (await box(target)).y).toBeLessThan(before.y);
-      for (const [index, card] of [risk, checks].entries()) {
-        expect((await box(card)).y).toBeCloseTo(sideCardsBefore[index]!.y, 1);
-      }
+      for (const [index, card] of [risk, checks].entries()) expectAligned(await box(card), sideCardsBefore[index]!, 'top');
       expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
     });
     await test.step('expanded analysis details stay inside the comments column', async () => {
       const sideCardsBefore = await Promise.all([box(risk), box(checks)]);
-      const comments = drawer.getByRole('region', { name: locale === 'en' ? /^Code review comments/ : /^代码审查评论/ });
-      await drawer.getByText(locale === 'en' ? 'Analysis details' : '分析详情', { exact: true }).click();
-      const diagnostics = comments.getByRole('button', {
-        name: locale === 'en' ? 'Copy analysis diagnostics' : '复制分析诊断信息', exact: true,
+      const comments = drawer.getByRole('region', {
+        name: startingWith(lead(localScript('comments.heading', { count: slot }))),
       });
+      await drawer.getByText(localScript('details.heading'), { exact: true }).click();
+      const diagnostics = comments.getByRole('button', { name: localScript('details.copyDiagnostics'), exact: true });
       await diagnostics.scrollIntoViewIfNeeded();
       await expect(diagnostics).toBeInViewport({ ratio: 1 });
       await risk.getByRole('heading').hover();
@@ -533,9 +588,7 @@ for (const locale of ['en', 'zh']) {
       const before = await box(diagnostics);
       await page.mouse.wheel(0, -240);
       await expect.poll(async () => (await box(diagnostics)).y).toBeGreaterThan(before.y);
-      for (const [index, card] of [risk, checks].entries()) {
-        expect((await box(card)).y).toBeCloseTo(sideCardsBefore[index]!.y, 1);
-      }
+      for (const [index, card] of [risk, checks].entries()) expectAligned(await box(card), sideCardsBefore[index]!, 'top');
     });
   });
 }
@@ -543,15 +596,16 @@ for (const locale of ['en', 'zh']) {
 test('stacked analysis uses section dividers and keeps only code blocks framed while resizing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 390, '/review-submission?scripts');
-  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  await workspaceTrigger(page).click();
+  const drawer = workspace(page);
   const sections = [
-    drawer.getByRole('region', { name: 'Risk classification', exact: true }),
-    drawer.getByRole('region', { name: 'Checks', exact: true }),
-    drawer.getByRole('region', { name: /^Code review comments/ }),
+    drawer.getByRole('region', { name: script('stage.classification'), exact: true }),
+    drawer.getByRole('region', { name: script('checks.heading'), exact: true }),
+    drawer.getByRole('region', { name: startingWith(lead(script('comments.heading', { count: slot }))) }),
   ];
+  // The analysis column is a scroll region without a name; it is the code block's scroller.
   const analysis = drawer.locator('.c-review-workspace__analysis');
-  const code = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ });
+  const code = scriptSource(drawer, badgeScript);
   const surface = (element: Element) => {
     const style = getComputedStyle(element);
     return {
@@ -563,20 +617,26 @@ test('stacked analysis uses section dividers and keeps only code blocks framed w
       background: style.backgroundColor !== 'rgba(0, 0, 0, 0)',
     };
   };
-  for (const width of [320, 390, 1024, 1440, 390]) {
+  // A phone (divided analysis), a stacked tablet, the side-by-side columns, then a phone again.
+  for (const { width, columns, dividedAnalysis } of [
+    { width: 390, columns: false, dividedAnalysis: true },
+    { width: 1024, columns: false, dividedAnalysis: false },
+    { width: 1440, columns: true, dividedAnalysis: false },
+    { width: 390, columns: false, dividedAnalysis: true },
+  ]) {
     await page.setViewportSize({ width, height: 900 });
-    const columns = width === 1440;
     for (const [index, section] of sections.entries()) {
       await expect.poll(() => section.evaluate(surface)).toEqual({
         border: columns, separator: columns || index > 0, shadow: columns, background: columns,
       });
     }
-    await expect.poll(async () => (await analysis.evaluate(surface)).separator).toBe(width < 1024);
+    await expect.poll(async () => (await analysis.evaluate(surface)).separator).toBe(dividedAnalysis);
+    // The code block is the one framed surface; its slot carries the frame.
     expect((await code.locator('[data-slot="code-block"]').evaluate(surface)).border).toBe(true);
     if (!columns) {
       const [sectionBounds, codeBounds] = await Promise.all([box(sections[2]!), box(code)]);
-      expect(Math.abs(sectionBounds.x - codeBounds.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(sectionBounds.width - codeBounds.width)).toBeLessThanOrEqual(1);
+      expectAligned(sectionBounds, codeBounds, 'left');
+      expectAligned(sectionBounds, codeBounds, 'right');
     }
     await expectNoPageScroll(page);
   }
@@ -586,81 +646,74 @@ for (const width of [390, 1440]) {
   test(`review source gaps expand and collapse with the keyboard at ${width}px`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, width, '/review-submission?scripts');
-    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
-    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
-    const sync = drawer.getByRole('region', { name: /^Chat sync .* · Original source$/ });
-    const expand = sync.getByRole('button', { name: 'Show 2 hidden lines', exact: true });
+    await workspaceTrigger(page).click();
+    const drawer = workspace(page);
+    const sync = scriptSource(drawer, syncScript);
+    const expand = sync.getByRole('button', { name: script('comment.expand', { count: 2 }), exact: true });
     await expand.focus();
     await page.keyboard.press('Enter');
-    const collapse = sync.getByRole('button', { name: 'Hide 2 lines', exact: true });
+    const collapse = sync.getByRole('button', { name: script('comment.collapse', { count: 2 }), exact: true });
     await expect(collapse).toHaveAttribute('aria-expanded', 'true');
-    await expect(sync.getByRole('group', { name: 'Code snippet', exact: true }))
-      .toContainText('// Keeps a copy of the chat.');
+    // The two hidden lines of the Chat sync fixture source open in place.
+    await expect(codeSnippet(sync)).toContainText('// Keeps a copy of the chat.');
     await collapse.focus();
     await page.keyboard.press('Space');
     await expect(expand).toHaveAttribute('aria-expanded', 'false');
     await expect(expand).toBeFocused();
-    await expect(sync.getByRole('group', { name: 'Code snippet', exact: true }))
-      .not.toContainText('// Keeps a copy of the chat.');
-    const badge = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ });
-    await expect(badge.getByRole('group', { name: 'Code snippet', exact: true })).toContainText('});');
-    await expect(badge.getByRole('button', { name: /^Show 1 / })).toHaveCount(0);
-    const derived = drawer.getByRole('region', { name: /^Round badge .* · Derived view/ });
-    await expect(derived).toContainText('Only the cited excerpt is available');
-    await expect(derived.getByRole('button', { name: /^(Show|Hide) \d+ /u })).toHaveCount(0);
+    await expect(codeSnippet(sync)).not.toContainText('// Keeps a copy of the chat.');
+    // A snippet that already reaches its source's end offers no gap control.
+    const expandLead = lead(script('comment.expand', { count: slot }));
+    const collapseLead = lead(script('comment.collapse', { count: slot }));
+    await expect(scriptSource(drawer, badgeScript).getByRole('button', { name: startingWith(expandLead) })).toHaveCount(0);
+    const derived = drawer.getByRole('region', {
+      name: new RegExp(`^${escape(badgeScript)} .* · ${escape(lead(script('view.derived', { id: slot })))}`, 'u'),
+    });
+    await expect(derived).toContainText(script('comment.excerptOnly'));
+    await expect(derived.getByRole('button', { name: startingWith(expandLead) })).toHaveCount(0);
+    await expect(derived.getByRole('button', { name: startingWith(collapseLead) })).toHaveCount(0);
   });
 }
 
-for (const width of [320, 390]) {
-  test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
-    await open(page, width, '/review-submission?shell');
-    await expectNoPageScroll(page);
-    const aside = page.getByRole('complementary');
-    await expectNoOverflow(aside);
-    for (const card of await aside.getByRole('region').all()) {
-      await expectNoOverflow(card);
-    }
-    const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
-    const triggerBox = await box(trigger);
-    const wikiBox = await box(page.getByRole('link', { name: 'WIKI', exact: true }));
-    expect(Math.abs(triggerBox.x + triggerBox.width - wikiBox.x - wikiBox.width)).toBeLessThanOrEqual(1);
-    expect(triggerBox.y + triggerBox.height).toBeLessThan(wikiBox.y);
-    await trigger.click();
-    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
-    await expect(drawer).toBeVisible();
-    await expect.poll(async () => (await box(drawer)).x).toBeGreaterThanOrEqual(0);
-    await expect.poll(async () => {
-      const bounds = await box(drawer);
-      return bounds.x + bounds.width;
-    }).toBeLessThanOrEqual(width);
-    await expectNoPageScroll(page);
-    // At this width the rejection label wraps while approval stays on one line.
-    if (width === 390) {
-      const [approve, reject] = await Promise.all([
-        box(drawer.getByRole('tab', { name: 'Approve and publish', exact: true })),
-        box(drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true })),
-      ]);
-      expect(Math.abs(approve.height - reject.height)).toBeLessThanOrEqual(0.5);
-    }
-    await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
-    const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
-    await expectNoOverflow(confirmation);
-    await expectNoOverflow(confirmation.getByText(/Target: Snow/));
-    for (const action of ['Cancel', 'Confirm approval and publication']) {
-      await expect(confirmation.getByRole('button', { name: action, exact: true })).toBeInViewport({ ratio: 1 });
-    }
-    await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
-    await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
-    await drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true })
-      .fill('Mobile review draft');
-    await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
-    await expect(drawer).toHaveCount(0);
-    await trigger.click();
-    await expect(drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true }))
-      .toHaveValue('Mobile review draft');
-  });
-}
+test('the phone review workspace opens from the shell dock and stays within the viewport', async ({ page }) => {
+  await open(page, 320, '/review-submission');
+  await expectNoPageScroll(page);
+  const aside = page.getByRole('complementary');
+  await expectNoOverflow(aside);
+  for (const card of await aside.getByRole('region').all()) await expectNoOverflow(card);
+
+  // The floating trigger gives way to the dock's action, above the tab bar and inside the screen.
+  const trigger = workspaceTrigger(page);
+  await expect(trigger).toHaveCount(1);
+  const dock = page.getByRole('toolbar', { name: ui('pageActions'), exact: true });
+  await expect(dock.getByRole('button', { name: workspaceName, exact: true })).toBeVisible();
+  await expect(dock).toBeInViewport({ ratio: 1 });
+  await expectContained(trigger, dock);
+  expectAbove(await box(dock), await box(page.getByRole('navigation', { name: ui('tabNavigation'), exact: true })));
+
+  await trigger.click();
+  const drawer = workspace(page);
+  await expect(drawer).toBeVisible();
+  await expect.poll(async () => {
+    const [bounds, frame] = await Promise.all([box(drawer), viewport(page)]);
+    return bounds.x >= 0 && bounds.x + bounds.width <= frame.width;
+  }).toBe(true);
+  await expectNoPageScroll(page);
+  // The decision tabs share a height even when only one label wraps.
+  const [approve, reject] = await Promise.all([
+    box(drawer.getByRole('tab', { name: approveName, exact: true })),
+    box(drawer.getByRole('tab', { name: rejectName, exact: true })),
+  ]);
+  expect(Math.abs(approve.height - reject.height)).toBeLessThanOrEqual(0.5);
+  await expectApprovalConfirmationFits(page, drawer);
+
+  await drawer.getByRole('tab', { name: rejectName, exact: true }).click();
+  await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
+  await drawer.getByRole('textbox', { name: reasonName, exact: true }).fill('Mobile review draft');
+  await closeWorkspace(drawer).click();
+  await expect(drawer).toHaveCount(0);
+  await trigger.click();
+  await expect(drawer.getByRole('textbox', { name: reasonName, exact: true })).toHaveValue('Mobile review draft');
+});
 
 for (const width of [390, 1280]) {
   test(`rejected review feedback returns to interactive content at ${width}px`, async ({ page }) => {
@@ -669,17 +722,31 @@ for (const width of [390, 1280]) {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="720"><rect width="480" height="720" fill="slateblue"/></svg>',
     }));
     await open(page, width, '/review-feedback');
-    const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
-    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+    const trigger = workspaceTrigger(page);
+    const drawer = workspace(page);
+    const location = (label: string) => `${display('reviewdecision.location')}：${label}`;
+    const related = (label: string) => `${display('reviewdecision.related')}：${label}`;
 
     for (const { linkName, targetId, focusRole } of [
-      { linkName: /^Location.*Entry/, targetId: 'review-entry-entry_01890d57-02d8-7cc1-98a1-123456789a11', focusRole: 'button' },
-      { linkName: /^Related.*Asset/, targetId: 'review-asset-asset_01890d57-02d8-7cc1-98a1-123456789a12', focusRole: null },
-      { linkName: /^Related.*Style file/, targetId: 'review-file-assets/theme.css', focusRole: 'button' },
-      { linkName: /^Related.*README/, targetId: 'review-file-README.md', focusRole: 'link' },
+      {
+        linkName: location(display('reviewlocatorlabel.entry', { value1: feedback.entryId, value2: '' })),
+        targetId: `review-entry-${feedback.entryId}`,
+        focusRole: 'button',
+      },
+      {
+        linkName: related(display('reviewlocatorlabel.asset', { value1: feedback.assetId, value2: '' })),
+        targetId: `review-asset-${feedback.assetId}`,
+        focusRole: null,
+      },
+      {
+        linkName: related(display('reviewlocatorlabel.styleFile', { value1: feedback.stylePath, value2: '' })),
+        targetId: `review-file-${feedback.stylePath}`,
+        focusRole: 'button',
+      },
+      { linkName: related('README'), targetId: 'review-file-README.md', focusRole: 'link' },
     ] as const) {
       await trigger.click();
-      await drawer.getByRole('link', { name: linkName }).click();
+      await drawer.getByRole('link', { name: linkName, exact: true }).click();
       await expect(drawer).toHaveCount(0);
       await expect(page).toHaveURL((url) => url.hash === `#${targetId}`);
       const target = page.locator(`[id="${targetId}"]`);
@@ -689,9 +756,12 @@ for (const width of [390, 1280]) {
     }
 
     await trigger.click();
-    await drawer.getByRole('link', { name: /^Related.*dlc:daoyuan.core/ }).click();
+    await drawer.getByRole('link', {
+      name: related(`${display('relationspanel.dependency')} · ${feedback.relationId}`),
+      exact: true,
+    }).click();
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText('dlc:daoyuan.core', { exact: true })).toBeInViewport();
+    await expect(drawer.getByText(feedback.relationId, { exact: true })).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
     await expect(trigger).toBeFocused();

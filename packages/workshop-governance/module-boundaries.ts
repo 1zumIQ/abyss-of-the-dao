@@ -11,9 +11,8 @@ export default {
       : /\/ui\//u.test(target) ? 'client'
         : 'server',
     toId: 'capability-directory',
-    // Administration data fixtures are test support, which only unit tests may import.
-    skip: (key) => key === './administration/ui/data/AdministrationDataState'
-      || key === './administration/ui/data/client',
+    // The administration data client is test support, which only unit tests may import.
+    skip: (key) => key === './administration/ui/data/client',
     grouping: 'directory',
     areaRoots: [
       `${root}/access/server`,
@@ -30,11 +29,6 @@ export default {
   },
   testSupportEntries: [
     {
-      id: 'workshop-governance.test.administration-data-state',
-      entryFile: `${root}/administration/ui/data/AdministrationDataState.tsx`,
-      importPath: '@daoyuan/workshop-governance/administration/ui/data/AdministrationDataState',
-    },
-    {
       id: 'workshop-governance.test.administration-data-client',
       entryFile: `${root}/administration/ui/data/client.ts`,
       importPath: '@daoyuan/workshop-governance/administration/ui/data/client',
@@ -42,15 +36,20 @@ export default {
   ],
   allowedEdges: {
     'workshop-governance.administration.ui': [
+      'content.wiki-dataset',
+      'content.workshop-identity',
       'i18n.core',
       'i18n.react',
+      'ui.app-entrance',
       'ui.badge',
       'ui.button',
       'ui.clipboard',
+      'ui.dialog',
+      'ui.dropdown-menu',
       'ui.field',
+      'ui.input',
       'ui.mobile-shell',
       'ui.native-select',
-      'ui.state-panel',
       'ui.textarea',
       'workshop-client.data',
       'workshop-client.navigation',
@@ -62,8 +61,11 @@ export default {
       'workshop-governance.moderation.domain',
     ],
     'workshop-governance.moderation.server': [
+      'content.workshop-identity',
       'database.workshop.contract',
       'database.workshop.schema',
+      'domain.entry-content.facts',
+      'domain.mod-content',
       'schema.canonical-json',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
@@ -82,6 +84,8 @@ export default {
       'database.workshop.server',
       'domain.mod-content',
       'monitoring.failure-phase',
+      'schema.base64',
+      'schema.discord-avatar',
       'schema.versioned-envelope',
       'shared-auth.contracts',
       'shared-auth.principal-server',
@@ -95,8 +99,9 @@ export default {
       'workshop-governance.moderation.domain',
     ],
     'workshop-governance.administration.server': [
-      'workshop-observability.server',
       'card-data.manifests',
+      'content.versioning',
+      'content.workshop-identity',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
@@ -105,22 +110,33 @@ export default {
       'workshop-governance.administration.domain',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
+      'workshop-observability.failure',
     ],
     'workshop-governance.moderation.domain': [
+      'content.workshop-identity',
       'domain.mod-content',
+      'schema.text',
       'schema.versioned-envelope',
       'workshop-governance.identity.domain',
     ],
     'workshop-governance.identity.domain': [
+      'content.workshop-identity',
+      'domain.dymod',
       'domain.mod-content',
+      'schema.text',
       'schema.versioned-envelope',
       'shared-auth.contracts',
     ],
     'workshop-governance.administration.domain': [
       'domain.entry-content',
       'content.versioning',
+      'content.wiki-dataset',
+      'content.workshop-identity',
       'domain.card-manifest',
+      'domain.mod-content',
       'schema.versioned-envelope',
+      'workshop-governance.identity.domain',
+      'workshop-governance.moderation.domain',
     ],
     'workshop-governance.access.ui': [
       'i18n.core',

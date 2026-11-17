@@ -4,8 +4,9 @@ import { env } from 'cloudflare:workers';
 
 import {
   publicationWorkflowRunIdSchema,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/shared';
 import type {
+  PublicationCleanupWorkflowStatus,
   PublicationCleanupWorkflowStatusPort,
 } from '@daoyuan/publication/server/cleanup-service';
 
@@ -19,7 +20,10 @@ const CLEANUP_STATUS_BY_WORKFLOW_STATUS = Object.freeze({
   complete: 'completed',
   errored: 'failed',
   terminated: 'cancelled',
-} as const);
+} as const satisfies Readonly<Record<
+  Exclude<InstanceStatus['status'], 'unknown'>,
+  Exclude<PublicationCleanupWorkflowStatus, 'unknown'>
+>>);
 
 export const workshopPublicationWorkflowStatus:
 PublicationCleanupWorkflowStatusPort = Object.freeze({

@@ -14,12 +14,17 @@
     "./term-summaries/generate": "./src/term-summaries/generate.ts",
     "./source-json": "./src/source/source-json.ts",
     "./card-file": "./src/source/card-file.ts",
+    "./catalog-sources": "./src/build/catalog-sources.ts",
+    "./extraction-config": "./src/build/extraction-config.ts",
     "./version-definitions": "./src/versions/validate-version-definitions.ts",
     "./catalog-version-validation": "./src/versions/validate-catalog-versions.ts",
     "./testing/staged-definitions": "./src/versions/testing/staged-definitions.ts",
     "./server/catalog": "./src/server/catalog.ts",
     "./search": "./src/search.ts",
-    "./testing/search-assets": "./testing/search-assets.ts"
+    "./testing/search-assets": "./testing/search-assets.ts",
+    "./testing/wiki-dataset-store": "./testing/wiki-dataset-store.ts",
+    "./wiki-datasets": "./src/wiki-datasets/produce.ts",
+    "./dataset-reader": "./src/dataset-reader/index.ts"
   },
   "scripts": {
     "build": "vitest run src/build/build-data.integration.test.ts",
@@ -47,8 +52,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/ops-cli": "workspace:*",
     "@types/cli-progress": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",

@@ -1,19 +1,14 @@
 import { z } from 'zod';
 
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import {
-  normalizedPrivateImageMetadataSchemaV1,
-  type NormalizedPrivateImageMetadataV1,
-} from '@daoyuan/domain/assets';
-import {
-  assetIdSchema,
-  sha256Schema,
-} from '@daoyuan/domain/mod-content';
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
-import {
-  DYMOD_MAX_ARTIFACT_BYTES,
-} from '@daoyuan/domain/dymod/build-profile';
+import { dymodArtifactByteLengthSchema } from '@daoyuan/domain/dymod/build-profile';
 import {
   isCanonicalWorkshopObjectUrl,
   isCanonicalWorkshopPrivateObjectUrl,
@@ -35,13 +30,14 @@ import {
   publicationStoreIdentityForEnvironment,
   publicationStoreIdentitySchema,
   publicationStoreSchema,
+  isReleaseAssetPathname,
   releaseArtifactPathname,
-  releaseAssetPathname,
 } from './shared';
 
-export const PUBLICATION_ASSET_CONTENT_TYPE = 'image/webp' as const;
-
-/** One logical asset maps to one physical Blob within a release. */
+/**
+ * One logical asset maps to one physical Blob within a release. Releases of
+ * one package may map the same bytes to one package-shared Blob.
+ */
 const publicationAssetObjectDescriptorSchema = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
@@ -51,11 +47,7 @@ const publicationAssetObjectDescriptorSchema = z.strictObject({
 export const publicationArtifactObjectDescriptorSchema = z.strictObject({
   kind: z.literal('artifact'),
   sha256: sha256Schema,
-  byteLength: z.number()
-    .int()
-    .positive()
-    .max(DYMOD_MAX_ARTIFACT_BYTES)
-    .safe(),
+  byteLength: dymodArtifactByteLengthSchema,
 });
 
 const publicationObjectDescriptorSchema = z.discriminatedUnion('kind', [
@@ -69,7 +61,7 @@ const publicationPublicObjectDestinationSchema = z.strictObject({
   downloadUrl: publicationObjectDownloadUrlSchema,
   etag: publicationEtagSchema,
   contentType: z.enum([
-    PUBLICATION_ASSET_CONTENT_TYPE,
+    WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   ]),
 }).superRefine((destination, context) => {
   if (!publicationDownloadUrlMatchesObjectUrl(destination.url, destination.downloadUrl)) {
@@ -134,14 +126,15 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
     verifiedAt: z.iso.datetime({ offset: true }),
   }),
 ]).superRefine((ledger, context) => {
-  const expectedPathname = ledger.object.kind === 'artifact'
-    ? releaseArtifactPathname(ledger.owner.packageRecordId, ledger.owner.version)
-    : releaseAssetPathname(
+  const pathnameMatchesIdentity = ledger.object.kind === 'artifact'
+    ? ledger.pathname === releaseArtifactPathname(ledger.owner.packageRecordId, ledger.owner.version)
+    : isReleaseAssetPathname(
+        ledger.pathname,
         ledger.owner.packageRecordId,
         ledger.owner.version,
         ledger.object.sha256,
       );
-  if (ledger.pathname !== expectedPathname) {
+  if (!pathnameMatchesIdentity) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],
@@ -166,7 +159,7 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
   }
   if (ledger.destination !== null) {
     const expectedContentType = ledger.object.kind === 'asset'
-      ? PUBLICATION_ASSET_CONTENT_TYPE
+      ? WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
       : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE;
     const destinationMatchesPathname = ledger.destination.store === 'private'
       ? isCanonicalWorkshopPrivateObjectUrl(
@@ -215,24 +208,6 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
   }
 });
 
-type PublicationAssetObjectDescriptor = z.infer<
-  typeof publicationAssetObjectDescriptorSchema
->;
-
-export function publicationAssetImageMetadata(
-  descriptor: PublicationAssetObjectDescriptor,
-): NormalizedPrivateImageMetadataV1 {
-  return normalizedPrivateImageMetadataSchemaV1.parse({
-    normalizerVersion: descriptor.normalizerVersion,
-    blobId: descriptor.blobId,
-    sha256: descriptor.sha256,
-    mimeType: descriptor.mimeType,
-    width: descriptor.width,
-    height: descriptor.height,
-    byteLength: descriptor.byteLength,
-    blurDataURL: descriptor.blurDataURL,
-  });
-}
 export type PublicationObjectDescriptor = z.infer<
   typeof publicationObjectDescriptorSchema
 >;

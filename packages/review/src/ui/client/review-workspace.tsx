@@ -6,14 +6,14 @@ import { useEffect, type ReactNode, type RefObject } from 'react';
 import { PanelRightOpen } from 'lucide-react';
 
 import { Button } from '@daoyuan/ui/button';
+import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
 import {
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-  WorkshopSideDrawer,
   WorkshopSideDrawerContent,
   WorkshopSideDrawerTitle,
-  WorkshopSideDrawerTrigger,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 
 export function ReviewWorkspace({
   analysis = null,
@@ -50,14 +50,14 @@ export function ReviewWorkspace({
   }, [open, targetId]);
 
   return (
-    <WorkshopSideDrawer
+    <SideDrawer
       open={open}
       onOpenChange={onOpenChange}
       onOpenChangeComplete={onOpenChangeComplete}
       swipeDirection="right"
     >
       {children}
-      <WorkshopSideDrawerTrigger
+      <SideDrawerTrigger
         render={(
           <Button
             className="c-review-workspace__trigger"
@@ -70,6 +70,20 @@ export function ReviewWorkspace({
           </Button>
         )}
       />
+      {/* Phones open the workspace from the shell's dock; the floating button above is hidden there. */}
+      <MobileShellDock>
+        <SideDrawerTrigger
+          render={(
+            <MobileShellDockAction
+              icon={<PanelRightOpen aria-hidden="true" />}
+              onClick={onOpen}
+              variant="primary"
+            >
+              {translateCopy("reviewworkspace.reviewWorkspace")}
+            </MobileShellDockAction>
+          )}
+        />
+      </MobileShellDock>
       <WorkshopSideDrawerContent
         className="c-review-workspace"
         closeLabel={translateCopy("reviewworkspace.closeReviewWorkspace")}
@@ -88,6 +102,6 @@ export function ReviewWorkspace({
           {decision}
         </WorkshopOverlayBody>
       </WorkshopSideDrawerContent>
-    </WorkshopSideDrawer>
+    </SideDrawer>
   );
 }

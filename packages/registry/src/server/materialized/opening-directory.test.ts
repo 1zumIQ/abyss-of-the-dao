@@ -8,9 +8,9 @@ import {
   identifyRegistryIndex,
   registryIndexWireSchemaV2,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { createWorkshopMaterializedRegistryRuntime } from './read-runtime';
 import { createMaterializedOpeningDirectoryReader } from './opening-directory';
 import type { WorkshopBlobReadStorePort } from '@daoyuan/blob/workshop';
@@ -177,10 +177,10 @@ describe('materialized interactive opening directory', () => {
 
   it('enforces expected directory length and a fixed content origin/path before network I/O', async () => {
     const source = await fixture();
-    await expect(source.runtime.fetchOpeningDirectoryBytes('https://other.example/directory.json', { cache: 'force-cache', expectedByteLength: 10 })).rejects.toThrow();
-    await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: 8 * 1024 * 1024 + 1 })).rejects.toThrow();
+    await expect(source.runtime.fetchOpeningDirectoryBytes('https://other.example/directory.json', { cache: 'force-cache', expectedByteLength: 10 })).rejects.toBeInstanceOf(TypeError);
+    await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: 8 * 1024 * 1024 + 1 })).rejects.toBeInstanceOf(TypeError);
     expect(source.fetch).not.toHaveBeenCalled();
-    await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: source.locator.byteLength + 1 })).rejects.toThrow();
+    await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: source.locator.byteLength + 1 })).rejects.toMatchObject({ code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' });
   });
 
   it('shares concurrent directory verification and keeps at most two directory hashes', async () => {

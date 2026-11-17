@@ -5,7 +5,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 

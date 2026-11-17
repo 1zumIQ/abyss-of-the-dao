@@ -1,0 +1,81 @@
+/**
+ * Accessible names owned by catalogs this workspace may not import: app
+ * catalogs are implementation files under the module boundaries, and the
+ * package catalogs below are not public entries of a package E2E depends on.
+ * Each group mirrors one catalog, keyed as it is, so a copy edit changes one
+ * line here. Prefer `copy()` from `./copy` for catalogs E2E can import.
+ */
+function catalog<const Messages extends Readonly<Record<string, string>>>(messages: Messages) {
+  return (key: keyof Messages & string, parameters: Readonly<Record<string, string>> = {}) => (
+    messages[key]!.replace(/\{(\w+)\}/gu, (match, name: string) => parameters[name] ?? match)
+  );
+}
+
+/** apps/wiki/src/features/gallery/gallery-client-messages.ts */
+export const wikiGallery = catalog({
+  characterCatalog: 'Character catalog',
+  searchCharacters: 'Search characters',
+  characterFilters: 'Character filters',
+  characterList: 'Character list',
+  expandCharacterFilters: 'Expand filters',
+  collapseCharacterFilters: 'Collapse filters',
+});
+
+/** apps/wiki/src/features/gallery/components/messages.ts */
+export const wikiGalleryState = catalog({
+  noMatchingCharacters: 'No matching characters',
+  collapseFilterGroup: 'Collapse filter group',
+});
+
+/** apps/wiki/src/app/composition/chrome-messages.ts */
+export const wikiChrome = catalog({
+  expandDirectory: 'Expand sidebar',
+  collapseDirectory: 'Collapse sidebar',
+});
+
+/** apps/wiki/src/features/lore/messages.ts */
+export const wikiLore = catalog({
+  loreContent: 'Lore content',
+  noMatchingLore: 'No matching lore entries',
+});
+
+/** apps/wiki/src/app/[locale]/[version]/fortunes/_components/messages.ts */
+export const wikiFortune = catalog({
+  fortuneLibrary: 'Fortune library',
+  noMatchingFortunes: 'No matching fortunes',
+});
+
+/** apps/wiki/src/features/modal/messages.ts */
+export const wikiModal = catalog({
+  returnToPreviousItem: 'Back',
+});
+
+/** apps/wiki/src/app/composition/route-messages.ts, Chinese */
+export const wikiRouteZh = catalog({
+  siteDescription: '浏览《道渊》各版本的人物、立绘与世界设定，支持搜索、筛选和分享。',
+});
+
+/** apps/workshop/src/app/workshop/_lib/application-messages.ts, Chinese */
+export const workshopApplicationZh = catalog({
+  'metadata.publicDirectoryDescription': '浏览道渊 MOD 和 DLC 的版本、依赖与介绍。',
+});
+
+/** packages/workshop-client/src/shell/messages.ts */
+export const workshopShell = catalog({
+  'workshoptavernsessioncontrols.closeWorkshop': 'Close Workshop',
+  'workshoptavernsessioncontrols.statusThenClose': '{value1}, {value2}',
+  'workshoptavernconnectionlabel.connected': 'Connected',
+});
+
+/** packages/workshop-governance/src/access/ui/messages.ts */
+export const workshopAccess = catalog({
+  entrySignInTitle: 'Sign in to view entries',
+  signIn: 'Sign in with Discord',
+});
+
+/** packages/terms-widget/src/messages.ts, keyed by its English text */
+export const termWidget = catalog({
+  'Workshop · Character': 'Workshop · Character',
+  'Explore lore': 'Explore lore',
+  Character: 'Character',
+});

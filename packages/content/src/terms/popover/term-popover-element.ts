@@ -2,7 +2,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { termPopoverMessages } from './messages';
 import type { EmbedTheme } from '@daoyuan/modal/embed/protocol/theme';
 import { MODAL_ESCAPE_OWNER_ATTRIBUTE } from '@daoyuan/modal/escape';
-import type { TermResolutionKind } from '@daoyuan/content/terms/domain';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
 export const DAO_TERM_POPOVER_TAG_NAME = 'dao-term-popover';
 export const DAO_TERM_POPOVER_OPEN_EVENT = 'dao-term-popover-open';
@@ -10,7 +10,7 @@ export const DAO_TERM_POPOVER_CLOSE_EVENT = 'dao-term-popover-close';
 export const DAO_TERM_POPOVER_CHANGE_EVENT = 'dao-term-popover-change';
 export type TermPopoverRecord = {
   id: string;
-  kind: TermResolutionKind;
+  kind: WikiEntryKind;
   title: string;
   href: string;
   badgeLabel: string;
@@ -48,6 +48,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
   private locale: Locale = 'en';
   private records: TermPopoverRecord[] = [];
   private currentRecordId = '';
+  private positionFrame: number | null = null;
 
   constructor() {
     super();
@@ -71,6 +72,10 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown, true);
     this.ownerDocument.defaultView?.removeEventListener('resize', this.handleViewportChange);
     this.ownerDocument.defaultView?.removeEventListener('scroll', this.handleViewportChange, true);
+    if (this.positionFrame !== null) {
+      this.ownerDocument.defaultView?.cancelAnimationFrame(this.positionFrame);
+      this.positionFrame = null;
+    }
   }
 
   configure(config: TermPopoverConfig): void {
@@ -105,8 +110,14 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     }
   };
 
+  // Capture-phase scroll fires for every scrolling element; one layout read per frame is enough.
   private handleViewportChange = (): void => {
-    this.position();
+    const view = this.ownerDocument.defaultView;
+    if (!view || this.positionFrame !== null) return;
+    this.positionFrame = view.requestAnimationFrame(() => {
+      this.positionFrame = null;
+      this.position();
+    });
   };
 
   private handleOpen = (): void => {

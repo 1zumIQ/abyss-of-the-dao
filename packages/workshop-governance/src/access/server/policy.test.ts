@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopAccessPolicy } from './policy';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 const request = new Request('https://workshop.example/workshop', {
   headers: {
@@ -88,6 +88,7 @@ describe('Workshop access policy', () => {
     await expect(dependencies.policy(request, environment)).resolves.toEqual({
       kind: 'allowed',
       source: 'access-flag',
+      session: verifiedSession(),
     });
     expect(dependencies.readSession).toHaveBeenCalledOnce();
     expect(dependencies.evaluateFlag).toHaveBeenCalledWith(
@@ -118,6 +119,7 @@ describe('Workshop access policy', () => {
     await expect(allowed.policy(request, environment)).resolves.toEqual({
       kind: 'allowed',
       source: 'access-flag',
+      session: verifiedSession(),
     });
     expect(allowed.readSession).toHaveBeenCalledOnce();
     expect(allowed.readSession).toHaveBeenCalledWith(
@@ -171,7 +173,7 @@ describe('Workshop access policy', () => {
     for (const flagValue of [false, true]) {
       const dependencies = createDependencies(null, flagValue);
       expect(await dependencies.policy(request, environment, { allowAnonymous: true }))
-        .toEqual(flagValue ? { kind: 'allowed', source: 'access-flag' } : { kind: 'denied' });
+        .toEqual(flagValue ? { kind: 'allowed', source: 'access-flag', session: null } : { kind: 'denied' });
       expect(dependencies.evaluateFlag).toHaveBeenCalledWith(undefined, environment);
       expect(await dependencies.policy(request, environment)).toEqual({ kind: 'unauthenticated' });
     }

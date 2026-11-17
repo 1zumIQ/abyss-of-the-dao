@@ -1,17 +1,8 @@
-import {
-  workshopNormalizedTextSchema as normalizedTextSchema,
-  workshopNormalizedLabelSchema as labelSchema,
-} from '@daoyuan/domain/dymod/content-text';
+import { workshopNormalizedLabelSchema as labelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
-export {
-  WORKSHOP_CONTENT_LIMITS,
-  WORKSHOP_CONTENT_NAME_MAX_LENGTH as WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
-  workshopNormalizedTextSchema as normalizedTextSchema,
-  workshopNormalizedLabelSchema as labelSchema,
-  workshopEntryTextSchema as entryTextSchema,
-  workshopEntryLabelSchema as entryLabelSchema,
-} from '@daoyuan/domain/dymod/content-text';
+import { WORKSHOP_DLC_PACKAGE_ID_PATTERN, WORKSHOP_MOD_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 
 /**
  * Display text crosses authoring, release, Registry, and configuration
@@ -56,9 +47,22 @@ export const assetIdSchema = z.string().regex(
   /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 );
 
-export const entryIdSchema = z.string().regex(
-  /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-);
+/** The virtual path of a package image. */
+export const assetPathSchemaV1 = z.string()
+  .max(240)
+  .regex(/^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/);
+
+export const entryIdSchema = z.string().regex(WORKSHOP_RELEASE_ENTRY_ID_PATTERN);
+
+export const dlcPackageIdSchemaV1 = z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PATTERN);
+
+export const modPackageIdSchemaV1 = z.string().regex(WORKSHOP_MOD_PACKAGE_ID_PATTERN);
+
+/** The package ID every versioned schema accepts: a DLC or a MOD ID. */
+export const packageIdSchemaV1 = z.union([
+  dlcPackageIdSchemaV1,
+  modPackageIdSchemaV1,
+]);
 
 export type BlobId = z.infer<typeof blobIdSchema>;
 export type AssetId = z.infer<typeof assetIdSchema>;

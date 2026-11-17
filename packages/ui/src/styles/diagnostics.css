@@ -1,24 +1,18 @@
-/* Optional diagnostic report, shared by error pages and inline failure feedback. */
+/* Optional diagnostic report, shared by error pages and inline failure feedback.
+   Its controls are the shared ones: the summary takes the ghost `sm` Button
+   styles, the copy action is an `outline` `sm` Button and the upload opt-in is a
+   SettingsToggleRow. This file owns layout and the report surface only. */
 .c-diagnostics {
-  margin-block-start: 0.5rem;
+  display: grid;
+  justify-items: center;
   min-inline-size: 0;
   max-inline-size: 100%;
-  font-size: 0.8125rem;
+  margin-block-start: var(--space-2);
+  font-size: var(--text-sm);
 }
 
 .c-diagnostics__summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  inline-size: fit-content;
-  /* Matches the sm copy button below. */
-  min-block-size: 1.75rem;
-  margin-inline: auto;
-  padding-inline: 1rem;
-  border-radius: var(--radius-full);
   color: var(--text-muted);
-  font-weight: 500;
   list-style: none;
   cursor: pointer;
 }
@@ -27,14 +21,39 @@
   display: none;
 }
 
-.c-diagnostics__summary:hover {
-  color: var(--text);
-  background: var(--muted);
+/* A quiet line: small faint text, a trailing marker that turns as the report opens. */
+.c-diagnostics__summary--line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-diagnostics__summary--line:hover {
+  color: var(--text-muted);
+}
+
+.c-diagnostics__summary--line:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 0.125rem solid var(--line-gold);
+  outline-offset: 0.125rem;
+}
+
+.c-diagnostics__marker {
+  font-size: 0.75em;
+  transition: rotate 160ms var(--ease-standard);
+}
+
+.c-diagnostics[open] .c-diagnostics__marker {
+  rotate: 90deg;
+}
+
+.c-diagnostics[data-appearance="line"] {
+  margin-block-start: 0;
 }
 
 .c-diagnostics__chevron {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
   transition: rotate 160ms var(--ease-standard);
 }
 
@@ -42,14 +61,24 @@
   rotate: 180deg;
 }
 
+.c-diagnostics__body {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  margin-block-start: var(--space-3);
+}
+
 .c-diagnostics__report {
-  margin-block: 0.75rem 1rem;
-  padding: 1rem 1.25rem;
+  justify-self: stretch;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel-soft);
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -59,93 +88,31 @@
 /* Error-screen opt-in that also sends the failure in view. */
 .c-diagnostics-upload {
   display: grid;
-  gap: 0.625rem;
-  margin-block-end: 1rem;
-  padding: 0.875rem 1.25rem;
+  justify-self: stretch;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel-soft);
   text-align: start;
 }
 
-.c-diagnostics-upload__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.c-diagnostics-upload__text {
-  display: grid;
-  gap: 0.25rem;
-  min-inline-size: 0;
-}
-
-.c-diagnostics-upload__label {
-  color: var(--text);
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.c-diagnostics-upload__description,
 .c-diagnostics-upload__privacy {
   margin: 0;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  line-height: 1.6;
-}
-
-.c-diagnostics-upload__privacy {
-  padding-block-start: 0.625rem;
+  padding-block-start: var(--space-3);
   border-block-start: 0.0625rem solid var(--line);
-}
-
-.c-diagnostics-upload__switch {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  inline-size: 2.5rem;
-  block-size: 1.375rem;
-  padding: 0.125rem;
-  border: 0.0625rem solid var(--button-border);
-  border-radius: var(--radius-full);
-  background: var(--panel);
-  appearance: none;
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-.c-diagnostics-upload__switch[aria-checked="true"] {
-  border-color: var(--gold);
-  background: var(--gold);
-}
-
-.c-diagnostics-upload__switch:focus-visible {
-  outline: 0.125rem solid var(--gold-bright);
-  outline-offset: 0.1875rem;
-}
-
-.c-diagnostics-upload__thumb {
-  inline-size: 1rem;
-  block-size: 1rem;
-  border-radius: var(--radius-full);
-  background: var(--text-muted);
-  transition: transform 150ms ease, background-color 150ms ease;
-}
-
-.c-diagnostics-upload__switch[aria-checked="true"] .c-diagnostics-upload__thumb {
-  background: var(--primary-foreground);
-  transform: translateX(1.125rem);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
 }
 
 .c-diagnostics-upload__status {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--space-2);
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 
@@ -158,12 +125,15 @@
 
 .c-diagnostics-upload__status[data-state="sent"],
 .c-diagnostics-upload__status[data-state="recorded"] {
-  color: var(--jade);
+  color: var(--success);
 }
 
-.c-diagnostics-upload__status[data-state="failed"],
-.c-diagnostics-upload__status[data-state="notSaved"] {
-  color: var(--red);
+.c-diagnostics-upload__status:is([data-state="unavailable"], [data-state="unconfirmed"]) {
+  color: var(--warning);
+}
+
+.c-diagnostics-upload__status:is([data-state="failed"], [data-state="notSaved"]) {
+  color: var(--error);
 }
 
 .c-diagnostics-upload__spinner {
@@ -176,57 +146,15 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .c-diagnostics-upload__switch,
-  .c-diagnostics-upload__thumb {
-    transition: none;
-  }
-
-  .c-diagnostics-upload__spinner {
-    animation: none;
-  }
-}
-
 .c-diagnostics-copy {
   max-inline-size: 100%;
-  gap: 0.5rem;
-  padding-inline: 1.25rem;
-  border-color: var(--line-strong);
-  border-radius: var(--radius-full);
-  background: var(--panel);
-  color: var(--text-muted);
-  font-weight: 500;
   white-space: normal;
-}
-
-.c-diagnostics > .c-diagnostics-copy {
-  display: flex;
-  inline-size: min(13rem, 100%);
-  margin-inline: auto;
-}
-
-.c-diagnostics-copy:hover {
-  border-color: var(--text-muted);
-  background: var(--panel-strong);
-  color: var(--text);
-}
-
-.c-diagnostics-copy[data-state="copied"] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
-}
-
-.c-diagnostics-copy[data-state="failed"] {
-  border-color: var(--red);
-  color: var(--red);
 }
 
 .c-diagnostics-copy__failure {
   display: block;
-  margin-block-start: 0.5rem;
-  color: var(--red);
-  font-size: 0.75rem;
+  color: var(--error);
+  font-size: var(--text-xs);
   text-align: center;
 }
 
@@ -235,71 +163,24 @@
   inline-size: 100%;
   min-inline-size: min(16rem, 60vw);
   max-block-size: 30vh;
-  margin-block-start: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel-soft);
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   line-height: 1.6;
   resize: vertical;
   user-select: text;
 }
 
-/* Touch targets below 40rem. */
-@media (max-width: 40rem) {
-  .c-diagnostics__summary,
-  .c-diagnostics-copy {
-    min-block-size: var(--control-block-size-mobile);
+@media (prefers-reduced-motion: reduce) {
+  .c-diagnostics__chevron {
+    transition: none;
   }
 
-  .c-diagnostics-upload__switch {
-    position: relative;
-  }
-
-  .c-diagnostics-upload__switch::before {
-    content: "";
-    position: absolute;
-    inset: -0.75rem -0.25rem;
-  }
-}
-
-@media (forced-colors: active) {
-  .c-diagnostics-copy {
-    border-color: ButtonText;
-    color: ButtonText;
-    background: ButtonFace;
-  }
-
-  .c-diagnostics-copy[data-state="copied"] {
-    border-color: Highlight;
-    color: HighlightText;
-    background: Highlight;
-    forced-color-adjust: none;
-  }
-
-  .c-diagnostics-copy[data-state="failed"] {
-    border-color: LinkText;
-    color: LinkText;
-  }
-
-  .c-diagnostics-upload__switch {
-    border-color: ButtonText;
-    background: ButtonFace;
-  }
-
-  .c-diagnostics-upload__thumb {
-    background: ButtonText;
-  }
-
-  .c-diagnostics-upload__switch[aria-checked="true"] {
-    border-color: Highlight;
-    background: Highlight;
-    forced-color-adjust: none;
-  }
-
-  .c-diagnostics-upload__switch[aria-checked="true"] .c-diagnostics-upload__thumb {
-    background: HighlightText;
+  .c-diagnostics-upload__spinner {
+    animation: none;
   }
 }

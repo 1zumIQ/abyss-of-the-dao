@@ -17,6 +17,8 @@ const config = {
   env: { preview: { name: 'daoyuan-notifications-preview', vars: { DAOYUAN_ENVIRONMENT: 'preview' } } },
 };
 
+// Input errors are plain operator errors listing each invalid variable as "- NAME"
+// (no code field), so the tests pin the variable name the operator must fix.
 describe('parseDeploymentInput', () => {
   it('accepts a file matching its target', () => {
     expect(parseDeploymentInput('preview', input('preview'))).toEqual(input('preview'));
@@ -70,7 +72,7 @@ describe('wranglerArguments', () => {
   });
 
   it('selects the top-level environment for Production', () => {
-    expect(wranglerArguments('production', 'deploy', '/tmp/x', '/app')).toEqual([
+    expect(wranglerArguments('', 'deploy', '/tmp/x', '/app')).toEqual([
       'deploy', '--config', '/tmp/x/wrangler.json', '--cwd', '/app', '--env=',
     ]);
   });

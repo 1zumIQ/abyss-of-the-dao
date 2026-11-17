@@ -15,17 +15,14 @@ import type {
 } from '@daoyuan/publication/server/persistence';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
-} from '@daoyuan/registry/domain';
-import {
-  ReleaseDocumentSchemaVersion,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/dymod/media-types';
 import {
   encodeReleaseDocumentWireAt,
   releaseDocumentWireSchemaV1,
   type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
-import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { lowerWorkshopEntryOrdering, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
@@ -219,7 +216,7 @@ function requireFrozenPublicationFacts(
   const expectedPackageRelationTargets = [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
-  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))];
+  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))];
   if (!exactSet(
     Object.keys(read.relationPackageRecords),
     expectedPackageRelationTargets,
@@ -292,7 +289,6 @@ export function projectReleaseDocumentWireV1(
     ));
 
     const document = {
-      schemaVersion: ReleaseDocumentSchemaVersion,
       package: content.package,
       summary: content.summary,
       tags: content.tags,
@@ -312,12 +308,15 @@ export function projectReleaseDocumentWireV1(
       assets,
     };
     // The document follows the signed Manifest's version and entry-content
-    // tag, so it never re-chooses an already signed build's identity.
+    // tag, so it never re-chooses an already signed build's identity. Its
+    // asset pathnames are the verified ledger's, in the layout that Manifest
+    // version signs: package-shared for v4, release-keyed before it.
     const { manifest } = frozen.build.data.signedManifest;
     if (manifest.schemaVersion !== 1) {
       return encodeReleaseDocumentWireAt(manifest.schemaVersion, {
         ...document,
-        contentVersion: manifest.schemaVersion === 3 ? manifest.payload.contentVersion : 1,
+        schemaVersion: manifest.schemaVersion === 4 ? 4 : 3,
+        contentVersion: manifest.schemaVersion === 2 ? 1 : manifest.payload.contentVersion,
       });
     }
     const {openingPresets, ordering: currentOrdering, ...historical} = document;

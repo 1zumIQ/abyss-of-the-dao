@@ -1,0 +1,346 @@
+/*
+ * The configuration command bar and its pieces: the verdict that opens Checks, the adjustment actions and the page
+ * task. Its own module, so the directory's Preview dock draws the same pieces without the workbench's stylesheet.
+ * Flat colour only.
+ */
+
+/* Command bar (56px): title, file or Tavern line, verdict, adjustment actions and the page task. */
+.commandBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 0;
+  block-size: 3.5rem;
+  padding: 0 0.625rem 0 1rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--panel);
+  box-shadow: var(--shadow-surface);
+}
+
+.commandBar__title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.commandBar__title h1 {
+  margin: 0;
+  font-family: var(--font-family-serif);
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.commandBar__icon {
+  display: grid;
+  place-items: center;
+  color: var(--gold-bright);
+}
+
+.commandBar__icon svg {
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  stroke-width: 1.4;
+}
+
+.commandBar__separator {
+  flex: none;
+  inline-size: 0.0625rem;
+  block-size: 1.5rem;
+  background: var(--line);
+}
+
+/* File status or the Tavern line: one line, truncated, beside the title. */
+.commandBar__setup {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/*
+ * A file icon, the name, then what replacing it does. The line is one row tall and wraps: a name that no longer fits
+ * beside the icon drops out of view whole, so a narrow bar shows the icon alone rather than a sliver of the name.
+ */
+.commandBar__setup > p {
+  display: flex;
+  min-width: 0;
+  block-size: 1.1875rem;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.commandBar__setup > p > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The file's name keeps its width; what replacing it does truncates first, as the board does. */
+.commandBar__setup > p > span:first-of-type {
+  flex: none;
+  max-inline-size: 100%;
+}
+
+.commandBar__setup > p > span + span {
+  /* A zero basis keeps the description on the name's row, where it truncates rather than wraps. */
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text-faint);
+}
+
+.commandBar__setup strong {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.commandBar__verdict {
+  --verdict-tone: var(--info);
+  display: inline-flex;
+  /* The verdict keeps its words; the file line beside the title gives way. */
+  flex: none;
+  align-items: center;
+  gap: 0.625rem;
+  block-size: 2.25rem;
+  padding: 0 0.75rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: var(--panel-soft);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.commandBar__verdict:hover {
+  border-color: var(--line-strong);
+}
+
+.commandBar__verdict:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.commandBar__verdict[data-tone="success"] {
+  --verdict-tone: var(--success);
+}
+
+.commandBar__verdict[data-tone="warning"] {
+  --verdict-tone: var(--warning);
+}
+
+.commandBar__verdict[data-tone="danger"] {
+  --verdict-tone: var(--error);
+}
+
+.commandBar__dot {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--verdict-tone);
+}
+
+/* A conflict rings its dot, solid and flat, as the board draws it. */
+.commandBar__verdict[data-tone="danger"] .commandBar__dot {
+  box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--error) 18%, transparent);
+}
+
+/* Before a card the verdict reads muted. */
+.commandBar__verdict[data-tone="neutral"],
+.commandBar__verdict[data-tone="info"] {
+  --verdict-tone: var(--text-faint);
+}
+
+.commandBar__verdict strong {
+  flex: none;
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.commandBar__verdict > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+.commandBar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* Every bar button is the board's 34px pill on a strong line; the icon ones square, with Undo's count as a 17px gold badge. */
+.commandBar__actions [data-slot="button"] {
+  gap: 0.375rem;
+  block-size: 2.125rem;
+  padding: 0 0.75rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.commandBar__actions [data-slot="button"]:hover:not(:disabled, [data-disabled]) {
+  background: var(--accent);
+}
+
+.commandBar__actions [data-slot="button"] svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.commandBar__actions [data-slot="button"][data-size^="icon"] {
+  inline-size: 2.125rem;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.commandBar__actions [data-slot="button"][data-size^="icon"]:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.commandBar__actions [data-slot="button"][data-variant="destructive"] {
+  border-color: color-mix(in srgb, var(--error) 55%, transparent);
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+
+.commandBar__actions [data-slot="button"]:disabled {
+  opacity: 0.62;
+}
+
+/* The page's help: a 20px ring with a question mark beside the title. */
+.commandBar__title button {
+  display: inline-grid;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  place-items: center;
+  padding: 0;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-faint);
+  background: none;
+  font-size: 0.6875rem;
+}
+
+.commandBar__actions [data-slot="button"][data-size="icon"] > span[aria-hidden="true"] {
+  min-inline-size: 1.0625rem;
+  block-size: 1.0625rem;
+  padding-inline: 0.25rem;
+  background: var(--gold-bright);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.0625rem;
+  box-shadow: none;
+}
+
+.commandBar__actions [data-action="repair"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+}
+
+/* The bar's primary steps, Save among them, fill gold here as they do inside the workbench. */
+.commandBar__actions [data-slot="button"][data-variant="default"] {
+  border-color: var(--gold-bright);
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
+}
+
+.commandBar__actions [data-slot="button"][data-variant="default"]:hover:not(:disabled, [data-disabled]) {
+  background: color-mix(in srgb, var(--gold-bright) 86%, var(--bg));
+}
+
+/* The page task sits after a rule; each step keeps its place and width while it is busy. */
+.commandBar__task {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.commandBar__actions > * + .commandBar__task::before {
+  flex: none;
+  inline-size: 0.0625rem;
+  block-size: 1.5rem;
+  background: var(--line);
+  content: "";
+}
+
+.commandBar__task > * {
+  flex: none;
+}
+
+.commandBar__task > [data-slot="button"] {
+  justify-content: center;
+}
+
+/* Read character and Reading, then Read again and Reading, then Save, Verifying, Confirm and Saving share widths. */
+.commandBar__task > [data-slot="button"]:first-child {
+  min-inline-size: 7.5rem;
+}
+
+.commandBar__task > [data-slot="button"][data-variant="default"]:only-child {
+  min-inline-size: 9rem;
+}
+
+.commandBar__task > [data-slot="button"]:last-child:not(:first-child) {
+  min-inline-size: 6.5rem;
+}
+
+/* From 40rem to 64rem the bar keeps one line: the file line and the verdict's description give way first. */
+@media (max-width: 63.99rem) {
+  .commandBar {
+    gap: 0.625rem;
+  }
+
+  .commandBar__setup,
+  .commandBar__verdict > span:last-child {
+    display: none;
+  }
+
+  .commandBar__separator {
+    display: none;
+  }
+
+  .commandBar__verdict {
+    margin-inline-start: auto;
+  }
+
+  .commandBar__task > [data-slot="button"]:first-child {
+    min-inline-size: 0;
+  }
+}
+
+/*
+ * A host frame that draws these pieces outside the bar, such as the directory's Preview dock, marks itself with
+ * `data-configuration-frame`. The pieces then take the bar's narrow layout from the frame's own width, as the page
+ * bar takes it below 64rem: the verdict keeps its title, the task its natural width.
+ */
+:global([data-configuration-frame]) {
+  container: configuration-frame / inline-size;
+}
+
+@container configuration-frame (width < 62rem) {
+  .commandBar__verdict > span:last-child {
+    display: none;
+  }
+
+  .commandBar__task > [data-slot="button"]:first-child {
+    min-inline-size: 0;
+  }
+}

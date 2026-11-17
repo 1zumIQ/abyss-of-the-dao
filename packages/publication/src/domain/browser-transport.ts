@@ -1,16 +1,19 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { packageTypeSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
 
 import {
   publicationAttemptReasonSchema,
 } from './attempt';
 import {
-  packageReleaseIdSchema,
   publicationAttemptIdSchema,
   publicationFailureSchemaV1 as durablePublicationFailureSchemaV1,
-  publicationPackageIdSchema,
 } from './shared';
 import {
   releasePublicationIdSchema,
@@ -23,13 +26,6 @@ const WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE = 50;
 const workshopPublicationFailureSchemaV1 = z.object({
   ...durablePublicationFailureSchemaV1.shape,
 });
-
-function canRetryInactivePublication(
-  retryable: boolean,
-  retryAvailableAt: string | null,
-): boolean {
-  return retryable && retryAvailableAt === null;
-}
 
 const publicationAttemptIdentityShapeV1 = {
   attemptId: publicationAttemptIdSchema,
@@ -95,14 +91,13 @@ const workshopPublicationAttemptSummarySchemaV1 = z.discriminatedUnion(
 
 const publicationStatusIdentityShapeV1 = {
   releasePublicationId: releasePublicationIdSchema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   attemptCount: z.number().int().nonnegative().safe(),
   attempts: z.array(workshopPublicationAttemptSummarySchemaV1)
     .max(WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-  retryAvailableAt: z.iso.datetime({ offset: true }).nullable().default(null),
 } as const;
 
 export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
@@ -111,14 +106,13 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
     z.object({
       ...publicationStatusIdentityShapeV1,
       status: z.literal('pending'),
-      canRetry: z.boolean(),
+      canRetry: z.literal(false),
       releaseId: z.null(),
     }),
     z.object({
       ...publicationStatusIdentityShapeV1,
       status: z.literal('running'),
-      /** True only when the database-clock execution lease has expired. */
-      canRetry: z.boolean(),
+      canRetry: z.literal(false),
       releaseId: z.null(),
     }),
     z.object({
@@ -131,7 +125,6 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
       ...publicationStatusIdentityShapeV1,
       status: z.literal('succeeded'),
       canRetry: z.literal(false),
-      retryAvailableAt: z.null(),
       releaseId: packageReleaseIdSchema,
     }),
   ],
@@ -143,26 +136,6 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
       message: 'Publication attempt count cannot be smaller than its projection',
     });
   }
-  if (publication.canRetry && publication.retryAvailableAt !== null) {
-    context.addIssue({
-      code: 'custom',
-      path: ['retryAvailableAt'],
-      message: 'Publication retry availability must match its lease horizon',
-    });
-  }
-  if (
-    publication.status === 'pending'
-    && publication.canRetry !== canRetryInactivePublication(
-      true,
-      publication.retryAvailableAt,
-    )
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['retryAvailableAt'],
-      message: 'Inactive publication retry availability must match its Registry lease',
-    });
-  }
   if (publication.status === 'failed') {
     const latestAttempt = publication.attempts.at(-1);
     if (latestAttempt?.status !== 'failed') {
@@ -171,14 +144,11 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
         path: ['attempts'],
         message: 'Failed publication must end with a failed attempt',
       });
-    } else if (publication.canRetry !== canRetryInactivePublication(
-      latestAttempt.failure.retryable,
-      publication.retryAvailableAt,
-    )) {
+    } else if (publication.canRetry !== latestAttempt.failure.retryable) {
       context.addIssue({
         code: 'custom',
-        path: ['retryAvailableAt'],
-        message: 'Failed publication retry availability must match its failure and lease',
+        path: ['canRetry'],
+        message: 'Failed publication retry availability must match its failure',
       });
     }
   }
@@ -233,7 +203,7 @@ export const workshopPublicationOperationsCursorSchema = z.strictObject({
 });
 
 export const workshopPublicationOperationsQuerySchema = z.strictObject({
-  packageType: z.enum(['all', 'dlc', 'mod']).default('all'),
+  packageType: z.enum(['all', ...WORKSHOP_PACKAGE_TYPES]).default('all'),
   cursor: workshopPublicationOperationsCursorSchema.nullable().default(null),
   limit: z.number().int()
     .min(1)
@@ -244,25 +214,24 @@ export const workshopPublicationOperationsQuerySchema = z.strictObject({
 const publicationOperationIdentityShape = {
   releasePublicationId: releasePublicationIdSchema,
   latestAttemptId: publicationAttemptIdSchema,
-  packageId: publicationPackageIdSchema,
-  packageType: z.enum(['dlc', 'mod']),
+  packageId: packageIdSchemaV1,
+  packageType: packageTypeSchemaV1,
   version: packageVersionSchema,
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
-  retryAvailableAt: z.iso.datetime({ offset: true }).nullable().default(null),
 } as const;
 
 export const workshopPublicationOperationSchema = z.discriminatedUnion('status', [
   z.strictObject({
     ...publicationOperationIdentityShape,
     status: z.literal('pending'),
-    canRetry: z.boolean(),
+    canRetry: z.literal(false),
     failure: z.null(),
   }),
   z.strictObject({
     ...publicationOperationIdentityShape,
     status: z.literal('running'),
-    canRetry: z.boolean(),
+    canRetry: z.literal(false),
     failure: z.null(),
   }),
   z.strictObject({
@@ -272,30 +241,14 @@ export const workshopPublicationOperationSchema = z.discriminatedUnion('status',
     failure: workshopPublicationFailureSchemaV1,
   }),
 ]).superRefine((operation, context) => {
-  if (
-    (operation.canRetry && operation.retryAvailableAt !== null)
-    || (
-      operation.status === 'pending'
-      && operation.canRetry !== canRetryInactivePublication(
-        true,
-        operation.retryAvailableAt,
-      )
-    )
-    || (
-      operation.status === 'failed'
-      && operation.canRetry !== canRetryInactivePublication(
-        operation.failure.retryable,
-        operation.retryAvailableAt,
-      )
-    )
-  ) {
+  if (operation.status === 'failed' && operation.canRetry !== operation.failure.retryable) {
     context.addIssue({
       code: 'custom',
-      path: ['retryAvailableAt'],
-      message: 'Publication operation retry availability must match its failure and lease',
+      path: ['canRetry'],
+      message: 'Publication operation retry availability must match its failure',
     });
   }
-  if (!operation.packageId.startsWith(`${operation.packageType}:`)) {
+  if (workshopPackageTypeOf(operation.packageId) !== operation.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],

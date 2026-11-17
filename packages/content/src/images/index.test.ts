@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  IMAGE_NAME_MAX_LENGTH,
   imageIndexSchemaV2,
   imageNameSchema,
+  MANAGED_IMAGE_OG_MAX_HEIGHT,
+  MANAGED_IMAGE_OG_PROFILE_KEY,
+  managedImageOgSize,
 } from './index';
+import { IMAGE_NAME_MAX_LENGTH } from './limits';
 
 const validIndex = {
   schemaVersion: 2,
@@ -117,5 +120,20 @@ describe('ImageIndex v2 contract', () => {
     };
 
     expect(imageIndexSchemaV2.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('managedImageOgSize', () => {
+  it.each([
+    [{ width: 1122, height: 1402 }, { width: 512, height: 640 }],
+    [{ width: 200, height: 100 }, { width: 512, height: 256 }],
+    [{ width: 4096, height: 1 }, { width: 512, height: 1 }],
+    [{ width: 10, height: 4096 }, { width: 512, height: MANAGED_IMAGE_OG_MAX_HEIGHT }],
+  ])('gives %o the OG size %o', (source, expected) => {
+    expect(managedImageOgSize(source)).toEqual(expected);
+  });
+
+  it('names the profile after its data', () => {
+    expect(MANAGED_IMAGE_OG_PROFILE_KEY).toBe('og-512w-q88');
   });
 });

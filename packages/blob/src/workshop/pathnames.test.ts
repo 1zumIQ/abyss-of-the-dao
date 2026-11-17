@@ -3,13 +3,18 @@ import { describe, expect, it } from 'vitest';
 import {
   SCRIPT_REVIEW_ARTIFACTS_PREFIX,
   SCRIPT_REVIEW_REFERENCES_PREFIX,
+  WIKI_SDK_PREFIX,
+  buildPackageImageBlobPathname,
   buildPrivateImageBlobPathname,
   buildRegistryCurrentBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
+  buildReleaseImageDerivedBlobPathnames,
+  buildReleaseImageOgBlobPathname,
   buildScriptReviewReferencePrefix,
   buildScriptReviewReportBlobPathname,
+  buildWikiSdkPrefix,
   isAuthenticPrivateImageBlobPathname,
   parsePrivateImageBlobPathname,
 } from './pathnames';
@@ -58,6 +63,13 @@ describe('Workshop Blob pathname policy', () => {
     expect(() => buildScriptReviewReferencePrefix('../escape')).toThrow();
   });
 
+  it('builds one private prefix per published Wiki SDK commit, apart from Script Review\'s', () => {
+    const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
+    expect(buildWikiSdkPrefix(revision)).toBe(`wiki/sdk/${revision}/`);
+    expect(() => buildWikiSdkPrefix('main')).toThrow();
+    expect(WIKI_SDK_PREFIX.startsWith('script-review/')).toBe(false);
+  });
+
   it('keeps expiring Script Review artifacts apart from reports and review SDK publications', () => {
     const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
     expect(SCRIPT_REVIEW_ARTIFACTS_PREFIX).toBe('script-review/artifacts/');
@@ -88,6 +100,43 @@ describe('Workshop Blob pathname policy', () => {
       packageRecordId,
       version: '12.34.56',
     })).toBe(`packages/${packageRecordId}/releases/12.34.56/artifact.dymod`);
+  });
+
+  it('builds one package-shared image path for every release of the package', () => {
+    expect(buildPackageImageBlobPathname({ packageRecordId, sha256 })).toBe(
+      `packages/${packageRecordId}/assets/${sha256}.webp`,
+    );
+    // Changed bytes get a new object; another package never shares one.
+    expect(buildPackageImageBlobPathname({ packageRecordId, sha256: 'b'.repeat(64) }))
+      .not.toBe(buildPackageImageBlobPathname({ packageRecordId, sha256 }));
+    expect(buildPackageImageBlobPathname({ packageRecordId: draftId, sha256 }))
+      .not.toBe(buildPackageImageBlobPathname({ packageRecordId, sha256 }));
+  });
+
+  it.each([
+    ['a path escape', { packageRecordId: '../production', sha256 }],
+    ['an uppercase package ID', { packageRecordId: packageRecordId.toUpperCase(), sha256 }],
+    ['a non-v7 package ID', { packageRecordId: '019b1022-8a8e-4a86-96e8-3d458ac37f01', sha256 }],
+    ['an uppercase hash', { packageRecordId, sha256: 'A'.repeat(64) }],
+    ['a short hash', { packageRecordId, sha256: 'a'.repeat(63) }],
+    ['a hash path escape', { packageRecordId, sha256: `${sha256}/escape` }],
+    ['a release version', { packageRecordId, sha256, version: '1.0.0' }],
+  ])('rejects a package-shared image path with %s', (_label, input) => {
+    expect(() => buildPackageImageBlobPathname(input as never)).toThrow();
+  });
+
+  it('places the derived OG image beside either published image layout', () => {
+    for (const image of [
+      buildPackageImageBlobPathname({ packageRecordId, sha256 }),
+      buildReleaseImageBlobPathname({ packageRecordId, version: '1.0.0', sha256 }),
+    ]) {
+      const og = image.replace(/\.webp$/u, '.og-512w-q88.jpg');
+      expect(buildReleaseImageOgBlobPathname(image)).toBe(og);
+      expect(buildReleaseImageDerivedBlobPathnames(image)).toEqual([og]);
+    }
+    expect(buildReleaseImageOgBlobPathname(buildPackageImageBlobPathname({ packageRecordId, sha256 })))
+      .toBe(`packages/${packageRecordId}/assets/${sha256}.og-512w-q88.jpg`);
+    expect(() => buildReleaseImageOgBlobPathname(`packages/${packageRecordId}/${sha256}.webp`)).toThrow();
   });
 
   it.each([

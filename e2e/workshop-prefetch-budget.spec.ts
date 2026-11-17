@@ -1,11 +1,10 @@
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
+import { waitForSettledPage } from './fixtures/settle';
 
 type RscRequest = {
   pathname: string;
   prefetch: string | null;
 };
-
-const productionBudgetEnabled = process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true';
 
 function captureNavigationRscRequests(page: Page): RscRequest[] {
   const requests: RscRequest[] = [];
@@ -21,8 +20,7 @@ function captureNavigationRscRequests(page: Page): RscRequest[] {
   return requests;
 }
 
-test.describe('production Workshop navigation prefetch budget', () => {
-  test.skip(!productionBudgetEnabled, 'requires a production Workshop artifact');
+test.describe('production Workshop navigation prefetch budget', { tag: '@production-artifact' }, () => {
 
   test('mobile intent prefetches the target route and the click reuses it', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -34,8 +32,8 @@ test.describe('production Workshop navigation prefetch budget', () => {
     await expect(page.getByRole('button', {
       name: /^Notifications/u, includeHidden: true,
     })).toBeEnabled();
-    // Observe the hydrated navigation without intent before testing hover.
-    await page.waitForTimeout(1_500);
+    // Observe the hydrated, idle navigation without intent before testing hover.
+    await waitForSettledPage(page);
 
     expect(requests).toEqual([]);
 
@@ -84,10 +82,10 @@ test.describe('production Workshop navigation prefetch budget', () => {
 
     await page.goto('/workshop/');
     const dock = page.getByRole('region', { name: "Preview" });
-    const target = dock.getByRole('link', { name: "View full preview" });
+    const target = dock.getByRole('link', { name: "Full preview" });
     await expect(target).toBeVisible();
     await expect(page.getByRole('button', { name: /^Notifications/u })).toBeEnabled();
-    await page.waitForTimeout(1_500);
+    await waitForSettledPage(page);
 
     expect(requests).toEqual([]);
 
@@ -124,7 +122,7 @@ test.describe('production Workshop navigation prefetch budget', () => {
       pathname.startsWith('/workshop/packages/') || pathname.startsWith('/workshop/publishers/'));
 
     for (let step = 0; step < 6; step += 1) await page.mouse.wheel(0, 600);
-    await page.waitForTimeout(1_500);
+    await waitForSettledPage(page);
     expect(packageRequests()).toEqual([]);
 
     // Return to rendered cards before choosing stable hrefs from the virtualized directory.

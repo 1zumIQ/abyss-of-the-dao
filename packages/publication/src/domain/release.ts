@@ -6,21 +6,24 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
-  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
 } from '@daoyuan/domain/assets';
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import {
+  packageIdSchemaV1,
   assetIdSchema,
   assetPathSchemaV1,
   entryIdSchema,
-  labelSchema,
-  semverRangeSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
+  byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   normalizeWorkshopEntryOrdering,
   workshopEntryKindSchemaAt,
@@ -42,38 +45,34 @@ import {
 import {
   workshopDymodEntryDocumentPathSchemaAt,
   workshopDymodEntryDocumentPathSchemaV1,
+  WORKSHOP_DYMOD_LIMITS,
 } from '@daoyuan/domain/dymod/contracts';
 import {
-  DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+  dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
-import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV4,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
-export {
-  packageReleaseAuthoringSnapshotCodec,
-  type PackageReleaseAuthoringSnapshotDataV3,
-  packageReleaseAuthoringSnapshotDataSchemaV3,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
 
-import { publicationSourceLineageSchemaV1 } from './build-plan';
+import { publicationImagePathnameVersion, publicationSourceLineageSchemaV1 } from './build-plan';
 import {
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
   publicationBuildWireSchema,
   publicationBuildWireSchemaV1V3,
+  publicationBuildWireSchemaV1V4,
 } from './build';
-import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
-} from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
-  packageReleaseIdSchema,
   publicationEnvironmentSchema,
   publicationEtagSchema,
   publicationDownloadUrlMatchesObjectUrl,
@@ -82,7 +81,6 @@ import {
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   publicationObjectUrlSchema,
-  publicationPackageIdSchema,
   publicationPrivateStoreIdentitySchema,
   publicationPublicStoreIdentitySchema,
   privateStoreIdentityForEnvironment,
@@ -93,7 +91,7 @@ import {
 /** Kinds of every readable entry-content version. */
 type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
-const PackageReleaseSchemaVersion = 5 as const;
+const PackageReleaseSchemaVersion = 6 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -104,13 +102,13 @@ const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
   z.strictObject({
     ...packageReleaseRelationIdentityShapeV1,
     targetKind: z.literal('component'),
-    targetId: cardComponentIdSchemaV1,
+    targetId: cardComponentIdSchema,
     targetPackageRecordId: z.null(),
   }),
   z.strictObject({
     ...packageReleaseRelationIdentityShapeV1,
     targetKind: z.literal('package'),
-    targetId: publicationPackageIdSchema,
+    targetId: packageIdSchemaV1,
     targetPackageRecordId: z.uuidv7(),
   }),
 ]);
@@ -138,7 +136,7 @@ function refinePackageReleaseEntry(
 const packageReleaseEntryShapeV1 = {
   entryId: entryIdSchema,
   kind: workshopEntryKindSchemaAt(1),
-  orderGroup: z.enum(['worldbook', 'regex']),
+  orderGroup: workshopEntryOrderGroupSchemaAt(1),
   ordinal: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
   archivePath: workshopDymodEntryDocumentPathSchemaV1,
   defaultEnabled: z.boolean(),
@@ -181,15 +179,15 @@ const packageReleasePrivateArtifactMetadataSchemaV1 = z.strictObject({
   etag: publicationEtagSchema,
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  byteLength: dymodArtifactByteLengthSchema,
 });
 
 const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
   ...packageReleasePublicObjectIdentityShapeV1,
   assetId: assetIdSchema,
-  label: labelSchema,
+  label: workshopNormalizedLabelSchema,
   virtualPath: assetPathSchemaV1,
-  contentType: z.literal(PUBLICATION_ASSET_CONTENT_TYPE),
+  contentType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
   ...normalizedPrivateImageMetadataSchemaV1.shape,
 }).superRefine((asset, context) => {
   if (!publicationDownloadUrlMatchesObjectUrl(asset.url, asset.downloadUrl)) {
@@ -257,10 +255,10 @@ const packageReleasePrivateDataSchemaV1Base = z.object({
   entries: z.array(packageReleaseEntrySchemaV1).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
   artifact: packageReleasePrivateArtifactMetadataSchemaV1,
   assets: z.array(packageReleaseAssetMetadataSchemaV1)
-    .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
+    .max(WORKSHOP_DYMOD_LIMITS.imageCount),
   publishedAt: z.iso.datetime({ offset: true }),
 });
-const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
+const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.discriminatedUnion('schemaVersion', [publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.discriminatedUnion('schemaVersion', [packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
 const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2Base.extend({
   build: publicationBuildWireSchemaV1V3,
 });
@@ -270,8 +268,8 @@ const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2B
  */
 function packageReleasePrivateDataSchemaV4BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV3Base.extend({
-    build: publicationBuildWireSchema,
-    authoringSnapshot: z.union([
+    build: publicationBuildWireSchemaV1V4,
+    authoringSnapshot: z.discriminatedUnion('schemaVersion', [
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
@@ -287,7 +285,7 @@ function packageReleasePrivateDataSchemaV4BaseAt<V extends WorkshopEntryContentV
  */
 function packageReleasePrivateDataSchemaV5BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV4BaseAt(version).extend({
-    authoringSnapshot: z.union([
+    authoringSnapshot: z.discriminatedUnion('schemaVersion', [
       packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
       packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
@@ -295,7 +293,16 @@ function packageReleasePrivateDataSchemaV5BaseAt<V extends WorkshopEntryContentV
     ]),
   });
 }
-function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base> | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV5BaseAt>>, context: z.RefinementCtx): void {
+/**
+ * PackageRelease v6 records Build v5, whose plan may publish each image at
+ * its package-shared pathname; every other field keeps its v5 meaning.
+ */
+function packageReleasePrivateDataSchemaV6BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return packageReleasePrivateDataSchemaV5BaseAt(version).extend({
+    build: publicationBuildWireSchema,
+  });
+}
+function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base> | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV5BaseAt>> | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV6BaseAt>>, context: z.RefinementCtx): void {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const plan = build.buildPlan.data;
@@ -462,7 +469,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     || release.assets.length !== Object.keys(manifestAssets).length
     || release.assets.length !== manifestBlobs.size
     || release.assets.reduce((total, asset) => total + asset.byteLength, 0)
-      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+      > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
     || requireCanonicalJson(assetObjectIds) !== requireCanonicalJson(build.assetObjectIds)
   ) {
     context.addIssue({
@@ -481,6 +488,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     const manifestBlob = manifestBlobs.get(asset.blobId);
     const authoringSource = authoringAsset?.source;
     const expectedPathname = releaseAssetPathname(
+      publicationImagePathnameVersion(plan.buildProfile),
       lineage.packageRecordId,
       lineage.version,
       asset.sha256,
@@ -559,24 +567,36 @@ const packageReleaseEnvelopeSchemaV4 = createEnvelopeSchema(4, byWorkshopEntryCo
 const packageReleaseEnvelopeSchemaV5 = createEnvelopeSchema(5, byWorkshopEntryContentVersion((version) => (
   packageReleasePrivateDataSchemaV5BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1)
 )));
-/** The current PackageRelease: v5 at the current entry-content version. */
-export const packageReleasePrivateDataSchema = packageReleasePrivateDataSchemaV5BaseAt(
+/** The current PackageRelease: v6 at the current entry-content version. */
+export const packageReleasePrivateDataSchema = packageReleasePrivateDataSchemaV6BaseAt(
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 ).superRefine(refinePackageReleasePrivateDataSchemaV1);
 export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchema>;
+
+/** Release content of an older entry-content version keeps its meaning at the current one. */
+function atCurrentEntryContentVersion<Data extends object>(data: Data) {
+  return { ...data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION };
+}
+
+const packageReleaseEnvelopeSchemaV6 = createEnvelopeSchema(6, byWorkshopEntryContentVersionAsCurrent(
+  (version) => packageReleasePrivateDataSchemaV6BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1),
+  packageReleasePrivateDataSchema,
+  atCurrentEntryContentVersion,
+));
 
 /** Every version reads at the current entry-content version; v1-v3 are entry-content 1. */
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
   dataSchema: packageReleasePrivateDataSchema,
-  persistedSchema: z.union([
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    packageReleaseEnvelopeSchemaV6,
     packageReleaseEnvelopeSchemaV1,
     packageReleaseEnvelopeSchemaV2,
     packageReleaseEnvelopeSchemaV3,
     packageReleaseEnvelopeSchemaV4,
     packageReleaseEnvelopeSchemaV5,
   ]),
-  migrate: (persisted) => ({ ...persisted.data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION }),
+  migrate: (persisted) => atCurrentEntryContentVersion(persisted.data),
 });
 
 export type PackageReleaseRelationV1 = z.infer<

@@ -1,30 +1,31 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { packageNameFromId } from '@daoyuan/domain/mod-content';
+import { workshopPackageNameOf } from '@daoyuan/content/workshop-identity';
 
+import {
+  parseRegistryImageLocatorPathname,
+  parseRegistryReleaseLocatorPathnameV1,
+} from './snapshot-common';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistrySnapshotDescriptorSchemaVersion,
-  parseRegistryReleaseLocatorPathnameV1,
-} from './snapshot-common';
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from './authority';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   verifyRegistryCanonicalWireBytes,
   verifyRegistryVersionedCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryVersionedCanonicalWireBytes,
 } from './snapshot-codec';
-import {
-  decodeRegistrySnapshotDescriptorWire,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
-} from './snapshot-descriptor';
+import { decodeRegistrySnapshotDescriptorWire } from './snapshot-descriptor';
 import {
   decodeRegistryAvailablePackage,
   decodeRegistryIndexVersionedWire,
-  type RegistryAvailablePackageReleaseV5,
-  type RegistryAvailablePackageV5,
+  type RegistryAvailablePackageReleaseV6,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
   type RegistryIndexWireSchemaVersion,
 } from './snapshot-index';
@@ -112,22 +113,22 @@ function canonicalValuesEqual(left: unknown, right: unknown): boolean {
 }
 
 function findIndexRelease(
-  pkg: RegistryAvailablePackageV5,
+  pkg: RegistryAvailablePackageV6,
   releaseVersion: string,
-): RegistryAvailablePackageReleaseV5 {
+): RegistryAvailablePackageReleaseV6 {
   const release = pkg.releases.find(({ version }) => version === releaseVersion);
   if (!release) fail('package-release-not-found');
   return release;
 }
 
 function expectedPackageIdentity(
-  pkg: RegistryAvailablePackageV5,
-  release: RegistryAvailablePackageReleaseV5,
+  pkg: RegistryAvailablePackageV6,
+  release: RegistryAvailablePackageReleaseV6,
 ) {
   const shared = {
     type: pkg.type,
     id: pkg.packageId,
-    name: packageNameFromId(pkg.packageId),
+    name: workshopPackageNameOf(pkg.packageId),
     version: release.version,
     displayName: release.displayName,
   } as const;
@@ -152,12 +153,12 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
 }
 
 function assertDecodedReleaseDocumentMatchesIndexRelease(
-  pkg: RegistryAvailablePackageV5,
-  release: RegistryAvailablePackageReleaseV5,
+  pkg: RegistryAvailablePackageV6,
+  release: RegistryAvailablePackageReleaseV6,
   document: ReleaseDocument,
 ): Readonly<{
-  package: RegistryAvailablePackageV5;
-  release: RegistryAvailablePackageReleaseV5;
+  package: RegistryAvailablePackageV6;
+  release: RegistryAvailablePackageReleaseV6;
   document: ReleaseDocument;
 }> {
   if (!canonicalValuesEqual(document.package, expectedPackageIdentity(pkg, release))) {
@@ -191,11 +192,13 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
     release.releaseDocument.pathname,
   );
   for (const [, asset] of releaseDocumentAssetEntries(document)) {
-    const assetLocator = parseRegistryReleaseLocatorPathnameV1(asset.pathname);
+    // A release-keyed pathname names this release; a package-shared one names
+    // only the package and content, which is all a v4 document signs.
+    const assetLocator = parseRegistryImageLocatorPathname(asset.pathname);
     if (
       !assetLocator
       || assetLocator.packageRecordId !== documentLocator?.packageRecordId
-      || assetLocator.version !== release.version
+      || (assetLocator.version !== null && assetLocator.version !== release.version)
       || assetLocator.assetSha256 !== asset.sha256
     ) {
       fail('asset-locator-mismatch');
@@ -211,7 +214,7 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
  * duplicated release fact.
  */
 export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-  pkg: RegistryAvailablePackageV5,
+  pkg: RegistryAvailablePackageV6,
   releaseVersion: string,
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>> {

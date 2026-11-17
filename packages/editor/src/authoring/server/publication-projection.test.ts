@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
-import { publicationFailureCodec } from '@daoyuan/publication/domain';
+import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
 
 import {
   projectAuthorPublication,
@@ -42,17 +42,11 @@ describe('author publication projection', () => {
       failureHash: canonicalHash(failureEnvelope),
       visibleState: {
         aggregateStatus: 'pending',
-        leaseGeneration: 0,
         activeAttemptId: null,
-        activeWorkflowRunId: null,
-        leaseExpired: null,
-        retryAvailableAt: null,
         activityUpdatedAt: '2026-08-20T00:01:00.000Z',
         latestAttempt: {
           attemptId: '019b1022-8a8e-7a86-96e8-3d458ac39102',
           status: 'failed',
-          generation: null,
-          workflowRunId: null,
         },
       },
     })).toMatchObject({

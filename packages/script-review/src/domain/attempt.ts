@@ -9,6 +9,23 @@ export const scriptReviewAttemptStatusSchema = z.enum(['pending', 'running', 'co
 export type ScriptReviewAttemptStatus = z.infer<typeof scriptReviewAttemptStatusSchema>;
 export type ScriptReviewAttemptReason = 'initial' | 'retry';
 
+/** The existing Cloudflare Workflow identity of an attempt. */
+export function scriptReviewWorkflowRunId(attemptId: string): string {
+  return `script-review-${attemptId}`;
+}
+
+/**
+ * How long an attempt may stay unsettled after it started (or, unstarted, after
+ * it was admitted) before recovery settles it as abandoned. Every Workflow step
+ * is bounded by its retry policy and timeout, so the longest run is ≈ 14 h: the
+ * stages take ≈ 4.3 h, and the Agent review ≈ 9.4 h for at most 4 prompts (two
+ * answer returns and one restart) of up to 30 minutes, each with its
+ * default-policy submit step, plus 3 answer checks and 1 clear under the stage
+ * policy. The deadline is more than three times it. Past this, the run cannot
+ * still be working.
+ */
+export const SCRIPT_REVIEW_EXECUTION_DEADLINE_MS = 48 * 60 * 60 * 1_000;
+
 /** A settled status is final; a pending or running attempt has not finished analysis. */
 export function scriptReviewAttemptSettled(
   status: ScriptReviewAttemptStatus,

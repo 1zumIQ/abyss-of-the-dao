@@ -6,7 +6,7 @@ import {
   workshopPublicationOperationsCursorSchema,
   workshopPublicationOperationsQuerySchema,
   type WorkshopPublicationOperationsQuery,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
 import { decodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
 
 const LIMIT_PATTERN = /^(?:[1-9]|[1-4]\d|50)$/u;

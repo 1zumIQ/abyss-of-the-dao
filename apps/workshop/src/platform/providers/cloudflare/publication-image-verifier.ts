@@ -6,17 +6,18 @@ import { env } from 'cloudflare:workers';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
+import {
   PublicationImageProviderError,
   PublicationImageVerificationError,
   type PublicationImageProviderPhase,
   type PublicationImageProviderReason,
-  type PublicationImageVerificationSite,
 } from '@daoyuan/publication/server/image-verifier-error';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -88,10 +89,9 @@ async function verifyProviderDecode(
   bytes: Uint8Array,
   expected: Readonly<{ width: number; height: number }>,
   maximumSize: number,
-  site: PublicationImageVerificationSite,
   image: 'main' | 'lqip',
 ): Promise<void> {
-  const infoPhase = `${site}_${image}_info` as const;
+  const infoPhase = `${image}_info` as const;
   const info = await fromProvider(infoPhase, () => env.IMAGES.info(imageStream(bytes)));
   if (
     !('width' in info)
@@ -103,7 +103,7 @@ async function verifyProviderDecode(
   }
 
   // Force a complete provider decode; info alone may only inspect headers.
-  const outputPhase = `${site}_${image}_output` as const;
+  const outputPhase = `${image}_output` as const;
   const decoded = await fromProvider(outputPhase, () => env.IMAGES
     .input(imageStream(bytes))
     .output({
@@ -115,7 +115,7 @@ async function verifyProviderDecode(
   if (contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
     providerFailure(outputPhase, 'provider_output_mismatch');
   }
-  await fromProvider(`${site}_${image}_stream`, async () => {
+  await fromProvider(`${image}_stream`, async () => {
     let size = 0;
     await decoded.image().pipeTo(new WritableStream<Uint8Array>({
       write(chunk) {
@@ -134,7 +134,6 @@ async function verifyProviderDecode(
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadataV1,
-  site: PublicationImageVerificationSite = 'source',
 ): Promise<void> {
   const expected = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!expected.success) verificationFailure(expected.error);
@@ -153,7 +152,6 @@ export async function verifyNormalizedPublicationImage(
       bytes,
       expected.data,
       WORKSHOP_RAW_IMAGE_MAX_BYTES,
-      site,
       'main',
     );
 
@@ -163,7 +161,7 @@ export async function verifyNormalizedPublicationImage(
       lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
       || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
     ) verificationFailure();
-    await verifyProviderDecode(lqipBytes, lqipInfo, LQIP_MAX_BYTES, site, 'lqip');
+    await verifyProviderDecode(lqipBytes, lqipInfo, LQIP_MAX_BYTES, 'lqip');
   } catch (error) {
     if (
       error instanceof PublicationImageVerificationError

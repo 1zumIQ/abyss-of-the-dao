@@ -43,6 +43,7 @@ export type ArtifactConsumerOperatorVerifier = (
   | Readonly<{ kind: 'verified'; profileId: string }>;
 
 type ArtifactConsumerPrincipal = Readonly<{
+  subject: string;
   identifier: string;
   transport: 'cookie' | 'dpop' | 'operator';
 }>;
@@ -56,6 +57,11 @@ export type ArtifactConsumerAuthenticator = (
   request: Request,
   resource: ArtifactConsumerResource,
   environment?: Readonly<Record<string, string | undefined>>,
+  /**
+   * The Cookie session a gate already verified for this request, or null when
+   * it found none. Left undefined, the authenticator verifies the Cookie.
+   */
+  verifiedSession?: Awaited<ReturnType<typeof readVerifiedAuthSession>>,
 ) => Promise<ArtifactConsumerAuthenticationResult>;
 
 function identifier(
@@ -78,7 +84,7 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
   dpopVerifier?: ArtifactConsumerDpopVerifier;
   verifyOperator?: ArtifactConsumerOperatorVerifier;
 }> = {}): ArtifactConsumerAuthenticator {
-  return async (request, resource, environment = process.env) => {
+  return async (request, resource, environment = process.env, verifiedSession) => {
     const subjectConfig = parseConsumerSubjectRuntimeConfigSchema(environment).config;
     if (!subjectConfig) {
       return Object.freeze({ kind: 'unavailable' });
@@ -96,14 +102,12 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     try {
       const operator = options.verifyOperator?.(request, environment);
       if (operator?.kind === 'verified') {
+        const operatorIdentity = `workshop-operator:${operator.profileId}`;
         return Object.freeze({
           kind: 'authenticated',
           principal: Object.freeze({
-            identifier: identifier(
-              `workshop-operator:${operator.profileId}`,
-              target,
-              subjectConfig.hmacSecret,
-            ),
+            subject: derivePseudonymousConsumerSubject(operatorIdentity, subjectConfig),
+            identifier: identifier(operatorIdentity, target, subjectConfig.hmacSecret),
             transport: 'operator',
           }),
         });
@@ -113,24 +117,18 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     }
 
     try {
-      const session = await readVerifiedAuthSession(request, environment, {
-        sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-      });
+      const session = verifiedSession === undefined
+        ? await readVerifiedAuthSession(request, environment, {
+            sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+          })
+        : verifiedSession;
       if (session) {
+        const subject = derivePseudonymousConsumerSubject(session.principal.subject, subjectConfig);
         return Object.freeze({
           kind: 'authenticated',
           principal: Object.freeze({
-            identifier: identifier(
-              derivePseudonymousConsumerSubject(
-                session.principal.subject,
-                {
-                  environment: subjectConfig.environment,
-                  hmacSecret: subjectConfig.hmacSecret,
-                },
-              ),
-              target,
-              subjectConfig.hmacSecret,
-            ),
+            subject,
+            identifier: identifier(subject, target, subjectConfig.hmacSecret),
             transport: 'cookie',
           }),
         });
@@ -150,11 +148,8 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
       return Object.freeze({
         kind: 'authenticated',
         principal: Object.freeze({
-          identifier: identifier(
-            result.subject,
-            target,
-            subjectConfig.hmacSecret,
-          ),
+          subject: result.subject,
+          identifier: identifier(result.subject, target, subjectConfig.hmacSecret),
           transport: 'dpop',
         }),
       });

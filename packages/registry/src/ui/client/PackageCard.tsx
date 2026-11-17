@@ -1,6 +1,7 @@
 'use client';
 
-import { useLocale } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { registryMessages } from '@daoyuan/registry/messages';
 
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import type { ReactNode } from 'react';
@@ -8,6 +9,7 @@ import type { ReactNode } from 'react';
 import {
   formatPublishedDateCompact,
   packagePageRoute,
+  publisherInitial,
 } from '@daoyuan/registry/domain/presentation';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import { PackageCardMedia } from './PackageCardMedia';
@@ -20,7 +22,7 @@ interface PackageCardProps {
   item: PublicPackageListItemV1;
   downloadCount: number | null;
   action?: ReactNode;
-  /** Installation status in the cover state layer; page composition supplies the shared state. */
+  /** Installation status under the type badge on the cover; page composition supplies the shared state. */
   status?: ReactNode;
   /**
  * Directory cards show publisher identity. Publisher pages already have that identity above, so false avoids
@@ -36,11 +38,17 @@ export function PackageCard({
   status,
   showPublisher = true,
 }: PackageCardProps) {
+  const t = useTranslations(registryMessages);
   const { locale } = useLocale();
+  const { version } = item.latestRelease;
+  // Official DLC and publisher-less (official) packages carry the house seal; community work, its publisher's initial.
+  const seal = item.type === 'dlc' || item.publisher === null
+    ? t("d")
+    : publisherInitial(item.publisher.currentDisplayName);
   const metadata = (
     <div className="c-pub-card__meta">
       {showPublisher ? <PublisherIdentity publisher={item.publisher} variant="compact" /> : null}
-      <PackageDownloadCount count={downloadCount} />
+      <PackageDownloadCount count={downloadCount} format="full" />
       <time dateTime={item.latestRelease.publishedAt}>
         {formatPublishedDateCompact(item.latestRelease.publishedAt, locale)}
       </time>
@@ -51,14 +59,20 @@ export function PackageCard({
       <PackageCardMedia
         packageId={item.packageId}
         sizes="(min-width: 100rem) 15vw, (min-width: 80rem) 18vw, (min-width: 64rem) 22vw, (min-width: 40rem) 45vw, calc(50vw - 1.5rem)"
+        seal={seal}
         thumbnail={item.thumbnail}
         title={item.latestRelease.displayName}
+        version={version}
       >
-        <span className="c-pub-card__type">
-          <PackageTypeBadge type={item.type} />
-        </span>
-        <div className="c-pub-card__media-state">
-          <span className="c-pub-card__media-version" title={`v${item.latestRelease.version}`}>v{item.latestRelease.version}</span>
+        {/* The upper-left column: type on the first row, the version on the second, installation status under them.
+            The placeholder art sets the version itself, so the version pill shows only over a visible thumbnail. */}
+        <div className="c-pub-card__badges">
+          <span className="c-pub-card__type">
+            <PackageTypeBadge type={item.type} />
+          </span>
+          {item.thumbnail === null ? null : (
+            <span className="c-pub-card__media-version" title={`v${version}`}>v{version}</span>
+          )}
           {status}
         </div>
         <div className="c-pub-card__media-meta">{metadata}</div>

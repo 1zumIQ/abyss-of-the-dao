@@ -1,14 +1,4 @@
 /* --- Character Detail Navigation Arrows --- */
-.l-modal-wrapper:not(.c-modal-frame__wrapper) {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: min(77.5rem, 100%);
-  height: var(--modal-desktop-height);
-  pointer-events: none;
-}
-
 .c-character-modal,
 .c-modal-wrapper__desktop-nav-btn {
   pointer-events: auto;
@@ -30,10 +20,12 @@
   color: var(--gold-bright);
   background: var(--modal-nav-btn-bg);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
-  backdrop-filter: blur(0.25rem);
-  -webkit-backdrop-filter: blur(0.25rem);
+  /* Flat: one translucent fill and one soft shadow, no blur. */
+  transition:
+    background-color var(--duration-fast, 140ms) var(--ease-out, ease-out),
+    border-color var(--duration-fast, 140ms) var(--ease-out, ease-out),
+    transform 280ms var(--ease-spring, ease-out);
+  box-shadow: 0 0.5rem 1.25rem -0.5rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
 }
 
 .c-modal-wrapper__desktop-nav-btn:hover:not(:disabled) {
@@ -44,7 +36,7 @@
 }
 
 .c-modal-wrapper__desktop-nav-btn:active:not(:disabled) {
-  transform: translateY(-50%) scale(0.95);
+  transform: translateY(-50%) scale(0.92);
 }
 
 .c-modal-wrapper__desktop-nav-btn:disabled {
@@ -81,18 +73,6 @@
 
 /* Mobile viewports */
 @media (max-width: 45rem) {
-  .l-modal-wrapper:not(.c-modal-frame__wrapper) {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    width: 100%;
-    height: auto;
-    pointer-events: none;
-    flex-shrink: 0;
-  }
-
   .c-modal-wrapper__desktop-nav-btn {
     display: none;
   }

@@ -1,7 +1,6 @@
 import 'server-only';
 
-import { Buffer } from 'node:buffer';
-
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import type { DymodPublicKeyRegistryDataV1 } from '@daoyuan/domain/dymod/key-registry';
 import {
   publicationDownloadUrlMatchesObjectUrl,
@@ -9,14 +8,16 @@ import {
 } from '@daoyuan/publication/domain/shared';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
-  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistrySnapshotDescriptorWireV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/domain/registry/authority';
 import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,
@@ -105,14 +106,11 @@ function rejectRegistryBlob(
 }
 
 function decodeTrustedPublicKey(value: string): Uint8Array {
-  const bytes = Buffer.from(value, 'base64url');
-  if (
-    bytes.byteLength !== 32
-    || bytes.toString('base64url') !== value
-  ) {
+  const bytes = decodeCanonicalBase64Url(value);
+  if (bytes?.byteLength !== 32) {
     throw readinessError('Workshop Registry readiness trust root is invalid');
   }
-  return Uint8Array.from(bytes);
+  return bytes;
 }
 
 function downloadUrlMatchesExpectedObject(
@@ -265,6 +263,9 @@ function assertDurableRegistryStateMatchesPointer(
     durable.snapshot.status !== 'published'
     || durable.indexObject.kind !== 'index'
     || durable.indexObject.status !== 'verified'
+    || durable.indexObject.pathname !== descriptor.indexPath
+    || durable.indexObject.canonicalSha256 !== descriptor.indexSha256
+    || durable.indexObject.canonicalByteLength !== descriptor.indexByteLength
     || durable.snapshot.descriptorHash !== pointer.descriptorHash
     || !descriptorMatchesPointer
     || durable.snapshot.publishedPointerEtag !== pointer.currentEtag

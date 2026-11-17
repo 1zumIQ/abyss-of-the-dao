@@ -8,7 +8,7 @@ import {
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowStepExecution,
 } from '@daoyuan/publication/domain';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
@@ -18,7 +18,7 @@ type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
   ): ClassifiedPublicationWorkflowFailure;
 }>;
 
-export function classifyPublicationWorkflowOperationFailure<Phase>(
+function classifyPublicationWorkflowOperationFailure<Phase>(
   service: PublicationWorkflowFailureClassifier<Phase>,
   phase: Phase,
   error: unknown,
@@ -45,9 +45,9 @@ export async function executePublicationWorkflowOperation<
   operation: () => Promise<unknown>;
   attempt: number;
   /** Provider execution identity, reported with failures of this attempt. */
-  workflowRunId?: string;
-  maxRetries: number;
-  waitingFailureCode?: string;
+  executionId?: string;
+  /** The Workflow step will not retry this attempt. */
+  finalAttempt: boolean;
 }>): Promise<PublicationWorkflowStepExecution<Value>> {
   try {
     return Object.freeze({
@@ -69,7 +69,7 @@ export async function executePublicationWorkflowOperation<
       subsystem: 'publication',
       operation,
       attempt: options.attempt,
-      ...(options.workflowRunId === undefined ? {} : { executionId: options.workflowRunId }),
+      ...(options.executionId === undefined ? {} : { executionId: options.executionId }),
       ...(classified === undefined ? {} : {
         retryable: classified.failure.retryable,
         errorProjection: {
@@ -98,30 +98,7 @@ export async function executePublicationWorkflowOperation<
         }),
       });
     }
-    if (
-      classified.failure.code === options.waitingFailureCode
-      && classified.failure.retryable
-    ) {
-      if (classified.retryAfterMs === undefined) {
-        return Object.freeze({
-          status: 'failed' as const,
-          failure: Object.freeze({
-            code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED',
-            classification: 'configuration' as const,
-            retryable: false,
-            safeMessage: 'Publication failure handling is misconfigured',
-          }),
-        });
-      }
-      return Object.freeze({
-        status: 'waiting' as const,
-        retryAfterMs: classified.retryAfterMs,
-      });
-    }
-    if (
-      classified.failure.retryable
-      && options.attempt <= options.maxRetries
-    ) {
+    if (classified.failure.retryable && !options.finalAttempt) {
       report('warning', `retry_${options.phase}`, classified);
       return Object.freeze({
         status: 'retry' as const,

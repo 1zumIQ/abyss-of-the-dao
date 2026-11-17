@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
-import { PROVISION_NAMES } from '@daoyuan/ops-cli/app';
-import { declaredNames, declarationPaths, loadDeclarations } from '../kernel/declarations';
+import { PROVISION_NAMES } from '@daoyuan/app-manifest/provisions';
+import { CLI_WORKSPACE, declaredNames, declarationPaths, loadDeclarations } from '../kernel/declarations';
 import { implementationModule } from '../kernel/operation';
 import { FORBIDDEN_INPUT_KEYS } from '../kernel/registry';
 import { probeOperation } from '../kernel/supervisor';
@@ -66,12 +66,14 @@ describe('one implementation per capability', () => {
     });
   }
 
-  it('implements every operation only at its command path inside the CLI', () => {
+  // No other workspace imports the CLI (Verification's tooling layout suite),
+  // so its own sources are the only place an operation can be defined.
+  it('implements every operation only at its command path', () => {
     const implementations = new Set(operations.map(({ contract }) => implementationModule(contract.id)));
-    const elsewhere = ['apps', 'packages', 'tooling'].flatMap((root) => sources(join(repositoryRoot, root)))
+    const elsewhere = sources(join(repositoryRoot, CLI_WORKSPACE))
       .map((path) => relative(repositoryRoot, path))
       .filter((path) => !implementations.has(path) && /\bdefineOperation\(/u.test(readFileSync(join(repositoryRoot, path), 'utf8')))
-      .filter((path) => !path.startsWith('tooling/daoyuan-ops-cli/src/kernel/'));
+      .filter((path) => !path.startsWith(`${CLI_WORKSPACE}/src/kernel/`));
     expect(elsewhere).toEqual([]);
   });
 

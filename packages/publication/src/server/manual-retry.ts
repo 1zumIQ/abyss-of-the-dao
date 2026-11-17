@@ -10,21 +10,23 @@ import {
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
+  type CommittedPublicationWorkflowStarter,
+} from '@daoyuan/publication/domain/attempt';
+import {
   publicationAttemptIdSchema,
+} from '@daoyuan/publication/domain/shared';
+import {
   releasePublicationIdSchema,
+} from '@daoyuan/publication/domain/release-publication';
+import {
   workshopPublicationRetryReceiptSchemaV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
-import {
-  readStatus,
-  registerManualRetry,
-} from './drizzle-persistence/attempt-lifecycle';
+import { registerManualRetry } from './drizzle-persistence/attempt-lifecycle';
 import type { RegisterManualPublicationRetryResult } from './persistence';
 import { unwrapPublicationPersistenceResult } from './publication-error';
-import { requirePublicationReviewAccess } from './publication-review-authorization';
-import type { CommittedPublicationWorkflowStarter } from './workflow-start';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -47,21 +49,14 @@ export async function registerWorkshopPublicationManualRetry(
   input: WorkshopPublicationRetryRequest,
 ): Promise<RegisterManualPublicationRetryResult> {
   requireWorkshopCapability(actor, 'review_mod');
-  const status = unwrapPublicationPersistenceResult(await readStatus(
-    transaction,
-    input.releasePublicationId,
-  ));
-  requirePublicationReviewAccess(actor, status.packageId);
-  return unwrapPublicationPersistenceResult(await registerManualRetry(transaction, {
+  return unwrapPublicationPersistenceResult(await registerManualRetry(transaction, actor, {
     releasePublicationId: input.releasePublicationId,
-    initiatedByProfileId: actor.profileId,
     attemptId: publicationAttemptIdSchema.parse(input.clientRequestId),
   }));
 }
 
 /**
- * Commits a manual retry, then starts its Workflow when the publication still
- * has a ready attempt. Replays redrive the same attempt idempotently.
+ * Commits a manual retry, then starts that attempt if it is still pending.
  */
 export async function retryWorkshopPublication(
   identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
@@ -76,9 +71,7 @@ export async function retryWorkshopPublication(
     (actor, transaction) => registerWorkshopPublicationManualRetry(actor, transaction, input),
     environment,
   );
-  if (registration.preparation.status === 'ready') {
-    await startWorkflow(input.releasePublicationId);
-  }
+  await startWorkflow({ releasePublicationId: input.releasePublicationId, attemptId: input.clientRequestId });
   try {
     return workshopPublicationRetryReceiptSchemaV1.parse({
       releasePublicationId: input.releasePublicationId,

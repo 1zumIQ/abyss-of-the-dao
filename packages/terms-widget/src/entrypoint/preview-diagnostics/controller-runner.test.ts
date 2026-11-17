@@ -68,13 +68,14 @@ function pendingIndexProbes(): AbortSignal[] {
 
 describe('runPreviewTermWidgetLoader', () => {
   it('records the failed initial load and coalesces retry clicks into one settled loader run', async () => {
-    seams.load.mockRejectedValueOnce(new Error('runtime unavailable'));
+    const unavailable = new Error('runtime unavailable');
+    seams.load.mockRejectedValueOnce(unavailable);
 
     await expect(runPreviewTermWidgetLoader({
       sourceWindow: window,
       runtimeUrl: 'https://cdn.example.test/widget.runtime.js',
       indexUrl: 'https://cdn.example.test/term-index/latest.json',
-    })).rejects.toThrow('runtime unavailable');
+    })).rejects.toBe(unavailable);
 
     expect(states).toContainEqual({ status: 'error', stages: ['loader'] });
     expect(retry).toBeTypeOf('function');

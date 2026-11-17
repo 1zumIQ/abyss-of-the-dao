@@ -39,13 +39,22 @@ function resolveModalCharacterAssetFromManifest(
   const route = Object.hasOwn(manifest.routes, name)
     ? manifest.routes[name]
     : undefined;
-  return route ? {
+  if (!route) return null;
+  // The aliases the latest version that has the character knows it by.
+  const latest = route.versionsWithCharacter.at(-1);
+  const aliases = latest
+    ? Object.entries(manifest.versions[latest].aliases)
+      .flatMap(([alias, canonical]) => (canonical === route.canonicalName ? [alias] : []))
+      .sort()
+    : [];
+  return {
     kind: 'missing-in-version',
     version,
     canonicalName: route.canonicalName,
     matchedBy: route.canonicalName === name ? 'name' : 'alias',
     versionsWithCharacter: route.versionsWithCharacter,
-  } : null;
+    aliases,
+  };
 }
 
 export function resolveModalCharacterAssetData(
@@ -53,16 +62,4 @@ export function resolveModalCharacterAssetData(
   rawName: string,
 ): ResolvedModalCharacterAssetData | null {
   return resolveModalCharacterAssetFromManifest(modalAssetsManifest, version, rawName);
-}
-
-export function getAllModalCharacterAssetRouteParams(): Array<{
-  version: VersionKey;
-  name: string;
-}> {
-  const canonicalNames = Object.entries(modalAssetsManifest.routes)
-    .filter(([name, route]) => name === route.canonicalName)
-    .map(([name]) => name);
-  return Object.keys(modalAssetsManifest.versions).flatMap((version) => (
-    canonicalNames.map((name) => ({ version: version as VersionKey, name }))
-  ));
 }

@@ -8,6 +8,7 @@ import {
 
 export {
   AuthConfigError,
+  readConsumerSubjectRuntimeConfig,
   readDpopConsumerRuntimeConfig,
   readAuthSessionRuntimeConfig,
   readDiscordOAuthRuntimeConfig,
@@ -26,11 +27,11 @@ export {
   setAuthCookie,
   setEmbedProbeCookie,
   setOAuthStateCookie,
-  decryptDiscordSessionToken,
   inspectRequestSession,
   readRequestSession,
   toAuthSessionResponse,
 } from '@daoyuan/auth/wiki/session';
+export { decryptDiscordSessionToken } from '@daoyuan/auth/session/server';
 export {
   isDiscordOAuthStartFormRequest,
 } from '@daoyuan/auth/wiki/discord-oauth';

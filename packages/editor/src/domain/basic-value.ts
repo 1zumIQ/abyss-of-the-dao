@@ -1,9 +1,9 @@
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import {
-  normalizedTextSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
 } from '@daoyuan/domain/mod-content/primitives';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 /** Author-editable package metadata shown and saved by the basic section. */

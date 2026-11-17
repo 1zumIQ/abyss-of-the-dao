@@ -2,8 +2,6 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
-export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT };
-
 export const WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE =
   '>=5.2.0 <6.0.0' as const;
 

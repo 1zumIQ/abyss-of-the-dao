@@ -29,15 +29,13 @@ import {
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
-import { jsSafeNonnegativeIntegerCheck } from './shared';
+import { jsSafeNonnegativeIntegerCheck, storedEntryResourceKindCheck } from './shared';
 
 // These are PostgreSQL invariants and intentionally stay local to the schema
 // boundary. The generated migration freezes the same V1 literals permanently.
 const WORKSHOP_IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
-const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 // The domain resource bound: the 3 MiB authoring entry budget plus the exact
 // 19-byte `,"contentVersion":N` tag a canonical resource adds to its entry.
 const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = 3 * 1024 * 1024 + 19;
@@ -59,9 +57,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   // Entry content is content-addressed: a ready upload either owns its planned
   // object or resolves to an equal live object already stored in the package.
   resolvedPrivateObjectId: uuid('resolved_private_object_id'),
-  leaseId: uuid('lease_id'),
-  leaseAcquiredAt: timestamp('lease_acquired_at', { withTimezone: true, mode: 'date' }),
-  attemptCount: integer('attempt_count').notNull().default(0),
   failureCode: text('failure_code'),
   uploadDeadlineAt: timestamp('upload_deadline_at', {
     withTimezone: true,
@@ -79,19 +74,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
-
-  check(
-    'workshop_upload_intents_lease_shape',
-    sql`(${table.leaseId} is null) = (${table.leaseAcquiredAt} is null)
-      and ((${table.state} = 'processing') = (${table.leaseId} is not null))
-      and (${table.leaseAcquiredAt} is null
-        or ${table.leaseAcquiredAt} < ${table.uploadDeadlineAt})`,
-  ),
-  check(
-    'workshop_upload_intents_attempt_count',
-    sql`${table.attemptCount} >= 0
-      and (${table.state} <> 'processing' or ${table.attemptCount} > 0)`,
-  ),
   check(
     'workshop_upload_intents_failure_shape',
     sql`((${table.state} = 'failed') = (${table.failureCode} is not null))
@@ -111,7 +93,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
         and ${table.declaredByteLength} between 1
           and ${sql.raw(String(WORKSHOP_IMAGE_UPLOAD_MAX_BYTES))}
         and ${table.declaredMediaType} in ('image/jpeg', 'image/png', 'image/webp'))
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and ${table.declaredByteLength} between 1
           and ${sql.raw(String(WORKSHOP_ENTRY_CONTENT_MAX_BYTES))}
         and ${table.declaredMediaType}
@@ -132,7 +114,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
         or (${table.state} in ('ready', 'attached', 'failed', 'expired')
           and ${table.reservedBytes} = 0)
       ))
-      or (${table.resourceKind} in ('regex_entry', 'script_entry') and (
+      or (${storedEntryResourceKindCheck(table.resourceKind)} and (
         (${table.state} = 'reserved'
           and ${table.reservedBytes} = ${table.declaredByteLength})
         or (${table.state} = 'processing'
@@ -145,7 +127,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     'workshop_upload_intents_resolved_object_shape',
     sql`((${table.resourceKind} = 'image'
         and ${table.resolvedPrivateObjectId} is null)
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and (${table.state} not in ('ready', 'attached')
           or ${table.resolvedPrivateObjectId} is not null)
         and (${table.state} not in ('reserved', 'processing')
@@ -162,7 +144,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
       and ((${table.resourceKind} = 'image'
           and ((${table.state} = 'attached') = (${table.attachedAssetId} is not null))
           and ${table.attachedEntryId} is null)
-        or (${table.resourceKind} in ('regex_entry', 'script_entry')
+        or (${storedEntryResourceKindCheck(table.resourceKind)}
           and ((${table.state} = 'attached') = (${table.attachedEntryId} is not null))
           and ${table.attachedAssetId} is null))) is true`,
   ),
@@ -171,7 +153,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     // Entry uploads stay open until their import attaches them; only the
     // maintenance backfill's synthetic entry uploads stay open a day.
     sql`(${table.uploadDeadlineAt} = ${table.createdAt} + interval '3 minutes'
-        or (${table.resourceKind} in ('regex_entry', 'script_entry')
+        or (${storedEntryResourceKindCheck(table.resourceKind)}
           and (${table.uploadDeadlineAt} = ${table.createdAt} + interval '1 hour'
             or ${table.uploadDeadlineAt} = ${table.createdAt} + interval '24 hours')))
       and (${table.readyAt} is null
@@ -239,55 +221,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     .where(sql`${table.state} in ('reserved', 'processing', 'ready')`),
 ]);
 
-/**
- * Fixed database-backed permits bound one-to-one to normalization leases.
- *
- * Slot ordinals turn both limits into unique constraints, so independent
- * function instances cannot over-admit work after reading the same capacity
- * snapshot. Capacity is reclaimed from the parent upload intent's absolute
- * deadline, so permits do not introduce a second lifetime policy.
- */
-export const workshopImageNormalizationPermits = pgTable(
-  'workshop_image_normalization_permits',
-  {
-    permitId: uuid('permit_id').primaryKey(),
-    uploadIntentId: uuid('upload_intent_id').notNull(),
-    ownerProfileId: uuid('owner_profile_id').notNull(),
-    environment: workshopBlobEnvironment('environment').notNull(),
-    globalSlot: smallint('global_slot').notNull(),
-    ownerSlot: smallint('owner_slot').notNull(),
-    acquiredAt: timestamp('acquired_at', { withTimezone: true, mode: 'date' }).notNull(),
-  },
-  (table) => [
-    check(
-      'workshop_image_normalization_permits_global_slot',
-      sql`${table.globalSlot} between 1
-        and ${sql.raw(String(WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY))}`,
-    ),
-    check(
-      'workshop_image_normalization_permits_owner_slot',
-      sql`${table.ownerSlot} between 1
-        and ${sql.raw(String(WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY))}`,
-    ),
-    foreignKey({
-      name: 'workshop_image_normalization_permits_intent_fk',
-      columns: [table.uploadIntentId],
-      foreignColumns: [workshopImageUploadIntents.uploadIntentId],
-    }).onDelete('cascade'),
-    foreignKey({
-      name: 'workshop_image_normalization_permits_owner_fk',
-      columns: [table.ownerProfileId],
-      foreignColumns: [workshopPublisherProfiles.profileId],
-    }).onDelete('restrict'),
-    unique('workshop_image_normalization_permits_intent_unique')
-      .on(table.uploadIntentId),
-    unique('workshop_image_normalization_permits_global_slot_unique')
-      .on(table.environment, table.globalSlot),
-    unique('workshop_image_normalization_permits_owner_slot_unique')
-      .on(table.environment, table.ownerProfileId, table.ownerSlot),
-  ],
-);
-
 export const workshopPrivateImageObjects = pgTable('workshop_private_image_objects', {
   privateObjectId: uuid('private_object_id').primaryKey(),
   sourceUploadIntentId: uuid('source_upload_intent_id').notNull(),
@@ -314,21 +247,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   mutableReferenceCount: integer('mutable_reference_count').notNull().default(0),
   unreferencedAt: timestamp('unreferenced_at', { withTimezone: true, mode: 'date' }),
   pendingDeleteAt: timestamp('pending_delete_at', { withTimezone: true, mode: 'date' }),
-  deleteLeaseId: uuid('delete_lease_id'),
-  deleteLeaseAcquiredAt: timestamp('delete_lease_acquired_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  deleteLeaseExpiresAt: timestamp('delete_lease_expires_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  deleteAttemptCount: integer('delete_attempt_count').notNull().default(0),
   deleteFailureCode: text('delete_failure_code'),
-  deleteNextAttemptAt: timestamp('delete_next_attempt_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
   quotaReleasedAt: timestamp('quota_released_at', { withTimezone: true, mode: 'date' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
@@ -358,7 +277,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
         and split_part(${table.pathname}, '/', 6) = ${table.privateObjectId}::text
         and split_part(${table.pathname}, '/', 7) = ${table.sha256} || '.webp'
         and split_part(${table.pathname}, '/', 8) = '')
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and ${table.pathname} = 'packages/' || ${table.packageRecordId}::text
           || '/entry-content/' || ${table.sha256} || '.json')) is true`,
   ),
@@ -377,7 +296,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
           ~ ('^data:image/webp' || chr(59)
             || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')
         and ${table.entryContentVersion} is null)
-      or (${table.resourceKind} in ('regex_entry', 'script_entry')
+      or (${storedEntryResourceKindCheck(table.resourceKind)}
         and ${table.mimeType} = ${sql.raw(`'${WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE}'`)}
         and ${table.normalizerVersion} = ${sql.raw(`'${WORKSHOP_ENTRY_CONTENT_PROFILE}'`)}
         and ${table.width} is null
@@ -422,28 +341,11 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
         = (${table.deletedAt} is not null))`,
   ),
   check(
-    'workshop_private_images_delete_lease_shape',
-    sql`(${table.deleteLeaseId} is null) = (${table.deleteLeaseAcquiredAt} is null)
-      and (${table.deleteLeaseId} is null) = (${table.deleteLeaseExpiresAt} is null)
-      and (${table.deleteLeaseId} is null
-        or ${table.state} = 'pending_delete')
-      and (${table.deleteLeaseExpiresAt} is null
-        or ${table.deleteLeaseExpiresAt} > ${table.deleteLeaseAcquiredAt})`,
-  ),
-  check(
-    'workshop_private_images_delete_attempt_shape',
-    sql`${table.deleteAttemptCount} >= 0
-      and (${table.deleteLeaseId} is null or ${table.deleteAttemptCount} > 0)
-      and (${table.state} in ('pending_delete', 'deleted')
-        or ${table.deleteAttemptCount} = 0)
-      and (${table.state} <> 'deleted'
-        or ${table.deleteAttemptCount} > 0)
-      and (${table.deleteFailureCode} is null or (
-        ${table.state} = 'pending_delete'
-        and ${table.deleteFailureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$'
-      ))
-      and ((${table.state} = 'pending_delete')
-        = (${table.deleteNextAttemptAt} is not null))`,
+    'workshop_private_images_delete_failure_shape',
+    sql`${table.deleteFailureCode} is null or (
+      ${table.state} = 'pending_delete'
+      and ${table.deleteFailureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$'
+    )`,
   ),
   check(
     'workshop_private_images_quota_release_shape',
@@ -456,12 +358,6 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
       and (${table.unreferencedAt} is null or ${table.unreferencedAt} >= ${table.createdAt})
       and (${table.pendingDeleteAt} is null
         or ${table.pendingDeleteAt} >= coalesce(${table.unreferencedAt}, ${table.createdAt}))
-      and (${table.deleteLeaseAcquiredAt} is null
-        or ${table.deleteLeaseAcquiredAt} >= ${table.pendingDeleteAt})
-      and (${table.deleteNextAttemptAt} is null
-        or ${table.deleteNextAttemptAt} >= ${table.pendingDeleteAt})
-      and (${table.deleteLeaseAcquiredAt} is null
-        or ${table.deleteLeaseAcquiredAt} >= ${table.deleteNextAttemptAt})
       and (${table.quotaReleasedAt} is null
         or ${table.quotaReleasedAt} >= ${table.createdAt})
       and (${table.deletedAt} is null
@@ -512,8 +408,8 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   index('workshop_private_images_gc_idx')
     .on(table.unreferencedAt)
     .where(sql`${table.state} = 'active' and ${table.referenceCount} = 0`),
-  index('workshop_private_images_delete_lease_idx')
-    .on(table.deleteNextAttemptAt, table.deleteLeaseExpiresAt)
+  index('workshop_private_images_pending_delete_idx')
+    .on(table.pendingDeleteAt)
     .where(sql`${table.state} = 'pending_delete'`),
 ]);
 
@@ -588,7 +484,7 @@ export const workshopDraftEntryContentReferences = pgTable(
     }),
     check(
       'workshop_draft_entry_content_references_kind',
-      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+      sql`${storedEntryResourceKindCheck(table.resourceKind)}`,
     ),
     foreignKey({
       name: 'workshop_draft_entry_content_draft_fk',

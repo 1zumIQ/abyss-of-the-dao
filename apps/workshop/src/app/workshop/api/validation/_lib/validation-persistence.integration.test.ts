@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  authoringDraftCodec,
-  authoringDraftDataSchema,
-} from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
@@ -12,7 +9,7 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -36,16 +33,13 @@ import {
   workshopUnpublishedQuotaAllocations,
   workshopValidationRuns,
 } from '@daoyuan/database/workshop/schema';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
   inLoggedTransaction,
   type QueryLogEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
-import { createDrizzleWorkshopWorkflowDispatchPersistence } from '@/platform/workflow-dispatch/persistence';
 import { asc, eq } from 'drizzle-orm';
 
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
@@ -56,9 +50,11 @@ import {
 } from '@daoyuan/validation/server/canonical';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
-import type { ClaimedValidationRun } from '@daoyuan/validation/server/persistence';
-import { createWorkshopValidationRecoveryService } from '@daoyuan/validation/server/recovery';
-import { createWorkshopValidationService } from '@daoyuan/validation/server/service';
+import type { ActiveValidationRun } from '@daoyuan/validation/server/persistence';
+import {
+  createWorkshopValidationReconciler,
+  isValidationWorkflowStartPending,
+} from '@daoyuan/validation/server/workflow-start';
 import { encodeValidatedSnapshotSubmissionCandidate } from '@daoyuan/validation/server/submission-projection';
 import {
   createValidTrustedCatalog,
@@ -74,22 +70,15 @@ import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-d
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
-const workflowRunId = 'validation:test-run';
-const secondRecoveryRunId = '01890d57-02d8-7cc1-98a1-123456789ae1';
-const secondRecoveryWorkflowRunId = 'validation:second-observation';
-const staleClaimToken = '01890d57-02d8-7cc1-98a1-123456789aa2';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789aa3';
 const usedAssetId = '01890d57-02d8-7cc1-98a1-123456789aa4';
 const usedObjectId = '01890d57-02d8-7cc1-98a1-123456789aa5';
 const usedIntentId = '01890d57-02d8-7cc1-98a1-123456789aa6';
 const usedClientRequestId = '01890d57-02d8-7cc1-98a1-123456789aa7';
-const usedLeaseId = '01890d57-02d8-7cc1-98a1-123456789aa8';
 const unusedAssetId = '01890d57-02d8-7cc1-98a1-123456789aa9';
 const unusedObjectId = '01890d57-02d8-7cc1-98a1-123456789aba';
 const unusedIntentId = '01890d57-02d8-7cc1-98a1-123456789abb';
 const unusedClientRequestId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const unusedLeaseId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const quotaFillerPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
 const quotaFillerWorkItemId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const quotaFillerDraftId = '01890d57-02d8-7cc1-98a1-123456789ac2';
@@ -240,30 +229,28 @@ async function prepareOwnerRun(
   }, runtimePersistence));
 }
 
-async function claimOwnerRun(token = claimToken) {
-  return inTransaction((transaction) => persistence.claimRun(
+async function beginOwnerExecution() {
+  return inTransaction((transaction) => persistence.beginExecution(
     transaction,
     validationTestIds.validationRunId,
-    workflowRunId,
-    token,
   ));
 }
 
-async function executePassingClaim(activeClaim: ClaimedValidationRun) {
+async function executePassingExecution(execution: ActiveValidationRun) {
   const report = await runValidationRuleset({
-    validationRunId: activeClaim.claim.validationRunId,
-    snapshotId: activeClaim.snapshotId,
-    snapshotHash: activeClaim.snapshotHash,
-    snapshot: activeClaim.snapshot,
+    validationRunId: execution.validationRunId,
+    snapshotId: execution.snapshotId,
+    snapshotHash: execution.snapshotHash,
+    snapshot: execution.snapshot,
     registry: activeWorkshopValidationRuleset,
     entryContent: createTestEntryContentStore().resolver,
   });
   const candidate = encodeValidatedSnapshotSubmissionCandidate({
-    validationRunId: activeClaim.claim.validationRunId,
-    snapshotId: activeClaim.snapshotId,
-    snapshotHash: activeClaim.snapshotHash,
-    rulesetVersion: activeClaim.rulesetVersion,
-    snapshot: activeClaim.snapshot,
+    validationRunId: execution.validationRunId,
+    snapshotId: execution.snapshotId,
+    snapshotHash: execution.snapshotHash,
+    rulesetVersion: execution.rulesetVersion,
+    snapshot: execution.snapshot,
     report,
   });
   if (!candidate.success) throw new Error('Expected a passing submission candidate');
@@ -276,87 +263,25 @@ function readOwnerRun() {
   }));
 }
 
-async function expireRunClaimAndDeadline(
-  validationRunId: string,
-  executionAttemptCount = 1,
-): Promise<void> {
-  await testDatabase.database.exec(`
-    alter table workshop_validation_runs disable trigger user;
-  `);
+async function expireRunDeadline(): Promise<void> {
+  // Age the fixture without sleeping or changing the production clock.
+  await testDatabase.database.exec('alter table workshop_validation_runs disable trigger user');
   try {
     await testDatabase.database.query(`
       update workshop_validation_runs
-      set created_at = statement_timestamp() - interval '20 minutes',
-          started_at = statement_timestamp() - interval '19 minutes',
-          deadline_at = statement_timestamp() - interval '17 minutes',
-          claim_acquired_at = statement_timestamp() - interval '10 minutes',
-          claim_expires_at = statement_timestamp() - interval '9 minutes 15 seconds',
-          claim_generation = $2,
-          attempt_count = $2
-      where validation_run_id = $1
-    `, [validationRunId, executionAttemptCount]);
-  } finally {
-    await testDatabase.database.exec(`
-      alter table workshop_validation_runs enable trigger user;
-    `);
-  }
-}
-
-async function elapseRecoveryCooldown(
-  validationRunId = validationTestIds.validationRunId,
-): Promise<void> {
-  await testDatabase.database.exec(`
-    alter table workshop_validation_runs disable trigger user;
-  `);
-  try {
-    await testDatabase.database.query(`
-      update workshop_validation_runs
-      set recovery_observed_at = date_trunc(
-        'milliseconds', statement_timestamp() - interval '6 minutes'
-      )
-      where validation_run_id = $1
-    `, [validationRunId]);
-  } finally {
-    await testDatabase.database.exec(`
-      alter table workshop_validation_runs enable trigger user;
-    `);
-  }
-}
-
-function validationRecoveryService() {
-  const executionService = createWorkshopValidationService({
-    persistence,
-    catalog: catalogPort(),
-    registry: activeWorkshopValidationRuleset,
-    runTransaction: inTransaction,
-    generateId: () => staleClaimToken,
-    createEntryContentResolver: () => createTestEntryContentStore().resolver,
-  });
-  return createWorkshopValidationRecoveryService({
-    bindings: {
-      runDatabaseOperation: testDatabase.execute,
-      resolveCatalogCacheNamespace: () => 'validation-recovery-test',
-      readMaterializedDraft: readMaterializedAuthoringDraft,
-    },
-    settleExhaustedRecoveryClaim: executionService.settleExhaustedRecoveryClaim,
-  });
-}
-
-async function ageValidationDispatchAcknowledgement(): Promise<void> {
-  await testDatabase.database.exec(`
-    alter table workshop_validation_runs disable trigger user;
-  `);
-  try {
-    await testDatabase.database.query(`
-      update workshop_validation_runs
-      set dispatch_acknowledged_at = statement_timestamp() - interval '31 seconds'
+      set created_at = statement_timestamp() - interval '4 minutes',
+          started_at = case when started_at is not null
+            then statement_timestamp() - interval '3 minutes 30 seconds' end,
+          deadline_at = statement_timestamp() - interval '1 minute'
       where validation_run_id = $1
     `, [validationTestIds.validationRunId]);
   } finally {
-    await testDatabase.database.exec(`
-      alter table workshop_validation_runs enable trigger user;
-    `);
+    await testDatabase.database.exec('alter table workshop_validation_runs enable trigger user');
   }
+}
+
+function validationReconciler() {
+  return createWorkshopValidationReconciler({ runDatabaseOperation: testDatabase.execute });
 }
 
 async function installActivePrivateAsset(input: Readonly<{
@@ -364,7 +289,6 @@ async function installActivePrivateAsset(input: Readonly<{
   privateObjectId: string;
   uploadIntentId: string;
   clientRequestId: string;
-  leaseId: string;
   sha256: string;
 }>): Promise<void> {
   const blobId = `sha256:${input.sha256}`;
@@ -385,8 +309,7 @@ async function installActivePrivateAsset(input: Readonly<{
     );
     update workshop_image_upload_intents
     set state = 'processing', reserved_bytes = 8388608,
-        lease_id = '${input.leaseId}', lease_acquired_at = statement_timestamp(),
-        attempt_count = 1, updated_at = statement_timestamp()
+        updated_at = statement_timestamp()
     where upload_intent_id = '${input.uploadIntentId}';
     update workshop_profile_usage
     set private_blob_reserved_bytes = private_blob_reserved_bytes - 4096
@@ -416,8 +339,7 @@ async function installActivePrivateAsset(input: Readonly<{
         updated_at = statement_timestamp()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', lease_id = null, lease_acquired_at = null,
-        ready_at = statement_timestamp(),
+    set state = 'ready', ready_at = statement_timestamp(),
         updated_at = statement_timestamp()
     where upload_intent_id = '${input.uploadIntentId}';
     commit;
@@ -491,13 +413,6 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const snapshot = createValidStoredValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
-    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
-    const claim = await inTransaction((transaction) => dispatch.claimValidation(
-      transaction,
-      validationTestIds.validationRunId,
-    ));
-    if (claim === null) throw new Error('Expected a validation dispatch claim');
-
     const reportWithoutFailureCode = {
       schemaVersion: 1,
       data: {
@@ -520,9 +435,6 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(testDatabase.database.query(`
       update workshop_validation_runs
       set status = 'failed',
-        dispatch_lease_token = null,
-        dispatch_lease_expires_at = null,
-        dispatch_updated_at = statement_timestamp(),
         report_envelope = $1::jsonb,
         report_hash = $2,
         completed_at = statement_timestamp(),
@@ -541,74 +453,47 @@ describe('Drizzle Workshop validation persistence', () => {
     });
   });
 
-  it('truthfully fails a queued run when its claimed Workflow start fails', async () => {
+  it('settles an expired queued run with no execution start', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const snapshot = createValidStoredValidationSnapshot();
-    const { snapshotHash } = encodeValidationSnapshot(snapshot);
-    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
-    const claim = await inTransaction((transaction) => dispatch.claimValidation(
-      transaction,
-      validationTestIds.validationRunId,
-    ));
-    if (claim === null) throw new Error('Expected a validation dispatch claim');
+    const reconciler = validationReconciler();
+    const [queued] = await reconciler.listUnsettled();
+    if (!queued) throw new Error('Expected a queued validation run');
 
-    await expect(inTransaction((transaction) => dispatch.failValidation(
-      transaction,
-      claim,
-      {
-        code: 'provider_temporarily_unavailable',
-        classification: 'transient_provider',
-        retryable: true,
-      },
-    ))).resolves.toBe(true);
-
+    await expect(reconciler.settleTerminal(queued, 'deadline')).resolves.toBe(false);
+    await expireRunDeadline();
+    await expect(isValidationWorkflowStartPending(testDatabase.execute, queued.validationRunId))
+      .resolves.toBe(false);
+    await expect(beginOwnerExecution()).resolves.toMatchObject({ ok: true, value: { kind: 'obsolete' } });
+    const [expired] = await reconciler.listUnsettled();
+    if (!expired) throw new Error('Expected an expired validation run');
+    await expect(reconciler.settleTerminal(expired, 'deadline')).resolves.toBe(true);
+    await expect(reconciler.settleTerminal(expired, 'deadline')).resolves.toBe(false);
     await expect(readOwnerRun()).resolves.toMatchObject({
       ok: true,
       value: {
         status: 'failed',
         startedAt: null,
-        completedAt: expect.any(Date),
-        report: {
-          validationRunId: validationTestIds.validationRunId,
-          snapshotId: validationTestIds.snapshotId,
-          draftId: validationTestIds.draftId,
-          revision: 7,
-          sourceDraftHash: snapshot.sourceDraftHash,
-          snapshotHash,
-          catalogHash: snapshot.catalogHash,
-          rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-          status: 'failed',
-          failure: {
-            code: 'workflow_start_failed',
-            retryable: true,
-          },
-        },
+        report: { failure: { code: 'workflow_start_failed' } },
       },
     });
-    await expect(testDatabase.database.query<{ active_count: number }>(`
-      select count(*)::int as active_count
-      from workshop_validation_runs
-      where created_by_profile_id = $1
-        and status in ('queued', 'running')
-    `, [profileId])).resolves.toMatchObject({ rows: [{ active_count: 0 }] });
   });
 
   it('rejects a Workflow start failure after execution has begun', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const claimed = await claimOwnerRun();
-    if (!claimed.ok || claimed.value.kind !== 'claimed') {
-      throw new Error('Expected claimed validation run');
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') {
+      throw new Error('Expected active validation run');
     }
-    const activeClaim = claimed.value.value;
+    const execution = started.value.value;
     const report = validationExecutionReportDataSchemaV1.parse({
-      validationRunId: activeClaim.claim.validationRunId,
-      snapshotId: activeClaim.snapshotId,
-      draftId: activeClaim.snapshot.draftId,
-      revision: activeClaim.snapshot.revision,
-      sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
-      snapshotHash: activeClaim.snapshotHash,
-      catalogHash: activeClaim.snapshot.catalogHash,
-      rulesetVersion: activeClaim.rulesetVersion,
+      validationRunId: execution.validationRunId,
+      snapshotId: execution.snapshotId,
+      draftId: execution.snapshot.draftId,
+      revision: execution.snapshot.revision,
+      sourceDraftHash: execution.snapshot.sourceDraftHash,
+      snapshotHash: execution.snapshotHash,
+      catalogHash: execution.snapshot.catalogHash,
+      rulesetVersion: execution.rulesetVersion,
       status: 'failed',
       failure: {
         code: 'workflow_start_failed',
@@ -620,7 +505,7 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(inTransaction((transaction) => persistence.finalizeRun(
       transaction,
       {
-        execution: activeClaim,
+        execution,
         report,
       },
     ))).resolves.toEqual({
@@ -635,21 +520,10 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('fails closed when a start-failure report has an execution start time', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
-    const claim = await inTransaction((transaction) => dispatch.claimValidation(
-      transaction,
-      validationTestIds.validationRunId,
-    ));
-    if (claim === null) throw new Error('Expected a validation dispatch claim');
-    await expect(inTransaction((transaction) => dispatch.failValidation(
-      transaction,
-      claim,
-      {
-        code: 'provider_temporarily_unavailable',
-        classification: 'transient_provider',
-        retryable: true,
-      },
-    ))).resolves.toBe(true);
+    const reconciler = validationReconciler();
+    const [queued] = await reconciler.listUnsettled();
+    if (!queued) throw new Error('Expected a queued validation run');
+    await expect(reconciler.settleTerminal(queued, 'workflow_terminal')).resolves.toBe(true);
 
     await testDatabase.database.exec(`
       alter table workshop_validation_runs disable trigger user;
@@ -677,473 +551,91 @@ describe('Drizzle Workshop validation persistence', () => {
     });
   });
 
-  it('does not overwrite a Workflow first-step winner with a start failure', async () => {
+  it('fences reconciliation and a late execution against each other', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
-    const dispatchClaim = await inTransaction(
-      (transaction) => dispatch.claimValidation(
-        transaction,
-        validationTestIds.validationRunId,
-      ),
-    );
-    if (dispatchClaim === null) throw new Error('Expected a validation dispatch claim');
+    const reconciler = validationReconciler();
+    const [queued] = await reconciler.listUnsettled();
+    if (!queued) throw new Error('Expected a queued validation run');
+    await expect(isValidationWorkflowStartPending(testDatabase.execute, queued.validationRunId))
+      .resolves.toBe(true);
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
+    await expect(isValidationWorkflowStartPending(testDatabase.execute, queued.validationRunId))
+      .resolves.toBe(false);
+    await expect(reconciler.settleTerminal(queued, 'workflow_terminal')).resolves.toBe(false);
 
-    await expect(claimOwnerRun()).resolves.toMatchObject({
+    const [running] = await reconciler.listUnsettled();
+    if (!running) throw new Error('Expected a running validation run');
+    await expect(reconciler.settleTerminal(running, 'workflow_terminal')).resolves.toBe(true);
+    await expect(reconciler.settleTerminal(running, 'workflow_terminal')).resolves.toBe(false);
+
+    // An execution that outlived its settlement reads the recorded result.
+    const { report } = await executePassingExecution(execution);
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      execution,
+      report,
+    }))).resolves.toMatchObject({ ok: true, value: { status: 'failed' } });
+    await expect(beginOwnerExecution()).resolves.toMatchObject({
       ok: true,
-      value: { kind: 'claimed' },
+      value: { kind: 'settled', run: { status: 'failed' } },
     });
-    await expect(inTransaction((transaction) => dispatch.failValidation(
-      transaction,
-      dispatchClaim,
-      {
-        code: 'provider_temporarily_unavailable',
-        classification: 'transient_provider',
-        retryable: true,
-      },
-    ))).resolves.toBe(false);
-
     await expect(readOwnerRun()).resolves.toMatchObject({
       ok: true,
       value: {
-        status: 'running',
+        status: 'failed',
         startedAt: expect.any(Date),
-        report: null,
+        report: { failure: { code: 'rule_execution_failed' } },
       },
     });
   });
 
-  it('re-drives an acknowledged queued run after the handoff fence expires', async () => {
+  it('rejects a passing report after the database deadline and settles the current execution', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
-    const initial = await inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ));
-    if (initial === null) throw new Error('Expected the initial dispatch claim');
-    expect(initial).toMatchObject({
-      dispatchAttemptCount: 1,
-      expectedWorkflowRunId: null,
-      work: {
-        kind: 'validation',
-        validationRunId: validationTestIds.validationRunId,
-        dispatchId: initial.leaseToken,
-      },
-    });
-    await expect(inTransaction((transaction) => dispatch.acknowledgeValidation(
-      transaction,
-      initial,
-      'validation-provider-a',
-    ))).resolves.toEqual({ status: 'acknowledged' });
-    await expect(inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ))).resolves.toBeNull();
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
+    const { report } = await executePassingExecution(execution);
 
-    await ageValidationDispatchAcknowledgement();
-    const firstRedrive = await inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ));
-    if (firstRedrive === null) throw new Error('Expected a stale ACK redrive');
-    expect(firstRedrive).toMatchObject({
-      dispatchAttemptCount: 2,
-      expectedWorkflowRunId: 'validation-provider-a',
-      work: {
-        kind: 'validation',
-        dispatchId: firstRedrive.leaseToken,
-      },
-    });
-    expect(firstRedrive.leaseToken).not.toBe(initial.leaseToken);
-
-    await expect(inTransaction((transaction) => dispatch.failValidation(
-      transaction,
-      firstRedrive,
-      {
-        code: 'provider_temporarily_unavailable',
-        classification: 'transient_provider',
-        retryable: true,
-      },
-    ))).resolves.toBe(true);
-    await expect(testDatabase.database.query<{
-      status: string;
-      workflow_run_id: string | null;
-      dispatch_lease_token: string | null;
-    }>(`
-      select status, workflow_run_id, dispatch_lease_token
-      from workshop_validation_runs
-      where validation_run_id = $1
-    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
-      rows: [{
-        status: 'queued',
-        workflow_run_id: 'validation-provider-a',
-        dispatch_lease_token: null,
-      }],
-    });
-
-    const replacement = await inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ));
-    if (replacement === null) throw new Error('Expected the replacement dispatch');
-    await expect(inTransaction((transaction) => dispatch.acknowledgeValidation(
-      transaction,
-      replacement,
-      'validation-provider-b',
-    ))).resolves.toEqual({ status: 'acknowledged' });
-
-    await expect(inTransaction((transaction) => persistence.claimRun(
-      transaction,
-      validationTestIds.validationRunId,
-      'validation-provider-a',
-      staleClaimToken,
-    ))).resolves.toMatchObject({ ok: true, value: { kind: 'busy' } });
-    await expect(inTransaction((transaction) => persistence.claimRun(
-      transaction,
-      validationTestIds.validationRunId,
-      'validation-provider-b',
-      claimToken,
-    ))).resolves.toMatchObject({
-      ok: true,
-      value: {
-        kind: 'claimed',
-        value: { claim: { workflowRunId: 'validation-provider-b' } },
-      },
-    });
-    await expect(inTransaction((transaction) => persistence.claimRun(
-      transaction,
-      validationTestIds.validationRunId,
-      'validation-provider-a',
-      staleClaimToken,
-    ))).resolves.toMatchObject({ ok: true, value: { kind: 'busy' } });
-  });
-
-  it('lets an acknowledged Workflow first step win a concurrent redrive', async () => {
-    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
-    const initial = await inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ));
-    if (initial === null) throw new Error('Expected the initial dispatch claim');
-    await expect(inTransaction((transaction) => dispatch.acknowledgeValidation(
-      transaction,
-      initial,
-      'validation-provider-a',
-    ))).resolves.toEqual({ status: 'acknowledged' });
-    await ageValidationDispatchAcknowledgement();
-    const redrive = await inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ));
-    if (redrive === null) throw new Error('Expected a stale ACK redrive');
-
-    await expect(inTransaction((transaction) => persistence.claimRun(
-      transaction,
-      validationTestIds.validationRunId,
-      'validation-provider-a',
-      claimToken,
-    ))).resolves.toMatchObject({ ok: true, value: { kind: 'claimed' } });
-    await expect(inTransaction((transaction) => dispatch.acknowledgeValidation(
-      transaction,
-      redrive,
-      'validation-provider-b',
-    ))).resolves.toEqual({ status: 'lost' });
-    await expect(testDatabase.database.query<{
-      status: string;
-      workflow_run_id: string;
-    }>(`
-      select status, workflow_run_id
-      from workshop_validation_runs
-      where validation_run_id = $1
-    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
-      rows: [{
-        status: 'running',
-        workflow_run_id: 'validation-provider-a',
-      }],
-    });
-  });
-
-  it('terminalizes an acknowledged run when its redrive reaches the aggregate deadline', async () => {
-    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
-    const initial = await inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ));
-    if (initial === null) throw new Error('Expected the initial dispatch claim');
-    await expect(inTransaction((transaction) => dispatch.acknowledgeValidation(
-      transaction,
-      initial,
-      'validation-provider-stalled',
-    ))).resolves.toEqual({ status: 'acknowledged' });
-
-    await testDatabase.database.exec(`
-      alter table workshop_validation_runs disable trigger user;
-    `);
-    try {
-      await testDatabase.database.query(`
-        update workshop_validation_runs
-        set created_at = statement_timestamp() - interval '181 seconds',
-          deadline_at = statement_timestamp() - interval '1 second'
-        where validation_run_id = $1
-      `, [validationTestIds.validationRunId]);
-    } finally {
-      await testDatabase.database.exec(`
-        alter table workshop_validation_runs enable trigger user;
-      `);
-    }
-
-    const redrive = await inTransaction((transaction) => (
-      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
-    ));
-    if (redrive === null) throw new Error('Expected the deadline redrive claim');
-    await expect(inTransaction((transaction) => dispatch.failValidation(
-      transaction,
-      redrive,
-      {
-        code: 'provider_temporarily_unavailable',
-        classification: 'transient_provider',
-        retryable: true,
-      },
-    ))).resolves.toBe(true);
+    await expireRunDeadline();
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      execution,
+      report,
+    }))).resolves.toMatchObject({ ok: false });
+    const reconciler = validationReconciler();
+    const [overdue] = await reconciler.listUnsettled();
+    if (!overdue) throw new Error('Expected an overdue validation run');
+    await expect(reconciler.settleTerminal(overdue, 'deadline')).resolves.toBe(true);
     await expect(readOwnerRun()).resolves.toMatchObject({
       ok: true,
-      value: {
-        status: 'failed',
-        startedAt: null,
-        report: {
-          status: 'failed',
-          failure: {
-            code: 'workflow_start_failed',
-            retryable: true,
-          },
-        },
-      },
-    });
-    await expect(testDatabase.database.query<{
-      workflow_run_id: string | null;
-      dispatch_acknowledged_at: Date | null;
-    }>(`
-      select workflow_run_id, dispatch_acknowledged_at
-      from workshop_validation_runs
-      where validation_run_id = $1
-    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
-      rows: [{
-        workflow_run_id: null,
-        dispatch_acknowledged_at: null,
-      }],
-    });
-  });
-
-  it('claims one bounded restart at a time and settles an exhausted overdue run once', async () => {
-    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    await expect(claimOwnerRun()).resolves.toMatchObject({
-      ok: true,
-      value: { kind: 'claimed' },
-    });
-    const recovery = validationRecoveryService();
-    await expect(recovery.listExpiredValidationWorkflowRuns()).resolves.toEqual([]);
-    await expireRunClaimAndDeadline(validationTestIds.validationRunId, 3);
-
-    for (let expectedAttempt = 1; expectedAttempt <= 3; expectedAttempt += 1) {
-      const [candidate] = await recovery.listExpiredValidationWorkflowRuns();
-      if (!candidate) throw new Error('Expected an expired validation run');
-      const [first, concurrent] = await Promise.all([
-        recovery.claimExpiredValidationWorkflowRun(candidate),
-        recovery.claimExpiredValidationWorkflowRun(candidate),
-      ]);
-      expect([first.kind, concurrent.kind].sort()).toEqual(['lost', 'restart']);
-      const restart = first.kind === 'restart' ? first : concurrent;
-      if (restart.kind !== 'restart') throw new Error('Expected one restart claim');
-      expect(restart.recoveryAttemptCount).toBe(expectedAttempt);
-      await expect(recovery.listExpiredValidationWorkflowRuns()).resolves.toEqual([]);
-      await elapseRecoveryCooldown();
-    }
-
-    const [exhaustedCandidate] = await recovery.listExpiredValidationWorkflowRuns();
-    if (!exhaustedCandidate) throw new Error('Expected an exhausted validation run');
-    const exhausted = await recovery.claimExpiredValidationWorkflowRun(
-      exhaustedCandidate,
-    );
-    expect(exhausted.kind).toBe('settle_exhausted');
-    if (exhausted.kind !== 'settle_exhausted') {
-      throw new Error('Expected the exhausted recovery claim');
-    }
-    const settled = await recovery.settleExhaustedValidationWorkflowRun(exhausted);
-    expect(settled).toMatchObject({
-      kind: 'settled',
-      run: {
-        status: 'failed',
-        report: {
-          failure: {
-            code: 'rule_execution_timed_out',
-            retryable: false,
-          },
-        },
-      },
-    });
-    const [persisted] = await testDatabase.database.query<{
-      status: string;
-      report_hash: string;
-      recovery_attempt_count: number;
-    }>(`
-      select status, report_hash, recovery_attempt_count
-      from workshop_validation_runs
-      where validation_run_id = $1
-    `, [validationTestIds.validationRunId]).then((result) => result.rows);
-    expect(persisted).toMatchObject({
-      status: 'failed',
-      recovery_attempt_count: 3,
-    });
-    expect(persisted?.report_hash).toMatch(/^[0-9a-f]{64}$/);
-    await expect(claimOwnerRun(staleClaimToken)).resolves.toMatchObject({
-      ok: true,
-      value: {
-        kind: 'settled',
-        run: {
-          status: 'failed',
-          reportHash: persisted?.report_hash,
-        },
-      },
-    });
-    await expect(recovery.settleExhaustedValidationWorkflowRun(exhausted))
-      .resolves.toEqual({ kind: 'lost' });
-    const [replayed] = await testDatabase.database.query<{ report_hash: string }>(`
-      select report_hash from workshop_validation_runs where validation_run_id = $1
-    `, [validationTestIds.validationRunId]).then((result) => result.rows);
-    expect(replayed?.report_hash).toBe(persisted?.report_hash);
-  });
-
-  it('rotates a bounded recovery scan past repeatedly observed active runs', async () => {
-    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    await expect(claimOwnerRun()).resolves.toMatchObject({
-      ok: true,
-      value: { kind: 'claimed' },
-    });
-    await inTransaction(async (transaction) => {
-      await transaction.insert(workshopValidationRuns).values({
-        validationRunId: secondRecoveryRunId,
-        snapshotId: validationTestIds.snapshotId,
-        rulesetVersion: 'recovery-observation-v1',
-        createdByProfileId: profileId,
-      });
-      await expect(persistence.claimRun(
-        transaction,
-        secondRecoveryRunId,
-        secondRecoveryWorkflowRunId,
-        staleClaimToken,
-      )).resolves.toMatchObject({
-        ok: true,
-        value: { kind: 'claimed' },
-      });
-    });
-    await expireRunClaimAndDeadline(validationTestIds.validationRunId);
-    await expireRunClaimAndDeadline(secondRecoveryRunId);
-    const recovery = validationRecoveryService();
-    const [oldest] = await recovery.listExpiredValidationWorkflowRuns(1);
-    expect(oldest?.validationRunId).toBe(validationTestIds.validationRunId);
-    if (!oldest) throw new Error('Expected the oldest expired validation run');
-
-    const observations = await Promise.all([
-      recovery.observeExpiredValidationWorkflowRun(oldest),
-      recovery.observeExpiredValidationWorkflowRun(oldest),
-    ]);
-    expect(observations.sort()).toEqual(['lost', 'observed']);
-    await expect(recovery.claimExpiredValidationWorkflowRun(oldest))
-      .resolves.toEqual({ kind: 'lost' });
-    await expect(testDatabase.database.query<{
-      recovery_attempt_count: number;
-      recovery_observed_at: Date | null;
-    }>(`
-      select recovery_attempt_count, recovery_observed_at
-      from workshop_validation_runs where validation_run_id = $1
-    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
-      rows: [{ recovery_attempt_count: 0, recovery_observed_at: expect.any(Date) }],
-    });
-
-    // Simulate the next scheduled tick, after the short cooldown elapsed.
-    await elapseRecoveryCooldown();
-    const [next] = await recovery.listExpiredValidationWorkflowRuns(1);
-    expect(next?.validationRunId).toBe(secondRecoveryRunId);
-    if (!next) throw new Error('Expected the unobserved validation run');
-    await expect(recovery.observeExpiredValidationWorkflowRun(next))
-      .resolves.toBe('observed');
-    const [afterSecondObservation] = await recovery.listExpiredValidationWorkflowRuns(1);
-    expect(afterSecondObservation?.validationRunId).toBe(
-      validationTestIds.validationRunId,
-    );
-  });
-
-  it('refuses exhausted recovery settlement after the workflow claim generation changes', async () => {
-    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    await expect(claimOwnerRun()).resolves.toMatchObject({
-      ok: true,
-      value: { kind: 'claimed' },
-    });
-    await expireRunClaimAndDeadline(validationTestIds.validationRunId);
-    const recovery = validationRecoveryService();
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const [candidate] = await recovery.listExpiredValidationWorkflowRuns();
-      if (!candidate) throw new Error('Expected a recoverable validation run');
-      await expect(recovery.claimExpiredValidationWorkflowRun(candidate))
-        .resolves.toMatchObject({ kind: 'restart' });
-      await elapseRecoveryCooldown();
-    }
-    const [candidate] = await recovery.listExpiredValidationWorkflowRuns();
-    if (!candidate) throw new Error('Expected an exhausted validation run');
-    const exhausted = await recovery.claimExpiredValidationWorkflowRun(candidate);
-    if (exhausted.kind !== 'settle_exhausted') {
-      throw new Error('Expected the exhausted recovery claim');
-    }
-
-    await expect(claimOwnerRun(staleClaimToken)).resolves.toMatchObject({
-      ok: true,
-      value: {
-        kind: 'claimed',
-        value: { claim: { claimGeneration: 2 } },
-      },
-    });
-    await expect(recovery.settleExhaustedValidationWorkflowRun(exhausted))
-      .resolves.toEqual({ kind: 'lost' });
-    await expect(testDatabase.database.query<{ status: string }>(`
-      select status from workshop_validation_runs where validation_run_id = $1
-    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
-      rows: [{ status: 'running' }],
+      value: { status: 'failed', report: { failure: { code: 'rule_execution_timed_out' } } },
     });
   });
 
   it('cleans one fixed retention batch for a large history and then retries', async () => {
     const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
-    await testDatabase.database.exec(`
-      alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_quota_insert;
-      alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_insert_guard;
-    `);
-    try {
-      for (let index = 0; index < 100; index += 1) {
-        await testDatabase.database.query(`
-          insert into workshop_validation_snapshots (
-            snapshot_id, package_record_id, work_item_id, draft_id, revision,
-            source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-            created_by_profile_id, created_at
-          ) values (
-            $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
-            statement_timestamp() - interval '8 days'
-          )
-        `, [
-          `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
-            .toString(16)
-            .padStart(12, '0')}`,
-          validationTestIds.packageRecordId,
-          validationTestIds.workItemId,
-          validationTestIds.draftId,
-          encoded.envelope.data.sourceDraftHash,
-          index.toString(16).padStart(64, '0'),
-          JSON.stringify(encoded.envelope),
-          profileId,
-        ]);
-      }
-    } finally {
-      await testDatabase.database.exec(`
-        alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_quota_insert;
-        alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_insert_guard;
-      `);
+    for (let index = 0; index < 100; index += 1) {
+      await testDatabase.database.query(`
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id, created_at
+        ) values (
+          $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
+          statement_timestamp() - interval '8 days'
+        )
+      `, [
+        `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
+          .toString(16)
+          .padStart(12, '0')}`,
+        validationTestIds.packageRecordId,
+        validationTestIds.workItemId,
+        validationTestIds.draftId,
+        encoded.envelope.data.sourceDraftHash,
+        index.toString(16).padStart(64, '0'),
+        JSON.stringify(encoded.envelope),
+        profileId,
+      ]);
     }
 
     await expect(inTransaction((transaction) => (
@@ -1160,6 +652,48 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(retained.rows).toEqual([{
       snapshots: 84,
     }]);
+  });
+
+  it('prunes an expired snapshot only while no run still needs it', async () => {
+    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
+    const snapshotIds = ['01890d57-02d8-7cc1-98a1-000000005000', '01890d57-02d8-7cc1-98a1-000000005001'];
+    for (const [index, snapshotId] of snapshotIds.entries()) {
+      await testDatabase.database.query(`
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id, created_at
+        ) values (
+          $1, $2, $3, $4, 6, $5, $6, $7::jsonb, 1, $8,
+          statement_timestamp() - interval '8 days'
+        )
+      `, [
+        snapshotId,
+        validationTestIds.packageRecordId,
+        validationTestIds.workItemId,
+        validationTestIds.draftId,
+        encoded.envelope.data.sourceDraftHash,
+        index.toString(16).padStart(64, '0'),
+        JSON.stringify(encoded.envelope),
+        profileId,
+      ]);
+    }
+    await testDatabase.database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+      ) values ($1, $2, $3, $4)
+    `, [
+      '01890d57-02d8-7cc1-98a1-000000005100',
+      snapshotIds[0],
+      activeWorkshopValidationRuleset.rulesetVersion,
+      profileId,
+    ]);
+
+    await inTransaction((transaction) => admitOwnerPreparation(transaction));
+    const retained = await testDatabase.database.query<{ snapshot_id: string }>(
+      'select snapshot_id from workshop_validation_snapshots',
+    );
+    expect(retained.rows).toEqual([{ snapshot_id: snapshotIds[0] }]);
   });
 
   it('reads run lineage and reusable candidates without the snapshot envelope', async () => {
@@ -1348,12 +882,12 @@ describe('Drizzle Workshop validation persistence', () => {
     `);
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
 
-    const claimed = await claimOwnerRun();
-    if (!claimed.ok || claimed.value.kind !== 'claimed') {
-      throw new Error('Expected claimed validation run');
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') {
+      throw new Error('Expected active validation run');
     }
-    expect(claimed.value.value.snapshot.sourceDraftHash).toBe(encoded.sha256);
-    expect(claimed.value.value.snapshot.draft).toEqual(
+    expect(started.value.value.snapshot.sourceDraftHash).toBe(encoded.sha256);
+    expect(started.value.value.snapshot.draft).toEqual(
       authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data),
     );
   });
@@ -1416,11 +950,9 @@ describe('Drizzle Workshop validation persistence', () => {
 
     // Execution still holds the whole envelope, so a nested-invalid snapshot
     // never reaches the rule runner.
-    await expect(inTransaction((transaction) => persistence.claimRun(
+    await expect(inTransaction((transaction) => persistence.beginExecution(
       transaction,
       validationRunId,
-      workflowRunId,
-      claimToken,
     ))).resolves.toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
@@ -1430,16 +962,16 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('preserves a verified report wire hash while normalizing additive fields', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const claimed = await claimOwnerRun();
-    if (!claimed.ok || claimed.value.kind !== 'claimed') {
-      throw new Error('Expected claimed validation run');
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') {
+      throw new Error('Expected active validation run');
     }
-    const activeClaim = claimed.value.value;
-    const { report } = await executePassingClaim(activeClaim);
+    const execution = started.value.value;
+    const { report } = await executePassingExecution(execution);
     await expect(inTransaction((transaction) => persistence.finalizeRun(
       transaction,
       {
-        execution: activeClaim,
+        execution,
         report,
       },
     ))).resolves.toMatchObject({ ok: true });
@@ -1509,7 +1041,7 @@ describe('Drizzle Workshop validation persistence', () => {
       where validation_run_id = '${validationTestIds.validationRunId}';
       alter table workshop_validation_runs enable trigger user;
     `);
-    for (const read of [readOwnerRun, prepareOwnerRun, claimOwnerRun]) {
+    for (const read of [readOwnerRun, prepareOwnerRun, beginOwnerExecution]) {
       const result = await read();
       expect(result).toMatchObject({
         ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED',
@@ -1522,7 +1054,7 @@ describe('Drizzle Workshop validation persistence', () => {
     }
   });
 
-  it('fences claims and promotes the frozen terminal candidate exactly once', async () => {
+  it('promotes the frozen terminal candidate exactly once', async () => {
     const catalog = catalogPort();
     const prepared = await prepareOwnerRun();
     expect(prepared).toMatchObject({
@@ -1534,40 +1066,21 @@ describe('Drizzle Workshop validation persistence', () => {
       },
     });
 
-    const claimed = await claimOwnerRun();
-    expect(claimed.ok && claimed.value.kind).toBe('claimed');
-    if (!claimed.ok || claimed.value.kind !== 'claimed') return;
-    const activeClaim = claimed.value.value;
+    const started = await beginOwnerExecution();
+    expect(started.ok && started.value.kind).toBe('active');
+    if (!started.ok || started.value.kind !== 'active') return;
+    const execution = started.value.value;
 
-    await expect(inTransaction((transaction) => persistence.renewRunClaim(
-      transaction,
-      activeClaim.claim,
-    ))).resolves.toEqual({ ok: true, value: activeClaim.claim });
-    await expect(inTransaction((transaction) => persistence.renewRunClaim(
-      transaction,
-      { ...activeClaim.claim, claimToken: staleClaimToken },
-    ))).resolves.toEqual({
-      ok: false,
-      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
-    });
-    await expect(inTransaction((transaction) => persistence.renewRunClaim(
-      transaction,
-      { ...activeClaim.claim, claimGeneration: activeClaim.claim.claimGeneration + 1 },
-    ))).resolves.toEqual({
-      ok: false,
-      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
-    });
-
-    const { report, candidate } = await executePassingClaim(activeClaim);
+    const { report, candidate } = await executePassingExecution(execution);
 
     const finalized = await inTransaction((transaction) => persistence.finalizeRun(
       transaction,
       {
-        execution: activeClaim,
+        execution,
         report,
       },
     ));
-    expect(finalized.ok && finalized.value.status).toBe('completed');
+    expect(finalized.ok && finalized.value?.status).toBe('completed');
 
     const submitted = await inTransaction(async (transaction) => {
       const begun = await persistence.beginSubmission(transaction, {
@@ -1653,6 +1166,201 @@ describe('Drizzle Workshop validation persistence', () => {
     });
   });
 
+  it('scans submission candidates by identity and reads only the chosen run in full', async () => {
+    const catalog = catalogPort();
+    const prepared = await prepareOwnerRun();
+    expect(prepared).toMatchObject({
+      ok: true,
+      value: {
+        validationRunId: validationTestIds.validationRunId,
+        created: true,
+        run: { status: 'queued' },
+      },
+    });
+
+    const started = await beginOwnerExecution();
+    expect(started.ok && started.value.kind).toBe('active');
+    if (!started.ok || started.value.kind !== 'active') return;
+    const execution = started.value.value;
+
+    const { report } = await executePassingExecution(execution);
+
+    const finalized = await inTransaction((transaction) => persistence.finalizeRun(
+      transaction,
+      {
+        execution,
+        report,
+      },
+    ));
+    expect(finalized.ok && finalized.value?.status).toBe('completed');
+
+    const queries: QueryLogEntry[] = [];
+    const loaded = await inLoggedTransaction(testDatabase.database, queries, async (transaction) => {
+      const begun = await persistence.beginSubmission(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+      });
+      if (!begun.ok || begun.value.kind !== 'locked') return begun;
+      const currentCatalog = await catalog.readCurrent(transaction);
+      return persistence.loadSubmissionCandidate(transaction, {
+        target: begun.value.target,
+        catalogHash: currentCatalog.catalogHash,
+        registry: activeWorkshopValidationRuleset,
+      });
+    });
+    expect(loaded).toMatchObject({ ok: true, value: { validationRunId: validationTestIds.validationRunId } });
+    // Only the chosen run is read in full; the scan reads identity scalars.
+    const fullReads = queries.filter(({ query }) => (
+      query.includes('"report_envelope"') || query.includes('"submission_candidate_envelope"')
+    ));
+    expect(fullReads.length).toBeGreaterThan(0);
+    for (const { query } of fullReads) {
+      expect(query).toMatch(/"validation_run_id" = \$\d+/u);
+    }
+  });
+
+  describe('submission candidates among several runs', () => {
+    async function completeRun(
+      ids: Readonly<{ snapshotId: string; validationRunId: string }>,
+      catalogData = createValidTrustedCatalog(),
+    ): Promise<void> {
+      const prepared = await inTransaction(async (transaction) => admitAndPrepareRun(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+        ...ids,
+        catalog: await createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(catalogData)
+          .readCurrent(transaction),
+        registry: activeWorkshopValidationRuleset,
+      }));
+      expect(prepared).toMatchObject({ ok: true, value: { validationRunId: ids.validationRunId, created: true } });
+      const started = await inTransaction((transaction) => persistence.beginExecution(
+        transaction,
+        ids.validationRunId,
+      ));
+      if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+      const execution = started.value.value;
+      const { report } = await executePassingExecution(execution);
+      const finalized = await inTransaction((transaction) => persistence.finalizeRun(transaction, {
+        execution,
+        report,
+      }));
+      expect(finalized.ok && finalized.value?.status).toBe('completed');
+    }
+
+    function loadCandidate(queries: QueryLogEntry[] = []) {
+      return inLoggedTransaction(testDatabase.database, queries, async (transaction) => {
+        const begun = await persistence.beginSubmission(transaction, {
+          actor,
+          draftId: validationTestIds.draftId,
+          expectedRevision: 7,
+        });
+        if (!begun.ok || begun.value.kind !== 'locked') return begun;
+        return persistence.loadSubmissionCandidate(transaction, {
+          target: begun.value.target,
+          catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
+          registry: activeWorkshopValidationRuleset,
+        });
+      });
+    }
+
+    it('chooses the newer run on the current catalog over an older one on another catalog', async () => {
+      const otherCatalog = createValidTrustedCatalog();
+      otherCatalog.cardManifests[0]!.cardManifestHash = `sha256:${'d'.repeat(64)}`;
+      const olderRunId = '01890d57-02d8-7cc1-98a1-123456789b30';
+      await completeRun({ snapshotId: '01890d57-02d8-7cc1-98a1-123456789b31', validationRunId: olderRunId }, otherCatalog);
+      await completeRun({
+        snapshotId: validationTestIds.snapshotId,
+        validationRunId: validationTestIds.validationRunId,
+      });
+      const runs = await testDatabase.database.query<{ validation_run_id: string }>(
+        'select validation_run_id from workshop_validation_runs order by created_at desc',
+      );
+      expect(runs.rows.map((row) => row.validation_run_id)).toEqual([validationTestIds.validationRunId, olderRunId]);
+
+      const queries: QueryLogEntry[] = [];
+      await expect(loadCandidate(queries)).resolves.toMatchObject({
+        ok: true,
+        value: { validationRunId: validationTestIds.validationRunId },
+      });
+      const fullReads = queries.filter(({ query }) => query.includes('"report_envelope"'));
+      expect(fullReads.length).toBeGreaterThan(0);
+      for (const { params } of fullReads) {
+        expect(params).toContain(validationTestIds.validationRunId);
+        expect(params).not.toContain(olderRunId);
+      }
+    });
+
+    it('passes over a newer run on another catalog', async () => {
+      await completeRun({
+        snapshotId: validationTestIds.snapshotId,
+        validationRunId: validationTestIds.validationRunId,
+      });
+      const otherCatalog = createValidTrustedCatalog();
+      otherCatalog.cardManifests[0]!.cardManifestHash = `sha256:${'d'.repeat(64)}`;
+      await completeRun({
+        snapshotId: '01890d57-02d8-7cc1-98a1-123456789b31',
+        validationRunId: '01890d57-02d8-7cc1-98a1-123456789b30',
+      }, otherCatalog);
+
+      await expect(loadCandidate()).resolves.toMatchObject({
+        ok: true,
+        value: { validationRunId: validationTestIds.validationRunId },
+      });
+    });
+
+    it('answers stale when the newest run on the current catalog has not completed', async () => {
+      await completeRun({
+        snapshotId: validationTestIds.snapshotId,
+        validationRunId: validationTestIds.validationRunId,
+      });
+      // A second snapshot of the same lineage and catalog, with a queued run
+      // created after the completed one.
+      const newerSnapshotId = '01890d57-02d8-7cc1-98a1-123456789b32';
+      const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
+      await testDatabase.database.exec(`
+        alter table workshop_validation_snapshots disable trigger user;
+        alter table workshop_validation_runs disable trigger user;
+      `);
+      try {
+        await testDatabase.database.query(`
+          insert into workshop_validation_snapshots (
+            snapshot_id, package_record_id, work_item_id, draft_id, revision,
+            source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+            created_by_profile_id
+          ) values ($1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8)
+        `, [
+          newerSnapshotId,
+          validationTestIds.packageRecordId,
+          validationTestIds.workItemId,
+          validationTestIds.draftId,
+          encoded.envelope.data.sourceDraftHash,
+          'e'.repeat(64),
+          JSON.stringify(encoded.envelope),
+          profileId,
+        ]);
+        await testDatabase.database.query(`
+          insert into workshop_validation_runs (
+            validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+          ) values ($1, $2, $3, $4)
+        `, [
+          '01890d57-02d8-7cc1-98a1-123456789b33',
+          newerSnapshotId,
+          activeWorkshopValidationRuleset.rulesetVersion,
+          profileId,
+        ]);
+      } finally {
+        await testDatabase.database.exec(`
+          alter table workshop_validation_snapshots enable trigger user;
+          alter table workshop_validation_runs enable trigger user;
+        `);
+      }
+
+      await expect(loadCandidate()).resolves.toMatchObject({ ok: false, code: 'VALIDATION_RUN_STALE' });
+    });
+  });
+
   it('conceals owner validation facts from a foreign publisher', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const foreignActor: WorkshopActor = {
@@ -1703,19 +1411,19 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('persists blocked runs without a candidate and refuses submission', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const claimed = await claimOwnerRun();
-    if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
-    const activeClaim = claimed.value.value;
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
     const blockedRule = activeWorkshopValidationRuleset.rules[0]!.definition;
     const report = validationExecutionReportDataSchemaV1.parse({
-      validationRunId: activeClaim.claim.validationRunId,
-      snapshotId: activeClaim.snapshotId,
-      draftId: activeClaim.snapshot.draftId,
-      revision: activeClaim.snapshot.revision,
-      sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
-      snapshotHash: activeClaim.snapshotHash,
-      catalogHash: activeClaim.snapshot.catalogHash,
-      rulesetVersion: activeClaim.rulesetVersion,
+      validationRunId: execution.validationRunId,
+      snapshotId: execution.snapshotId,
+      draftId: execution.snapshot.draftId,
+      revision: execution.snapshot.revision,
+      sourceDraftHash: execution.snapshot.sourceDraftHash,
+      snapshotHash: execution.snapshotHash,
+      catalogHash: execution.snapshot.catalogHash,
+      rulesetVersion: execution.rulesetVersion,
       status: 'completed',
       findings: [{
         source: 'validation',
@@ -1730,7 +1438,7 @@ describe('Drizzle Workshop validation persistence', () => {
       summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
     });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution: activeClaim,
+      execution,
       report,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
     const attempted = await inTransaction(async (transaction) => {
@@ -1766,18 +1474,18 @@ describe('Drizzle Workshop validation persistence', () => {
 
   it('excludes failed runs from reuse and creates a fresh queued attempt', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const claimed = await claimOwnerRun();
-    if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
-    const activeClaim = claimed.value.value;
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
     const failedReport = validationExecutionReportDataSchemaV1.parse({
-      validationRunId: activeClaim.claim.validationRunId,
-      snapshotId: activeClaim.snapshotId,
-      draftId: activeClaim.snapshot.draftId,
-      revision: activeClaim.snapshot.revision,
-      sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
-      snapshotHash: activeClaim.snapshotHash,
-      catalogHash: activeClaim.snapshot.catalogHash,
-      rulesetVersion: activeClaim.rulesetVersion,
+      validationRunId: execution.validationRunId,
+      snapshotId: execution.snapshotId,
+      draftId: execution.snapshot.draftId,
+      revision: execution.snapshot.revision,
+      sourceDraftHash: execution.snapshot.sourceDraftHash,
+      snapshotHash: execution.snapshotHash,
+      catalogHash: execution.snapshot.catalogHash,
+      rulesetVersion: execution.rulesetVersion,
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',
@@ -1786,7 +1494,7 @@ describe('Drizzle Workshop validation persistence', () => {
       },
     });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution: activeClaim,
+      execution,
       report: failedReport,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'failed' } });
 
@@ -1824,45 +1532,23 @@ describe('Drizzle Workshop validation persistence', () => {
     ]));
   });
 
-  it('rejects stale claims, mismatched reports and persisted candidate tampering', async () => {
+  it('continues a running execution and rejects a mismatched report and persisted candidate tampering', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
-    const firstClaim = await claimOwnerRun();
-    if (!firstClaim.ok || firstClaim.value.kind !== 'claimed') throw new Error('Expected claim');
-    const oldExecution = firstClaim.value.value;
-    const oldClaim = oldExecution.claim;
-    await testDatabase.database.exec(`
-      alter table workshop_validation_runs
-        disable trigger workshop_validation_runs_execution_guard;
-      update workshop_validation_runs
-      set claim_acquired_at = statement_timestamp() - interval '46 seconds',
-          claim_expires_at = statement_timestamp() - interval '1 second',
-          updated_at = statement_timestamp()
-      where validation_run_id = '${validationTestIds.validationRunId}';
-      alter table workshop_validation_runs
-        enable trigger workshop_validation_runs_execution_guard;
-    `);
-    const secondClaim = await claimOwnerRun(staleClaimToken);
-    if (!secondClaim.ok || secondClaim.value.kind !== 'claimed') {
-      throw new Error('Expected takeover claim');
-    }
-    expect(secondClaim.value.value.claim.claimGeneration).toBe(2);
-    await expect(inTransaction((transaction) => persistence.renewRunClaim(
-      transaction,
-      oldClaim,
-    ))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
-
-    const activeClaim = secondClaim.value.value;
-    const { report, candidate } = await executePassingClaim(activeClaim);
-    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution: oldExecution,
-      report,
-    }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
+    const { report, candidate } = await executePassingExecution(execution);
+    // A retried step of the run's own Workflow instance resumes the running execution.
+    await expect(beginOwnerExecution()).resolves.toMatchObject({
+      ok: true,
+      value: { kind: 'active', value: { validationRunId: execution.validationRunId } },
+    });
     const mismatchedReport = validationExecutionReportDataSchemaV1.parse({
       ...report,
       snapshotHash: '0'.repeat(64),
     });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution: activeClaim,
+      execution,
       report: mismatchedReport,
     }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
     const driftedEnvelope = submissionContentCodec.encode({
@@ -1880,12 +1566,8 @@ describe('Drizzle Workshop validation persistence', () => {
     };
     const invalidEnvelope = { ...candidate.envelope, unexpected: true };
     const invalidEnvelopeIdentity = sha256CanonicalJson(invalidEnvelope);
-    await expect(inTransaction((transaction) => persistence.renewRunClaim(
-      transaction,
-      activeClaim.claim,
-    ))).resolves.toEqual({ ok: true, value: activeClaim.claim });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution: activeClaim,
+      execution,
       report,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
 
@@ -1947,7 +1629,6 @@ describe('Drizzle Workshop validation persistence', () => {
       privateObjectId: usedObjectId,
       uploadIntentId: usedIntentId,
       clientRequestId: usedClientRequestId,
-      leaseId: usedLeaseId,
       sha256: 'f'.repeat(64),
     });
     await installActivePrivateAsset({
@@ -1955,7 +1636,6 @@ describe('Drizzle Workshop validation persistence', () => {
       privateObjectId: unusedObjectId,
       uploadIntentId: unusedIntentId,
       clientRequestId: unusedClientRequestId,
-      leaseId: unusedLeaseId,
       sha256: 'e'.repeat(64),
     });
     const usedAssetKey = `asset_${usedAssetId}`;
@@ -2058,13 +1738,13 @@ describe('Drizzle Workshop validation persistence', () => {
       code: 'SOURCE_BINDING_INVALID',
     });
     await expect(prepareOwnerRun(8)).resolves.toMatchObject({ ok: true });
-    const claimed = await claimOwnerRun();
-    if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
-    const activeClaim = claimed.value.value;
-    const { report, candidate } = await executePassingClaim(activeClaim);
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
+    const { report, candidate } = await executePassingExecution(execution);
     expect(candidate.assetIds).toEqual([usedAssetKey]);
     await inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution: activeClaim,
+      execution,
       report,
     }));
     const promotionGrowthBytes = candidate.payloadBytes - payloadBytes;

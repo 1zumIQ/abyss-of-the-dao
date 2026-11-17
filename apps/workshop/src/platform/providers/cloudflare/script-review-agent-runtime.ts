@@ -1,11 +1,11 @@
 import 'server-only';
 
-import type { ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';
+import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model';
+import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
+import type { ScriptReviewAgentAnalysisRuntime } from '@daoyuan/script-review/agent/analysis';
 
-import type { WorkshopScriptReviewAgent } from './script-review-agent';
-import { scriptReviewAgentCredentialAvailable } from './script-review-agent-model';
-import { readScriptReviewSdkManifest } from './script-review-references';
-import { readScriptReviewAgentSettingsRows } from './script-review-settings';
+import { readAgentSettingsRows } from './agent-settings-object';
+import { SCRIPT_REVIEW_AGENT_MODEL_ACCESS, WORKSHOP_SCRIPT_REVIEW_SDK } from './script-review-gateway';
 
 type AgentRuntimeEnv = Readonly<Pick<
   Cloudflare.Env,
@@ -13,19 +13,16 @@ type AgentRuntimeEnv = Readonly<Pick<
 >>;
 
 /**
- * The Agent review stage's runtime: the operator-edited settings object, this
- * Worker's key secrets and AI binding, the private review SDK publications and
- * the attempt's Agent.
+ * The Agent review stage's runtime in this Worker: the operator-edited
+ * settings object, the key secrets and AI binding, and the private review SDK
+ * publications. Script Review reaches the attempt's Agent itself.
  */
 export function createWorkshopScriptReviewAgentRuntime(
   env: object & AgentRuntimeEnv,
-  agent: DurableObjectStub<WorkshopScriptReviewAgent>,
-): ScriptReviewAgentRuntime {
+): ScriptReviewAgentAnalysisRuntime<unknown>['settings'] {
   return Object.freeze({
-    readSettings: () => readScriptReviewAgentSettingsRows(env.WORKSHOP_SCRIPT_REVIEW_SETTINGS),
-    credentialAvailable: (provider) => scriptReviewAgentCredentialAvailable(env, provider),
-    readSdkManifest: (revision) => readScriptReviewSdkManifest(env.WORKSHOP_PRIVATE_OBJECTS, revision),
-    prepare: (input) => agent.prepareReview(input),
-    clearTurn: () => agent.clearMessages(),
+    readSettings: () => readAgentSettingsRows(env.WORKSHOP_SCRIPT_REVIEW_SETTINGS),
+    credentialAvailable: (provider) => agentCredentialAvailable(env, SCRIPT_REVIEW_AGENT_MODEL_ACCESS, provider),
+    readSdkManifest: (revision) => readAgentSdkManifest(env.WORKSHOP_PRIVATE_OBJECTS, WORKSHOP_SCRIPT_REVIEW_SDK, revision),
   });
 }

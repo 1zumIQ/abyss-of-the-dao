@@ -4,7 +4,7 @@ import {
   WorkshopPublisherAdministrationError,
   grantWorkshopPublisherRoleCommandSchemaV1,
   listWorkshopAdminHistoryQuerySchemaV1,
-  listWorkshopPublisherReleasesQuerySchemaV1,
+  listWorkshopPublisherWorksQuerySchemaV1,
   listWorkshopPublishersQuerySchemaV1,
   revokeWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
@@ -12,7 +12,7 @@ import {
   workshopPublisherDetailReadModelSchemaV1,
   workshopPublisherListReadModelSchemaV1,
   workshopPublisherPunishmentHistoryReadModelSchemaV1,
-  workshopPublisherReleaseHistoryReadModelSchemaV1,
+  workshopPublisherWorksReadModelSchemaV1,
   workshopPublisherRoleHistoryReadModelSchemaV1,
   workshopRoleGrantIdSchema,
   type WorkshopActor,
@@ -20,10 +20,10 @@ import {
   type WorkshopPublisherDetailReadModelV1,
   type WorkshopPublisherListReadModelV1,
   type WorkshopPublisherPunishmentHistoryReadModelV1,
-  type WorkshopPublisherReleaseHistoryReadModelV1,
+  type WorkshopPublisherWorksReadModelV1,
   type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { v7 as uuidV7 } from 'uuid';
 
 import type {
@@ -105,27 +105,27 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       return workshopPublisherPunishmentHistoryReadModelSchemaV1.parse(history);
     },
 
-    async listReleases(
+    async listWorks(
       actor: WorkshopActor,
       transaction: Transaction,
       rawPublisherId: unknown,
       rawQuery: unknown,
-    ): Promise<WorkshopPublisherReleaseHistoryReadModelV1> {
+    ): Promise<WorkshopPublisherWorksReadModelV1> {
       const publisherId = publisherIdSchema.parse(rawPublisherId);
-      const query = listWorkshopPublisherReleasesQuerySchemaV1.parse(rawQuery);
-      const history = await persistence.listReleases(
+      const query = listWorkshopPublisherWorksQuerySchemaV1.parse(rawQuery);
+      const works = await persistence.listWorks(
         transaction,
         actor.profileId,
         publisherId,
         query,
       );
-      if (!history) {
+      if (!works) {
         throw new WorkshopPublisherAdministrationError(
           'PUBLISHER_NOT_FOUND',
           'The Workshop publisher does not exist',
         );
       }
-      return workshopPublisherReleaseHistoryReadModelSchemaV1.parse(history);
+      return workshopPublisherWorksReadModelSchemaV1.parse(works);
     },
 
     async listRoleHistory(

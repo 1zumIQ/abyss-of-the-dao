@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
-} from '@daoyuan/domain/dymod/build-profile';
-import {
-  DYMOD_CONTENT_COMPILER_PROFILE_V3,
-} from '@daoyuan/domain/dymod/content-compiler-profile';
-import {
-  frozenPublicationPlanDataSchemaV3,
+  PUBLICATION_BUILD_PROFILE_V4,
+  frozenPublicationPlanDataSchemaV4,
   publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationFailureCodec,
-} from '@daoyuan/publication/domain';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
+} from '@daoyuan/publication/domain/shared';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 
 import {
   decodePersistedPublicationBuildPlan,
@@ -34,7 +31,7 @@ const hash = 'a'.repeat(64);
 
 function configuredPlanEnvelope() {
   const catalog = trustedCatalogSnapshotCodec.encode({ cardManifests: [], packages: [] });
-  return publicationBuildPlanCodec.encode(frozenPublicationPlanDataSchemaV3.parse({
+  return publicationBuildPlanCodec.encode(frozenPublicationPlanDataSchemaV4.parse({
     configuration: 'configured',
     plannedReleaseId: ids.release,
     sourceLineage: {
@@ -56,10 +53,7 @@ function configuredPlanEnvelope() {
     environment: 'preview',
     trustDomain: 'preview',
     keyId: 'workshop-preview-canonical-test',
-    buildProfile: {
-      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V3,
-      archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
-    },
+    buildProfile: PUBLICATION_BUILD_PROFILE_V4,
     publicStoreIdentity: 'workshop-preview-blob-public',
     publicOrigin: 'https://workshop-canonical.example',
     approvalCatalog: catalog,
@@ -93,6 +87,7 @@ describe('publication persisted canonical decoders', () => {
 
   it('verifies the raw nested catalog before build-plan normalization', () => {
     const encoded = configuredPlanEnvelope();
+    expect(encoded.schemaVersion).toBe(4);
     const persistedCatalog = {
       ...encoded.data.approvalCatalog,
       data: {

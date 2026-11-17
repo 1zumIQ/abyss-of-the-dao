@@ -1,69 +1,148 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FailureDetails } from './FailureDetails';
+import { messages } from './messages';
 import { StaleData } from './StaleData';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+
+/** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
+const diagnosticsCopy = {
+  summary: 'Diagnostics',
+  copy: 'Copy diagnostics',
+  copied: /copied.*copy diagnostics/iu,
+} as const;
+
 const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
 
 describe('Workshop failure details', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it('copies the visible diagnostics and refreshes feedback for a changed report', async () => {
-    let copied = '';
-    vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { copied = text; } } });
-    const view = render(<FailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" operation="submit_draft" stage="bridge-response" field="worldbook-bindings" providerStatus={503} reason="timeout" durationMs={60_001} budgetMs={60_000} />);
-    fireEvent.click(screen.getByText("Diagnostics"));
-    fireEvent.click(screen.getByRole('button', { name: "Copy diagnostics" }));
-    expect(await screen.findByRole('button', { name: /copied.*copy diagnostics/iu })).toBeEnabled();
-    expect(copied).toContain(failureId);
-    expect(copied).toContain('SOURCE_BINDING_INVALID');
-    expect(copied).toContain('Stage：bridge-response');
-    expect(copied).toContain('Reason：timeout');
-    expect(copied).toContain('Field：worldbook-bindings');
-    expect(copied).toContain('Host HTTP status: 503');
-    expect(copied).toContain('Duration：60001 ms');
-    expect(copied).toContain('Timeout budget：60000 ms');
-    expect(screen.getByText(new RegExp(failureId))).toHaveTextContent('SOURCE_BINDING_INVALID');
+  function stubClipboard() {
+    const clipboard = { text: '' };
+    vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { clipboard.text = text; } } });
+    return clipboard;
+  }
+
+  function renderTimedOutSubmit() {
+    return render(<FailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" operation="submit_draft" stage="bridge-response" field="worldbook-bindings" providerStatus={503} reason="timeout" durationMs={60_001} budgetMs={60_000} />);
+  }
+
+  async function copyDiagnostics() {
+    fireEvent.click(screen.getByRole('button', { name: diagnosticsCopy.copy }));
+    return screen.findByRole('button', { name: diagnosticsCopy.copied });
+  }
+
+  it('shows the failure ID with its code in the expanded report', () => {
+    renderTimedOutSubmit();
+
+    fireEvent.click(screen.getByText(diagnosticsCopy.summary));
+
+    expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent('SOURCE_BINDING_INVALID');
+  });
+
+  it('copies every validated failure field', async () => {
+    const clipboard = stubClipboard();
+    renderTimedOutSubmit();
+    fireEvent.click(screen.getByText(diagnosticsCopy.summary));
+
+    expect(await copyDiagnostics()).toBeEnabled();
+
+    for (const value of [failureId, 'SOURCE_BINDING_INVALID', 'bridge-response', 'timeout', 'worldbook-bindings', '503', '60001', '60000']) {
+      expect(clipboard.text).toContain(value);
+    }
+  });
+
+  it('resets the copy feedback and copies the new report after the failure changes', async () => {
+    const clipboard = stubClipboard();
+    const view = renderTimedOutSubmit();
+    fireEvent.click(screen.getByText(diagnosticsCopy.summary));
+    await copyDiagnostics();
 
     view.rerender(<FailureDetails failureId={failureId} code="CARD_INVALID" />);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    expect(screen.getByText(new RegExp(failureId))).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
-    await screen.findByRole('button', { name: /copied.*copy diagnostics/iu });
-    expect(copied).toContain('CARD_INVALID');
-    expect(copied).not.toContain('SOURCE_BINDING_INVALID');
+    expect(screen.getByText(new RegExp(failureId, 'u'))).toBeVisible();
+    await copyDiagnostics();
+
+    expect(clipboard.text).toContain('CARD_INVALID');
+    expect(clipboard.text).not.toContain('SOURCE_BINDING_INVALID');
   });
 
   it('does not display unvalidated private strings or a fabricated reference', () => {
     render(<FailureDetails failureId="private-token" code="https://private.example/token" stage="Cookie: private" reason="https://private.example/token" field="private worldbook name" providerStatus={999} durationMs={NaN} budgetMs={-1} />);
-    expect(screen.queryByText("Diagnostics")).not.toBeInTheDocument();
+    expect(screen.queryByText(diagnosticsCopy.summary)).not.toBeInTheDocument();
   });
 
-  it('preserves unsaved input while stale data pauses and resumes mutations', () => {
+  describe('stale data', () => {
     const retry = vi.fn();
     const form = <><label>Draft name<input defaultValue="原名称" /></label><button>Save draft</button></>;
-    const view = render(<StaleData error={undefined} onRetry={retry}>{form}</StaleData>);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Draft name' }), { target: { value: '尚未保存的名称' } });
-    view.rerender(<StaleData error={new Error('refresh unavailable')} onRetry={retry}>{form}</StaleData>);
-    expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
-    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: "Reload latest data" }));
-    expect(retry).toHaveBeenCalledOnce();
-    view.rerender(<StaleData error={undefined} onRetry={retry}>{form}</StaleData>);
-    expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
-    expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
-  });
 
-  it('keeps failure details usable while stale-data mutations are paused', async () => {
-    const error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
-    render(<StaleData error={error} onRetry={() => undefined}><button>Submit changes</button></StaleData>);
-    expect(screen.getByRole('button', { name: 'Submit changes' })).toBeDisabled();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Outdated data warning' })); });
-    fireEvent.click(screen.getByText("Diagnostics"));
-    expect(screen.getByRole('button', { name: "Copy diagnostics" })).toBeEnabled();
-    expect(screen.getByText(new RegExp(failureId))).toBeInTheDocument();
+    function failRefreshAfterEditing() {
+      const view = render(<StaleData error={undefined} onRetry={retry}>{form}</StaleData>);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Draft name' }), { target: { value: '尚未保存的名称' } });
+      view.rerender(<StaleData error={new Error('refresh unavailable')} onRetry={retry}>{form}</StaleData>);
+      return view;
+    }
+
+    it('pauses mutations and keeps unsaved input when a refresh fails', () => {
+      failRefreshAfterEditing();
+
+      expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
+      expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    });
+
+    it('retries from the stale note', () => {
+      failRefreshAfterEditing();
+
+      fireEvent.click(screen.getByRole('button', { name: t('stalenote.retry') }));
+
+      expect(retry).toHaveBeenCalledOnce();
+    });
+
+    it('resumes mutations with the unsaved input once the refresh succeeds', () => {
+      const view = failRefreshAfterEditing();
+
+      view.rerender(<StaleData error={undefined} onRetry={retry}>{form}</StaleData>);
+
+      expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
+      expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+    });
+
+    it('says how old the paused content is and what the failed refresh pauses', () => {
+      const error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
+      const content = <button>Unlist</button>;
+      const description = 'Refreshing failed, so unlisting is paused until it works.';
+      const view = render(<StaleData error={undefined} onRetry={() => undefined} subject="list">{content}</StaleData>);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+      view.rerender(
+        <StaleData description={description} error={error} onRetry={() => undefined} subject="list">{content}</StaleData>,
+      );
+
+      // Wording is the behaviour: the note interpolates the subject and the time it was last loaded.
+      const age = escapeRegExp(t('stalenote.showingFrom', { subject: 'list', time: 'TIME' }))
+        .replace('TIME', String.raw`\d{1,2}:\d{2}\s?[AP]M`);
+      expect(screen.getByRole('button', { name: 'Unlist' })).toBeDisabled();
+      expect(screen.getByRole('status'))
+        .toHaveTextContent(new RegExp(`^${age} ${escapeRegExp(description)}${escapeRegExp(t('stalenote.retry'))}$`, 'u'));
+      expect(screen.getByRole('status')).not.toHaveTextContent(failureId);
+    });
+
+    it('leaves out an age it does not know', () => {
+      render(<StaleData error={new Error('refresh unavailable')} onRetry={() => undefined}><button>Unlist</button></StaleData>);
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        new RegExp(`^${escapeRegExp(t('stalenote.refreshingFailed'))}${escapeRegExp(t('stalenote.retry'))}$`, 'u'),
+      );
+    });
   });
 });

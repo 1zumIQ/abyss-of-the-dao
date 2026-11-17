@@ -14,8 +14,8 @@ import {
   hasFemalePortraitVariant,
   type CharacterLinkEntry,
   type CharacterNavigationEntry,
-  type CharacterRecord,
 } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
 import {
   LORE_CATEGORIES,
@@ -29,10 +29,24 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
+import type {
+  WikiEntryDocument,
+  WikiWorkshopCharacterIndex,
+  WikiWorkshopLoreIndex,
+} from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
-  loadDatasetIndex,
-  loadLoreIndex,
-} from '@daoyuan/data/server';
+  distinctWikiEntryKeywords,
+  wikiEntryBodyWithoutTitleHeadings,
+} from '@daoyuan/content/wiki-dataset/presentation';
+import {
+  workshopEntryPath,
+  workshopListPath,
+  workshopListPathOfPackage,
+} from '@daoyuan/content/wiki-dataset/routes';
+import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl } from '@daoyuan/publishing/paths';
 
 type FrontmatterValue = string | string[];
@@ -62,6 +76,20 @@ type LoreMarkdownData = {
   characterLinks: readonly CharacterLinkEntry[];
   loreEntriesForLinks: readonly LoreIndexEntry[];
 };
+
+type WorkshopEntryMarkdownData = {
+  siteUrl: URL;
+  /** The Workshop package of the entry's Dataset. */
+  packageId: string;
+  packageTitle: string;
+  document: WikiEntryDocument;
+};
+
+/** The catalog's Workshop indexes as the Markdown sitemap lists them; null where it publishes none. */
+type WorkshopMarkdownSitemapIndexes = Readonly<{
+  characters: WikiWorkshopCharacterIndex | null;
+  lore: WikiWorkshopLoreIndex | null;
+}>;
 
 type AutoLinkTarget = TermResolutionCandidate;
 
@@ -213,12 +241,147 @@ export async function renderLoreMarkdown(data: LoreMarkdownData): Promise<string
   ]);
 }
 
-export async function renderAgentMarkdownSitemap(siteUrl: URL): Promise<string> {
+/**
+ * A Workshop entry: its provenance, summary and authored Markdown body. Its
+ * body links no builtin character or Lore terms, which belong to other
+ * Datasets.
+ */
+export function renderWorkshopEntryMarkdown(data: WorkshopEntryMarkdownData): string {
+  const { siteUrl, packageId, packageTitle, document } = data;
+  const canonicalUrl = absolutePublicUrl(siteUrl, workshopEntryPath(document.kind, document.id));
+  const packageUrl = absolutePublicUrl(siteUrl, workshopListPathOfPackage(document.kind, packageId));
+  const workshopUrl = absolutePublicUrl(siteUrl, workshopPackagePagePath(packageId));
+  const source = document.sources[0];
+  const sourceVersion = source?.kind === 'workshop' ? source.version : undefined;
+  // A character's facets under their field names, then the properties they do not cover.
+  const facets = document.kind === 'character'
+    ? [
+      ...WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => {
+        const value = document.facets[field];
+        return value === undefined ? [] : [[field, value] as const];
+      }),
+      ...Object.entries(document.extras ?? {}),
+    ]
+    : [];
+  // The document is headed by its title and lists its aliases: neither is repeated.
+  const keywords = nonEmptyArray(distinctWikiEntryKeywords(document));
+  const frontmatter = frontmatterRecord({
+    type: document.kind,
+    source: 'workshop',
+    title: document.title,
+    canonical: canonicalUrl,
+    package: packageTitle,
+    packageId,
+    packageUrl,
+    workshopUrl,
+    sourceVersion,
+    aliases: nonEmptyArray(document.aliases),
+    keywords,
+    category: document.kind === 'lore' ? document.category : undefined,
+    facets: facets.map(([name, value]) => `${name}: ${value}`),
+    images: document.images.map(({ url }) => url),
+  });
+
+  const metadata = metadataList([
+    ['Source', `Workshop package ${packageTitle} (\`${packageId}\`)${sourceVersion ? `, release ${sourceVersion}` : ''}`],
+    ['Canonical', canonicalUrl],
+    ['Package', packageUrl],
+    ['Workshop', workshopUrl],
+    ['Aliases', nonEmptyArray(document.aliases).join(', ')],
+    ['Keywords', keywords.join(', ')],
+    ['Category', document.kind === 'lore' ? document.category : undefined],
+    ...facets.map(([name, value]): [string, string] => [name, value]),
+  ]);
+
+  return joinMarkdownParts([
+    serializeFrontmatter(frontmatter),
+    `# ${document.title}`,
+    '## Metadata',
+    metadata,
+    ...(document.summary.trim() ? ['## Summary', normalizeMarkdownContent(document.summary)] : []),
+    document.kind === 'lore' ? '## Entry' : '## Profile',
+    normalizeMarkdownContent(wikiEntryBodyWithoutTitleHeadings(document.body, document.title)),
+  ]);
+}
+
+/** Index entries grouped by package, in the index's package order. */
+function entriesByPackage<Entry extends Readonly<{ packageId: string }>>(
+  packages: readonly Readonly<{ packageId: string; title: string }>[],
+  entries: readonly Entry[],
+): readonly Readonly<{ packageId: string; title: string; entries: readonly Entry[] }>[] {
+  return packages.map(({ packageId, title }) => ({
+    packageId,
+    title,
+    entries: entries.filter((entry) => entry.packageId === packageId),
+  }));
+}
+
+/**
+ * One Workshop list and its entries by package: each package links to the
+ * list narrowed to it, then lists its entries; Lore entries go under their
+ * categories in order of first appearance.
+ */
+function workshopSitemapSections(siteUrl: URL, indexes: WorkshopMarkdownSitemapIndexes): string[] {
+  const link = (kind: WikiEntryKind, entry: Readonly<{ id: string; title: string }>) => markdownListLink(
+    entry.title,
+    absolutePublicUrl(siteUrl, workshopEntryPath(kind, entry.id)),
+  );
+  const packageLink = (kind: WikiEntryKind, label: string, packageId: string) => markdownListLink(
+    label,
+    absolutePublicUrl(siteUrl, workshopListPathOfPackage(kind, packageId)),
+    packageId,
+  );
+  const sections: string[] = [];
+  const { characters, lore } = indexes;
+  if (characters !== null && characters.characters.length > 0) {
+    const parts = [
+      '## Workshop characters',
+      markdownListLink('Workshop characters', absolutePublicUrl(siteUrl, workshopListPath('character'))),
+    ];
+    for (const workshopPackage of entriesByPackage(characters.packages, characters.characters)) {
+      parts.push(`### ${workshopPackage.title}`, [
+        packageLink('character', 'Package characters', workshopPackage.packageId),
+        ...workshopPackage.entries.map((entry) => link('character', entry)),
+      ].join('\n'));
+    }
+    sections.push(joinMarkdownParts(parts));
+  }
+  if (lore !== null && lore.lore.length > 0) {
+    const parts = [
+      '## Workshop Lore',
+      markdownListLink('Workshop Lore', absolutePublicUrl(siteUrl, workshopListPath('lore'))),
+    ];
+    for (const workshopPackage of entriesByPackage(lore.packages, lore.lore)) {
+      parts.push(`### ${workshopPackage.title}`, packageLink('lore', 'Package Lore', workshopPackage.packageId));
+      const categories = new Map<string, string[]>();
+      for (const entry of workshopPackage.entries) {
+        categories.set(entry.category, [...categories.get(entry.category) ?? [], link('lore', entry)]);
+      }
+      for (const [category, links] of categories) parts.push(`#### ${category}`, links.join('\n'));
+    }
+    sections.push(joinMarkdownParts(parts));
+  }
+  return sections;
+}
+
+/** The catalog indexes the Markdown sitemap lists, from the App's selected catalog source. */
+type AgentMarkdownSitemapCatalog = Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'>;
+
+/**
+ * Lists the given versions in order, then the Workshop lists; the App passes
+ * the versions it publishes, newest first, and its catalog's Workshop indexes.
+ */
+export async function renderAgentMarkdownSitemap(
+  siteUrl: URL,
+  catalog: AgentMarkdownSitemapCatalog,
+  versions: readonly VersionKey[] = VERSION_SELECTOR_ORDER,
+  workshop: WorkshopMarkdownSitemapIndexes = { characters: null, lore: null },
+): Promise<string> {
   const sections: string[] = ['# Daoyuan Markdown Sitemap'];
 
-  for (const version of VERSION_SELECTOR_ORDER) {
-    const datasetIndex = await loadDatasetIndex(version);
-    const loreIndex = await loadLoreIndex(version);
+  for (const version of versions) {
+    const datasetIndex = await catalog.loadDatasetIndex(version);
+    const loreIndex = await catalog.loadLoreIndex(version);
     const versionSections = [`## ${version}`, '### Characters'];
 
     versionSections.push(datasetIndex.characters
@@ -238,6 +401,7 @@ export async function renderAgentMarkdownSitemap(siteUrl: URL): Promise<string> 
 
     sections.push(joinMarkdownParts(versionSections));
   }
+  sections.push(...workshopSitemapSections(siteUrl, workshop));
 
   return `${joinMarkdownParts(sections)}\n`;
 }

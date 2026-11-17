@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  findLoreTermSummary,
-  loadCharacterTermSummary,
+  generatedCatalogSource,
   loadDatasetCharacter,
   loadDatasetIndex,
   loadCatalogSearchArtifact,
@@ -11,6 +10,7 @@ import {
   loadLoreEntry,
   loadLoreIndex,
 } from './index';
+import { findLoreTermSummary, loadCharacterTermSummary } from './catalog';
 import {
   CATALOG_SEARCH_SCOPES,
   catalogSearchDocumentsCodec,
@@ -82,10 +82,10 @@ describe('dataset lookup', () => {
     expect(entry).toBeDefined();
     const { character } = await loadDatasetCharacter('v51', entry!.id);
 
-    await expect(loadCharacterTermSummary('v51', character)).resolves.toBe(
+    await expect(loadCharacterTermSummary(generatedCatalogSource, 'v51', character)).resolves.toBe(
       '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
     );
-    await expect(loadCharacterTermSummary('v51', {
+    await expect(loadCharacterTermSummary(generatedCatalogSource, 'v51', {
       ...character,
       name: '不存在的人物',
     })).rejects.toThrow(
@@ -96,12 +96,12 @@ describe('dataset lookup', () => {
   it('loads validated LLM lore summaries through the same boundary', async () => {
     const { entry } = await loadLoreEntry('v51', 10);
 
-    await expect(findLoreTermSummary('v51', entry)).resolves.toBe(
+    await expect(findLoreTermSummary(generatedCatalogSource, 'v51', entry)).resolves.toBe(
       '修士修为阶位，分凡境与仙境，直接影响实力差距判断。',
     );
 
     const { entry: disabledEntry } = await loadLoreEntry('v52', 138);
-    await expect(findLoreTermSummary('v52', disabledEntry)).resolves.toBeNull();
+    await expect(findLoreTermSummary(generatedCatalogSource, 'v52', disabledEntry)).resolves.toBeNull();
   });
 
   it('lazy-loads fortune indexes from generated modules without self-fetching static files', async () => {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import path from 'node:path';
+import { openHostDocument } from '../fixtures/host-document';
 
 const BUNDLE_PATH = '/__e2e__/daoyuan-applause.js';
 
@@ -27,8 +28,7 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
     });
   });
 
-  await page.goto('/v52');
-  await page.setContent(`
+  await openHostDocument(page, `
     <!doctype html>
     <style>
       html { color-scheme: dark; background: rgb(24, 24, 24); }

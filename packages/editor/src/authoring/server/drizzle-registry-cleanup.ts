@@ -60,17 +60,6 @@ function publicStoreIdentity(environment: 'preview' | 'production') {
     : 'workshop-preview-blob-public' as const;
 }
 
-async function acquireRegistryWriterLock(
-  transaction: WorkshopDatabaseTransaction,
-  trustDomain: 'preview' | 'production',
-): Promise<void> {
-  await transaction.execute(sql`
-    select pg_advisory_xact_lock(
-      hashtextextended(${'daoyuan.workshop.registry:' + trustDomain}, 0)
-    )
-  `);
-}
-
 function releaseDocumentDestination(
   publicOrigin: string,
   url: string,
@@ -88,29 +77,13 @@ function releaseDocumentDestination(
 
 /**
  * The package row is locked by the caller before this function starts. That
- * blocks any new package-backed Registry reservation. Registry writer locks
- * are then acquired before request/snapshot/object row locks, matching the
- * worker's global serialization order and avoiding a request/advisory inversion.
+ * blocks any new package-backed Registry reservation; the request, snapshot
+ * and object rows are then locked in that order.
  */
 export async function lockRegistryCleanupHandoff(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
 ): Promise<LockedRegistryCleanupHandoff> {
-  const observedRequests = await transaction.select({
-    trustDomain: workshopRegistryPublicationRequests.trustDomain,
-  }).from(workshopRegistryPublicationRequests).where(eq(
-    workshopRegistryPublicationRequests.packageRecordId,
-    packageRecordId,
-  ));
-  const trustDomains = [...new Set(observedRequests.map(({ trustDomain }) => trustDomain))]
-    .sort();
-  for (const trustDomain of trustDomains) {
-    if (trustDomain !== 'preview' && trustDomain !== 'production') {
-      throw new Error('Registry request has an unknown trust domain');
-    }
-    await acquireRegistryWriterLock(transaction, trustDomain);
-  }
-
   const requests = await transaction.select({
     requestId: workshopRegistryPublicationRequests.requestId,
     environment: workshopRegistryPublicationRequests.environment,
@@ -316,7 +289,6 @@ export async function persistRegistryCleanupHandoff(
       status: 'pending',
       sourcePublicationCount: sourcePublicationIds.length,
       itemCount: input.handoff.objects.length,
-      runCount: 0,
       requestedAt: input.requestedAt,
       updatedAt: input.requestedAt,
     });
@@ -375,7 +347,10 @@ export async function persistRegistryCleanupHandoff(
   return true;
 }
 
-/** Deletes only the pre-publication ledger rows locked and classified above. */
+/**
+ * Deletes only the pre-publication ledger rows locked and classified above.
+ * A ReleaseDocument object may leave only after the requests of its release.
+ */
 export async function deleteRegistryCleanupLedger(
   transaction: WorkshopDatabaseTransaction,
   handoff: Extract<LockedRegistryCleanupHandoff, { disposition: 'cleanup' }>,
@@ -386,14 +361,14 @@ export async function deleteRegistryCleanupLedger(
       handoff.snapshotIds,
     ));
   }
+  await transaction.delete(workshopRegistryPublicationRequests).where(inArray(
+    workshopRegistryPublicationRequests.requestId,
+    handoff.requestIds,
+  ));
   if (handoff.releaseDocumentObjectIds.length > 0) {
     await transaction.delete(workshopRegistryObjects).where(inArray(
       workshopRegistryObjects.objectId,
       handoff.releaseDocumentObjectIds,
     ));
   }
-  await transaction.delete(workshopRegistryPublicationRequests).where(inArray(
-    workshopRegistryPublicationRequests.requestId,
-    handoff.requestIds,
-  ));
 }

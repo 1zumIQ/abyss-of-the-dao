@@ -11,10 +11,9 @@ import {
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewImportError,
   WorkshopPreviewActionSupersededError,
-} from '@daoyuan/previewer/workshop/client/errors';
-import {
   WorkshopPrivateArtifactReadError,
-} from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
+} from '@daoyuan/previewer/workshop/client/errors';
+
 
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
@@ -216,10 +215,8 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       new WorkshopTavernApplyPlanError('plan-invalid', 'regex-ownership-ambiguous'),
     );
 
-    expect(recheck.ui?.error.retryable).toBe(true);
-    expect(presentWorkshopPreviewUiMessage(recheck.ui!.error.message, 'en')).toMatch(/Check again/u);
-    expect(reread.ui?.error.retryable).toBe(false);
-    expect(presentWorkshopPreviewUiMessage(reread.ui!.error.message, 'en')).toMatch(/Read the current character again/u);
+    expect(recheck.ui?.error).toMatchObject({ retryable: true, message: { kind: 'tavern-plan-rejection', next: 'recheck' } });
+    expect(reread.ui?.error).toMatchObject({ retryable: false, message: { kind: 'tavern-plan-rejection', next: 'reread' } });
     expect(reread.report?.projection).toMatchObject({ reason: 'regex-ownership-ambiguous', retryable: false });
   });
 
@@ -294,16 +291,16 @@ describe('local input and download recovery', () => {
     expect(local.report).not.toBeNull();
   });
   it.each([
-    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'Export'],
-    ['LOCAL_SNAPSHOT_INVALID_JSON', 'Export'],
-    ['LOCAL_SNAPSHOT_FILE_READ_FAILED', 'Select it again'],
-    ['LOCAL_SNAPSHOT_CARD_INVALID', 'exported'],
-  ] as const)('keeps %s actionable without remote reporting', (reason, fragment) => {
+    'LOCAL_SNAPSHOT_INVALID_UTF8',
+    'LOCAL_SNAPSHOT_INVALID_JSON',
+    'LOCAL_SNAPSHOT_FILE_READ_FAILED',
+    'LOCAL_SNAPSHOT_CARD_INVALID',
+  ] as const)('keeps %s actionable without remote reporting', (reason) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
       category: 'input', code: 'CARD_INVALID', stage: null, reason,
     }));
-    expect(text(result)).toContain(fragment);
-    expect(result.ui?.error.code).toBe(reason);
+    // The input message names its own reason, so the UI words what to do about that file.
+    expect(result.ui?.error).toMatchObject({ code: reason, message: { kind: 'input', reason } });
     expect(result.report).toBeNull();
   });
 
@@ -321,11 +318,11 @@ describe('local input and download recovery', () => {
     expect(result.ui?.error).toMatchObject({
       retryable: false,
       profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
+      message: { kind: 'profile-limit', violation: { budget: 'entries', actual: 10_241, limit: 10_240 } },
     });
-    expect(text(result)).toContain("Too much content");
+    // The numbers are interpolated into the copy, grouped.
     expect(text(result)).toContain('10,241');
     expect(text(result)).toContain('10,240');
-    expect(text(result)).not.toContain("Retry");
     expect(result.report).toBeNull();
   });
 
@@ -352,11 +349,9 @@ describe('local input and download recovery', () => {
       stage: 'release-document-load',
       retryable: false,
       profileViolation: { budget: 'releases', actual: 769, limit: 768 },
+      message: { kind: 'profile-limit', violation: { budget: 'releases', actual: 769, limit: 768 } },
     });
-    expect(text(result)).toContain("Too much content");
-    expect(text(result)).toContain("Installed extensions");
     expect(text(result)).toContain('769');
-    expect(text(result)).not.toContain("Retry");
   });
 
   it('presents the exceeded budget in the active locale', () => {
@@ -369,7 +364,7 @@ describe('local input and download recovery', () => {
         profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
       },
     }));
-    expect(text(result, 'zh')).toBe('内容过多：内容条目数已达 10,241（上限 10,240）。请减少已安装的扩展或内容后重新检查。');
+    expect(text(result, 'zh')).toBe('内容过多：内容条目数已达 10,241（上限 10,240）。请减少扩展或内容后重新检查。');
   });
 
   it('describes a graph-dimension overflow with countable content', () => {
@@ -385,8 +380,9 @@ describe('local input and download recovery', () => {
       },
     }));
 
-    expect(text(result)).toContain("Extensions and components");
+    expect(result.ui?.error.message).toMatchObject({ kind: 'profile-limit', violation: { budget: 'graphNodes' } });
     expect(text(result)).toContain('1,537');
+    // The budget reads as countable content, never as its internal name.
     expect(text(result)).not.toContain('graphNodes');
     expect(result.ui?.error.retryable).toBe(false);
   });
@@ -423,7 +419,7 @@ describe('local input and download recovery', () => {
     ['permission-denied', 'permission'],
     ['release-unavailable', "directory"],
     ['rate-limited', '12 seconds'],
-    ['download-expired', 'downloading again'],
+    ['download-expired', 'Download again'],
   ] as const)('retains %s recovery and response diagnostics', (reason, fragment) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPrivateArtifactReadError(reason, 'capability', {
       status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4',
@@ -443,4 +439,30 @@ it('preserves HTTP correlation without duplicate reporting and still reports unr
   const local = new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'artifact', { status: 503, detail: 'http' });
   local.failureId = options.failureId;
   expect(classifyWorkshopPreviewFailure(local).report).not.toBeNull();
+});
+
+describe('unsupported browser presentation', () => {
+  const error = new WorkshopPreviewBootstrapError('browser-capabilities', {
+    missingCapabilities: ['Worker', 'WebAssembly'],
+  });
+
+  it.each(['en', 'zh'] as const)('names the missing features in the %s notice without offering a retry', (locale) => {
+    const result = classifyWorkshopPreviewFailure(error);
+
+    expect(text(result, locale)).toContain('Worker, WebAssembly');
+    expect(result.ui?.error).toMatchObject({ retryable: false, stage: 'browser-capabilities' });
+  });
+
+  it('carries the missing features into the copyable diagnostic and the report', () => {
+    const result = classifyWorkshopPreviewFailure(error);
+
+    expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
+      .toContain('Reason：Worker:WebAssembly');
+    expect(result.report?.error).toBe(error);
+    expect(result.report?.projection).toMatchObject({
+      code: 'BROWSER_CAPABILITIES_MISSING',
+      reason: 'Worker:WebAssembly',
+      retryable: false,
+    });
+  });
 });

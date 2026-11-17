@@ -5,6 +5,7 @@ import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useMemo, type ReactNode } from 'react';
+import { Search, type LucideIcon } from 'lucide-react';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 
 import { DirectorySortMenuContent } from './DirectorySortMenuSlot';
@@ -39,10 +40,18 @@ interface ConsumerPackageDirectoryProps<
   emptyPending?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
+  /** Glyph in the empty state's icon circle; a search mark unless the page's scope has its own. */
+  emptyIcon?: LucideIcon;
+  /** One recovery action under the empty state, such as clearing filters or browsing every work. */
+  emptyAction?: Readonly<{ label: string; onAction: () => void }>;
   /** Full-directory loading or failure status rendered after the list. */
   loadStatus?: ReactNode;
   status?: ReactNode;
+  /** Page title block at the start of the list head row, before the heading actions. */
+  lead?: ReactNode;
   headingActions?: ReactNode;
+  /** Active-filter summary directly under the list head row. */
+  filters?: ReactNode;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
   /** Installation status below card actions. */
@@ -67,9 +76,13 @@ export function ConsumerPackageDirectory<
   emptyPending = false,
   emptyTitle: suppliedEmptyTitle,
   emptyDescription: suppliedEmptyDescription,
+  emptyIcon: EmptyIcon = Search,
+  emptyAction,
   loadStatus,
   status,
+  lead,
   headingActions,
+  filters,
   showPublisher = true,
   renderAction,
   renderStatus,
@@ -83,10 +96,11 @@ export function ConsumerPackageDirectory<
   );
   const { counts: downloadCounts, failed: countsFailed, retry: retryCounts } = usePackageDownloadCounts(packageIds);
 
-  const sortedItems = useDirectorySortedItems(items, sort, downloadCounts);
+  const countsComplete = items.every(({ packageId }) => downloadCounts?.has(packageId));
+  const sortedItems = useDirectorySortedItems(items, sort, countsComplete ? downloadCounts : null);
   const orderPending = useDirectoryOrderPending();
   const collectionPending = collectionLoading || collectionFailed;
-  const downloadsSortPending = downloadCounts === null || collectionPending;
+  const downloadsSortPending = !countsComplete || collectionPending;
   // Download ranking needs complete counts; missing counts cannot be ranked as zero.
   // Reuse the ordering reveal while the display order is still incomplete:
   // keep the grid mounted but hidden under its skeleton, then reveal it again.
@@ -127,7 +141,8 @@ export function ConsumerPackageDirectory<
 
   const content = items.length === 0
     ? emptyPending ? null : (
-      <section className="c-empty">
+      <section className="c-empty c-directory-empty">
+        <span className="c-directory-empty__icon" aria-hidden="true"><EmptyIcon /></span>
         <p className="c-empty__title">
           {hasActiveFilters ? t("no_matching_content") : emptyTitle}
         </p>
@@ -136,6 +151,11 @@ export function ConsumerPackageDirectory<
             ? t("try_shorter_keywords_or_clear_filters_to_view_all_content")
             : emptyDescription}
         </p>
+        {emptyAction ? (
+          <div className="c-empty__action">
+            <Button type="button" variant="outline" onClick={emptyAction.onAction}>{emptyAction.label}</Button>
+          </div>
+        ) : null}
       </section>
     )
     // The initial seed-less hydration frame always follows the reveal branch,
@@ -149,18 +169,22 @@ export function ConsumerPackageDirectory<
   const sortControlProps = {
     sort,
     onSortChange,
-    downloadsDisabled: collectionPending || (downloadCounts === null && !countsFailed),
+    downloadsDisabled: collectionPending || (!countsComplete && !countsFailed),
     downloadsHint: collectionPending ? t("sorting_available_after_full_directory_loads") : t("download_count_unavailable"),
   };
+
+  const listControls = <>{headingActions}<DirectorySortControl {...sortControlProps} /></>;
 
   return (
     <section className="l-stack" aria-labelledby={titleId}>
       <div className="c-pub-list-head c-pub-list-head--gallery c-app-entrance__controls">
-        {headingActions}
+        {lead}
         <h2 className="sr-only" id={titleId} tabIndex={-1}>{title}</h2>
-        <DirectorySortControl {...sortControlProps} />
+        {/* Beside a title, scope and sort stay together and wrap under it as one group. */}
+        {lead ? <div className="c-pub-list-head__controls">{listControls}</div> : listControls}
       </div>
       <DirectorySortMenuContent><DirectorySortControl {...sortControlProps} mobile /></DirectorySortMenuContent>
+      {filters}
       {status}
       {content}
       {loadStatus}

@@ -7,18 +7,18 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   decodeRegistryIndexWire,
   identifyRegistryIndex,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
+  encodeRegistryIndexWire,
 } from '@daoyuan/domain/registry/snapshot';
-import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV1 } from '@daoyuan/registry/domain';
+import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV2 } from '@daoyuan/registry/domain';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
+import { registryIndexPathnameV1, REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { createArtifactDownloadService } from '@daoyuan/registry/server/artifact-download-service';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
@@ -129,7 +129,7 @@ async function fixture(packageCount: number) {
   const normalized = decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages });
   const emptyDirectory = await identifyOpeningDirectory(buildOpeningDirectory([]));
   const index = { ...normalized, openingDirectory: openingDirectoryLocator(emptyDirectory) };
-  const identity = await identifyRegistryIndex(index);
+  const identity = await identifyRegistryIndex(encodeRegistryIndexWire(index));
   const indexBytes = identity.bytes;
   const keyPair = generateKeyPairSync('ed25519');
   const rawPublicKey = new Uint8Array(keyPair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
@@ -139,7 +139,7 @@ async function fixture(packageCount: number) {
     createdAt: new Date(createdAtMs).toISOString(),
     expiresAt: new Date(createdAtMs + REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS).toISOString(),
     contentBaseUrl,
-    indexPath: `workshop-static/registry/v1/indexes/${identity.sha256}.json`,
+    indexPath: registryIndexPathnameV1(identity.sha256),
     indexSha256: identity.sha256, indexByteLength: identity.byteLength,
     signature: { algorithm: 'Ed25519', keyId, value: 'A'.repeat(86) },
   } as const;
@@ -165,10 +165,10 @@ async function run(packageCount: number) {
   const selection = input.index.packages.slice(0, 60).map((pkg) => pkg.packageId).sort();
   const counts = new Map(input.index.packages.map((pkg) => [pkg.packageId, 10]));
   const asOf = new Date().toISOString();
-  const rankingSnapshot: DownloadRankingSnapshotDataV1 = {
+  const rankingSnapshot: DownloadRankingSnapshotDataV2 = {
     asOf,
     registryIdentity: input.descriptor.indexSha256,
-    rankedItems: input.index.packages.map((pkg) => ({ packageId: pkg.packageId, downloadCount: 10 })),
+    rankedPackageIds: [...counts.keys()].sort(),
     visiblePackageCounts: Object.fromEntries(counts),
   };
   const cachedText = JSON.stringify(downloadRankingSnapshotCodec.encode(rankingSnapshot));
@@ -183,17 +183,19 @@ async function run(packageCount: number) {
     } },
   });
   const authority = {
-    record: async () => ({ counted: true, downloadCount: 10 }),
+    record: async () => undefined,
     readSnapshot: async () => ({ asOf, counts }),
   };
-  const hit = createDownloadRankingService({
-    environment: 'preview', loadRegistry: reader, counts: authority,
+  // A new service is a new isolate: it has no snapshot of its own yet.
+  const createHit = () => createDownloadRankingService({
+    environment: 'preview', readCurrent: reader.readCurrent, counts: authority,
     cache: runtimeCache, background: { schedule: () => undefined },
     now: () => Date.parse(asOf),
   });
+  const hit = createHit();
   const jobs: Array<() => Promise<void>> = [];
-  const miss = createDownloadRankingService({
-    environment: 'preview', loadRegistry: reader, counts: authority,
+  const createMiss = () => createDownloadRankingService({
+    environment: 'preview', readCurrent: reader.readCurrent, counts: authority,
     cache: { get: async () => null, set: runtimeCache.set },
     background: { schedule: (task) => { jobs.push(task); } },
     now: () => Date.parse(asOf),
@@ -225,7 +227,8 @@ async function run(packageCount: number) {
     results.push(await profile('descriptor-signature-verification', () => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(input.descriptor, { trustDomain: 'preview', keyId, rawPublicKey: input.rawPublicKey }), 25));
     results.push(await profile('index-json-parse', () => JSON.parse(input.indexText) as unknown, 5));
     results.push(await profile('index-canonical-json', () => requireCanonicalJson(input.index), 1));
-    results.push(await profile('index-strict-schema-decode', () => decodeRegistryIndexWire(input.index), 5));
+    const indexWire: unknown = JSON.parse(input.indexText);
+    results.push(await profile('index-strict-schema-decode', () => decodeRegistryIndexWire(indexWire), 5));
     results.push(await profile('index-full-integrity-verification', () => verifyRegistryIndexBytesAgainstDescriptorV1(input.descriptor, input.indexBytes), 1));
     results.push(await profile('reader-cold', () => input.createReader()(), 1));
     results.push(await profile('reader-warm-current-recheck', () => reader(), 25));
@@ -233,9 +236,10 @@ async function run(packageCount: number) {
     const rankingWire: unknown = JSON.parse(cachedText);
     results.push(await profile('ranking-json-schema-walk', () => z.json().parse(rankingWire), 10));
     results.push(await profile('ranking-envelope-decode', () => downloadRankingSnapshotCodec.decode(rankingWire), 10));
-    results.push(await profile('counts-cache-hit', () => hit.readPackages(selection), 10));
+    results.push(await profile('counts-cache-hit', () => createHit().readPackages(selection), 10));
+    results.push(await profile('counts-isolate-hit', () => hit.readPackages(selection), 10));
     results.push(await profile('counts-cache-miss-and-fill', async () => {
-      await miss.readPackages(selection);
+      await createMiss().readPackages(selection);
       while (jobs.length) await jobs.shift()!();
     }, 10));
     results.push(await profile('artifact-admission-warm', () => admission({ packageId, version }), 25));

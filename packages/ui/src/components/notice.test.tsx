@@ -3,7 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+
 import { Notice } from './notice';
+import { uiMessages } from './ui-messages';
 
 function InlineNotices() {
   const [open, setOpen] = useState(true);
@@ -26,7 +29,7 @@ describe('inline Workshop notice', () => {
     expect(screen.getByRole('alert', { name: 'Directory error' }))
       .toHaveTextContent('Try again later');
     expect(screen.getByText('Page description')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: "Dismiss notice" }));
+    fireEvent.click(screen.getByRole('button', { name: translate(uiMessages, 'en', 'dismissNotice') }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText('Page description')).toBeVisible();
   });

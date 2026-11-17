@@ -7,6 +7,7 @@ import {
   requireCardManifestAdministrationAccess,
   requireNotificationAdministrationAccess,
   requireScriptReviewAdministrationAccess,
+  requireWikiContentAdministrationAccess,
 } from './access-policy';
 
 const SESSION_SECRET = Buffer.alloc(32, 7).toString('base64');
@@ -59,6 +60,20 @@ describe('Workshop administration access policy', () => {
       environment,
     )).resolves.toBeUndefined();
     expect(requestIdentity.readActor).toHaveBeenCalledWith(request, environment);
+  });
+  it('opens Wiki content operations to moderators and administrators only', async () => {
+    const request = await primarySessionRequest();
+    const actor = (roles: ('admin' | 'moderator')[]) => ({ readActor: vi.fn(async () => ({
+      profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
+      publisherId: `pub_v1_${'a'.repeat(32)}`,
+      roles,
+      status: 'active' as const,
+    })) });
+
+    await expect(requireWikiContentAdministrationAccess(request, actor(['moderator']), environment)).resolves.toBeUndefined();
+    await expect(requireWikiContentAdministrationAccess(request, actor(['admin']), environment)).resolves.toBeUndefined();
+    await expect(requireWikiContentAdministrationAccess(request, actor([]), environment))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
   it('shows Script Review administration only to an active administrator', async () => {
     const request = await primarySessionRequest();

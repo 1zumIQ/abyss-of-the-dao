@@ -1,19 +1,4 @@
-import { notFound, redirect } from 'next/navigation';
-import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
-import { getAllModalCharacterAssetParams, resolveModalCharacterAssetPage, type ModalCharacterAssetPageParams } from '@/features/modal/queries/asset-route';
+export const dynamic = 'force-static';
+export const revalidate = 31_536_000;
 
-type GalleryModalCharacterPageProps = {
-  params: Promise<ModalCharacterAssetPageParams>;
-};
-
-export async function generateStaticParams() {
-  return getAllModalCharacterAssetParams();
-}
-
-export default async function GalleryModalCharacterPage({ params }: GalleryModalCharacterPageProps) {
-  const routeParams = await params;
-  const resolution = await resolveModalCharacterAssetPage(routeParams);
-  if (resolution.kind === 'not-found') notFound();
-  if (resolution.kind === 'redirect') redirect(resolution.href);
-  return <ModalCharacterRouteView version={resolution.version} data={resolution.data} />;
-}
+export { ModalCharacterPage as default } from '@/features/modal/character/ModalCharacterPage';

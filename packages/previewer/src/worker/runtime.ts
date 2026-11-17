@@ -110,10 +110,10 @@ import {
   WorkshopTavernApplyPreflight,
 } from './runtime-tavern-apply';
 import {
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV3,
+  decodeWorkshopTavernApplyWorkerRequest,
+  encodeWorkshopTavernApplyWorkerResponse,
+  type WorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyWorkerResponse,
 } from './tavern-apply-protocol';
 
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
@@ -196,6 +196,7 @@ export class WorkshopPreviewWorkerRuntime {
       enterReadOnly: () => {
         this.#resolverKernel.cancelCurrent?.();
         this.#readOnly = true;
+        this.#tavernApplyPreflight.clear();
         this.#pendingHydration = null;
         this.#sessionEpoch += 1;
       },
@@ -237,11 +238,11 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
-    let tavernApplyRequest: WorkshopTavernApplyWorkerRequestV1 | null = null;
+    let tavernApplyRequest: WorkshopTavernApplyWorkerRequest | null = null;
     let tavernApplyDecodeError: unknown;
     try {
       tavernApplyRequest =
-        workshopTavernApplyWorkerRequestCodec.decode(input).data;
+        decodeWorkshopTavernApplyWorkerRequest(input);
     } catch (error) {
       // Tavern application planning has an independent protocol lineage.
       tavernApplyDecodeError = error;
@@ -362,18 +363,19 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #handleTavernApplyRequest(
-    request: WorkshopTavernApplyWorkerRequestV1,
+    request: WorkshopTavernApplyWorkerRequest,
   ): boolean {
     if (this.#disposed) return false;
     this.#expiry.expireIfNecessary(true);
     const { response, transfer } = respondToTavernApplyRequest(request, {
       ...this.#tavernApplyState(),
+      latestRevision: this.#latestRevision,
       reportFailure: this.#reportFailure,
       readOnly: this.#readOnly,
       createProjection: () => createWorkshopPreviewProjection(
         this.#projectionState(),
       ),
-    });
+    }, this.#tavernApplyPreflight);
     this.#emitTavernApply(response, transfer);
     return true;
   }
@@ -982,7 +984,6 @@ export class WorkshopPreviewWorkerRuntime {
   /** The Worker state a Tavern apply plan is built from, at call time. */
   #tavernApplyState() {
     return {
-      latestRevision: this.#latestRevision,
       registry: this.#registry,
       snapshot: this.#snapshot,
       recognition: this.#recognition,
@@ -1006,12 +1007,12 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitTavernApply(
-    response: WorkshopTavernApplyWorkerResponseV3,
+    response: WorkshopTavernApplyWorkerResponse,
     transfer: readonly Transferable[] = [],
   ): void {
     if (this.#disposed) return;
     this.#postMessage(
-      workshopTavernApplyWorkerResponseCodec.encode(response),
+      encodeWorkshopTavernApplyWorkerResponse(response),
       transfer,
     );
   }

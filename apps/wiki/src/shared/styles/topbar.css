@@ -4,10 +4,11 @@
   display: none;
 }
 
-@media (min-width: 45.001rem) {
+@media (width > 45rem) {
   .c-gallery-page,
   .c-wiki-route-shell {
-    --desktop-content-top: 4.75rem;
+    --desktop-content-top: 5rem;
+    --grid-sidebar-top: var(--desktop-content-top);
   }
 
   .c-gallery-topbar {
@@ -22,13 +23,7 @@
     width: 100%;
     margin: 0;
     transition: padding-inline-start var(--grid-sidebar-motion);
-    padding: var(--desktop-content-top) 1rem 3.375rem calc(var(--desktop-filter-width) + 2rem);
-  }
-
-  .c-gallery-page .l-results-panel--empty {
-    display: grid;
-    min-block-size: calc(100dvh - var(--desktop-content-top) - 3.375rem);
-    align-items: stretch;
+    padding: var(--desktop-content-top) var(--grid-sidebar-gutter) 3.375rem calc(var(--desktop-filter-width) + 2 * var(--grid-sidebar-gutter));
   }
 
   .c-gallery-topbar__version {
@@ -76,6 +71,8 @@
 }
 
 .c-gallery-topbar__version .c-image-version-control {
+  /* Matches the bar's other controls; the filter panel's taller minimum would stretch the bar. */
+  min-height: 2.375rem;
   border: 0;
   padding: 0;
   background: transparent;
@@ -89,14 +86,11 @@
 
 @media (width > 45rem) {
   .c-gallery-page.is-filter-panel-collapsed {
-    padding-inline-start: 1rem;
+    padding-inline-start: var(--grid-sidebar-gutter);
   }
 
   .c-filter-panel {
     position: fixed;
-    top: var(--topbar-sidebar-top, var(--desktop-content-top));
-    bottom: 1rem;
-    left: 1rem;
     width: var(--desktop-filter-width);
     margin: 0;
     transition: var(--grid-sidebar-transition);
@@ -112,11 +106,17 @@
     overscroll-behavior: contain;
   }
 
-  .c-filter-panel,
-  [data-theme='light'] .c-filter-panel,
+  .c-filter-panel {
+    box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
+  }
+
+  [data-theme='light'] .c-filter-panel {
+    box-shadow: 0 1.25rem 2.5rem -1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
+  }
+
   .c-filter-panel.is-pinned,
   [data-theme='light'] .c-filter-panel.is-pinned {
-    box-shadow: var(--shadow-surface);
+    box-shadow: 0 0.75rem 1.75rem -1.25rem color-mix(in srgb, var(--shadow-color) 40%, transparent);
   }
 
   .c-filter-panel__toolbar {
@@ -168,19 +168,30 @@
 
   .c-lore-page, .c-fortune-page {
     --catalog-sidebar-width: 20rem;
+    display: flex;
+    flex-direction: column;
     transition: padding-inline-start var(--grid-sidebar-motion);
-    padding-inline-start: calc(var(--catalog-sidebar-width) + 2rem);
+    padding-inline-start: calc(var(--catalog-sidebar-width) + 2 * var(--grid-sidebar-gutter));
+    padding-inline-end: var(--grid-sidebar-gutter);
+  }
+
+  .c-gallery-page:has(.l-results-panel--empty),
+  .c-lore-page, .c-fortune-page {
+    padding-block-end: var(--grid-sidebar-gutter);
+  }
+
+  :is(.c-lore-page, .c-fortune-page) > .c-character-detail__stage {
+    flex: 1;
   }
 
   .c-lore-page__shell, .c-fortune-page__shell {
     grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
   }
 
   .c-lore-directory--desktop, .c-fortune-directory--desktop {
     position: fixed;
-    inset: var(--topbar-sidebar-top, var(--desktop-content-top)) auto 1rem 1rem;
     width: var(--catalog-sidebar-width);
-    height: calc(100dvh - var(--topbar-sidebar-top, var(--desktop-content-top)) - 1rem);
     transition: var(--grid-sidebar-transition);
     clip-path: inset(0 round var(--radius-xl));
     align-content: start;
@@ -193,6 +204,7 @@
   }
 
   .c-lore-page__reader, .c-fortune-page__reader {
+    min-block-size: 0;
     border-radius: var(--radius-xl);
   }
 
@@ -206,7 +218,7 @@
 
   .c-wiki-route-shell--sidebar-collapsed .c-lore-page,
   .c-wiki-route-shell--sidebar-collapsed .c-fortune-page {
-    padding-inline-start: 1rem;
+    padding-inline-start: var(--grid-sidebar-gutter);
   }
 
   .c-changelog-page {
@@ -267,7 +279,7 @@
 @media (width > 45rem) {
   .c-gallery-page {
     overflow-x: clip;
-    overflow-clip-margin: 1rem;
+    overflow-clip-margin: var(--grid-sidebar-gutter);
   }
 }
 
@@ -277,4 +289,19 @@
   .c-lore-directory--desktop, .c-fortune-directory--desktop {
     transition: none;
   }
+}
+
+/* The trophy: rankings are a view of the gallery. Off, it is the bar's plain icon button. On, gold ink and a
+   filled cup on a flat gold tint with a one-pixel gold ring; flat colour only, and the state never fades. */
+.c-topbar .c-rankings-toggle[aria-current='page'],
+.c-topbar .c-rankings-toggle[aria-current='page']:hover {
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold-bright) 16%, var(--panel));
+  box-shadow: inset 0 0 0 0.0625rem var(--gold-bright);
+  transition: transform 260ms var(--ease-spring);
+}
+
+.c-topbar .c-rankings-toggle[aria-current='page'] svg path:last-of-type {
+  fill: currentColor;
+  fill-opacity: 0.32;
 }

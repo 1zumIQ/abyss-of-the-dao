@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { buildOramaSnapshot, restoreOramaSnapshot } from '@daoyuan/search/orama';
@@ -6,7 +5,6 @@ import {
   CATALOG_SEARCH_FORMAT,
   CATALOG_SEARCH_LIMITS,
   CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
-  catalogSearchDocumentSchema,
   catalogSearchRevisionDescriptorSchema,
   searchDocumentsCodec,
   searchManifestCodec,
@@ -14,12 +12,25 @@ import {
   type CatalogSearchManifest,
   type CatalogSearchScopeDescriptor,
 } from '@daoyuan/search/contracts';
-import type { SearchArtifactPolicy } from '@daoyuan/search/resource';
+import { hashSearchResourceBytes, type SearchArtifactPolicy } from '@daoyuan/search/resource';
 
 export type CatalogSearchPayload = Readonly<{ bytes: string; sha256: `sha256:${string}` }>;
 
-function sha256(value: string): `sha256:${string}` {
-  return `sha256:${createHash('sha256').update(value, 'utf8').digest('hex')}`;
+const utf8 = new TextEncoder();
+
+function sha256(value: string): Promise<`sha256:${string}`> {
+  return hashSearchResourceBytes(utf8.encode(value));
+}
+
+/**
+ * A document set or artifact larger than the format admits. The content
+ * causes it, so building again cannot succeed.
+ */
+export class SearchArtifactBudgetError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'SearchArtifactBudgetError';
+  }
 }
 
 const prettyJsonIndent = 2;
@@ -30,9 +41,9 @@ function formatPayloadBytes(value: unknown, pretty: boolean): string {
   return `${JSON.stringify(JSON.parse(canonical) as unknown, null, prettyJsonIndent)}\n`;
 }
 
-function payload(value: unknown, pretty = false): CatalogSearchPayload {
+async function payload(value: unknown, pretty = false): Promise<CatalogSearchPayload> {
   const bytes = formatPayloadBytes(value, pretty);
-  return Object.freeze({ bytes, sha256: sha256(bytes) });
+  return Object.freeze({ bytes, sha256: await sha256(bytes) });
 }
 
 function assertPayloadBudget(
@@ -40,12 +51,27 @@ function assertPayloadBudget(
   value: CatalogSearchPayload,
   maximumBytes: number,
 ): void {
-  const actualBytes = Buffer.byteLength(value.bytes, 'utf8');
+  const actualBytes = utf8.encode(value.bytes).byteLength;
   if (actualBytes > maximumBytes) {
-    throw new TypeError(
+    throw new SearchArtifactBudgetError(
       `${label} is ${actualBytes} bytes, exceeding the ${maximumBytes} byte limit`,
     );
   }
+}
+
+/** Throws `SearchArtifactBudgetError` when a scope holds more documents than the format admits. */
+export function assertSearchScopeDocumentLimit(scope: string, documents: readonly CatalogSearchDocument[]): void {
+  if (documents.length > CATALOG_SEARCH_LIMITS.documentsPerScope) {
+    throw new SearchArtifactBudgetError(`${scope} exceeds the Catalog search document limit`);
+  }
+}
+
+/**
+ * The `documentSetHash` a scope descriptor carries for its canonical
+ * documents, so a producer can tell an unchanged scope without building it.
+ */
+export function hashSearchDocumentSet(documents: readonly CatalogSearchDocument[]): Promise<`sha256:${string}`> {
+  return sha256(canonicalizeJson(documents));
 }
 
 export async function buildSearchScopeArtifacts(
@@ -58,28 +84,9 @@ export async function buildSearchScopeArtifacts(
   orama: CatalogSearchPayload;
   legacy: CatalogSearchPayload;
 }>> {
-  if (documents.length > CATALOG_SEARCH_LIMITS.documentsPerScope) {
-    throw new TypeError(`${scope} exceeds the Catalog search document limit`);
-  }
-  const documentSetHash = sha256(canonicalizeJson(documents));
-  const rawSnapshot = z.json().parse(
-    JSON.parse(await buildOramaSnapshot(documents)) as unknown,
-  );
-  const expectedKeys = new Set(documents.map(({ key }) => key));
-  const restored = await restoreOramaSnapshot({
-    snapshot: rawSnapshot,
-    documentCount: documents.length,
-    decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
-    validateDocuments: (value) => policy.validateDocumentKeys(
-      scope,
-      value,
-      expectedKeys,
-    ),
-  });
-  if (canonicalizeJson(restored.documents) !== canonicalizeJson(documents)) {
-    throw new TypeError(`${scope} Orama snapshot changed the canonical documents`);
-  }
-  const orama = payload(rawSnapshot);
+  assertSearchScopeDocumentLimit(scope, documents);
+  const documentSetHash = await hashSearchDocumentSet(documents);
+  // The document set is checked first: an oversized one fails before its index is built.
   const encodedDocuments = searchDocumentsCodec.encode({
     sourceVersion,
     scope,
@@ -88,9 +95,28 @@ export async function buildSearchScopeArtifacts(
   });
   const admittedDocuments = policy.documents.safeDecode(encodedDocuments);
   if (!admittedDocuments.success) throw admittedDocuments.error;
-  const legacy = payload(admittedDocuments.data, true);
-  assertPayloadBudget(`${scope}.orama.json`, orama, CATALOG_SEARCH_LIMITS.oramaBytes);
+  const legacy = await payload(admittedDocuments.data, true);
   assertPayloadBudget(`${scope}.legacy.json`, legacy, CATALOG_SEARCH_LIMITS.legacyBytes);
+  const rawSnapshot = z.json().parse(
+    JSON.parse(await buildOramaSnapshot(documents)) as unknown,
+  );
+  const expectedKeys = new Set(documents.map(({ key }) => key));
+  const restored = await restoreOramaSnapshot({
+    snapshot: rawSnapshot,
+    documentCount: documents.length,
+    validateDocuments: (value) => policy.validateDocumentKeys(
+      scope,
+      value,
+      expectedKeys,
+    ),
+  });
+  // Readers rely on this proof: the snapshot bytes restore to exactly the
+  // admitted documents, so a reader that binds the bytes needs no per-document decode.
+  if (canonicalizeJson(restored.documents) !== canonicalizeJson(documents)) {
+    throw new TypeError(`${scope} Orama snapshot changed the canonical documents`);
+  }
+  const orama = await payload(rawSnapshot);
+  assertPayloadBudget(`${scope}.orama.json`, orama, CATALOG_SEARCH_LIMITS.oramaBytes);
 
   return Object.freeze({
     descriptor: {
@@ -107,29 +133,29 @@ export async function buildSearchScopeArtifacts(
 }
 
 /** Encode a content-addressed manifest without changing the persisted format. */
-export function buildSearchManifest({
+export async function buildSearchManifest({
   sourceVersion, generatedAt, scopes, policy,
 }: Readonly<{
   sourceVersion: string;
   generatedAt: string;
   scopes: Readonly<Record<string, CatalogSearchScopeDescriptor>>;
   policy: SearchArtifactPolicy;
-}>): Readonly<{
+}>): Promise<Readonly<{
   manifest: CatalogSearchManifest;
   manifestPayload: CatalogSearchPayload;
   searchRevision: `sha256:${string}`;
-}> {
+}>> {
   const descriptor = catalogSearchRevisionDescriptorSchema.parse({
     schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
     data: { sourceVersion, format: CATALOG_SEARCH_FORMAT, scopes },
   });
-  const searchRevision = sha256(canonicalizeJson(descriptor));
+  const searchRevision = await sha256(canonicalizeJson(descriptor));
   // The timestamp remains in the served manifest, outside its content-addressed revision.
   const encoded = searchManifestCodec.encode({ ...descriptor.data, generatedAt, searchRevision });
   const admitted = policy.manifest.safeDecode(encoded);
   if (!admitted.success) throw admitted.error;
   const manifest = admitted.data;
-  const manifestPayload = payload(manifest, true);
+  const manifestPayload = await payload(manifest, true);
   assertPayloadBudget('manifest.json', manifestPayload, CATALOG_SEARCH_LIMITS.manifestBytes);
   return Object.freeze({ manifest, manifestPayload, searchRevision });
 }

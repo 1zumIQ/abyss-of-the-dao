@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { findCharacterByName } from '@daoyuan/data/server/catalog';
-import { loadCharacterTermSummary } from '@daoyuan/data/server';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { generatedCatalogSource } from '@daoyuan/data/server';
+import { findCharacterByName, loadCharacterTermSummary } from '@daoyuan/data/server/catalog';
 import {
   createShareLandingResolver,
   SHARE_LANDING_EXPIRED_TOAST,
@@ -8,8 +10,12 @@ import {
 import type { SharePayload, ShareStore } from '.';
 
 const catalog = {
-  findDatasetCharacterByName: findCharacterByName,
-  getCharacterTermSummary: loadCharacterTermSummary,
+  findDatasetCharacterByName: (version: VersionKey, name: string) => (
+    findCharacterByName(generatedCatalogSource, version, name)
+  ),
+  getCharacterTermSummary: (version: VersionKey, character: CharacterRecord) => (
+    loadCharacterTermSummary(generatedCatalogSource, version, character)
+  ),
 };
 const site = {
   name: 'Daoyuan WIKI',

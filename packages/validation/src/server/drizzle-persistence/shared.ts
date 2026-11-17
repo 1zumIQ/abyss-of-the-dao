@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
-import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentCodec,
@@ -24,6 +24,7 @@ import type {
 import type {
   EncodedSubmissionContent,
   ValidationPersistenceResult,
+  VerifiedSubmissionContent,
 } from '../persistence';
 import {
   encodeValidatedSnapshotSubmissionCandidate,
@@ -82,35 +83,6 @@ export function exactCanonicalValue(left: unknown, right: unknown): boolean {
   }
 }
 
-export function verifyEncodedSubmissionContent(
-  encoded: EncodedSubmissionContent,
-): Readonly<{
-  content: ReturnType<typeof submissionContentCodec.decode>['data'];
-  encoded: EncodedSubmissionContent;
-}> | null {
-  try {
-    const persistedIdentity = sha256CanonicalJson(encoded.envelope);
-    if (
-      persistedIdentity.sha256 !== encoded.contentHash
-      || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
-        !== encoded.payloadBytes
-    ) {
-      return null;
-    }
-    const content = submissionContentCodec.decode(encoded.envelope).data;
-    const assetIds = Object.keys(content.assets).sort(compareBinaryText);
-    if (
-      assetIds.length !== encoded.assetIds.length
-      || assetIds.some((assetId, index) => assetId !== encoded.assetIds[index])
-    ) {
-      return null;
-    }
-    return Object.freeze({ content, encoded });
-  } catch {
-    return null;
-  }
-}
-
 type ValidationSnapshotPersistenceRow = Readonly<{
   contentEnvelope: unknown;
   payloadBytes: number;
@@ -141,19 +113,43 @@ type ProjectedSubmissionCandidate = Extract<
   { success: true }
 >;
 
+function sameAssetIds(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length
+    && left.every((assetId, index) => assetId === right[index]);
+}
+
+/**
+ * Verifies stored candidate content once: its hash and length against its own
+ * canonical bytes, those bytes against the snapshot projection, and its schema
+ * and asset set by decoding it. The decoded data is what submission writes.
+ */
 export function verifySubmissionCandidateProjection(
   candidate: EncodedSubmissionContent,
   projection: ProjectedSubmissionCandidate,
-): ReturnType<typeof verifyEncodedSubmissionContent> {
-  const verified = verifyEncodedSubmissionContent(candidate);
-  return verified !== null
-    && candidate.contentHash === projection.contentHash
-    && candidate.payloadBytes === projection.payloadBytes
-    && candidate.assetIds.length === projection.assetIds.length
-    && candidate.assetIds.every(
-      (assetId, index) => assetId === projection.assetIds[index],
-    )
-    && exactCanonicalValue(candidate.envelope, projection.envelope)
-    ? verified
-    : null;
+): VerifiedSubmissionContent | null {
+  if (
+    candidate.contentHash !== projection.contentHash
+    || candidate.payloadBytes !== projection.payloadBytes
+    || !sameAssetIds(candidate.assetIds, projection.assetIds)
+  ) {
+    return null;
+  }
+  try {
+    const persistedIdentity = sha256CanonicalJson(candidate.envelope);
+    if (
+      persistedIdentity.sha256 !== candidate.contentHash
+      || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
+        !== candidate.payloadBytes
+      || persistedIdentity.canonicalJson !== projection.canonicalJson
+    ) {
+      return null;
+    }
+    const data = submissionContentCodec.decode(candidate.envelope).data;
+    if (!sameAssetIds(Object.keys(data.assets).sort(compareBinaryText), candidate.assetIds)) {
+      return null;
+    }
+    return Object.freeze({ ...candidate, data });
+  } catch {
+    return null;
+  }
 }

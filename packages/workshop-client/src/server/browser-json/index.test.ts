@@ -10,6 +10,7 @@ import {
   parseWorkshopBrowserJsonForRsc,
   workshopBrowserJsonResponse,
   workshopEncodedBrowserJsonResponse,
+  workshopValidatedBrowserJsonResponse,
 } from '.';
 
 function textEnvelopeAtBytes(byteLength: number) {
@@ -58,6 +59,19 @@ describe('Workshop browser JSON response budget', () => {
     const encoded = encodeWorkshopBrowserJson(envelopeSchema, value);
     await expect(workshopEncodedBrowserJsonResponse(encoded).text())
       .resolves.toBe(encoded.json);
+  });
+
+  it('budgets an already validated value without parsing it again', async () => {
+    const value = { schemaVersion: 1, data: { text: '界' } };
+    const response = workshopValidatedBrowserJsonResponse(value, { status: 201 });
+    expect(response.status).toBe(201);
+    expect(await response.text()).toBe(JSON.stringify(value));
+    expect(response.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(JSON.stringify(value), 'utf8')));
+
+    const oversized = textEnvelopeAtBytes(MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES + 1);
+    expect(() => workshopValidatedBrowserJsonResponse(oversized))
+      .toThrow(WorkshopBrowserJsonResponseTooLargeError);
   });
 
   it('rejects invalid budgets and values that do not serialize to JSON', () => {

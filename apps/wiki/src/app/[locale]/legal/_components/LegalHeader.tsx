@@ -1,6 +1,7 @@
 'use client';
 
 import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
+import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { Settings } from 'lucide-react';
@@ -24,7 +25,7 @@ export function LegalHeader() {
         <button type="button" className="c-topbar__icon" aria-label={tUi('settings')} aria-haspopup="dialog" onClick={openSettings}>
           <Settings aria-hidden="true" />
         </button>
-        <a className="c-legal-site__workshop" href="/workshop">{t('workshop')}</a>
+        <a className="c-legal-site__workshop" href={ZONE_PATHS.workshop.basePath}>{t('workshop')}</a>
       </div>
     </header>
   );

@@ -7,7 +7,7 @@ import {
   releaseDocumentAssetEntries,
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 class WorkshopModalEntryPresentationError extends Error {

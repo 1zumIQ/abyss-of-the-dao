@@ -2,14 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { mergeImportedFavoriteLists, type MigrationDiagnosticCode } from '@/features/preferences/migration/preference-migration';
 import { DEFAULT_IMAGE_PREFERENCES, DEFAULT_PORTRAIT_PREFERENCES, DEFAULT_VERSION_COOKIE_NAME, FAVORITES_STORAGE_KEY, IMAGE_PREFERENCES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY, buildDefaultVersionCookie, readCookieValue, writeDefaultPortraitCookie, writeDefaultVersionCookie, type AlternatePortraitVariant, type ImagePreferenceKey, type ImagePreferences, type PortraitPreferences } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference, favoriteListStorageCodec, imagePreferencesStorageCodec, portraitStorageCodec, versionStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { unreadableStoredValue, useLocalStorageState, type LocalStorageStatus } from "./useLocalStorage";
 
 type ImportedPreferences = {
-  favorites: string[];
+  favorites: WikiEntryId[];
   defaultVersion?: VersionKey;
 };
 
@@ -34,8 +35,8 @@ const migrationDiagnostics = {
 } as const;
 
 type UserPreferencesContextValue = {
-  favoriteNames: Set<string>;
-  favoriteList: string[];
+  favoriteIds: Set<WikiEntryId>;
+  favoriteList: WikiEntryId[];
   defaultVersion: VersionKey;
   portraitPreferences: PortraitPreferences;
   imagePreferences: ImagePreferences;
@@ -47,7 +48,7 @@ type UserPreferencesContextValue = {
   setDefaultVersion: (version: VersionKey) => void;
   setPortraitPreference: (variant: AlternatePortraitVariant, enabled: boolean) => void;
   setImagePreference: (key: ImagePreferenceKey, enabled: boolean) => void;
-  toggleFavorite: (name: string) => void;
+  toggleFavorite: (id: WikiEntryId) => void;
   mergeImportedPreferences: (preferences: ImportedPreferences) => ImportedPreferencesResult;
 };
 
@@ -104,7 +105,7 @@ export function UserPreferencesProvider({
     imagePreferencesStorageCodec,
   );
   // The storage codecs and hook own normalization and repair of settings.
-  const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
+  const favoriteIds = useMemo(() => new Set(favoriteList), [favoriteList]);
   const portraitPreferences = storedPortrait;
   const imagePreferences = storedImagePreferences;
 
@@ -209,16 +210,16 @@ export function UserPreferencesProvider({
 
   // The favorite toggle is a memoized card prop; creating it inside the context memo
   // would rerender the whole grid after each favorite change.
-  const toggleFavorite = useCallback((name: string) => {
+  const toggleFavorite = useCallback((id: WikiEntryId) => {
     setStoredFavoriteList((previous) => (
-      previous.includes(name)
-        ? previous.filter((item) => item !== name)
-        : [...previous, name]
+      previous.includes(id)
+        ? previous.filter((item) => item !== id)
+        : [...previous, id]
     ));
   }, [setStoredFavoriteList]);
 
   const value = useMemo<UserPreferencesContextValue>(() => ({
-    favoriteNames,
+    favoriteIds,
     favoriteList,
     defaultVersion,
     portraitPreferences,
@@ -234,8 +235,8 @@ export function UserPreferencesProvider({
     mergeImportedPreferences,
   }), [
     defaultVersion,
+    favoriteIds,
     favoriteList,
-    favoriteNames,
     favoriteStorage,
     imagePreferences,
     isFavoriteListHydrated,

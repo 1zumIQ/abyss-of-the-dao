@@ -5,15 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WorkshopRegistryError,
+} from '@daoyuan/registry/domain/errors';
+import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
-} from '@daoyuan/registry/domain';
-import {
-  decodeRegistryIndexWire,
-  type RegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/registry/domain/contracts';
+import { decodeRegistryIndexWire, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   createMaterializedRegistryQuery,
@@ -232,6 +231,15 @@ function expectRegistryCode(operation: () => unknown, code: WorkshopRegistryErro
 }
 
 describe('materialized Registry public query', () => {
+  it('builds one query per verified snapshot and replaces it with the next snapshot', () => {
+    const current = snapshot();
+    const first = createMaterializedRegistryQuery(current);
+    expect(createMaterializedRegistryQuery(current)).toBe(first);
+    const next = createMaterializedRegistryQuery(snapshot());
+    expect(next).not.toBe(first);
+    expect(next.getPackage(alphaPackageId)).toEqual(first.getPackage(alphaPackageId));
+  });
+
   it('lists only packages with an available release and projects highest available SemVer', async () => {
     const registry = query();
 

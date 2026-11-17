@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { z } from 'zod';

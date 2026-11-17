@@ -6,6 +6,14 @@ import type {
 import { sanitizedWorkshopFailureSchema } from './contract';
 import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from './support';
 
+/** A completed HTTP rejection crossing a use-case boundary before any work begins. */
+export class WorkshopHttpRejection extends Error {
+  constructor(readonly response: Response, options?: ErrorOptions) {
+    super('Workshop request was rejected before the operation', options);
+    this.name = 'WorkshopHttpRejection';
+  }
+}
+
 export type WorkshopHttpFailureOutcome = Readonly<{
   response: Response;
   status: number;
@@ -39,6 +47,7 @@ export function reportWorkshopHttpFailure(
   outcome: WorkshopHttpFailureOutcome,
   request?: Request,
 ): Response {
+  if (error instanceof WorkshopHttpRejection) return error.response;
   try {
     const method = sanitizedWorkshopFailureSchema.shape.method.safeParse(request?.method);
     const result = reporter(error, {

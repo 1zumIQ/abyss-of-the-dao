@@ -5,6 +5,7 @@ import {
   computeCardManifestHash,
 } from '@daoyuan/domain/card-manifest';
 import semver from 'semver';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import type {
   RegistryCardManifestV1,
@@ -13,12 +14,14 @@ import type {
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import {
   resolvePrePublicationCandidate,
+  type PrePublicationPackageCandidateV1,
+} from '@daoyuan/domain/resolution';
+import {
   trustedCardManifestSchemaV1,
   trustedCatalogSnapshotDataSchemaV2,
-  type PrePublicationPackageCandidateV1,
   type TrustedCardManifestV1,
   type TrustedPackageV2,
-} from '@daoyuan/domain/resolution';
+} from '@daoyuan/domain/resolution/contracts';
 
 type RegistryCardManifestDriftFailureReason =
   | 'catalog_invalid'
@@ -52,12 +55,6 @@ type RegistryCardManifestDriftProofV1 = Readonly<{
   releaseCount: number;
 }>;
 
-function packageType(packageId: string): 'dlc' | 'mod' {
-  if (packageId.startsWith('dlc:')) return 'dlc';
-  if (packageId.startsWith('mod:')) return 'mod';
-  throw new TypeError('Registry package namespace is invalid');
-}
-
 async function projectTrustedCardManifest(
   manifest: RegistryCardManifestV1,
 ): Promise<TrustedCardManifestV1> {
@@ -90,7 +87,8 @@ function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2
   return index.packages.map((pkg): TrustedPackageV2 => {
     const type = pkg.availability === 'available'
       ? pkg.type
-      : packageType(pkg.packageId);
+      : workshopPackageTypeOf(pkg.packageId);
+    if (type === undefined) throw new TypeError('Registry package namespace is invalid');
     const releases = pkg.availability === 'available'
       ? pkg.releases.filter(release => registryReleaseRuntimeEntryCount(release.counts) > 0)
       : pkg.releases.filter(release => Object.keys(release.dependencies).length > 0);

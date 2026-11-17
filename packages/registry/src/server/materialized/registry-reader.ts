@@ -1,18 +1,20 @@
 import 'server-only';
 
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  registryContentBaseUrlSchema,
-  registrySignatureSchemaV1,
-  registryTrustDomainSchema,
   type RegistryTrustDomain,
   RegistrySnapshotFreshnessError,
   RegistrySnapshotSignatureVerificationError,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistrySnapshotDescriptorWireV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registryContentBaseUrlSchema,
+  registrySignatureSchemaV1,
+  registryTrustDomainSchema,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
 import type {
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -50,6 +52,12 @@ export type MaterializedRegistrySnapshot = Readonly<{
 }>;
 
 export type MaterializedRegistryReader = () => Promise<MaterializedRegistrySnapshot>;
+
+export type AuthenticatedRegistryCurrent = Readonly<{
+  indexSha256: string;
+  hasVerifiedIndex: boolean;
+  loadSnapshot: MaterializedRegistryReader;
+}>;
 
 export class MaterializedRegistryReadError extends Error {
   readonly code = 'MATERIALIZED_REGISTRY_READ_FAILED' as const;
@@ -180,7 +188,7 @@ function assertDescriptorHasStarted(descriptor: RegistrySnapshotDescriptorWireV1
  */
 export function createMaterializedRegistryReader(
   options: MaterializedRegistryReaderOptions,
-): MaterializedRegistryReader {
+): MaterializedRegistryReader & { readCurrent(): Promise<AuthenticatedRegistryCurrent> } {
   if (typeof options.readCurrentPointer !== 'function') {
     throw new TypeError('Materialized Registry current pointer reader is invalid');
   }
@@ -230,32 +238,35 @@ export function createMaterializedRegistryReader(
     }
   };
 
-  return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
+  function readError(error: unknown, descriptor?: RegistrySnapshotDescriptorWireV1) {
+    return new MaterializedRegistryReadError({ cause: error }, {
+      trustDomain: trustRoot.trustDomain,
+      contentBaseUrl: trustRoot.contentBaseUrl,
+      verifiedCacheEnabled: cacheLimits !== null,
+      verifiedCacheEntries: verifiedSnapshots.size,
+      verifiedCacheBytes: cachedCanonicalByteLength,
+      ...(descriptor === undefined ? {} : {
+        generation: descriptor.generation,
+        indexSha256: descriptor.indexSha256,
+        expiresAt: descriptor.expiresAt,
+      }),
+    });
+  }
+
+  async function readCurrent(): Promise<AuthenticatedRegistryCurrent> {
     let observedDescriptor: RegistrySnapshotDescriptorWireV1 | undefined;
     try {
-      const descriptorBytes = await runFailurePhase(
-        'registry_current_read',
-        readCurrentPointer,
-      );
-      // Current is still read on every call. Only byte-for-byte equality with
-      // an owned, fully verified descriptor can skip repeated canonical decode;
-      // changed or invalid current bytes must pass the complete verifier.
-      if (
-        descriptorBytes instanceof Uint8Array
-        && descriptorBytes.byteLength <= REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES
-      ) {
+      const descriptorBytes = await runFailurePhase('registry_current_read', readCurrentPointer);
+      // Only exact bytes already verified in this instance can skip descriptor verification.
+      if (descriptorBytes instanceof Uint8Array && descriptorBytes.byteLength <= REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES) {
         const stableCurrentBytes = Uint8Array.from(descriptorBytes);
         for (const [identity, entry] of verifiedSnapshots) {
-          if (
-            stableCurrentBytes.byteLength === entry.descriptorBytes.byteLength
-            && entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])
-          ) {
-            observedDescriptor = entry.snapshot.descriptor;
-            runFailurePhaseSync('registry_descriptor_verify', () => (
-              assertDescriptorHasStarted(entry.snapshot.descriptor)
-            ));
-            return readCachedSnapshot(identity)!;
-          }
+          if (stableCurrentBytes.byteLength !== entry.descriptorBytes.byteLength
+            || !entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])) continue;
+          observedDescriptor = entry.snapshot.descriptor;
+          runFailurePhaseSync('registry_descriptor_verify', () => assertDescriptorHasStarted(entry.snapshot.descriptor));
+          const snapshot = readCachedSnapshot(identity)!;
+          return { indexSha256: snapshot.descriptor.indexSha256, hasVerifiedIndex: true, loadSnapshot: async () => snapshot };
         }
       }
       const verifiedDescriptor = await runFailurePhase(
@@ -265,68 +276,58 @@ export function createMaterializedRegistryReader(
       const descriptor = verifiedDescriptor.wire;
       observedDescriptor = descriptor;
       const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
-      const cached = readCachedSnapshot(descriptorIdentity);
-      if (cached) return cached;
-      const inflight = inflightSnapshots.get(descriptorIdentity);
-      if (inflight) return await inflight;
-
-      const pending = (async () => {
-        const indexUrl = await runFailurePhase('registry_descriptor_verify', async () => {
-          const url = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
-          const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
-          if (!rawPublicKey) throw new RegistrySnapshotSignatureVerificationError();
-
-          await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
-            trustDomain: trustRoot.trustDomain,
-            keyId: descriptor.signature.keyId,
-            rawPublicKey,
-          });
-          assertDescriptorHasStarted(descriptor);
-          return url;
+      const indexUrl = await runFailurePhase('registry_descriptor_verify', async () => {
+        const url = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
+        const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
+        if (!rawPublicKey) throw new RegistrySnapshotSignatureVerificationError();
+        await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
+          trustDomain: trustRoot.trustDomain,
+          keyId: descriptor.signature.keyId,
+          rawPublicKey,
         });
-
-        const indexBytes = await runFailurePhase(
-          'registry_index_read',
-          () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
-        );
-        const verifiedIndex = await runFailurePhase(
-          'registry_index_verify',
-          () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
-        );
-        const snapshot = Object.freeze({
-          descriptor,
-          index: verifiedIndex.current,
-        });
-        cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
-          canonicalByteLength: verifiedIndex.identity.byteLength,
-          descriptorBytes: verifiedDescriptor.identity.bytes,
-          snapshot,
-        }));
-        return snapshot;
-      })();
-      const tracked = pending.finally(() => {
-        if (inflightSnapshots.get(descriptorIdentity) === tracked) {
-          inflightSnapshots.delete(descriptorIdentity);
-        }
+        assertDescriptorHasStarted(descriptor);
+        return url;
       });
-      inflightSnapshots.set(descriptorIdentity, tracked);
-      return await tracked;
+
+      // A cache miss still verifies the exact Index authenticated by this pointer read.
+      return {
+        indexSha256: descriptor.indexSha256,
+        hasVerifiedIndex: verifiedSnapshots.has(descriptorIdentity),
+        async loadSnapshot() {
+          const cached = readCachedSnapshot(descriptorIdentity);
+          if (cached) return cached;
+          let pending = inflightSnapshots.get(descriptorIdentity);
+          if (!pending) {
+            pending = (async () => {
+              const indexBytes = await runFailurePhase(
+                'registry_index_read',
+                () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
+              );
+              const verifiedIndex = await runFailurePhase(
+                'registry_index_verify',
+                () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
+              );
+              const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
+              cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
+                canonicalByteLength: verifiedIndex.identity.byteLength,
+                descriptorBytes: verifiedDescriptor.identity.bytes,
+                snapshot,
+              }));
+              return snapshot;
+            })().finally(() => { inflightSnapshots.delete(descriptorIdentity); });
+            inflightSnapshots.set(descriptorIdentity, pending);
+          }
+          try {
+            return await pending;
+          } catch (error) {
+            throw readError(error, descriptor);
+          }
+        },
+      };
     } catch (error) {
-      // The fixed message keeps provider URLs, response bodies, key IDs and
-      // verifier detail out of public responses. The cause carries them, and
-      // its recorded phase, to the owning failure reporter.
-      throw new MaterializedRegistryReadError({ cause: error }, {
-        trustDomain: trustRoot.trustDomain,
-        contentBaseUrl: trustRoot.contentBaseUrl,
-        verifiedCacheEnabled: cacheLimits !== null,
-        verifiedCacheEntries: verifiedSnapshots.size,
-        verifiedCacheBytes: cachedCanonicalByteLength,
-        ...(observedDescriptor === undefined ? {} : {
-          generation: observedDescriptor.generation,
-          indexSha256: observedDescriptor.indexSha256,
-          expiresAt: observedDescriptor.expiresAt,
-        }),
-      });
+      throw readError(error, observedDescriptor);
     }
-  };
+  }
+
+  return Object.assign(async () => (await readCurrent()).loadSnapshot(), { readCurrent });
 }

@@ -3,12 +3,11 @@ import 'server-only';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
-  WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
-  WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
   type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
@@ -18,7 +17,6 @@ import { scheduleAssetExpiryCleanup, scheduleAssetGcCleanup } from '@daoyuan/dat
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import {
   workshopAuthoringDrafts,
-  workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPackageVersionWorkflows,
   workshopPackages,
@@ -29,33 +27,25 @@ import {
   and,
   asc,
   eq,
-  exists,
   gt,
   inArray,
   isNull,
-  lte,
-  or,
   sql,
 } from 'drizzle-orm';
 
 import type {
   AttachImageRecord,
   BeginImageUploadRecord,
-  ClaimPrivateImageGcRecord,
+  PrivateImageGcRecord,
   DraftAssetPreviewDescriptor,
-  ExpireUploadRecord,
-  ExpireUploadResult,
-  NormalizeImageClaim,
   PersistedAttachedImage,
   PersistedPrivateImageObject,
   PlanNormalizedImageRecord,
-  PrivateImageGcClaimResult,
-  UploadLeaseClaim,
+  PrivateImageGcResult,
+  UploadClaim,
   WorkshopImagePersistenceFailure,
   WorkshopImagePersistenceResult,
 } from './persistence';
-
-type PackageType = 'dlc' | 'mod';
 
 export const failure = (code: WorkshopImageErrorCode): WorkshopImagePersistenceFailure => ({
   ok: false,
@@ -77,37 +67,45 @@ type PrivateAssetPreviewSource = Pick<
   | 'blobId'
   | 'sha256'
   | 'mimeType'
+  | 'normalizerVersion'
   | 'width'
   | 'height'
   | 'byteLength'
+  | 'blurDataUrl'
   | 'etag'
 >;
 
+/** Decodes a stored private object as a Workshop image; null when it is not one. */
 export function projectPrivateAssetPreview(
   source: PrivateAssetPreviewSource,
 ): DraftAssetPreviewDescriptor | null {
-  if (
-    source.mimeType !== 'image/webp'
-    || source.etag === null
-    || source.width === null
-    || source.height === null
-  ) return null;
-  return Object.freeze({
-    store: 'private' as const,
-    pathname: asServerOwnedPathname(source.pathname),
+  const image = normalizedPrivateImageMetadataSchemaV1.safeParse({
+    normalizerVersion: source.normalizerVersion,
     blobId: source.blobId,
     sha256: source.sha256,
-    mimeType: 'image/webp' as const,
+    mimeType: source.mimeType,
     width: source.width,
     height: source.height,
     byteLength: source.byteLength,
+    blurDataURL: source.blurDataUrl,
+  });
+  if (!image.success || source.etag === null) return null;
+  return Object.freeze({
+    store: 'private' as const,
+    pathname: asServerOwnedPathname(source.pathname),
+    blobId: image.data.blobId,
+    sha256: image.data.sha256,
+    mimeType: image.data.mimeType,
+    width: image.data.width,
+    height: image.data.height,
+    byteLength: image.data.byteLength,
     etag: source.etag,
   } satisfies DraftAssetPreviewDescriptor);
 }
 
 type EditableDraftScope = Readonly<{
   packageRecordId: string;
-  packageType: PackageType;
+  packageType: WorkshopPackageType;
   ownerProfileId: string | null;
 }>;
 
@@ -229,7 +227,6 @@ export function effectivePrivateResourceOwner(
 
 type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
 type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
-type NormalizationPermitRow = typeof workshopImageNormalizationPermits.$inferSelect;
 
 export function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
   if (row.resourceKind !== 'image') {
@@ -419,7 +416,7 @@ export function sameObjectPlan(
 
 export async function lockClaimLineage(
   transaction: WorkshopDatabaseTransaction,
-  claim: UploadLeaseClaim,
+  claim: UploadClaim,
   afterPackageLock?: () => Promise<boolean>,
 ): Promise<boolean> {
   const [lockedPackage] = await transaction
@@ -461,7 +458,7 @@ export async function lockClaimLineage(
 
 export async function lockClaimIntent(
   transaction: WorkshopDatabaseTransaction,
-  claim: UploadLeaseClaim,
+  claim: UploadClaim,
   lineageAlreadyLocked = false,
   validAt?: Date,
 ): Promise<UploadIntentRow | null> {
@@ -477,7 +474,6 @@ export async function lockClaimIntent(
       eq(workshopImageUploadIntents.draftId, claim.draftId),
       eq(workshopImageUploadIntents.environment, claim.environment),
       eq(workshopImageUploadIntents.state, 'processing'),
-      eq(workshopImageUploadIntents.leaseId, claim.leaseId),
       ...(validAt === undefined
         ? []
         : [
@@ -490,13 +486,13 @@ export async function lockClaimIntent(
 }
 
 /**
- * Locks the exact active normalization owner without re-checking mutable Draft
+ * Locks the exact processing upload without re-checking mutable Draft
  * editability. Failure settlement must still win after submission freezes the
- * Draft, while the stable upload/object lineage and lease remain exact fences.
+ * Draft, while the stable upload/object lineage remains the exact fence.
  */
 export async function lockNormalizationSettlementIntent(
   transaction: WorkshopDatabaseTransaction,
-  claim: UploadLeaseClaim,
+  claim: UploadClaim,
 ): Promise<UploadIntentRow | null> {
   const [intent] = await transaction
     .select()
@@ -507,101 +503,9 @@ export async function lockNormalizationSettlementIntent(
       eq(workshopImageUploadIntents.ownerProfileId, claim.ownerProfileId),
       eq(workshopImageUploadIntents.environment, claim.environment),
       eq(workshopImageUploadIntents.state, 'processing'),
-      eq(workshopImageUploadIntents.leaseId, claim.leaseId),
     ))
     .for('update');
   return intent ?? null;
-}
-
-export async function lockNormalizationPermit(
-  transaction: WorkshopDatabaseTransaction,
-  claim: NormalizeImageClaim,
-): Promise<NormalizationPermitRow | null> {
-  const [permit] = await transaction
-    .select()
-    .from(workshopImageNormalizationPermits)
-    .where(and(
-      eq(workshopImageNormalizationPermits.permitId, claim.leaseId),
-      eq(workshopImageNormalizationPermits.uploadIntentId, claim.uploadIntentId),
-      eq(workshopImageNormalizationPermits.ownerProfileId, claim.ownerProfileId),
-      eq(workshopImageNormalizationPermits.environment, claim.environment),
-    ))
-    .for('update');
-  return permit ?? null;
-}
-
-function firstOpenSlot(occupied: ReadonlySet<number>, maximum: number): number | null {
-  for (let slot = 1; slot <= maximum; slot += 1) {
-    if (!occupied.has(slot)) return slot;
-  }
-  return null;
-}
-
-export async function acquireNormalizationPermit(
-  transaction: WorkshopDatabaseTransaction,
-  intent: UploadIntentRow,
-  record: Readonly<{
-    leaseId: string;
-    claimedAt: Date;
-  }>,
-): Promise<boolean> {
-  // Capacity follows the parent intent's one absolute deadline. The permit has
-  // no independent TTL or renewal lifecycle.
-  await transaction.delete(workshopImageNormalizationPermits).where(exists(
-    transaction.select({ value: sql`1` }).from(workshopImageUploadIntents).where(and(
-      eq(
-        workshopImageUploadIntents.uploadIntentId,
-        workshopImageNormalizationPermits.uploadIntentId,
-      ),
-      or(
-        lte(workshopImageUploadIntents.uploadDeadlineAt, record.claimedAt),
-        sql`${workshopImageUploadIntents.uploadDeadlineAt} <= clock_timestamp()`,
-      ),
-    )),
-  ));
-
-  // A conflicting insert can race after the capacity snapshot. The fixed,
-  // tiny slot set makes a bounded retry cheaper and clearer than a counter
-  // ledger, while unique constraints remain the authoritative admission gate.
-  for (
-    let attempt = 0;
-    attempt <= WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY;
-    attempt += 1
-  ) {
-    const occupied = await transaction
-      .select({
-        ownerProfileId: workshopImageNormalizationPermits.ownerProfileId,
-        globalSlot: workshopImageNormalizationPermits.globalSlot,
-        ownerSlot: workshopImageNormalizationPermits.ownerSlot,
-      })
-      .from(workshopImageNormalizationPermits)
-      .where(eq(workshopImageNormalizationPermits.environment, intent.environment));
-    const globalSlot = firstOpenSlot(
-      new Set(occupied.map((permit) => permit.globalSlot)),
-      WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
-    );
-    const ownerSlot = firstOpenSlot(
-      new Set(occupied
-        .filter((permit) => permit.ownerProfileId === intent.ownerProfileId)
-        .map((permit) => permit.ownerSlot)),
-      WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
-    );
-    if (globalSlot === null || ownerSlot === null) return false;
-
-    const [inserted] = await transaction.insert(workshopImageNormalizationPermits).values({
-      permitId: record.leaseId,
-      uploadIntentId: intent.uploadIntentId,
-      ownerProfileId: intent.ownerProfileId,
-      environment: intent.environment,
-      globalSlot,
-      ownerSlot,
-      acquiredAt: record.claimedAt,
-    }).onConflictDoNothing().returning({
-      permitId: workshopImageNormalizationPermits.permitId,
-    });
-    if (inserted) return true;
-  }
-  return false;
 }
 
 export async function lockUsage(
@@ -662,15 +566,15 @@ export async function lockMaintenanceLedgers(
   return lockUsageLedgers(transaction, profileIds);
 }
 
-type IntentLease = Pick<UploadLeaseClaim, 'uploadIntentId' | 'leaseId'>;
+type ProcessingIntent = Pick<UploadClaim, 'uploadIntentId'>;
 
 /**
- * Moves a leased intent's reservation onto its just-planned object, so the
- * intent holds no reserved bytes. False means the lease no longer owns it.
+ * Moves a processing intent's reservation onto its just-planned object, so
+ * the intent holds no reserved bytes. False means it is no longer processing.
  */
 export async function transferIntentReservation(
   transaction: WorkshopDatabaseTransaction,
-  lease: IntentLease,
+  intent: ProcessingIntent,
   transferredAt: Date,
   expectedReservedBytes?: number,
 ): Promise<boolean> {
@@ -679,9 +583,8 @@ export async function transferIntentReservation(
     quotaReleasedAt: transferredAt,
     updatedAt: transferredAt,
   }).where(and(
-    eq(workshopImageUploadIntents.uploadIntentId, lease.uploadIntentId),
+    eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
     eq(workshopImageUploadIntents.state, 'processing'),
-    eq(workshopImageUploadIntents.leaseId, lease.leaseId),
     ...(expectedReservedBytes === undefined
       ? []
       : [eq(workshopImageUploadIntents.reservedBytes, expectedReservedBytes)]),
@@ -691,13 +594,13 @@ export async function transferIntentReservation(
 }
 
 /**
- * Settles a leased intent as ready while its upload deadline is still open.
+ * Settles a processing intent as ready while its upload deadline is still open.
  * An intent whose reservation was already transferred must hold no bytes; one
  * resolved without a new object releases its reservation here instead.
  */
 export async function markIntentReady(
   transaction: WorkshopDatabaseTransaction,
-  lease: IntentLease,
+  intent: ProcessingIntent,
   readyAt: Date,
   settlement: Readonly<{ resolvedPrivateObjectId?: string; releaseReservation?: boolean }> = {},
 ): Promise<boolean> {
@@ -708,24 +611,20 @@ export async function markIntentReady(
       : { resolvedPrivateObjectId: settlement.resolvedPrivateObjectId }),
     ...(settlement.releaseReservation ? { reservedBytes: 0, quotaReleasedAt: readyAt } : {}),
     readyAt,
-    leaseId: null,
-    leaseAcquiredAt: null,
     updatedAt: readyAt,
   }).where(and(
-    eq(workshopImageUploadIntents.uploadIntentId, lease.uploadIntentId),
+    eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
     eq(workshopImageUploadIntents.state, 'processing'),
-    eq(workshopImageUploadIntents.leaseId, lease.leaseId),
     ...(settlement.releaseReservation ? [] : [eq(workshopImageUploadIntents.reservedBytes, 0)]),
     sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
   )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
   return ready !== undefined;
 }
 
-/** Settles a leased intent as failed, releasing whatever it still reserved. */
+/** Settles a processing intent as failed, releasing whatever it still reserved. */
 export async function markIntentFailed(
   transaction: WorkshopDatabaseTransaction,
   intent: Pick<UploadIntentRow, 'uploadIntentId' | 'quotaReleasedAt'>,
-  leaseId: string,
   failureCode: WorkshopImageErrorCode,
   failedAt: Date,
 ): Promise<boolean> {
@@ -735,13 +634,10 @@ export async function markIntentFailed(
     reservedBytes: 0,
     quotaReleasedAt: intent.quotaReleasedAt ?? failedAt,
     failedAt,
-    leaseId: null,
-    leaseAcquiredAt: null,
     updatedAt: failedAt,
   }).where(and(
     eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
     eq(workshopImageUploadIntents.state, 'processing'),
-    eq(workshopImageUploadIntents.leaseId, leaseId),
   )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
   return failed !== undefined;
 }
@@ -786,7 +682,6 @@ export async function schedulePlannedObjectDeletion(
   const [pendingDelete] = await transaction.update(workshopPrivateImageObjects).set({
     state: 'pending_delete',
     pendingDeleteAt: deletedAt,
-    deleteNextAttemptAt: deletedAt,
     updatedAt: deletedAt,
   }).where(and(
     eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
@@ -801,42 +696,11 @@ export async function schedulePlannedObjectDeletion(
   return handoff.created ? handoff.outboxId : null;
 }
 
-function uploadExpiryDueAt(intent: UploadIntentRow): Date | null {
-  switch (intent.state) {
-    case 'reserved':
-    case 'processing':
-    case 'ready':
-      return intent.uploadDeadlineAt;
-    case 'attached':
-    case 'failed':
-    case 'expired':
-      return null;
-  }
-}
-
-export function classifyExpiredUpload(
-  intent: UploadIntentRow,
-  record: ExpireUploadRecord,
-): Exclude<ExpireUploadResult, Readonly<{ status: 'completed' }>>
-  | Readonly<{ status: 'due' }> {
-  if (intent.environment !== record.environment) return Object.freeze({ status: 'terminal' });
-  const dueAt = uploadExpiryDueAt(intent);
-  if (dueAt === null) return Object.freeze({ status: 'terminal' });
-  if (
-    intent.state === 'processing'
-    && intent.uploadDeadlineAt > record.now
-  ) {
-    return Object.freeze({ status: 'lease_held', retryAt: intent.uploadDeadlineAt });
-  }
-  if (dueAt > record.now) return Object.freeze({ status: 'not_due', retryAt: dueAt });
-  return Object.freeze({ status: 'due' });
-}
-
 export function classifyPrivateImageGc(
   object: PrivateObjectRow,
   sourceIntent: UploadIntentRow,
-  record: ClaimPrivateImageGcRecord,
-): Exclude<PrivateImageGcClaimResult, Readonly<{ status: 'claimed' }>>
+  record: PrivateImageGcRecord,
+): Extract<PrivateImageGcResult, Readonly<{ status: 'terminal' | 'not_due' }>>
   | Readonly<{ status: 'due' }> {
   if (
     object.environment !== record.environment
@@ -853,7 +717,7 @@ export function classifyPrivateImageGc(
     && sourceIntent.uploadDeadlineAt > record.now
   ) {
     return Object.freeze({
-      status: 'lease_held',
+      status: 'not_due',
       retryAt: sourceIntent.uploadDeadlineAt,
     });
   }
@@ -866,18 +730,9 @@ export function classifyPrivateImageGc(
       ? Object.freeze({ status: 'not_due', retryAt: sourceIntent.uploadDeadlineAt })
       : Object.freeze({ status: 'terminal' });
   }
-  if (
-    object.deleteLeaseExpiresAt !== null
-    && object.deleteLeaseExpiresAt > record.now
-  ) {
-    return Object.freeze({ status: 'lease_held', retryAt: object.deleteLeaseExpiresAt });
-  }
-  if (object.deleteNextAttemptAt === null || object.pendingDeleteAt === null) {
-    return Object.freeze({ status: 'terminal' });
-  }
-  return object.deleteNextAttemptAt > record.now
-    ? Object.freeze({ status: 'not_due', retryAt: object.deleteNextAttemptAt })
-    : Object.freeze({ status: 'due' });
+  return object.pendingDeleteAt !== null
+    ? Object.freeze({ status: 'due' })
+    : Object.freeze({ status: 'terminal' });
 }
 
 export function mapAuthoringFailure(

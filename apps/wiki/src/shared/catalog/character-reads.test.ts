@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { createCatalogReader } from './reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
 
 const {
   findDatasetCharacterByName,
@@ -11,7 +13,7 @@ const {
   getCharacterVersionAvailability,
   getVersionDataset,
   resolveCharacterRouteName,
-} = createCatalogReader({ assetOrigin: () => null });
+} = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('character query', () => {
   afterEach(() => {
@@ -88,6 +90,20 @@ describe('character query', () => {
     }));
   });
 
+  it('enumerates only the versions the deployment publishes', async () => {
+    const reader = createCatalogReader({
+      source: generatedCatalogSource,
+      assetOrigin: () => null,
+      publishedVersions: async () => ['v51', 'v53'],
+    });
+
+    const params = await reader.getAllCharacterRouteParams();
+    expect(new Set(params.map((item) => item.version))).toEqual(new Set(['v51', 'v53']));
+    await expect(reader.getCharacterVersionAvailability('林若悠')).resolves.toMatchObject({
+      versions: ['v51', 'v53'],
+    });
+  });
+
   it('composes the character-owned route context for scene projections', async () => {
     await expect(getCharacterRouteContext('v51', '玉灵宫圣女')).resolves.toMatchObject({
       canonicalName: '林若悠',
@@ -98,5 +114,42 @@ describe('character query', () => {
       ]),
     });
     await expect(getCharacterRouteContext('v51', '不存在的人物')).resolves.toBeNull();
+  });
+
+  it('reads each catalog value once per request across metadata and page reads', async () => {
+    const reads: string[] = [];
+    const counted: CatalogSource = {
+      ...generatedCatalogSource,
+      loadDatasetIndex: async (version) => {
+        reads.push(`index:${version}`);
+        return generatedCatalogSource.loadDatasetIndex(version);
+      },
+      loadDatasetCharacter: async (version, id) => {
+        reads.push(`character:${version}:${id}`);
+        return generatedCatalogSource.loadDatasetCharacter(version, id);
+      },
+    };
+    const request = new Map<string, Promise<unknown>>();
+    const reader = createCatalogReader({
+      source: counted,
+      assetOrigin: () => null,
+      publishedVersions: async () => ['v51', 'v53'],
+      shareInRequest: <T>(key: string, load: () => Promise<T>) => {
+        if (!request.has(key)) request.set(key, load());
+        return request.get(key) as Promise<T>;
+      },
+    });
+
+    // generateMetadata and the page resolve the same route in one request.
+    const [metadataResolution, context] = await Promise.all([
+      reader.resolveCharacterRouteName('v51', '林若悠'),
+      reader.getCharacterRouteContext('v51', '林若悠'),
+    ]);
+
+    expect(metadataResolution?.canonicalName).toBe('林若悠');
+    expect(context?.versionsWithCharacter).toEqual(['v51', 'v53']);
+    expect(reads.filter((read) => read === 'index:v51')).toHaveLength(1);
+    expect(reads.filter((read) => read === 'index:v53')).toHaveLength(1);
+    expect(reads.filter((read) => read.startsWith('character:'))).toHaveLength(1);
   });
 });

@@ -3,8 +3,9 @@ import { getModalCharacterAssetRouteData } from './asset-route';
 import { getModalCharacterRouteData } from './character-projection';
 import { getModalLoreRouteData } from './lore-projection';
 import { createCatalogReader } from '@/shared/catalog/reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
-const catalog = createCatalogReader({ assetOrigin: () => null });
+const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('modal server projection', () => {
   it('preserves found, alias, and missing-version character semantics', async () => {

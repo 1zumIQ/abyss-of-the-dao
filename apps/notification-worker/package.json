@@ -19,15 +19,14 @@
     "@daoyuan/notifications": "workspace:*"
   },
   "devDependencies": {
-    "@daoyuan/ops-cli": "workspace:*",
     "@cloudflare/workers-types": "catalog:",
+    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "@types/node": "catalog:",
     "dotenv": "catalog:",
     "eslint": "catalog:",
-    "jsonc-parser": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

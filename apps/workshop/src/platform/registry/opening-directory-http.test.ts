@@ -3,7 +3,8 @@ import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.r
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopOpeningDirectoryHttpHandler } from './opening-directory-http';
 import { MaterializedOpeningDirectoryReadError } from '@daoyuan/registry/server/materialized/opening-directory';
-import { createSanitizedWorkshopFailure, type SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 const request = () => new Request('https://workshop.example/workshop/api/registry/opening-directory');
@@ -41,7 +42,7 @@ describe('protected opening directory HTTP operation', () => {
     expect(authorize).not.toHaveBeenCalled();
   });
   it('returns the exact canonical directory with private provider no-store headers', async () => {
-    const source = handler({ kind: 'allowed', source: 'access-flag' });
+    const source = handler({ kind: 'allowed', source: 'access-flag', session: null });
     const response = await source.get(request());
     expect(response.status).toBe(200);
     expect(await response.text()).toBe(directory);

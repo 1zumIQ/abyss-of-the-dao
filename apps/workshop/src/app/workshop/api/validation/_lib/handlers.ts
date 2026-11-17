@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
-import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
+import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import {
   submitDraftCommandSchemaV1,
   validateDraftCommandSchemaV1,
@@ -37,10 +37,6 @@ import {
   workshopSubmitDraftHttpResponse,
   workshopValidationHttpError,
 } from './http';
-
-const draftParametersSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
-});
 
 const draftMutationBodySchemaV1 = createEnvelopeSchema(
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
@@ -88,7 +84,7 @@ export function createWorkshopValidationHttpHandlers(
     const denied = assertMutationBoundary(request, 'validate_draft');
     if (denied) return denied;
 
-    const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopValidationHttpError('INVALID_REQUEST');
@@ -150,7 +146,7 @@ export function createWorkshopValidationHttpHandlers(
     const denied = assertMutationBoundary(request, 'submit_draft');
     if (denied) return denied;
 
-    const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopValidationHttpError('INVALID_REQUEST');

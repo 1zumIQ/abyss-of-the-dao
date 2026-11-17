@@ -1,14 +1,18 @@
 import 'server-only';
 
 import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   readAuthoringDraftProjections,
   type AuthoringDraftReadProjection,
   type AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
 import { AuthoringDraftSliceIntegrityError } from '@daoyuan/editor/drafts/draft-slice-storage';
-import { hasWorkshopCapability, hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  hasWorkshopCapability,
+  hasWorkshopPackageMutationCapability,
+} from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
@@ -18,24 +22,16 @@ import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import {
-  assertWorkshopBrowserJsonSize,
-  WorkshopBrowserJsonResponseTooLargeError,
-} from '@daoyuan/workshop-client/server/browser-json';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import {
-  WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
-  WorkshopAuthoringReadModelError,
-} from './read-model';
+import { WorkshopAuthoringReadModelError } from './read-model';
 import {
   authoringPackageAccessCondition,
   authoringWorkItemReleaseSubquery,
   latestAuthoringReleaseSubquery,
 } from './read-sql';
 
-export type AuthoringPackageType = 'dlc' | 'mod';
 export type AuthoringWorkItemStatus =
   | 'draft'
   | 'awaiting_review'
@@ -46,7 +42,7 @@ export type AuthoringWorkItemStatus =
 export type AuthoringDraftContextRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
-  packageType: AuthoringPackageType;
+  packageType: WorkshopPackageType;
   authoringMode: WorkshopAuthoringMode;
   slug: string;
   ownerProfileId: string | null;
@@ -131,26 +127,14 @@ export function authoringReadIntegrityFailure(
   );
 }
 
-export function boundedAuthoringResponse<Result>(section: string, result: Result): Result {
-  try {
-    assertWorkshopBrowserJsonSize(
-      { schemaVersion: 1, data: result },
-      WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
-    );
-  } catch (error) {
-    if (!(error instanceof WorkshopBrowserJsonResponseTooLargeError)) throw error;
-    throw new WorkshopAuthoringReadModelError(
-      'AUTHORING_SECTION_TOO_LARGE',
-      `Workshop editor ${section} response exceeds its safe response limit`,
-      { cause: error },
-    );
-  }
-  return result;
-}
-
+/**
+ * Owners read their own MOD Drafts whatever their account status: a ban
+ * disables writes, not reading what they authored. DLC and cross-author reads
+ * need an active capability.
+ */
 function canReadPackage(
   actor: WorkshopActor,
-  packageType: AuthoringPackageType,
+  packageType: WorkshopPackageType,
   ownerProfileId: string | null,
 ): boolean {
   if (packageType === 'dlc') return hasWorkshopCapability(actor, 'manage_dlc');
@@ -160,7 +144,7 @@ function canReadPackage(
 
 export function canMutateAuthoringPackage(
   actor: WorkshopActor,
-  packageType: AuthoringPackageType,
+  packageType: WorkshopPackageType,
 ): boolean {
   return hasWorkshopCapability(
     actor,

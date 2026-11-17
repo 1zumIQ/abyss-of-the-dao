@@ -7,7 +7,7 @@ import {
   daoyuanWikiLegalVersionSchema,
   type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
-import type { AuthEnvironment } from '@daoyuan/auth/wiki/session';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { RedisStore } from '@daoyuan/redis/server';
 import type {
   ExternalEmbedAttemptCompletion,

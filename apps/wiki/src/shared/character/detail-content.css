@@ -32,6 +32,280 @@
   line-height: 1.2;
 }
 
+/*
+ * A Workshop entry's provenance: the card its info action opens. A header
+ * with the Workshop origin, the package as a tile, the release on one line and
+ * the cited entries as chips. Labels sit apart from their values, so a label
+ * never wraps in any language.
+ */
+.c-workshop-info {
+  display: grid;
+  gap: 0.875rem;
+  inline-size: 18.5rem;
+  padding: 1rem;
+  border-color: var(--line);
+  border-radius: 0.875rem;
+  background: var(--panel-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-floating);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+
+.c-workshop-info a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.c-workshop-info__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.c-workshop-info__title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.c-workshop-info__origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  block-size: 1.375rem;
+  padding-inline: 0.5rem;
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.c-workshop-info__origin::before {
+  content: "";
+  inline-size: 0.3125rem;
+  block-size: 0.3125rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.c-workshop-provenance {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+}
+
+.c-workshop-provenance dt {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.c-workshop-provenance dd {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+/* The package: a monogram, its label over its name, and an arrow to Workshop. */
+.c-workshop-provenance__package {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2rem;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+  padding: 0.625rem 0.5rem 0.625rem 0.625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--panel-soft);
+  transition: border-color 160ms var(--ease-standard), background-color 160ms var(--ease-standard);
+}
+
+.c-workshop-provenance__package::before {
+  content: attr(data-mark);
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: 0.5rem;
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.c-workshop-provenance__package dt {
+  grid-column: 2;
+  align-self: end;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.c-workshop-provenance__package dd {
+  display: contents;
+}
+
+.c-workshop-provenance__package-name {
+  grid-column: 2;
+  align-self: start;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 160ms var(--ease-standard);
+}
+
+.c-workshop-provenance__open {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  transition:
+    color 160ms var(--ease-standard),
+    background-color 160ms var(--ease-standard),
+    transform 160ms var(--ease-out);
+}
+
+.c-workshop-provenance__open svg {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+.c-workshop-provenance__open:active {
+  transform: scale(0.92);
+}
+
+/* A fact: its label at the start of the line, its value at the end. */
+.c-workshop-provenance__fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-block-size: 2.125rem;
+  padding-inline: 0.125rem;
+}
+
+.c-workshop-provenance__version {
+  display: inline-flex;
+  align-items: center;
+  block-size: 1.375rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--gold-softer);
+  color: var(--gold-bright);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* References: a counted label, then hairline chips, each with the version it cites. */
+.c-workshop-provenance__references {
+  display: grid;
+  gap: 0.5rem;
+  padding-block-start: 0.875rem;
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-workshop-provenance__references dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.c-workshop-provenance__references dt::after {
+  content: attr(data-count);
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  padding-inline: 0.3125rem;
+  border-radius: var(--radius-full);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.c-workshop-provenance__references ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-workshop-provenance__references a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  block-size: 1.75rem;
+  padding-inline: 0.625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.4375rem;
+  font-size: 0.75rem;
+  transition: border-color 160ms var(--ease-standard), color 160ms var(--ease-standard);
+}
+
+.c-workshop-provenance__references a span {
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-workshop-provenance__package:hover {
+    border-color: var(--line-strong);
+    background: var(--panel-hover);
+  }
+
+  .c-workshop-provenance__package-name:hover,
+  .c-workshop-provenance__open:hover,
+  .c-workshop-provenance__references a:hover {
+    color: var(--gold-bright);
+  }
+
+  .c-workshop-provenance__open:hover {
+    background: var(--gold-softer);
+  }
+
+  .c-workshop-provenance__references a:hover {
+    border-color: var(--line-gold);
+  }
+}
+
+.c-workshop-info a:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-workshop-provenance__open:active {
+    transform: none;
+  }
+}
+
 .c-collapsible-text {
   --collapsible-text-line-height: 1.2em;
   --collapsible-text-toggle-width: 3.25rem;
@@ -114,4 +388,439 @@
 /* Light theme. */
 [data-theme='light'] .c-collapsible-text__toggle:hover {
   color: #5f4b1d;
+}
+
+/*
+ * A character's facts: one hairline panel. The aliases fill the first row as
+ * tokens that copy themselves; world, faction and realm follow, each opening
+ * the gallery filtered to it. Gender joins them only in a phone's Modal, where
+ * the title row drops its symbol. Long alias lists fold after two rows
+ * (InfoGrid measures where) behind a +N token.
+ */
+.c-facts {
+  --facts-alias-rows: 2;
+  --facts-alias-height: 1.625rem;
+  --facts-alias-gap: 0.3125rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.0625rem;
+  margin: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--line);
+}
+
+.c-facts > div {
+  position: relative;
+  min-inline-size: 0;
+  margin: 0;
+  background: var(--panel-strong);
+}
+
+.c-facts dt {
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.c-facts dd {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.c-facts__aliases {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: calc(var(--facts-alias-height) + 0.875rem);
+  padding: 0.4375rem 0.5rem 0.4375rem 0.75rem;
+}
+
+.c-facts__aliases dd {
+  flex: 1;
+}
+
+.c-facts__empty {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.c-facts__alias-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--facts-alias-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-facts__alias-list:not([data-measured]) {
+  max-block-size: calc(
+    var(--facts-alias-rows) * var(--facts-alias-height)
+    + (var(--facts-alias-rows) - 1) * var(--facts-alias-gap)
+  );
+  overflow: hidden;
+}
+
+.c-facts__alias-list li {
+  display: flex;
+}
+
+.c-facts__alias-list li[hidden] {
+  display: none;
+}
+
+/* Only the aliases that were folded reveal, and only while the reader's open is playing (data-revealing). */
+.c-facts__alias-list[data-revealing] li[data-folded] {
+  animation: c-facts-in 320ms var(--ease-out) both;
+  animation-delay: calc(var(--k, 0) * 16ms);
+}
+
+.c-facts__alias,
+.c-facts__alias-more {
+  display: inline-grid;
+  align-items: center;
+  block-size: var(--facts-alias-height);
+  padding-inline: 0.5625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.4375rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    border-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard),
+    background-color 160ms var(--ease-standard),
+    transform 160ms var(--ease-out);
+}
+
+.c-facts__alias {
+  cursor: copy;
+}
+
+/* The alias and its "Copied" stack in one cell, so the token is as wide as the wider of the two. */
+.c-facts__alias > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  transition: opacity 180ms var(--ease-standard), transform 220ms var(--ease-out);
+}
+
+.c-facts__alias-done {
+  opacity: 0;
+  transform: translateY(0.25rem);
+  color: var(--gold-bright);
+  font-size: 0.75rem;
+}
+
+.c-facts__alias.is-done {
+  border-color: var(--line-gold);
+  background: var(--gold-softer);
+}
+
+.c-facts__alias.is-done .c-facts__alias-text {
+  opacity: 0;
+  transform: translateY(-0.25rem);
+}
+
+.c-facts__alias-done .c-facts__icon--done {
+  display: inline;
+  opacity: 1;
+}
+
+.c-facts__alias.is-done .c-facts__alias-done {
+  opacity: 1;
+  transform: none;
+}
+
+.c-facts__alias-more {
+  border-style: dashed;
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.c-facts__alias:active,
+.c-facts__alias-more:active {
+  transform: scale(0.95);
+}
+
+/* A fact: its label over its value; a filterable fact's whole cell is its control. */
+.c-facts__cell {
+  display: grid;
+  align-content: center;
+  gap: 0.1875rem;
+  min-block-size: 3rem;
+  padding: 0.4375rem 2rem 0.4375rem 0.75rem;
+  transition: background-color 160ms var(--ease-standard);
+}
+
+.c-facts__value {
+  display: block;
+  max-inline-size: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: start;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 160ms var(--ease-standard);
+}
+
+span.c-facts__value {
+  cursor: auto;
+}
+
+/* The value's hit area covers the cell. */
+:is(a, button).c-facts__value::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+:is(a, button).c-facts__value:focus-visible {
+  outline: none;
+}
+
+.c-facts__cell:has(:is(a, button).c-facts__value:focus-visible) {
+  box-shadow: inset 0 0 0 0.125rem var(--gold);
+}
+
+.c-facts__cell.is-filter:has(:is(a, button).c-facts__value:active) {
+  background: var(--gold-softer);
+}
+
+/* The filter mark at the cell's top end; once the gallery is filtered, a check and "Filtered". */
+.c-facts__act {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.c-facts__icon {
+  inline-size: 0.8125rem;
+  block-size: 0.8125rem;
+  transition: opacity 160ms var(--ease-standard), transform 220ms var(--ease-out);
+}
+
+.c-facts__icon--idle {
+  opacity: 0;
+  transform: translateX(-0.125rem);
+}
+
+.c-facts__icon--done,
+.c-facts__act-text {
+  display: none;
+}
+
+.c-facts__cell.is-done {
+  background: var(--gold-softer);
+}
+
+.c-facts__cell.is-done .c-facts__value {
+  color: var(--gold-bright);
+}
+
+.c-facts__cell.is-done .c-facts__act {
+  color: var(--gold-bright);
+  animation: c-facts-done 260ms var(--ease-out) both;
+}
+
+.c-facts__cell.is-done .c-facts__icon--idle {
+  display: none;
+}
+
+.c-facts__cell.is-done .c-facts__icon--done,
+.c-facts__cell.is-done .c-facts__act-text {
+  display: inline;
+}
+
+.c-facts__alias:focus-visible,
+.c-facts__alias-more:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-facts__alias:hover {
+    border-color: var(--line-strong);
+    color: var(--gold-bright);
+  }
+
+  .c-facts__alias-more:hover {
+    background: var(--gold-softer);
+  }
+
+  .c-facts__cell.is-filter:hover {
+    background: var(--panel-hover);
+  }
+
+  .c-facts__cell.is-filter:hover .c-facts__value {
+    color: var(--gold-bright);
+  }
+
+  .c-facts__cell.is-filter:hover .c-facts__icon--idle {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Touch has no hover: the filter mark stays, quietly. */
+@media (hover: none) {
+  .c-facts__icon--idle {
+    opacity: 0.55;
+    transform: none;
+  }
+}
+
+.c-facts__gender {
+  display: none;
+}
+
+.c-facts__gender dd {
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Skeleton bars take their text's line boxes, so loading and loaded rows are one height. */
+.c-skeleton--facts-label {
+  display: block;
+  inline-size: 2rem;
+  block-size: calc(0.6875rem * 1.2);
+  border-radius: 0.25rem;
+}
+
+.c-skeleton--facts-token {
+  display: block;
+  inline-size: 4.5rem;
+  block-size: var(--facts-alias-height);
+  border-radius: 0.4375rem;
+}
+
+.c-skeleton--facts-token-wide {
+  inline-size: 5.5rem;
+}
+
+.c-skeleton--facts-value {
+  display: block;
+  inline-size: 4.5rem;
+  block-size: calc(0.875rem * 1.3);
+  border-radius: 0.25rem;
+}
+
+@keyframes c-facts-done {
+  from {
+    opacity: 0;
+    transform: translateY(0.1875rem);
+  }
+}
+
+@keyframes c-facts-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@media (max-width: 45rem) {
+  .c-facts {
+    --facts-alias-height: 1.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 0.625rem;
+  }
+
+  /* Outside a Modal there is no gender cell to pair the realm with. */
+  .c-facts__cell:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+
+  :is(.c-character-modal) .c-facts__cell:nth-child(4) {
+    grid-column: auto;
+  }
+
+  :is(.c-character-modal) .c-facts__gender {
+    display: grid;
+  }
+
+  .c-facts__aliases {
+    gap: 0.625rem;
+    min-block-size: calc(var(--facts-alias-height) + 0.75rem);
+    padding: 0.375rem 0.375rem 0.375rem 0.625rem;
+  }
+
+  .c-skeleton--facts-value {
+    block-size: calc(0.8125rem * 1.3);
+  }
+
+  .c-facts__cell {
+    min-block-size: 2.75rem;
+    padding: 0.375rem 1.75rem 0.375rem 0.625rem;
+  }
+
+  .c-facts__alias,
+  .c-facts__alias-more {
+    padding-inline: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .c-facts__value,
+  .c-facts__gender dd {
+    font-size: 0.8125rem;
+  }
+
+  .c-facts__act {
+    inset-block-start: 0.4375rem;
+    inset-inline-end: 0.4375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-facts__alias,
+  .c-facts__alias-more,
+  .c-facts__alias > span,
+  .c-facts__cell,
+  .c-facts__icon {
+    transition: none;
+  }
+
+  .c-facts__cell.is-done .c-facts__act {
+    animation: none;
+  }
+
+  .c-facts__alias-list[data-revealing] li[data-folded] {
+    animation: none;
+  }
+
+  .c-facts__alias:active,
+  .c-facts__alias-more:active {
+    transform: none;
+  }
 }

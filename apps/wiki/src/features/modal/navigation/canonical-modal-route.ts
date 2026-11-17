@@ -1,4 +1,5 @@
 import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
+import { isWorkshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { parseModalRoutePath } from '@/features/modal/navigation/route-path';
 
 type CanonicalCharacterModalRoute = {
@@ -73,5 +74,6 @@ export function rootModalSlotPath(
 }
 
 export function isRootModalSlotPath(pathname: string): boolean {
-  return /^\/modal\/[^/]+\/(?:characters\/[^/]+|lore\/[^/]+\/[^/]+)$/.test(pathname);
+  return /^\/modal\/[^/]+\/(?:characters\/[^/]+|lore\/[^/]+\/[^/]+)$/.test(pathname)
+    || isWorkshopEntryPath(pathname.slice('/modal'.length));
 }

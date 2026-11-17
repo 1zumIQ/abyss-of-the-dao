@@ -36,11 +36,12 @@ describe('Wiki Workers Builds boundary', () => {
   it.each(['preview', 'production'] as const)('prepares restored %s artifacts with the current source and private source maps', async target => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'wiki-cached-build-'));
     try {
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'wiki-live', env: { preview: { name: 'wiki-test' } } }));
       await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\n.env.sentry-build-plugin\n');
       await writeFile(join(projectRoot, '.env.sentry-build-plugin'), 'SENTRY_AUTH_TOKEN=test-token\n');
       const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
       git(['init', '--quiet']);
-      git(['add', '.gitignore']);
+      git(['add', '.gitignore', 'wrangler.jsonc']);
       git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
       const commit = git(['rev-parse', 'HEAD']);
       const input = parseWikiWorkersBuildInput({
@@ -56,6 +57,7 @@ describe('Wiki Workers Builds boundary', () => {
         runCommand: async (_command, args, options) => {
           expect(args).toContain('--cache=local:rw,remote:rw');
           expect(options.environment.TURBO_TOKEN).toBe('cache-token');
+          expect(options.environment.CLOUDFLARE_ENV).toBe(target === 'preview' ? 'preview' : '');
           if (!args.includes('build:cloudflare:compile')) return;
           // Stand in for Turbo restoring raw compilation, including its original BUILD_ID.
           for (const output of ['client', 'server']) {
@@ -67,7 +69,7 @@ describe('Wiki Workers Builds boundary', () => {
           }
           await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'cached-build-id');
           await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
-            name: target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki',
+            name: target === 'preview' ? 'wiki-test' : 'wiki-live',
             keep_vars: true, main: 'index.js', assets: { directory: '../client' },
           }));
         },
@@ -83,6 +85,7 @@ describe('Wiki Workers Builds boundary', () => {
 
   it('accepts only the target-explicit public build input', () => {
     expect(parseWikiWorkersBuildInput(BUILD_INPUT)).toEqual(BUILD_INPUT);
+    // Operator-facing error with no code or field detail.
     expect(() => parseWikiWorkersBuildInput({
       ...BUILD_INPUT,
       NEXT_PUBLIC_CANONICAL_ORIGIN: 'https://cross-wired.example',
@@ -168,8 +171,9 @@ describe('Wiki Workers Builds boundary', () => {
   it('accepts Vinext sibling assets without allowing dist traversal', () => {
     expect(resolveWikiWorkersBuildArtifactPath('../client', 'dist'))
       .toMatch(/\/apps\/wiki\/dist\/client$/);
+    // Operator-facing error with no code.
     expect(() => resolveWikiWorkersBuildArtifactPath('../../outside', 'dist'))
-      .toThrow('Generated Wiki Workers Builds artifact path is invalid');
+      .toThrow('artifact path is invalid');
   });
 });
 
@@ -236,16 +240,19 @@ describe('Wiki Sentry release registration', () => {
 
   it('never records releases after a failed publication and identifies post-publication browser tracking failures', async () => {
     const failedDeploy = recordPublication(DEPLOY_OUTPUT, true);
-    failedDeploy.steps.runWrangler = async () => { throw new Error('deployment rejected'); };
-    await expect(publishWikiWorkersBuild('deploy', server, failedDeploy.steps, output)).rejects.toThrow('deployment rejected');
+    const deploymentFailure = new Error('deployment rejected');
+    failedDeploy.steps.runWrangler = async () => { throw deploymentFailure; };
+    await expect(publishWikiWorkersBuild('deploy', server, failedDeploy.steps, output)).rejects.toBe(deploymentFailure);
     expect(failedDeploy.calls.some(([operation]) => operation === 'record release')).toBe(false);
 
     const failedTracking = recordPublication(DEPLOY_OUTPUT, true);
+    const trackingFailure = new Error('Sentry unavailable');
     failedTracking.steps.recordRelease = async (_configuration, version) => {
-      if (version === BROWSER_RELEASE) throw new Error('Sentry unavailable');
+      if (version === BROWSER_RELEASE) throw trackingFailure;
     };
+    // The operator message names the browser release to reconcile.
     await expect(publishWikiWorkersBuild('deploy', server, failedTracking.steps, output))
-      .rejects.toThrow(`Wiki Worker was deployed, but browser release ${BROWSER_RELEASE} tracking failed`);
+      .rejects.toMatchObject({ cause: trackingFailure, message: expect.stringContaining(BROWSER_RELEASE) });
   });
 
   it('keeps an output destination supplied by Workers Builds', async () => {
@@ -266,12 +273,9 @@ describe('Wiki Sentry release registration', () => {
     const failure = await recordDeployedWikiRelease(async () => DEPLOY_OUTPUT, async () => { throw cause; })
       .catch((error: unknown) => error);
 
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toBe(
-      `Wiki Worker version ${VERSION} was deployed, but Sentry release tracking failed; `
-        + 'reconcile that version with daoyuan sentry reconcile',
-    );
-    expect((failure as Error).cause).toBe(cause);
+    expect(failure).toMatchObject({ cause, message: expect.stringContaining(VERSION) });
+    // The message is the operator's remedy: the reconcile command, never a rollback.
+    expect((failure as Error).message).toContain('daoyuan sentry reconcile');
     expect((failure as Error).message).not.toMatch(/roll/iu);
   });
 
@@ -279,8 +283,9 @@ describe('Wiki Sentry release registration', () => {
     const record = vi.fn(async () => undefined);
     const uploadOnly = JSON.stringify({ type: 'version-upload', version_id: VERSION });
 
+    // Operator-facing message with no code; it is the only failure that lacks a version.
     await expect(recordDeployedWikiRelease(async () => uploadOnly, record))
-      .rejects.toThrow('Wiki Worker was deployed, but its version could not be read for Sentry release tracking');
+      .rejects.toThrow('its version could not be read');
     expect(record).not.toHaveBeenCalled();
   });
 });

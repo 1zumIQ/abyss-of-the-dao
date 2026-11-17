@@ -2,15 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain';
 import { FilterPanel } from "./FilterPanel";
 import { VersionControl } from "./VersionControl";
 
 const defaultProps = {
-  genders: new Set(GENDERS), onGendersChange: vi.fn(),
-  worlds: new Set(WORLDS), onWorldsChange: vi.fn(),
-  realms: new Set(REALM_TIERS), onRealmsChange: vi.fn(),
-  affiliations: new Set(AFFILIATIONS), onAffiliationsChange: vi.fn(),
+  groups: [],
   favoritesOnly: false, onFavoritesOnlyChange: vi.fn(),
   orderMode: 'discovery', rankingState: 'ready', onOrderModeChange: vi.fn(),
   portraitPreferences: { female: false, special: false }, onPortraitPreferenceChange: vi.fn(),
@@ -47,7 +43,7 @@ describe('FilterPanel', () => {
     const user = userEvent.setup();
     const onOrderModeChange = vi.fn();
     render(<FilterPanel {...defaultProps} onOrderModeChange={onOrderModeChange} />);
-    const sortControl = screen.getByRole('group', { name: "Character sort order" });
+    const sortControl = screen.getByRole('group', { name: "Sort order" });
     const legacy = within(sortControl).getByRole('radio', { name: "Traditional sorting" });
     const discovery = within(sortControl).getByRole('radio', { name: "Random sorting" });
     const ranked = within(sortControl).getByRole('radio', { name: "Weekly popularity sorting" });
@@ -69,7 +65,7 @@ describe('FilterPanel', () => {
       onOrderModeChange={onOrderModeChange} />);
     const toggle = screen.getByRole('radio', { name: "Weekly popularity sorting" });
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription("This week’s popularity is currently unavailable");
+    expect(toggle).toHaveAccessibleDescription("Weekly popularity unavailable");
     expect(toggle).not.toBeDisabled();
     await user.click(screen.getByRole('radio', { name: "Random sorting" }));
     expect(onOrderModeChange).toHaveBeenCalledWith('discovery');

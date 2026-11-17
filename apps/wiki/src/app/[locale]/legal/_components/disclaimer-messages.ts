@@ -2,7 +2,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const disclaimerMessages = defineMessages({
   "en": {
-    "importantHeading": "Read these important points first",
+    "importantHeading": "Key points",
     "communityService": "DaoYuan WIKI and Workshop are community reference and creation services. They are not official websites of the original authors, publishers, platforms or other third parties.",
     "installationWarning": "MODs, scripts, styles and configurations may change the target application, overwrite data or create security risks. Check their source and make backups before installation.",
     "submissionWarning": "Sign-in processes necessary account information. When submitting to Workshop, you must have the right to submit the content and grant the limited license necessary to operate the service.",
@@ -98,7 +98,7 @@ export const disclaimerMessages = defineMessages({
     "summary": "Service rules, content licensing, personal information and usage risks for DaoYuan WIKI and Workshop."
   },
   "zh": {
-    "importantHeading": "请先了解这些重要事项",
+    "importantHeading": "重要事项",
     "communityService": "道渊 WIKI、Workshop 是社区资料和创作服务，不是原作者、发行方、平台方或其他第三方的官方网站。",
     "installationWarning": "MOD、脚本、样式和配置可能改变目标应用、覆盖数据或带来安全风险；安装前请核对来源并备份。",
     "submissionWarning": "登录会处理必要的账户信息；向 Workshop 投稿时，你需要保证有权提交，并给予服务运行所必需的有限许可。",
@@ -134,7 +134,7 @@ export const disclaimerMessages = defineMessages({
     "accountPrivacy": "不要未经授权收集、公开或推断他人的个人信息，也不要误导他人认为你的内容获得道渊 WIKI、原作者或权利人的背书。",
     "accountIncidents": "出现账户异常、安全事件或明显滥用时，道渊 WIKI 可以在必要范围内暂停相关操作、限制访问、退出登录并保留必要的安全记录。公开浏览能力是否仍可使用，以当时实际提供的功能为准。",
     "privacyHeading": "六、个人信息说明",
-    "processingHeading": "1. 会处理哪些信息，为什么处理",
+    "processingHeading": "1. 处理的信息与目的",
     "loginDataLabel": "登录资料：",
     "loginData": "登录时会使用你的 Discord 账户标识、昵称和头像，用于识别和显示账户、保护账户安全。服务不会使用或保存邮箱（包括早期 Discord 授权可能返回的邮箱），也不会请求或读取服务器列表。",
     "interactionLabel": "互动记录：",

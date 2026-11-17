@@ -11,12 +11,9 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import {
   packageListQueryCodec,
-} from '@daoyuan/registry/domain';
-import {
-  decodeRegistryIndexWire,
-  type RegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+} from '@daoyuan/registry/domain/contracts';
+import { decodeRegistryIndexWire, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
@@ -258,7 +255,7 @@ describe('materialized Registry public reader', () => {
         version: '1.0.0',
         availability: 'available',
         hasReadme: true,
-        artifact: { downloadUrl: expect.stringContaining('/artifact') },
+        artifact: { downloadUrl: `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/1.0.0/artifact` },
       },
     });
     await expect(registry.getReleaseHistory({ packageId })).resolves.toMatchObject({
@@ -290,7 +287,7 @@ describe('materialized Registry public reader', () => {
       version: '1.0.0',
     })).resolves.toMatchObject({
       availability: 'available',
-      completeArtifactUrl: expect.stringContaining('/artifact'),
+      completeArtifactUrl: `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/1.0.0/artifact`,
     });
   });
 

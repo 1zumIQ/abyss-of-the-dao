@@ -11,6 +11,10 @@ const dataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
   './version-definitions': 'build',
   './catalog-version-validation': 'build',
   './card-file': 'build',
+  './catalog-sources': 'build',
+  './extraction-config': 'build',
+  './wiki-datasets': 'build',
+  './dataset-reader': 'server',
 };
 
 export default {
@@ -30,6 +34,11 @@ export default {
   testSupportEntries: [
     { id: 'data.test.search-assets', entryFile: 'packages/data/testing/search-assets.ts', importPath: '@daoyuan/data/testing/search-assets' },
     {
+      id: 'data.test.wiki-dataset-store',
+      entryFile: 'packages/data/testing/wiki-dataset-store.ts',
+      importPath: '@daoyuan/data/testing/wiki-dataset-store',
+    },
+    {
       id: 'data.test.staged-version-definitions',
       entryFile: 'packages/data/src/versions/testing/staged-definitions.ts',
       importPath: '@daoyuan/data/testing/staged-definitions',
@@ -43,8 +52,7 @@ export default {
     'data.paths': ['content.versioning'],
     'data.server': [
       'content.versioning',
-      'content.character.domain',
-      'content.lore.domain',
+      'data.server-catalog',
       'generated.catalog',
       'data.artifacts',
       'data.search-metadata',
@@ -54,12 +62,27 @@ export default {
       'search.contracts',
       'data.term-summaries.contract',
     ],
-    'data.server-catalog': ['data.server', 'content.character.domain', 'content.lore.domain', 'content.versioning'],
-    'data.search': ['content.versioning', 'content.search', 'data.search-metadata', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
+    'data.server-catalog': [
+      'content.character.domain',
+      'content.lore.domain',
+      'content.versioning',
+      'data.artifacts',
+      'data.term-summaries.contract',
+    ],
+    // Published Wiki Datasets; never the generated catalog, which this reader replaces.
+    'data.dataset-reader': [
+      'content.versioning',
+      'content.wiki-dataset',
+      'data.artifacts',
+      'data.server-catalog',
+      'data.term-summaries.contract',
+    ],
+    'data.search': ['content.versioning', 'content.search', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
     'generated.catalog': ['content.versioning'],
-    'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain', 'content.images'],
+    'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain'],
     'data.search-metadata': ['content.versioning'],
     'data.term-summaries': [
+      'data.artifacts',
       'data.term-summaries.contract',
       'data.term-summaries.prompt',
       'content.versioning',
@@ -68,17 +91,33 @@ export default {
       'content.terms.index',
     ],
     'data.term-summaries-generate': [
-      'data.artifacts',
       'data.paths',
       'data.term-summaries',
       'data.term-summaries.contract',
       'data.term-summaries.prompt',
       'content.versioning',
-      'content.character.domain',
-      'content.lore.domain',
       'content.terms.index',
     ],
-    'data.term-summaries.contract': ['content.versioning', 'schema.versioned-envelope'],
+    'data.term-summaries.contract': ['content.versioning', 'content.wiki-dataset', 'schema.versioned-envelope'],
+    // Source inputs and their Git provenance, shared by the catalog build and Dataset production.
+    'data.catalog-sources': ['content.versioning', 'data.paths', 'data.extraction-config'],
+    'data.extraction-config': ['content.versioning', 'content.lore.domain', 'data.paths'],
+    'data.wiki-datasets': [
+      'content.character.domain',
+      'content.lore.domain',
+      'content.search',
+      'content.versioning',
+      'content.wiki-dataset',
+      'data.artifacts',
+      'data.paths',
+      'data.search',
+      'data.search-metadata',
+      'data.catalog-sources',
+      'data.term-summaries.contract',
+      'schema.canonical-json-identity',
+      'schema.text',
+      'search.resource',
+    ],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['data.term-summaries.prompt'],
@@ -103,6 +142,20 @@ export default {
       'generated.public',
     ],
   },
+  entryClosures: [
+    // The Dataset reader survives the removal of the generated catalog loaders.
+    {
+      entry: 'data.dataset-reader',
+      allowedRoots: [
+        'packages/data/src/dataset-reader',
+        'packages/data/src/server/catalog.ts',
+        'packages/data/src/artifacts.ts',
+        'packages/data/src/term-summaries/contracts.ts',
+        'packages/content/src',
+        'packages/schema/src',
+      ],
+    },
+  ],
   srcTopLevelRoots: ['packages/data/src', 'packages/data/generated'],
   strictSourceRoots: ['packages/data/src/server', 'packages/data/generated'],
 } satisfies WorkspaceBoundaries;

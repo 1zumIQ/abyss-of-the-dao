@@ -7,7 +7,7 @@ import { RankingsCharacterLink } from './RankingsCharacterLink';
 import { ChevronRight } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
-import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
+import { getApplauseBadgeTier } from '@daoyuan/applause/domain';
 
 import type { RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
 import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
@@ -52,13 +52,17 @@ export function RankingsBoardList({
           >
             <span className="c-rankings-board__rank" data-rank={entry.rank}>
               {entry.rank <= RANK_BADGE_LIMIT ? (
-                <ApplauseRankBadge
-                  visual={{
-                    state: 'ranked',
-                    tier: getApplauseBadgeTier(entry.rank),
-                    rank: entry.rank,
-                  }}
-                />
+                <>
+                  <ApplauseRankBadge
+                    visual={{
+                      state: 'ranked',
+                      tier: getApplauseBadgeTier(entry.rank),
+                      rank: entry.rank,
+                    }}
+                  />
+                  {/* Desktop lists every rank as a plain numeral. */}
+                  <span className="c-rankings-board__rank-numeral c-rankings-board__rank-numeral--desktop">{entry.rank}</span>
+                </>
               ) : (
                 <span className="c-rankings-board__rank-numeral">{entry.rank}</span>
               )}

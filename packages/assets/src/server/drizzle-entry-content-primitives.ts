@@ -6,27 +6,25 @@ import {
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { workshopImageUploadIntents, workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
+import {
+  workshopImageUploadIntents,
+  workshopPrivateImageObjects,
+  type WorkshopStoredEntryResourceKind,
+} from '@daoyuan/database/workshop/schema';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 
 /** The private-resource kind each Regex/script entry kind is stored as. */
 export const ENTRY_RESOURCE_KIND = Object.freeze({
   regex: 'regex_entry',
   script: 'script_entry',
-} as const satisfies Record<WorkshopEntryResourceKind, string>);
-
-export type StoredEntryResourceKind = (typeof ENTRY_RESOURCE_KIND)[WorkshopEntryResourceKind];
-
-export const STORED_ENTRY_RESOURCE_KINDS = Object.freeze(
-  Object.values(ENTRY_RESOURCE_KIND),
-) as readonly StoredEntryResourceKind[];
+} as const satisfies Record<WorkshopEntryResourceKind, WorkshopStoredEntryResourceKind>);
 
 const ENTRY_KIND_OF_STORED = Object.freeze(Object.fromEntries(
   Object.entries(ENTRY_RESOURCE_KIND).map(([entryKind, stored]) => [stored, entryKind]),
-) as Record<StoredEntryResourceKind, WorkshopEntryResourceKind>);
+) as Record<WorkshopStoredEntryResourceKind, WorkshopEntryResourceKind>);
 
 export function entryKindOfStored(resourceKind: string): WorkshopEntryResourceKind {
-  const entryKind = ENTRY_KIND_OF_STORED[resourceKind as StoredEntryResourceKind];
+  const entryKind = ENTRY_KIND_OF_STORED[resourceKind as WorkshopStoredEntryResourceKind];
   if (!entryKind) throw new Error(`Private resource kind ${resourceKind} is not an entry kind`);
   return entryKind;
 }

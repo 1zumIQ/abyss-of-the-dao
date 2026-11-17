@@ -4,10 +4,8 @@ import {
   WORLDS,
 } from '@daoyuan/content/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
-import {
-  DEFAULT_VERSION_KEY,
-  PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/content/versioning/policy';
+import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   createCurrentVersionedEnvelopeCodec,
   createVersionedEnvelopeCodec,
@@ -115,7 +113,6 @@ export const agentKnowledgeSearchResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AGENT_KNOWLEDGE_SCHEMA_VERSION,
   dataSchema: agentKnowledgeSearchResponseDataSchema,
   persistedSchema: agentKnowledgeSearchResponseSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 // V1 remains a bounded, non-paginated HTTP contract for shipped clients. A V1
@@ -142,7 +139,6 @@ export const agentKnowledgeReadResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AGENT_KNOWLEDGE_SCHEMA_VERSION,
   dataSchema: agentKnowledgeReadResponseDataSchema,
   persistedSchema: agentKnowledgeReadResponseSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 const agentKnowledgeErrorResponseDataSchema = z.strictObject({
@@ -160,7 +156,6 @@ export const agentKnowledgeErrorResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AGENT_KNOWLEDGE_SCHEMA_VERSION,
   dataSchema: agentKnowledgeErrorResponseDataSchema,
   persistedSchema: agentKnowledgeErrorResponseSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export type AgentKnowledgeScope = (typeof AGENT_KNOWLEDGE_SCOPES)[number];
@@ -218,23 +213,16 @@ const utf8Encoder = new TextEncoder();
 
 export type AgentKnowledgeSearchCursor = z.output<typeof cursorDataSchema>;
 
-function base64url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
-}
-
 /** An opaque continuation, not an authorization token or a persisted session. */
 export function encodeAgentKnowledgeSearchCursor(data: AgentKnowledgeSearchCursor): string {
   return agentKnowledgeSearchCursorSchema.parse(
-    base64url(utf8Encoder.encode(cursorCodec.encodeJson(data))),
+    encodeBase64Url(utf8Encoder.encode(cursorCodec.encodeJson(data))),
   );
 }
 
 export function decodeAgentKnowledgeSearchCursor(value: string): AgentKnowledgeSearchCursor {
-  agentKnowledgeSearchCursorSchema.parse(value);
-  const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/'));
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  if (base64url(bytes) !== value) throw new TypeError('Invalid Wiki search continuation');
+  const bytes = decodeCanonicalBase64Url(agentKnowledgeSearchCursorSchema.parse(value));
+  if (bytes === null) throw new TypeError('Invalid Wiki search continuation');
   return cursorCodec.decodeJson(utf8Decoder.decode(bytes)).data;
 }
 

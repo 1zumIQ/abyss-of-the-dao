@@ -1,10 +1,11 @@
-import { defineApp } from '@daoyuan/ops-cli/app';
+import { defineApp } from '@daoyuan/app-manifest/declaration';
+import { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
 
 /** What the `daoyuan` capabilities act on in the Wiki. */
 export default defineApp({
   worker: {
     name: 'wiki',
-    workers: { preview: 'daoyuan-wiki-preview', production: 'daoyuan-wiki' },
+    workers: readWranglerWorkerNames(import.meta.dirname),
     deploymentInput: 'cloudflare-env-file',
     artifact: 'dist/server',
     deploy: { load: () => import('./tooling/build/provision').then((module) => module.wikiDeploy) },

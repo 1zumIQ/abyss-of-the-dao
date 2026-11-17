@@ -1,25 +1,19 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
+  WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
   buildWorkshopDymodReleaseAssetPathnameV1,
-  workshopDymodReleaseAssetPathnameSchemaV1,
-} from '@daoyuan/domain/dymod/release-asset-pathname';
+  buildWorkshopDymodReleaseAssetPathnameV2,
+  workshopDymodReleaseAssetPathnameSchema,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { z } from 'zod';
 
-import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES, WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@daoyuan/domain/assets';
-import { workflowRunIdSchema } from '@daoyuan/schema/text';
-import {
-  dlcPackageSchemaV1,
-  modPackageSchemaV1,
-  normalizedTextSchema,
-  packageVersionSchema,
-} from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
+import { workflowRunIdSchema, normalizedTextSchema } from '@daoyuan/schema/text';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   packageReleaseEnvironmentSchema,
-} from '@daoyuan/domain/mod-content/release-identity';
-
-
-export {
-  packageReleaseIdSchema,
 } from '@daoyuan/domain/mod-content/release-identity';
 
 const PublicationFailureSchemaVersion = 1 as const;
@@ -29,11 +23,6 @@ export const publicationAttemptIdSchema = z.uuidv7();
 export const publicationObjectIdSchema = z.uuidv7();
 export const blobCleanupBatchIdSchema = z.uuidv7();
 export const blobCleanupItemIdSchema = z.uuidv7();
-
-export const publicationPackageIdSchema = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
 
 export const publicationEnvironmentSchema = packageReleaseEnvironmentSchema;
 export const publicationPublicStoreIdentitySchema = z.enum([
@@ -115,23 +104,17 @@ export const publicationFailureCodec = createSingleVersionEnvelopeCodec({
 });
 export const publicationFailureEnvelopeSchemaV1 = publicationFailureCodec.currentSchema;
 
-export const PUBLICATION_MAX_ASSET_OBJECTS = WORKSHOP_RELEASE_MAX_IMAGE_COUNT;
+export const PUBLICATION_MAX_ASSET_OBJECTS = WORKSHOP_DYMOD_LIMITS.imageCount;
 export const PUBLICATION_MAX_OBJECTS = PUBLICATION_MAX_ASSET_OBJECTS + 1;
 const PUBLICATION_OBJECT_PATHNAME_MAX_BYTES = 512;
 const PUBLICATION_OBJECT_URL_MAX_BYTES = WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES;
 
 const utf8Encoder = new TextEncoder();
-const uuidV7Pattern = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const releaseVersionPattern = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
-const releaseArtifactPathnamePattern = new RegExp(
-  `^packages/${uuidV7Pattern}/releases/${releaseVersionPattern}/artifact\\.dymod$`,
-  'u',
-);
 
 export const publicationObjectPathnameSchema = z.string()
   .refine(
-    (value) => releaseArtifactPathnamePattern.test(value)
-      || workshopDymodReleaseAssetPathnameSchemaV1.safeParse(value).success,
+    (value) => WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN.test(value)
+      || workshopDymodReleaseAssetPathnameSchema.safeParse(value).success,
     'Publication object pathname must identify an immutable release object',
   )
   .refine(
@@ -226,16 +209,45 @@ export function releaseArtifactPathname(
   );
 }
 
+/**
+ * Where a release's image is published. Pathname version 1 keys it by the
+ * release; version 2 keys it by the package alone, so every release of the
+ * package holding the same bytes names one object. A publication's frozen
+ * content compiler profile selects the version.
+ */
+export type PublicationImagePathnameVersion = 1 | 2;
+
 export function releaseAssetPathname(
+  pathnameVersion: PublicationImagePathnameVersion,
   packageRecordId: string,
   version: string,
   sha256: string,
 ): string {
-  return publicationObjectPathnameSchema.parse(buildWorkshopDymodReleaseAssetPathnameV1({
-    packageRecordId,
-    version,
-    sha256,
-  }));
+  return publicationObjectPathnameSchema.parse(pathnameVersion === 2
+    ? buildWorkshopDymodReleaseAssetPathnameV2({
+        packageRecordId: z.uuidv7().parse(packageRecordId),
+        sha256,
+      })
+    : buildWorkshopDymodReleaseAssetPathnameV1({
+        packageRecordId,
+        version,
+        sha256,
+      }));
+}
+
+/**
+ * Whether a pathname is this release image's object in either layout. Records
+ * that outlive their plan (ledger rows, cleanup items) carry no profile, so
+ * they prove only that the pathname derives from their own content identity.
+ */
+export function isReleaseAssetPathname(
+  pathname: string,
+  packageRecordId: string,
+  version: string,
+  sha256: string,
+): boolean {
+  return pathname === releaseAssetPathname(1, packageRecordId, version, sha256)
+    || pathname === releaseAssetPathname(2, packageRecordId, version, sha256);
 }
 
 export function publicationObjectUrl(origin: string, pathname: string): string {
@@ -267,7 +279,7 @@ export function publicationStoreIdentityForEnvironment(
 
 export const publicationObjectOwnerSchemaV1 = z.strictObject({
   packageRecordId: z.uuidv7(),
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
 });
 export type PublicationEnvironment = z.infer<typeof publicationEnvironmentSchema>;

@@ -7,15 +7,15 @@ import sharp from 'sharp';
 import {
   assertWorkshopWebpContainer,
   normalizedPrivateImageMetadataSchemaV1,
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
-import type { PublicationImageVerificationSite } from './image-verifier-error';
-
-export { PublicationImageVerificationError } from './image-verifier-error';
+import {
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+} from '@daoyuan/domain/normalized-image';
 import { PublicationImageVerificationError } from './image-verifier-error';
+
 const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
 const LQIP_MAX_BYTES = Math.floor(
   (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
@@ -75,7 +75,6 @@ async function fullyDecodeStaticWebp(
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadataV1,
-  _site: PublicationImageVerificationSite = 'source',
 ): Promise<void> {
   const parsed = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!parsed.success) fail(parsed.error);

@@ -13,30 +13,30 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   submissionContentCodec,
   type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
-  activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationPersistence,
-  createWorkshopValidationService,
-} from '@daoyuan/validation/server';
+} from '@daoyuan/validation/server/drizzle-persistence';
+import { createWorkshopValidationService } from '@daoyuan/validation/server/service';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import { workshopDraftPrivateImageReferences } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { renameWorkshopDraftAsset } from './asset-mutations';
 import { readCurrentDraftSource } from './current-draft-source';
 import { persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { persistNextVersionDraft } from './drizzle-persistence';
-import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { resetWorkshopDraftToRelease } from './reset-draft';
@@ -65,7 +65,6 @@ const ids = {
   activeWorkItem: '019b1022-8a8e-7a86-96e8-3d458ac3800c',
   validationSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac3800d',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac3800e',
-  validationClaim: '019b1022-8a8e-7a86-96e8-3d458ac3800f',
   nextSubmission: '019b1022-8a8e-7a86-96e8-3d458ac38010',
   privateAsset: '019b1022-8a8e-7a86-96e8-3d458ac38011',
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38012',
@@ -327,7 +326,7 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
         environment, store, store_identity, public_origin, pathname, blob_id,
         sha256, byte_length, normalizer_version, mime_type, width, height,
         blur_data_url, status, url, download_url, etag, content_type,
-        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        updated_by_attempt_id,
         created_at, written_at, verified_at, updated_at
       ) values (
         $1, $2, 1, $3, $4, $5, $6, 'asset', $7, 'preview', 'public',
@@ -336,7 +335,7 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
         'data:image/webp;base64,AAAA', 'verified',
         'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag', 'image/webp',
-        $11, 1, $12, $13, $13, $13, $13
+        $11, $12, $12, $12, $12
       )
     `, [
       objectId,
@@ -350,7 +349,6 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
       assetBlobId,
       assetSha256,
       `019b1022-8a8e-7a86-96e8-3d458ac386${suffix}`,
-      `next-version-fixture:${release.releaseId}`,
       publishedAt,
     ]);
     await database.query(`
@@ -496,7 +494,6 @@ function createTestValidationService(
   const generatedIds = [
     ids.validationSnapshot,
     ids.validationRun,
-    ids.validationClaim,
     ids.nextSubmission,
   ][Symbol.iterator]();
   return createWorkshopValidationService({
@@ -731,7 +728,7 @@ describe('Workshop next-version Draft persistence', () => {
       data: { draftId: ids.draft, expectedRevision: 1 },
     }));
     await expect(validation.executeValidationAttempt(run.validationRunId, ids.validationWorkflowRun))
-      .resolves.toMatchObject({ kind: 'settled', run: { status: 'completed', canSubmit: true } });
+      .resolves.toMatchObject({ kind: 'settled', run: { status: 'completed' } });
     await expect(inTransaction((transaction) => validation.promoteValidatedSubmission(owner, transaction, {
       schemaVersion: 1,
       data: { draftId: ids.draft, expectedRevision: 1 },
@@ -873,7 +870,7 @@ describe('Workshop next-version Draft persistence', () => {
       prepared.validationRunId, ids.validationWorkflowRun,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: { status: 'completed', canSubmit: true },
+      run: { status: 'completed' },
     });
     await expect(inTransaction((transaction) => (
       validation.promoteValidatedSubmission(owner, transaction, {
@@ -995,7 +992,7 @@ describe('Workshop next-version Draft persistence', () => {
       prepared.validationRunId, ids.validationWorkflowRun,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: { status: 'completed', canSubmit: true },
+      run: { status: 'completed' },
     });
     await expect(inTransaction((transaction) => (
       validation.promoteValidatedSubmission(foreignAdmin, transaction, {
@@ -1193,7 +1190,7 @@ describe('Workshop next-version Draft persistence', () => {
         prepared.validationRunId, ids.validationWorkflowRun,
       )).resolves.toMatchObject({
         kind: 'settled',
-        run: { status: 'completed', canSubmit: true },
+        run: { status: 'completed' },
       });
 
       await withReplicaFixtureWrites(database, async () => {

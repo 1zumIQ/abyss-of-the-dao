@@ -3,6 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
+    "types": ["node", "@cloudflare/workers-types"],
     "tsBuildInfoFile": "../../node_modules/.tmp/script-review-tsconfig.tsbuildinfo"
   },
   "include": ["src", "testing"],

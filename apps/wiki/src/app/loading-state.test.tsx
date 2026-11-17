@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import VersionLoading from './[locale]/(route-modal)/[version]/(gallery)/loading';
+import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import FortuneLoading from './[locale]/[version]/fortunes/loading';
 import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
 import { CharacterModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';
@@ -37,13 +37,13 @@ describe('route loading states', () => {
     const onCancel = vi.fn();
     render(<CharacterModalLoadingState onCancel={onCancel} />);
 
-    fireEvent.click(screen.getByRole('button', { name: "Cancel opening details" }));
+    fireEvent.click(screen.getByRole('button', { name: "Cancel" }));
 
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it('renders a loading status for the gallery route', () => {
-    render(<VersionLoading />);
+    render(<GalleryLoadingState />);
 
     expect(screen.getByRole('status')).toBeInTheDocument();
   });

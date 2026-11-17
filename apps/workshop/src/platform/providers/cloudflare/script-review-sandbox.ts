@@ -2,26 +2,23 @@ import 'server-only';
 
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
-import { SCRIPT_REVIEW_SDK_ARCHIVE } from '@daoyuan/script-review/domain/references';
+import {
+  AGENT_SANDBOX_SDK_ROOT,
+  agentSandboxCommandLimits,
+  agentSandboxOutboundAllowed,
+  type AgentSandboxCommand,
+  type AgentSandboxCommandResult,
+} from '@daoyuan/agent-runtime/sandbox';
 import {
   SCRIPT_REVIEW_MATERIALS_ROOT,
-  SCRIPT_REVIEW_SANDBOX_SDK_ROOT,
   scriptReviewRunnerJobCodec,
-  scriptReviewSandboxCommandLimits,
-  scriptReviewSandboxOutboundAllowed,
   type ScriptReviewRunnerJob,
   type ScriptReviewSandbox,
-  type ScriptReviewSandboxCommand,
-  type ScriptReviewSandboxCommandResult,
   type ScriptReviewSandboxResult,
 } from '@daoyuan/script-review/workflow/sandbox';
-import type {
-  ScriptReviewStageInput,
-  ScriptReviewToolStage,
-} from '@daoyuan/script-review/workflow/stages';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
-
-import { scriptReviewSdkObjectKey } from './script-review-references';
+import type { ScriptReviewStageInput } from '@daoyuan/script-review/workflow/stages';
+import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 /** The image built from `containers/script-review`, named in each environment's container. */
 const IMAGE = 'script-review';
@@ -53,7 +50,7 @@ for attempt in $(seq 1 20); do [ -s ${INTERCEPT_CA} ] && break; sleep 0.5; done
 [ -s ${INTERCEPT_CA} ]
 cp ${INTERCEPT_CA} /usr/local/share/ca-certificates/cloudflare-containers.crt
 update-ca-certificates
-mkdir -p ${SCRIPT_REVIEW_SANDBOX_SDK_ROOT} ${SCRIPT_REVIEW_MATERIALS_ROOT} /workspace/home
+mkdir -p ${AGENT_SANDBOX_SDK_ROOT} ${SCRIPT_REVIEW_MATERIALS_ROOT} /workspace/home
 chown -R ${RUNNER_USER} /workspace
 `;
 /** Everything an Agent's command sees of its environment; no binding or secret reaches it. */
@@ -72,7 +69,7 @@ type ProcessOptions = Readonly<{
   timeoutMs: number;
 }>;
 
-type ProcessResult = Exclude<ScriptReviewSandboxCommandResult, { kind: 'stopped' }>;
+type ProcessResult = Exclude<AgentSandboxCommandResult, { kind: 'stopped' }>;
 
 /** Keeps the first bytes of a process's output and drains the rest, so a noisy command cannot exhaust this object. */
 async function collectOutput(
@@ -165,7 +162,7 @@ export class WorkshopScriptReviewOutbound extends WorkerEntrypoint<
 > {
   override async fetch(request: Request): Promise<Response> {
     const { attemptId, allow } = this.ctx.props;
-    const allowed = scriptReviewSandboxOutboundAllowed(request, allow);
+    const allowed = agentSandboxOutboundAllowed(request, allow);
     const { hostname, pathname } = new URL(request.url);
     console.info(JSON.stringify({
       event: 'script_review.sandbox_outbound',
@@ -227,13 +224,16 @@ export class WorkshopScriptReviewSandbox extends DurableObject<CloudflareEnv> {
   }
 
   /**
-   * Starts the Agent's sandbox from nothing, with its outbound requests passing
-   * through the allowlist and the published SDK unpacked. `false` without a
-   * container runtime, as in local development without Docker.
+   * Starts an Agent's sandbox from nothing, with its outbound requests passing
+   * through the allowlist and the published SDK commit unpacked from its
+   * archive. `false` without a container runtime, as in local development
+   * without Docker.
    */
   async startCheckout(input: Readonly<{
     attemptId: string;
     revision: string;
+    /** The private object key of that commit's archive, under its task's own prefix. */
+    archiveKey: string;
     allow: readonly string[];
   }>): Promise<boolean> {
     const container = this.ctx.container;
@@ -252,11 +252,9 @@ export class WorkshopScriptReviewSandbox extends DurableObject<CloudflareEnv> {
       user: ROOT_USER,
       timeoutMs: SETUP_TIMEOUT_MS,
     });
-    const archive = await this.env.WORKSHOP_PRIVATE_OBJECTS.get(
-      scriptReviewSdkObjectKey(input.revision, SCRIPT_REVIEW_SDK_ARCHIVE),
-    );
-    if (archive === null) throw new Error(`The review SDK archive of ${input.revision} is missing`);
-    await runSetupProcess(container, 'unpacking', ['tar', '-xzf', '-', '--no-same-owner', '-C', SCRIPT_REVIEW_SANDBOX_SDK_ROOT], {
+    const archive = await this.env.WORKSHOP_PRIVATE_OBJECTS.get(input.archiveKey);
+    if (archive === null) throw new Error(`The SDK archive of ${input.revision} is missing`);
+    await runSetupProcess(container, 'unpacking', ['tar', '-xzf', '-', '--no-same-owner', '-C', AGENT_SANDBOX_SDK_ROOT], {
       cwd: '/',
       user: RUNNER_USER,
       stdin: archive.body,
@@ -279,7 +277,7 @@ export class WorkshopScriptReviewSandbox extends DurableObject<CloudflareEnv> {
   /** Runs the SDK's own setup, which installs its tools. */
   async bootstrapCheckout(): Promise<void> {
     await runSetupProcess(await this.runningAgentContainer(), 'bootstrap', ['bash', 'scripts/bootstrap.sh'], {
-      cwd: SCRIPT_REVIEW_SANDBOX_SDK_ROOT,
+      cwd: AGENT_SANDBOX_SDK_ROOT,
       env: COMMAND_ENV,
       user: RUNNER_USER,
       timeoutMs: BOOTSTRAP_TIMEOUT_MS,
@@ -287,7 +285,7 @@ export class WorkshopScriptReviewSandbox extends DurableObject<CloudflareEnv> {
   }
 
   /** Runs one of the Agent's commands. A stopped container stays stopped: its files are gone. */
-  async runCommand(command: ScriptReviewSandboxCommand): Promise<ScriptReviewSandboxCommandResult> {
+  async runCommand(command: AgentSandboxCommand): Promise<AgentSandboxCommandResult> {
     const container = this.ctx.container;
     if (!container?.running) {
       return {
@@ -297,7 +295,7 @@ export class WorkshopScriptReviewSandbox extends DurableObject<CloudflareEnv> {
     }
     // This object can restart while its container runs, which clears the timeout.
     await container.setInactivityTimeout(AGENT_INACTIVITY_TIMEOUT_MS);
-    const { cwd, timeoutMs } = scriptReviewSandboxCommandLimits(command);
+    const { cwd, timeoutMs } = agentSandboxCommandLimits(command);
     // `timeout` signals the command's whole process group, where killing bash alone
     // would leave its children running. The abort is only a backstop.
     const argv = ['timeout', '--kill-after=5s', `${timeoutMs / 1000}s`, 'bash', '-c', command.command];

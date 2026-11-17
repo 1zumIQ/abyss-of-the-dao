@@ -4,17 +4,17 @@ import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
   WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION,
   createWorkshopEntryIndexV1,
-  decodeCanonicalWorkshopRouteSegment,
   workshopEntryIndexCodecV1,
-  workshopExactReleasePagePath,
-  workshopModalEntryEmbedPath,
-  workshopPackagePagePath,
 } from './index';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 const firstEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
 const workshopOrigin = 'https://workshop.example';
+
+/** A thrown ZodError, identified by one issue's path and code. */
+const zodIssue = (path: readonly PropertyKey[], code: string) =>
+  expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
 
 function createValidEnvelope() {
   return createWorkshopEntryIndexV1({
@@ -132,7 +132,7 @@ describe('Workshop installed entry index protocol', () => {
         displayName: '雪女',
         primaryKeys: ['x'.repeat(WORKSHOP_CONTENT_LIMITS.keyword + 1)],
       }],
-    })).toThrow();
+    })).toThrow(zodIssue(['data', 'entries', 0, 'primaryKeys', 0], 'too_big'));
 
     expect(() => createWorkshopEntryIndexV1({
       revision: 8,
@@ -146,7 +146,7 @@ describe('Workshop installed entry index protocol', () => {
         displayName: '雪女',
         primaryKeys: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, () => '雪女'),
       }],
-    })).toThrow();
+    })).toThrow(zodIssue(['data', 'entries', 0, 'primaryKeys'], 'too_big'));
 
     expect(workshopEntryIndexCodecV1.safeDecode({
       ...envelope,
@@ -202,7 +202,7 @@ describe('Workshop installed entry index protocol', () => {
         revision: 1,
         workshopOrigin: invalidOrigin,
         entries: [],
-      })).toThrow();
+      })).toThrow(zodIssue(['data', 'workshopOrigin'], 'custom'));
     }
 
     expect(createWorkshopEntryIndexV1({
@@ -210,39 +210,5 @@ describe('Workshop installed entry index protocol', () => {
       workshopOrigin: 'http://localhost:3000',
       entries: [],
     }).data.entries).toEqual([]);
-  });
-});
-
-describe('Workshop shared routes', () => {
-  it('decodes exactly one canonical dynamic-route segment layer', () => {
-    expect(decodeCanonicalWorkshopRouteSegment(packageId)).toBe(packageId);
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(packageId),
-    )).toBe(packageId);
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(encodeURIComponent(packageId)),
-    )).toBe(encodeURIComponent(packageId));
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(packageId).replace('%3A', '%3a'),
-    )).toBeNull();
-    expect(decodeCanonicalWorkshopRouteSegment('%E0%A4%A')).toBeNull();
-  });
-
-  it('builds the unchanged canonical package, release, and modal paths', () => {
-    const encodedPackageId = encodeURIComponent(packageId);
-
-    expect(workshopPackagePagePath(packageId)).toBe(
-      `/workshop/packages/${encodedPackageId}`,
-    );
-    expect(workshopExactReleasePagePath(packageId, '10.2.0')).toBe(
-      `/workshop/packages/${encodedPackageId}/releases/10.2.0`,
-    );
-    expect(workshopModalEntryEmbedPath(
-      packageId,
-      '10.2.0',
-      firstEntryId,
-    )).toBe(
-      `/workshop/embed/packages/${encodedPackageId}/releases/10.2.0/entries/${firstEntryId}`,
-    );
   });
 });

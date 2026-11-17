@@ -12,6 +12,8 @@ import {
   modalAssetsManifestSchema,
   modalLinksAssetCodec,
   modalLinksAssetPath,
+  publishedModalCharacterAssetPath,
+  publishedModalLinksAssetPath,
   wikiCatalogAssetReferenceSchema,
 } from './contracts';
 
@@ -129,6 +131,27 @@ describe('Wiki Modal asset contracts', () => {
       ...reference,
       pathname: `/_daoyuan/catalog-modal/v52/links.${'b'.repeat(64)}.json`,
     })).toThrow('revision digest');
+  });
+
+  it('admits published asset routes that pin their catalog or Dataset manifest', () => {
+    const pin = 'c'.repeat(64);
+    const identity = { sourceVersion: 'v52' as const, revision: REVISION };
+    const character = publishedModalCharacterAssetPath(pin, 'v52', 2, REVISION);
+    const links = publishedModalLinksAssetPath(pin, 'v52', REVISION);
+    expect(character).toBe(`/api/v1/catalog/modal/characters/${pin}/v52/2.${'a'.repeat(64)}.json`);
+    expect(links).toBe(`/api/v1/catalog/modal/links/${pin}/v52.${'a'.repeat(64)}.json`);
+    for (const pathname of [character, links]) {
+      expect(wikiCatalogAssetReferenceSchema.parse({ pathname, identity })).toEqual({ pathname, identity });
+    }
+    for (const pathname of [
+      `/api/v1/catalog/modal/characters/${pin}/v52/2.${'b'.repeat(64)}.json`,
+      `/api/v1/catalog/modal/characters/short/v52/2.${'a'.repeat(64)}.json`,
+      `/api/v1/catalog/modal/links/${pin}/v52/2.${'a'.repeat(64)}.json`,
+      `/api/v1/catalog/v52/search/manifest.${'a'.repeat(64)}.json`,
+    ]) {
+      expect(wikiCatalogAssetReferenceSchema.safeParse({ pathname, identity }).success).toBe(false);
+    }
+    expect(() => publishedModalLinksAssetPath('latest', 'v52', REVISION)).toThrow();
   });
 
   it('validates manifest route availability and version asset identities', () => {

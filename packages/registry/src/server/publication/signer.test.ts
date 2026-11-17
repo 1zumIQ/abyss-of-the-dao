@@ -7,15 +7,18 @@ import {
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/manifest-wire';
 import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
-  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
   createRegistrySnapshotProtectedSignatureBytesV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
+  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
+} from '@daoyuan/domain/registry/authority';
 
 import {
   createEd25519RegistrySnapshotDescriptorSignerV1,
@@ -139,24 +142,25 @@ describe('RegistrySnapshot descriptor signer v1', () => {
     const ed25519 = createKey('preview-registry-v1');
     const rsa = generateKeyPairSync('rsa', { modulusLength: 2_048 });
 
-    for (const invalidKey of [
-      { ...ed25519.signingKey, keyId: 'INVALID KEY' },
-      { ...ed25519.signingKey, trustDomain: 'development' },
-      { ...ed25519.signingKey, privateKey: ed25519.publicKey },
-      { ...ed25519.signingKey, privateKey: rsa.privateKey },
-      { ...ed25519.signingKey, privateKey: {} },
-    ]) {
+    for (const [invalidKey, rejection] of [
+      [{ ...ed25519.signingKey, keyId: 'INVALID KEY' }, z.ZodError],
+      [{ ...ed25519.signingKey, trustDomain: 'development' }, z.ZodError],
+      [{ ...ed25519.signingKey, privateKey: ed25519.publicKey }, TypeError],
+      [{ ...ed25519.signingKey, privateKey: rsa.privateKey }, TypeError],
+      [{ ...ed25519.signingKey, privateKey: {} }, TypeError],
+    ] as const) {
       expect(() => createEd25519RegistrySnapshotDescriptorSignerV1(
         invalidKey as DymodSigningKey,
-      )).toThrow();
+      )).toThrow(rejection);
     }
 
     const signer = createEd25519RegistrySnapshotDescriptorSignerV1(
       ed25519.signingKey,
     );
+    // The trust-domain check is sign()'s only TypeError; input faults are Zod issues.
     expect(() => signer.sign(createSigningInput({
       trustDomain: 'production',
-    }))).toThrow(/trust domain/u);
+    }))).toThrow(TypeError);
   });
 
   it('is deterministic and rejects additions to the signing input', () => {
@@ -168,14 +172,18 @@ describe('RegistrySnapshot descriptor signer v1', () => {
     expect(() => signer.sign({
       ...input,
       addition: true,
-    } as RegistrySnapshotDescriptorSigningInputV1)).toThrow();
+    } as RegistrySnapshotDescriptorSigningInputV1)).toThrow(expect.objectContaining({
+      issues: [expect.objectContaining({ code: 'unrecognized_keys', path: [], keys: ['addition'] })],
+    }));
     expect(() => signer.sign({
       ...input,
       indexIdentity: {
         ...input.indexIdentity,
         addition: true,
       },
-    } as RegistrySnapshotDescriptorSigningInputV1)).toThrow();
+    } as RegistrySnapshotDescriptorSigningInputV1)).toThrow(expect.objectContaining({
+      issues: [expect.objectContaining({ code: 'unrecognized_keys', path: ['indexIdentity'], keys: ['addition'] })],
+    }));
   });
 
   it('retains the caller-selected frozen key across an active-key rotation', () => {
@@ -234,16 +242,20 @@ describe('RegistrySnapshot descriptor signer v1', () => {
         - Date.parse(signed.descriptor.createdAt),
     ).toBe(REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS);
 
-    for (const invalidInput of [
-      createSigningInput({ createdAtEpochMilliseconds: Number.MAX_SAFE_INTEGER }),
-      createSigningInput({
+    expect(() => signer.sign(createSigningInput({
+      createdAtEpochMilliseconds: Number.MAX_SAFE_INTEGER,
+    }))).toThrow(RangeError);
+    for (const [invalidInput, path] of [
+      [createSigningInput({
         indexIdentity: { sha256: 'b'.repeat(63), byteLength: 4_096 },
-      }),
-      createSigningInput({
+      }), ['indexIdentity', 'sha256']],
+      [createSigningInput({
         indexIdentity: { sha256: indexSha256, byteLength: 0 },
-      }),
-    ]) {
-      expect(() => signer.sign(invalidInput)).toThrow();
+      }), ['indexIdentity', 'byteLength']],
+    ] as const) {
+      expect(() => signer.sign(invalidInput)).toThrow(expect.objectContaining({
+        issues: [expect.objectContaining({ path })],
+      }));
     }
   });
 });

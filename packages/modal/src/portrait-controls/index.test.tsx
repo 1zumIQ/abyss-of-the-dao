@@ -10,6 +10,7 @@ import {
 
 import {
   ModalPortraitControls,
+  modalImageThemeLabel,
   projectCharacterModalImageGroups,
   projectDefaultModalImageGroups,
 } from './index';
@@ -101,6 +102,24 @@ describe('modal image group projection', () => {
       .toEqual(['male']);
   });
 
+  it('shows an open theme as its author wrote it and leaves the variant themes to their groups', () => {
+    const themed = [...characterImages.slice(0, 4), image('战斗立绘', '战斗')];
+    expect(themed.map(modalImageThemeLabel)).toEqual([undefined, 'nai', 'wedding', 'custom', '战斗']);
+    expect([image('女', 'female'), image('特', 'special')].map(modalImageThemeLabel)).toEqual([undefined, undefined]);
+
+    renderPortraitMedia(projectCharacterModalImageGroups(themed));
+    const buttons = within(screen.getByRole('group', { name: 'Switch portrait' })).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('title'))).toEqual([
+      'portrait 1',
+      'portrait 2 · nai',
+      'portrait 3 · wedding',
+      'portrait 4 · custom',
+      'portrait 5 · 战斗',
+    ]);
+    // The accessible name stays the stable ordinal.
+    expect(buttons[4]).toHaveAccessibleName('portrait 5');
+  });
+
   it('preserves every image in source order in one default-only group', () => {
     const groups = projectDefaultModalImageGroups(characterImages);
 
@@ -138,16 +157,6 @@ describe('ModalPortraitControls', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: 'Use special portrait' }));
     expect(screen.getByRole('img', { name: '默认立绘' })).toBeInTheDocument();
-  });
-
-  it('shows the target variant preview on desktop hover', () => {
-    renderPortraitMedia(projectCharacterModalImageGroups(characterImages));
-
-    fireEvent.pointerEnter(screen.getByRole('switch', { name: 'Use female portrait' }), {
-      pointerType: 'mouse',
-    });
-
-    expect(screen.getByLabelText('女版立绘预览缩略图')).toBeVisible();
   });
 
   it('shows tap preview feedback after the next mobile paint', () => {

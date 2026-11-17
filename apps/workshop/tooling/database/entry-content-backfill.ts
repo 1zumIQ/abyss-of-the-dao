@@ -6,7 +6,7 @@ import {
   storeBackfillEntryContentResources,
   type EntryContentBackfillStore,
 } from '@daoyuan/assets/server/drizzle-entry-content-backfill';
-import { entryKindOfStored, STORED_ENTRY_RESOURCE_KINDS } from '@daoyuan/assets/server/drizzle-entry-content-primitives';
+import { entryKindOfStored } from '@daoyuan/assets/server/drizzle-entry-content-primitives';
 import {
   entryContentReferenceRows as referenceRows,
   scheduleReleasedEntryContentObjects,
@@ -18,6 +18,7 @@ import type {
   WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_STORED_ENTRY_RESOURCE_KINDS,
   workshopAuthoringDrafts,
   workshopAuthoringDraftSlices,
   workshopDraftEntryContentReferences,
@@ -41,25 +42,28 @@ import {
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+  WORKSHOP_ENTRY_RESOURCE_KINDS,
   type EntryContentSourceV1,
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import { collectDraftEntryContentSources, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
-import { applyAuthoringDraftSlices, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';
+import { applyAuthoringDraftSlices, authoringDraftSliceAddressSchemaV2, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   LEGACY_ENTRY_CONTENT_MARKER_KEY,
   legacyEntryContentMarker,
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   decodeAuthoringDraftFromStorage,
+  encodeValidatedAuthoringDraftForStorage,
+  parseAuthoringDraftForStorage,
+} from '@daoyuan/editor/drafts/draft-storage';
+import {
   decodeAuthoringDraftSliceFromStorage,
   encodeAuthoringDraftSliceForStorage,
-  encodeValidatedAuthoringDraftForStorage,
   materializeAuthoringDraftFromStorage,
-  parseAuthoringDraftForStorage,
-} from '@daoyuan/editor/drafts';
+} from '@daoyuan/editor/drafts/draft-slice-storage';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import type { EntryContentBackfillProgress } from '@daoyuan/ops-cli/app';
+import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisions';
 import { and, asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import { union } from 'drizzle-orm/pg-core';
 
@@ -152,11 +156,13 @@ export type EntryContentBackfillVerification = Readonly<{
   verified: boolean;
 }>;
 
+const resourceKindList = sql.join(WORKSHOP_ENTRY_RESOURCE_KINDS.map((kind) => sql`${kind}`), sql`, `);
+
 /** An inline Regex/script entry is a `{ type, content }` whose content is not a marker. */
 function inlineEntriesPredicate(entries: SQL): SQL {
   return sql`(jsonb_typeof(${entries}) = 'object' and exists (
     select 1 from jsonb_each(${entries}) as entry(key, value)
-    where entry.value->>'type' in ('regex', 'script')
+    where entry.value->>'type' in (${resourceKindList})
       and jsonb_typeof(entry.value->'content') = 'object'
       and not (entry.value->'content' ? ${LEGACY_ENTRY_CONTENT_MARKER_KEY})
   ))`;
@@ -165,7 +171,7 @@ function inlineEntriesPredicate(entries: SQL): SQL {
 function inlineEntryCount(entries: SQL): SQL<number> {
   return sql<number>`(case when jsonb_typeof(${entries}) = 'object' then (
     select count(*)::integer from jsonb_each(${entries}) as entry(key, value)
-    where entry.value->>'type' in ('regex', 'script')
+    where entry.value->>'type' in (${resourceKindList})
       and jsonb_typeof(entry.value->'content') = 'object'
       and not (entry.value->'content' ? ${LEGACY_ENTRY_CONTENT_MARKER_KEY})
   ) else 0 end)`;
@@ -604,7 +610,7 @@ async function convertDraft(
   for (const slice of ownSlices) {
     const entry = legacySliceEntry(slice);
     if (!entry) {
-      currentSlices.push(decodeAuthoringDraftSliceFromStorage({ kind: slice.kind, itemKey: slice.itemKey }, slice.valueEnvelope, {
+      currentSlices.push(decodeAuthoringDraftSliceFromStorage(authoringDraftSliceAddressSchemaV2.parse({ kind: slice.kind, itemKey: slice.itemKey }), slice.valueEnvelope, {
         contentHash: slice.valueHash, payloadBytes: slice.valueBytes,
       }));
       continue;
@@ -735,7 +741,7 @@ async function capacityPreflight(
     }).from(workshopPrivateImageObjects).where(and(
       eq(workshopPrivateImageObjects.environment, environment),
       eq(workshopPrivateImageObjects.packageRecordId, packageRecordId),
-      inArray(workshopPrivateImageObjects.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
+      inArray(workshopPrivateImageObjects.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       inArray(workshopPrivateImageObjects.state, ['planned', 'active', 'pending_delete']),
     ))).map((object) => `${entryKindOfStored(object.resourceKind)}:${object.sha256}`));
     const projection = owners.get(owner.ownerProfileId) ?? { newObjectCount: 0, newObjectBytes: 0, packageRecordIds: [] };

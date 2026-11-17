@@ -6,27 +6,35 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
+import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
   DYMOD_SIGNATURE_CONTEXT,
-  DymodManifestSchemaVersion,
-  dymodKeyIdSchema,
   dymodManifestWireSchema,
   dymodProtectedSignatureSchemaV1,
   dymodProtectedSignatureSchemaV2,
   dymodProtectedSignatureSchemaV3,
-  dymodSignatureSchemaV1,
-  manifestPayloadSchemaV1,
-  manifestPayloadSchemaV2,
-  manifestPayloadSchemaV3,
+  dymodProtectedSignatureSchemaV4,
   withDymodCryptographicJsonPrecondition,
   type DymodManifestWire,
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  DymodManifestSchemaVersion,
+  dymodKeyIdSchema,
+  dymodSignatureSchemaV1,
+  manifestPayloadSchemaV1,
   type DymodManifestV1,
   type DymodManifestV2,
   type DymodManifestV3,
-} from '@daoyuan/domain/dymod/manifest-wire';
+  type DymodManifestV4,
+} from '@daoyuan/domain/mod-content/manifest';
+import {
+  workshopDymodManifestPayloadSchemaV2,
+  workshopDymodManifestPayloadSchemaV3,
+  workshopDymodManifestPayloadSchemaV4,
+} from '@daoyuan/domain/dymod/contracts';
 
 import type { DymodTrustDomain } from '@daoyuan/domain/dymod/key-registry';
 
@@ -87,12 +95,15 @@ const dymodManifestSigningInputSchemaV1 = withDymodCryptographicJsonPrecondition
   z.strictObject({ schemaVersion: z.literal(1), payload: manifestPayloadSchemaV1 }),
 );
 const dymodManifestSigningInputSchemaV2 = withDymodCryptographicJsonPrecondition(
-  z.strictObject({ schemaVersion: z.literal(2), payload: manifestPayloadSchemaV2 }),
+  z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2 }),
 );
 const dymodManifestSigningInputSchemaV3 = withDymodCryptographicJsonPrecondition(
+  z.strictObject({ schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3 }),
+);
+const dymodManifestSigningInputSchemaV4 = withDymodCryptographicJsonPrecondition(
   z.strictObject({
     schemaVersion: z.literal(DymodManifestSchemaVersion),
-    payload: manifestPayloadSchemaV3,
+    payload: workshopDymodManifestPayloadSchemaV4,
   }),
 );
 
@@ -101,6 +112,7 @@ const dymodManifestSigningInputSchema = z.union([
   dymodManifestSigningInputSchemaV1,
   dymodManifestSigningInputSchemaV2,
   dymodManifestSigningInputSchemaV3,
+  dymodManifestSigningInputSchemaV4,
 ]);
 type DymodManifestSigningInput = z.infer<typeof dymodManifestSigningInputSchema>;
 
@@ -110,6 +122,9 @@ export type DymodManifestSigningInputV2 = z.infer<
 export type DymodManifestSigningInputV3 = z.infer<
   typeof dymodManifestSigningInputSchemaV3
 >;
+export type DymodManifestSigningInputV4 = z.infer<
+  typeof dymodManifestSigningInputSchemaV4
+>;
 
 export type DymodManifestSigner = Readonly<{
   keyId: string;
@@ -118,6 +133,7 @@ export type DymodManifestSigner = Readonly<{
 
 type DymodSynchronousManifestSigner = Readonly<{
   keyId: string;
+  sign(input: DymodManifestSigningInputV4): DymodManifestV4;
   sign(input: DymodManifestSigningInputV3): DymodManifestV3;
   sign(input: DymodManifestSigningInputV2): DymodManifestV2;
   sign(input: DymodManifestSigningInputV1): DymodManifestV1;
@@ -177,6 +193,7 @@ export function createDymodProtectedSignatureBytesV1(
       dymodProtectedSignatureSchemaV1,
       dymodProtectedSignatureSchemaV2,
       dymodProtectedSignatureSchemaV3,
+      dymodProtectedSignatureSchemaV4,
     ]),
     {
       context: DYMOD_SIGNATURE_CONTEXT,
@@ -195,6 +212,7 @@ export function createEd25519DymodManifestSigner(
   const privateKey = activeSigningKey.privateKey;
   assertKeyType(privateKey, 'private');
   const keyId = dymodKeyIdSchema.parse(activeSigningKey.keyId);
+  function sign(input: DymodManifestSigningInputV4): DymodManifestV4;
   function sign(input: DymodManifestSigningInputV3): DymodManifestV3;
   function sign(input: DymodManifestSigningInputV2): DymodManifestV2;
   function sign(input: DymodManifestSigningInputV1): DymodManifestV1;
@@ -234,11 +252,8 @@ export function createEd25519DymodManifestVerifier(
       const publicKey = trustedKeys.get(parsed.signature.keyId);
       if (!publicKey) throw new DymodUnknownSigningKeyError(parsed.signature.keyId);
 
-      const signature = Buffer.from(parsed.signature.value, 'base64url');
-      if (
-        signature.byteLength !== 64
-        || signature.toString('base64url') !== parsed.signature.value
-      ) {
+      const signature = decodeCanonicalBase64Url(parsed.signature.value);
+      if (signature?.byteLength !== 64) {
         throw new DymodSignatureVerificationError();
       }
       const protectedBytes = createDymodProtectedSignatureBytesV1(

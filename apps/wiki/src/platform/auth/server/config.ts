@@ -1,19 +1,25 @@
 import 'server-only';
 
 import {
-  parseAuthSessionRuntimeConfigSchema,
+  parseConsumerSubjectRuntimeConfigSchema,
+  type ConsumerSubjectRuntimeConfig,
+} from '@daoyuan/auth/consumer-subject/config';
+import {
   parseDpopConsumerRuntimeConfigSchema,
   parseDiscordOAuthRuntimeConfigSchema,
-  type AuthSessionRuntimeConfig,
   type DpopConsumerRuntimeConfig,
   type DiscordOAuthRuntimeConfig,
 } from '@daoyuan/auth/wiki/config';
+import {
+  parseAuthSessionRuntimeConfigSchema,
+  type AuthSessionRuntimeConfig,
+} from '@daoyuan/auth/session/config';
 
 export type {
-  AuthSessionRuntimeConfig,
   DpopConsumerRuntimeConfig,
   DiscordOAuthRuntimeConfig,
 } from '@daoyuan/auth/wiki/config';
+export type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 
 export class AuthConfigError extends Error {
   /** Names of the missing or malformed variables; values are never kept. */
@@ -43,6 +49,14 @@ export function readDpopConsumerRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): DpopConsumerRuntimeConfig {
   const { config, invalidVariables } = parseDpopConsumerRuntimeConfigSchema(env);
+  if (!config) throw new AuthConfigError(invalidVariables);
+  return config;
+}
+
+export function readConsumerSubjectRuntimeConfig(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ConsumerSubjectRuntimeConfig {
+  const { config, invalidVariables } = parseConsumerSubjectRuntimeConfigSchema(env);
   if (!config) throw new AuthConfigError(invalidVariables);
   return config;
 }

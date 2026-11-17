@@ -9,6 +9,7 @@ import {
   worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,
   type WorldbookEntryV1 as WorkshopDymodWorldbookEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
 import type { RulesTavernProjection, WorldbookProjectionFacts } from './behavior';
 import {
@@ -178,7 +179,7 @@ function worldbookProjectionFindings(
 
 export function prepareWorldbookProjection(
   source: WorkshopDymodWorldbookEntryV1,
-  kind: 'worldbook' | 'character',
+  kind: WorkshopEntityEntryKind,
 ): WorldbookProjectionFacts {
   return Object.freeze({
     kind,
@@ -216,8 +217,8 @@ export function isLegacyWorldbookV1Source(
 
 /** Worldbook and Character entries both install as one Tavern Worldbook entry. */
 export function worldbookTavernProjection(
-  kind: 'worldbook' | 'character',
-): RulesTavernProjection<'worldbook' | 'character'> {
+  kind: WorkshopEntityEntryKind,
+): RulesTavernProjection<WorkshopEntityEntryKind> {
   return {
     prepare: (content) => prepareWorldbookProjection(workshopDymodWorldbookEntrySchemaV1.parse(content), kind),
     installabilityFindings(facts) {

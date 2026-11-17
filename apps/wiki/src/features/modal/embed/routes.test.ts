@@ -22,6 +22,15 @@ describe('embed modal route helpers', () => {
     expect(embedLoreEntryPath('v52', slashLoreEntry)).toBe('/embed/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90');
   });
 
+  it('keeps a Workshop entry embed on its embed path', () => {
+    const uuid = '0198c0de-0000-7000-8000-000000000001';
+    expect(resolveEmbedModalRoute(`/lore/workshop/${uuid}`)).toEqual({
+      href: `/embed/lore/workshop/${uuid}`,
+      displayPath: `/embed/lore/workshop/${uuid}`,
+    });
+    expect(resolveEmbedModalPath(`/characters/workshop/${uuid}`)).toBe(`/embed/characters/workshop/${uuid}`);
+  });
+
   it('maps canonical character paths to embed paths and preserves search params', () => {
     expect(resolveEmbedModalPath(`${characterPath('v52', '林雪')}?portrait=female`))
       .toBe('/embed/v52/characters/%E6%9E%97%E9%9B%AA?portrait=female');

@@ -22,7 +22,11 @@ import {
   type TavernFrameCapability,
   type TavernSubmitOptions,
 } from '../host-operations/tavern-frame';
-import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, withoutBindingEntries } from '../domain';
+import {
+  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  withoutBindingEntries,
+  workshopTavernWorldbookNameSchema,
+} from '../domain';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import {
@@ -33,7 +37,15 @@ import {
 } from './capture-read-scope';
 import { describeWorkshopCharacterLinks } from './character-links';
 import {
-  persistedWorldbookNameSchema,
+  captureWorkshopRegexExecution,
+  getExtensionSettings,
+  isHostGenerating,
+  readCharacterPoolGeneration,
+  readWorkshopGlobalRegexes,
+  readWorkshopPresetRegexes,
+  setCharacterPoolScanInput,
+} from './owner-host-state';
+import {
   type PersistedWorldbookStore,
   type CharacterRegexTarget,
   type WorkshopWorldbookState,
@@ -61,11 +73,7 @@ const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 
 const CHARACTER_EDITOR_JSON_SELECTOR = '#character_json_data';
-
-const CHARACTER_POOL_SCAN_PROMPT_KEY = 'daoyuan-workshop-character-pool-scan';
-// SillyTavern extension_prompt_types.NONE: World Info scans the prompt, but
-// it is never placed in the model request.
-const EXTENSION_PROMPT_NONE = -1;
+const CHARACTER_EDITOR_SYNC_BUDGET_MS = 30_000;
 
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
@@ -98,17 +106,6 @@ const requiredOwnerContextFunctions: readonly TavernFrameCapability[] = [
 
 type TavernEventSubscription = Readonly<{
   stop(): void;
-}>;
-
-
-type RegexExecutionCapture = Readonly<{
-  extensionEnabled: boolean;
-  characterAllowed: boolean;
-  activePreset: Readonly<{
-    apiId: string;
-    name: string;
-    allowed: boolean;
-  }> | null;
 }>;
 
 type CharacterRegexMutation = Readonly<{
@@ -473,7 +470,7 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError('target-scripts-not-writable',
         'Tavern Helper cannot activate the target without rejecting a stored script item');
     }
-    const refreshEditor = requireCharacterEditorRefresh(frame);
+    assertCharacterEditorRefreshAvailable(frame);
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
       { extensions: { tavern_helper: { scripts: target } } },
@@ -514,27 +511,75 @@ async function mutateWorkshopCharacterScripts(
         'Tavern Helper did not load the confirmed character scripts',
       );
     }
-    // Binding a Worldbook also saves the character form; refresh its JSON
-    // so that save cannot restore the old scripts.
-    await refreshEditor(mutation.target.sessionIndex);
-    const current = getCurrentCharacterRegexState(frame);
-    if (
-      !Object.is(current.characterId, mutation.target.sessionIndex)
-      || current.avatar !== mutation.target.avatar
-      // Helper may already have saved its parsed copy or script startup state.
-      || !sameCharacterScriptsIgnoringRuntimeState(readCharacterScriptTrees(current.character), target)
-      || (typeof current.character.json_data === 'string'
-        && readCurrentCharacterEditorJsonData(frame.window) !== current.character.json_data)
-    ) {
-      throw new WorkshopTavernHostError(
-        'character-response-invalid',
-        'SillyTavern character editor state was not synchronized',
-      );
-    }
+    await synchronizeCharacterScriptEditor(frame, mutation.target, target);
   } catch (error) {
     if (submitted || isMutationConflict(error)) throw error;
     throwMutationNotSubmitted(error);
   }
+}
+
+function characterEditorSynchronizationError(hostPhase: string): WorkshopTavernHostError {
+  return Object.assign(new WorkshopTavernHostError(
+    'character-response-invalid',
+    'SillyTavern character editor state was not synchronized',
+  ), { hostOperation: 'refreshCharacterEditor', hostPhase });
+}
+
+/**
+ * Binding a Worldbook saves this form, so it must not retain the old scripts.
+ * The local budget admits refresh attempts and their results; it does not
+ * interrupt a native call. Await that call even after the budget expires.
+ * The apply writer owns the separate whole-write deadline and keeps its
+ * mutation latch until this owner promise settles.
+ */
+async function synchronizeCharacterScriptEditor(
+  frame: TavernFrame,
+  target: CharacterRegexTarget,
+  expected: readonly unknown[],
+): Promise<void> {
+  const currentCharacter = () => {
+    const current = getCurrentCharacterRegexState(frame);
+    if (!Object.is(current.characterId, target.sessionIndex) || current.avatar !== target.avatar) {
+      throw characterEditorSynchronizationError('character-identity');
+    }
+    return current.character;
+  };
+  const syncStartedAt = performance.now();
+  const syncBudgetEndsAt = syncStartedAt + CHARACTER_EDITOR_SYNC_BUDGET_MS;
+  let hostPhase = 'editor-json';
+  while (performance.now() < syncBudgetEndsAt) {
+    // Do not reselect a character the user has left while waiting.
+    currentCharacter();
+    // Native selection can return without refreshing while a chat save is busy.
+    await frame.selectCharacter(target.sessionIndex);
+    if (performance.now() >= syncBudgetEndsAt) {
+      hostPhase = 'editor-refresh';
+      break;
+    }
+    const character = currentCharacter();
+    // Helper may save its parsed copy and script startup state during refresh.
+    if (!sameCharacterScriptsIgnoringRuntimeState(readCharacterScriptTrees(character), expected)) {
+      throw characterEditorSynchronizationError('character-scripts');
+    }
+    const active: unknown = frame.readScriptTrees('character');
+    if (!Array.isArray(active) || !sameCharacterScriptsIgnoringRuntimeState(active, expected)) {
+      throw characterEditorSynchronizationError('helper-scripts');
+    }
+    if (typeof character.json_data !== 'string'
+      || readCurrentCharacterEditorJsonData(frame.window) === character.json_data) return;
+    // Only a stale form is retryable; persistence and Helper activation stay outside this loop.
+    await new Promise<void>(resolve => { setTimeout(resolve, 100); });
+  }
+  // This elapsed-time check has no timeout timer whose lateness we could report.
+  throw Object.assign(new WorkshopTavernHostError(
+    'host-operation-timeout',
+    'SillyTavern character editor synchronization budget exhausted',
+  ), {
+    hostOperation: 'refreshCharacterEditor',
+    hostPhase,
+    deadlineMs: CHARACTER_EDITOR_SYNC_BUDGET_MS,
+    elapsedMs: Math.round(performance.now() - syncStartedAt),
+  });
 }
 
 /**
@@ -679,7 +724,7 @@ async function rereadWorkshopWorldbook(
   worldbookName: string,
   expected: unknown,
 ): Promise<unknown> {
-  persistedWorldbookNameSchema.parse(worldbookName);
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
   if (!sameHostValue(expected, { entries: {} })) {
     return readForWrite(
       write,
@@ -825,7 +870,7 @@ function durableWorldbookWriter(
       throw new TypeError('Workshop Worldbook precondition is invalid');
     }
     const parsedOptions = worldbookWriteOptionsSchema.parse(options);
-    persistedWorldbookNameSchema.parse(worldbookName);
+    workshopTavernWorldbookNameSchema.parse(worldbookName);
     const expectedEntries = projectWorldbookTargetEntries(frame.window, targetEntries);
     return runOwnerWrite('managed worldbook write', (scope) => withWorldbookSaveConfirmation(
       scope,
@@ -868,6 +913,35 @@ function durableWorldbookWriter(
   };
 }
 
+/** A host list reload joins at most one request that began before the write it follows. */
+const WORLDBOOK_LIST_RELOADS = 2;
+
+/**
+ * Brings the Worldbook list this page keeps in memory up to persistence
+ * before a host function that refuses a book its list lacks: SillyTavern's
+ * `deleteWorldInfo` returns false and Tavern Helper's `setCurrentCharLorebooks`
+ * throws. The list changes only when SillyTavern reloads it, so it misses a
+ * book another tab or device created. On TauriTavern it can also miss a book
+ * this page just created: concurrent settings reads share one request, so the
+ * reload after the save can receive a response that began before it. A
+ * second reload cannot, because that request has settled by then. A book that
+ * is still unlisted, or a host without `updateWorldInfoList`, is left to the
+ * host function to refuse. Nothing has been submitted when a reload fails.
+ */
+async function reloadUnlistedWorldbookNames(
+  write: HostOperationScope,
+  frame: TavernFrame,
+  worldbookNames: readonly string[],
+): Promise<void> {
+  if (!frame.has('getWorldbookNames')) return;
+  for (let reloads = 0; reloads < WORLDBOOK_LIST_RELOADS; reloads += 1) {
+    const listed: unknown = frame.readWorldbookNames();
+    if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) return;
+    if (!frame.has('updateWorldInfoList')) return;
+    await readForWrite(write, 'updateWorldInfoList', () => frame.reloadWorldbookNames());
+  }
+}
+
 /**
  * Deletes a whole Workshop book through Tavern Helper's `deleteWorldbook`.
  * The fresh index and body read before the call must still be `expectedRaw`
@@ -887,7 +961,7 @@ async function deleteWorkshopWorldbook(
   if (typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
-  persistedWorldbookNameSchema.parse(worldbookName);
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
   return runOwnerWrite('managed worldbook deletion', async (write) => {
     let submitted = false;
     let deleted: unknown;
@@ -896,6 +970,8 @@ async function deleteWorkshopWorldbook(
       if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)) {
         throwMutationConflict('Workshop Worldbook target changed');
       }
+      // Persistence has the book; SillyTavern deletes only a book its own list names.
+      await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
       deleted = await frame.deleteWorldbook(worldbookName, {
         onSubmissionStarted: () => {
           submitted = true;
@@ -935,7 +1011,7 @@ async function detachWorkshopWorldbookBinding(
   if (typeof expectedRaw !== 'string') {
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
-  persistedWorldbookNameSchema.parse(worldbookName);
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
   await runOwnerWrite('managed worldbook detach', async (write) => {
     let targetData: Readonly<Record<string, unknown>>;
     try {
@@ -966,153 +1042,6 @@ async function detachWorkshopWorldbookBinding(
   });
   // Editor refresh is best-effort UI work after the native save finishes.
   frame.requestWorldbookEditorReload(worldbookName);
-}
-
-function getExtensionSettings(
-  frame: TavernFrame,
-): Readonly<Record<string, unknown>> {
-  const settings = frame.readExtensionSettings();
-  if (!isRecord(settings)) {
-    throw new TypeError('SillyTavern Regex execution state is unavailable');
-  }
-  return settings;
-}
-
-function getActivePresetManager(frame: TavernFrame): Readonly<{
-  readExtensionField: ((path: string) => unknown) | null;
-  apiId: string;
-  name: string;
-}> | null {
-  const manager = frame.readPresetManager();
-  if (manager.status === 'unavailable') {
-    throw new TypeError('SillyTavern preset state is unavailable');
-  }
-  if (manager.status === 'none') return null;
-  const { apiId, selectedName: name } = manager;
-  if (typeof apiId !== 'string' || apiId.length === 0) {
-    throw new TypeError('SillyTavern preset state is unavailable');
-  }
-  if (name === null || name === undefined || name === '') return null;
-  if (typeof name !== 'string') {
-    throw new TypeError('SillyTavern preset state is unavailable');
-  }
-  return { readExtensionField: manager.readExtensionField, apiId, name };
-}
-
-function captureWorkshopRegexExecution(
-  frame: TavernFrame,
-): RegexExecutionCapture {
-  const { avatar } = getCurrentCharacterRegexState(frame);
-  const settings = getExtensionSettings(frame);
-  const disabledExtensions = z.array(z.string()).parse(settings.disabledExtensions);
-  const characterAllowedRegex = z.array(z.string()).parse(settings.character_allowed_regex);
-  const activePreset = getActivePresetManager(frame);
-  let capturedPreset: RegexExecutionCapture['activePreset'] = null;
-  if (activePreset !== null) {
-    if (!isRecord(settings.preset_allowed_regex)) {
-      throw new TypeError('SillyTavern Regex execution state is unavailable');
-    }
-    const allowedNames = z.array(z.string()).parse(
-      settings.preset_allowed_regex[activePreset.apiId] ?? [],
-    );
-    capturedPreset = Object.freeze({
-      apiId: activePreset.apiId,
-      name: activePreset.name,
-      allowed: allowedNames.includes(activePreset.name),
-    });
-  }
-  return Object.freeze({
-    extensionEnabled: !disabledExtensions.includes('regex'),
-    characterAllowed: characterAllowedRegex.includes(avatar),
-    activePreset: capturedPreset,
-  });
-}
-
-/**
- * The generation-start facts the character-pool preparation needs, or null
- * when no single character owns the Regex scope (group chats).
- */
-function readCharacterPoolGeneration(frame: TavernFrame): Readonly<{
-  chatId: unknown;
-  lastMessageId: number;
-  regexExecutionAllowed: boolean;
-  regexes: readonly unknown[];
-}> | null {
-  const { characterId, chat } = frame.readChat();
-  if (characterId === undefined || characterId === null) {
-    return null;
-  }
-  if (!frame.has('getCurrentChatId') || !Array.isArray(chat)) {
-    throw new TypeError('SillyTavern chat state is unavailable');
-  }
-  const chatId: unknown = frame.readCurrentChatId();
-  const { regexes } = getCurrentCharacterRegexState(frame);
-  const execution = captureWorkshopRegexExecution(frame);
-  return Object.freeze({
-    chatId,
-    lastMessageId: chat.length - 1,
-    regexExecutionAllowed: execution.extensionEnabled && execution.characterAllowed,
-    regexes: Object.freeze(cloneHostValue(frame.window, regexes)),
-  });
-}
-
-/**
- * SillyTavern and Tavern Helper mark the body from the point a request passes
- * its preflight checks until it ends; a request that exits during preflight
- * (offline, failed ping) never marks it.
- */
-function isHostGenerating(sourceWindow: Window): boolean {
-  const { document } = sourceWindow as Window & Record<string, unknown>;
-  const body = isRecord(document) ? document.body : undefined;
-  return isRecord(body) && isRecord(body.dataset) && body.dataset.generating === 'true';
-}
-
-/** Sets or removes the one extension prompt this feature owns. */
-function setCharacterPoolScanInput(frame: TavernFrame, text: unknown): void {
-  if (text === null) {
-    if (!frame.has('extensionPrompts')) {
-      throw new TypeError('SillyTavern extension prompts are unavailable');
-    }
-    frame.removeExtensionPrompt(CHARACTER_POOL_SCAN_PROMPT_KEY);
-    return;
-  }
-  // The probe requires a context before the input is judged.
-  const writable = frame.has('setExtensionPrompt');
-  if (typeof text !== 'string' || text.length === 0) {
-    throw new TypeError('Workshop character-pool scan input must be text');
-  }
-  if (!writable) {
-    throw new TypeError('SillyTavern extension prompts are unavailable');
-  }
-  frame.writeExtensionPrompt(
-    CHARACTER_POOL_SCAN_PROMPT_KEY,
-    text,
-    EXTENSION_PROMPT_NONE,
-    0,
-    true,
-  );
-}
-
-function readWorkshopGlobalRegexes(frame: TavernFrame): readonly unknown[] {
-  const globalRegexes = z.array(z.unknown()).parse(getExtensionSettings(frame).regex ?? []);
-  return Object.freeze(cloneHostValue(
-    frame.window,
-    globalRegexes,
-  ));
-}
-
-function readWorkshopPresetRegexes(frame: TavernFrame): readonly unknown[] {
-  const activePreset = getActivePresetManager(frame);
-  if (activePreset === null) return Object.freeze([]);
-  if (activePreset.readExtensionField === null) {
-    throw new TypeError('SillyTavern preset state is unavailable');
-  }
-  const raw: unknown = activePreset.readExtensionField('regex_scripts');
-  if (raw === null || raw === undefined) return Object.freeze([]);
-  if (!Array.isArray(raw)) {
-    throw new TypeError('SillyTavern preset Regex data is incompatible');
-  }
-  return Object.freeze(cloneHostValue(frame.window, raw));
 }
 
 function toPersistedJsonValue(value: unknown, message: string): unknown {
@@ -1211,26 +1140,18 @@ function readCurrentCharacterEditorJsonData(sourceWindow: Window): string {
       candidate = undefined;
     }
   }
-  throw new WorkshopTavernHostError(
-    'character-response-invalid',
-    'SillyTavern character editor state was not synchronized',
-  );
+  throw characterEditorSynchronizationError('editor-unavailable');
 }
 
 // Owner character writes bypass the editor form, so every write re-selects the
 // character before a native form save can restore the old card JSON.
-function requireCharacterEditorRefresh(
-  frame: TavernFrame,
-): (sessionIndex: string | number) => Promise<void> {
+function assertCharacterEditorRefreshAvailable(frame: TavernFrame): void {
   if (!frame.has('selectCharacterById')) {
     throw new WorkshopTavernHostError(
       'host-capability-unavailable',
       'SillyTavern character refresh is unavailable',
     );
   }
-  return async (sessionIndex) => {
-    await frame.selectCharacter(sessionIndex);
-  };
 }
 
 function characterDataRegexScripts(data: unknown): unknown {
@@ -1494,7 +1415,7 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    const refreshEditor = requireCharacterEditorRefresh(frame);
+    assertCharacterEditorRefreshAvailable(frame);
     if (!frame.has('reloadCurrentChat')) {
       throw new WorkshopTavernHostError(
         'host-capability-unavailable',
@@ -1520,9 +1441,12 @@ async function mutateWorkshopCharacterRegexes(
       || refreshedState.avatar !== mutation.target.avatar
       || !sameHostValue(withoutHostAssignedRegexIds(refreshedState.regexes, persistedOrderedRaw), persistedOrderedRaw)
     ) {
-      throw new TypeError('SillyTavern character Regex state was not synchronized');
+      throw new WorkshopTavernHostError(
+        'character-response-invalid',
+        'SillyTavern character Regex state was not synchronized',
+      );
     }
-    await refreshEditor(mutation.target.sessionIndex);
+    await frame.selectCharacter(mutation.target.sessionIndex);
     await frame.reloadChat();
     confirmCurrentCharacterRegexState(
       frame,
@@ -1581,7 +1505,7 @@ async function setWorkshopWorldbookEntriesEnabled(
     throw new TypeError('Workshop Worldbook name is invalid');
   }
   const changes = parseWorldbookEnabledChanges(input);
-  persistedWorldbookNameSchema.parse(name);
+  workshopTavernWorldbookNameSchema.parse(name);
   if (!frame.has('saveWorldInfo') || !frame.has('reloadWorldInfoEditor')) {
     throw new TypeError('SillyTavern Worldbook writer is unavailable');
   }
@@ -1724,6 +1648,12 @@ async function rebindWorkshopCharacterWorldbooks(
       ) {
         throwMutationConflict('Workshop character binding target changed');
       }
+    }
+    try {
+      // Tavern Helper binds only books SillyTavern's own list names.
+      await reloadUnlistedWorldbookNames(write, frame, targetBindings.additional);
+    } catch (error) {
+      throwMutationNotSubmitted(error);
     }
     await confirmPersistedAdditionalBindings(
       write,

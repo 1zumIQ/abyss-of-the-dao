@@ -1,7 +1,7 @@
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 import { localEntryIssues } from './local-validation';
@@ -238,8 +238,8 @@ describe('localEntryIssues', () => {
   });
 
   it.each([
-    ['en', /not frozen.*@main.*change after review/u],
-    ['zh', /不随本次提交冻结.*@main.*审查后变化/u],
+    ['en', /frozen.*@main.*change after review/u],
+    ['zh', /不随提交冻结.*@main.*审核后变化/u],
   ] as const)('keeps the mutable remote import risk visible as a localized %s warning', (locale, risk) => {
     const entry: WorkshopDraftEntry = {
       type: 'script',

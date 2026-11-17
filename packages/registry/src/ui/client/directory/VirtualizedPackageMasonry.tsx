@@ -36,6 +36,23 @@ type MasonryStyle = CSSProperties & {
   '--reveal-delay'?: string;
 };
 
+/**
+ * Geometry, measured card heights and canvas height of the last mounted masonry, kept for the page's
+ * lifetime. A remount (returning from a package page) starts from them: it reserves the canvas height at once,
+ * so the router can restore the scroll position, and it lays out from measured heights, so no size
+ * correction moves that position afterwards.
+ */
+const remembered: {
+  metrics: MasonryMetrics | null;
+  columnWidth: number;
+  heights: Map<string, number>;
+  totalSize: number;
+} = { metrics: null, columnWidth: 0, heights: new Map(), totalSize: 0 };
+
+const DEFAULT_METRICS: MasonryMetrics = {
+  columns: 1, columnWidth: 280, gap: 12, scrollMargin: 0, textHeight: 128,
+};
+
 /** The mounted masonry items; reorder FLIP and resize reflow share this one set. */
 const ITEM_ELEMENTS = '.c-directory-masonry__item';
 
@@ -54,12 +71,13 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const motions = useRef(new Map<HTMLElement, GridMotion>());
   const retainedIndices = useRef<number[]>([]);
   const [reflowing, setReflowing] = useState(false);
-  const [metrics, setMetrics] = useState<MasonryMetrics>({
-    columns: 1, columnWidth: 280, gap: 12, scrollMargin: 0, textHeight: 128,
-  });
+  const [metrics, setMetrics] = useState<MasonryMetrics>(() => remembered.metrics ?? DEFAULT_METRICS);
   // Disable virtualization while the reveal hides the grid and geometry is zero;
   // TanStack otherwise expands its window to mount the complete list.
-  const [measurable, setMeasurable] = useState(false);
+  const [measurable, setMeasurable] = useState(() => remembered.metrics !== null);
+  // A remount holds the previous canvas height until the virtual window takes over. A grid without
+  // geometry (hidden by the reveal) falls back to the static first window as before.
+  const [reservedSize] = useState(() => (remembered.metrics === null ? null : remembered.totalSize));
 
   useBrowserLayoutEffect(() => {
     const grid = gridRef.current;
@@ -117,7 +135,12 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
 
   const getItemKey = useCallback((index: number) => items[index]?.packageId ?? index, [items]);
   const estimateSize = useCallback((index: number) => {
-    const thumbnail = items[index]?.thumbnail;
+    const item = items[index];
+    // A height measured at this column width is exact, so a remount lays out without corrections.
+    const measured = item && Math.abs(remembered.columnWidth - metrics.columnWidth) <= 0.5
+      ? remembered.heights.get(item.packageId) : undefined;
+    if (measured !== undefined) return measured;
+    const thumbnail = item?.thumbnail;
     const ratio = thumbnail ? thumbnail.width / thumbnail.height : 2 / 3;
     return metrics.columnWidth / ratio + metrics.textHeight;
   }, [items, metrics.columnWidth, metrics.textHeight]);
@@ -162,19 +185,37 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   }, [virtualizer]);
 
   useBrowserLayoutEffect(() => {
+    // A new order packs its lanes afresh as well: TanStack keeps lanes by index, so a reordered list would
+    // otherwise inherit the previous order's columns, and a remount could not reproduce that arrangement.
     virtualizer.measure();
     // Existing keyed cards keep their refs when width/lanes change. Re-read
     // their actual heights now instead of waiting for ResizeObserver.
     for (const element of virtualizer.elementsCache.values()) {
-      measureCard(element);
+      // A card removed by this commit lingers here; its old data-index names another package in a new order.
+      if (element.isConnected) measureCard(element);
     }
-  }, [metrics.columnWidth, metrics.columns, virtualizer, measureCard]);
+  }, [items, metrics.columnWidth, metrics.columns, virtualizer, measureCard]);
 
   useBrowserLayoutEffect(() => registerGridReflowLayout(() => {
     // View Transition suppresses rendering, including ResizeObserver delivery.
     // Commit columns and card measurements synchronously inside its callback.
     flushSync(() => measureGridRef.current());
   }), []);
+
+  // Remember the geometry and each measured height for the next mount. Heights belong to one column
+  // width; a different width starts a new set.
+  useBrowserLayoutEffect(() => {
+    if (!isActive) return;
+    remembered.metrics = metrics;
+    remembered.totalSize = totalSize;
+    if (Math.abs(remembered.columnWidth - metrics.columnWidth) > 0.5) {
+      remembered.columnWidth = metrics.columnWidth;
+      remembered.heights = new Map();
+    }
+    for (const entry of entries) {
+      if (virtualizer.elementsCache.has(entry.key)) remembered.heights.set(String(entry.key), entry.size);
+    }
+  }, [entries, isActive, metrics, totalSize, virtualizer]);
 
   const itemTargets = useCallback(() => entries.flatMap((entry) => {
     const element = virtualizer.elementsCache.get(entry.key);
@@ -226,6 +267,8 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
             </div>
           ) : null)}
         </div>
+      ) : reservedSize !== null && measurable ? (
+        <div className="c-directory-masonry__canvas" style={{ height: reservedSize }} />
       ) : (
         <div className="c-directory-masonry__initial">
           {items.slice(0, INITIAL_VISIBLE_ITEMS).map((item, index) => (

@@ -5,6 +5,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -72,4 +73,39 @@ export const workshopReviewDecisions = pgTable('workshop_review_decisions', {
   ),
   index('workshop_review_decisions_package_decided_idx')
     .on(table.packageRecordId, table.decidedAt),
+]);
+
+/**
+ * Who has a waiting submission's review page open: one row per reviewer per submission, renewed by
+ * the page's heartbeat. A row whose last heartbeat is older than the presence window no longer
+ * counts, and heartbeats delete such rows; presence is advisory and kept as no history, so it
+ * leaves with its submission or its reviewer. The guard stamps each heartbeat with database time
+ * and keeps a row's identity fixed.
+ */
+export const workshopReviewPresence = pgTable('workshop_review_presence', {
+  submissionId: uuid('submission_id').notNull(),
+  packageRecordId: uuid('package_record_id').notNull(),
+  reviewerProfileId: uuid('reviewer_profile_id').notNull(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
+}, (table) => [
+  primaryKey({
+    name: 'workshop_review_presence_pk',
+    columns: [table.submissionId, table.reviewerProfileId],
+  }),
+  foreignKey({
+    name: 'workshop_review_presence_submission_fk',
+    columns: [table.submissionId, table.packageRecordId],
+    foreignColumns: [
+      workshopSubmissions.submissionId,
+      workshopSubmissions.packageRecordId,
+    ],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_review_presence_reviewer_fk',
+    columns: [table.reviewerProfileId],
+    foreignColumns: [workshopPublisherProfiles.profileId],
+  }).onDelete('cascade'),
+  index('workshop_review_presence_reviewer_idx').on(table.reviewerProfileId, table.lastSeenAt),
 ]);

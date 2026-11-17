@@ -1,5 +1,5 @@
 import { runCommand } from '@daoyuan/cli/command';
-import type { DeployProvision, ProvisionContext } from '@daoyuan/ops-cli/app';
+import type { DeployProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
 /** Check IP has one environment and no secrets. */
 const options = (context: ProvisionContext) => ({

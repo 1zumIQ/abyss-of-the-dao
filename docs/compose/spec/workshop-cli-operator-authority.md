@@ -71,10 +71,11 @@ primary domains:
 | `acceptance` | Local acceptance records: explicit candidate/target/suites, check attempts referencing CLI runs and evidence, reports, owned resources and their cleanup. |
 | `tavern` | Disposable loopback Tavern fixtures for native acceptance: create, start, status, stop, clean. |
 | `release` | Production release PR checks, PR merges, and end-to-end promotion orchestration. |
-| `dev` | Run local App servers and previews (Planned; needs the streaming execution mode). |
+| `dev` | Run local App servers (`dev start`, Implemented); previews and port release (Planned). |
 | `build`, `check`, `test` | Builds, static checks and test suites over Turbo, reported as one envelope (Planned). |
 | `version` | Game version maintenance: card inspection/extraction, source diffs, compatibility, registration, image snapshots, summaries, generation, builds, validation and the composite `version bump`. |
 | `data` | Repository-wide catalog data builds outside version maintenance (Planned). |
+| `wiki` | Builtin Wiki Dataset publication to Workers KV and its status. |
 | `validate`, `audit` | Module boundaries, unused code, duplicates, change surface and dependency audits (Planned). |
 
 ### 2.1 Agent-friendly automation contract
@@ -131,6 +132,15 @@ agent context and token budget:
   as part of the check.
 - **Bounded execution:** Every operation has a deadline. On expiry the CLI stops the
   operation's process group and reports the last observed steps.
+- **Streaming commands:** A contract declared `execution: 'stream'` is the one
+  exception to the envelope, stdin and deadline rules above. It is for
+  long-running interactive work (`dev`). It runs in the CLI workspace with the
+  terminal's stdin, stdout and stderr, writes no envelope, run directory or
+  outcome, and has no deadline. A stop signal ends it, and the CLI then exits
+  with that signal. Otherwise the exit code follows the operation's status
+  (above). Usage errors, `--help` and `daoyuan schema` still answer with an
+  envelope, since they never start the command. Streaming contracts are
+  read-only and take no secret input.
 - **Registered means implemented:** Planned commands are not registered. An unknown
   command fails like any usage error; `manual_required` is never used for missing
   features.
@@ -145,16 +155,18 @@ declaration points to. No command picks its code by App.
 | --- | --- | --- | --- |
 | L1 Kernel | `@daoyuan/ops-cli` `src/kernel/` | Command registry, flag parsing, `--help`, `schema`, result envelope, run directory, exit codes, deadlines, declaration loading, target fan-out, operation worker supervision. | Contain business logic, call providers or name a domain or App. |
 | L1 Capabilities | `@daoyuan/ops-cli` `src/domains/<domain>/` | `contract.ts` (each command's id, flags, summary, `mutating`, deadline and where it runs), `commands.ts` (paths bound to contracts), and the one implementation of each command at `src/domains/<command path>.ts`. | Import an App statically; branch on an App name. |
-| L1 Declaration SDK | `@daoyuan/ops-cli/app` | `defineApp`, the declaration schema, and the provision interfaces Apps implement. | Import the kernel or a capability. |
+| L1 App manifest | `@daoyuan/app-manifest` (`tooling/app-manifest`): `/declaration` and `/provisions` | `defineApp`, the declaration schema, and the provision interfaces Apps implement. | Import the CLI, the kernel or a capability. |
 | L2 Operation SDK | `@daoyuan/cli/operation` | Operation context (logger, step recorder, artifact writer, deadline signal, environment), result and outcome errors (`blocked`, `failed`) that App libraries may throw. Contracts and `defineOperation` are the kernel's (`src/kernel/operation.ts`). | Depend on the CLI package. |
 | L2 App declarations | Each App: `apps/<app>/daoyuan.config.ts`; also `packages/data/daoyuan.config.ts` | Data the capabilities act on (Worker names per target, WAF rulesets, optional steps, import conditions) and lazy references to the App libraries that implement provisions. | Contain command logic, declare flags, read argv or env files. |
 | L3 Targets and credentials | `@daoyuan/cli/target`, `@daoyuan/cli/credentials` | Target names, App origins, environment file locations, provider credential sources and scrubbed child environments. | Validate domain meaning (owners keep their own configuration schemas). |
 | L4 Libraries and providers | App libraries (`apps/<app>/tooling/<domain>/`), packages (`@daoyuan/cloudflare-waf`, `@daoyuan/workers-builds`, `@daoyuan/data`, `@daoyuan/response-store-tooling`, `@daoyuan/cli/sentry`, `pg`) | Domain logic and provider I/O with an injected output sink, returning plain values. | Know about argv, envelopes, steps or exit codes. |
 
-Dependencies point downward only. An App reaches the CLI only through
-`@daoyuan/ops-cli/app`. The CLI reaches an App only by loading its declaration at
-run time, never through a static import or a package dependency. The CLI may depend
-on packages. Nothing imports the kernel.
+Dependencies point downward only. An App depends on the App manifest, never on the
+CLI, so CLI changes do not rerun App checks
+([measured boundaries decision](../../decisions/2026-11-13-measured-change-surface-boundaries.md)).
+The CLI depends on the manifest and reaches an App only by loading its declaration
+at run time, never through a static import or a package dependency. The CLI may
+depend on packages. Nothing imports the kernel.
 
 - **Registration.** A command definition is a path bound to exactly one contract,
   whose id is the path joined by dots (`storage.cors.sync`). Its implementation is
@@ -310,8 +322,11 @@ Implemented in Workshop:
   every boundary that resolves a Workshop caller. The request identity resolves the
   configured Profile by id (active `admin` only; never creating a Profile or touching
   Discord identity state) for reads and mutations. A wrong Bearer token is refused
-  without falling back to cookies. The browser-mutation CSRF guard admits a verified
-  token without a `Cookie` header. The access proxy lets a verified token past the
+  without falling back to cookies. A verified token takes precedence over a session
+  Cookie on the same request: the request is the operator's and the Cookie is not
+  read. The browser-mutation CSRF guard admits a verified token without its origin
+  checks only when no `Cookie` header is present, so a request carrying a Cookie
+  still needs the same-origin checks. The access proxy lets a verified token past the
   session/admission gate after the zone flag. The private artifact consumer
   authenticator admits it as an `operator` principal. Other `Authorization` schemes
   (DPoP) keep their own verification.
@@ -549,15 +564,15 @@ daoyuan creator build --target preview|production [--out-dir <dir>] [--skip-debu
 daoyuan creator release --target <env> --draft <draftId> --entry-id <id> \
   --artifact <path> [--note <text>] [--apply]
 
-# Granular steps (each composite step's debugCommand)
+# Granular steps (use Workshop commands for shared operations)
 daoyuan creator draft get --target <env> --draft <draftId> [--entry-id <id>]
 daoyuan creator draft update --target <env> --draft <draftId> --entry-id <id> --artifact <path> [--apply]
-daoyuan creator draft validate --target <env> --draft <draftId> [--apply]
-daoyuan creator draft submit --target <env> --draft <draftId> --expected-revision <n> [--apply]
+daoyuan workshop draft validate --target <env> --draft <draftId> [--apply]
+daoyuan workshop draft submit --target <env> --draft <draftId> --expected-revision <n> [--apply]
 daoyuan creator submission status --target <env> --submission-id <id>
 daoyuan creator submission approve --target <env> --submission-id <id> [--note <text>] [--apply]
-daoyuan creator publication status --target <env> --publication-id <id>
-daoyuan creator publication wait --target <env> --publication-id <id> [--timeout-seconds 300]
+daoyuan workshop publication status --target <env> --publication-id <id>
+daoyuan workshop publication wait --target <env> --publication-id <id> [--timeout-seconds 300]
 daoyuan creator publication verify --target <env> --package <packageId> --version <v> --artifact <path>
 ```
 
@@ -999,6 +1014,65 @@ its membership and bytes against the target's signed Registry, reusing the
 Creator verifier's Registry reader. It records generation and document hash;
 it does not execute source or install/download the archive.
 
+### 4.18 Wiki Dataset domain (`wiki`) — Implemented
+
+Publishes the builtin Wiki Datasets of the checkout and starts the operator's
+runs of the publication Workflow
+([design](../../architecture/wiki-datasets-and-workshop-publishing.md),
+[runbook](../../operations/wiki-datasets.md)).
+Workshop provides `wikiPublication`: Dataset production from `@daoyuan/data`,
+the target's `WIKI_DATASETS` namespace ID and publication Workflow name from
+`apps/workshop/wrangler.jsonc`, the database selection operations and the
+selection fingerprint of `@daoyuan/wiki-authoring`, the Workflow's run
+parameters and the Workshop Cloudflare credentials. The CLI makes the KV and
+Workflows REST calls.
+
+```sh
+daoyuan wiki publish --target preview|production [--apply]
+daoyuan wiki status --target preview|production
+daoyuan wiki takedown --target preview|production --package <packageId> --entry <entryId> [--apply]
+```
+
+- **Plan.** Without `--apply`, `publish` produces the Datasets, reads
+  `workshop_wiki_builtin_datasets` and reports each Dataset as `unchanged`,
+  `new` or `changed` with its entry, resource and byte counts. It writes nothing
+  and needs no Cloudflare credentials.
+- **Apply order.** Upload the immutable resources the namespace lacks through
+  the KV bulk API (at most 1,000 pairs and 16 MiB per request, each key with
+  `writtenAt` metadata); then select each new or changed Dataset in its own
+  conditional transaction; then start one `publish` instance of the Workflow.
+  A key already in the namespace is reused when retention cannot delete it
+  before the publication references it: it belongs to a Dataset the public
+  catalog already references, or its write time is more than a day inside the
+  retention window.
+- **Outcomes.** A changed expected reference is a conflict: the run fails and
+  starts no publication. The Workflow is started unless the public catalog
+  carries the fingerprint of the selections the database holds after this run's
+  own, Workshop entries included: an identical run uploads, selects and starts
+  nothing, and a run with nothing to upload or select still publishes a pending
+  Workshop selection or a new projection format. A failed Workflow
+  start fails the run and reports the selections as saved but unpublished;
+  rerun it or let the two-hour reconciliation publish them. An emptied namespace
+  is re-uploaded and republished without changing selections: the key listing,
+  not a read that may still return deleted values, decides whether a catalog is
+  published.
+- **Status.** Read-only: per builtin Dataset the produced, selected and
+  published manifest (`in-sync`, `unselected`, `unpublished` or
+  `not-produced`), the public catalog revision and fingerprint, `inSync`, and
+  `publication`: the fingerprint of all current selections, the catalog's, and
+  `pending` while they differ. The fingerprint covers the checkout's projection
+  formats, so a checkout that differs from the deployed Workshop reads as
+  pending.
+- **Takedown.** The plan reads the public catalog's Workshop entry index and
+  reports whether it lists the entry (`listed`); it starts nothing. `--apply`
+  starts one `takedown` instance of the Workflow and returns its ID. The
+  instance, not the command, projects current selections, refuses an entry they
+  still publish and deletes the entry's retained keys; its output and its
+  `wiki.publication_run` record carry the counts. IDs that are not a Workshop
+  package ID and an entry UUID fail input validation.
+- **Targets.** A target whose Wrangler environment binds no namespace ID blocks
+  all three commands; Production does until its namespace exists.
+
 ## 5. Agent failure recovery pattern
 
 When a composite command fails, agents follow a structured debugging path without
@@ -1062,7 +1136,7 @@ specification owns command behavior and the documented fallbacks for planned com
     scripts it replaces. Root `dev`, `build`, `test` and `check` stay for CI and hooks.
     Game version maintenance (`version`, section 4.16) is implemented and retired
     `generate:versions`, `validate:versions`, `validate:catalog-versions` and
-    `generate:term-summaries`.
+    `generate:term-summaries`. Section 7.3 records the design; the streaming mode and `dev start` are Implemented.
 11. **Remaining operational scripts:** `scripts publish` (with `--promote`) and an
     in-process `scripts release` build, `creator build` with a loopback origin,
     `db rebaseline`, `registry adopt`, the Script Review SDK upload, Worker deploy
@@ -1253,7 +1327,7 @@ implementation and the docs.
 **The App declaration.** Each App has exactly one, `apps/<app>/daoyuan.config.ts`:
 
 ```ts
-import { defineApp } from '@daoyuan/ops-cli/app';
+import { defineApp } from '@daoyuan/app-manifest/declaration';
 
 export default defineApp({
   worker: {
@@ -1280,9 +1354,9 @@ export default defineApp({
 
 - **Why a TypeScript file at the App root.** It sits beside `package.json`,
   `wrangler.jsonc` and `vite.config.ts`, so the workspace is its directory and needs
-  no path field. The App's own typecheck checks each `load` against the CLI's
-  provision interfaces (`DeployProvision`, `WafRuleset` and the others). Each `load`
-  is a lazy import, so loading a declaration runs no App code.
+  no path field. The App's own typecheck checks each `load` against the App
+  manifest's provision interfaces (`DeployProvision`, `WafRuleset` and the
+  others). Each `load` is a lazy import, so loading a declaration runs no App code.
 
   The alternatives each lose something:
   - A `package.json` field cannot type-check its references.
@@ -1291,10 +1365,11 @@ export default defineApp({
 - **Validation.** `defineApp` parses the declaration with the exported zod schema. The
   kernel validates every declaration again when it loads it, and a test parses each
   one.
-- **Import rules.** A declaration imports only `@daoyuan/ops-cli/app` and its own
-  App's tooling libraries. Nothing but the kernel's loader and tests imports a
-  declaration. Each App that needs it gains `@daoyuan/ops-cli` as a devDependency,
-  and its `module-boundaries.ts` lists the declaration as an entry.
+- **Import rules.** A declaration imports only `@daoyuan/app-manifest/declaration`,
+  `@daoyuan/workers-builds/wrangler-source` for its Worker names, and its own App's
+  tooling libraries. Nothing but the kernel's loader and tests imports a
+  declaration. Each declaring workspace has `@daoyuan/app-manifest` as a
+  devDependency and none on `@daoyuan/ops-cli`.
 - **Libraries.** Provision objects are exported by the App library that already holds
   the logic, typed `satisfies <Provision>`. Their functions take plain inputs (target,
   workspace root, environment, log and abort signal) and return plain values. Step
@@ -1369,16 +1444,18 @@ nothing else in provider behavior changes.
 - Each provision lives in the App library it wraps, as `tooling/<domain>/provision.ts`
   or `tooling/build/provision.ts`.
 - In the CLI, `src/domains/<domain>/` holds `contract.ts`, `commands.ts` and the
-  implementations at their command paths. `src/app/` holds the declaration SDK, and
-  `src/kernel/declarations.ts` the loader. `@daoyuan/workers-builds` gains a
-  `module-boundaries.ts`, since the CLI now imports it from production sources.
+  implementations at their command paths, and `src/kernel/declarations.ts` the
+  loader. The App manifest is its own workspace, `tooling/app-manifest`.
+  `@daoyuan/workers-builds` gains a `module-boundaries.ts`, since the CLI now
+  imports it from production sources.
 
 **Deleted mechanisms.**
 - `src/domains/owners.ts` and `implementedBy`.
 - `selectorCommand`, `CommandDefinition.selector`, `selectOperation` and
   `selectorValues`.
 - The owner prefix in operation ids.
-- The nine `./contracts/<domain>` exports. The CLI keeps one public entry, `./app`.
+- The nine `./contracts/<domain>` exports. The CLI has no public entry; the former
+  `./app` entry is the App manifest workspace.
 - Every `tooling/ops` and `src/ops` directory.
 
 **Enforcement.** New tests fail when:
@@ -1386,8 +1463,8 @@ nothing else in provider behavior changes.
 - a contract has an `app` or `scope` input, a command binds more than one contract,
   or a contract id is not its path (`domains/index.test.ts`);
 - an App's declaration is missing or fails its schema, or a declaration imports
-  anything but `@daoyuan/ops-cli/app` and its own tooling, or anything else imports a
-  declaration;
+  anything but the App manifest, the Wrangler Worker-name reader and its own
+  tooling, or anything else imports a declaration;
 - a capability has more than one implementation. This covers:
   - a module other than `src/domains/<path>.ts` exporting a registered operation;
   - two declarations providing the same `provision` name;
@@ -1436,6 +1513,63 @@ list still guards against the old scripts returning.
    still require that file before `--apply`, as the Wiki's rollback did.
 5. **Applause emergency stop.** Stays Planned; only the Workshop `artifact`
    ruleset declares an `emergency` provision.
+
+### 7.3 Development domains (In progress)
+
+The domains of decision 5 land in this order. Each phase is one change that
+adds its commands, retires what they replace (decision 6) and updates the
+documents naming the retired scripts.
+
+**Rules every phase keeps.**
+
+- Scripts that something other than a person or agent calls stay: Turbo
+  tasks in each package, root `dev`, `build`, `test`, `check`, `check:affected`
+  and `verify:local` (Git hooks and CI), Workers Builds entrypoints and
+  fixtures. A root script that only `verify:local` or `check:affected` calls
+  stays until that gate calls the underlying Turbo task or `daoyuan` command
+  directly; the phase that retires it changes the gate in the same change.
+- Finite commands are ordinary operations in the CLI workspace (`inCli()`).
+  Turbo output goes to the run log, and the envelope reports the first failing
+  task as `failedStep` and its focused rerun as `debugCommand`.
+- A command names what it acts on with flags (`--zone`, `--package`); it never
+  selects code by App.
+
+**Phases.**
+
+| Phase | Commands | Retires (root scripts) | Depends on |
+| --- | --- | --- | --- |
+| 1 | Streaming mode; `dev start [--zone …] [--clean]` | `dev:cloudflare`, `dev:wiki`, `dev:workshop:cloudflare`, `dev:scripts`, `dev:check-ip`, `dev:clean`; root `dev` calls `daoyuan dev start` | — |
+| 1b | `dev preview`, `dev error-pages`, `dev workshop-auth-preview`, `dev release-ports [--zone …]` | `preview`, `preview:error-pages`, `preview:workshop:vinext-auth`, `kill` | 1 |
+| 2 | `build [--package …]`, `build character-creator`, `build script-assets` | `build:cloudflare` (root `build` calls the command), `build:script`, `build:character-creator` | — |
+| 3 | `check [--affected]`, `check static`, `check test` | `check:static`, `check:test`, `typecheck`, `lint`, `typecheck:root`, `lint:root`, `check:root` once root `check`, `check:affected` and `verify:local` call the command | 2 (shares the Turbo envelope helper) |
+| 4 | `test [--package …] [--file …]`, `test e2e <suite>`, `test provider <redis\|term-summaries>`, `test smoke native-lint` | the `test:e2e:*` aliases, `test:redis:provider`, `test:term-summaries:provider`, `test:smoke:native-lint`, `test:watch` once `verify:local` calls the commands | 3 |
+| 5 | `data build`, `data redis-scripts [--check]` | `build:data`, `generate:redis-scripts`, `validate:redis-scripts` | 2 |
+| 6 | `validate boundaries`, `validate unused [--fix]`, `validate peers`, `validate change-surface` | `validate:module-boundaries`, `validate:unused`, `report:change-surface` once `check:affected` calls the commands | 3 |
+| 7 | `audit duplicates`, `audit production` | `audit:duplicates`, `audit:prod` once `verify:local` calls the command | 3 |
+
+`build:vercel`, `verify:vercel`, `verify:vercel:optional` and `dev:vercel`
+retire with the historical Vercel scripts (item 11), not in these phases.
+Phases 2–7 share one Turbo runner in `src/domains/` (task list, filters,
+first failing task, focused rerun), which phase 2 introduces.
+
+**Phase 1 (Implemented).** The kernel runs a contract declared
+`execution: 'stream'` without a run directory or deadline. It forks the worker
+in the CLI workspace with inherited stdio, in the terminal's process group, so
+the terminal's Ctrl-C reaches the worker and every server it started. The
+supervisor forwards SIGTERM, SIGHUP and SIGQUIT and waits for the worker to
+exit. `dev start` runs the development launcher
+`tooling/dev/run-development.ts` as a child process in that process group and
+relays the stop signals to it with the same kernel rule the supervisor uses.
+The CLI imports no launcher code: the launcher stays the one owner of zone
+ports, origins and the zone-to-App map, and keeps its argument parsing because
+the CLI is its caller (decision 1); `dev:vercel` calls it too until item 11.
+The launcher runs Turbo's `dev:cloudflare` for every zone, or with one
+`--filter` per zone that `--zone` names. The CLI's zone list is checked at
+compile time against `DevelopmentZone` (`@daoyuan/config/development-ports`).
+Origins always point at all five local zones, so a Wiki started alone still
+rewrites `/workshop` to the local Workshop port. `--clean` frees the zone
+ports and removes the `.next/dev` caches first, after the environment
+validates.
 
 ## References
 

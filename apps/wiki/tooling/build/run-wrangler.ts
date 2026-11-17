@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
+import { productionReadinessSecretSchema } from '@daoyuan/monitoring/production-readiness-secret';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
+import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
@@ -37,15 +39,6 @@ const bareHttpsOriginSchema = z.url().refine((value) => {
     && !url.search
     && !url.hash;
 }, 'Expected a bare HTTPS origin');
-const readinessSecretSchema = z.base64url().superRefine((value, context) => {
-  const decoded = Buffer.from(value, 'base64url');
-  if (decoded.byteLength !== 32 || decoded.toString('base64url') !== value) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Expected a canonical 32-byte Base64URL value',
-    });
-  }
-});
 
 const deploymentInputSchema = z.strictObject({
   CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
@@ -54,8 +47,8 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_DISCORD_CLIENT_ID: nonEmptyStringSchema,
   DAOYUAN_DISCORD_CLIENT_SECRET: nonEmptyStringSchema,
   DAOYUAN_AUTH_SESSION_SECRET: nonEmptyStringSchema,
-  APPLAUSE_IP_HMAC_SECRET: nonEmptyStringSchema,
-  DAOYUAN_PRODUCTION_READINESS_SECRET: readinessSecretSchema.optional(),
+  CONSUMER_SUBJECT_HMAC_SECRET: nonEmptyStringSchema,
+  DAOYUAN_PRODUCTION_READINESS_SECRET: productionReadinessSecretSchema.optional(),
   APPLAUSE_CRON_TOKEN: nonEmptyStringSchema.optional(),
   KV_REST_API_URL: bareHttpsOriginSchema,
   KV_REST_API_TOKEN: nonEmptyStringSchema,
@@ -68,6 +61,8 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_FONT_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
+  // Temporary catalog source switch; validateRuntimeEnvironment checks its value.
+  DAOYUAN_WIKI_DATASET_SOURCE: z.string().optional(),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
   DAOYUAN_WIKI_SENTRY_ENABLED: z.enum(['true', 'false']).optional(),
   SENTRY_DSN: z.string().optional(),
@@ -108,7 +103,8 @@ export function deploymentOriginFromWranglerConfig(
   target: DeploymentTarget,
   config: WranglerConfig,
 ): string {
-  const targetConfig = target === 'preview' ? config.env?.preview : config;
+  const environment = wranglerTargetEnvironment(config, target);
+  const targetConfig = environment ? config.env?.[environment] : config;
   if (!targetConfig) {
     throw new Error(`Wrangler config does not define ${target}.`);
   }
@@ -165,7 +161,7 @@ export function parseDeploymentInput(
 }
 
 export const RUNTIME_VARIABLES = [
-  'APPLAUSE_IP_HMAC_SECRET',
+  'CONSUMER_SUBJECT_HMAC_SECRET',
   'APPLAUSE_CRON_TOKEN',
   'DAOYUAN_AUTH_SESSION_SECRET',
   'DAOYUAN_DISCORD_CLIENT_SECRET',
@@ -185,10 +181,10 @@ function runtimeVars(input: DeploymentInput): Record<string, string> {
   return commandEnvVars(input);
 }
 
-function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
+function cloudflareCommandEnv(input: DeploymentInput, environment: string): Record<string, string> {
   return {
     ...commandEnvVars(input),
-    CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
+    CLOUDFLARE_ENV: environment,
     CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
     CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
     DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
@@ -197,8 +193,8 @@ function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
   };
 }
 
-async function isolatedBuildEnv(input: DeploymentInput, root: string): Promise<Record<string, string>> {
-  const env = cloudflareCommandEnv(input);
+async function isolatedBuildEnv(input: DeploymentInput, root: string, environment: string): Promise<Record<string, string>> {
+  const env = cloudflareCommandEnv(input, environment);
   for (const filename of [
     '.env.production.local',
     '.env.local',
@@ -224,8 +220,8 @@ export function materializeWranglerConfig(
   built: WranglerConfig,
   input: DeploymentInput,
   builtDirectory = resolve(projectRoot, 'dist/server'),
+  expectedName = wikiWorkerName(readWranglerSource(projectRoot), target),
 ): WranglerConfig {
-  const expectedName = wikiWorkerName(target);
   if (built.name !== expectedName) {
     throw new Error(`Built Worker config does not target ${target}.`);
   }
@@ -252,21 +248,11 @@ export function materializeWranglerConfig(
   };
 }
 
-async function readDeploymentInput(target: DeploymentTarget, root: string): Promise<DeploymentInput> {
+async function readDeploymentInput(target: DeploymentTarget, root: string, config: WranglerConfig): Promise<DeploymentInput> {
   const inputPath = resolve(root, `.env.cloudflare.${target}`);
-  const configPath = resolve(root, 'wrangler.jsonc');
   await access(inputPath, constants.R_OK).catch(() => {
     throw new Error(`Missing untracked deployment input: ${inputPath}`);
   });
-  const configErrors: Array<{ error: number; offset: number; length: number }> = [];
-  const config = parseJsonc(
-    await readFile(configPath, 'utf8'),
-    configErrors,
-    { allowTrailingComma: true },
-  ) as WranglerConfig;
-  if (configErrors.length > 0 || !config || typeof config !== 'object') {
-    throw new Error('Wrangler config is invalid.');
-  }
   const input = parseDotenv(await readFile(inputPath, 'utf8'));
   return parseDeploymentInput(
     target,
@@ -279,6 +265,7 @@ async function createTemporaryConfig(
   target: DeploymentTarget,
   input: DeploymentInput,
   root: string,
+  workerName: string,
 ): Promise<{ directory: string }> {
   const builtDirectory = resolve(root, 'dist/server');
   const builtPath = resolve(builtDirectory, 'wrangler.json');
@@ -296,7 +283,7 @@ async function createTemporaryConfig(
   await writeFile(
     join(directory, 'wrangler.json'),
     `${JSON.stringify(
-      materializeWranglerConfig(target, built, input, builtDirectory),
+      materializeWranglerConfig(target, built, input, builtDirectory, workerName),
       null,
       2,
     )}\n`,
@@ -305,8 +292,8 @@ async function createTemporaryConfig(
   return { directory };
 }
 
-async function build(input: DeploymentInput, options: WikiWranglerOptions): Promise<void> {
-  const env = await isolatedBuildEnv(input, options.projectRoot ?? projectRoot);
+async function build(input: DeploymentInput, options: WikiWranglerOptions, environment: string): Promise<void> {
+  const env = await isolatedBuildEnv(input, options.projectRoot ?? projectRoot, environment);
   await runWikiBuild({ ...(options.environment as NodeJS.ProcessEnv), ...env });
 }
 
@@ -357,6 +344,7 @@ async function wrangler(
   action: 'upload' | 'check' | 'deploy',
   input: DeploymentInput,
   options: WikiWranglerOptions,
+  workerName: string,
 ): Promise<string | undefined> {
   const root = options.projectRoot ?? projectRoot;
   const { versionId } = options;
@@ -369,7 +357,7 @@ async function wrangler(
     exactVersionId = parsedVersionId.data;
   }
 
-  const temporary = await createTemporaryConfig(target, input, root);
+  const temporary = await createTemporaryConfig(target, input, root, workerName);
   try {
     await options.runCommand(
       resolve(root, 'node_modules/.bin/wrangler'),
@@ -378,7 +366,7 @@ async function wrangler(
         cwd: root,
         // The materialized config is already flattened for the target; selecting
         // the environment again would make Wrangler append the name suffix.
-        environment: { ...(options.environment as NodeJS.ProcessEnv), ...cloudflareCommandEnv(input), CLOUDFLARE_ENV: '' },
+        environment: { ...(options.environment as NodeJS.ProcessEnv), ...cloudflareCommandEnv(input, '') },
       },
     );
   } finally {
@@ -404,8 +392,8 @@ export type WikiWranglerResult = Readonly<{
   versionId?: string;
 }>;
 
-export function wikiWorkerName(target: DeploymentTarget): string {
-  return target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki';
+function wikiWorkerName(config: WranglerConfig, target: DeploymentTarget): string {
+  return wranglerWorkerName(config, wranglerTargetEnvironment(config, target));
 }
 
 /**
@@ -417,13 +405,15 @@ export async function runWikiWrangler(
   action: WikiWranglerAction,
   options: WikiWranglerOptions,
 ): Promise<WikiWranglerResult> {
-  const input = await readDeploymentInput(target, options.projectRoot ?? projectRoot);
-  const result = { target, action, worker: wikiWorkerName(target) };
+  const root = options.projectRoot ?? projectRoot;
+  const config = readWranglerSource(root);
+  const input = await readDeploymentInput(target, root, config);
+  const result = { target, action, worker: wikiWorkerName(config, target) };
   if (action === 'build') {
-    await build(input, options);
+    await build(input, options, wranglerTargetEnvironment(config, target));
     return result;
   }
-  const versionId = await wrangler(target, action, input, options);
+  const versionId = await wrangler(target, action, input, options, result.worker);
   return versionId === undefined ? result : { ...result, versionId };
 }
 

@@ -4,7 +4,7 @@ import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration'
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
-import { workshopAuthoringOpeningPresetsReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import { workshopAuthoringOpeningPresetsReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {

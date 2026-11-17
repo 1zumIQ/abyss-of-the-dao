@@ -2,127 +2,303 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { SWRConfig, useSWRConfig } from 'swr';
+import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 import {
-  packageDownloadCountCodec,
   packageDownloadCountsCodec,
-  registryPackageDownloadCountApiPath,
-  registryPackageDownloadCountsApiUrl,
+  PackageDownloadCountsMaxItems,
 } from '@daoyuan/registry/domain';
-
 import {
-  usePackageDownloadCount,
-  usePackageDownloadCounts,
-} from './use-package-download-counts';
-import { registryDataKeys } from './data-keys';
+  WorkshopConsumerRegistryContext,
+  type WorkshopConsumerRegistryContextValue,
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import { usePackageDownloadCount, usePackageDownloadCounts } from './use-package-download-counts';
 
-const fetch = vi.fn<typeof globalThis.fetch>();
+const alpha = 'dlc:daoyuan.alpha';
+const beta = 'dlc:daoyuan.beta';
+const gamma = 'dlc:daoyuan.gamma';
 
-const asOf = '2026-08-23T00:00:00.000Z';
-const packageId = 'dlc:daoyuan.alpha';
+/** A verified consumer session; each call is a new Registry generation with its own client identity. */
+function registrySession(): WorkshopConsumerRegistryContextValue {
+  return {
+    status: 'ready',
+    failureReason: null,
+    registrySnapshotSource: 'current',
+    readOnly: false,
+    consumerRegistry: { query: vi.fn() },
+    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+    retry: vi.fn(),
+    copyPinnedBytesForPreview: vi.fn(),
+  };
+}
+
+let registry: WorkshopConsumerRegistryContextValue;
+let now: number;
 
 function createWrapper() {
   const cache = new Map();
+  const config = {
+    provider: () => cache,
+    focusThrottleInterval: 0,
+  };
   return function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
     return (
-      <SWRConfig value={{
-        dedupingInterval: 0,
-        provider: () => cache,
-        shouldRetryOnError: false,
-      }}>
-        {children}
-      </SWRConfig>
+      <WorkshopConsumerRegistryContext.Provider value={registry}>
+        <SWRConfig value={config}>{children}</SWRConfig>
+      </WorkshopConsumerRegistryContext.Provider>
     );
   };
 }
 
+function countResponse(ids: readonly string[], count = 4) {
+  return Response.json(packageDownloadCountsCodec.encode({
+    asOf: new Date(now).toISOString(),
+    items: ids.map((packageId) => ({ packageId, downloadCount: count })),
+  }));
+}
+
+function deferResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+type Reply = (packageIds: readonly string[]) => Response | Promise<Response>;
+
+/**
+ * The public download-count endpoint. By default every requested package has four downloads; queued replies
+ * answer the next requests in order. Each request records the package IDs it asked for and how it was sent.
+ */
+function countEndpoint() {
+  const requests: Array<Readonly<{ packageIds: string[]; init?: RequestInit }>> = [];
+  const replies: Reply[] = [];
+  let fallback: Reply = countResponse;
+  const fetch = async (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
+    const packageIds = new URL(String(input), 'http://localhost').searchParams.getAll('packageId');
+    requests.push({ packageIds, init });
+    return (replies.shift() ?? fallback)(packageIds);
+  };
+  return {
+    fetch,
+    requests,
+    /** The package IDs of every request so far, in order. */
+    requested: () => requests.map(({ packageIds }) => packageIds),
+    reply(...next: Reply[]) { replies.push(...next); },
+    /** Answers every request from now on. */
+    always(next: Reply) { fallback = next; },
+  };
+}
+
+let endpoint: ReturnType<typeof countEndpoint>;
+const networkFailure: Reply = () => Promise.reject(new TypeError('Network unavailable'));
+
 describe('package download count hooks', () => {
   beforeEach(() => {
-    fetch.mockReset();
-    vi.stubGlobal('fetch', fetch);
+    registry = registrySession();
+    now = Date.parse('2026-08-23T00:00:00.000Z');
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    endpoint = countEndpoint();
+    vi.stubGlobal('fetch', endpoint.fetch);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  it('loads every count across API batch boundaries', async () => {
-    const packageIds = Array.from({ length: 125 }, (_, index) => `dlc:daoyuan.item${String(index).padStart(3, '0')}`);
-    fetch.mockImplementation(async (input) => {
-      const ids = new URL(String(input), 'http://localhost').searchParams.getAll('packageId');
-      expect(ids.length).toBeLessThanOrEqual(60);
-      return Response.json(packageDownloadCountsCodec.encode({
-        asOf, items: ids.map((id) => ({ packageId: id, downloadCount: 4 })),
-      }));
+  describe('public endpoint failures', () => {
+    it('retries a 503 twice, each after its Retry-After delay, then stops', async () => {
+      vi.useFakeTimers();
+      endpoint.always(() => new Response(null, { status: 503, headers: { 'Retry-After': '4' } }));
+      const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_999); });
+      expect(view.result.current.failed).toBe(true);
+      expect(endpoint.requests).toHaveLength(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(endpoint.requests).toHaveLength(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+      expect(endpoint.requests).toHaveLength(3);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(endpoint.requests).toHaveLength(3);
     });
-    const view = renderHook(() => usePackageDownloadCounts(packageIds), { wrapper: createWrapper() });
-    await waitFor(() => expect(view.result.current.counts?.size).toBe(125));
-    expect(view.result.current.counts?.get(packageIds[124])).toBe(4);
+
+    it('leaves a 404 for an explicit retry', async () => {
+      vi.useFakeTimers();
+      endpoint.reply(() => new Response(null, { status: 404 }));
+      const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(view.result.current.failed).toBe(true);
+      expect(endpoint.requests).toHaveLength(1);
+    });
+
+    it('loads the counts on an explicit retry after a 404', async () => {
+      vi.useFakeTimers();
+      endpoint.reply(() => new Response(null, { status: 404 }));
+      const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+
+      await act(async () => { view.result.current.retry(); });
+
+      expect(view.result.current.counts?.get(alpha)).toBe(4);
+      expect(view.result.current.failed).toBe(false);
+    });
   });
 
-  it('withdraws a stale package count when revalidation fails', async () => {
-    fetch
-      .mockResolvedValueOnce(Response.json(packageDownloadCountCodec.encode({
-        asOf,
-        packageId,
-        downloadCount: 4,
-      })))
-      .mockResolvedValueOnce(Response.json({
-        schemaVersion: 1,
-        data: { code: 'PACKAGE_NOT_FOUND', message: 'Registry package is unavailable' },
-      }, { status: 404 }));
-    const view = renderHook(() => {
-      const count = usePackageDownloadCount(packageId);
-      const { mutate } = useSWRConfig();
-      return {
-        count,
-        revalidate: () => mutate(
-          registryDataKeys.packageDownloadCount(packageId),
-        ),
-      };
-    }, { wrapper: createWrapper() });
+  describe('shared reads', () => {
+    it('reads each package once across overlapping selections, without credentials', async () => {
+      const wrapper = createWrapper();
+      renderHook(() => usePackageDownloadCounts([beta, alpha, alpha]), { wrapper });
+      const publisher = renderHook(() => usePackageDownloadCounts([beta, gamma]), { wrapper });
+      renderHook(() => usePackageDownloadCount(beta), { wrapper });
 
-    await waitFor(() => expect(view.result.current.count).toBe(4));
-    expect(fetch).toHaveBeenCalledWith(
-      registryPackageDownloadCountApiPath(packageId),
-      expect.objectContaining({ cache: 'default', credentials: 'omit' }),
-    );
-    await act(async () => {
-      await view.result.current.revalidate().catch(() => undefined);
+      await waitFor(() => expect(publisher.result.current.counts?.get(beta)).toBe(4));
+
+      expect(endpoint.requested()).toEqual([[alpha, beta], [gamma]]);
+      expect(endpoint.requests[0]?.init).toMatchObject({ cache: 'default', credentials: 'omit' });
     });
 
-    await waitFor(() => expect(view.result.current.count).toBeNull());
+    it('delivers an in-flight count to every selection waiting on it', async () => {
+      const first = deferResponse();
+      endpoint.reply(() => first.promise);
+      const wrapper = createWrapper();
+      renderHook(() => usePackageDownloadCounts([beta, alpha]), { wrapper });
+      const publisher = renderHook(() => usePackageDownloadCounts([beta, gamma]), { wrapper });
+      const detail = renderHook(() => usePackageDownloadCount(beta), { wrapper });
+      await waitFor(() => expect(publisher.result.current.counts?.get(gamma)).toBe(4));
+
+      first.resolve(countResponse([alpha, beta], 0));
+
+      await waitFor(() => expect(detail.result.current).toBe(0));
+      expect(publisher.result.current.counts?.get(beta)).toBe(0);
+    });
+
+    it('reuses known counts when a selection changes', async () => {
+      const wrapper = createWrapper();
+      const directory = renderHook(({ ids }) => usePackageDownloadCounts(ids), {
+        wrapper, initialProps: { ids: [beta, alpha] },
+      });
+      const publisher = renderHook(() => usePackageDownloadCounts([gamma]), { wrapper });
+      await waitFor(() => expect(publisher.result.current.counts?.get(gamma)).toBe(4));
+      await waitFor(() => expect(directory.result.current.counts?.get(alpha)).toBe(4));
+
+      directory.rerender({ ids: [gamma, alpha] });
+      await flushPendingUpdates();
+
+      expect(directory.result.current.counts).toEqual(new Map([[alpha, 4], [gamma, 4]]));
+      expect(endpoint.requests).toHaveLength(2);
+    });
   });
 
-  it('withdraws stale directory counts when revalidation fails', async () => {
-    fetch
-      .mockResolvedValueOnce(Response.json(packageDownloadCountsCodec.encode({
-        asOf,
-        items: [{ packageId, downloadCount: 4 }],
-      })))
-      .mockRejectedValueOnce(new TypeError('Network unavailable'));
-    const view = renderHook(() => {
-      const { counts } = usePackageDownloadCounts([packageId]);
-      const { mutate } = useSWRConfig();
-      return {
-        counts,
-        revalidate: () => mutate(
-          registryDataKeys.downloadCounts([packageId]),
-        ),
-      };
-    }, { wrapper: createWrapper() });
+  describe('batches', () => {
+    const packageIds = Array.from({ length: PackageDownloadCountsMaxItems * 2 + 1 }, (_, index) =>
+      `dlc:daoyuan.item${String(index).padStart(3, '0')}`);
+    const firstBatch = packageIds.slice(0, PackageDownloadCountsMaxItems);
+    const failedBatch = packageIds.slice(PackageDownloadCountsMaxItems, -1);
+    const omitted = packageIds.at(-1)!;
 
-    await waitFor(() => expect(view.result.current.counts?.get(packageId)).toBe(4));
-    expect(fetch).toHaveBeenCalledWith(
-      registryPackageDownloadCountsApiUrl([packageId]),
-      expect.objectContaining({ cache: 'default', credentials: 'omit' }),
-    );
-    await act(async () => {
-      await view.result.current.revalidate().catch(() => undefined);
+    /** Three batches: the first succeeds, the second fails in transit, the third answers without its package. */
+    async function renderPartlyFailedBatches() {
+      endpoint.reply(countResponse, networkFailure, () => countResponse([]));
+      const view = renderHook(() => usePackageDownloadCounts(packageIds), { wrapper: createWrapper() });
+      await waitFor(() => expect(view.result.current.failed).toBe(true));
+      return view;
+    }
+
+    it('splits a large selection into batches of the endpoint maximum', async () => {
+      await renderPartlyFailedBatches();
+
+      expect(endpoint.requested()).toEqual([firstBatch, failedBatch, [omitted]]);
     });
 
-    await waitFor(() => expect(view.result.current.counts).toBeNull());
+    it('keeps the counts of a successful batch when another batch fails', async () => {
+      const view = await renderPartlyFailedBatches();
+
+      expect([...view.result.current.counts?.keys() ?? []]).toEqual(firstBatch);
+    });
+
+    it('retries only the failed and omitted packages', async () => {
+      const view = await renderPartlyFailedBatches();
+
+      await act(async () => { view.result.current.retry(); });
+      await waitFor(() => expect(view.result.current.counts?.size).toBe(packageIds.length));
+
+      expect(endpoint.requested().slice(3)).toEqual([failedBatch, [omitted]]);
+      expect(view.result.current.failed).toBe(false);
+    });
+  });
+
+  describe.each(['focus', 'online'])('on %s', (event) => {
+    /** Alpha is read, then beta 10 seconds later; counts stay fresh for 15 seconds. */
+    async function renderStaggeredCounts() {
+      const view = renderHook(({ ids }) => usePackageDownloadCounts(ids), {
+        wrapper: createWrapper(), initialProps: { ids: [alpha] },
+      });
+      await waitFor(() => expect(view.result.current.counts?.get(alpha)).toBe(4));
+      now += 10_000;
+      view.rerender({ ids: [alpha, beta] });
+      await waitFor(() => expect(view.result.current.counts?.get(beta)).toBe(4));
+      return view;
+    }
+
+    it('leaves fresh counts alone', async () => {
+      await renderStaggeredCounts();
+
+      await act(async () => { window.dispatchEvent(new Event(event)); });
+      await flushPendingUpdates();
+
+      expect(endpoint.requested()).toEqual([[alpha], [beta]]);
+    });
+
+    it('revalidates only the expired counts', async () => {
+      await renderStaggeredCounts();
+      now += 6_000;
+
+      await act(async () => { window.dispatchEvent(new Event(event)); });
+      await flushPendingUpdates();
+
+      expect(endpoint.requested()).toEqual([[alpha], [beta], [alpha]]);
+    });
+
+    it('withdraws a count whose refresh fails', async () => {
+      const view = await renderStaggeredCounts();
+      now += 6_000;
+      endpoint.reply(networkFailure);
+
+      window.dispatchEvent(new Event(event));
+
+      await waitFor(() => expect(view.result.current.failed).toBe(true));
+      expect(view.result.current.counts).toEqual(new Map([[beta, 4]]));
+    });
+  });
+
+  describe('Registry session', () => {
+    it('waits for a verified session before reading counts', async () => {
+      registry = { ...registry, status: 'loading', registrySnapshotSource: null };
+      const view = renderHook(() => usePackageDownloadCount(alpha), { wrapper: createWrapper() });
+
+      await flushPendingUpdates();
+
+      expect(endpoint.requests).toHaveLength(0);
+      expect(view.result.current).toBeNull();
+    });
+
+    it('ignores a late count from a session that has been replaced', async () => {
+      const old = deferResponse();
+      endpoint.reply(() => old.promise);
+      const view = renderHook(() => usePackageDownloadCount(alpha), { wrapper: createWrapper() });
+      await waitFor(() => expect(endpoint.requests).toHaveLength(1));
+
+      registry = registrySession();
+      view.rerender();
+      await waitFor(() => expect(view.result.current).toBe(4));
+      await act(async () => { old.resolve(countResponse([alpha], 7)); });
+
+      expect(view.result.current).toBe(4);
+    });
   });
 });

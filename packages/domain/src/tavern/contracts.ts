@@ -8,6 +8,7 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { imageSchemaV2 } from '@daoyuan/content/images';
+import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/modal/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -72,8 +73,6 @@ export {
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
 } from './regex';
-export { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
-export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 export * from './maintenance';
 
 // This published v1 protocol is a compatibility boundary shared by the
@@ -82,12 +81,6 @@ export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 9 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 6 as const;
-/**
- * Historical environment metadata retained for existing consumers. Current
- * admission checks the owner bridge capabilities, not this version range.
- */
-export const WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE =
-  '>=1.17.0' as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
@@ -212,13 +205,13 @@ const workshopManagedEntryMarkerSchemaV1 = z.strictObject({
   title: z.string().min(1).max(256).refine(
     (value) => !value.includes('[') && !value.includes(']'),
   ),
-  packageType: z.enum(['dlc', 'mod']),
+  packageType: z.enum(WORKSHOP_PACKAGE_TYPES),
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
   artifactSha256Prefix: z.string().regex(/^[0-9a-f]{16}$/u),
   entryId: boundedIdentifierSchema,
 }).superRefine((marker, context) => {
-  if (!marker.packageId.startsWith(`${marker.packageType}:`)) {
+  if (workshopPackageTypeOf(marker.packageId) !== marker.packageType) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
@@ -399,7 +392,7 @@ export function projectWorkshopTavernWorldbookObservableV2(
   const current = workshopTavernObservedWorldbookEntrySchemaV2.safeParse(input);
   const parsed = current.success
     ? current.data
-    : migrateWorkshopTavernObservedWorldbookEntryV1(input);
+    : migrateWorkshopTavernObservedWorldbookEntryV1(workshopTavernObservedWorldbookEntrySchemaV1.parse(input));
   return createWorkshopTavernObservableEntryV2({
     kind: 'worldbook',
     content: workshopTavernWorldbookObservableContentSchemaV2.strip().parse(
@@ -486,12 +479,17 @@ export function workshopTavernObservableHashPayloadV1(
   });
 }
 
+/**
+ * Frozen with snapshot V1, whose managed Worldbook entries and Regexes carry
+ * the entry-content 1 kinds. Scripts (entry-content 2) are captured in their
+ * own collection, whose identity replaces `kind` with `'script'`.
+ */
 const workshopTavernManagedEntryIdentitySchemaV1 = z.strictObject({
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
   artifactSha256: lowercaseSha256Schema,
   entryId: boundedIdentifierSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
+  kind: workshopEntryKindSchemaAt(1),
 });
 
 export const workshopTavernSnapshotWorldbookEntrySchemaV1 = z.strictObject({
@@ -1018,33 +1016,34 @@ export const workshopTavernSnapshotSchemaV4 = z.strictObject({
 });
 export type WorkshopTavernSnapshotV4 = z.infer<typeof workshopTavernSnapshotSchemaV4>;
 
+/** Reads validated V1 data; the caller validates the migrated snapshot once. */
 function migrateWorkshopTavernSnapshotV1(
-  input: WorkshopTavernSnapshotV1,
+  snapshot: WorkshopTavernSnapshotV1,
 ): WorkshopTavernSnapshotV2 {
-  const snapshot = workshopTavernSnapshotSchemaV1.parse(input);
-  return workshopTavernSnapshotSchemaV2.parse({
+  return {
     ...snapshot,
     worldbookEntries: snapshot.worldbookEntries.map((entry) => ({
       ...entry,
       entry: migrateWorkshopTavernObservedWorldbookEntryV1(entry.entry),
     })),
-  });
+  };
 }
 
 /**
  * A host that wrote data V1-V3 never read character scripts: their coverage
- * is unknown, not empty, and the master switch is unobserved.
+ * is unknown, not empty, and the master switch is unobserved. Reads validated
+ * data; the caller validates the migrated snapshot once.
  */
 function migrateWorkshopTavernSnapshotV3(
   snapshot: WorkshopTavernSnapshotV3,
 ): WorkshopTavernSnapshotV4 {
-  return workshopTavernSnapshotSchemaV4.parse({
+  return {
     ...snapshot,
     scripts: [],
     unusableItems: [],
     coverage: { ...snapshot.coverage, characterScripts: false, scriptExecution: false },
     environment: { ...snapshot.environment, scriptExecution: null },
-  });
+  };
 }
 
 /** Normalizes all shipped in-memory snapshot shapes without inventing evidence. */
@@ -1054,9 +1053,9 @@ export function normalizeWorkshopTavernSnapshot(
   const current = workshopTavernSnapshotSchemaV4.safeParse(input);
   if (current.success) return current.data;
   const v3 = workshopTavernSnapshotSchemaV3.safeParse(input);
-  return migrateWorkshopTavernSnapshotV3(v3.success
+  return workshopTavernSnapshotSchemaV4.parse(migrateWorkshopTavernSnapshotV3(v3.success
     ? v3.data
-    : migrateWorkshopTavernSnapshotV1(workshopTavernSnapshotSchemaV1.parse(input)));
+    : migrateWorkshopTavernSnapshotV1(workshopTavernSnapshotSchemaV1.parse(input))));
 }
 
 const workshopTavernSnapshotCodecV2 = createCurrentVersionedEnvelopeCodec({
@@ -1091,14 +1090,9 @@ const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   dataSchema: workshopTavernSnapshotSchemaV4,
   persistedSchema: workshopTavernSnapshotPersistedSchema,
-  migrate: (persisted) => {
-    if (!('schemaVersion' in persisted)) {
-      return migrateWorkshopTavernSnapshotV3(migrateWorkshopTavernSnapshotV1(persisted));
-    }
-    return persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION
-      ? persisted.data
-      : migrateWorkshopTavernSnapshotV3(persisted.data);
-  },
+  migrate: (persisted) => migrateWorkshopTavernSnapshotV3(
+    'schemaVersion' in persisted ? persisted.data : migrateWorkshopTavernSnapshotV1(persisted),
+  ),
 });
 
 const utf8Encoder = new TextEncoder();
@@ -1142,13 +1136,20 @@ function encodeBoundedCanonicalSnapshot(
   return bytes;
 }
 
+/**
+ * The byte ceiling the shipped V1-V4 writers enforced, kept by their historical
+ * fixture writers below. No current snapshot is bounded by it: the v5 and v6
+ * writers, the transfer schema and every reader use the read limit.
+ */
+const SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES = 16 * 1_024 * 1_024;
+
 /** Preserves the shipped raw V1 bytes for historical compatibility fixtures. */
 export function encodeWorkshopTavernSnapshotBytesV1(
   input: unknown,
 ): Uint8Array {
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotSchemaV1.parse(input),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1179,7 +1180,7 @@ export function encodeWorkshopTavernSnapshotBytesV2(
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotCodecV2.encode(snapshot),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1193,7 +1194,7 @@ export function encodeWorkshopTavernSnapshotBytesV3(
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
   return encodeBoundedCanonicalSnapshot(
     workshopTavernSnapshotCodecV3.encode(snapshot),
-    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES,
   );
 }
 
@@ -1201,7 +1202,7 @@ export function encodeWorkshopTavernSnapshotBytesV3(
 export function encodeWorkshopTavernSnapshotBytesV4(input: unknown): Uint8Array {
   return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV4.encode(
     workshopTavernSnapshotSchemaV3.parse(input),
-  ), WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes);
+  ), SHIPPED_V1_TO_V4_SNAPSHOT_MAX_BYTES);
 }
 
 /** Preserves the shipped V5 Envelope, which admits the shared host read capacity. */
@@ -2740,9 +2741,7 @@ export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernFrameMessageEnvelopeSchemaV1,
     workshopTavernFrameMessageEnvelopeSchemaV2,
   ]),
-  migrate: (persisted) => (persisted.schemaVersion === 1
-    ? migrateWorkshopTavernFrameMessageV1(persisted.data)
-    : persisted.data),
+  migrate: (persisted) => migrateWorkshopTavernFrameMessageV1(persisted.data),
   downlevel: [{
     schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
     envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV1,
@@ -2809,7 +2808,7 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
   // V8 vocabulary and evidence are subsets of v9's.
   migrate: (persisted): WorkshopTavernHostMessage => {
-    if (persisted.schemaVersion === 9 || persisted.schemaVersion === 8) return persisted.data;
+    if (persisted.schemaVersion === 8) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
   },

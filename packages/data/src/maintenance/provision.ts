@@ -8,12 +8,12 @@ import { decodeCardFile, readReferencedCardSource, type DecodedCardFile } from '
 import { catalogDataCardSourcePath, catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
 import { termSummaryOutputPath } from '@daoyuan/data/term-summaries';
 import { generateTermSummaries, loadDaoyuanToolingEnv, openAiCompatibleLlmClient } from '@daoyuan/data/term-summaries/generate';
-import type { CardFileInspection, CatalogVersionsProvision, InputState } from '@daoyuan/ops-cli/app';
+import type { CardFileInspection, CatalogVersionsProvision, InputState } from '@daoyuan/app-manifest/provisions';
 import semver from 'semver';
 import { z } from 'zod';
 
 import { CATALOG_TERM_INDEX_ORIGINS, buildCatalogData, catalogTimestampInputs } from '../build/build-data';
-import { loadExtractionConfig } from '../build/extraction-config';
+import { loadExtractionConfig } from '@daoyuan/data/extraction-config';
 import { compareImageIndexSnapshots, upstreamImageIndexUrl } from '../images/image-index-snapshot';
 import { diffCardSources, summarizeCardSourceDiff } from '../source/source-diff';
 import {

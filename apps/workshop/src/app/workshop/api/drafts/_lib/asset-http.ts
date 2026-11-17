@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  classifyWorkshopAuthoringError,
-  workshopAuthoringErrorPresentation,
-} from '@/app/workshop/api/authoring/_lib/error-presentation';
+import { classifyWorkshopAuthoringError } from '@/app/workshop/api/authoring/_lib/error-presentation';
 
 import {
   deletedDraftAssetSchemaV1,
@@ -11,6 +8,7 @@ import {
 } from '@daoyuan/editor/domain/asset-mutations';
 import {
   workshopAuthoringErrorCodeSchema,
+  workshopAuthoringErrorPresentation,
 } from '@daoyuan/editor/domain/contracts';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {

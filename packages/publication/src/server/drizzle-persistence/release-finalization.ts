@@ -23,7 +23,7 @@ import {
 } from '@daoyuan/assets/server/private-image-gc-transition';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
-import { compareBinaryText } from '@daoyuan/domain/resolution';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   packageReleasePrivateDataSchema,
   type PackageReleasePrivateData,
@@ -31,7 +31,7 @@ import {
 } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssets,
   workshopPackageReleaseAssetLineage,
@@ -53,12 +53,11 @@ import {
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
-  publicationCanonicalHash,
   publicationCanonicalIdentity,
 } from '../canonical';
 import type {
-  CompletePublicationFinalizationRecord,
   CompletePublicationFinalizationResult,
   MaterializeReleaseRecord,
   MaterializeReleaseResult,
@@ -72,7 +71,6 @@ import {
   decodePlanEnvelope,
   exactFence,
   failure,
-  hasLiveFence,
   iso,
   lockAttempt,
   lockPublication,
@@ -535,7 +533,7 @@ async function lockReleaseFinalizationContext(
   let release: PackageReleasePrivateData;
   try {
     release = packageReleasePrivateDataSchema.parse(record.release);
-    if (publicationCanonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
+    if (canonicalJsonSha256(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }
   } catch (cause) {
@@ -599,6 +597,11 @@ async function lockReleaseFinalizationContext(
       ))
     : [];
   if (lockedExistingRelease && !existingRelease) return failure('data_integrity');
+  if (!exactFence(publication, record.fence) && !(
+    existingRelease
+    && publication.status === 'succeeded'
+    && attempt.status === 'succeeded'
+  )) return failure('fence_lost');
   const [persistedBuildRow] = await transaction.select().from(
     workshopPublicationBuilds,
   ).where(eq(
@@ -618,8 +621,6 @@ async function lockReleaseFinalizationContext(
       || !canonicalEqual(plan.envelope, buildWire.data.buildPlan)
       || build.data.buildPlanHash !== publication.inputHash
       || publication.plannedReleaseId !== release.releaseId
-      || attempt.generation !== record.fence.generation
-      || attempt.workflowRunId !== record.fence.workflowRunId
     ) return failure('data_integrity');
   } catch (cause) {
     return failure('data_integrity', cause);
@@ -633,15 +634,6 @@ async function lockReleaseFinalizationContext(
     existingRelease: existingRelease ?? null,
     build,
   }));
-}
-
-export async function materializeRelease(
-  transaction: WorkshopDatabaseTransaction,
-  record: MaterializeReleaseRecord,
-): Promise<PublicationPersistenceResult<MaterializeReleaseResult>> {
-  const context = await lockReleaseFinalizationContext(transaction, record);
-  if (!context.ok) return context;
-  return materializeVerifiedRelease(transaction, context.value);
 }
 
 async function materializeVerifiedRelease(
@@ -767,38 +759,10 @@ async function materializeVerifiedRelease(
   return success(Object.freeze({ releaseId: release.releaseId, changed: true }));
 }
 
-export async function completeFinalization(
-  transaction: WorkshopDatabaseTransaction,
-  record: CompletePublicationFinalizationRecord,
-): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>> {
-  const context = await lockReleaseFinalizationContext(transaction, record);
-  if (!context.ok) return context;
-  const {
-    release,
-    publication,
-    objects,
-    existingRelease,
-    build,
-  } = context.value;
-  if (!existingRelease) return failure('state_conflict');
-  const inventory = sameVerifiedReleaseObjectInventory(release, objects);
-  if (!inventory.ok) return inventory;
-  if (!inventory.value) return failure('data_integrity');
-  if (!await sameReleaseProjectionReplay(
-    transaction,
-    existingRelease,
-    release,
-    build,
-    publication,
-  )) return failure('data_integrity');
-
-  return completeVerifiedFinalization(transaction, record, context.value);
-}
-
 /** Used only while the exact release and its publication rows remain locked. */
 async function completeVerifiedFinalization(
   transaction: WorkshopDatabaseTransaction,
-  record: CompletePublicationFinalizationRecord,
+  record: MaterializeReleaseRecord,
   context: ReleaseFinalizationContext,
 ): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>> {
   const { release, packages, publication, attempt } = context;
@@ -851,10 +815,7 @@ async function completeVerifiedFinalization(
   ) return failure('state_conflict');
   if (
     !exactFence(publication, record.fence)
-    || !await hasLiveFence(transaction, record.fence)
     || attempt.status !== 'running'
-    || attempt.generation !== record.fence.generation
-    || attempt.workflowRunId !== record.fence.workflowRunId
     || publication.plannedReleaseId !== release.releaseId
   ) return failure('fence_lost');
 
@@ -888,25 +849,16 @@ async function completeVerifiedFinalization(
   const [publicationUpdated] = await transaction.update(workshopReleasePublications).set({
     status: 'succeeded',
     activeAttemptId: null,
-    activeWorkflowRunId: null,
-    leaseAcquiredAt: null,
-    leaseRenewedAt: null,
-    leaseExpiresAt: null,
   }).where(and(
     eq(workshopReleasePublications.releasePublicationId, record.fence.releasePublicationId),
     eq(workshopReleasePublications.status, 'running'),
     eq(workshopReleasePublications.activeAttemptId, record.fence.attemptId),
-    eq(workshopReleasePublications.activeWorkflowRunId, record.fence.workflowRunId),
-    eq(workshopReleasePublications.leaseGeneration, record.fence.generation),
-    sql`${workshopReleasePublications.leaseExpiresAt} > statement_timestamp()`,
   )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
   const [attemptUpdated] = await transaction.update(workshopPublicationAttempts).set({
     status: 'succeeded',
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, record.fence.attemptId),
     eq(workshopPublicationAttempts.status, 'running'),
-    eq(workshopPublicationAttempts.workflowRunId, record.fence.workflowRunId),
-    eq(workshopPublicationAttempts.generation, record.fence.generation),
   )).returning({ attemptId: workshopPublicationAttempts.attemptId });
   if (
     !packageUpdated

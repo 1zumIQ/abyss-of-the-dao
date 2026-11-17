@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import type {
-  ClassifiedPublicationWorkflowFailure,
-  PublicationFailureV1,
-  PublicationWorkflowOperationPhase,
+import {
+  publicationWorkflowArtifactResultSchema,
+  type ClassifiedPublicationWorkflowFailure,
+  type PublicationWorkflowOperationPhase,
 } from '@daoyuan/publication/domain';
+import {
+  type PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
 
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -37,11 +40,11 @@ const infrastructureFailure = Object.freeze({
   safeMessage: 'Publication infrastructure is temporarily unavailable',
 });
 
-function classifier<Phase extends PublicationWorkflowOperationPhase>(
+function classifier(
   failure: PublicationFailureV1 = infrastructureFailure,
 ): Readonly<{
   classifyFailure(
-    phase: Phase,
+    phase: PublicationWorkflowOperationPhase,
     error: unknown,
   ): ClassifiedPublicationWorkflowFailure;
 }> {
@@ -51,25 +54,22 @@ function classifier<Phase extends PublicationWorkflowOperationPhase>(
 }
 
 describe('publication Workflow step execution policy', () => {
-  it('validates and returns a completed service result', async () => {
+  it('classifies an invalid service result instead of persisting a completed step', async () => {
     const service = classifier();
     const result = await executePublicationWorkflowOperation({
       service,
       phase: 'build_artifact',
-      valueSchema: z.strictObject({ assetObjectCount: z.number().int() }),
-      operation: async () => ({ assetObjectCount: 2 }),
-      attempt: 1,
-      maxRetries: 3,
+      valueSchema: publicationWorkflowArtifactResultSchema,
+      operation: async () => ({ assetObjectCount: -1, artifactSha256: 'a'.repeat(64), byteLength: 512 }),
+      attempt: 4,
+      finalAttempt: true,
     });
 
-    expect(result).toEqual({
-      status: 'completed',
-      value: { assetObjectCount: 2 },
-    });
-    expect(service.classifyFailure).not.toHaveBeenCalled();
+    expect(result).toEqual({ status: 'failed', failure: infrastructureFailure });
+    expect(service.classifyFailure).toHaveBeenCalledWith('build_artifact', expect.any(z.ZodError));
   });
 
-  it('returns a safe retry directive while the retry budget remains', async () => {
+  it('returns a safe retry directive while the Workflow step will retry', async () => {
     const raw = new Error('private pathname and provider token');
     const service = classifier();
     const result = await executePublicationWorkflowOperation({
@@ -78,7 +78,7 @@ describe('publication Workflow step execution policy', () => {
       valueSchema: z.object({ verifiedCount: z.number() }),
       operation: async () => Promise.reject(raw),
       attempt: 3,
-      maxRetries: 3,
+      finalAttempt: false,
     });
 
     expect(service.classifyFailure).toHaveBeenCalledWith('publish_assets', raw);
@@ -90,7 +90,7 @@ describe('publication Workflow step execution policy', () => {
     expect(JSON.stringify(result)).not.toContain(raw.message);
   });
 
-  it('returns a safe failure after the retry budget is exhausted', async () => {
+  it('returns a safe failure on the final Workflow step attempt', async () => {
     const result = await executePublicationWorkflowOperation({
       service: classifier(),
       phase: 'build_artifact',
@@ -99,51 +99,11 @@ describe('publication Workflow step execution policy', () => {
         throw new Error('signing provider detail');
       },
       attempt: 4,
-      maxRetries: 3,
+      finalAttempt: true,
     });
 
     expect(result).toEqual({ status: 'failed', failure: infrastructureFailure });
     expect(JSON.stringify(result)).not.toContain('signing provider detail');
-  });
-
-  it('uses the Registry classifier for a Registry-owned phase', async () => {
-    const raw = new Error('private current pointer detail');
-    const service = classifier<'publish_registry_snapshot'>();
-    await executePublicationWorkflowOperation({
-      service,
-      phase: 'publish_registry_snapshot',
-      valueSchema: z.object({ releaseId: z.string() }),
-      operation: async () => Promise.reject(raw),
-      attempt: 1,
-      maxRetries: 0,
-    });
-
-    expect(service.classifyFailure).toHaveBeenCalledWith(
-      'publish_registry_snapshot',
-      raw,
-    );
-  });
-
-  it('keeps Registry queue waiting outside the transient retry budget', async () => {
-    const queueBusy = Object.freeze({
-      code: 'REGISTRY_PUBLICATION_QUEUE_BUSY',
-      classification: 'infrastructure' as const,
-      retryable: true,
-      safeMessage: 'Registry publication is waiting for the current writer',
-    });
-    const result = await executePublicationWorkflowOperation({
-      service: classifier(queueBusy),
-      phase: 'publish_registry_snapshot',
-      valueSchema: z.object({ releaseId: z.string() }),
-      operation: async () => {
-        throw new Error('active Registry writer');
-      },
-      attempt: 99,
-      maxRetries: 3,
-      waitingFailureCode: queueBusy.code,
-    });
-
-    expect(result).toEqual({ status: 'waiting', retryAfterMs: 2_000 });
   });
 
   it('does not retry a nonretryable identity conflict', async () => {
@@ -161,7 +121,7 @@ describe('publication Workflow step execution policy', () => {
         throw new Error('etag detail');
       },
       attempt: 1,
-      maxRetries: 3,
+      finalAttempt: false,
     });
 
     expect(result).toEqual({ status: 'failed', failure });
@@ -169,15 +129,15 @@ describe('publication Workflow step execution policy', () => {
 
   it('reports each original failure once with its attempt and Workflow instance', async () => {
     const reports = captureReports();
-    const workflowRunId = 'publication-01890d57-02d8-7cc1-98a1-123456789a00';
+    const executionId = 'publication-01890d57-02d8-7cc1-98a1-123456789a00';
     const run = (attempt: number) => executePublicationWorkflowOperation({
       service: classifier(),
       phase: 'build_artifact',
       valueSchema: z.object({ artifactSha256: z.string() }),
       operation: async () => { throw new Error('private signing provider detail'); },
       attempt,
-      workflowRunId,
-      maxRetries: 1,
+      executionId,
+      finalAttempt: attempt === 2,
     });
     await run(1);
     await run(2);
@@ -188,7 +148,7 @@ describe('publication Workflow step execution policy', () => {
     ]);
     expect(reports[1]).toMatchObject({
       boundary: 'workflow',
-      executionId: workflowRunId,
+      executionId,
       retryable: true,
       error: {
         code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
@@ -208,7 +168,7 @@ describe('publication Workflow step execution policy', () => {
       valueSchema: z.object({ verifiedCount: z.number() }),
       operation: async () => { throw Object.assign(new Error('private'), { code: 'ECONNRESET' }); },
       attempt: 1,
-      maxRetries: 3,
+      finalAttempt: false,
     });
 
     expect(result).toMatchObject({

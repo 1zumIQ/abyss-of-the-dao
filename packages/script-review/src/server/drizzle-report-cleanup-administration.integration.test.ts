@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
-  type WorkshopPGliteTestDatabase,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
 import {
@@ -27,7 +27,6 @@ const ids = Object.freeze({
   draft: '019b1022-8a8e-7a86-96e8-3d458ac36104',
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac36105',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac36106',
-  claimToken: '019b1022-8a8e-7a86-96e8-3d458ac36108',
   // The report fixture's attempt and submission, so its stored report belongs to them.
   submission: scriptReviewReportFixtureIds.submissionId,
   attempt: scriptReviewReportFixtureIds.attemptId,
@@ -37,7 +36,7 @@ const ids = Object.freeze({
 const seeded = Object.freeze({
   failing: '019b1022-8a8e-7a86-96e8-3d458ac36201',
   fresh: '019b1022-8a8e-7a86-96e8-3d458ac36202',
-  backingOff: '019b1022-8a8e-7a86-96e8-3d458ac36203',
+  recent: '019b1022-8a8e-7a86-96e8-3d458ac36203',
   settled: '019b1022-8a8e-7a86-96e8-3d458ac36204',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac36301',
 });
@@ -65,15 +64,13 @@ type SeededRow = Readonly<{
   attemptId: string;
   packageRecordId: string;
   state: 'pending' | 'deleted' | 'blocked';
-  failureCount: number;
   failureCode: string | null;
-  nextAttemptAt: string | null;
+  createdAt: string;
   updatedAt: string;
 }>;
 
 /**
- * Writes settled history and backoff states the guard only reaches through
- * executions, at exact times. Replica writes skip the guard, not the checks.
+ * Writes handoffs and settled history at exact times. Replica writes skip the guard, not the checks.
  */
 async function seedLedgerRows(rows: readonly SeededRow[]): Promise<void> {
   const { database } = testDatabase;
@@ -84,8 +81,8 @@ async function seedLedgerRows(rows: readonly SeededRow[]): Promise<void> {
         insert into workshop_script_review_report_cleanups (
           attempt_id, submission_id, package_record_id,
           report_pathname, report_sha256, report_byte_length, report_etag,
-          state, failure_count, failure_code, next_attempt_at, settled_at, created_at, updated_at
-        ) values ($1, $2, $3, $4, $5, 128, '"report-etag"', $6, $7, $8, $9, $10, '2030-01-01T00:00:00Z', $11)
+          state, failure_code, settled_at, created_at, updated_at
+        ) values ($1, $2, $3, $4, $5, 128, '"report-etag"', $6, $7, $8, $9, $10)
       `, [
         row.attemptId,
         seeded.submission,
@@ -93,10 +90,9 @@ async function seedLedgerRows(rows: readonly SeededRow[]): Promise<void> {
         `packages/${row.packageRecordId}/submissions/${seeded.submission}/script-review/${row.attemptId}/report.json`,
         'b'.repeat(64),
         row.state,
-        row.failureCount,
         row.failureCode,
-        row.nextAttemptAt,
         settledAt,
+        row.createdAt,
         row.updatedAt,
       ]);
     }
@@ -112,35 +108,35 @@ async function seedPackages(): Promise<void> {
     // Two failing reports; the newest failure is the second one even though the first is older.
     {
       attemptId: attemptId(1), packageRecordId: seeded.failing, state: 'pending',
-      failureCount: 2, failureCode: 'REPORT_DELETE_FAILED',
-      nextAttemptAt: '2030-01-01T01:00:00.123456Z', updatedAt: '2030-01-01T00:50:00Z',
+      failureCode: 'REPORT_DELETE_FAILED',
+      createdAt: '2030-01-01T01:00:00.123456Z', updatedAt: '2030-01-01T01:50:00Z',
     },
     {
       attemptId: attemptId(2), packageRecordId: seeded.failing, state: 'pending',
-      failureCount: 1, failureCode: 'REPORT_DELETE_UNCONFIRMED',
-      nextAttemptAt: '2030-01-01T03:00:00Z', updatedAt: '2030-01-01T00:55:00Z',
+      failureCode: 'REPORT_DELETE_UNCONFIRMED',
+      createdAt: '2030-01-01T03:00:00Z', updatedAt: '2030-01-01T03:55:00Z',
     },
     {
       attemptId: attemptId(3), packageRecordId: seeded.failing, state: 'deleted',
-      failureCount: 4, failureCode: null, nextAttemptAt: null, updatedAt: '2030-01-01T00:58:00Z',
+      failureCode: null, createdAt: '2030-01-01T00:00:00Z', updatedAt: '2030-01-01T00:58:00Z',
     },
     // Due at the same millisecond and never attempted.
     {
       attemptId: attemptId(4), packageRecordId: seeded.fresh, state: 'pending',
-      failureCount: 0, failureCode: null,
-      nextAttemptAt: '2030-01-01T01:00:00.123Z', updatedAt: '2030-01-01T00:00:00Z',
+      failureCode: null,
+      createdAt: '2030-01-01T01:00:00.123Z', updatedAt: '2030-01-01T01:00:00.123Z',
     },
-    // Ordinary backoff that is not yet overdue.
+    // A recent handoff that is not yet overdue.
     {
-      attemptId: attemptId(5), packageRecordId: seeded.backingOff, state: 'pending',
-      failureCount: 1, failureCode: 'REPORT_DELETE_FAILED',
-      nextAttemptAt: '2030-01-01T05:00:00Z', updatedAt: '2030-01-01T00:40:00Z',
+      attemptId: attemptId(5), packageRecordId: seeded.recent, state: 'pending',
+      failureCode: 'REPORT_DELETE_FAILED',
+      createdAt: '2030-01-01T05:00:00Z', updatedAt: '2030-01-01T05:40:00Z',
     },
     // Settled for good; nothing remains to recover.
     {
       attemptId: attemptId(6), packageRecordId: seeded.settled, state: 'blocked',
-      failureCount: 1, failureCode: 'REPORT_IDENTITY_CONFLICT',
-      nextAttemptAt: null, updatedAt: '2030-01-01T00:30:00Z',
+      failureCode: 'REPORT_IDENTITY_CONFLICT',
+      createdAt: '2030-01-01T00:00:00Z', updatedAt: '2030-01-01T00:30:00Z',
     },
   ]);
 }
@@ -166,17 +162,17 @@ afterEach(async () => {
 describe('Script Review report cleanup administration reads', () => {
   it('lists a deleted package once its copied report is due by the cutoff', async () => {
     await deletePackageWithRecordedReport();
-    const { rows } = await testDatabase.database.query<{ next_attempt_at: Date }>(
-      'select next_attempt_at from workshop_script_review_report_cleanups',
+    const { rows } = await testDatabase.database.query<{ created_at: Date }>(
+      'select created_at from workshop_script_review_report_cleanups',
     );
-    const dueAt = rows[0]!.next_attempt_at;
+    const dueAt = rows[0]!.created_at;
 
     await expect(list({ cutoff: new Date(dueAt.getTime() - 1) })).resolves.toEqual([]);
     await expect(list({ cutoff: new Date(dueAt.getTime() + 1) })).resolves.toEqual([{
       packageRecordId: ids.packageRecord,
       plannedAt: new Date(dueAt.getTime()),
       pendingReportCount: 1,
-      failureCount: 0,
+
       latestFailureAt: null,
       failureCode: null,
     }]);
@@ -185,7 +181,7 @@ describe('Script Review report cleanup administration reads', () => {
     ))).resolves.toEqual({ pendingReportCount: 1 });
   });
 
-  it('summarizes only overdue pending rows per package, oldest plan first', async () => {
+  it('qualifies packages by their oldest pending row and summarizes all pending reports', async () => {
     await seedPackages();
 
     await expect(list()).resolves.toEqual([
@@ -193,15 +189,15 @@ describe('Script Review report cleanup administration reads', () => {
         packageRecordId: seeded.failing,
         plannedAt: new Date('2030-01-01T01:00:00.123Z'),
         pendingReportCount: 2,
-        failureCount: 2,
-        latestFailureAt: new Date('2030-01-01T00:55:00Z'),
+
+        latestFailureAt: new Date('2030-01-01T03:55:00Z'),
         failureCode: 'REPORT_DELETE_UNCONFIRMED',
       },
       {
         packageRecordId: seeded.fresh,
         plannedAt: new Date('2030-01-01T01:00:00.123Z'),
         pendingReportCount: 1,
-        failureCount: 0,
+
         latestFailureAt: null,
         failureCode: null,
       },
@@ -209,7 +205,7 @@ describe('Script Review report cleanup administration reads', () => {
     await expect(list({ cutoff: new Date('2030-01-01T05:00:00Z') })).resolves.toEqual([
       expect.objectContaining({ packageRecordId: seeded.failing }),
       expect.objectContaining({ packageRecordId: seeded.fresh }),
-      expect.objectContaining({ packageRecordId: seeded.backingOff, failureCount: 1 }),
+      expect.objectContaining({ packageRecordId: seeded.recent }),
     ]);
   });
 
@@ -223,7 +219,7 @@ describe('Script Review report cleanup administration reads', () => {
     })).resolves.toEqual([expect.objectContaining({ packageRecordId: seeded.fresh })]);
     await expect(list({ packageRecordId: seeded.fresh }))
       .resolves.toEqual([expect.objectContaining({ packageRecordId: seeded.fresh })]);
-    await expect(list({ packageRecordId: seeded.backingOff })).resolves.toEqual([]);
+    await expect(list({ packageRecordId: seeded.recent })).resolves.toEqual([]);
     await expect(list({ packageRecordId: seeded.settled })).resolves.toEqual([]);
   });
 

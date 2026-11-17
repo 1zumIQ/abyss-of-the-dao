@@ -1,5 +1,6 @@
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
   getWorkshopLegacyCharacterPools,
   type WorkshopLegacyCharacterPools,
@@ -45,7 +46,7 @@ export type WorkshopRuntimeEntity = Readonly<{
   packageDisplayName: string;
   version: string;
   entryId: string;
-  kind: 'worldbook' | 'character';
+  kind: WorkshopEntityEntryKind;
   displayName: string;
   primaryKeys: readonly string[];
   worldbookName: string;
@@ -329,6 +330,10 @@ function cacheResult<Value>(
   if (existing) return existing;
   const value = create();
   cache.set(key, value);
+  // A failed digest must not answer this seed again; the next call retries.
+  void value.catch(() => {
+    if (cache.get(key) === value) cache.delete(key);
+  });
   if (cache.size > RUNTIME_CACHE_LIMIT) {
     const oldest = cache.keys().next().value as string | undefined;
     if (oldest !== undefined) cache.delete(oldest);

@@ -11,9 +11,6 @@ export default {
       id: 'platform.applause',
       entryFile: 'apps/wiki/src/platform/applause/index.ts',
       runtimeKind: 'server',
-      additionalEntryFiles: [
-        'apps/wiki/src/platform/applause/config.ts',
-      ],
     },
     {
       id: 'platform.sharing.server',
@@ -56,36 +53,37 @@ export default {
       singleFile: true,
     },
     { id: 'platform.publishing.negotiated-routes', entryFile: 'apps/wiki/src/platform/publishing/negotiated-routes.ts', runtimeKind: 'browser-safe', singleFile: true },
-    { id: 'platform.catalog', entryFile: 'apps/wiki/src/platform/catalog/index.ts', runtimeKind: 'server' },
+    {
+      id: 'platform.catalog',
+      entryFile: 'apps/wiki/src/platform/catalog/index.ts',
+      runtimeKind: 'server',
+      // The Worker entry opens each request's pin scope and answers unusable
+      // published bytes; the request-error hook records them; the Modal
+      // projection applies the version rule to its pinned catalog.
+      additionalEntryFiles: [
+        'apps/wiki/src/platform/catalog/listed-versions.ts',
+        'apps/wiki/src/platform/catalog/request-error.ts',
+        'apps/wiki/src/platform/catalog/unavailable.ts',
+      ],
+    },
+    { id: 'platform.datasets', entryFile: 'apps/wiki/src/platform/datasets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.assets', entryFile: 'apps/wiki/src/platform/assets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.fonts', entryFile: 'apps/wiki/src/platform/fonts/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image', entryFile: 'apps/wiki/src/platform/image/index.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image.client', entryFile: 'apps/wiki/src/platform/image/client/index.tsx', runtimeKind: 'client' },
+    // package.json `imports` names the provider entries.
     {
       id: 'platform.providers.server',
-      entryFile: 'apps/wiki/src/platform/providers/cloudflare/assets.ts',
-      runtimeKind: 'server',
       sourceRoot: 'apps/wiki/src/platform/providers',
-      additionalEntryFiles: [
-        'apps/wiki/src/platform/providers/cloudflare/cache-headers.ts',
-        'apps/wiki/src/platform/providers/cloudflare/catalog-search.ts',
-        'apps/wiki/src/platform/providers/cloudflare/character-registry-asset.ts',
-        'apps/wiki/src/platform/providers/cloudflare/fonts.ts',
-        'apps/wiki/src/platform/providers/cloudflare/image-optimization.ts',
-        'apps/wiki/src/platform/providers/cloudflare/modal-route-boundary.ts',
-        'apps/wiki/src/platform/providers/cloudflare/observability.ts',
-        'apps/wiki/src/platform/providers/cloudflare/ranking-cache.ts',
-        'apps/wiki/src/platform/providers/cloudflare/request-identity.ts',
-        'apps/wiki/src/platform/providers/cloudflare/static-asset-boundary.ts',
-        'apps/wiki/src/platform/providers/cloudflare/zone-proxy.ts',
-      ],
+      runtimeKind: 'server',
+      entriesFromImports: true,
     },
     {
       id: 'platform.providers.client',
-      entryFile: 'apps/wiki/src/platform/providers/client/cloudflare/image.tsx',
-      runtimeKind: 'client',
       sourceRoot: 'apps/wiki/src/platform/providers/client',
+      runtimeKind: 'client',
+      entriesFromImports: true,
     },
     { id: 'platform.monitoring', entryFile: 'apps/wiki/src/platform/monitoring/index.ts', runtimeKind: 'server' },
   ],

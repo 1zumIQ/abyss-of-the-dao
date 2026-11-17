@@ -19,6 +19,7 @@
     "./tsconfig/base.json": "./tsconfig/base.json",
     "./tsconfig/next.json": "./tsconfig/next.json",
     "./testing/browser-fixture": "./testing/browser-fixture.ts",
+    "./testing/browser-geometry": "./testing/browser-geometry.ts",
     "./testing/fixture-app-router": "./testing/fixture-app-router.ts",
     "./testing/text-contrast": "./testing/text-contrast.ts"
   },

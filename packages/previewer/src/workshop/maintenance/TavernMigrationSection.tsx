@@ -27,6 +27,7 @@ import { Button } from '@daoyuan/ui/button';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
+import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
@@ -617,7 +618,8 @@ export function TavernMigrationSection({
   const t = useTranslations(tavernMigrationMessages);
   const { locale } = useLocale();
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const [view, setView] = useState<View>('installations');
+  // Remembered for the page's life: Review hands off to Local Preview and closes the dialog around it.
+  const [view, setView] = useRememberedState<View>('tavern-migration-view', 'installations');
   const { bridge, inspection, operation, failure } = state;
   const supported = bridge.status === 'ready' && bridge.installationMaintenance === true;
   const busy = operation.status !== 'idle';

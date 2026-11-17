@@ -3,15 +3,19 @@ import 'server-only';
 import type {
   ContentDiffBaselinePort,
 } from '@daoyuan/review/content-diff';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import type {
   WorkshopActor,
   WorkshopProfileStatus,
+  WorkshopPublisherReferenceV1,
   WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type {
+  ListReviewDecisionsQueryV1,
   ListReviewQueueQueryV1,
   ReviewDecisionDetailsDataV1,
+  ReviewDecisionsReadModelV1,
   ReviewDecisionReadModelV1,
   ReviewQueueReadModelV1,
   ReviewQueueItemV1,
@@ -26,8 +30,9 @@ import type {
 import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import type { FrozenPublicationPlan } from '@daoyuan/publication/domain';
+import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
 type ReviewPersistenceFailure = Readonly<{
   ok: false;
@@ -54,6 +59,8 @@ export type ReviewSubmissionAccessRead = Readonly<{
 
 export type ReviewSubmissionRead = Readonly<{
   queueItem: ReviewQueueItemV1;
+  /** The MOD owner by publisher ID, name and @username; null for official DLC. */
+  owner: WorkshopPublisherReferenceV1 | null;
   baseReleaseId: string | null;
   workflowStatus: string;
   contentEnvelope: Readonly<{ schemaVersion: 4; data: StoredSubmissionContentData }>;
@@ -113,7 +120,7 @@ export type ReviewAssetStorageSource = Readonly<{
   environment: 'preview' | 'production';
   blobId: string;
   sha256: string;
-  mimeType: 'image/webp';
+  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
   byteLength: number;
   width: number;
   height: number;
@@ -149,7 +156,7 @@ type ReviewAssetPreviewStream = Readonly<{
   stream: ReadableStream<Uint8Array>;
   metadata: Readonly<{
     size: number;
-    contentType: 'image/webp';
+    contentType: NormalizedPrivateImageMetadataV1['mimeType'];
   }>;
 }>;
 
@@ -162,12 +169,25 @@ export type ReviewAssetPreviewPort = Readonly<{
 }>;
 
 export interface WorkshopReviewReadPersistence<Transaction> {
+  /**
+   * One oldest-first page of a triage lane with every lane's count. Checks are stale when the
+   * submission was validated under another rule set or trusted catalog than the current ones.
+   */
   listQueue(
     transaction: Transaction,
     query: ListReviewQueueQueryV1['data'] & Readonly<{
-      allowedPackageTypes: readonly ('dlc' | 'mod')[];
+      allowedPackageTypes: readonly WorkshopPackageType[];
+      currentRulesetVersion: string;
+      currentCatalogHash: string;
     }>,
   ): Promise<ReviewPersistenceResult<ReviewQueueReadModelV1>>;
+  /** The decisions of the Decided window on live packages, newest first. */
+  listDecisions(
+    transaction: Transaction,
+    query: ListReviewDecisionsQueryV1['data'] & Readonly<{
+      allowedPackageTypes: readonly WorkshopPackageType[];
+    }>,
+  ): Promise<ReviewPersistenceResult<ReviewDecisionsReadModelV1>>;
   readSubmission(
     transaction: Transaction,
     submissionId: string,

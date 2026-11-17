@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   WorkshopRegistryError,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/errors';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
 } from '@daoyuan/domain/registry/snapshot';

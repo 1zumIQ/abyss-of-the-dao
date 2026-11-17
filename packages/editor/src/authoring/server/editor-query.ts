@@ -1,21 +1,20 @@
 import 'server-only';
 
-import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
 import {
+  authoringModeSection,
+  type WorkshopAuthoringMode,
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringValidationFindingsPageSchemaV1,
   type WorkshopAuthoringValidationReadModelV1,
-} from '@daoyuan/editor/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain';
+
 import type {
   AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
-import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
-import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain/contracts';
-import type {
-  ValidationExecutionReportDataV1,
-} from '@daoyuan/validation/domain/contracts';
+import { hasWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
+import type { ValidationExecutionReportDataV1 } from '@daoyuan/validation/domain';
 import {
   assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
@@ -49,7 +48,6 @@ import { alias } from 'drizzle-orm/pg-core';
 import {
   authoringReadIntegrityFailure as integrityFailure,
   authoringReleaseDescriptor as releaseDescriptor,
-  boundedAuthoringResponse as boundedResponse,
   canMutateAuthoringPackage as canMutatePackage,
   loadAuthoringDraftContext as loadDraftContext,
   loadAuthoringDraftProjection as loadDraftProjection,
@@ -124,6 +122,8 @@ type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 type LoadedEditorContext = Readonly<{
   actor: WorkshopActor;
   row: EditorContextRow;
+  /** The rejection the lineage check already decoded for a rejected workflow. */
+  rejection: AuthoringRejection | undefined;
   validation: Readonly<{
     model: WorkshopAuthoringValidationReadModelV1;
     report: ValidationExecutionReportDataV1 | null;
@@ -327,6 +327,8 @@ function decodeValidation(
   };
 }
 
+type AuthoringRejection = ReturnType<typeof projectRejection>;
+
 function projectRejection(row: EditorContextRow) {
   if (row.revisedFromSubmissionId) {
     if (row.revisedSubmissionId !== row.revisedFromSubmissionId) {
@@ -379,7 +381,8 @@ function assertApprovedDecision(row: EditorContextRow): void {
   }
 }
 
-function assertEditorLineageByStatus(row: EditorContextRow): void {
+/** Returns the rejection it decodes for a rejected workflow, so reads decode it once. */
+function assertEditorLineageByStatus(row: EditorContextRow): AuthoringRejection | undefined {
   const hasSubmission = row.submissionId !== null;
   const hasDecision = row.decisionId !== null || row.decisionOutcome !== null;
   const hasPublication = row.releasePublicationId !== null;
@@ -411,8 +414,7 @@ function assertEditorLineageByStatus(row: EditorContextRow): void {
         releasePublicationId: row.releasePublicationId ?? undefined,
       });
     }
-    void projectRejection(row);
-    return;
+    return projectRejection(row);
   }
 
   assertApprovedDecision(row);
@@ -542,7 +544,7 @@ async function loadEditorContext(
   if (!context) return null;
   const evidence = await loadEditorEvidence(transaction, context, includeFindings);
   const row: EditorContextRow = { ...context.row, ...evidence };
-  assertEditorLineageByStatus(row);
+  const rejection = assertEditorLineageByStatus(row);
   if (
     row.submissionId !== null
     && (
@@ -567,6 +569,7 @@ async function loadEditorContext(
   return {
     ...context,
     row,
+    rejection,
     validation: decodeValidation(row, currentValidation, includeFindings),
   };
 }
@@ -627,7 +630,7 @@ async function readEditorShell(
           ?? integrityFailure('Approved Workshop editor has no publication'),
       )
     : row.workflowStatus;
-  return boundedResponse('editor shell', workshopAuthoringEditorReadModelSchemaV1.parse({
+  return workshopAuthoringEditorReadModelSchemaV1.parse({
     package: {
       packageRecordId: row.packageRecordId,
       packageId: row.packageId,
@@ -663,10 +666,10 @@ async function readEditorShell(
     ),
     validation: context.validation?.model ?? null,
     submission: submissionDescriptor(row),
-    rejection: projectRejection(row),
+    rejection: context.rejection ?? projectRejection(row),
     publication: projectPublication(row),
     permissions: editorPermissions(context),
-  }));
+  });
 }
 
 /** The platform binds the trusted validation catalog over its database cache namespace. */
@@ -742,11 +745,16 @@ export async function readAuthoringEditorPageBundle(
     context,
     editorPageSelection(request, context.row.authoringMode),
   );
+  const shownSection = authoringModeSection(
+    context.row.authoringMode,
+    request.section,
+    hasWorkshopCapability(actor, 'edit_any_mod'),
+  );
   const common = {
     authoringMode: context.row.authoringMode,
-    canManageRelations: hasWorkshopCapability(actor, 'edit_any_mod'),
     packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
     editable: editorPermissions(context).canEdit,
+    redirectSection: shownSection === request.section ? null : shownSection,
   };
   switch (request.section) {
     case 'basic':
@@ -822,13 +830,10 @@ export async function readAuthoringValidationFindings(
   const nextOffset = address.offset + findings.length < report.findings.length
     ? address.offset + findings.length
     : null;
-  return boundedResponse(
-    'validation findings',
-    workshopAuthoringValidationFindingsPageSchemaV1.parse({
-      validationRunId: report.validationRunId,
-      findings,
-      total: report.findings.length,
-      nextOffset,
-    }),
-  );
+  return workshopAuthoringValidationFindingsPageSchemaV1.parse({
+    validationRunId: report.validationRunId,
+    findings,
+    total: report.findings.length,
+    nextOffset,
+  });
 }

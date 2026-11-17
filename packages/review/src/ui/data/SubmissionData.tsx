@@ -1,5 +1,6 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
@@ -25,7 +26,6 @@ import {
 } from '@daoyuan/review/ui/routes';
 import { PublicationRetry } from '@daoyuan/review/ui/client/publication-retry';
 import {
-  ReviewDataFailure,
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
 import { ReviewDecisionForm } from '@daoyuan/review/ui/client/decision-form';
@@ -33,7 +33,7 @@ import { ReviewWorkspace } from '@daoyuan/review/ui/client/review-workspace';
 import {
   ReviewInlineDataState,
 } from '@daoyuan/review/ui/client/inline-data-state';
-import { StatePanel } from '@daoyuan/ui/state-panel';
+import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
@@ -55,6 +55,8 @@ import {
   isModalTarget,
 } from './SubmissionModalData';
 import { ValidationData } from './ValidationData';
+import { ReviewFrameFailure, reviewDeskCrumbs } from './review-frame';
+import { ReviewPresenceNotice, useReviewSubmissionPresence } from './review-presence';
 import { useReviewSectionSelection } from './use-review-section-selection';
 
 /** Map historical section queries to flat section anchors; deep links scroll on the initial page. */
@@ -97,6 +99,8 @@ export function SubmissionData({
   submissionId: string;
 }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
+  const crumbs = reviewDeskCrumbs(locale);
   const [sectionQuery, selectSection] = useReviewSectionSelection(
     submissionId,
     initialSectionQuery,
@@ -107,6 +111,11 @@ export function SubmissionData({
     ? detail.decision.releasePublication.releasePublicationId
     : null;
   const publicationState = useReviewPublication(publicationId);
+  // Other reviewers on an undecided submission: the second decision fails.
+  const presentReviewers = useReviewSubmissionPresence(
+    submissionId,
+    detail !== null && detail.decision === null,
+  );
   // Rejected submissions load precise feedback with the decision instead of requiring page-by-page navigation.
   const feedbackState = useReviewSubmissionSection(
     submissionId,
@@ -206,15 +215,24 @@ export function SubmissionData({
 
   if (error) {
     return (
-      <ReviewDataFailure
-        error={error}
-        notFoundWhenMissing={error === detailState.error && !detail}
-        onRetry={() => {
-          void detailState.mutate();
-          if (publicationId) void publicationState.mutate();
-        }}
-        returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
-      />
+      <ReviewPage
+        crumbs={crumbs}
+        lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title={translateCopy("reviewsubmissiondata.reviewSubmission")}
+      >
+        <ReviewFrameFailure
+          error={error}
+          missing={error === detailState.error && !detail ? {
+            title: translateCopy("reviewsubmissiondata.thisSubmissionCouldNotBeFound"),
+            description: translateCopy("reviewsubmissiondata.itMayHaveBeenWithdrawnWithItsWorkOr"),
+          } : undefined}
+          onRetry={() => {
+            void detailState.mutate();
+            if (publicationId) void publicationState.mutate();
+          }}
+          returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
+        />
+      </ReviewPage>
     );
   }
 
@@ -224,13 +242,14 @@ export function SubmissionData({
     return (
       <ReviewPage
         busy
+        crumbs={crumbs}
         lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
         title={translateCopy("reviewsubmissiondata.reviewSubmission")}
       >
-        <StatePanel
-          eyebrow={translateCopy("reviewsubmissiondata.reviewDetails")}
-          title={translateCopy("reviewsubmissiondata.loadingSubmittedContent")}
+        <ManagementLoading
           description={translateCopy("reviewsubmissiondata.loadingValidationDependencyChecksDiffsAndSubmittedContent")}
+          shape="record"
+          title={translateCopy("reviewsubmissiondata.loadingSubmittedContent")}
         />
       </ReviewPage>
     );
@@ -249,18 +268,24 @@ export function SubmissionData({
     )
   ) {
     return (
-      <ReviewDataFailure
-        fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
-        contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
-        error={publicationState.error ?? new WorkshopDataError(
-          'decode',
-          'The publication data does not match the review submission.',
-          null,
-          'REVIEW_DATA_INTEGRITY_FAILED',
-        )}
-        onRetry={publicationState.mutate}
-        returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
-      />
+      <ReviewPage
+        crumbs={crumbs}
+        lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title={`${submission.displayName} v${submission.version}`}
+      >
+        <ReviewFrameFailure
+          fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
+          contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
+          error={publicationState.error ?? new WorkshopDataError(
+            'decode',
+            'The publication data does not match the review submission.',
+            null,
+            'REVIEW_DATA_INTEGRITY_FAILED',
+          )}
+          onRetry={publicationState.mutate}
+          returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
+        />
+      </ReviewPage>
     );
   }
 
@@ -296,7 +321,7 @@ export function SubmissionData({
             key={publication.attempts.at(-1)?.attemptId
               ?? 'unattempted'}
             releasePublicationId={publication.releasePublicationId}
-            targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(publication.packageId), value2: String(publication.version), value3: String(publication.releasePublicationId) })}
+            targetLabel={translateCopy("reviewpublicationdata.publication", { value1: workshopPackageLocalNameOf(publication.packageId), value2: String(publication.version), value3: String(publication.releasePublicationId) })}
           />
         ) : null}
         <p className="c-pub-note">
@@ -332,10 +357,12 @@ export function SubmissionData({
       >
         <Hero
           decision={detail.decision}
+          publisher={detail.publisher}
           submission={submission}
           summary={detail.summary}
           tags={detail.tags}
         />
+        {detail.decision === null ? <ReviewPresenceNotice others={presentReviewers} /> : null}
         <IndexNav
           diffCount={diffCount}
           summary={detail.contentSummary}
@@ -398,6 +425,7 @@ export function SubmissionData({
   return (
     <ReviewPage
       busy={busy}
+      crumbs={crumbs}
       lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
       title={`${submission.displayName} v${submission.version}`}
     >
@@ -412,7 +440,7 @@ export function SubmissionData({
             onDecisionCommitted={analysis?.refresh}
             requestedAction={sectionQuery?.kind === 'feedback' ? 'reject' : undefined}
             submissionId={submission.submissionId}
-            targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: String(submission.packageId), value4: String(submission.submissionId) })}
+            targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: workshopPackageLocalNameOf(submission.packageId), value4: String(submission.submissionId) })}
             variant="flat"
           >
             {renderWorkspace}

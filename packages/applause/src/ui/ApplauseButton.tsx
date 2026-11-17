@@ -14,8 +14,8 @@ import {
   type RefObject,
 } from 'react';
 import { Heart } from 'lucide-react';
-import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '@daoyuan/applause/domain/contracts';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '@daoyuan/applause/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   applauseDisplayEquals,
   formatApplauseAnnouncement,
@@ -587,7 +587,7 @@ export function ApplauseButton({
       aria-description={quotaExhausted
         ? t('exhaustedQuotaHelp')
         : t('applauseGestureHelp')}
-      title={quotaExhausted ? t('viewDailyQuota') : t('continuousApplauseTitle', { p0: label })}
+      title={quotaExhausted ? t('viewDailyQuota') : label}
       aria-expanded={open}
       aria-controls={open ? `${ownerId}-count-popover` : undefined}
       disabled={disabled}

@@ -1,6 +1,14 @@
+import { translate } from '@daoyuan/i18n/core';
+import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+
+import { messages as navigationMessages } from '@/features/lore/navigation-messages';
+
 import LoreEntryRoutePage, { generateMetadata } from './page';
+
+// Showing an entry and the unknown-version 404 are shared with the Modal and embed routes: see lore-entry-routes.test.tsx.
+
+const t = (key: keyof typeof navigationMessages.en) => translate(navigationMessages, 'en', key);
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -20,16 +28,13 @@ describe('lore entry route', () => {
   });
 
 
-  it('renders a canonical lore entry page with neighboring entry navigation', async () => {
+  it('links the next entry of the category', async () => {
     render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
-    expect(screen.getByRole('heading', { name: '境界', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("Entry ID")).toBeInTheDocument();
-    expect(screen.getByText('#10')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Next entry\s*神识/u })).toHaveAttribute(
-      'href',
-      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86',
-    );
+    const navigation = screen.getByRole('navigation', { name: t('loreEntryNavigation') });
+    const next = within(navigation).getByRole('link', { name: (name) => name.startsWith(t('nextEntry')) });
+    expect(next).toHaveTextContent('神识');
+    expect(next).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86');
   });
 
   it('links lore terms in lore markdown to ordinary detail pages', async () => {

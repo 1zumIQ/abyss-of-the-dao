@@ -23,14 +23,14 @@ describe('MarkdownSection rendering', () => {
           characterLinks={[{
             terms: ['苏琉璃', '东极青木域'],
             href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
-            target: { kind: 'character', version: 'v52', name: '苏琉璃' },
+            target: { kind: 'character', name: '苏琉璃' },
           }]}
           loreLinks={[{
             terms: ['东极青木域'],
             href: '/v52/lore/location/89',
             target: {
-              kind: 'lore', version: 'v52',
-              entry: { id: 89, category: '地点', title: '东极青木域' },
+              kind: 'lore',
+              entry: { category: '地点', title: '东极青木域' },
             },
           }]}
         />
@@ -77,15 +77,14 @@ describe('MarkdownSection rendering', () => {
     const characterLink = {
       terms: ['苏琉璃', '东极青木域'],
       href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
-      target: { kind: 'character' as const, version: 'v52' as const, name: '苏琉璃' },
+      target: { kind: 'character' as const, name: '苏琉璃' },
     };
     const loreLink = {
       terms: ['东极青木域'],
       href: '/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
       target: {
         kind: 'lore' as const,
-        version: 'v52' as const,
-        entry: { id: 89, category: '地点' as const, title: '东极青木域' },
+        entry: { category: '地点', title: '东极青木域' },
       },
     };
     const onNavigateCharacterLink = vi.fn();

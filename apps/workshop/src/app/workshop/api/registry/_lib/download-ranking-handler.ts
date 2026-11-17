@@ -1,11 +1,6 @@
 import 'server-only';
 
-import type { z } from 'zod';
-
 import {
-  downloadRankingPageCodec,
-  packageDownloadCountEnvelopeSchemaV1,
-  packageDownloadCountsEnvelopeSchemaV1,
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiPath,
@@ -15,8 +10,8 @@ import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
 } from '@daoyuan/registry/server/download-rankings';
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createWorkshopProviderCacheHeaders,
@@ -111,7 +106,6 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
   async function respond<Data>(
     request: Request,
     operation: string,
-    schema: z.ZodType<Readonly<{ schemaVersion: 1; data: Data }>>,
     read: () => Promise<Readonly<{ data: Data; cache: DownloadRankingSnapshotRead }>>,
   ): Promise<Response> {
     try {
@@ -121,8 +115,8 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         headers.set('Content-Length', '0');
         return new Response(null, { status: 200, headers });
       }
-      return workshopBrowserJsonResponse(
-        schema,
+      // The service validated `data`; consumers decode the Envelope.
+      return workshopValidatedBrowserJsonResponse(
         { schemaVersion: 1, data },
         { status: 200, headers },
       );
@@ -145,7 +139,6 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
     return respond(
       request,
       'get_download_rankings',
-      downloadRankingPageCodec.currentSchema,
       () => options.service.readPage(query),
     );
   }
@@ -173,7 +166,6 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
     return respond(
       request,
       'get_package_count',
-      packageDownloadCountEnvelopeSchemaV1,
       () => options.service.readPackage(packageId.data),
     );
   }
@@ -205,7 +197,6 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
     return respond(
       request,
       'get_package_counts',
-      packageDownloadCountsEnvelopeSchemaV1,
       () => options.service.readPackages(packageIds),
     );
   }

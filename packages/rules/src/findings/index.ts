@@ -1,16 +1,13 @@
-import {
-  assetIdSchema,
-  entryIdSchema,
-  labelSchema,
-  normalizedTextSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 const packageValidationTargetSchema = z.strictObject({ kind: z.literal('package') });
 const relationValidationTargetSchema = z.strictObject({
   kind: z.literal('relation'),
   relation: z.enum(['dependency', 'conflict']),
-  targetId: labelSchema,
+  targetId: workshopNormalizedLabelSchema,
 });
 const entryValidationTargetSchema = z.strictObject({
   kind: z.literal('entry'),
@@ -22,7 +19,7 @@ const assetValidationTargetSchema = z.strictObject({
 });
 const fileValidationTargetSchema = z.strictObject({
   kind: z.literal('file'),
-  path: labelSchema,
+  path: workshopNormalizedLabelSchema,
 });
 
 const textRangeSchema = z.strictObject({
@@ -85,11 +82,11 @@ export const validationLocatorSchemaV1 = z.discriminatedUnion('area', [
 
 export const validationFindingSchemaV1 = z.strictObject({
   source: z.literal('validation'),
-  ruleId: labelSchema,
-  ruleVersion: labelSchema,
+  ruleId: workshopNormalizedLabelSchema,
+  ruleVersion: workshopNormalizedLabelSchema,
   code: z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
   severity: z.enum(['error', 'warning', 'info']),
-  message: labelSchema,
+  message: workshopNormalizedLabelSchema,
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1),
 });

@@ -4,6 +4,7 @@ import { selectMessage } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
 
+import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
@@ -11,8 +12,7 @@ import { z } from 'zod';
 
 import {
   cleanupReprocessCommandCodec,
-  WorkshopCleanupAdministrationSchemaVersion,
-  workshopCleanupReprocessResultSchema,
+  type workshopCleanupReprocessResultSchema,
 } from '@daoyuan/workshop-governance/administration/domain';
 import { HighRiskConfirmDialog } from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
 import {
@@ -23,23 +23,26 @@ import {
 } from '@daoyuan/workshop-client/shell/client-http';
 import { AdministrationNotice, type AdministrationNoticeState } from './administration-notice';
 
-const cleanupReprocessUiResponseSchema = z.object({
-  schemaVersion: z.literal(WorkshopCleanupAdministrationSchemaVersion),
-  data: z.object({ result: workshopCleanupReprocessResultSchema }),
-});
-
-
+/**
+ * A lane's own reprocess response codec. Lanes answer at different schema
+ * versions, so the action never assumes one.
+ */
+export type CleanupReprocessResponseSchema = z.ZodType<Readonly<{
+  data: Readonly<{ result: z.infer<typeof workshopCleanupReprocessResultSchema> }>;
+}>>;
 
 export function CleanupReprocessAction({
   disabled = false,
   onReadModelChanged,
   pathname,
+  responseSchema,
   scheduling,
   targetLabel,
 }: Readonly<{
   disabled?: boolean;
   onReadModelChanged?: () => void | Promise<unknown>;
   pathname: string;
+  responseSchema: CleanupReprocessResponseSchema;
   scheduling: boolean;
   targetLabel: string;
 }>) {
@@ -69,7 +72,7 @@ export function CleanupReprocessAction({
         body: cleanupReprocessCommandCodec.encode({
           clientRequestId: clientRequestId.current,
         }),
-        responseSchema: cleanupReprocessUiResponseSchema,
+        responseSchema,
         operationLabel: translateCopy("cleanupreprocessaction.cleanupReprocessing"),
       });
       setCommitted(true);
@@ -95,16 +98,26 @@ export function CleanupReprocessAction({
   }
 
   const unavailable = disabled || scheduling || committed;
+  // A task the server is already scheduling says so in place of a retry nobody can press.
+  if (scheduling && !pending && !committed) {
+    return (
+      <div className="c-review-actions">
+        <Badge variant="info">{translateCopy("cleanupreprocessaction.scheduling")}</Badge>
+        <AdministrationNotice notice={message} />
+      </div>
+    );
+  }
   return (
     <div className="c-review-actions">
       <Button
         disabled={unavailable || pending}
         onClick={() => setConfirmationOpen(true)}
         ref={trigger}
+        size="sm"
         type="button"
         variant="outline"
       >
-        {scheduling ? translateCopy("cleanupreprocessaction.scheduling") : pending ? translateCopy("scheduling2") : committed ? translateCopy("cleanupreprocessaction.registered") : translateCopy("cleanupreprocessaction.reprocess")}
+        {pending ? translateCopy("scheduling2") : committed ? translateCopy("cleanupreprocessaction.registered") : translateCopy("cleanupreprocessaction.reprocess")}
       </Button>
       <AdministrationNotice notice={message} />
       <HighRiskConfirmDialog

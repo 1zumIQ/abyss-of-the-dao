@@ -96,6 +96,38 @@ test/script/site validation and follow the
 [README release guidance](../../README.md#contributions-and-releases) for
 publication to the selected, authorized environment.
 
+## Wiki Dataset publication
+
+Builtin Wiki Datasets carry the generated catalog into the Wiki Dataset KV
+namespace. Publish them after the generated catalog changes, from a
+full-history checkout with the changes committed:
+
+```bash
+pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed
+pnpm -s daoyuan wiki publish --target preview --apply    # Upload, select, start publication
+pnpm -s daoyuan wiki status --target preview             # Produced, selected and published
+```
+
+The [Wiki Dataset runbook](./wiki-datasets.md) owns the rest: what the
+commands need, how to check and time a publication, its signals, rebuild,
+retention and takedown, and the Workshop side (images, hand-written and
+generated pages).
+
+**Builtin references in the Wiki SDK.** The WikiSummaryAgent reads builtin
+content from the SDK, not from the Wiki. After the generated catalog changes,
+run `pnpm -s daoyuan wiki export-references`, commit the tree in the SDK
+checkout, then publish and select that commit
+([runbook](./wiki-datasets.md#workshop-content)).
+
+**New game version: publish, then deploy.** Registering a version remains a
+Content change and a Wiki deployment. Commit the registration and generated
+catalog, publish its Dataset to the target and confirm with `wiki status` that
+it is published, and only then deploy the Wiki that registers it. Wiki lists a
+builtin Dataset only when it both registers the version and finds it in the
+catalog. A Wiki that still reads deployment assets
+([source switch](./wiki-datasets.md#source-switch)) serves the generated
+catalog of its own build and needs only the deployment.
+
 ## Managed images
 
 ```bash

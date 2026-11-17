@@ -17,9 +17,6 @@ import {
   LORE_LINK_PROTOCOL,
   SHARE_HIGHLIGHT_PROTOCOL,
   TERM_LINK_PROTOCOL,
-  buildMarkdownTermCandidates,
-  linkMapFromTerms,
-  normalizeMarkdown,
   normalizeSelectedFragment,
   normalizeShareHighlightCandidates,
   remarkResolvedTermLinks,
@@ -40,7 +37,9 @@ import {
   type TermPopoverOwner,
 } from '@daoyuan/content/terms/popover';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
-import { createResolvedTermMatcher, resolveTermCandidates } from '@daoyuan/content/terms/domain';
+import { resolveTermCandidates } from '@daoyuan/content/terms/domain';
+import { normalizeMarkdown } from '@daoyuan/content/terms/markdown-text';
+import { markdownLinkMap, markdownTermMatching } from './markdown-term-matching';
 
 export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {
   href: string;
@@ -55,7 +54,7 @@ type SharedFragmentHighlightProps = {
 
 export interface MarkdownSectionProps {
   value: string;
-  characterNames: string[];
+  characterNames: readonly string[];
   excludeNames: ReadonlySet<string> | readonly string[];
   onNavigate?: (name: string) => void;
   onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
@@ -75,12 +74,20 @@ export interface MarkdownSectionProps {
   searchQuery?: string;
   /** Fallback navigation for term-popover actions; inline links use LinkComponent. */
   termLinkNavigation?: 'client' | 'document';
+  /**
+   * Follows a term-popover action's page link under `document` navigation;
+   * a host with an App Router passes a client navigation. Defaults to a
+   * document load.
+   */
+  navigateTermHref?: (href: string) => void;
   SharedFragmentHighlightComponent?: ComponentType<SharedFragmentHighlightProps>;
   LinkComponent?: ComponentType<MarkdownLinkComponentProps>;
 }
 
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const noopNavigate: NonNullable<MarkdownSectionProps['onNavigate']> = () => {};
+// A stable default: a fresh `[]` per render would rebuild the term matcher on every render.
+const NO_EXCLUDED_LORE_TERMS: readonly string[] = [];
 
 function DocumentLink({ children, ...props }: MarkdownLinkComponentProps) {
   return <a {...props}>{children}</a>;
@@ -261,13 +268,14 @@ export function MarkdownSection({
   searchQuery = '',
   characterLinks,
   loreLinks,
-  excludeLoreTerms = [],
+  excludeLoreTerms = NO_EXCLUDED_LORE_TERMS,
   onNavigateCharacterLink,
   onNavigateLoreLink,
   onIntentPrefetchCharacter,
   onIntentPrefetchCharacterLink,
   onIntentPrefetchLoreLink,
   termLinkNavigation = 'client',
+  navigateTermHref = navigateDocumentHref,
   SharedFragmentHighlightComponent,
   LinkComponent = DocumentLink,
 }: MarkdownSectionProps) {
@@ -278,33 +286,21 @@ export function MarkdownSection({
   const termPopoverOverlay = useTermPopoverModalOverlay(termPopoverOwner);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
-  const characterLinkByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
-  const loreLinkByTerm = useMemo(() => linkMapFromTerms(loreLinks), [loreLinks]);
-  const characterTermNames = useMemo(
-    () => (characterLinkByTerm.size > 0 ? Array.from(characterLinkByTerm.keys()) : characterNames),
-    [characterLinkByTerm, characterNames],
-  );
-  const characterExcludeNames = useMemo(
-    () => (excludeNames instanceof Set ? excludeNames : new Set(excludeNames)),
-    [excludeNames],
-  );
-  const loreExcludeNames = useMemo(() => new Set(excludeLoreTerms), [excludeLoreTerms]);
-  const markdownTermCandidates = useMemo(() => buildMarkdownTermCandidates({
+  const characterLinkByTerm = markdownLinkMap(characterLinks);
+  const loreLinkByTerm = markdownLinkMap(loreLinks);
+  const {
+    candidates: markdownTermCandidates,
+    candidateById: markdownTermCandidateById,
+    matcher: markdownTermMatcher,
+  } = useMemo(() => markdownTermMatching({
     locale,
-    characterNames: linkCharacters ? characterTermNames : [],
-    characterLinks: linkCharacters ? characterLinks : undefined,
+    linkCharacters,
+    characterNames,
+    characterLinks,
     loreLinks,
-    excludeCharacterTerms: characterExcludeNames,
-    excludeLoreTerms: loreExcludeNames,
-  }), [characterExcludeNames, characterLinks, characterTermNames, linkCharacters, locale, loreExcludeNames, loreLinks]);
-  const markdownTermCandidateById = useMemo(
-    () => new Map(markdownTermCandidates.map((candidate) => [candidate.id, candidate])),
-    [markdownTermCandidates],
-  );
-  const markdownTermMatcher = useMemo(
-    () => (markdownTermCandidates.length > 0 ? createResolvedTermMatcher(markdownTermCandidates) : null),
-    [markdownTermCandidates],
-  );
+    excludeNames,
+    excludeLoreTerms,
+  }), [characterLinks, characterNames, excludeLoreTerms, excludeNames, linkCharacters, locale, loreLinks]);
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
@@ -328,7 +324,7 @@ export function MarkdownSection({
         return;
       }
       if (termLinkNavigation === 'document' && candidate.href) {
-        navigateDocumentHref(candidate.href);
+        navigateTermHref(candidate.href);
         return;
       }
       onNavigate(term);
@@ -340,9 +336,9 @@ export function MarkdownSection({
       return;
     }
     if (termLinkNavigation === 'document' && candidate.href) {
-      navigateDocumentHref(candidate.href);
+      navigateTermHref(candidate.href);
     }
-  }, [onNavigate, onNavigateCharacterLink, onNavigateLoreLink, termLinkNavigation]);
+  }, [navigateTermHref, onNavigate, onNavigateCharacterLink, onNavigateLoreLink, termLinkNavigation]);
 
   const prefetchTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
     if (candidate.linkKind === 'character') {

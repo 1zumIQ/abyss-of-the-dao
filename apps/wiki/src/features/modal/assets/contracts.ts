@@ -60,10 +60,19 @@ export const modalLinksAssetCodec = createCurrentVersionedEnvelopeCodec({
 export type ModalCharacterAssetData = WikiModalAssetDataV4;
 export type ModalLinksAssetData = z.infer<typeof modalLinksAssetDataSchema>;
 
+/**
+ * A Modal asset is either a deployment asset or, on published Datasets, a
+ * route whose URL pins the catalog (character) or the Dataset manifest
+ * (links) it was projected from.
+ */
+const MODAL_ASSET_PATHNAME = new RegExp([
+  String.raw`^(?:\/_daoyuan\/catalog-modal\/v\d+\/(?:characters\/\d+|links)`,
+  String.raw`|\/api\/v1\/catalog\/modal\/(?:characters\/[a-f0-9]{64}\/v\d+\/\d+|links\/[a-f0-9]{64}\/v\d+))`,
+  String.raw`\.[a-f0-9]{64}\.json$`,
+].join(''), 'u');
+
 export const wikiCatalogAssetReferenceSchema = z.object({
-  pathname: z.string().regex(
-    /^\/_daoyuan\/catalog-modal\/v\d+\/(?:characters\/\d+|links)\.[a-f0-9]{64}\.json$/u,
-  ),
+  pathname: z.string().regex(MODAL_ASSET_PATHNAME),
   identity: z.object({
     sourceVersion: publishedVersionSchema,
     revision: z.custom<`sha256:${string}`>(
@@ -98,6 +107,8 @@ export type ModalCharacterAssetRouteResolution =
     canonicalName: string;
     matchedBy: 'name' | 'alias';
     versionsWithCharacter: VersionKey[];
+    /** The aliases of the latest version that has the character. */
+    aliases?: readonly string[];
   }>;
 
 const modalManifestRouteSchema = z.strictObject({
@@ -236,4 +247,34 @@ export function modalLinksAssetPath(
   revision: `sha256:${string}`,
 ): string {
   return `/_daoyuan/catalog-modal/${version}/links.${revisionDigest(revision)}.json`;
+}
+
+const PUBLISHED_MODAL_ASSET_PREFIX = '/api/v1/catalog/modal';
+const PIN_PATTERN = /^[a-f0-9]{64}$/u;
+
+function requirePin(pin: string): string {
+  if (!PIN_PATTERN.test(pin)) throw new Error('Invalid published Modal asset pin');
+  return pin;
+}
+
+/** A character asset projected from one published catalog revision. */
+export function publishedModalCharacterAssetPath(
+  catalogRevision: string,
+  version: VersionKey,
+  characterId: number,
+  revision: `sha256:${string}`,
+): string {
+  if (!Number.isSafeInteger(characterId) || characterId < 0) {
+    throw new Error('Invalid modal character asset id');
+  }
+  return `${PUBLISHED_MODAL_ASSET_PREFIX}/characters/${requirePin(catalogRevision)}/${version}/${characterId}.${revisionDigest(revision)}.json`;
+}
+
+/** A links asset projected from one published Dataset manifest revision. */
+export function publishedModalLinksAssetPath(
+  manifestRevision: string,
+  version: VersionKey,
+  revision: `sha256:${string}`,
+): string {
+  return `${PUBLISHED_MODAL_ASSET_PREFIX}/links/${requirePin(manifestRevision)}/${version}.${revisionDigest(revision)}.json`;
 }

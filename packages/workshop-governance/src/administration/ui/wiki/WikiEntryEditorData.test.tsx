@@ -1,0 +1,280 @@
+/** @vitest-environment jsdom */
+import { builtinWikiCharacterFacetValues } from '@daoyuan/content/wiki-dataset/character-facets';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
+import {
+  WIKI_REVISION_CONFLICT_CODE,
+  type WikiEntryEditorView,
+} from '@daoyuan/workshop-governance/administration/domain';
+
+import { messages } from './messages';
+import { WikiEntryEditorData } from './WikiEntryEditorData';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ prefetch: _prefetch, replace: _replace, scroll: _scroll, ...props }: ComponentProps<'a'> & {
+    prefetch?: boolean | null;
+    replace?: boolean;
+    scroll?: boolean;
+  }) => <a {...props} />,
+}));
+
+const entryId = '018f0000-0000-7000-8000-00000000000a';
+const headId = '018f0000-0000-7000-8000-0000000000b1';
+const otherId = '018f0000-0000-7000-8000-0000000000b2';
+const release = { releaseId: '018f0000-0000-7000-8000-0000000000aa', version: '1.0.0', displayName: 'Pack' };
+const entryPath = `/workshop/api/admin/wiki/entries/${entryId}`;
+
+function revision(revisionId: string, title: string) {
+  return {
+    revisionId,
+    parentRevisionId: null,
+    title,
+    sourceReleaseId: release.releaseId,
+    sourceVersion: '1.0.0',
+    contentAuthor: 'human' as const,
+    contentAuthorName: 'Editor',
+    contentModel: null,
+    contentWritingRuleRevision: null,
+    actorName: 'Editor',
+    visibility: 'listed' as const,
+    createdAt: '2026-11-10T00:00:00.000Z',
+  };
+}
+
+function view(revisionId: string | null, body = 'Body'): WikiEntryEditorView {
+  return {
+    entryId,
+    packageRecordId: '018f0000-0000-7000-8000-0000000000e1',
+    packageId: 'dlc:daoyuan.example',
+    packageWithdrawn: false,
+    kind: 'lore',
+    latestRelease: { ...release, containsEntry: true },
+    head: revisionId === null ? null : {
+      revision: revision(revisionId, 'Sect'),
+      content: { kind: 'lore', title: 'Sect', aliases: [], keywords: [], summary: '', body, category: 'factions' },
+      images: [],
+      sourceAvailable: true,
+    },
+    source: { version: '1.0.0', name: 'Sect entry', keys: ['sect'], text: 'Source text' },
+    public: revisionId !== null,
+    published: revisionId === null ? 'absent' : 'live',
+    history: revisionId === null ? [] : [revision(revisionId, 'Sect')],
+  };
+}
+
+function characterView(): WikiEntryEditorView {
+  const lore = view(headId);
+  return {
+    ...lore,
+    kind: 'character',
+    head: {
+      ...lore.head!,
+      content: {
+        kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
+        facets: { world: '玄天界' }, extras: { 灵根: '木' },
+      },
+    },
+  };
+}
+
+type RevisionCommand = Readonly<{
+  operationId: string;
+  base: string | null;
+  action: Readonly<Record<string, unknown>>;
+}>;
+type Answer = (() => Response) | 'network-failure';
+
+const published = (publication: 'started' | 'not_started' = 'started') => () => (
+  Response.json({ schemaVersion: 1, data: { revisionId: otherId, publication } })
+);
+const conflict = () => Response.json(
+  { schemaVersion: 1, data: { code: WIKI_REVISION_CONFLICT_CODE, message: 'revision conflict' } },
+  { status: 409 },
+);
+
+/**
+ * The entry read answers from `reads` in turn (repeating the last; `null` is an outage); revision
+ * commands answer from `commands` in turn. Records every command's body.
+ */
+function stubServer({ reads, commands = [published()] }: Readonly<{
+  reads: readonly (WikiEntryEditorView | null)[];
+  commands?: readonly Answer[];
+}>) {
+  const sent: RevisionCommand[] = [];
+  let readCount = 0;
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input), window.location.origin);
+    if (init?.method === 'POST') {
+      expect(pathname).toBe(`${entryPath}/revisions`);
+      const answer = commands[Math.min(sent.length, commands.length - 1)]!;
+      sent.push((JSON.parse(String(init.body)) as { data: RevisionCommand }).data);
+      if (answer === 'network-failure') throw new TypeError('Failed to fetch');
+      return answer();
+    }
+    expect(pathname).toBe(entryPath);
+    const read = reads[Math.min(readCount, reads.length - 1)];
+    readCount += 1;
+    return read === null
+      ? Response.json({ schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'down' } }, { status: 503 })
+      : Response.json({ schemaVersion: 1, data: read });
+  }));
+  return { sent, reads: () => readCount };
+}
+
+function renderEditor() {
+  return render(
+    <WorkshopDataProvider scopeKey="admin-session">
+      <WikiEntryEditorData entryId={entryId} />
+    </WorkshopDataProvider>,
+  );
+}
+
+const body = () => screen.getByRole('textbox', { name: t('form.body') });
+const publish = () => screen.getByRole('button', { name: t('form.save') });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Wiki entry editor', () => {
+  it('saves the form against the head it was loaded from and reloads the entry', async () => {
+    const server = stubServer({ reads: [view(headId)] });
+    renderEditor();
+
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), { target: { value: 'Corrected' } });
+    fireEvent.click(publish());
+
+    expect(await screen.findByText(t('notice.saved'))).toBeInTheDocument();
+    expect(server.sent).toEqual([{
+      operationId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+      base: headId,
+      action: {
+        type: 'save',
+        content: {
+          kind: 'lore', title: 'Sect', aliases: [], keywords: [], summary: '', body: 'Corrected', category: 'factions',
+        },
+      },
+    }]);
+    await waitFor(() => expect(server.reads()).toBe(2));
+  });
+
+  it('keeps the text after a conflict and pauses saving until the latest revision is loaded', async () => {
+    // The reload after the conflict finds the revision another editor selected.
+    stubServer({ reads: [view(headId), view(otherId, 'Their text')], commands: [conflict] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), {
+      target: { value: 'My correction' },
+    });
+
+    fireEvent.click(publish());
+
+    expect(await screen.findByText(t('notice.conflict'))).toBeInTheDocument();
+    await waitFor(() => expect(publish()).toBeDisabled());
+    expect(body()).toHaveValue('My correction');
+  });
+
+  it('replaces the text with the latest revision on request', async () => {
+    stubServer({ reads: [view(headId), view(otherId, 'Their text')], commands: [conflict] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), {
+      target: { value: 'My correction' },
+    });
+    fireEvent.click(publish());
+    const loadLatest = await screen.findByRole('button', { name: t('editor.loadLatest') });
+
+    fireEvent.click(loadLatest);
+
+    expect(body()).toHaveValue('Their text');
+    expect(publish()).toBeEnabled();
+  });
+
+  it('starts a first revision from the source entry', async () => {
+    const server = stubServer({ reads: [view(null)], commands: [published('not_started')] });
+    renderEditor();
+    expect(await screen.findByRole('textbox', { name: t('form.body') })).toHaveValue('Source text');
+    fireEvent.change(screen.getByRole('textbox', { name: t('form.category') }), { target: { value: 'factions' } });
+
+    fireEvent.click(publish());
+
+    expect(await screen.findByText(t('notice.savedNotStarted'))).toBeInTheDocument();
+    expect(server.sent[0]).toMatchObject({ base: null, action: { type: 'save', content: { title: 'Sect entry' } } });
+  });
+
+  it('repeats the operation ID when the first attempt’s outcome is unknown', async () => {
+    const server = stubServer({ reads: [view(null)], commands: ['network-failure', published()] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.category') }), {
+      target: { value: 'factions' },
+    });
+    fireEvent.click(publish());
+    await waitFor(() => expect(publish()).toBeEnabled());
+
+    fireEvent.click(publish());
+
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[1]!.operationId).toBe(server.sent[0]!.operationId);
+  });
+
+  it('shows a character’s facets in labelled fields with the game’s values as suggestions', async () => {
+    stubServer({ reads: [characterView()] });
+    renderEditor();
+
+    const world = await screen.findByRole('combobox', { name: t('facet.world') });
+    expect(world).toHaveValue('玄天界');
+    const suggestions = within((world as HTMLInputElement).list!).getAllByRole('option', { hidden: true });
+    expect(suggestions.map((option) => option.getAttribute('value')))
+      .toEqual(builtinWikiCharacterFacetValues('world'));
+    // The game defines no list of realms, so the field offers none.
+    expect(screen.getByRole('textbox', { name: t('facet.realm') })).not.toHaveAttribute('list');
+    expect(screen.getByRole('textbox', { name: t('form.extras') })).toHaveValue('灵根: 木');
+  });
+
+  it('saves edited facets and drops the ones cleared', async () => {
+    const server = stubServer({ reads: [characterView()] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('combobox', { name: t('facet.realmTier') }), {
+      target: { value: '金丹期' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: t('facet.world') }), { target: { value: '' } });
+
+    fireEvent.click(publish());
+
+    expect(await screen.findByText(t('notice.saved'))).toBeInTheDocument();
+    expect(server.sent[0]!.action).toEqual({
+      type: 'save',
+      content: {
+        kind: 'character', title: 'Lin', aliases: [], keywords: [], summary: '', body: 'Body',
+        facets: { realmTier: '金丹期' }, extras: { 灵根: '木' },
+      },
+    });
+  });
+
+  it.each([
+    ['lore', `/lore/workshop/${entryId}`],
+    ['character', `/characters/workshop/${entryId}`],
+  ] as const)('links a live %s entry to its Workshop detail route on the Wiki', async (kind, href) => {
+    stubServer({ reads: [{ ...view(headId), kind }] });
+    renderEditor();
+
+    expect(await screen.findByRole('link', { name: t('editor.openOnWiki') })).toHaveAttribute('href', href);
+  });
+
+  it('does not send content the contract rejects', async () => {
+    const server = stubServer({ reads: [view(headId)] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.category') }), { target: { value: 'a/b' } });
+
+    fireEvent.click(publish());
+
+    expect(await screen.findByText(t('form.invalid'))).toBeInTheDocument();
+    expect(server.sent).toHaveLength(0);
+  });
+});

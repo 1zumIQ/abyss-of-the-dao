@@ -33,9 +33,9 @@ const nonNegativeSafeIntegerStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION,
   dataSchema: nonNegativeSafeIntegerSchema,
   persistedSchema: z.union([
+    createEnvelopeSchema(MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION, nonNegativeSafeIntegerSchema),
     legacyNonNegativeSafeIntegerStorageSchema,
     legacyJsonNonNegativeSafeIntegerStorageSchema,
-    createEnvelopeSchema(MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION, nonNegativeSafeIntegerSchema),
   ]),
   migrate: (persisted) => persisted.data,
 });
@@ -86,9 +86,6 @@ const modalNavigationSessionCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => {
     if (typeof persisted === 'string') {
       return { currentPath: persisted, pathStack: [persisted] };
-    }
-    if (persisted.schemaVersion === MODAL_NAVIGATION_SESSION_SCHEMA_VERSION) {
-      return persisted.data;
     }
     return {
       currentPath: persisted.currentPath,

@@ -1,0 +1,128 @@
+import 'server-only';
+
+import { randomUUID } from 'node:crypto';
+
+/** The raw query surface of the PGlite test database these fixtures write through. */
+type FixtureDatabase = Readonly<{
+  database: Readonly<{
+    query(sql: string, parameters?: unknown[]): Promise<Readonly<{ rows: unknown[] }>>;
+  }>;
+}>;
+
+/**
+ * Workshop source rows for Wiki tests. Call the inserts inside
+ * `withReplicaFixtureWrites`: they write only the columns these tests read.
+ */
+export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
+  const profileId = randomUUID();
+
+  function query(sql: string, parameters: unknown[] = []) {
+    return testDatabase.database.query(sql, parameters);
+  }
+
+  /** A real profile row, for operations that run with foreign keys enforced. */
+  async function insertProfile(name = 'Editor'): Promise<string> {
+    const id = randomUUID();
+    await query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id, last_known_username,
+        last_known_display_name, public_display_name
+      ) values ($1, $2, $3, $4, $4, $4)
+    `, [id, `subject-${id}`, `publisher-${id}`, name]);
+    return id;
+  }
+
+  async function insertPackage(slug: string, options: { withdrawn?: boolean } = {}): Promise<string> {
+    const packageRecordId = randomUUID();
+    await query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, created_by_profile_id, first_published_at,
+        deleted_at, deleted_by_profile_id, availability_revision,
+        created_at, availability_updated_at, updated_at
+      ) values ($1, 'dlc', $2, $3, $4, $5, $6, $7, $4, $4, $4)
+    `, [
+      packageRecordId, slug, profileId, '2026-01-01T00:00:00.000Z',
+      options.withdrawn ? '2026-01-01T00:00:00.000Z' : null,
+      options.withdrawn ? profileId : null,
+      options.withdrawn ? 1 : 0,
+    ]);
+    return packageRecordId;
+  }
+
+  async function insertRelease(
+    packageRecordId: string,
+    version: string,
+    entryIds: readonly string[],
+    options: { yanked?: boolean; kind?: 'worldbook' | 'character' | 'regex' } = {},
+  ): Promise<string> {
+    const releaseId = randomUUID();
+    await query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, tags, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length, signature_algorithm,
+        signing_key_id, trust_domain, artifact_object_id, published_at,
+        yanked_at, yanked_by_profile_id, availability_updated_at
+      ) values (
+        $1, $2, $3, $4, 'hash', $5, $6, 'Summary', '{}', 'preview', '{}'::jsonb,
+        'hash', 1, 'Ed25519', 'key', 'preview', $7, $8, $9, $10, $8
+      )
+    `, [
+      releaseId, randomUUID(), randomUUID(), packageRecordId, version, `Pack ${version}`,
+      randomUUID(), '2026-02-01T00:00:00.000Z',
+      options.yanked ? '2026-02-01T00:00:00.000Z' : null,
+      options.yanked ? profileId : null,
+    ]);
+    const kind = options.kind ?? 'worldbook';
+    const directory = kind === 'regex' ? 'regex' : `${kind}s`;
+    for (const [ordinal, entryId] of entryIds.entries()) {
+      await query(`
+        insert into workshop_package_release_entries (
+          release_id, package_record_id, entry_id, kind, order_group, ordinal,
+          archive_path, default_enabled, content_hash, byte_length
+        ) values ($1, $2, $3, $4, $5, $6, $7, true, 'hash', 1)
+      `, [
+        releaseId, packageRecordId, entryId, kind, kind === 'regex' ? 'regex' : 'worldbook',
+        ordinal, `${directory}/entry_${entryId}.json`,
+      ]);
+    }
+    return releaseId;
+  }
+
+  async function insertEntry(packageRecordId: string): Promise<string> {
+    const entryId = randomUUID();
+    await query(
+      'insert into workshop_package_entry_identities (entry_id, package_record_id) values ($1, $2)',
+      [entryId, packageRecordId],
+    );
+    return entryId;
+  }
+
+  /** Selects a new human revision as the entry's head, with a placeholder document. */
+  async function selectRevision(
+    entryId: string,
+    sourceReleaseId: string,
+    visibility: 'listed' | 'hidden' = 'listed',
+  ): Promise<string> {
+    const revisionId = randomUUID();
+    await query(
+      'insert into workshop_wiki_entries (entry_id) values ($1) on conflict do nothing',
+      [entryId],
+    );
+    await query(`
+      insert into workshop_wiki_entry_revisions (
+        revision_id, entry_id, source_release_id, document, content_author,
+        content_author_profile_id, actor_profile_id, visibility
+      ) values ($1, $2, $3, $4::jsonb, 'human', $5, $5, $6)
+    `, [revisionId, entryId, sourceReleaseId, JSON.stringify({ revisionId }), profileId, visibility]);
+    await query(
+      'update workshop_wiki_entries set head_revision_id = $1 where entry_id = $2',
+      [revisionId, entryId],
+    );
+    return revisionId;
+  }
+
+  return { query, insertProfile, insertPackage, insertRelease, insertEntry, selectRevision };
+}
+
+export type WikiSourceFixtures = ReturnType<typeof wikiSourceFixtures>;

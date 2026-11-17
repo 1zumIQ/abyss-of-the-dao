@@ -4,7 +4,6 @@ import {
   and,
   asc,
   eq,
-  exists,
   gt,
   inArray,
   isNull,
@@ -23,22 +22,26 @@ import {
   publicationCleanupReprocessAuditCodec,
   scriptReviewReportCleanupReprocessAuditCodec,
   uploadExpiryReprocessAuditCodec,
-  workshopPrivateObjectCleanupItemSchemaV1,
-  workshopPrivateObjectCleanupReadModelSchemaV1,
-  workshopPublicationCleanupItemSchemaV1,
-  workshopPublicationCleanupReadModelSchemaV1,
-  workshopScriptReviewReportCleanupItemSchemaV1,
-  workshopScriptReviewReportCleanupReadModelSchemaV1,
+  workshopPrivateObjectCleanupItemSchemaV2,
+  workshopPrivateObjectCleanupReadModelSchemaV2,
+  workshopPublicationCleanupItemSchemaV2,
+  workshopPublicationCleanupReadModelSchemaV2,
+  workshopScriptReviewReportCleanupItemSchemaV2,
+  workshopScriptReviewReportCleanupReadModelSchemaV2,
   workshopUploadCleanupItemSchemaV1,
   workshopUploadCleanupReadModelSchemaV1,
   type ListWorkshopPrivateObjectCleanupQueryV1,
   type ListWorkshopPublicationCleanupQueryV1,
   type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
-  type WorkshopPrivateObjectCleanupItemV1,
-  type WorkshopPublicationCleanupItemV1,
-  type WorkshopScriptReviewReportCleanupItemV1,
+  type WorkshopPrivateObjectCleanupItemV2,
+  type WorkshopPublicationCleanupItemV2,
+  type WorkshopScriptReviewReportCleanupItemV2,
   type WorkshopUploadCleanupItemV1,
+  type WorkshopUploadCleanupReprocessViewV1,
+  type WorkshopPrivateObjectCleanupReprocessViewV2,
+  type WorkshopPublicationCleanupReprocessViewV2,
+  type WorkshopScriptReviewReportCleanupReprocessViewV2,
 } from '@daoyuan/workshop-governance/administration/domain';
 import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
 import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
@@ -53,9 +56,9 @@ import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/clea
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
-  workshopBlobCleanupItems,
   workshopCleanupOutbox,
   workshopImageUploadIntents,
+  workshopPackageReleases,
   workshopPackages,
   workshopPrivateImageObjects,
   workshopPublisherProfiles,
@@ -93,8 +96,6 @@ export type WorkshopScriptReviewReportCleanupOverduePackage = Readonly<{
   /** The package's oldest pending retry time, at millisecond precision. */
   plannedAt: Date;
   pendingReportCount: number;
-  /** The highest failed-execution count among the pending reports. */
-  failureCount: number;
   /** When a pending report last failed, or null before any failure. */
   latestFailureAt: Date | null;
   /** The code of that latest failure. */
@@ -128,8 +129,11 @@ type PublicationFailureDecoder = WorkshopCleanupAdministrationCollaborators['dec
 
 const RECONCILIATION_WINDOW_MS = 2 * 60 * 60 * 1_000;
 
-/** The deleted package has no name left, so every issue shares one title. */
-const SCRIPT_REVIEW_REPORT_CLEANUP_TITLE = 'Script analysis reports of deleted content';
+/** The deleted package has no name left, so every reprocess reply shares one title. */
+const SCRIPT_REVIEW_REPORT_REPROCESS_TITLE = {
+  linked: () => 'Script analysis reports of deleted content',
+  unlinked: 'Script analysis reports of deleted content',
+} as const;
 
 function notFound(): WorkshopCleanupAdministrationError {
   return new WorkshopCleanupAdministrationError(
@@ -179,45 +183,13 @@ function privateObjectPlannedAt() {
   return sql<Date>`date_trunc('milliseconds', case
     when ${workshopPrivateImageObjects.state} = 'active'
       then ${workshopPrivateImageObjects.unreferencedAt}
-    else ${workshopPrivateImageObjects.deleteNextAttemptAt}
+    else ${workshopPrivateImageObjects.pendingDeleteAt}
   end)`.mapWith(workshopPrivateImageObjects.updatedAt);
 }
 
-function failedPublicationItemDueAt() {
-  return sql<Date>`(
-    select min(case
-      when ${workshopBlobCleanupItems.status} in ('pending', 'deleting')
-        then ${workshopBlobCleanupItems.updatedAt}
-      else ${workshopBlobCleanupItems.nextAttemptAt}
-    end)
-    from ${workshopBlobCleanupItems}
-    where ${workshopBlobCleanupItems.cleanupBatchId}
-      = ${workshopBlobCleanupBatches.cleanupBatchId}
-      and (
-        ${workshopBlobCleanupItems.status} in ('pending', 'deleting')
-        or (${workshopBlobCleanupItems.status} = 'failed'
-          and ${workshopBlobCleanupItems.nextAttemptAt} is not null)
-      )
-  )`.mapWith(workshopBlobCleanupItems.updatedAt);
-}
-
 function publicationPlannedAt() {
-  const failedItemDueAt = failedPublicationItemDueAt();
-  return sql<Date>`date_trunc('milliseconds', case
-    when ${workshopBlobCleanupBatches.status} = 'waiting_for_workflows'
-      then ${workshopBlobCleanupBatches.updatedAt} + interval '1 minute'
-    when ${workshopBlobCleanupBatches.status} = 'pending'
-      then ${workshopBlobCleanupBatches.updatedAt}
-    when ${workshopBlobCleanupBatches.status} = 'running'
-      then ${workshopBlobCleanupBatches.updatedAt} + interval '5 minutes'
-    else greatest(
-      ${workshopBlobCleanupBatches.updatedAt} + interval '1 minute',
-      coalesce(
-        ${failedItemDueAt},
-        ${workshopBlobCleanupBatches.updatedAt} + interval '1 minute'
-      )
-    )
-  end)`.mapWith(workshopBlobCleanupBatches.updatedAt);
+  return sql<Date>`date_trunc('milliseconds', ${workshopBlobCleanupBatches.requestedAt})`
+    .mapWith(workshopBlobCleanupBatches.requestedAt);
 }
 
 function uploadIssueConditions(
@@ -247,10 +219,6 @@ function privateObjectIssueConditions(
     isNull(workshopPrivateImageObjects.quotaReleasedAt),
     lte(plannedAt, now),
     or(
-      isNull(workshopPrivateImageObjects.deleteLeaseExpiresAt),
-      lte(workshopPrivateImageObjects.deleteLeaseExpiresAt, now),
-    ),
-    or(
       and(
         eq(workshopPrivateImageObjects.state, 'active'),
         inArray(workshopImageUploadIntents.state, ['attached', 'expired']),
@@ -259,32 +227,16 @@ function privateObjectIssueConditions(
       ),
       and(
         eq(workshopPrivateImageObjects.state, 'pending_delete'),
-        sql`${workshopPrivateImageObjects.deleteNextAttemptAt} is not null`,
+        sql`${workshopPrivateImageObjects.pendingDeleteAt} is not null`,
       ),
     ),
   );
 }
 
 function publicationIssueConditions(
-  transaction: WorkshopDatabaseTransaction,
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
 ) {
-  const dueFailedItem = exists(
-    transaction.select({ value: sql`1` }).from(workshopBlobCleanupItems).where(and(
-      eq(
-        workshopBlobCleanupItems.cleanupBatchId,
-        workshopBlobCleanupBatches.cleanupBatchId,
-      ),
-      or(
-        inArray(workshopBlobCleanupItems.status, ['pending', 'deleting']),
-        and(
-          eq(workshopBlobCleanupItems.status, 'failed'),
-          sql`${workshopBlobCleanupItems.nextAttemptAt} is not null`,
-        ),
-      ),
-    )),
-  );
   return and(
     eq(workshopBlobCleanupBatches.environment, environment),
     lte(publicationPlannedAt(), overdueCutoff(now)),
@@ -292,33 +244,111 @@ function publicationIssueConditions(
       inArray(workshopBlobCleanupBatches.status, [
         'waiting_for_workflows',
         'pending',
-        'running',
       ]),
       and(
         eq(workshopBlobCleanupBatches.status, 'failed'),
         sql`${workshopBlobCleanupBatches.failureEnvelope}
           #>> '{data,retryable}' = 'true'`,
-        dueFailedItem,
       ),
     ),
   );
 }
 
-type UploadIssueRow = Readonly<{
+/**
+ * The work and account columns every lane reads: the package, its latest release's display name,
+ * and the owning account's last known name and username.
+ */
+function issueOwnerColumns() {
+  return {
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    workTitle: sql<string | null>`(
+      select ${workshopPackageReleases.displayName}
+      from ${workshopPackageReleases}
+      where ${workshopPackageReleases.packageRecordId} = ${workshopPackages.packageRecordId}
+      order by ${workshopPackageReleases.publishedAt} desc, ${workshopPackageReleases.releaseId} desc
+      limit 1
+    )`,
+    publisherId: workshopPublisherProfiles.publisherId,
+    publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
+    publisherUsername: workshopPublisherProfiles.lastKnownUsername,
+  } as const;
+}
+
+type IssueOwnerRow = Readonly<{
+  packageRecordId: string | null;
+  packageId: string | null;
+  workTitle: string | null;
+  publisherId: string | null;
+  publisherDisplayName: string | null;
+  publisherUsername: string | null;
+}>;
+
+function issueOwners(row: IssueOwnerRow) {
+  if (
+    row.publisherId !== null
+    && (row.publisherDisplayName === null || row.publisherUsername === null)
+  ) {
+    throw integrityFailure('Cleanup item publisher profile is incomplete');
+  }
+  return {
+    work: row.packageRecordId === null || row.packageId === null ? null : {
+      packageRecordId: row.packageRecordId,
+      packageId: row.packageId,
+      title: row.workTitle,
+    },
+    publisher: row.publisherId === null ? null : {
+      publisherId: row.publisherId,
+      displayName: row.publisherDisplayName!,
+      username: row.publisherUsername!,
+    },
+  };
+}
+
+/**
+ * The shipped item shape a reprocess reply carries back: an English title naming the package ID,
+ * and the package ID and publisher name as raw labels.
+ */
+function reprocessView<Item extends Readonly<{
+  work: Readonly<{ packageId: string }> | null;
+  publisher: Readonly<{ displayName: string }> | null;
+}>>(
+  item: Item,
+  title: Readonly<{ linked: (packageId: string) => string; unlinked: string }>,
+) {
+  const { work, publisher, ...progress } = item;
+  return {
+    ...progress,
+    title: work ? title.linked(work.packageId) : title.unlinked,
+    packageLabel: work?.packageId ?? null,
+    publisherLabel: publisher?.displayName ?? null,
+  };
+}
+
+const UPLOAD_REPROCESS_TITLE = {
+  linked: (packageId: string) => `Image upload for ${packageId}`,
+  unlinked: 'Image upload without a linked package',
+} as const;
+const PRIVATE_OBJECT_REPROCESS_TITLE = {
+  linked: (packageId: string) => `Private resource for ${packageId}`,
+  unlinked: 'Private resource without a linked package',
+} as const;
+const PUBLICATION_REPROCESS_TITLE = {
+  linked: (packageId: string) => `Published resource for ${packageId}`,
+  unlinked: 'Published resource for a removed package',
+} as const;
+
+type UploadIssueRow = IssueOwnerRow & Readonly<{
   uploadIntentId: string;
   state: string;
   plannedAt: Date;
-  packageId: string | null;
-  publisherLabel: string | null;
   outboxId: string | null;
 }>;
 
 function projectUploadIssue(row: UploadIssueRow, now: Date): WorkshopUploadCleanupItemV1 {
   return workshopUploadCleanupItemSchemaV1.parse({
     uploadIntentId: row.uploadIntentId,
-    title: row.packageId ? `Image upload for ${row.packageId}` : 'Image upload without a linked package',
-    packageLabel: row.packageId,
-    publisherLabel: row.publisherLabel,
+    ...issueOwners(row),
     state: row.state,
     plannedAt: row.plannedAt.toISOString(),
     overdueMilliseconds: Math.max(0, now.getTime() - row.plannedAt.getTime()),
@@ -326,47 +356,38 @@ function projectUploadIssue(row: UploadIssueRow, now: Date): WorkshopUploadClean
   });
 }
 
-type PrivateObjectIssueRow = Readonly<{
+type PrivateObjectIssueRow = IssueOwnerRow & Readonly<{
   privateObjectId: string;
   state: string;
   plannedAt: Date;
   updatedAt: Date;
-  attemptCount: number;
   failureCode: string | null;
-  packageId: string | null;
-  publisherLabel: string | null;
   outboxId: string | null;
 }>;
 
 function projectPrivateObjectIssue(
   row: PrivateObjectIssueRow,
   now: Date,
-): WorkshopPrivateObjectCleanupItemV1 {
-  return workshopPrivateObjectCleanupItemSchemaV1.parse({
+): WorkshopPrivateObjectCleanupItemV2 {
+  return workshopPrivateObjectCleanupItemSchemaV2.parse({
     privateObjectId: row.privateObjectId,
-    title: row.packageId ? `Private resource for ${row.packageId}` : 'Private resource without a linked package',
-    packageLabel: row.packageId,
-    publisherLabel: row.publisherLabel,
+    ...issueOwners(row),
     state: row.state,
     plannedAt: row.plannedAt.toISOString(),
     overdueMilliseconds: Math.max(0, now.getTime() - row.plannedAt.getTime()),
-    latestAttemptAt: row.attemptCount > 0 ? row.updatedAt.toISOString() : null,
-    attemptCount: row.attemptCount,
+    latestFailureAt: row.failureCode !== null ? row.updatedAt.toISOString() : null,
     failureSummary: safeFailureCode(row.failureCode),
     scheduling: row.outboxId !== null,
   });
 }
 
-type PublicationIssueRow = Readonly<{
+type PublicationIssueRow = IssueOwnerRow & Readonly<{
   cleanupBatchId: string;
   state: string;
   plannedAt: Date;
-  latestAttemptAt: Date | null;
-  attemptCount: number;
+  latestFailureAt: Date | null;
   failureEnvelope: unknown | null;
   failureHash: string | null;
-  packageId: string | null;
-  publisherLabel: string | null;
   outboxId: string | null;
 }>;
 
@@ -390,22 +411,19 @@ function projectPublicationIssue(
   decodePublicationFailure: PublicationFailureDecoder,
   row: PublicationIssueRow,
   now: Date,
-): WorkshopPublicationCleanupItemV1 {
+): WorkshopPublicationCleanupItemV2 {
   const failure = decodePublicationFailureEvidence(
     decodePublicationFailure,
     row.failureEnvelope,
     row.failureHash,
   );
-  return workshopPublicationCleanupItemSchemaV1.parse({
+  return workshopPublicationCleanupItemSchemaV2.parse({
     cleanupBatchId: row.cleanupBatchId,
-    title: row.packageId ? `Published resource for ${row.packageId}` : 'Published resource for a removed package',
-    packageLabel: row.packageId,
-    publisherLabel: row.publisherLabel,
+    ...issueOwners(row),
     state: row.state,
     plannedAt: row.plannedAt.toISOString(),
     overdueMilliseconds: Math.max(0, now.getTime() - row.plannedAt.getTime()),
-    latestAttemptAt: row.latestAttemptAt?.toISOString() ?? null,
-    attemptCount: row.attemptCount,
+    latestFailureAt: row.latestFailureAt?.toISOString() ?? null,
     failureSummary: failure?.data.safeMessage ?? null,
     scheduling: row.outboxId !== null,
   });
@@ -423,8 +441,7 @@ async function queryUploadIssues(
     uploadIntentId: workshopImageUploadIntents.uploadIntentId,
     state: workshopImageUploadIntents.state,
     plannedAt,
-    packageId: workshopPackages.packageId,
-    publisherLabel: workshopPublisherProfiles.publicDisplayName,
+    ...issueOwnerColumns(),
     outboxId: workshopCleanupOutbox.outboxId,
   }).from(workshopImageUploadIntents).leftJoin(
     workshopPackages,
@@ -483,10 +500,8 @@ async function queryPrivateObjectIssues(
     state: workshopPrivateImageObjects.state,
     plannedAt,
     updatedAt: workshopPrivateImageObjects.updatedAt,
-    attemptCount: workshopPrivateImageObjects.deleteAttemptCount,
     failureCode: workshopPrivateImageObjects.deleteFailureCode,
-    packageId: workshopPackages.packageId,
-    publisherLabel: workshopPublisherProfiles.publicDisplayName,
+    ...issueOwnerColumns(),
     outboxId: workshopCleanupOutbox.outboxId,
   }).from(workshopPrivateImageObjects).leftJoin(
     workshopImageUploadIntents,
@@ -531,7 +546,7 @@ async function queryPrivateObjectIssues(
   const page = rows.slice(0, query.limit).map((row) => (
     projectPrivateObjectIssue(row, now)
   ));
-  return workshopPrivateObjectCleanupReadModelSchemaV1.parse({
+  return workshopPrivateObjectCleanupReadModelSchemaV2.parse({
     items: page,
     nextCursor: rows.length > query.limit && page.length > 0 ? {
       plannedAt: page[page.length - 1]!.plannedAt,
@@ -553,20 +568,10 @@ async function queryPublicationIssues(
     cleanupBatchId: workshopBlobCleanupBatches.cleanupBatchId,
     state: workshopBlobCleanupBatches.status,
     plannedAt,
-    latestAttemptAt: sql<Date | null>`case
-      when ${workshopBlobCleanupBatches.startedAt} is null then null
-      else ${workshopBlobCleanupBatches.updatedAt}
-    end`.mapWith(workshopBlobCleanupBatches.updatedAt),
-    attemptCount: sql<number>`coalesce((
-      select max(${workshopBlobCleanupItems.attemptCount})
-      from ${workshopBlobCleanupItems}
-      where ${workshopBlobCleanupItems.cleanupBatchId}
-        = ${workshopBlobCleanupBatches.cleanupBatchId}
-    ), 0)::integer`,
+    latestFailureAt: workshopBlobCleanupBatches.finishedAt,
     failureEnvelope: workshopBlobCleanupBatches.failureEnvelope,
     failureHash: workshopBlobCleanupBatches.failureHash,
-    packageId: workshopPackages.packageId,
-    publisherLabel: workshopPublisherProfiles.publicDisplayName,
+    ...issueOwnerColumns(),
     outboxId: workshopCleanupOutbox.outboxId,
   }).from(workshopBlobCleanupBatches).leftJoin(
     workshopPackages,
@@ -587,7 +592,7 @@ async function queryPublicationIssues(
       ),
     ),
   ).where(and(
-    publicationIssueConditions(transaction, environment, now),
+    publicationIssueConditions(environment, now),
     cleanupBatchId
       ? eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId)
       : undefined,
@@ -605,7 +610,7 @@ async function queryPublicationIssues(
   const page = rows.slice(0, query.limit).map((row) => (
     projectPublicationIssue(decodePublicationFailure, row, now)
   ));
-  return workshopPublicationCleanupReadModelSchemaV1.parse({
+  return workshopPublicationCleanupReadModelSchemaV2.parse({
     items: page,
     nextCursor: rows.length > query.limit && page.length > 0 ? {
       plannedAt: page[page.length - 1]!.plannedAt,
@@ -618,17 +623,15 @@ function projectScriptReviewReportIssue(
   row: WorkshopScriptReviewReportCleanupOverduePackage,
   scheduling: boolean,
   now: Date,
-): WorkshopScriptReviewReportCleanupItemV1 {
-  return workshopScriptReviewReportCleanupItemSchemaV1.parse({
+): WorkshopScriptReviewReportCleanupItemV2 {
+  return workshopScriptReviewReportCleanupItemSchemaV2.parse({
     packageRecordId: row.packageRecordId,
-    title: SCRIPT_REVIEW_REPORT_CLEANUP_TITLE,
-    packageLabel: null,
-    publisherLabel: null,
+    work: null,
+    publisher: null,
     state: 'pending',
     plannedAt: row.plannedAt.toISOString(),
     overdueMilliseconds: Math.max(0, now.getTime() - row.plannedAt.getTime()),
-    latestAttemptAt: row.latestFailureAt?.toISOString() ?? null,
-    attemptCount: row.failureCount,
+    latestFailureAt: row.latestFailureAt?.toISOString() ?? null,
     failureSummary: safeFailureCode(row.failureCode),
     pendingReportCount: row.pendingReportCount,
     scheduling,
@@ -681,7 +684,7 @@ async function queryScriptReviewReportIssues(
     scheduled.has(row.packageRecordId),
     now,
   ));
-  return workshopScriptReviewReportCleanupReadModelSchemaV1.parse({
+  return workshopScriptReviewReportCleanupReadModelSchemaV2.parse({
     items: page,
     nextCursor: rows.length > query.limit && page.length > 0 ? {
       plannedAt: page[page.length - 1]!.plannedAt,
@@ -704,7 +707,7 @@ export async function readOldestOverduePrivateObjectCleanupIssue(
   transaction: WorkshopDatabaseTransaction,
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
-): Promise<WorkshopPrivateObjectCleanupItemV1 | null> {
+): Promise<WorkshopPrivateObjectCleanupItemV2 | null> {
   return (await queryPrivateObjectIssues(transaction, environment, now, singleIssue)).items[0] ?? null;
 }
 
@@ -713,7 +716,7 @@ export async function readOldestOverduePublicationCleanupIssue(
   transaction: WorkshopDatabaseTransaction,
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
-): Promise<WorkshopPublicationCleanupItemV1 | null> {
+): Promise<WorkshopPublicationCleanupItemV2 | null> {
   return (await queryPublicationIssues(
     decodePublicationFailure,
     transaction,
@@ -727,8 +730,56 @@ export async function readOldestOverdueScriptReviewReportCleanupIssue(
   readers: WorkshopScriptReviewReportCleanupCollaborators,
   transaction: WorkshopDatabaseTransaction,
   now: Date,
-): Promise<WorkshopScriptReviewReportCleanupItemV1 | null> {
+): Promise<WorkshopScriptReviewReportCleanupItemV2 | null> {
   return (await queryScriptReviewReportIssues(readers, transaction, now, singleIssue)).items[0] ?? null;
+}
+
+/**
+ * The stalled items across the four cleanup lanes, by the conditions their lists use, reading at
+ * most `limit` from all of them together; the navigation rail shows the total beside Cleanup.
+ */
+export async function countStalledCleanupIssues(
+  readers: Pick<
+    WorkshopScriptReviewReportCleanupCollaborators,
+    'listOverdueScriptReviewReportCleanupPackages'
+  >,
+  transaction: WorkshopDatabaseTransaction,
+  environment: WorkshopCleanupAdministrationEnvironment,
+  now: Date,
+  limit: number,
+): Promise<number> {
+  let count = (await transaction.select({ id: workshopImageUploadIntents.uploadIntentId })
+    .from(workshopImageUploadIntents)
+    .where(uploadIssueConditions(environment, now))
+    .limit(limit)).length;
+  if (count < limit) {
+    count += (await transaction.select({ id: workshopPrivateImageObjects.privateObjectId })
+      .from(workshopPrivateImageObjects)
+      .leftJoin(
+        workshopImageUploadIntents,
+        eq(
+          workshopImageUploadIntents.uploadIntentId,
+          workshopPrivateImageObjects.sourceUploadIntentId,
+        ),
+      )
+      .where(privateObjectIssueConditions(environment, now))
+      .limit(limit - count)).length;
+  }
+  if (count < limit) {
+    count += (await transaction.select({ id: workshopBlobCleanupBatches.cleanupBatchId })
+      .from(workshopBlobCleanupBatches)
+      .where(publicationIssueConditions(environment, now))
+      .limit(limit - count)).length;
+  }
+  if (count < limit) {
+    count += (await readers.listOverdueScriptReviewReportCleanupPackages(transaction, {
+      cutoff: overdueCutoff(now),
+      cursor: null,
+      limit: limit - count,
+      packageRecordId: null,
+    })).length;
+  }
+  return Math.min(count, limit);
 }
 
 type AuditExpectation = Readonly<
@@ -1006,7 +1057,9 @@ export function createDrizzleCleanupAdministrationPersistence(
           record.now,
           singleIssue,
           uploadIntentId,
-        )).items[0],
+        )).items.map((item): WorkshopUploadCleanupReprocessViewV1 => (
+          reprocessView(item, UPLOAD_REPROCESS_TITLE)
+        ))[0],
         schedule: (outboxId) => scheduleAssetExpiryCleanup(transaction, {
           outboxId,
           uploadIntentId,
@@ -1070,7 +1123,9 @@ export function createDrizzleCleanupAdministrationPersistence(
           record.now,
           singleIssue,
           privateObjectId,
-        )).items[0],
+        )).items.map((item): WorkshopPrivateObjectCleanupReprocessViewV2 => (
+          reprocessView(item, PRIVATE_OBJECT_REPROCESS_TITLE)
+        ))[0],
         schedule: (outboxId) => scheduleAssetGcCleanup(transaction, {
           outboxId,
           privateObjectId,
@@ -1128,7 +1183,9 @@ export function createDrizzleCleanupAdministrationPersistence(
           record.now,
           singleIssue,
           cleanupBatchId,
-        )).items[0],
+        )).items.map((item): WorkshopPublicationCleanupReprocessViewV2 => (
+          reprocessView(item, PUBLICATION_REPROCESS_TITLE)
+        ))[0],
         schedule: (outboxId) => schedulePublicationCleanup(transaction, {
           outboxId,
           cleanupBatchId,
@@ -1167,7 +1224,9 @@ export function createDrizzleCleanupAdministrationPersistence(
           record.now,
           singleIssue,
           packageRecordId,
-        )).items[0],
+        )).items.map((item): WorkshopScriptReviewReportCleanupReprocessViewV2 => (
+          reprocessView(item, SCRIPT_REVIEW_REPORT_REPROCESS_TITLE)
+        ))[0],
         schedule: (outboxId) => scheduleScriptReviewReportCleanup(transaction, {
           outboxId,
           packageRecordId,

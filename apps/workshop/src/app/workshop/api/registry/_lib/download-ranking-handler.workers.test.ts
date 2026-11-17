@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registryPackageDownloadCountApiPath } from '@daoyuan/registry/domain';
-import { createRedisArtifactDownloadAuthority } from '@daoyuan/registry/server/artifact-download-metrics';
+import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/artifact-download-metrics';
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
 import { createWorkshopMaterializedRegistryRuntime } from '@daoyuan/registry/server/materialized/read-runtime';
 import { resolveWorkshopMaterializedRegistryConfiguration } from '@/platform/registry/materialized-runtime';
@@ -11,7 +11,7 @@ import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability';
+} from '@/platform/providers/cloudflare/observability-server';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 
 import { recordWorkflowSentryEvents } from '../../../../../../tooling/testing/workflow-sentry-transport';
@@ -106,16 +106,16 @@ function createPackageCountWorker(bucket: R2Bucket) {
     fetch: vi.fn(),
     currentPointerStore: () => createWorkshopBlobReadPlatform(r2Config).privateStore,
   });
-  const authority = createRedisArtifactDownloadAuthority({
+  const counts = createRedisArtifactDownloadCounts({
     environment: 'preview',
-    redis: { createScript: () => ({ eval: vi.fn() }) },
+    redis: { createScript: () => ({ execute: vi.fn() }) },
   });
   const handlers = createDownloadRankingHttpHandlers({
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     service: createDownloadRankingService({
       environment: 'preview',
-      loadRegistry: registry.loadSnapshot,
-      counts: authority.counts,
+      readCurrent: registry.readCurrent,
+      counts,
       cache: { get: async () => null, set: async () => undefined },
       background: { schedule: () => undefined },
     }),

@@ -5,6 +5,7 @@ import useSWRImmutable from 'swr/immutable';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
+  type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV2,
   reviewSubmissionSectionQuerySchemaV2,
@@ -14,6 +15,7 @@ import type {
 } from '@daoyuan/publication/domain/browser-transport';
 
 import {
+  getReviewDecisions,
   getReviewPublication,
   getReviewPublicationOperations,
   getReviewQueue,
@@ -30,11 +32,14 @@ export function reviewPublicationRefreshInterval(
   return status === 'pending' || status === 'running' ? 5_000 : 0;
 }
 
+/** Publication tasks refresh every five seconds while one of them is waiting or publishing. */
 export function reviewPublicationOperationsRefreshInterval(
-  operations: Readonly<{ items: readonly Readonly<{ status: string }>[] }> | undefined,
+  tasks: Readonly<{
+    items: readonly Readonly<{ operation: Readonly<{ status: string }> }>[];
+  }> | undefined,
 ): number {
-  return operations?.items.some(
-    (operation) => operation.status === 'pending' || operation.status === 'running',
+  return tasks?.items.some(
+    ({ operation }) => operation.status === 'pending' || operation.status === 'running',
   ) ? 5_000 : 0;
 }
 
@@ -44,14 +49,16 @@ const listOptions = Object.freeze({
   refreshInterval: reviewPublicationOperationsRefreshInterval,
 });
 
+/** `enabled: false` makes no request, so a reader the desk refused isn't asked for a second refusal. */
 export function useReviewPublicationOperations(
   query: WorkshopPublicationOperationsQuery,
+  { enabled = true }: Readonly<{ enabled?: boolean }> = {},
 ) {
   return useSWR<
     Awaited<ReturnType<typeof getReviewPublicationOperations>>,
     WorkshopDataError
   >(
-    reviewDataKeys.publicationOperations(query),
+    enabled ? reviewDataKeys.publicationOperations(query) : null,
     () => getReviewPublicationOperations(query),
     listOptions,
   );
@@ -64,6 +71,17 @@ export function useReviewQueue(query: ListReviewQueueQueryV1) {
   >(
     reviewDataKeys.queue(query),
     () => getReviewQueue(query),
+    { keepPreviousData: true },
+  );
+}
+
+export function useReviewDecisions(query: ListReviewDecisionsQueryV1) {
+  return useSWR<
+    Awaited<ReturnType<typeof getReviewDecisions>>,
+    WorkshopDataError
+  >(
+    reviewDataKeys.decisions(query),
+    () => getReviewDecisions(query),
     { keepPreviousData: true },
   );
 }

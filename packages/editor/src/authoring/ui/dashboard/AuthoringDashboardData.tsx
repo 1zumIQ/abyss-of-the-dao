@@ -1,7 +1,6 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { useState } from 'react';
 import useSWR from 'swr';
 
 import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
@@ -10,7 +9,6 @@ import { DataFailure } from '@daoyuan/workshop-client/shell/DataFailure';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import {
-  DEFAULT_AUTHORING_DASHBOARD_QUERY,
   type WorkshopAuthoringDashboardPageV1,
   type WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
@@ -20,6 +18,7 @@ import type { AuthoringDashboardInitialState } from '@daoyuan/editor/authoring/d
 import { authoringDataKeys } from '../data-keys';
 import { authoringDashboardRefreshInterval, AuthoringDashboard } from './AuthoringDashboard';
 import { messages } from './messages';
+import { useDashboardQueryState } from './use-dashboard-query-state';
 
 function initialStateMatchesAuthority(
   initial: AuthoringDashboardInitialState,
@@ -56,7 +55,7 @@ export function AuthoringDashboardData({
   const initialActive = initialStateMatchesAuthority(initial, snapshot);
   const authenticationRequired = snapshot.status === 'unauthenticated'
     || (initialActive && initial.kind === 'unauthenticated');
-  const [query, setQuery] = useState<WorkshopAuthoringDashboardQueryV1>(DEFAULT_AUTHORING_DASHBOARD_QUERY);
+  const [query, setQuery] = useDashboardQueryState();
   const requestQuery = query.query === query.query.trim().normalize('NFC')
     ? query
     : { ...query, query: query.query.trim().normalize('NFC') };
@@ -87,6 +86,8 @@ export function AuthoringDashboardData({
         error={failureError}
         forbiddenDescription={translateCopy('authoringdashboarddata.thisAccountCannotUseTheCreationCenter')}
         forbiddenTitle={translateCopy('authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions')}
+        // The dashboard's failure is the whole page.
+        headingLevel={1}
         onRetry={mutate}
         returnTo="/workshop/dashboard"
         scopeLabel={translateCopy('authoringdashboard.creationCenter')}
@@ -129,6 +130,7 @@ export function AuthoringDashboardData({
       description={translateCopy('authoringdashboarddata.thisRefreshFailedYouCanViewWorksButCreation')}
       legend={translateCopy('authoringdashboarddata.outdatedCreationDataRelatedActionsArePaused')}
       onRetry={mutate}
+      subject={translateCopy('authoringdashboarddata.staleSubject')}
     >
       <AuthoringDashboard
         dashboard={visibleDashboard}

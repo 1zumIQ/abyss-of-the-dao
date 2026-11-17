@@ -1,4 +1,4 @@
-import { defineApp } from '@daoyuan/ops-cli/app';
+import { defineApp } from '@daoyuan/app-manifest/declaration';
 
 /** The fan-out fixture's Production-only Worker. */
 export default defineApp({

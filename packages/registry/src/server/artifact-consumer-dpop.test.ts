@@ -1,13 +1,11 @@
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
-  createDpopProofReplayKey,
 } from '@daoyuan/auth/server/dpop-consumer';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   createArtifactConsumerDpopVerifier,
-  createArtifactDpopReplayPort,
 } from './artifact-consumer-dpop';
 import {
   ARTIFACT_PATH, ENVIRONMENT, MemoryReplayPort, NOW, SUBJECT, createRequest,
@@ -66,6 +64,7 @@ describe('Workshop artifact DPoP composition', () => {
   });
 
   it('fails closed when the shared Auth origin is unavailable', () => {
+    // A configuration failure carries no code; operators read this message.
     expect(() => createArtifactConsumerDpopVerifier({
       environment: {
         ...ENVIRONMENT,
@@ -73,75 +72,5 @@ describe('Workshop artifact DPoP composition', () => {
       },
       replay: new MemoryReplayPort(),
     })).toThrow('Artifact DPoP runtime is unavailable');
-  });
-});
-
-describe('Workshop artifact DPoP replay port', () => {
-  const claim = Object.freeze({
-    policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id,
-    jkt: 'j'.repeat(43),
-    proofId: 'p'.repeat(22),
-    ttlSeconds: 71,
-  });
-
-  it('uses the shared replay key and decodes the atomic Redis result', async () => {
-    const setIfAbsent = vi.fn()
-      .mockResolvedValueOnce('OK')
-      .mockResolvedValueOnce(null);
-    const replay = createArtifactDpopReplayPort({
-      environment: 'preview',
-      store: { setIfAbsent },
-    });
-
-    await expect(replay.claimProof(claim)).resolves.toBe(true);
-    await expect(replay.claimProof(claim)).resolves.toBe(false);
-    expect(setIfAbsent).toHaveBeenNthCalledWith(
-      1,
-      createDpopProofReplayKey('preview', claim),
-      '1',
-      71,
-    );
-  });
-
-  it('fails closed on malformed Redis output', async () => {
-    const replay = createArtifactDpopReplayPort({
-      environment: 'preview',
-      store: { setIfAbsent: vi.fn().mockResolvedValue('unexpected') },
-    });
-
-    await expect(replay.claimProof(claim)).rejects.toThrow();
-  });
-
-  it('rejects an invalid TTL before issuing a replay write', async () => {
-    const setIfAbsent = vi.fn().mockResolvedValue('OK');
-    const replay = createArtifactDpopReplayPort({
-      environment: 'preview',
-      store: { setIfAbsent },
-    });
-
-    await expect(replay.claimProof({ ...claim, ttlSeconds: 301 }))
-      .rejects.toThrow(TypeError);
-    expect(setIfAbsent).not.toHaveBeenCalled();
-  });
-
-  it('bounds a stalled replay claim by the shared Redis deadline', async () => {
-    vi.useFakeTimers();
-    try {
-      const replay = createArtifactDpopReplayPort({
-        environment: 'preview',
-        store: { setIfAbsent: () => new Promise(() => undefined) },
-      });
-      const pending = replay.claimProof(claim);
-      let settled = false;
-      void pending.finally(() => { settled = true; }).catch(() => undefined);
-
-      await vi.advanceTimersByTimeAsync(9_999);
-      expect(settled).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
-      await expect(pending).rejects.toThrow('Artifact Redis operation timed out');
-    } finally {
-      vi.clearAllTimers();
-      vi.useRealTimers();
-    }
   });
 });

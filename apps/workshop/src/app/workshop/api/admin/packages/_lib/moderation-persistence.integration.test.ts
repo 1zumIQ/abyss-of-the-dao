@@ -6,21 +6,23 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopModerationAuditCodec } from '@daoyuan/workshop-governance/moderation/domain';
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/snapshot-publication';
 import {
   createDrizzleRegistryPublicationPersistence,
+} from '@daoyuan/registry/server/publication/drizzle-persistence';
+import {
   registryPublicationFailureCodec,
   type RegistryAvailabilityGovernanceProducer,
-} from '@daoyuan/registry/server';
+} from '@daoyuan/registry/server/publication';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleWorkshopModerationPersistence } from '@daoyuan/workshop-governance/moderation/server/drizzle-persistence';
 import { listWorkshopPublishedPackages } from '@daoyuan/workshop-governance/moderation/server/package-governance';
@@ -67,7 +69,10 @@ const ids = {
   registryFailedRequest: '019b1022-8a8e-7a86-96e8-3d458ac39124',
   registryFailedSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac39125',
   registryFailedIndexObject: '019b1022-8a8e-7a86-96e8-3d458ac39126',
-  registryClaim: '019b1022-8a8e-7a86-96e8-3d458ac39127',
+  laterRelease: '019b1022-8a8e-7a86-96e8-3d458ac39127',
+  laterPublication: '019b1022-8a8e-7a86-96e8-3d458ac39128',
+  laterBuild: '019b1022-8a8e-7a86-96e8-3d458ac39129',
+  laterArtifactObject: '019b1022-8a8e-7a86-96e8-3d458ac3912a',
   mutationDelete: '019b1022-8a8e-7a86-96e8-3d458ac39201',
   mutationRestore: '019b1022-8a8e-7a86-96e8-3d458ac39202',
   mutationSecond: '019b1022-8a8e-7a86-96e8-3d458ac39203',
@@ -445,12 +450,9 @@ async function seedRegistryReleaseReservation(
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
         package_record_id, version, planned_release_id, status,
-        input_envelope, input_hash, lease_generation,
-        active_attempt_id, active_workflow_run_id, lease_acquired_at,
-        lease_renewed_at, lease_expires_at
+        input_envelope, input_hash, active_attempt_id
       ) values (
-        $1, $2, $3, $4, '1.0.0', $5, $6, $7::jsonb, $8, $9,
-        $10, $11, $12, $13, $14
+        $1, $2, $3, $4, '1.0.0', $5, $6, $7::jsonb, $8, $9
       )
     `, [
       ids.publication,
@@ -461,26 +463,19 @@ async function seedRegistryReleaseReservation(
       coreStatus,
       JSON.stringify(registryCoreInputEnvelope),
       hash,
-      state === 'running_ready' ? 1 : 0,
       state === 'running_ready' ? ids.decision : null,
-      state === 'running_ready' ? 'registry-reservation-test' : null,
-      state === 'running_ready' ? '2026-07-19T00:00:00Z' : null,
-      state === 'running_ready' ? '2026-07-19T00:01:00Z' : null,
-      state === 'running_ready' ? '2026-07-19T00:10:00Z' : null,
     ]);
     await database.query(`
       insert into workshop_registry_publication_requests (
         request_id, environment, trust_domain, kind, idempotency_key,
         package_record_id, release_publication_id, planned_release_id,
         source_availability_revision, source_changed_at, source_envelope,
-        source_hash, status, allocated_generation, attempt_count,
-        claim_token, claimed_by, lease_expires_at,
+        source_hash, status, allocated_generation,
         failure_envelope, failure_hash, completed_at, created_at, updated_at
       ) values (
         $1, 'preview', 'preview', 'release_published', $2,
         $3, $4, $5, 0, '2026-07-19T00:00:00Z', $6::jsonb,
-        $7, $8, $9, $10, $11, $12, $13,
-        $14::jsonb, $15, $16, '2026-07-19T00:00:00Z', $17
+        $7, $8, $9, $10::jsonb, $11, $12, '2026-07-19T00:00:00Z', $13
       )
     `, [
       requestId,
@@ -492,10 +487,6 @@ async function seedRegistryReleaseReservation(
       registryReleaseSourceHash,
       state === 'pending' ? 'pending' : state === 'running_ready' ? 'running' : 'failed',
       state === 'pending' ? null : generation,
-      state === 'pending' ? 0 : 1,
-      state === 'running_ready' ? ids.registryClaim : null,
-      state === 'running_ready' ? 'registry-worker' : null,
-      state === 'running_ready' ? '2026-07-19T02:00:00Z' : null,
       state === 'failed_failed' ? JSON.stringify(registryFailureEnvelope) : null,
       state === 'failed_failed' ? registryFailureHash : null,
       state === 'failed_failed' ? '2026-07-19T01:00:00Z' : null,
@@ -561,14 +552,13 @@ async function seedRegistryReleaseReservation(
     await database.query(`
       insert into workshop_registry_snapshots (
         snapshot_id, request_id, environment, trust_domain, generation,
-        source_hash, index_object_id, index_pathname, index_sha256,
-        index_byte_length, status, descriptor_envelope, descriptor_hash,
+        source_hash, index_object_id, status, descriptor_envelope, descriptor_hash,
         objects_verified_at, failed_at,
         failure_envelope, failure_hash, recorded_at, updated_at
       ) values (
-        $1, $2, 'preview', 'preview', $3, $4, $5, $6, $7, 512, $8,
-        $9::jsonb, $10, $11, $12,
-        $13::jsonb, $14, '2026-07-19T00:00:00Z', $15
+        $1, $2, 'preview', 'preview', $3, $4, $5, $6,
+        $7::jsonb, $8, $9, $10,
+        $11::jsonb, $12, '2026-07-19T00:00:00Z', $13
       )
     `, [
       snapshotId,
@@ -576,8 +566,6 @@ async function seedRegistryReleaseReservation(
       generation,
       registryReleaseSourceHash,
       indexObjectId,
-      indexPathname,
-      registryIndexHash,
       state === 'running_ready' ? 'ready' : 'failed',
       state === 'running_ready' ? JSON.stringify(descriptorEnvelope) : null,
       state === 'running_ready' ? canonicalHash(descriptorEnvelope) : null,
@@ -713,6 +701,7 @@ describe('Drizzle Workshop moderation persistence', () => {
   it('paginates MOD and ownerless DLC governance while preserving moderation CAS', async () => {
     const firstPage = await inTransaction((transaction) => (
       listWorkshopPublishedPackages(moderator, transaction, {
+        search: '',
         packageType: 'all',
         deletion: 'all',
         cursor: null,
@@ -724,16 +713,18 @@ describe('Drizzle Workshop moderation persistence', () => {
         packageRecordId: ids.dlcPackage,
         packageId: dlcPackageId,
         packageType: 'dlc',
-        ownerPublisherId: null,
+        title: 'Official',
+        publisherDisplayName: null,
         availability: 'available',
         availabilityRevision: 0,
         availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-        latestRelease: { version: '2.0.0' },
+        latestVersion: '2.0.0',
       }],
     });
     expect(firstPage.nextCursor).not.toBeNull();
     const secondPage = await inTransaction((transaction) => (
       listWorkshopPublishedPackages({ ...moderator, roles: ['admin'] }, transaction, {
+        search: '',
         packageType: 'all',
         deletion: 'all',
         cursor: firstPage.nextCursor,
@@ -744,7 +735,8 @@ describe('Drizzle Workshop moderation persistence', () => {
       expect.objectContaining({
         packageRecordId: ids.publishedPackage,
         packageType: 'mod',
-        ownerPublisherId,
+        title: 'Snow',
+        publisherDisplayName: 'Owner',
         availability: 'available',
         availabilityRevision: 0,
       }),
@@ -767,6 +759,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     ));
     const deletedOnly = await inTransaction((transaction) => (
       listWorkshopPublishedPackages(moderator, transaction, {
+        search: '',
         packageType: 'dlc',
         deletion: 'deleted',
         cursor: null,
@@ -778,7 +771,7 @@ describe('Drizzle Workshop moderation persistence', () => {
         packageRecordId: ids.dlcPackage,
         availability: 'withdrawn',
         availabilityRevision: 1,
-        deletedAt: deleted.mutation.state.deletedAt,
+        availabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
       }),
     ]);
 
@@ -813,6 +806,65 @@ describe('Drizzle Workshop moderation persistence', () => {
         },
       })
     ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
+  });
+
+  it('names works by their latest release and publisher and searches those names', async () => {
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        insert into workshop_package_releases (
+          release_id, release_publication_id, build_id, package_record_id,
+          content_hash, version, display_name, summary, tags, environment,
+          manifest_envelope, manifest_hash, manifest_byte_length,
+          signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+          published_at
+        ) values (
+          $1, $2, $3, $4, $5, '1.1.0', 'Peak 50%', 'Snow package',
+          array['story']::text[], 'preview',
+          '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+          $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
+          '2026-07-19T02:00:00Z'
+        )
+      `, [
+        ids.laterRelease,
+        ids.laterPublication,
+        ids.laterBuild,
+        ids.publishedPackage,
+        hash,
+        ids.laterArtifactObject,
+      ]);
+    });
+    const list = (search: string) => inTransaction((transaction) => (
+      listWorkshopPublishedPackages(moderator, transaction, {
+        search,
+        packageType: 'all',
+        deletion: 'all',
+        cursor: null,
+        limit: 10,
+      })
+    ));
+    expect((await list('')).items).toEqual([
+      expect.objectContaining({
+        packageId: dlcPackageId,
+        title: 'Official',
+        publisherDisplayName: null,
+        latestVersion: '2.0.0',
+        releaseCount: 1,
+      }),
+      expect.objectContaining({
+        packageId,
+        title: 'Peak 50%',
+        publisherDisplayName: 'Owner',
+        latestVersion: '1.1.0',
+        releaseCount: 2,
+      }),
+    ]);
+    const matches = async (search: string) => (await list(search)).items
+      .map((item) => item.packageId);
+    expect(await matches('PEAK')).toEqual([packageId]);
+    expect(await matches('owner')).toEqual([packageId]);
+    expect(await matches('daoyuan.off')).toEqual([dlcPackageId]);
+    expect(await matches('50%')).toEqual([packageId]);
+    expect(await matches('5_%')).toEqual([]);
   });
 
   it('soft-deletes and restores a published package with canonical audit history', async () => {

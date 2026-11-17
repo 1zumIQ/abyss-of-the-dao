@@ -3,6 +3,7 @@ import {
   type WorkshopActor,
   type WorkshopCapability,
 } from './contracts';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 const defaultPublisherCapabilities = new Set<WorkshopCapability>([
   'create_mod',
@@ -16,7 +17,6 @@ const moderatorCapabilities = new Set<WorkshopCapability>([
   'moderate_packages',
 ]);
 
-type WorkshopPackageType = 'dlc' | 'mod';
 type WorkshopOwnedModMutationCapability = Extract<
   WorkshopCapability,
   'edit_owned_mod' | 'submit_owned_mod'

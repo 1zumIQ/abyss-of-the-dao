@@ -10,7 +10,7 @@ import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@daoyuan/prev
 import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
 import type {
   LocalPreviewClosureBudgetNameV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/release-document-closure';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -25,28 +25,32 @@ import {
 } from '@daoyuan/workshop-client/browser/timers';
 
 import {
-  decodeWorkshopLocalPreviewDetailResponse,
-  encodeWorkshopLocalPreviewDetailRequest,
   createEmptyWorkshopPreviewWorkerProjection,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   mapWorkshopPreviewWorkerErrorCodeToFailure,
   mapLocalSnapshotDecodeErrorToWorkerFailure,
-  workshopPreviewWorkerCurrentViewStateSchema,
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequest,
-  type WorkshopLocalPreviewDetailResponse,
+  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
-  type WorkshopTavernApplyPlanWorkerResponseV1,
   readWorkshopWorkerErrorEvent,
   restoreWorkshopWorkerException,
-  type WorkshopWorkerExceptionV1,
+  type WorkshopWorkerException,
 } from '@daoyuan/previewer/worker/protocol';
+import {
+  decodeWorkshopLocalPreviewDetailResponse,
+  encodeWorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponse,
+} from '@daoyuan/previewer/worker/detail-protocol';
+import {
+  decodeWorkshopTavernApplyWorkerResponse,
+  encodeWorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyPlanWorkerResponse,
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
   WorkshopLocalPreviewDetailCancelledError,
   WorkshopLocalPreviewDetailError,
@@ -85,7 +89,7 @@ type WorkshopPreviewRegistryBytesV1 = Readonly<z.infer<
 >>;
 
 export type WorkshopTavernApplyPlanDraftV1 = Readonly<{
-  workerResponse: WorkshopTavernApplyPlanWorkerResponseV1;
+  workerResponse: WorkshopTavernApplyPlanWorkerResponse;
   registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
 }>;
 
@@ -277,7 +281,7 @@ type PendingLocalPreviewDetail = Readonly<{
 
 type PendingTavernApplyPlan = Readonly<{
   sessionRevision: number;
-  resolve(result: WorkshopTavernApplyPlanWorkerResponseV1): void;
+  resolve(result: WorkshopTavernApplyPlanWorkerResponse): void;
   reject(error: Error): void;
 }>;
 
@@ -324,7 +328,7 @@ function freezeTree<Value>(value: Value): Value {
 }
 
 function createEmptyState(): WorkshopPreviewWorkerViewState {
-  return freezeTree(workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return freezeTree(workshopPreviewWorkerViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -339,7 +343,7 @@ function createEmptyState(): WorkshopPreviewWorkerViewState {
 }
 
 function createEndedState(): WorkshopPreviewWorkerViewState {
-  return freezeTree(workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return freezeTree(workshopPreviewWorkerViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -400,7 +404,7 @@ function cardReadFailure(
 
 /** The Worker's exception chain, rebuilt in this realm as the error's cause. */
 function workerExceptionCause(
-  exception: WorkshopWorkerExceptionV1 | undefined,
+  exception: WorkshopWorkerException | undefined,
 ): ErrorOptions {
   return exception === undefined ? {} : { cause: restoreWorkshopWorkerException(exception) };
 }
@@ -760,7 +764,7 @@ export class WorkshopPreviewSession {
     }
     const requestId = this.#createAuxiliaryRequestId();
     const sessionRevision = this.#sessionRevision;
-    const completion = new Promise<WorkshopTavernApplyPlanWorkerResponseV1>(
+    const completion = new Promise<WorkshopTavernApplyPlanWorkerResponse>(
       (resolve, reject) => {
         this.#pendingTavernApplyPlans.set(requestId, {
           sessionRevision,
@@ -770,7 +774,7 @@ export class WorkshopPreviewSession {
       },
     );
     try {
-      this.#worker.postMessage(workshopTavernApplyWorkerRequestCodec.encode({
+      this.#worker.postMessage(encodeWorkshopTavernApplyWorkerRequest({
         source: 'daoyuan-workshop-tavern-apply-worker',
         type: 'create-apply-plan',
         requestId,
@@ -1249,7 +1253,7 @@ export class WorkshopPreviewSession {
       sessionRevision,
       actionId,
     } as WorkshopPreviewWorkerRequest);
-    const bytes = workerRequestBytes(request.data);
+    const bytes = workerRequestBytes(request);
     const pendingContext = {
       sessionRevision,
       actionId,
@@ -1302,7 +1306,7 @@ export class WorkshopPreviewSession {
     let detailDecodeError: unknown;
     try {
       const tavernResponse =
-        workshopTavernApplyWorkerResponseCodec.decode(input).data;
+        decodeWorkshopTavernApplyWorkerResponse(input);
       const pending = this.#pendingTavernApplyPlans.get(
         tavernResponse.requestId,
       );

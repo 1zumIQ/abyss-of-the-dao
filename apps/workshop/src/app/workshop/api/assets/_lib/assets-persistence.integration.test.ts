@@ -9,20 +9,18 @@ import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-pl
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
-  WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   type AttachNormalizedImageCommandV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopBlobPlatformPort } from '@daoyuan/blob/workshop';
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
@@ -47,7 +45,6 @@ const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37006';
 const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37007';
-const leaseId = '019b1022-8a8e-7a86-96e8-3d458ac37008';
 const assetId = '019b1022-8a8e-7a86-96e8-3d458ac3700a';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -247,7 +244,7 @@ describe('Editor and Assets attachment transactions', () => {
       schemaVersion: 1,
       data: {
         draftId, uploadIntentId: originalUpload.uploadIntentId, expectedRevision: 0,
-        operation: { kind: 'create', label: 'Cover', path: WORKSHOP_COVER_ASSET_PATH },
+        operation: { kind: 'create', label: 'Cover', path: WORKSHOP_DYMOD_COVER_ASSET_PATH },
       },
     }));
     const replacementUpload = await prepareReady(admin, await source('#801020'));
@@ -313,7 +310,6 @@ describe('Editor and Assets attachment transactions', () => {
       uploadIntentId,
       privateObjectId,
       '019b1022-8a8e-7a86-96e8-3d458ac37141',
-      leaseId,
       assetId,
       '019b1022-8a8e-7a86-96e8-3d458ac37142',
     ][Symbol.iterator]();
@@ -512,7 +508,7 @@ describe('Editor and Assets attachment transactions', () => {
         where i.upload_intent_id = $1
       `, [firstCoverUpload], { rowMode: 'object' })).resolves.toMatchObject({
         rows: [{
-          normalizer_version: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+          normalizer_version: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
           blur_data_url: expect.stringMatching(/^data:image\/webp;base64,/u),
         }],
       });
@@ -529,7 +525,7 @@ describe('Editor and Assets attachment transactions', () => {
             operation: {
               kind: 'create',
               label: 'Package 封面',
-              path: WORKSHOP_COVER_ASSET_PATH,
+              path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
             },
           },
         },

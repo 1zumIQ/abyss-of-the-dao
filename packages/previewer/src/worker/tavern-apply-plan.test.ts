@@ -7,7 +7,6 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -20,6 +19,7 @@ import {
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
   workshopCharacterPoolSupersededReplaceStrings,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernMarkerSourceVectorsV1,
@@ -35,37 +35,66 @@ import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fi
 
 import {
   createLocalPreviewActualStateV1,
+  deepFreezeLocalPreviewValue,
+} from '@daoyuan/previewer/domain/actual-state';
+import {
   applyLocalPreviewDirectSwitchActionV1,
+  createLocalPreviewProposalStateV1,
+  executeLocalPreviewProposalActionV1,
+  type LocalPreviewProposalStateV1,
+} from '@daoyuan/previewer/domain/proposal';
+import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
-  deepFreezeLocalPreviewValue,
-  createLocalPreviewProposalStateV1,
-  createLocalSnapshotFromWorkshopTavern,
-  executeLocalPreviewProposalActionV1,
-  evaluateLocalPreviewVerdictV1,
   synchronizeLocalPreviewPackageContentSwitchesV1,
-  type LocalCardManifestBindingV1,
-  type HydratedReleaseDocumentClosureV1,
   type LocalPreviewPackageContentStateV1,
-  type LocalPreviewProposalStateV1,
+} from '@daoyuan/previewer/domain/package-release-content';
+import {
+  createLocalSnapshotFromWorkshopTavern,
+} from '@daoyuan/previewer/domain/tavern-local-snapshot';
+import { evaluateLocalPreviewVerdictV1 } from '@daoyuan/previewer/domain/verdict';
+import {
+  type LocalCardManifestBindingV1,
   type LocalRegexImplementationGroupBindingV1,
+} from '@daoyuan/previewer/domain/card-manifest-binding';
+import {
+  type HydratedReleaseDocumentClosureV1,
+} from '@daoyuan/previewer/domain/release-document-closure';
+import {
   type InstalledPackageRecognitionV1,
-  type LocalSnapshotV1,
-} from '@daoyuan/previewer/domain';
+} from '@daoyuan/previewer/domain/installed-package-recognition';
+import { type LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   encodeRegistryCanonicalJson,
+  RegistryIndexSchemaVersion,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { releaseDocumentWireSchemaV3 } from '@daoyuan/domain/registry/release-document';
 import {
-  createWorkshopTavernApplyPlanDraft,
+  createWorkshopTavernApplyPlanDraft as createLogicalPlan,
+  createWorkshopTavernApplyPlanResponse,
   preflightWorkshopTavernApplySourceV1,
   WorkshopTavernApplyPlanFailure,
   workshopTavernApplyPlanRejectionV1,
 } from '@daoyuan/previewer/worker/tavern-apply-plan';
 
-import { workshopTavernApplyPlanErrorResponse } from '@daoyuan/previewer/worker/runtime-tavern-apply';
-import { workshopTavernApplyWorkerResponseCodec } from '@daoyuan/previewer/worker/tavern-apply-protocol';
+import {
+  respondToTavernApplyRequest,
+  WorkshopTavernApplyPreflight,
+  workshopTavernApplyPlanErrorResponse,
+} from '@daoyuan/previewer/worker/runtime-tavern-apply';
+import {
+  decodeWorkshopTavernApplyWorkerResponse,
+  encodeWorkshopTavernApplyWorkerResponse,
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+
+function createWorkshopTavernApplyPlanDraft(
+  input: Parameters<typeof createLogicalPlan>[0]
+    & Parameters<typeof createWorkshopTavernApplyPlanResponse>[0],
+) {
+  return createWorkshopTavernApplyPlanResponse(input, createLogicalPlan(input));
+}
 
 const SOURCE_COMPONENT_ID =
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
@@ -955,7 +984,7 @@ function planInput(
       },
     },
     index: {
-      schemaVersion: 5 as const,
+      schemaVersion: RegistryIndexSchemaVersion,
       openingDirectory: null,
       cardManifests: [input.manifest],
       packages: [],
@@ -2407,6 +2436,73 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(result.releaseDocuments).toHaveLength(1);
   });
 
+  it('reuses preflight across Save requests while transferring fresh evidence', () => {
+    const scenario = bodyPlanScenario();
+    const { input, release: { hydrated } } = scenario;
+    const bytes = hydrated.canonicalBytes;
+    let sizeReads = 0;
+    let byteCopies = 0;
+    const packageKey = `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`;
+    const packageContent = new Map([[packageKey, applyLocalPreviewPackageContentOperationV1(
+      scenario.packageContent,
+      { kind: 'restore-entry-original', entryId: BODY_WORLDBOOK_ENTRY_ID },
+    )]]);
+    const reportFailure = () => null;
+    const preflight = new WorkshopTavernApplyPreflight(reportFailure);
+    const state = {
+      ...input,
+      registry: { descriptor: input.descriptor, index: { current: input.index } },
+      evidenceClosure: {
+        ...input.evidenceClosure!,
+        releases: [{
+          ...hydrated,
+          get canonicalByteLength() { sizeReads++; return bytes.byteLength; },
+          get canonicalBytes() { byteCopies++; return bytes.slice(); },
+        }],
+      },
+      packageContent,
+      reportFailure,
+      readOnly: false,
+      latestRevision: 3,
+      createProjection: () => ({
+        ...createEmptyLocalPreviewProjectionV1(),
+        capabilities: { repair: false, tavernApply: { mode: 'source-target' as const } },
+      }),
+    };
+    const save = (requestId: string, sessionRevision = state.latestRevision) => {
+      const { response, transfer } = respondToTavernApplyRequest({
+        source: 'daoyuan-workshop-tavern-apply-worker',
+        type: 'create-apply-plan',
+        requestId,
+        sessionRevision,
+        snapshotId: input.snapshotId,
+      }, state, preflight);
+      return structuredClone(response, { transfer: [...transfer] });
+    };
+
+    expect(preflight.plan(state)).toBeNull();
+    expect(byteCopies).toBe(0);
+    expect(save('request_stale', 2)).toMatchObject({ type: 'error', code: 'snapshot-invalid' });
+    const first = save('request_first');
+    const retry = save('request_retry');
+    expect(first).toMatchObject({ type: 'apply-plan', requestId: 'request_first', sessionRevision: 3 });
+    expect(retry).toEqual({ ...first, requestId: 'request_retry' });
+    expect(retry.type === 'apply-plan' && retry.releaseDocuments[0]?.bytes).toEqual(bytes);
+    expect({ sizeReads, byteCopies }).toEqual({ sizeReads: 1, byteCopies: 2 });
+
+    packageContent.set(packageKey, scenario.packageContent);
+    expect(save('request_changed')).toMatchObject({
+      type: 'apply-plan',
+      releaseDocuments: [],
+      plan: { target: { packages: [expect.objectContaining({
+        entries: expect.arrayContaining([expect.objectContaining({
+          entryId: BODY_WORLDBOOK_ENTRY_ID,
+          body: { mode: 'preserve-current' },
+        })]),
+      })] } },
+    });
+  });
+
   it('describes only the recoverable physical source and restores missing ledger entries', () => {
     const scenario = bodyPlanScenario();
     const physicalRelease = scenario.input.recognition.releases[0]!;
@@ -2691,7 +2787,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         },
       },
       index: {
-        schemaVersion: 5,
+        schemaVersion: RegistryIndexSchemaVersion,
         openingDirectory: null,
         cardManifests: [base.manifest],
         packages: [release.indexPackage],
@@ -3893,14 +3989,14 @@ describe('Workshop Tavern apply plan failure evidence', () => {
     const failure = rejection(() => createWorkshopTavernApplyPlanDraft(
       preservedRegexScenario(LEDGER_REGEX_ID),
     ));
-    const encoded = workshopTavernApplyWorkerResponseCodec.encode(workshopTavernApplyPlanErrorResponse({
+    const encoded = encodeWorkshopTavernApplyWorkerResponse(workshopTavernApplyPlanErrorResponse({
       source: 'daoyuan-workshop-tavern-apply-worker',
       type: 'create-apply-plan',
       requestId: 'request_0123456789',
       snapshotId: 'snapshot_body_intent_plan',
       sessionRevision: 3,
     }, failure));
-    const { data } = workshopTavernApplyWorkerResponseCodec.decode(structuredClone(encoded));
+    const data = decodeWorkshopTavernApplyWorkerResponse(structuredClone(encoded));
 
     expect(data).toMatchObject({
       type: 'error',
@@ -3939,14 +4035,14 @@ describe('Workshop Tavern apply plan failure evidence', () => {
         orderDiffers: false,
       },
     });
-    const encoded = workshopTavernApplyWorkerResponseCodec.encode(workshopTavernApplyPlanErrorResponse({
+    const encoded = encodeWorkshopTavernApplyWorkerResponse(workshopTavernApplyPlanErrorResponse({
       source: 'daoyuan-workshop-tavern-apply-worker',
       type: 'create-apply-plan',
       requestId: 'request_0123456789',
       snapshotId: 'snapshot_body_intent_plan',
       sessionRevision: 3,
     }, failure));
-    const { data } = workshopTavernApplyWorkerResponseCodec.decode(structuredClone(encoded));
+    const data = decodeWorkshopTavernApplyWorkerResponse(structuredClone(encoded));
 
     expect(data).not.toHaveProperty('evidence');
     expect(data).toMatchObject({

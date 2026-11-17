@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  withReplicaFixtureWrites,
+  createWorkshopPGliteTestDatabase,
+} from '@daoyuan/database/testing/workshop/pglite';
+
+import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
+
+type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+
+import {
+  readWikiPublicationFingerprint,
+  readWikiPublicationSelections,
+} from '@daoyuan/wiki-authoring/server/publication-source';
+import { wikiSelectionFingerprint } from '../publication/projection';
+
+let testDatabase: WikiTestDatabase;
+let fixtures: WikiSourceFixtures;
+const insertPackage: WikiSourceFixtures['insertPackage'] = (...input) => fixtures.insertPackage(...input);
+const insertRelease: WikiSourceFixtures['insertRelease'] = (...input) => fixtures.insertRelease(...input);
+const insertEntry: WikiSourceFixtures['insertEntry'] = (...input) => fixtures.insertEntry(...input);
+const selectRevision: WikiSourceFixtures['selectRevision'] = (...input) => fixtures.selectRevision(...input);
+function query(sql: string, parameters: unknown[] = []) {
+  return testDatabase.database.query(sql, parameters);
+}
+
+function read() {
+  return testDatabase.execute(readWikiPublicationSelections);
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  fixtures = wikiSourceFixtures(testDatabase);
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+describe('readWikiPublicationSelections', () => {
+  it('returns builtin references and the listed head of each public entry', async () => {
+    const selected = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await query(
+        'insert into workshop_wiki_builtin_datasets (dataset_id, manifest_revision) values ($1, $2)',
+        ['builtin:v55', 'a'.repeat(64)],
+      );
+      const packageRecordId = await insertPackage('pack');
+      const entryId = await insertEntry(packageRecordId);
+      const releaseId = await insertRelease(packageRecordId, '1.0.0', [entryId]);
+      await selectRevision(entryId, releaseId);
+      const revisionId = await selectRevision(entryId, releaseId);
+      return { entryId, releaseId, revisionId };
+    });
+
+    expect(await read()).toEqual({
+      builtin: [{ datasetId: 'builtin:v55', manifestRevision: 'a'.repeat(64) }],
+      entries: [{
+        entryId: selected.entryId,
+        revisionId: selected.revisionId,
+        sourceReleaseId: selected.releaseId,
+        document: { revisionId: selected.revisionId },
+        packageId: 'dlc:daoyuan.pack',
+        packageTitle: 'Pack 1.0.0',
+        editions: [],
+      }],
+    });
+  });
+
+  it('keeps an entry on its older source while the highest release still contains it', async () => {
+    const selected = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const packageRecordId = await insertPackage('pack');
+      const entryId = await insertEntry(packageRecordId);
+      const sourceReleaseId = await insertRelease(packageRecordId, '1.9.0', [entryId]);
+      await insertRelease(packageRecordId, '1.10.0', [entryId]);
+      await selectRevision(entryId, sourceReleaseId);
+      return { sourceReleaseId };
+    });
+
+    // 1.10.0 is higher than 1.9.0 by SemVer, not by text order.
+    expect((await read()).entries).toMatchObject([
+      { sourceReleaseId: selected.sourceReleaseId, packageTitle: 'Pack 1.10.0' },
+    ]);
+  });
+
+  it('excludes hidden, removed, yanked-source and withdrawn entries', async () => {
+    const kept = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const packageRecordId = await insertPackage('pack');
+      const [listed, hidden, removed, yankedSource] = await Promise.all(
+        [1, 2, 3, 4].map(() => insertEntry(packageRecordId)),
+      ) as [string, string, string, string];
+      const yanked = await insertRelease(packageRecordId, '0.9.0', [yankedSource], { yanked: true });
+      const first = await insertRelease(packageRecordId, '1.0.0', [listed, hidden, removed]);
+      // The highest available release drops `removed` and still carries `yankedSource`.
+      await insertRelease(packageRecordId, '2.0.0', [listed, hidden, yankedSource]);
+      // A yanked release is never the highest available one.
+      await insertRelease(packageRecordId, '3.0.0', [removed], { yanked: true });
+      await selectRevision(listed, first);
+      await selectRevision(hidden, first, 'hidden');
+      await selectRevision(removed, first);
+      await selectRevision(yankedSource, yanked);
+
+      const withdrawn = await insertPackage('withdrawn', { withdrawn: true });
+      const withdrawnEntry = await insertEntry(withdrawn);
+      await selectRevision(withdrawnEntry, await insertRelease(withdrawn, '1.0.0', [withdrawnEntry]));
+      return listed;
+    });
+
+    expect((await read()).entries.map(({ entryId }) => entryId)).toEqual([kept]);
+  });
+
+  it('returns the last listed revision of each earlier available release as an edition', async () => {
+    let clock = 0;
+    /** A revision whose creation time follows every earlier one's. */
+    async function revise(entryId: string, releaseId: string, visibility: 'listed' | 'hidden' = 'listed') {
+      const revisionId = await selectRevision(entryId, releaseId, visibility);
+      clock += 1;
+      await query(
+        `update workshop_wiki_entry_revisions set created_at = timestamptz '2026-01-01' + $1 * interval '1 minute' where revision_id = $2`,
+        [clock, revisionId],
+      );
+      return revisionId;
+    }
+    const selected = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const packageRecordId = await insertPackage('pack');
+      const entryId = await insertEntry(packageRecordId);
+      const yanked = await insertRelease(packageRecordId, '0.9.0', [entryId], { yanked: true });
+      const first = await insertRelease(packageRecordId, '1.0.0', [entryId]);
+      const unpublished = await insertRelease(packageRecordId, '1.1.0', [entryId]);
+      const second = await insertRelease(packageRecordId, '1.2.0', [entryId]);
+      const current = await insertRelease(packageRecordId, '2.0.0', [entryId]);
+      const newer = await insertRelease(packageRecordId, '3.0.0', [entryId]);
+      await revise(entryId, yanked);
+      await revise(entryId, first);
+      const firstEdition = await revise(entryId, first);
+      await revise(entryId, unpublished);
+      await revise(entryId, unpublished, 'hidden');
+      const secondEdition = await revise(entryId, second);
+      await revise(entryId, current);
+      // The head trails 3.0.0: its editor restored the text of 2.0.0.
+      await revise(entryId, newer);
+      const head = await revise(entryId, current);
+      return { head, first, second, firstEdition, secondEdition };
+    });
+
+    const selections = await read();
+    expect(selections.entries).toMatchObject([{
+      revisionId: selected.head,
+      editions: [
+        { revisionId: selected.secondEdition, sourceReleaseId: selected.second, document: { revisionId: selected.secondEdition } },
+        { revisionId: selected.firstEdition, sourceReleaseId: selected.first, document: { revisionId: selected.firstEdition } },
+      ],
+    }]);
+    // A fingerprint-only caller must work without SELECT access to revision documents.
+    await testDatabase.database.exec(`
+      create role fingerprint_reader;
+      grant usage on schema public to fingerprint_reader;
+      grant select on all tables in schema public to fingerprint_reader;
+      revoke select on workshop_wiki_entry_revisions from fingerprint_reader;
+      grant select (entry_id, revision_id, source_release_id, visibility, created_at, content_author)
+        on workshop_wiki_entry_revisions to fingerprint_reader;
+      set role fingerprint_reader;
+    `);
+    expect(await testDatabase.execute(readWikiPublicationFingerprint)).toBe(wikiSelectionFingerprint(selections));
+  });
+
+  it('returns no entry of a package whose releases are all yanked', async () => {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const packageRecordId = await insertPackage('pack');
+      const entryId = await insertEntry(packageRecordId);
+      const source = await insertRelease(packageRecordId, '1.0.0', [entryId], { yanked: true });
+      await selectRevision(entryId, source);
+    });
+
+    expect(await read()).toEqual({ builtin: [], entries: [] });
+  });
+});

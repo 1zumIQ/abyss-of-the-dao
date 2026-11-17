@@ -32,7 +32,7 @@ function renderScreen(reporting: RouteFailureReporting, error = new Error('priva
 }
 
 async function openDiagnostics(): Promise<void> {
-  fireEvent.click(await screen.findByText('Diagnostics'));
+  fireEvent.click(await screen.findByText('Diagnostics', { selector: 'summary' }));
 }
 
 beforeEach(() => {
@@ -99,17 +99,17 @@ describe('route error screen', () => {
   });
 
   it.each<[DiagnosticsUploadOutcome, RegExp]>([
-    ['sent', /this error was sent/iu],
-    ['recorded', /server already recorded this error/iu],
-    ['failed', /could not be sent/iu],
-    ['unavailable', /reporting could not start/iu],
-    ['unconfirmed', /could not be confirmed/iu],
+    ['sent', /^sent\./iu],
+    ['recorded', /already recorded/iu],
+    ['failed', /couldn’t send/iu],
+    ['unavailable', /reporting can’t start/iu],
+    ['unconfirmed', /couldn’t confirm sending/iu],
   ])('sends the failure in view when the user turns reporting on (%s)', async (outcome, message) => {
     const upload = vi.fn(async (): Promise<DiagnosticsUploadOutcome> => outcome);
     const { error } = renderScreen({ report: async () => diagnostics, upload });
 
     await openDiagnostics();
-    const toggle = screen.getByRole('switch', { name: 'Send diagnostics automatically' });
+    const toggle = screen.getByRole('switch', { name: 'Diagnostics' });
     expect(upload).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 

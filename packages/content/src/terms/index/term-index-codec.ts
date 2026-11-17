@@ -7,6 +7,7 @@ import {
   isRegisteredVersionKey,
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
+import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
 import { z } from 'zod';
 
 export const TERM_INDEX_SCHEMA_VERSION = 3 as const;
@@ -30,7 +31,7 @@ const sourceVersionSchema = z.custom<ConcreteVersionKey>(
 
 export const termRecordSchema = z.object({
   id: trimmedNonEmptyStringSchema,
-  kind: z.enum(['character', 'lore']),
+  kind: wikiEntryKindSchema,
   title: trimmedNonEmptyStringSchema,
   terms: z.array(trimmedNonEmptyStringSchema)
     .min(1)
@@ -127,7 +128,9 @@ export function encodeTermIndex(index: TermIndex): TermIndexEnvelope {
   return termIndexCodec.encode(index);
 }
 
-function migrateTermIndex(persisted: PersistedTermIndex): TermIndex {
+function migrateTermIndex(
+  persisted: Exclude<PersistedTermIndex, { schemaVersion: typeof TERM_INDEX_SCHEMA_VERSION }>,
+): TermIndex {
   if (persisted.schemaVersion === 1) {
     return {
       sourceVersion: persisted.sourceVersion,
@@ -139,18 +142,14 @@ function migrateTermIndex(persisted: PersistedTermIndex): TermIndex {
     };
   }
 
-  if (persisted.schemaVersion === 2) {
-    return {
-      sourceVersion: persisted.sourceVersion,
-      generatedAt: persisted.generatedAt,
-      canonicalOrigin: persisted.canonicalOrigin,
-      assetOrigin: persisted.assetOrigin,
-      appOrigin: persisted.appOrigin,
-      records: persisted.records,
-    };
-  }
-
-  return persisted.data;
+  return {
+    sourceVersion: persisted.sourceVersion,
+    generatedAt: persisted.generatedAt,
+    canonicalOrigin: persisted.canonicalOrigin,
+    assetOrigin: persisted.assetOrigin,
+    appOrigin: persisted.appOrigin,
+    records: persisted.records,
+  };
 }
 
 function isHttpOrigin(value: string): boolean {

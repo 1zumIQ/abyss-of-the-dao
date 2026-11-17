@@ -39,10 +39,10 @@ describe('ReviewPage navigation', () => {
       name: "Review desk",
     });
     const contentLink = within(navigation).getByRole('link', {
-      name: "Content management",
+      name: "Works",
     });
     const publisherLink = within(navigation).getByRole('link', {
-      name: "Publisher management",
+      name: "Publishers",
     });
     const cleanupLink = within(navigation).getByRole('link', {
       name: "Cleanup issues",
@@ -75,8 +75,8 @@ describe('ReviewPage navigation', () => {
     const navigation = screen.getByRole('navigation', {
       name: "Administration navigation",
     });
-    for (const name of ['Content management', 'Publisher management', 'Cleanup issues', 'Card manifests']) {
-      const link = within(navigation).getByRole('link', { name: `${name}(opens in a new window)` });
+    for (const name of ['Works', 'Publishers', 'Cleanup issues', 'Card manifests']) {
+      const link = within(navigation).getByRole('link', { name: `${name}(new window)` });
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }

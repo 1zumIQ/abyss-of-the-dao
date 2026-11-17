@@ -4,6 +4,7 @@ import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/dom
 import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -28,6 +29,9 @@ import {
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V3,
+  DYMOD_CONTENT_COMPILER_PROFILE_V4,
+  type DymodContentCompilerProfile,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
@@ -37,29 +41,37 @@ import {
   dymodTestPublicKeyValue,
 } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
-  PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
-  publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
+} from '@daoyuan/publication/domain';
+import {
+  publicationBuildPlanCodec,
+  type FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import {
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
-  type FrozenPublicationPlanV1,
-} from '@daoyuan/publication/domain';
+  type PublicationImagePathnameVersion,
+} from '@daoyuan/publication/domain/shared';
 import {
   workshopRegistryPublicationBusinessPort,
+} from '@daoyuan/publication/server/registry-publication-business-port';
+import {
   type PublicationFinalizationRead,
-} from '@daoyuan/publication/server';
+} from '@daoyuan/publication/server/persistence';
 import {
   createRegistrySnapshotPayloadSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV2,
 } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
+  decodeReleaseDocumentVersionedWire,
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV4,
 } from '@daoyuan/domain/registry/release-document';
 
 import {
@@ -67,19 +79,27 @@ import {
   projectReleaseDocumentWireV1,
 } from './release-document-projector';
 
-function compileFixtureContent(manifestVersion: 1 | 2 | 3 = 2) {
+/** Replays the frozen compiler profile at the recorded Manifest version. */
+function compileFixtureContent(
+  variant: FixtureVariant = historicalVariant,
+  manifestVersion: 1 | 2 | 3 | 4 = variant.manifestVersion,
+) {
   return compileDymodContent({
     submissionContent: content,
-    verifiedPublicBlobs: fixtureAssets().map(({ object, destination }) => ({
+    verifiedPublicBlobs: fixtureAssets(variant).map(({ object, destination }) => ({
       blobId: object.blobId, url: destination.url, sha256: object.sha256,
       mimeType: object.mimeType, width: object.width, height: object.height, byteLength: object.byteLength,
     })),
-  }, { profile: plan.buildProfile.contentCompiler, manifestVersion });
+  }, { profile: variant.plan.buildProfile.contentCompiler, manifestVersion });
 }
 
 function projectFixture(read: PublicationFinalizationRead) {
+  const profile = read.build.data.buildPlan.data.buildProfile.contentCompiler;
+  const variant = fixtureVariants.find(({ plan: frozen }) => (
+    frozen.buildProfile.contentCompiler.schemaVersion === profile.schemaVersion
+  ))!;
   return projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort,
-    compileFixtureContent(read.build.data.signedManifest.manifest.schemaVersion));
+    compileFixtureContent(variant, read.build.data.signedManifest.manifest.schemaVersion));
 }
 
 const ids = Object.freeze({
@@ -159,7 +179,7 @@ function normalizedAsset(
       normalizerVersion: 'static-lossless-webp-v3' as const,
       blobId: `sha256:${sha256}` as const,
       sha256,
-      mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       width: 64,
       height: 96,
       byteLength: 128,
@@ -277,14 +297,15 @@ function verifiedAssetLedger(
   ordinal: number,
   assetId: string,
   sha256: string,
+  variant: FixtureVariant,
 ): PublicationFinalizationRead['assets'][number] {
-  const pathname = releaseAssetPathname(ids.packageRecord, version, sha256);
+  const pathname = releaseAssetPathname(variant.pathnameVersion, ids.packageRecord, version, sha256);
   const url = publicationObjectUrl(publicOrigin, pathname);
   const parsed = publicationObjectLedgerSchema.parse({
     objectId,
     releasePublicationId: ids.releasePublication,
     ordinal,
-    buildPlanHash: fixtureBuildPlanHash,
+    buildPlanHash: variant.buildPlanHash,
     objectInventoryHash: inventoryHash,
     owner: { packageRecordId: ids.packageRecord, packageId, version },
     environment: 'preview',
@@ -298,7 +319,7 @@ function verifiedAssetLedger(
       normalizerVersion: 'static-lossless-webp-v3',
       blobId: `sha256:${sha256}`,
       sha256,
-      mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       width: 64,
       height: 96,
       byteLength: 128,
@@ -310,7 +331,7 @@ function verifiedAssetLedger(
       url,
       downloadUrl: `${url}?download=1`,
       etag: `etag-${assetId}`,
-      contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     },
     createdAt: times.frozen,
     updatedAt: times.verified,
@@ -323,14 +344,14 @@ function verifiedAssetLedger(
   return parsed as PublicationFinalizationRead['assets'][number];
 }
 
-function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
+function verifiedArtifactLedger(variant: FixtureVariant): PublicationFinalizationRead['artifact'] {
   const pathname = releaseArtifactPathname(ids.packageRecord, version);
   const url = `https://private-workshop-store.example/${pathname}`;
   const parsed = publicationObjectLedgerSchema.parse({
     objectId: ids.artifactObject,
     releasePublicationId: ids.releasePublication,
     ordinal: 2,
-    buildPlanHash: fixtureBuildPlanHash,
+    buildPlanHash: variant.buildPlanHash,
     objectInventoryHash: inventoryHash,
     owner: { packageRecordId: ids.packageRecord, packageId, version },
     environment: 'preview',
@@ -394,7 +415,7 @@ const approvalCatalog = Object.freeze({
   },
 });
 const approvalCatalogHash = canonicalIdentity(approvalCatalog).hash;
-const plan: FrozenPublicationPlanV1 = {
+const plan: FrozenPublicationPlan = {
   configuration: 'configured',
   plannedReleaseId: ids.release,
   sourceLineage: {
@@ -426,14 +447,44 @@ const plan: FrozenPublicationPlanV1 = {
   approvalCatalogHash,
   frozenAt: times.frozen,
 };
-const planEnvelope = publicationBuildPlanCodec.encode(plan);
-const fixtureBuildPlanHash = canonicalIdentity(planEnvelope).hash;
-const fixtureBuildProfileHash = canonicalIdentity(plan.buildProfile).hash;
+type FixtureVariant = Readonly<{
+  plan: FrozenPublicationPlan;
+  planEnvelope: ReturnType<typeof publicationBuildPlanCodec.encode>;
+  buildPlanHash: string;
+  buildProfileHash: string;
+  pathnameVersion: PublicationImagePathnameVersion;
+  manifestVersion: 2 | 3 | 4;
+}>;
 
-function buildFixture() {
-  const compiled = compileFixtureContent();
+function fixtureVariant(
+  contentCompiler: DymodContentCompilerProfile,
+  pathnameVersion: PublicationImagePathnameVersion,
+  manifestVersion: 2 | 3 | 4,
+): FixtureVariant {
+  const variantPlan = { ...plan, buildProfile: { ...plan.buildProfile, contentCompiler } };
+  const planEnvelope = publicationBuildPlanCodec.encode(variantPlan);
+  return Object.freeze({
+    plan: variantPlan,
+    planEnvelope,
+    buildPlanHash: canonicalIdentity(planEnvelope).hash,
+    buildProfileHash: canonicalIdentity(variantPlan.buildProfile).hash,
+    pathnameVersion,
+    manifestVersion,
+  });
+}
+
+/** A sealed historical build: compiler profile v1, release-keyed images, Manifest v2. */
+const historicalVariant = fixtureVariant(DYMOD_CONTENT_COMPILER_PROFILE_V1, 1, 2);
+/** A sealed script-capable build: compiler profile v3, release-keyed images, Manifest v3. */
+const taggedHistoricalVariant = fixtureVariant(DYMOD_CONTENT_COMPILER_PROFILE_V3, 1, 3);
+/** A current build: compiler profile v4, package-shared images, Manifest v4. */
+const sharedImageVariant = fixtureVariant(DYMOD_CONTENT_COMPILER_PROFILE_V4, 2, 4);
+const fixtureVariants = [historicalVariant, taggedHistoricalVariant, sharedImageVariant] as const;
+
+function buildFixture(variant: FixtureVariant) {
+  const compiled = compileFixtureContent(variant);
   const manifest = {
-    schemaVersion: 2 as const,
+    schemaVersion: compiled.manifestVersion,
     payload: {
       ...compiled.manifestPayloadSource,
       files: compiled.files.map((file) => ({
@@ -454,9 +505,9 @@ function buildFixture() {
     releasePublicationId: ids.releasePublication,
     attemptId: ids.attempt,
     generation: 1,
-    buildPlan: planEnvelope,
-    buildPlanHash: fixtureBuildPlanHash,
-    buildProfileHash: fixtureBuildProfileHash,
+    buildPlan: variant.planEnvelope,
+    buildPlanHash: variant.buildPlanHash,
+    buildProfileHash: variant.buildProfileHash,
     objectInventoryHash: inventoryHash,
     artifactObjectId: ids.artifactObject,
     assetObjectIds: [ids.assetObjectA, ids.assetObjectB],
@@ -482,24 +533,24 @@ function buildFixture() {
   });
 }
 
-function fixtureAssets(): PublicationFinalizationRead['assets'] {
+function fixtureAssets(variant: FixtureVariant = historicalVariant): PublicationFinalizationRead['assets'] {
   return [
-    verifiedAssetLedger(ids.assetObjectA, 0, snowAssetId, snowHash),
-    verifiedAssetLedger(ids.assetObjectB, 1, nightAssetId, nightHash),
+    verifiedAssetLedger(ids.assetObjectA, 0, snowAssetId, snowHash, variant),
+    verifiedAssetLedger(ids.assetObjectB, 1, nightAssetId, nightHash, variant),
   ];
 }
 
-function fixture(): PublicationFinalizationRead {
+function fixture(variant: FixtureVariant = historicalVariant): PublicationFinalizationRead {
   return Object.freeze({
-    build: buildFixture(),
+    build: buildFixture(variant),
     submissionContent: Object.freeze({
       data: storedContent,
       envelope: submissionEnvelope,
       hash: submissionIdentity.hash,
       payloadBytes: submissionIdentity.bytes,
     }),
-    artifact: verifiedArtifactLedger(),
-    assets: fixtureAssets(),
+    artifact: verifiedArtifactLedger(variant),
+    assets: fixtureAssets(variant),
     relationPackageRecords: Object.freeze({}),
   });
 }
@@ -831,11 +882,11 @@ describe('ReleaseDocument publication projector', () => {
     const reversedInput = { ...input, assets: [...input.assets].reverse() };
     const snowUrl = publicationObjectUrl(
       publicOrigin,
-      releaseAssetPathname(ids.packageRecord, version, snowHash),
+      releaseAssetPathname(1, ids.packageRecord, version, snowHash),
     );
     const nightUrl = publicationObjectUrl(
       publicOrigin,
-      releaseAssetPathname(ids.packageRecord, version, nightHash),
+      releaseAssetPathname(1, ids.packageRecord, version, nightHash),
     );
 
     expect(projected).toEqual({
@@ -895,7 +946,7 @@ describe('ReleaseDocument publication projector', () => {
         [snowAssetId]: {
           label: 'Snow',
           path: 'assets/snow.webp',
-          pathname: releaseAssetPathname(ids.packageRecord, version, snowHash),
+          pathname: releaseAssetPathname(1, ids.packageRecord, version, snowHash),
           normalizerVersion: 'static-lossless-webp-v3',
           blobId: `sha256:${snowHash}`,
           sha256: snowHash,
@@ -908,7 +959,7 @@ describe('ReleaseDocument publication projector', () => {
         [nightAssetId]: {
           label: 'Night snow',
           path: 'assets/night.webp',
-          pathname: releaseAssetPathname(ids.packageRecord, version, nightHash),
+          pathname: releaseAssetPathname(1, ids.packageRecord, version, nightHash),
           normalizerVersion: 'static-lossless-webp-v3',
           blobId: `sha256:${nightHash}`,
           sha256: nightHash,
@@ -928,6 +979,50 @@ describe('ReleaseDocument publication projector', () => {
       releaseDocumentWireSchemaV2,
       projected,
     ).canonicalJson);
+  });
+
+  it('projects ReleaseDocument v4 with the ledger\'s package-shared pathnames for a Manifest v4 build', () => {
+    const input = fixture(sharedImageVariant);
+    expect(input.build.data.signedManifest.manifest.schemaVersion).toBe(4);
+    const projected = projectFixture(input);
+    const snowPathname = `packages/${ids.packageRecord}/assets/${snowHash}.webp`;
+    const nightPathname = `packages/${ids.packageRecord}/assets/${nightHash}.webp`;
+
+    expect(projected.schemaVersion).toBe(4);
+    expect(releaseDocumentWireSchemaV4.parse(projected)).toEqual(projected);
+    expect(Object.values(projected.assets).map(({ pathname }) => pathname).sort())
+      .toEqual([snowPathname, nightPathname].sort());
+    expect(projected.readme).toContain(publicationObjectUrl(publicOrigin, snowPathname));
+    expect(projected.styles['assets/theme.css'])
+      .toContain(publicationObjectUrl(publicOrigin, nightPathname));
+    const decoded = decodeReleaseDocumentVersionedWire(projected);
+    expect(decoded.sourceSchemaVersion).toBe(4);
+    expect(decoded.current.schemaVersion).toBe(4);
+  });
+
+  it.each([
+    [historicalVariant, 2],
+    [taggedHistoricalVariant, 3],
+  ] as const)('keeps the release-keyed ReleaseDocument of a sealed historical build', (variant, schemaVersion) => {
+    const projected = projectFixture(fixture(variant));
+
+    expect(projected.schemaVersion).toBe(schemaVersion);
+    expect(Object.values(projected.assets).map(({ pathname }) => pathname).sort()).toEqual([
+      `packages/${ids.packageRecord}/releases/${version}/assets/${snowHash}.webp`,
+      `packages/${ids.packageRecord}/releases/${version}/assets/${nightHash}.webp`,
+    ].sort());
+  });
+
+  it('fails closed when a Manifest v4 build\'s ledger names a release-keyed image', () => {
+    const input = fixture(sharedImageVariant);
+    const releaseKeyed = input.assets.map((asset) => {
+      const pathname = releaseAssetPathname(1, ids.packageRecord, version, asset.object.sha256);
+      const url = publicationObjectUrl(publicOrigin, pathname);
+      return { ...asset, pathname, destination: { ...asset.destination, url, downloadUrl: `${url}?download=1` } };
+    });
+
+    expect(() => projectFixture({ ...input, assets: releaseKeyed }))
+      .toThrow(RegistryReleaseDocumentProjectionError);
   });
 
   it('rejects a signed file identity that differs from the supplied compiled content', () => {
@@ -1096,7 +1191,7 @@ describe('ReleaseDocument publication projector', () => {
       ...input,
       assets: [{
         ...input.assets[0]!,
-        pathname: releaseAssetPathname(ids.packageRecord, version, 'e'.repeat(64)),
+        pathname: releaseAssetPathname(1, ids.packageRecord, version, 'e'.repeat(64)),
       }, ...input.assets.slice(1)],
     })],
     ['asset LQIP absence', (input: PublicationFinalizationRead) => {

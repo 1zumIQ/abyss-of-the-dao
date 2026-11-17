@@ -13,6 +13,8 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
@@ -23,7 +25,10 @@ import {
 import { createAgentKnowledgeSearch, WikiAgentKnowledgeSearchUnavailableError } from './search';
 
 const knowledge = createAgentKnowledgeSearch({
-  catalog: { getVersionDataset: loadCharacterDataset, getLoreIndexData: loadLoreCatalogIndex },
+  catalog: {
+    getVersionDataset: (version: VersionKey) => loadCharacterDataset(generatedCatalogSource, version),
+    getLoreIndexData: (version: VersionKey) => loadLoreCatalogIndex(generatedCatalogSource, version),
+  },
   searchAssets: generatedCatalogSearchAssets,
 });
 const enabled = () => true;

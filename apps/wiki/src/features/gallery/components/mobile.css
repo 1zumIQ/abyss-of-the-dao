@@ -9,19 +9,6 @@
     display: block;
   }
 
-  .l-results-panel--empty {
-    display: grid;
-    place-items: stretch;
-    min-block-size: calc(
-      100dvh
-      - var(--mobile-shell-topbar-size, 4rem)
-      - var(--mobile-shell-tabbar-size, 4.125rem)
-      - env(safe-area-inset-top, 0rem)
-      - env(safe-area-inset-bottom, 0rem)
-      - 1.5rem
-    );
-  }
-
   .c-page-header {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;

@@ -1,9 +1,13 @@
 import {
+  CARD_SOURCE_TYPES,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   cardComponentSchemaV1,
   type CardComponentV1,
+  type CardSourceType,
 } from '@daoyuan/domain/card-manifest';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   getCardManifestCoreVersionLineage,
   getCardManifestRegistration,
@@ -228,7 +232,7 @@ export class ReviewedBuiltinEntrySourceError extends Error {
 }
 
 function sourceLocatorKey(
-  sourceType: 'worldbook' | 'regex' | 'script',
+  sourceType: CardSourceType,
   sourceId: number | string,
   sourceName: string,
 ): string {
@@ -261,7 +265,7 @@ export function createReviewedCardManifestSourcePlan(
   const sourcePositions = new Map<string, Readonly<{
     sourceIndex: number;
     sourceName: string;
-    sourceType: 'worldbook' | 'regex' | 'script';
+    sourceType: CardSourceType;
   }>>();
 
   source.data.character_book.entries.forEach((entry, sourceIndex) => {
@@ -293,7 +297,7 @@ export function createReviewedCardManifestSourcePlan(
     position: Readonly<{
       sourceIndex: number;
       sourceName: string;
-      sourceType: 'worldbook' | 'regex' | 'script';
+      sourceType: CardSourceType;
     }>;
   }>>();
 
@@ -333,8 +337,8 @@ export function createReviewedCardManifestSourcePlan(
 
   const orderedMappings = [...mappingsBySourceLocator.values()].sort((left, right) => {
     if (left.position.sourceType !== right.position.sourceType) {
-      return ['worldbook', 'regex', 'script'].indexOf(left.position.sourceType)
-        - ['worldbook', 'regex', 'script'].indexOf(right.position.sourceType);
+      return CARD_SOURCE_TYPES.indexOf(left.position.sourceType)
+        - CARD_SOURCE_TYPES.indexOf(right.position.sourceType);
     }
     return left.position.sourceIndex - right.position.sourceIndex;
   });

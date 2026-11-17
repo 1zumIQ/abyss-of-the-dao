@@ -5,7 +5,7 @@ import {
   characterRecordSchema,
 } from '@daoyuan/content/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
-import { managedImageSchema } from '@daoyuan/content/images';
+import { loreRecordSchema } from '@daoyuan/content/lore/domain/contracts';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { z } from 'zod';
 
@@ -126,16 +126,6 @@ export const datasetLoreIndexCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: datasetLoreIndexDataSchema,
 });
 
-const loreRecordSchema = z.object({
-  id: nonNegativeSafeIntegerSchema,
-  category: loreCategorySchema,
-  title: z.string(),
-  keys: z.array(z.string()),
-  enabled: z.boolean(),
-  sourceComment: z.string(),
-  rawText: z.string(),
-  images: z.array(managedImageSchema),
-});
 const datasetLoreFileDataSchema = z.object({
   sourceVersion: concreteVersionSchema,
   entry: loreRecordSchema,

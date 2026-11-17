@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
   applyLoaderEvent,
   describePreviewDiagnosticError,
@@ -118,6 +119,32 @@ describe('preview diagnostics model', () => {
       'Failed to fetch DaoYuan term index: https://example.test/terms.json ← caused by TypeError: Failed to fetch',
     );
     expect(describePreviewDiagnosticError('plain')).toBe('plain');
+  });
+
+  it('keeps the causes a failure report covers and omits deeper ones', () => {
+    let error: Error = new TypeError('origin');
+    for (let index = 0; index < REPORTED_FAILURE_LIMITS.causes; index += 1) {
+      error = new Error(`wrapper ${index}`, { cause: error });
+    }
+    const described = describePreviewDiagnosticError(error);
+    expect(described.split(' ← caused by ')).toHaveLength(REPORTED_FAILURE_LIMITS.causes + 1);
+    expect(described).toContain('TypeError: origin');
+    expect(describePreviewDiagnosticError(new Error('beyond', { cause: error }))).not.toContain('origin');
+  });
+
+  it('names the required features the WebView lacks', () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const mutationObserver = Object.getOwnPropertyDescriptor(window, 'MutationObserver');
+    Reflect.deleteProperty(window, 'MutationObserver');
+    let environment: ReturnType<typeof readPreviewDiagnosticsEnvironment>;
+    try {
+      environment = readPreviewDiagnosticsEnvironment(window);
+    } finally {
+      if (mutationObserver) Object.defineProperty(window, 'MutationObserver', mutationObserver);
+    }
+
+    expect(concludePreviewDiagnostics({ state: createPreviewDiagnosticsState(), environment }))
+      .toMatchObject({ severity: 'error', message: expect.stringContaining('MutationObserver') });
   });
 
   it('reports index timeout support', () => {

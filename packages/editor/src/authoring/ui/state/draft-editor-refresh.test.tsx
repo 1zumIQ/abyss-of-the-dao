@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { DraftEditorProvider, useDraftEditorLifecycle } from './draft-editor-provider';
 
@@ -48,26 +48,26 @@ const initial: WorkshopAuthoringEditorReadModelV1 = {
   },
 };
 
-function LifecycleProbe() {
-  const { editor, refreshEditor } = useDraftEditorLifecycle();
-  return (
-    <>
-      <output>{editor.stage}</output>
-      <button type="button" onClick={() => void refreshEditor(true)}>refresh</button>
-    </>
-  );
+function renderEditor() {
+  return renderHook(() => useDraftEditorLifecycle(), {
+    wrapper: ({ children }) => (
+      <DraftEditorProvider
+        draftId={initial.draft.draftId}
+        editor={initial}
+        revision={initial.draft.revision}
+      >
+        {children}
+      </DraftEditorProvider>
+    ),
+  });
 }
 
-function renderEditor() {
-  return render(
-    <DraftEditorProvider
-      draftId={initial.draft.draftId}
-      editor={initial}
-      revision={initial.draft.revision}
-    >
-      <LifecycleProbe />
-    </DraftEditorProvider>,
-  );
+const editorPath = `/workshop/api/drafts/${initial.draft.draftId}/editor`;
+
+async function advance(milliseconds: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
 }
 
 describe('draft editor automatic HTTP refresh', () => {
@@ -97,75 +97,93 @@ describe('draft editor automatic HTTP refresh', () => {
     vi.unstubAllGlobals();
   });
 
+  // Every five seconds while publishing is the editor endpoint's foreground load contract.
   it('keeps the existing foreground publication polling cadence', async () => {
-    renderEditor();
+    const { result } = renderEditor();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
+    await advance(60_000);
 
-    expect(requests).toEqual(Array.from(
-      { length: 12 },
-      () => `/workshop/api/drafts/${initial.draft.draftId}/editor`,
-    ));
-    expect(screen.getByRole('status')).toHaveTextContent('publishing');
+    expect(requests).toEqual(Array.from({ length: 12 }, () => editorPath));
+    expect(result.current.editor.stage).toBe('publishing');
   });
 
-  it.each(['hidden', 'offline'] as const)(
-    'pauses automatic reads while %s and catches up when active again',
-    async (paused) => {
-      renderEditor();
+  describe.each(['hidden', 'offline'] as const)('while %s', (paused) => {
+    function pause() {
       if (paused === 'hidden') visibility = 'hidden';
       else online = false;
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(60_000);
-      });
-      expect(requests).toHaveLength(0);
-
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        window.dispatchEvent(new Event('focus'));
-        window.dispatchEvent(new Event('online'));
-      });
-      expect(requests).toHaveLength(0);
-
-      responseEditor = { ...initial, stage: 'published' };
+    }
+    async function resume() {
       await act(async () => {
         visibility = 'visible';
         online = true;
         if (paused === 'hidden') document.dispatchEvent(new Event('visibilitychange'));
         else window.dispatchEvent(new Event('online'));
       });
-      expect(requests).toHaveLength(1);
-      expect(screen.getByRole('status')).toHaveTextContent('published');
+    }
 
+    it('makes no automatic reads, even on focus and connectivity events', async () => {
+      renderEditor();
+      pause();
+
+      await advance(60_000);
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(60_000);
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('focus'));
+        window.dispatchEvent(new Event('online'));
       });
-      expect(requests).toHaveLength(1);
-    },
-  );
 
-  it('allows explicit refresh while hidden and removes automatic listeners on unmount', async () => {
-    const { unmount } = renderEditor();
+      expect(requests).toHaveLength(0);
+    });
+
+    it('catches up with one read when active again', async () => {
+      const { result } = renderEditor();
+      pause();
+      await advance(60_000);
+      responseEditor = { ...initial, stage: 'published' };
+
+      await resume();
+
+      expect(requests).toHaveLength(1);
+      expect(result.current.editor.stage).toBe('published');
+    });
+
+    it('stops polling after catching up to a stable stage', async () => {
+      renderEditor();
+      pause();
+      await advance(60_000);
+      responseEditor = { ...initial, stage: 'published' };
+      await resume();
+
+      await advance(60_000);
+
+      expect(requests).toHaveLength(1);
+    });
+  });
+
+  it('allows an explicit refresh while hidden', async () => {
+    const { result } = renderEditor();
     visibility = 'hidden';
     responseEditor = { ...initial, stage: 'published' };
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'refresh' }));
+      await result.current.refreshEditor(true);
     });
+
     expect(requests).toHaveLength(1);
-    expect(screen.getByRole('status')).toHaveTextContent('published');
+    expect(result.current.editor.stage).toBe('published');
+  });
+
+  it('removes automatic refresh listeners and polling on unmount', async () => {
+    const { unmount } = renderEditor();
 
     unmount();
     await act(async () => {
-      visibility = 'visible';
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('focus'));
       window.dispatchEvent(new Event('online'));
       await vi.advanceTimersByTimeAsync(60_000);
     });
-    expect(requests).toHaveLength(1);
+
+    expect(requests).toHaveLength(0);
   });
 });

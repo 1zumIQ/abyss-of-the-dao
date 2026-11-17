@@ -26,6 +26,7 @@
     "./server/persistence": "./src/server/persistence.ts",
     "./server/preview-operations": "./src/server/preview-operations.ts",
     "./server/private-image-gc-transition": "./src/server/private-image-gc-transition.ts",
+    "./server/release-image-og": "./src/server/release-image-og.ts",
     "./server/upload-operations": "./src/server/upload-operations.ts",
     "./testing/entry-content-objects": "./testing/entry-content-objects.ts",
     "./testing/memory-blob-platform": "./testing/memory-blob-platform.ts"
@@ -38,6 +39,7 @@
   },
   "dependencies": {
     "@daoyuan/blob": "workspace:*",
+    "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",

@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
-  WorkshopLocalPreviewDetailMessageSchemaVersion,
 } from './detail-protocol';
 import { projectWorkshopWorkerException } from './worker-exception';
 
@@ -93,7 +91,7 @@ function node() {
 }
 
 describe('local preview selected-detail protocol', () => {
-  it('accepts v3 and rejects frozen v1, v2 and future responses', () => {
+  it('round-trips a plain response and rejects Envelope-wrapped messages', () => {
     const data = {
       channel: 'local-preview-detail' as const,
       requestId: 'node_request_1',
@@ -101,26 +99,8 @@ describe('local preview selected-detail protocol', () => {
       status: 'stale' as const,
     };
     const current = encodeWorkshopLocalPreviewDetailResponse(data);
-    expect(current.schemaVersion).toBe(3);
-    expect(decodeWorkshopLocalPreviewDetailResponse(current)).toEqual(data);
-    for (const frozenVersion of [1, 2]) {
-      expect(() => decodeFrozenBytes(
-        { decode: decodeWorkshopLocalPreviewDetailResponse },
-        `{
-          "schemaVersion": ${frozenVersion},
-          "data": {
-            "channel": "local-preview-detail",
-            "requestId": "node_request_1",
-            "sessionRevision": 8,
-            "status": "stale"
-          }
-        }`,
-      )).toThrow();
-    }
-    expect(() => decodeWorkshopLocalPreviewDetailResponse({
-      ...current,
-      schemaVersion: 4,
-    })).toThrow();
+    expect(decodeWorkshopLocalPreviewDetailResponse(structuredClone(current))).toEqual(data);
+    expect(() => decodeWorkshopLocalPreviewDetailResponse({ schemaVersion: 3, data })).toThrow();
   });
 
   it('carries the Worker failure ID and exception text on an internal error', () => {
@@ -141,11 +121,8 @@ describe('local preview selected-detail protocol', () => {
     expect(decoded).toMatchObject({
       exception: { causes: [{ name: 'RangeError', message: 'Entry index out of range' }] },
     });
-    // A v2 reply carried the cloned Error instead.
-    expect(() => decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
-      data: { ...data, exception },
-    })).toThrow();
+    // A cloned Error is not the bounded exception text.
+    expect(() => decodeWorkshopLocalPreviewDetailResponse({ ...data, exception })).toThrow();
   });
 
   it('round-trips one ID-only request and one bounded response', () => {
@@ -200,27 +177,23 @@ describe('local preview selected-detail protocol', () => {
     expect(decodeWorkshopLocalPreviewDetailResponse(encoded)).toEqual(response);
   });
 
-  it('strips same-version additions without admitting private fields', () => {
+  it('strips unknown members without admitting private fields', () => {
     const decoded = decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
-      ignoredEnvelopeField: true,
-      data: {
-        channel: 'local-preview-detail',
-        requestId: 'detail_request_2',
-        sessionRevision: 8,
-        status: 'success',
-        ignoredResponseField: true,
-        result: {
-          kind: 'package-entry-content',
-          ignoredResultField: true,
-          detail: {
-            ...detail(),
-            raw: { private: true },
-            locator: 'forbidden',
-            entry: {
-              ...detail().entry,
-              sourceIndex: 12,
-            },
+      channel: 'local-preview-detail',
+      requestId: 'detail_request_2',
+      sessionRevision: 8,
+      status: 'success',
+      ignoredResponseField: true,
+      result: {
+        kind: 'package-entry-content',
+        ignoredResultField: true,
+        detail: {
+          ...detail(),
+          raw: { private: true },
+          locator: 'forbidden',
+          entry: {
+            ...detail().entry,
+            sourceIndex: 12,
           },
         },
       },
@@ -239,7 +212,7 @@ describe('local preview selected-detail protocol', () => {
     expect(decoded.result.detail.entry).not.toHaveProperty('sourceIndex');
   });
 
-  it('rejects old and future requests and future nested detail versions', () => {
+  it('rejects Envelope-wrapped requests and future nested detail versions', () => {
     const data = {
       channel: 'local-preview-detail',
       requestId: 'detail_request_3',
@@ -248,23 +221,16 @@ describe('local preview selected-detail protocol', () => {
       nodeKind: 'package',
       ownerId: PACKAGE_ID,
     };
-    expect(decodeWorkshopLocalPreviewDetailRequest({
-      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion, data,
-    })).toEqual(data);
-    for (const schemaVersion of [1, 2, 4]) {
-      expect(() => decodeWorkshopLocalPreviewDetailRequest({ schemaVersion, data })).toThrow();
-    }
+    expect(decodeWorkshopLocalPreviewDetailRequest(data)).toEqual(data);
+    expect(() => decodeWorkshopLocalPreviewDetailRequest({ schemaVersion: 3, data })).toThrow();
     expect(() => decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
-      data: {
-        channel: 'local-preview-detail',
-        requestId: 'detail_request_3',
-        sessionRevision: 9,
-        status: 'success',
-        result: {
-          kind: 'package-entry-content',
-          detail: { ...detail(), schemaVersion: 2 },
-        },
+      channel: 'local-preview-detail',
+      requestId: 'detail_request_3',
+      sessionRevision: 9,
+      status: 'success',
+      result: {
+        kind: 'package-entry-content',
+        detail: { ...detail(), schemaVersion: 2 },
       },
     })).toThrow();
   });
@@ -280,12 +246,10 @@ describe('local preview selected-detail protocol', () => {
       entryId: ENTRY_ID,
     });
     expect(() => decodeWorkshopLocalPreviewDetailRequest({
-      ...encoded,
-      data: { ...encoded.data, packageId: 'not-a-package' },
+      ...encoded, packageId: 'not-a-package',
     })).toThrow();
     expect(() => decodeWorkshopLocalPreviewDetailRequest({
-      ...encoded,
-      data: { ...encoded.data, requestId: 'x'.repeat(129) },
+      ...encoded, requestId: 'x'.repeat(129),
     })).toThrow();
   });
 });

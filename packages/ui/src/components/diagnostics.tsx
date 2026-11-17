@@ -5,7 +5,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import { Button } from '@daoyuan/ui/button';
+import { Button, buttonVariants } from '@daoyuan/ui/button';
+import { cn } from '@daoyuan/ui/cn';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
 
 const diagnosticsMessages = defineMessages({
@@ -16,9 +17,9 @@ const diagnosticsMessages = defineMessages({
     copied: 'Copied',
     copiedCopyAgain: 'Copied. {action} again.',
     copyFailedTryAgain: 'Copy failed. Try again.',
-    copiedIncludeWhenReporting: 'Copied. Include this information when reporting the issue.',
-    copyManually: 'Automatic copying failed. Select the information above to copy it manually.',
-    copyManuallyBelow: 'Automatic copying failed. Select the information below to copy it manually.',
+    copiedIncludeWhenReporting: 'Copied. Include it when reporting.',
+    copyManually: 'Couldn’t copy. Select the text above to copy it.',
+    copyManuallyBelow: 'Couldn’t copy. Select the text below to copy it.',
     diagnosticReport: 'Diagnostic report',
   },
   zh: {
@@ -28,9 +29,9 @@ const diagnosticsMessages = defineMessages({
     copied: '已复制',
     copiedCopyAgain: '已复制，再次{action}',
     copyFailedTryAgain: '复制失败，请重试',
-    copiedIncludeWhenReporting: '已复制，可在反馈问题时一并提供。',
-    copyManually: '未能自动复制，请选择上方信息手动复制。',
-    copyManuallyBelow: '未能自动复制，请选择下方信息手动复制。',
+    copiedIncludeWhenReporting: '已复制，反馈时一并提供。',
+    copyManually: '复制失败，请手动选择上方信息复制。',
+    copyManuallyBelow: '复制失败，请手动选择下方信息复制。',
     diagnosticReport: '诊断报告',
   },
 });
@@ -39,10 +40,12 @@ const diagnosticsMessages = defineMessages({
  * Copies an app-formatted diagnostic report; renders nothing when the report is empty.
  * Without `failureHint`, which promises the report is already on screen, a failed copy reveals it.
  */
-export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }: Readonly<{
+export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint, idleIcon = true }: Readonly<{
   report: string;
   label?: string;
   failureHint?: string;
+  /** Draw the copy icon before the label; Copied and the failure keep their icons either way. */
+  idleIcon?: boolean;
 }>) {
   const t = useTranslations(diagnosticsMessages);
   const [copyResult, setCopyResult] = useState<Readonly<{
@@ -81,7 +84,7 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }:
         title={hint}
         onClick={() => { void copy(); }}
       >
-        {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : idleIcon ? <Copy aria-hidden="true" /> : null}
         {label}
       </Button>
       <span className={status === 'failed' ? 'c-diagnostics-copy__failure' : 'sr-only'} role="status">
@@ -105,28 +108,51 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }:
  * Collapsed diagnostic report with a copy action; renders nothing when the report is empty.
  * `children` adds report controls, such as an error screen's upload switch, above the copy action.
  */
-export function DiagnosticsDisclosure({ report, children }: Readonly<{ report: string; children?: ReactNode }>) {
+export function DiagnosticsDisclosure({
+  report,
+  children,
+  appearance = 'button',
+  summary,
+}: Readonly<{
+  report: string;
+  children?: ReactNode;
+  /** `line`: one quiet line of small text with a trailing ▸, for a state drawn inside a page's own panel. */
+  appearance?: 'button' | 'line';
+  /** The summary's words; "Diagnostics" by default. */
+  summary?: ReactNode;
+}>) {
   const t = useTranslations(diagnosticsMessages);
   if (!report) return null;
 
   return (
-    <details className="c-diagnostics">
+    <details className="c-diagnostics" data-appearance={appearance}>
       {/* Keep a drawer's swipe gesture from capturing this native disclosure. */}
       <summary
-        className="c-diagnostics__summary"
+        // A native summary cannot be a Button, so it takes the ghost Button's styles.
+        className={appearance === 'line'
+          ? 'c-diagnostics__summary c-diagnostics__summary--line'
+          : cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'c-diagnostics__summary')}
         onPointerDown={(event) => { event.stopPropagation(); }}
         onTouchStart={(event) => { event.stopPropagation(); }}
       >
-        <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
-        {t('diagnostics')}
+        {appearance === 'line' ? <>
+          {summary ?? t('diagnostics')}
+          <span aria-hidden="true" className="c-diagnostics__marker">▸</span>
+        </> : <>
+          <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
+          {summary ?? t('diagnostics')}
+        </>}
       </summary>
-      <pre className="c-diagnostics__report">{report}</pre>
-      {children}
-      <CopyDiagnosticsButton
-        report={report}
-        label={t('copyDiagnostics')}
-        failureHint={t('copyManually')}
-      />
+      {/* Disclosure content is not a grid item of <details>, so the body lays it out. */}
+      <div className="c-diagnostics__body">
+        <pre className="c-diagnostics__report">{report}</pre>
+        {children}
+        <CopyDiagnosticsButton
+          report={report}
+          label={t('copyDiagnostics')}
+          failureHint={t('copyManually')}
+        />
+      </div>
     </details>
   );
 }

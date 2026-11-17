@@ -1,10 +1,11 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
-
 import { Button } from '@daoyuan/ui/button';
+import { BookOpen, Eye, EyeOff, Layers, RotateCcw } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import {
   workshopPackageModerationHttpResponseCodec,
@@ -19,26 +20,67 @@ import { AdministrationNotice } from './administration-notice';
 import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
 import { useModerationReasonAction } from './moderation-reason-action';
 import { ModerationReasonDialog } from './moderation-reason-dialog';
+import { moderationWorkContext, type ModerationWork } from './moderation-target';
 
+/** What a trigger needs to offer the action: unlisting an available work or restoring an unlisted one. */
+type PackageModerationTrigger = Readonly<{
+  action: 'soft-delete' | 'restore';
+  disabled: boolean;
+  label: string;
+  open: () => void;
+}>;
+
+function PackageModerationButton({
+  action,
+  disabled,
+  label,
+  open,
+  targetLabel,
+}: PackageModerationTrigger & Readonly<{ targetLabel: string }>) {
+  return (
+    <Button
+      aria-label={`${label} ${targetLabel}`}
+      disabled={disabled}
+      onClick={open}
+      type="button"
+      variant={action === 'soft-delete' ? 'destructive' : 'outline'}
+    >
+      {label}
+    </Button>
+  );
+}
+
+/**
+ * Unlists or restores a work after a confirmed reason. The trigger defaults to a button; a row
+ * menu passes its own item through `children`, and the dialog and outcome notice stay mounted
+ * beside it.
+ */
 export function PackageModerationAction({
   availability,
   availabilityRevision,
   availabilityUpdatedAt,
+  children,
   disabled = false,
   onReadModelChanged,
   packageId,
   packageRecordId,
+  work,
 }: Readonly<{
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;
   availabilityUpdatedAt: string;
+  children?: (trigger: PackageModerationTrigger) => ReactNode;
   disabled?: boolean;
   onReadModelChanged?: () => void | Promise<unknown>;
   packageId: string;
   packageRecordId: string;
+  /** Names the work in the dialog's title and target card. */
+  work: ModerationWork;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const { action, nextAvailability } = packageModerationTransition(availability);
+  const unlisting = action === 'soft-delete';
   const reasonId = `package-reason-${packageRecordId}`;
   const {
     changeOpen,
@@ -75,7 +117,7 @@ export function PackageModerationAction({
             packageRecordId,
             reason,
           }),
-          operationLabel: action === 'soft-delete' ? translateCopy("packagemoderationaction.contentRemoval") : translateCopy("packagemoderationaction.contentRestoration"),
+          operationLabel: unlisting ? translateCopy("packagemoderationaction.contentRemoval") : translateCopy("packagemoderationaction.contentRestoration"),
           responseSchema: workshopPackageModerationHttpResponseCodec.decodedSchema,
         });
         assertModerationMutationOutcome({
@@ -94,21 +136,38 @@ export function PackageModerationAction({
     }),
   });
 
+  const trigger: PackageModerationTrigger = {
+    action,
+    disabled,
+    label: unlisting ? translateCopy("packagemoderationaction.unlist") : translateCopy("packagemoderationaction.restore"),
+    open: () => changeOpen(true),
+  };
+
   return (
     <>
-      <Button
-        aria-label={`${action === 'soft-delete' ? translateCopy("packagemoderationaction.unlist") : translateCopy("packagemoderationaction.restore")} ${packageId}`}
-        disabled={disabled}
-        onClick={() => changeOpen(true)}
-        type="button"
-        variant={action === 'soft-delete' ? 'destructive' : 'outline'}
-      >
-        {action === 'soft-delete' ? translateCopy("packagemoderationaction.unlist") : translateCopy("packagemoderationaction.restore")}
-      </Button>
+      {children ? children(trigger) : <PackageModerationButton {...trigger} targetLabel={work.title} />}
       <ModerationReasonDialog
-        confirmLabel={action === 'soft-delete' ? translateCopy("packagemoderationaction.confirmUnlisting") : translateCopy("packagemoderationaction.confirmRestoration")}
-        confirmVariant={action === 'soft-delete' ? 'destructive' : 'default'}
-        description={translateCopy("packagemoderationaction.thisActionChangesOnlyWhetherThePackageIsPublic")}
+        confirmLabel={unlisting ? translateCopy("packagemoderationaction.confirmUnlisting") : translateCopy("packagemoderationaction.confirmRestoration")}
+        confirmVariant={unlisting ? 'destructive' : 'default'}
+        description={unlisting
+          ? translateCopy("packagemoderationaction.thisActionChangesOnlyWhetherThePackageIsPublic")
+          : translateCopy("packagemoderationaction.restoreLead")}
+        effects={unlisting
+          ? [
+              { icon: <EyeOff aria-hidden="true" />, text: translateCopy("packagemoderationaction.effectLeavesDirectory") },
+              { icon: <BookOpen aria-hidden="true" />, text: translateCopy("packagemoderationaction.effectWikiHidden") },
+              {
+                icon: <RotateCcw aria-hidden="true" />,
+                text: work.releaseCount === 1
+                  ? translateCopy("packagemoderationaction.effectVersionsKeptOne")
+                  : translateCopy("packagemoderationaction.effectVersionsKept", { count: work.releaseCount }),
+              },
+            ]
+          : [
+              { icon: <Eye aria-hidden="true" />, text: translateCopy("packagemoderationaction.effectReturnsToDirectory") },
+              { icon: <BookOpen aria-hidden="true" />, text: translateCopy("packagemoderationaction.effectWikiPublic") },
+              { icon: <Layers aria-hidden="true" />, text: translateCopy("packagemoderationaction.effectWithdrawnStay") },
+            ]}
         error={error}
         errorDetails={errorDetails}
         reasonInvalid={reasonInvalid}
@@ -119,11 +178,24 @@ export function PackageModerationAction({
         pendingLabel={translateCopy("packagemoderationaction.submitting")}
         reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}
         reasonId={reasonId}
-        reasonLabel={action === 'soft-delete' ? translateCopy("packagemoderationaction.unlistingReason") : translateCopy("packagemoderationaction.restorationReason")}
-        targetLabel={packageId}
-        title={action === 'soft-delete'
-          ? translateCopy("packagemoderationaction.unlistPackage", { value1: packageId })
-          : translateCopy("packagemoderationaction.restorePackage", { value1: packageId })}
+        reasonLabel={unlisting ? translateCopy("packagemoderationaction.unlistingReason") : translateCopy("packagemoderationaction.restorationReason")}
+        reasonPlaceholder={unlisting
+          ? translateCopy("packagemoderationaction.unlistingPlaceholder")
+          : translateCopy("packagemoderationaction.restorationPlaceholder")}
+        target={{
+          title: work.title,
+          context: moderationWorkContext(work, locale),
+          cover: { toneKey: packageId },
+          id: {
+            copyLabel: translateCopy("packagegovernance.copyPackageId"),
+            label: translateCopy("releasegovernance.packageId"),
+            operation: 'copy-administration-package-id',
+            value: packageId,
+          },
+        }}
+        title={unlisting
+          ? translateCopy("packagemoderationaction.unlistPackage", { value1: work.title })
+          : translateCopy("packagemoderationaction.restorePackage", { value1: work.title })}
       />
       <AdministrationNotice notice={notice} />
     </>

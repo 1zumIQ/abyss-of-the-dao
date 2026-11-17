@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { MANAGED_IMAGE_OG_PROFILE } from '@daoyuan/content/images';
 import {
   REGISTERED_VERSION_KEYS,
   type ConcreteVersionKey,
@@ -19,14 +20,17 @@ import {
 } from '@daoyuan/data/image-normalizer-profile';
 
 export const IMAGE_NAMESPACE = 'characters/images/v1';
-const DEFAULT_OG_WIDTH = 512;
+/**
+ * The shared OG profile as `sharp` executes it. `mozjpeg` is this encoder's
+ * own option; the fingerprint below covers the whole object.
+ */
 export const OG_PROFILE = Object.freeze({
-  format: 'jpeg',
+  format: MANAGED_IMAGE_OG_PROFILE.format,
   input: 'normalized-image',
-  width: DEFAULT_OG_WIDTH,
-  fit: 'inside' as const,
-  withoutEnlargement: false,
-  quality: 88,
+  width: MANAGED_IMAGE_OG_PROFILE.width,
+  fit: MANAGED_IMAGE_OG_PROFILE.fit,
+  withoutEnlargement: MANAGED_IMAGE_OG_PROFILE.withoutEnlargement,
+  quality: MANAGED_IMAGE_OG_PROFILE.quality,
   mozjpeg: true,
 });
 

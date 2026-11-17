@@ -6,15 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   artifactDownloadCapabilityResponseCodec,
 } from '@daoyuan/domain/registry/artifact-download';
-import {
-  decodeRegistryIndexWire,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire } from '@daoyuan/domain/registry/snapshot';
+import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 
 import {
   MaterializedRegistryReadError,
   type MaterializedRegistrySnapshot,
-} from '@daoyuan/registry/server';
+} from '@daoyuan/registry/server/materialized/registry-reader';
 
 import {
   createArtifactHttpHandlers,
@@ -146,12 +144,12 @@ function createFixture(overrides: Readonly<{
   authenticate?: () => Promise<
     | Readonly<{
       kind: 'authenticated';
-      principal: Readonly<{ identifier: string; transport: 'cookie' }>;
+      principal: Readonly<{ subject: string; identifier: string; transport: 'cookie' }>;
     }>
     | Readonly<{ kind: 'unauthenticated' }>
   >;
   loadSnapshot?: () => Promise<MaterializedRegistrySnapshot>;
-  count?: () => Promise<Readonly<{ counted: boolean; downloadCount: number }>>;
+  count?: () => Promise<void>;
 }> = {}) {
   const loadSnapshot = vi.fn(overrides.loadSnapshot ?? (async () => snapshot()));
   const loadPrivateFact = vi.fn(async (input: Readonly<{
@@ -177,18 +175,16 @@ function createFixture(overrides: Readonly<{
   const authenticate = vi.fn(overrides.authenticate ?? (async () => ({
     kind: 'authenticated' as const,
     principal: {
+      subject: sha('f'),
       identifier: sha('e'),
       transport: 'cookie' as const,
     },
   })));
-  const limiter = {
-    admit: vi.fn(async () => ({ allowed: true as const })),
-  };
+  const admitSiteRequest = vi.fn<typeof import('@/platform/providers/site-rate-limit').admitWorkshopSiteRequest>(
+    async () => ({ allowed: true }),
+  );
   const counts = {
-    record: vi.fn(overrides.count ?? (async () => ({
-      counted: true,
-      downloadCount: 1,
-    }))),
+    record: vi.fn(overrides.count ?? (async () => undefined)),
     readSnapshot: vi.fn(),
   };
   const signer = vi.fn(async () => ({
@@ -200,7 +196,7 @@ function createFixture(overrides: Readonly<{
     loadSnapshot,
     loadPrivateFact,
     authenticate,
-    limiter,
+    admitSiteRequest,
     counts,
     signer,
     now: () => observedAt,
@@ -209,7 +205,7 @@ function createFixture(overrides: Readonly<{
     authenticate,
     counts,
     handlers,
-    limiter,
+    admitSiteRequest,
     loadPrivateFact,
     loadSnapshot,
     signer,
@@ -253,7 +249,8 @@ describe('materialized Registry private artifact HTTP handlers', () => {
       },
     });
     expect(fixture.signer).toHaveBeenCalledOnce();
-    expect(fixture.counts.record).toHaveBeenCalledOnce();
+    expect(fixture.counts.record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ identifier: sha('e') }));
+    expect(fixture.admitSiteRequest).toHaveBeenCalledExactlyOnceWith(sha('f'), environment);
   });
 
   it('uses an independent HEAD preflight with no signer, count, URL, or body', async () => {
@@ -274,6 +271,24 @@ describe('materialized Registry private artifact HTTP handlers', () => {
     await expect(response.text()).resolves.toBe('');
     expect(fixture.signer).not.toHaveBeenCalled();
     expect(fixture.counts.record).not.toHaveBeenCalled();
+    expect(fixture.admitSiteRequest).toHaveBeenCalledExactlyOnceWith(sha('f'), environment);
+  });
+
+  it('rejects a metered HEAD before Registry reads without a response body', async () => {
+    const fixture = createFixture();
+    fixture.admitSiteRequest.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 17 });
+    const response = await fixture.handlers.HEAD(
+      request(availablePackageId, '1.0.0', 'HEAD'),
+      Promise.resolve({ packageId: availablePackageId, version: '1.0.0' }),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('17');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toBe('');
+    expect(fixture.loadSnapshot).not.toHaveBeenCalled();
+    expect(fixture.signer).not.toHaveBeenCalled();
+    expect(fixture.counts.record).not.toHaveBeenCalled();
   });
 
   it('rejects anonymous requests before limiter, Registry, signer, and count', async () => {
@@ -287,7 +302,7 @@ describe('materialized Registry private artifact HTTP handlers', () => {
 
     expect(response.status).toBe(401);
     expect(response.headers.get('location')).toBeNull();
-    expect(fixture.limiter.admit).not.toHaveBeenCalled();
+    expect(fixture.admitSiteRequest).not.toHaveBeenCalled();
     expect(fixture.loadSnapshot).not.toHaveBeenCalled();
     expect(fixture.signer).not.toHaveBeenCalled();
     expect(fixture.counts.record).not.toHaveBeenCalled();

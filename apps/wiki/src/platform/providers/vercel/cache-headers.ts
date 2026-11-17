@@ -9,3 +9,7 @@ export function createWikiProviderCacheHeaders(
     ...(cacheTag === undefined ? {} : { 'Vercel-Cache-Tag': cacheTag }),
   });
 }
+
+export function encodeWikiProviderCacheTags(tags: readonly string[]): string {
+  return tags.join(',');
+}

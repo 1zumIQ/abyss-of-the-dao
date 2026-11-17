@@ -1,11 +1,11 @@
 import { notFound, redirect } from 'next/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopDraftEditorSection } from '@daoyuan/editor/authoring/domain';
 import { WorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
@@ -14,14 +14,15 @@ import { loadEditorPageBundle } from './authoring-editor-page';
 
 const operations = vi.hoisted(() => ({
   read: vi.fn<typeof import('@daoyuan/editor/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
-  identity: vi.fn<typeof import('@/app/workshop/_lib/read-only-request-identity').workshopReadOnlyRequestIdentity.withReadOnlyActor>(),
+  identity: vi.fn<typeof import('@/app/workshop/_lib/private-page-request').workshopPageRequestIdentity.withReadOnlyActor>(),
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({
   readAuthoringEditorPageBundle: operations.read,
 }));
-vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
-  workshopReadOnlyRequestIdentity: { withReadOnlyActor: operations.identity },
+vi.mock('@/app/workshop/_lib/private-page-request', async (original) => ({
+  ...await original<typeof import('@/app/workshop/_lib/private-page-request')>(),
+  workshopPageRequestIdentity: { withReadOnlyActor: operations.identity },
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 
@@ -99,44 +100,32 @@ describe('Workshop draft editor page failure reporting', () => {
   });
 });
 
-describe('Workshop draft editor authoring mode', () => {
+describe('Workshop draft editor authoring-mode redirect', () => {
   const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
   const basicPath = `/workshop/drafts/${draftId}/basic`;
 
-  function readsMode(authoringMode: WorkshopAuthoringMode, canManageRelations = false) {
+  function readsRedirect(redirectSection: WorkshopDraftEditorSection | null) {
     operations.read.mockImplementation(async (_transaction, _actor, _draftId, page) => (
-      { section: page.section, authoringMode, canManageRelations } as never
-    ));
+      page.section === 'shell' ? { section: page.section } : { section: page.section, redirectSection }
+    ) as never);
   }
 
   it.each(['basic', 'entries', 'opening-presets', 'readme', 'assets', 'relations', 'shell'] as const)(
-    'opens the %s page of a full draft', async (section) => {
-      readsMode('full');
+    'opens the %s page the draft shows', async (section) => {
+      readsRedirect(null);
       await expect(loadEditorPageBundle(draftId, section)).resolves.toMatchObject({ section });
     },
   );
 
-  it.each(['basic', 'shell'] as const)('opens the %s page of a single-character draft', async (section) => {
-    readsMode('single_character');
-    await expect(loadEditorPageBundle(draftId, section)).resolves.toMatchObject({ section });
+  it('sends a page the draft does not show to the section Editor names', async () => {
+    readsRedirect('basic');
+    await expect(loadEditorPageBundle(draftId, 'readme'))
+      .rejects.toMatchObject({ digest: `NEXT_REDIRECT;replace;${basicPath};307;` });
+    await expect(loadEditorPageBundle(draftId, 'shell')).resolves.toMatchObject({ section: 'shell' });
   });
 
-  it.each(['entries', 'opening-presets', 'readme', 'assets', 'relations'] as const)(
-    'sends the %s page of a single-character draft to the character editor', async (section) => {
-      readsMode('single_character');
-      await expect(loadEditorPageBundle(draftId, section))
-        .rejects.toMatchObject({ digest: `NEXT_REDIRECT;replace;${basicPath};307;` });
-    },
-  );
-
-  it('opens relations for an admin on a single-character draft', async () => {
-    readsMode('single_character', true);
-    await expect(loadEditorPageBundle(draftId, 'relations'))
-      .resolves.toMatchObject({ section: 'relations', canManageRelations: true });
-  });
-
-  it('keeps single-valued link parameters on the character editor redirect', async () => {
-    readsMode('single_character');
+  it('keeps single-valued link parameters on the redirect', async () => {
+    readsRedirect('basic');
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
     await expect(loadEditorPageBundle(draftId, 'entries', entryId, {
       entry: entryId, focus: '/content/worldbook/content', line: '2', column: '1', tag: ['a', 'b'],

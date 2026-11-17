@@ -1,16 +1,9 @@
 import 'server-only';
 
 import {
-  APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
-  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
-  APPLAUSE_CHARACTER_QUOTA_POLICY,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
-  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
-  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
-  APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
-  APPLAUSE_QUOTA_POLICY,
   APPLAUSE_SCHEMA_VERSION,
   applauseHttpResponseSchema,
   encodeApplauseErrorResponse,
@@ -21,6 +14,15 @@ import {
   type EncodedApplauseWeeklyResponse,
   type EncodedApplauseErrorResponse,
 } from '@daoyuan/applause/protocol';
+import {
+  APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_CHARACTER_QUOTA_POLICY,
+  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_QUOTA_POLICY,
+} from '@daoyuan/applause/domain';
 import type { ApplauseQuotaSnapshot } from '@daoyuan/applause/application';
 
 /** CDN directives a deployment adds for a shared Cache-Control value and optional cache tag. */

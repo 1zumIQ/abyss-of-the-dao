@@ -15,6 +15,7 @@
     "../playwright.config.ts"
   ],
   "exclude": [
+    "knip.workspace.ts",
     "module-boundaries.ts"
   ]
 }

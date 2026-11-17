@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  createWorkshopPGliteTestDatabase,
-  type WorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -44,14 +42,14 @@ async function seedPrivateArtifact(): Promise<void> {
       object_inventory_hash, package_record_id, version, kind,
       environment, store, store_identity, public_origin, pathname, sha256,
       byte_length, mime_type, status, url, etag, content_type,
-      updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+      updated_by_attempt_id,
       written_at, verified_at
     ) values (
       $1, $2, 0, $3, $4, $5, '1.2.3', 'artifact',
       'preview', 'private', 'workshop-preview-blob-private',
       'https://private.example', $6, $7, 2048, $10,
       'verified', $8, $9, $10,
-      $11, 1, 'fixture-workflow', now(), now()
+      $11, now(), now()
     )
   `, [
     artifactObjectId,

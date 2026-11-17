@@ -1,5 +1,6 @@
 'use client';
 
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
@@ -9,6 +10,7 @@ import {
   workshopDirectoryPath,
 } from '@daoyuan/registry/domain/presentation';
 import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
+import { PackageFavoriteButton } from './favorites/PackageFavoriteButton';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import {
   PackageWithoutInstallableReleaseView,
@@ -28,6 +30,7 @@ export function ConsumerPackagePage({
   const t = useTranslations(registryMessages);
   const {
     ExactReleaseAction,
+    PackageLinks,
     RegistryStatus,
     UnavailablePackageAction,
   } = useConsumerRegistryActions().slots;
@@ -72,6 +75,14 @@ export function ConsumerPackagePage({
       interactive={pinned.interactive}
     />
   );
+  // The favorite sits with the package's links so the hero's action row keeps its installation layout.
+  const links = <>
+    {PackageLinks === undefined ? null : <PackageLinks packageId={page.detail.packageId} />}
+    <PackageFavoriteButton
+      packageId={page.detail.packageId}
+      displayName={release?.displayName ?? workshopPackageLocalNameOf(page.detail.packageId)}
+    />
+  </>;
 
   return (
     <div data-registry-source={pinned.source}>
@@ -90,6 +101,7 @@ export function ConsumerPackagePage({
           actions={actions}
           back={back}
           downloadCount={downloadCount}
+          links={links}
           packageId={page.detail.packageId}
           type={page.detail.type}
           publisher={page.detail.publisher}
@@ -101,6 +113,7 @@ export function ConsumerPackagePage({
           actions={actions}
           back={back}
           downloadCount={downloadCount}
+          links={links}
           release={release}
           history={page.history}
           isLatest

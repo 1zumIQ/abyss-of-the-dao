@@ -35,6 +35,21 @@ describe('useCursorPages', () => {
     expect(replaceState).not.toHaveBeenCalled();
   });
 
+  it('counts pages from the first page, and not from a later page a link opened on', () => {
+    const fromStart = renderHook(() => useCursorPages<TestLanes>({ initial: { list: null }, hrefFor }));
+    expect(fromStart.result.current.pageIndex('list')).toBe(0);
+    act(() => fromStart.result.current.advance('list', firstCursor));
+    act(() => fromStart.result.current.advance('list', secondCursor));
+    expect(fromStart.result.current.pageIndex('list')).toBe(2);
+    act(() => fromStart.result.current.previous('list'));
+    expect(fromStart.result.current.pageIndex('list')).toBe(1);
+    fromStart.unmount();
+    window.history.replaceState(null, '', '/');
+
+    const fromLink = renderHook(() => useCursorPages<TestLanes>({ initial: { list: firstCursor }, hrefFor }));
+    expect(fromLink.result.current.pageIndex('list')).toBeNull();
+  });
+
   it('advances by pushing the next cursor and syncs the route', () => {
     const hook = renderHook(() => useCursorPages<TestLanes>({
       initial: { list: firstCursor },
@@ -46,7 +61,7 @@ describe('useCursorPages', () => {
     expect(hook.result.current.cursors.list).toEqual(secondCursor);
     expect(hook.result.current.canPrevious('list')).toBe(true);
     expect(replaceState).toHaveBeenCalledWith(
-      window.history.state,
+      expect.anything(),
       '',
       '/test?cursor=2026-07-20T00:00:00.000Z',
     );
@@ -64,7 +79,7 @@ describe('useCursorPages', () => {
     expect(hook.result.current.cursors.list).toEqual(firstCursor);
     expect(hook.result.current.canPrevious('list')).toBe(false);
     expect(replaceState).toHaveBeenLastCalledWith(
-      window.history.state,
+      expect.anything(),
       '',
       '/test?cursor=2026-07-19T00:00:00.000Z',
     );
@@ -103,7 +118,9 @@ describe('useCursorPages', () => {
     expect(hook.result.current.canPrevious('alpha')).toBe(false);
   });
 
-  it('pages purely in memory when no route builder is provided', () => {
+  it('keeps the address unchanged when no route builder is provided', () => {
+    window.history.replaceState(null, '', '/in-memory');
+    replaceState.mockClear();
     const hook = renderHook(() => useCursorPages<TestLanes>({
       initial: { list: firstCursor },
     }));
@@ -111,6 +128,47 @@ describe('useCursorPages', () => {
     act(() => hook.result.current.advance('list', secondCursor));
 
     expect(hook.result.current.cursors.list).toEqual(secondCursor);
-    expect(replaceState).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/in-memory');
+    expect(window.location.search).toBe('');
+  });
+
+  it('restores the page and Previous when the list remounts on its history entry', () => {
+    window.history.replaceState(null, '', '/test');
+    const first = renderHook(() => useCursorPages<TestLanes>({ initial: { list: null }, hrefFor }));
+    act(() => first.result.current.advance('list', secondCursor));
+    first.unmount();
+
+    // Returning renders the server-parsed cursor from the URL the list left behind.
+    const returned = renderHook(() => useCursorPages<TestLanes>({ initial: { list: secondCursor }, hrefFor }));
+
+    expect(returned.result.current.cursors.list).toEqual(secondCursor);
+    expect(returned.result.current.canPrevious('list')).toBe(true);
+    act(() => returned.result.current.previous('list'));
+    expect(window.location.search).toBe('');
+  });
+
+  it('restores in-memory pages when the list remounts on its history entry', () => {
+    window.history.replaceState(null, '', '/in-memory');
+    const first = renderHook(() => useCursorPages<TestLanes>({ initial: { list: firstCursor } }));
+    act(() => first.result.current.advance('list', secondCursor));
+    first.unmount();
+
+    const returned = renderHook(() => useCursorPages<TestLanes>({ initial: { list: firstCursor } }));
+
+    expect(returned.result.current.cursors.list).toEqual(secondCursor);
+    expect(returned.result.current.canPrevious('list')).toBe(true);
+  });
+
+  it('starts fresh on a new history entry', () => {
+    window.history.replaceState(null, '', '/in-memory');
+    const first = renderHook(() => useCursorPages<TestLanes>({ initial: { list: firstCursor } }));
+    act(() => first.result.current.advance('list', secondCursor));
+    first.unmount();
+    window.history.pushState(null, '', '/in-memory');
+
+    const fresh = renderHook(() => useCursorPages<TestLanes>({ initial: { list: firstCursor } }));
+
+    expect(fresh.result.current.cursors.list).toEqual(firstCursor);
+    expect(fresh.result.current.canPrevious('list')).toBe(false);
   });
 });

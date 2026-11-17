@@ -1,10 +1,8 @@
 import 'server-only';
 
 import { z } from 'zod';
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   normalizeShareFragment,
@@ -77,25 +75,9 @@ const shareDataSchema = z.object({
   };
 });
 
-const currentShareEnvelopeSchema = createEnvelopeSchema(SHARE_SCHEMA_VERSION, shareDataSchema);
-const legacyShareEnvelopeSchema = z.object({
-  schemaVersion: z.literal(1),
-}).loose().transform((legacy, context) => {
-  const parsed = shareDataSchema.safeParse(legacy);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-    }
-    return z.NEVER;
-  }
-  return { schemaVersion: 1 as const, data: parsed.data };
-});
-
-export const sharePayloadCodec = createVersionedEnvelopeCodec({
+export const sharePayloadCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: SHARE_SCHEMA_VERSION,
   dataSchema: shareDataSchema,
-  persistedSchema: z.union([legacyShareEnvelopeSchema, currentShareEnvelopeSchema]),
-  migrate: (persisted) => persisted.data,
 });
 
 export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
@@ -113,24 +95,13 @@ export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
   };
 }
 
-export function readStoredSharePayload(
-  id: string,
-  store: ShareReader,
-): Promise<SharePayload | null> {
-  return store.get(id);
-}
-
 export function parseStoredSharePayload(value: unknown): SharePayload | null {
   const parsed = sharePayloadCodec.safeDecode(value);
   return parsed.success ? parsed.data.data : null;
 }
 
 export function createShareId(): string {
-  const bytes = new Uint8Array(9);
-  crypto.getRandomValues(bytes);
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(9)));
 }
 
 function shareKey(id: string): string {

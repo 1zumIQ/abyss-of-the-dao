@@ -1,16 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZodError } from 'zod';
 
-import {
-  validationExecutionWorkflowInputCodec,
-  validationExecutionWorkflowResultCodec,
-} from '@daoyuan/validation/domain';
+import { validationExecutionWorkflowResultCodec } from '@daoyuan/validation/domain';
 
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const snapshotId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const workflowRunId = 'wrun_validation-step-test';
-const input = validationExecutionWorkflowInputCodec.encode({ validationRunId });
+const executionId = `validation-${validationRunId}`;
 const terminalRun = {
   validationRunId,
   snapshotId,
@@ -43,30 +38,16 @@ const terminalRun = {
   },
   canSubmit: false as const,
 };
-type StepAttemptResult =
-  | Readonly<{ kind: 'settled'; run: typeof terminalRun }>
-  | Readonly<{
-    kind: 'busy' | 'retry';
-    run: typeof terminalRun;
-    retryAfterSeconds: number;
-  }>;
-
 const stepService = vi.hoisted(() => ({
-  executeValidationAttempt: vi.fn<
-    (validationRunId: string, workflowRunId: string) =>
-    Promise<StepAttemptResult>
-  >(),
-  settleValidationRun: vi.fn<
-    (validationRunId: string, workflowRunId: string) =>
-    Promise<StepAttemptResult>
-  >(),
+  executeValidationAttempt: vi.fn<ValidationWorkflowStepService['executeValidationAttempt']>(),
+  settleValidationRun: vi.fn<ValidationWorkflowStepService['settleValidationRun']>(),
 }));
 
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createValidationWorkflowOperations,
-  ValidationWorkflowBoundaryError,
   ValidationWorkflowRetryError,
+  type ValidationWorkflowStepService,
 } from './operations';
 
 const {
@@ -84,13 +65,13 @@ afterEach(() => {
 });
 
 describe('validation Workflow durable operations', () => {
-  it('binds the Workflow run fence and returns a compact terminal result', async () => {
+  it('passes the step attempt and returns a compact terminal result', async () => {
     stepService.executeValidationAttempt.mockResolvedValue({
       kind: 'settled',
       run: terminalRun,
     });
 
-    await expect(executeValidationRunOperation(input, workflowRunId, 1)).resolves.toEqual(
+    await expect(executeValidationRunOperation(validationRunId, executionId, 3, true)).resolves.toEqual(
       validationExecutionWorkflowResultCodec.encode({
         validationRunId,
         status: 'failed',
@@ -98,40 +79,37 @@ describe('validation Workflow durable operations', () => {
     );
     expect(stepService.executeValidationAttempt).toHaveBeenCalledWith(
       validationRunId,
-      workflowRunId,
-      1,
+      executionId,
+      3,
+      true,
     );
   });
 
-  it.each(['busy', 'retry'] as const)(
-    'turns a %s claim result into a bounded durable retry',
-    async (kind) => {
-      stepService.executeValidationAttempt.mockResolvedValue({
-        kind,
-        run: terminalRun,
-        retryAfterSeconds: 7,
-      });
+  it('hands a retryable execution failure to Workflow retries', async () => {
+    stepService.executeValidationAttempt.mockResolvedValue({ kind: 'retry' });
 
-      const report = vi.fn();
-      installWorkshopFailureReporter(report);
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
 
-      const rejection = executeValidationRunOperation(input, workflowRunId, 2);
-      await expect(rejection).rejects.toBeInstanceOf(ValidationWorkflowRetryError);
-      await expect(rejection).rejects.toMatchObject({ retryAfterMs: 7_000 });
-      expect(report).toHaveBeenCalledWith(
-        expect.any(ValidationWorkflowRetryError),
-        expect.objectContaining({
-          level: 'warning',
-          operation: 'retry_execute_validation',
-          executionId: workflowRunId,
-          workItemId: validationRunId,
-          attempt: 2,
-          errorProjection: expect.objectContaining({ reason: kind }),
-        }),
-        undefined,
-      );
-    },
-  );
+    await expect(executeValidationRunOperation(validationRunId, executionId, 2, false))
+      .rejects.toBeInstanceOf(ValidationWorkflowRetryError);
+    expect(report).toHaveBeenCalledWith(
+      expect.any(ValidationWorkflowRetryError),
+      expect.objectContaining({
+        operation: 'retry_execute_validation',
+        executionId,
+        workItemId: validationRunId,
+        attempt: 2,
+        retryable: true,
+      }),
+      undefined,
+    );
+  });
+
+  it('completes an obsolete execution without reporting a failure', async () => {
+    stepService.executeValidationAttempt.mockResolvedValue({ kind: 'obsolete' });
+    await expect(executeValidationRunOperation(validationRunId, executionId, 1, false)).resolves.toBeNull();
+  });
 
   it('uses the settlement service after orchestration retry exhaustion', async () => {
     stepService.settleValidationRun.mockResolvedValue({
@@ -139,7 +117,7 @@ describe('validation Workflow durable operations', () => {
       run: terminalRun,
     });
 
-    await expect(settleValidationRunOperation(input, workflowRunId, 3)).resolves.toEqual(
+    await expect(settleValidationRunOperation(validationRunId, executionId, 3, true)).resolves.toEqual(
       validationExecutionWorkflowResultCodec.encode({
         validationRunId,
         status: 'failed',
@@ -147,21 +125,9 @@ describe('validation Workflow durable operations', () => {
     );
     expect(stepService.settleValidationRun).toHaveBeenCalledWith(
       validationRunId,
-      workflowRunId,
+      executionId,
       3,
+      true,
     );
-  });
-
-  it('rejects malformed replay arguments before calling the service', async () => {
-    const rejection = executeValidationRunOperation({
-      schemaVersion: 2,
-      data: { validationRunId },
-    }, workflowRunId);
-    await expect(rejection).rejects.toBeInstanceOf(ValidationWorkflowBoundaryError);
-    // The decoder's issues survive the durable boundary as the cause.
-    await expect(rejection).rejects.toMatchObject({ cause: expect.any(ZodError) });
-    await expect(executeValidationRunOperation(input, ' non-canonical '))
-      .rejects.toMatchObject({ cause: expect.any(ZodError) });
-    expect(stepService.executeValidationAttempt).not.toHaveBeenCalled();
   });
 });

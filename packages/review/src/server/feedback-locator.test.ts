@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  materializedAuthoringDraftDataSchema,
-} from '@daoyuan/domain/mod-content';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';

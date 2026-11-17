@@ -1,33 +1,41 @@
 import 'server-only';
 
-import { createArtifactConsumerRuntime } from '@daoyuan/registry/server/artifact-consumer-runtime';
 import {
-  verifyWorkshopOperatorBearer,
-} from '@daoyuan/workshop-governance/identity/server/operator-credential';
-
+  createRedisArtifactDownloadCounts,
+  type ArtifactDownloadCountAuthority,
+} from '@daoyuan/registry/server/artifact-download-metrics';
+import { getWorkshopArtifactRedisStore } from '@/platform/providers/redis';
+import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
+import { createWorkshopArtifactConsumer } from '@/platform/registry/artifact-consumer';
 import {
   createArtifactDownloadService,
+} from '@daoyuan/registry/server/artifact-download-service';
+import {
   createMaterializedArtifactAdmissionLoader,
+} from '@daoyuan/registry/server/materialized/artifact';
+import {
   readDrizzlePrivateArtifactFact,
-  type ArtifactConsumerAuthenticator,
-  type ArtifactConsumerLimiter,
-  type ArtifactDownloadCountAuthority,
-  type MaterializedRegistryReader,
   type PrivateArtifactFactV1,
-  type PrivateArtifactSigner,
 } from '@daoyuan/registry/server/artifact-download-runtime';
+import {
+  type ArtifactConsumerAuthenticator,
+} from '@daoyuan/registry/server/artifact-consumer-auth';
+import {
+  type MaterializedRegistryReader,
+} from '@daoyuan/registry/server/materialized/registry-reader';
+import {
+  type PrivateArtifactSigner,
+} from '@daoyuan/registry/server/private-artifact-signer-port';
 import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopPrivateArtifactSigner,
 } from '#workshop/provider/artifact-signer';
-import {
-  createWorkshopBlobPlatform,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 import { withWorkshopDb } from '@/platform/database';
 import {
   resolveWorkshopDeploymentEnvironment,
-} from '#workshop/provider/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
@@ -51,7 +59,7 @@ export function createArtifactHttpHandlers(
       version: string;
     }>) => Promise<PrivateArtifactFactV1 | null>;
     authenticate: ArtifactConsumerAuthenticator;
-    limiter: ArtifactConsumerLimiter;
+    admitSiteRequest: typeof admitWorkshopSiteRequest;
     counts: ArtifactDownloadCountAuthority;
     signer: PrivateArtifactSigner;
     now?: () => number;
@@ -70,7 +78,7 @@ export function createArtifactHttpHandlers(
   return createWorkshopPrivateArtifactHttpHandlers({
     environment: dependencies.environment,
     authenticate: dependencies.authenticate,
-    limiter: dependencies.limiter,
+    admitSiteRequest: dependencies.admitSiteRequest,
     service,
   });
 }
@@ -79,16 +87,13 @@ function createRuntimeHandlers(
   environment: WorkshopEnvironment = process.env,
 ) {
   const target = resolveWorkshopDeploymentEnvironment(environment);
-  const blobConfig = resolveWorkshopBlobProviderConfig(environment);
+  const blobConfig = resolveWorkshopR2RuntimeConfig(environment);
   if (blobConfig.environment !== target) {
     throw new TypeError('Workshop artifact Blob environment is inconsistent');
   }
   // Constructing the platform validates public/private token isolation. Only
   // the private token is passed to the signer.
   createWorkshopBlobPlatform(blobConfig);
-  const consumer = createArtifactConsumerRuntime(environment, {
-    verifyOperator: verifyWorkshopOperatorBearer,
-  });
   const now = Date.now;
   return createArtifactHttpHandlers({
     environment,
@@ -102,9 +107,12 @@ function createRuntimeHandlers(
       ),
       environment,
     ),
-    authenticate: consumer.authenticate,
-    limiter: consumer.limiter,
-    counts: consumer.counts,
+    authenticate: createWorkshopArtifactConsumer(environment),
+    admitSiteRequest: admitWorkshopSiteRequest,
+    counts: createRedisArtifactDownloadCounts({
+      environment: target,
+      redis: getWorkshopArtifactRedisStore(environment),
+    }),
     signer: createWorkshopPrivateArtifactSigner(environment, now),
     now,
   });

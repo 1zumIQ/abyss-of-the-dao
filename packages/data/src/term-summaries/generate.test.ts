@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioning';
 import {
@@ -319,21 +319,23 @@ describe('term summary source hashes', () => {
 });
 
 describe('term summary file codec', () => {
-  it('migrates legacy v1 files, normalizes values, and strips unknown fields', () => {
+  it('normalizes values and strips unknown fields', () => {
     const current = sampleTermSummaryFile();
     const decoded = decodeTermSummaryFile({
-      schemaVersion: 1,
-      ...current,
-      generatedAt: '2026-07-07T08:00:00+08:00',
-      futureFileField: true,
-      records: {
-        'character:苏灿灿': {
-          ...current.records['character:苏灿灿'],
-          title: ' 苏灿灿 ',
-          summary: ' 天命中二病少女 ',
-          updatedAt: '2026-07-07T08:00:00+08:00',
-          qualityIssues: ['vague_wiki_summary', 'vague_wiki_summary'],
-          futureRecordField: true,
+      schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
+      data: {
+        ...current,
+        generatedAt: '2026-07-07T08:00:00+08:00',
+        futureFileField: true,
+        records: {
+          'character:苏灿灿': {
+            ...current.records['character:苏灿灿'],
+            title: ' 苏灿灿 ',
+            summary: ' 天命中二病少女 ',
+            updatedAt: '2026-07-07T08:00:00+08:00',
+            qualityIssues: ['vague_wiki_summary', 'vague_wiki_summary'],
+            futureRecordField: true,
+          },
         },
       },
     });
@@ -368,18 +370,19 @@ describe('term summary file codec', () => {
     })).toEqual(encoded);
   });
 
-  it('rejects future versions, invalid record ids, and malformed JSON', () => {
+  it('rejects retired and future versions, invalid record ids, and malformed JSON', () => {
     const current = sampleTermSummaryFile();
 
+    expect(() => decodeTermSummaryFile({ schemaVersion: 1, ...current }))
+      .toThrow('Failed to decode term summary file (schemaVersion: 1).');
     expect(() => decodeTermSummaryFile({
       schemaVersion: TERM_SUMMARY_SCHEMA_VERSION + 1,
       data: current,
     })).toThrow(`Failed to decode term summary file (schemaVersion: ${TERM_SUMMARY_SCHEMA_VERSION + 1}).`);
     expect(() => decodeTermSummaryFile({
-      schemaVersion: 1,
-      ...current,
-      records: { 'lore:invalid': current.records['character:苏灿灿'] },
-    })).toThrow('Failed to decode term summary file (schemaVersion: 1).');
+      schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
+      data: { ...current, records: { 'lore:invalid': current.records['character:苏灿灿'] } },
+    })).toThrow(`Failed to decode term summary file (schemaVersion: ${TERM_SUMMARY_SCHEMA_VERSION}).`);
     expect(() => decodeTermSummaryFileJson('{')).toThrow(
       'Failed to decode term summary file (schemaVersion: unreadable).',
     );

@@ -4,7 +4,7 @@ import {
   createNotificationAdministrationHandlers,
   type NotificationAdministrationDependencies,
 } from '@daoyuan/notifications/administration/server';
-import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import { isAuthenticWorkshopIdentityError, WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
 import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
@@ -12,8 +12,36 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/re
 
 type WorkshopNotificationAdministrationInput = Pick<
   NotificationAdministrationDependencies,
-  'environment' | 'requireAccess' | 'evaluateMutation' | 'parseJson' | 'backend'
+  'environment' | 'requireAccess' | 'evaluateMutation' | 'parseJson' | 'readSender' | 'people' | 'backend'
 >;
+
+type WorkshopActorReader = Readonly<{
+  readActor(request: Request, environment: Readonly<Record<string, string | undefined>>): Promise<Readonly<{ publisherId: string }> | null>;
+}>;
+type PublisherProfileReader = Readonly<{
+  byPublisherId(publisherId: string): Promise<Readonly<{ displayName: string; username: string }> | null>;
+}>;
+
+/**
+ * The signed-in administrator as a notification sender, keyed by publisher ID so a rename keeps
+ * one sender. Access is already confirmed, so a missing actor is a denial.
+ */
+export function createWorkshopNotificationSenderReader(
+  identity: WorkshopActorReader,
+  profiles: PublisherProfileReader,
+): NotificationAdministrationDependencies['readSender'] {
+  return async (request, environment) => {
+    const actor = await identity.readActor(request, environment);
+    if (!actor) throw new WorkshopIdentityError('FORBIDDEN', 'Notification administration permission is required');
+    const profile = await profiles.byPublisherId(actor.publisherId);
+    return {
+      key: `administrator:${actor.publisherId}`,
+      kind: 'administrator',
+      name: profile?.displayName ?? actor.publisherId,
+      username: profile?.username ?? null,
+    };
+  };
+}
 
 /** Notification administration behind the Workshop zone flag, identity, JSON and failure reporting. */
 export function createWorkshopNotificationAdministrationHandlers(input: WorkshopNotificationAdministrationInput) {

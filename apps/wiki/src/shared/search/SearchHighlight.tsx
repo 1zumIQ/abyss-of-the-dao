@@ -63,6 +63,17 @@ export function replaceCatalogSearchQuery(query: string): void {
   notifyCatalogSearchLocationChange();
 }
 
+/**
+ * Moves to another query of the current page without a request, as a new
+ * history entry or in place of the current one; `useCatalogLocationSearch`
+ * follows, and Back returns to the earlier query.
+ */
+export function navigateCatalogLocation(href: string, history: 'push' | 'replace'): void {
+  if (history === 'push') window.history.pushState(null, '', href);
+  else window.history.replaceState(window.history.state, '', href);
+  notifyCatalogSearchLocationChange();
+}
+
 export function SearchHighlightProvider({
   query,
   children,

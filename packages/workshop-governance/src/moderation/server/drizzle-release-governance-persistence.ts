@@ -1,25 +1,33 @@
 import 'server-only';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import semver from 'semver';
+
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS } from '@daoyuan/domain/entry-content/facts';
 import {
   workshopPackageReleaseGovernanceItemSchemaV1,
   workshopPackageReleaseGovernancePackageSchemaV1,
   workshopPackageReleaseGovernanceReadModelSchemaV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import {
+  workshopPackageReleaseEntries,
   workshopPackageReleases,
   workshopPackages,
+  workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
 import {
   and,
   desc,
   eq,
+  inArray,
   isNotNull,
+  isNull,
   lt,
   or,
   sql,
   type SQL,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
 
@@ -39,9 +47,41 @@ const releaseAvailabilityUpdatedAtMilliseconds = sql<Date>`date_trunc(
   'milliseconds', ${workshopPackageReleases.availabilityUpdatedAt}
 )`.mapWith(workshopPackageReleases.availabilityUpdatedAt);
 
-const releaseYankedAtMilliseconds = sql<Date | null>`date_trunc(
-  'milliseconds', ${workshopPackageReleases.yankedAt}
-)`.mapWith(workshopPackageReleases.yankedAt);
+const ownerProfile = alias(workshopPublisherProfiles, 'release_governance_owner');
+const unlistedByProfile = alias(workshopPublisherProfiles, 'release_governance_unlisted_by');
+const withdrawnByProfile = alias(workshopPublisherProfiles, 'release_governance_withdrawn_by');
+
+/** An account a version page names, or null when the joined profile is absent. */
+function publisherReference(profile: Readonly<{
+  publisherId: string | null;
+  displayName: string | null;
+  username: string | null;
+}>) {
+  return profile.publisherId === null
+    ? null
+    : {
+      publisherId: profile.publisherId,
+      displayName: profile.displayName,
+      username: profile.username,
+    };
+}
+
+/**
+ * The work's most recently published release, which names it, with the number of releases the
+ * work has. The window counts every release before the limit keeps the latest.
+ */
+function latestReleaseOfPackage(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    version: workshopPackageReleases.version,
+    displayName: workshopPackageReleases.displayName,
+    releaseCount: sql<number>`(count(*) over ())::integer`.as('release_count'),
+  }).from(workshopPackageReleases).where(
+    eq(workshopPackageReleases.packageRecordId, workshopPackages.packageRecordId),
+  ).orderBy(
+    desc(workshopPackageReleases.publishedAt),
+    desc(workshopPackageReleases.releaseId),
+  ).limit(1).as('latest_release');
+}
 
 function releaseCursorCondition(cursor: Readonly<{
   publishedAt: string;
@@ -58,6 +98,116 @@ function releaseCursorCondition(cursor: Readonly<{
   );
 }
 
+/**
+ * The character and Worldbook entries of the work's highest available release by SemVer, the
+ * release the Wiki entries tab lists; zero while every release is withdrawn.
+ */
+async function readWikiEntryCount(
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordId: string,
+): Promise<number> {
+  const releases = await transaction.select({
+    version: workshopPackageReleases.version,
+    entryCount: sql<number>`(count(${workshopPackageReleaseEntries.entryId}))::integer`,
+  }).from(workshopPackageReleases).leftJoin(
+    workshopPackageReleaseEntries,
+    and(
+      eq(workshopPackageReleaseEntries.releaseId, workshopPackageReleases.releaseId),
+      inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+    ),
+  ).where(and(
+    eq(workshopPackageReleases.packageRecordId, packageRecordId),
+    isNull(workshopPackageReleases.yankedAt),
+  )).groupBy(workshopPackageReleases.releaseId);
+  let highest: (typeof releases)[number] | undefined;
+  for (const release of releases) {
+    if (highest === undefined || semver.gt(release.version, highest.version)) highest = release;
+  }
+  return highest?.entryCount ?? 0;
+}
+
+/** The work a work page heads with, or null when the published package does not exist. */
+async function readPackage(
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordId: string,
+) {
+  const latestRelease = latestReleaseOfPackage(transaction);
+  const [packageRow] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    packageType: workshopPackages.type,
+    title: latestRelease.displayName,
+    latestVersion: latestRelease.version,
+    releaseCount: latestRelease.releaseCount,
+    ownerPublisherId: ownerProfile.publisherId,
+    ownerDisplayName: ownerProfile.lastKnownDisplayName,
+    ownerUsername: ownerProfile.lastKnownUsername,
+    firstPublishedAt: packageFirstPublishedAtMilliseconds,
+    deletedAt: workshopPackages.deletedAt,
+    unlistedByPublisherId: unlistedByProfile.publisherId,
+    unlistedByDisplayName: unlistedByProfile.lastKnownDisplayName,
+    unlistedByUsername: unlistedByProfile.lastKnownUsername,
+    availabilityRevision: workshopPackages.availabilityRevision,
+    availabilityUpdatedAt: packageAvailabilityUpdatedAtMilliseconds,
+  }).from(workshopPackages)
+    .innerJoinLateral(latestRelease, sql`true`)
+    .leftJoin(ownerProfile, eq(ownerProfile.profileId, workshopPackages.ownerProfileId))
+    .leftJoin(
+      unlistedByProfile,
+      eq(unlistedByProfile.profileId, workshopPackages.deletedByProfileId),
+    )
+    .where(and(
+      eq(workshopPackages.packageRecordId, packageRecordId),
+      isNotNull(workshopPackages.firstPublishedAt),
+      isNotNull(workshopPackages.packageId),
+    )).limit(1);
+  if (
+    packageRow === undefined
+    || packageRow.packageId === null
+    || packageRow.firstPublishedAt === null
+  ) {
+    return null;
+  }
+
+  return workshopPackageReleaseGovernancePackageSchemaV1.parse({
+    packageRecordId: packageRow.packageRecordId,
+    packageId: packageRow.packageId,
+    packageType: packageRow.packageType,
+    title: packageRow.title,
+    publisher: publisherReference({
+      publisherId: packageRow.ownerPublisherId,
+      displayName: packageRow.ownerDisplayName,
+      username: packageRow.ownerUsername,
+    }),
+    firstPublishedAt: packageRow.firstPublishedAt.toISOString(),
+    latestVersion: packageRow.latestVersion,
+    releaseCount: packageRow.releaseCount,
+    wikiEntryCount: await readWikiEntryCount(transaction, packageRecordId),
+    availability: packageRow.deletedAt === null ? 'available' : 'withdrawn',
+    availabilityRevision: packageRow.availabilityRevision,
+    availabilityUpdatedAt: packageRow.availabilityUpdatedAt.toISOString(),
+    unlistedBy: publisherReference({
+      publisherId: packageRow.unlistedByPublisherId,
+      displayName: packageRow.unlistedByDisplayName,
+      username: packageRow.unlistedByUsername,
+    }),
+  });
+}
+
+/** The record ID of the published work with this package ID, or null when none is published. */
+async function findPackageRecordId(
+  transaction: WorkshopDatabaseTransaction,
+  packageId: string,
+): Promise<string | null> {
+  const [row] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+  }).from(workshopPackages).where(and(
+    eq(workshopPackages.packageId, packageId),
+    isNotNull(workshopPackages.firstPublishedAt),
+  )).limit(1);
+  return row?.packageRecordId ?? null;
+}
+
 async function readPackageReleases(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
@@ -67,42 +217,23 @@ async function readPackageReleases(
     ]
   >[2],
 ) {
-  const [packageRow] = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    packageType: workshopPackages.type,
-    ownerPublisherId: workshopPackages.publisherId,
-    firstPublishedAt: packageFirstPublishedAtMilliseconds,
-    deletedAt: workshopPackages.deletedAt,
-    availabilityRevision: workshopPackages.availabilityRevision,
-    availabilityUpdatedAt: packageAvailabilityUpdatedAtMilliseconds,
-  }).from(workshopPackages).innerJoin(
-    workshopPackageReleases,
-    eq(
-      workshopPackageReleases.packageRecordId,
-      workshopPackages.packageRecordId,
-    ),
-  ).where(and(
-    eq(workshopPackages.packageRecordId, packageRecordId),
-    isNotNull(workshopPackages.firstPublishedAt),
-    isNotNull(workshopPackages.packageId),
-  )).limit(1);
-  if (
-    packageRow === undefined
-    || packageRow.packageId === null
-    || packageRow.firstPublishedAt === null
-  ) {
-    return null;
-  }
+  const packageSummary = await readPackage(transaction, packageRecordId);
+  if (packageSummary === null) return null;
 
   const releaseRows = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     version: workshopPackageReleases.version,
     publishedAt: releasePublishedAtMilliseconds,
-    yankedAt: releaseYankedAtMilliseconds,
+    yankedAt: workshopPackageReleases.yankedAt,
+    withdrawnByPublisherId: withdrawnByProfile.publisherId,
+    withdrawnByDisplayName: withdrawnByProfile.lastKnownDisplayName,
+    withdrawnByUsername: withdrawnByProfile.lastKnownUsername,
     availabilityRevision: workshopPackageReleases.availabilityRevision,
     availabilityUpdatedAt: releaseAvailabilityUpdatedAtMilliseconds,
-  }).from(workshopPackageReleases).where(and(
+  }).from(workshopPackageReleases).leftJoin(
+    withdrawnByProfile,
+    eq(withdrawnByProfile.profileId, workshopPackageReleases.yankedByProfileId),
+  ).where(and(
     eq(workshopPackageReleases.packageRecordId, packageRecordId),
     releaseCursorCondition(query.cursor),
   )).orderBy(
@@ -110,16 +241,6 @@ async function readPackageReleases(
     desc(workshopPackageReleases.releaseId),
   ).limit(query.limit + 1);
 
-  const packageSummary = workshopPackageReleaseGovernancePackageSchemaV1.parse({
-    packageRecordId: packageRow.packageRecordId,
-    packageId: packageRow.packageId,
-    packageType: packageRow.packageType,
-    ownerPublisherId: packageRow.ownerPublisherId,
-    firstPublishedAt: packageRow.firstPublishedAt.toISOString(),
-    availability: packageRow.deletedAt === null ? 'available' : 'withdrawn',
-    availabilityRevision: packageRow.availabilityRevision,
-    availabilityUpdatedAt: packageRow.availabilityUpdatedAt.toISOString(),
-  });
   const page = releaseRows.slice(0, query.limit).map((row) => (
     workshopPackageReleaseGovernanceItemSchemaV1.parse({
       releaseId: row.releaseId,
@@ -128,7 +249,11 @@ async function readPackageReleases(
       availability: row.yankedAt === null ? 'available' : 'yanked',
       availabilityRevision: row.availabilityRevision,
       availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
-      yankedAt: row.yankedAt?.toISOString() ?? null,
+      withdrawnBy: publisherReference({
+        publisherId: row.withdrawnByPublisherId,
+        displayName: row.withdrawnByDisplayName,
+        username: row.withdrawnByUsername,
+      }),
     })
   ));
   const last = releaseRows.length > query.limit ? page.at(-1) : undefined;
@@ -144,5 +269,5 @@ async function readPackageReleases(
 
 export function createDrizzleWorkshopPackageReleaseReadPersistence():
 WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction> {
-  return Object.freeze({ readPackageReleases });
+  return Object.freeze({ findPackageRecordId, readPackage, readPackageReleases });
 }

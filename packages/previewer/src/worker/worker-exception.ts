@@ -1,3 +1,4 @@
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { z } from 'zod';
 
 /**
@@ -9,32 +10,30 @@ import { z } from 'zod';
  * carry the name, message and stack of the error and its causes as bounded
  * text, and the receiving realm rebuilds Error objects for its reporter. Own
  * properties are not copied: facts a reader needs travel as explicit fields.
+ * The causes and text keep the reported-failure limits; a page and its Worker
+ * come from one build, so they always share them.
  */
 
-/** LinkedErrors' default: at most five causes beyond the reported error. */
-const MAX_CAUSES = 5;
-/** Sentry's exception message limit. */
-const MAX_TEXT_LENGTH = 16_384;
 const MAX_NAME_LENGTH = 256;
 /** Further causes are counted, not read, up to this depth. */
 const MAX_COUNTED_CAUSES = 64;
 const TRUNCATION_MARKER_LENGTH = 40;
 
-const workerErrorTextSchemaV1 = z.object({
+const workerErrorTextSchema = z.object({
   name: z.string().max(MAX_NAME_LENGTH + TRUNCATION_MARKER_LENGTH),
-  message: z.string().max(MAX_TEXT_LENGTH + TRUNCATION_MARKER_LENGTH),
+  message: z.string().max(REPORTED_FAILURE_LIMITS.textLength + TRUNCATION_MARKER_LENGTH),
   /** Absent when the value had no readable stack, for example a string cause. */
-  stack: z.string().max(MAX_TEXT_LENGTH + TRUNCATION_MARKER_LENGTH).optional(),
+  stack: z.string().max(REPORTED_FAILURE_LIMITS.textLength + TRUNCATION_MARKER_LENGTH).optional(),
 });
 
-export const workshopWorkerExceptionSchemaV1 = workerErrorTextSchemaV1.extend({
-  causes: z.array(workerErrorTextSchemaV1).max(MAX_CAUSES),
+export const workshopWorkerExceptionSchema = workerErrorTextSchema.extend({
+  causes: z.array(workerErrorTextSchema).max(REPORTED_FAILURE_LIMITS.causes),
   /** Causes beyond `causes`, so a bounded chain is not read as complete. */
   omittedCauseCount: z.number().int().nonnegative().max(MAX_COUNTED_CAUSES),
 });
 
-export type WorkshopWorkerExceptionV1 = z.infer<typeof workshopWorkerExceptionSchemaV1>;
-type WorkerErrorTextV1 = z.infer<typeof workerErrorTextSchemaV1>;
+export type WorkshopWorkerException = z.infer<typeof workshopWorkerExceptionSchema>;
+type WorkerErrorText = z.infer<typeof workerErrorTextSchema>;
 
 function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
@@ -75,12 +74,12 @@ function isError(value: object): value is Error {
   }
 }
 
-function errorText(value: unknown): WorkerErrorTextV1 {
+function errorText(value: unknown): WorkerErrorText {
   if (!isObject(value)) {
     // A primitive cause, such as a Worker error event's message.
     return {
       name: value === null ? 'null' : typeof value,
-      message: boundedText(String(value), MAX_TEXT_LENGTH),
+      message: boundedText(String(value), REPORTED_FAILURE_LIMITS.textLength),
     };
   }
   if (!isError(value)) {
@@ -90,8 +89,8 @@ function errorText(value: unknown): WorkerErrorTextV1 {
   const stack = readString(() => value.stack);
   return {
     name: boundedText(readString(() => value.name) ?? 'Error', MAX_NAME_LENGTH),
-    message: boundedText(readString(() => value.message) ?? '', MAX_TEXT_LENGTH),
-    ...(stack === undefined ? {} : { stack: boundedText(stack, MAX_TEXT_LENGTH) }),
+    message: boundedText(readString(() => value.message) ?? '', REPORTED_FAILURE_LIMITS.textLength),
+    ...(stack === undefined ? {} : { stack: boundedText(stack, REPORTED_FAILURE_LIMITS.textLength) }),
   };
 }
 
@@ -102,15 +101,15 @@ function previousOmittedCauseCount(value: unknown): number {
 }
 
 /** Projects an error and its cause chain for a Worker reply. */
-export function projectWorkshopWorkerException(error: Error): WorkshopWorkerExceptionV1 {
+export function projectWorkshopWorkerException(error: Error): WorkshopWorkerException {
   const visited = new Set<unknown>([error]);
-  const causes: WorkerErrorTextV1[] = [];
+  const causes: WorkerErrorText[] = [];
   let omittedCauseCount = previousOmittedCauseCount(error);
   let current = readCause(error);
   while (current !== undefined && !visited.has(current)) {
     visited.add(current);
     omittedCauseCount = Math.min(MAX_COUNTED_CAUSES, omittedCauseCount + previousOmittedCauseCount(current));
-    if (causes.length < MAX_CAUSES) causes.push(errorText(current));
+    if (causes.length < REPORTED_FAILURE_LIMITS.causes) causes.push(errorText(current));
     else if (omittedCauseCount < MAX_COUNTED_CAUSES) omittedCauseCount += 1;
     else break;
     current = isObject(current) ? readCause(current) : undefined;
@@ -122,7 +121,7 @@ export function projectWorkshopWorkerException(error: Error): WorkshopWorkerExce
 class RestoredWorkerError extends Error {
   declare readonly omittedCauseCount?: number;
 
-  constructor(text: WorkerErrorTextV1, cause: Error | undefined, omittedCauseCount = 0) {
+  constructor(text: WorkerErrorText, cause: Error | undefined, omittedCauseCount = 0) {
     super(text.message, cause === undefined ? undefined : { cause });
     Object.defineProperty(this, 'name', { value: text.name, configurable: true, writable: true });
     // The receiving realm's own stack would misplace the failure; a missing
@@ -136,7 +135,7 @@ class RestoredWorkerError extends Error {
  * Rebuilds the Worker's error chain in this realm, so Sentry's LinkedErrors
  * and local Console output see the original names, messages and stacks.
  */
-export function restoreWorkshopWorkerException(exception: WorkshopWorkerExceptionV1): Error {
+export function restoreWorkshopWorkerException(exception: WorkshopWorkerException): Error {
   let cause: Error | undefined;
   for (const text of [...exception.causes].reverse()) cause = new RestoredWorkerError(text, cause);
   return new RestoredWorkerError(exception, cause, exception.omittedCauseCount);

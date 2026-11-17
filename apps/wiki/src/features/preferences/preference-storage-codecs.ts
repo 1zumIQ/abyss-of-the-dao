@@ -6,15 +6,18 @@ import {
   type VersionedEnvelopeStorageCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { normalizeVersionKey } from '@daoyuan/content/versioning/normalization';
-import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { wikiEntryIdSchema, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { favoriteIdsFromNames } from './favorite-names';
 import {
   portraitPreferencesFromVariant,
   portraitPreferencesForVariant,
   sanitizeFavoriteList,
 } from "./preferences";
 
-const PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
+const FAVORITE_LIST_STORAGE_SCHEMA_VERSION = 2 as const;
+const VERSION_PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
 const PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION = 3 as const;
 const IMAGE_PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
 
@@ -30,7 +33,9 @@ function legacySchema<Data>(normalize: (value: unknown) => Data | undefined) {
     });
 }
 
-const favoriteListSchema = z.array(z.string());
+// Frozen: legacy arrays and v1 Envelopes hold character names.
+const favoriteNameListV1Schema = z.array(z.string());
+const favoriteListSchema = z.array(wikiEntryIdSchema).transform((ids) => [...new Set(ids)]);
 const versionSchema = z.custom<VersionKey>((value) => normalizeVersionKey(value) === value);
 const portraitV1Schema = z.enum(['male', 'female']);
 const portraitV2Schema = z.enum(['male', 'female', 'special']);
@@ -44,21 +49,22 @@ const imagePreferencesSchema = z.object({
 });
 
 export const favoriteListStorageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PREFERENCE_STORAGE_SCHEMA_VERSION,
+  schemaVersion: FAVORITE_LIST_STORAGE_SCHEMA_VERSION,
   dataSchema: favoriteListSchema,
   persistedSchema: z.union([
+    createEnvelopeSchema(FAVORITE_LIST_STORAGE_SCHEMA_VERSION, favoriteListSchema),
+    createEnvelopeSchema(1, favoriteNameListV1Schema),
     legacySchema((value) => sanitizeFavoriteList(value)),
-    createEnvelopeSchema(PREFERENCE_STORAGE_SCHEMA_VERSION, favoriteListSchema),
   ]),
-  migrate: (persisted) => persisted.data,
+  migrate: (persisted) => favoriteIdsFromNames(persisted.data),
 });
 
 export const versionStorageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PREFERENCE_STORAGE_SCHEMA_VERSION,
+  schemaVersion: VERSION_PREFERENCE_STORAGE_SCHEMA_VERSION,
   dataSchema: versionSchema,
   persistedSchema: z.union([
+    createEnvelopeSchema(VERSION_PREFERENCE_STORAGE_SCHEMA_VERSION, versionSchema),
     legacySchema((value) => normalizeVersionKey(value)),
-    createEnvelopeSchema(PREFERENCE_STORAGE_SCHEMA_VERSION, versionSchema),
   ]),
   migrate: (persisted) => persisted.data,
 });
@@ -67,10 +73,10 @@ export const portraitStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION,
   dataSchema: portraitSchema,
   persistedSchema: z.union([
-    legacySchema((value) => portraitPreferencesFromVariant(value)),
-    createEnvelopeSchema(PREFERENCE_STORAGE_SCHEMA_VERSION, portraitV1Schema),
-    createEnvelopeSchema(2, portraitV2Schema),
     createEnvelopeSchema(PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION, portraitSchema),
+    createEnvelopeSchema(1, portraitV1Schema),
+    createEnvelopeSchema(2, portraitV2Schema),
+    legacySchema((value) => portraitPreferencesFromVariant(value)),
   ]),
   migrate: (persisted) => (
     typeof persisted.data === 'string'
@@ -89,7 +95,7 @@ export type PreferenceStorageCodec<Data> = VersionedEnvelopeStorageCodec<Data> &
   schemaVersion: number;
 }>;
 
-export function encodeFavoriteListPreference(value: string[]): string {
+export function encodeFavoriteListPreference(value: WikiEntryId[]): string {
   return favoriteListStorageCodec.encodeJson(value);
 }
 

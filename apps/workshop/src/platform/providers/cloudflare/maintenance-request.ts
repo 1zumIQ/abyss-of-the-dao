@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
-  registryConsumerCacheRefreshCodec,
+  encodeRegistryConsumerCacheRefreshHeader,
   type RegistryConsumerCacheRefreshTarget,
 } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
@@ -13,7 +13,7 @@ import {
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure';
+} from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
@@ -121,7 +121,7 @@ function createRequest(
         Accept: '*/*',
         Authorization: `Bearer ${secret.data}`,
         ...(target === undefined ? {} : {
-          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: registryConsumerCacheRefreshCodec.encodeJson(target),
+          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: encodeRegistryConsumerCacheRefreshHeader(target),
         }),
       },
       redirect: 'manual',

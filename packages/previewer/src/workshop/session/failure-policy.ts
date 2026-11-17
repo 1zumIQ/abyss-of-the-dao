@@ -36,7 +36,7 @@ import {
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@daoyuan/previewer/workshop/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-model';
-import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
 import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
@@ -57,6 +57,7 @@ type WorkshopPreviewUiErrorCode =
   | 'artifact-release-unavailable'
   | 'artifact-rate-limited'
   | 'artifact-download-expired'
+  | 'browser-unsupported'
   | 'preset-only-package'
   | 'card-invalid'
   | 'registry-unavailable'
@@ -230,6 +231,24 @@ const unavailableSolverStages = new Set<WorkshopPreviewFailureStage>([
   'worker-load',
   'wasm-initialization',
 ]);
+
+/**
+ * A missing engine feature is deterministic: the notice names the features so
+ * the copyable diagnostic and the remote event carry the same compatibility fact.
+ */
+function browserUnsupportedPresentation(
+  missingCapabilities: readonly string[],
+): WorkshopPreviewUiError {
+  return Object.freeze({
+    code: 'browser-unsupported',
+    category: 'internal',
+    message: text('browserUnsupported', { capabilities: missingCapabilities.join(', ') }),
+    retryable: false,
+    stage: 'browser-capabilities',
+    // A diagnostic label admits no spaces or commas.
+    reason: missingCapabilities.join(':'),
+  });
+}
 
 function presentationForBootstrapStage(
   stage: WorkshopPreviewBootstrapStage,
@@ -456,6 +475,15 @@ export function classifyWorkshopPreviewFailure(
   }
   if (error instanceof WorkshopPreviewWorkerActionError) {
     return dispositionForWorkerFailure(error);
+  }
+  if (
+    error instanceof WorkshopPreviewBootstrapError
+    && error.stage === 'browser-capabilities'
+  ) {
+    const presentation = browserUnsupportedPresentation(error.missingCapabilities);
+    return reportableDisposition(error, presentation, error.code, {
+      reason: presentation.reason,
+    });
   }
   if (error instanceof WorkshopPreviewBootstrapError) {
     const registryFailure = error.stage === 'registry-load'

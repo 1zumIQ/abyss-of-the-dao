@@ -1,22 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
-  type WorkshopPGliteTestDatabase,
+  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   completeCleanupItemRowsRead,
   inRowCountedTransaction,
   type ReturnedRowsEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
 
-import {
-  PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
-  type PublicationCleanupClaim,
-} from './cleanup-service';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from './drizzle-cleanup-persistence';
 
 const cleanupBatchId = '01890d57-02d8-7cc1-98a1-000000000001';
@@ -25,7 +22,7 @@ const sourceReleasePublicationId = '01890d57-02d8-7cc1-98a1-000000000003';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const publicOrigin = 'https://workshop-preview.public.blob.example.test';
 const privateOrigin = 'https://workshop-preview.private.blob.example.test';
-const claimBudget = 4;
+const pageSize = 4;
 const baseTime = Date.parse('2030-01-01T00:00:00.000Z');
 
 const retryableItemFailure = publicationFailureDataSchemaV1.parse({
@@ -70,11 +67,11 @@ async function seedCleanupBatch(itemCount: number): Promise<void> {
     await testDatabase.database.query(`
       insert into workshop_blob_cleanup_batches (
         cleanup_batch_id, source_package_record_id, environment, store,
-        store_identity, status, source_publication_count, item_count, run_count,
+        store_identity, status, source_publication_count, item_count,
         requested_at, updated_at
       ) values (
         $1, $2, 'preview', 'mixed', 'workshop-publication-mixed-v1', 'pending',
-        1, $3, 0, $4, $4
+        1, $3, $4, $4
       )
     `, [cleanupBatchId, sourcePackageRecordId, itemCount, at(-minutes(60))]);
     await testDatabase.database.query(`
@@ -103,7 +100,7 @@ async function seedCleanupBatch(itemCount: number): Promise<void> {
         owner_version, kind, asset_id, environment, store, store_identity,
         public_origin, pathname, url, download_url, etag, blob_id, sha256,
         byte_length, normalizer_version, mime_type, content_type, width, height,
-        status, attempt_count, created_at, updated_at
+        status, created_at, updated_at
       )
       select item_id::uuid, $1::uuid, $3::uuid, object_id::uuid, 'verified', ordinal,
         repeat('b', 64), repeat('c', 64), $2::uuid, $4, '1.0.0',
@@ -124,7 +121,7 @@ async function seedCleanupBatch(itemCount: number): Promise<void> {
         case when is_artifact then 'application/octet-stream' else 'image/webp' end,
         case when is_artifact then null else 16 end,
         case when is_artifact then null else 9 end,
-        'pending', 0, $8::timestamptz, $8::timestamptz
+        'pending', $8::timestamptz, $8::timestamptz
       from located
     `, [
       cleanupBatchId,
@@ -136,6 +133,76 @@ async function seedCleanupBatch(itemCount: number): Promise<void> {
       privateOrigin,
       at(-minutes(60)),
     ]);
+  });
+}
+
+const sharedImageSha256 = 'e'.repeat(64);
+const sharedImagePathname = `packages/${sourcePackageRecordId}/assets/${sharedImageSha256}.webp`;
+const laterReleasePublicationId = '01890d57-02d8-7cc1-98a1-000000000004';
+
+/**
+ * The handoff of a never-released package whose publications 1.0.0 and 1.1.0
+ * both reference one package-shared image (1.1.0 adopted the object 1.0.0
+ * stored), each followed by its own private artifact.
+ */
+async function seedSharedImageCleanupBatch(): Promise<void> {
+  const sources = [
+    { releasePublicationId: sourceReleasePublicationId, version: '1.0.0', seed: 0x100 },
+    { releasePublicationId: laterReleasePublicationId, version: '1.1.0', seed: 0x200 },
+  ] as const;
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      insert into workshop_blob_cleanup_batches (
+        cleanup_batch_id, source_package_record_id, environment, store,
+        store_identity, status, source_publication_count, item_count,
+        requested_at, updated_at
+      ) values (
+        $1, $2, 'preview', 'mixed', 'workshop-publication-mixed-v1', 'pending', 2, 4, $3, $3
+      )
+    `, [cleanupBatchId, sourcePackageRecordId, at(-minutes(60))]);
+    for (const source of sources) {
+      await testDatabase.database.query(`
+        insert into workshop_blob_cleanup_sources (cleanup_batch_id, source_release_publication_id)
+        values ($1, $2)
+      `, [cleanupBatchId, source.releasePublicationId]);
+      const uuid = (offset: number) => `01890d57-02d8-7cc1-98a1-${(source.seed + offset).toString(16).padStart(12, '0')}`;
+      const artifactPathname = `packages/${sourcePackageRecordId}/releases/${source.version}/artifact.dymod`;
+      for (const item of [
+        { kind: 'asset', ordinal: 0, pathname: sharedImagePathname, sha256: sharedImageSha256 },
+        { kind: 'artifact', ordinal: 1, pathname: artifactPathname, sha256: 'f'.repeat(64) },
+      ] as const) {
+        const asset = item.kind === 'asset';
+        const url = `${asset ? publicOrigin : privateOrigin}/${item.pathname}`;
+        await testDatabase.database.query(`
+          insert into workshop_blob_cleanup_items (
+            cleanup_item_id, cleanup_batch_id, source_release_publication_id,
+            source_object_id, source_object_status, ordinal, build_plan_hash,
+            object_inventory_hash, owner_package_record_id, owner_package_id,
+            owner_version, kind, asset_id, environment, store, store_identity,
+            public_origin, pathname, url, download_url, etag, blob_id, sha256,
+            byte_length, normalizer_version, mime_type, content_type, width, height,
+            status, created_at, updated_at
+          ) values (
+            $1, $2, $3, $4, 'verified', $5, $6, $6, $7, $8, $9,
+            $10::workshop_blob_cleanup_object_kind, $11, 'preview', $12, $13, $14, $15,
+            $16, $17, $18, $19, $20, 4096, $21, $22, $22, $23, $23, 'pending', $24, $24
+          )
+        `, [
+          uuid(item.ordinal), cleanupBatchId, source.releasePublicationId, uuid(0x10 + item.ordinal),
+          item.ordinal, 'b'.repeat(64), sourcePackageRecordId, `mod:${publisherId}.snow`, source.version,
+          item.kind, asset ? '01890d57-02d8-7cc1-98a1-000000003000' : null,
+          asset ? 'public' : 'private',
+          asset ? 'workshop-preview-blob-public' : 'workshop-preview-blob-private',
+          publicOrigin, item.pathname, url, asset ? `${url}?download=1` : null,
+          // Release 1.1.0 adopted 1.0.0's stored image, so both record its etag.
+          asset ? 'shared-image-etag' : `artifact-etag-${source.version}`,
+          asset ? `sha256:${item.sha256}` : null, item.sha256,
+          asset ? 'static-lossless-webp-v3' : null,
+          asset ? 'image/webp' : 'application/octet-stream',
+          asset ? 16 : null, at(-minutes(60)),
+        ]);
+      }
+    }
   });
 }
 
@@ -155,226 +222,185 @@ async function readBatchCounters() {
   return result.rows[0];
 }
 
-function claim(
-  claimedAt: string,
-  statements?: ReturnedRowsEntry[],
-): Promise<PublicationCleanupClaim> {
-  return inTransaction((transaction) => persistence.claimBatch(transaction, {
+const now = new Date(baseTime);
+
+function readWork(statements?: ReturnedRowsEntry[]) {
+  return inTransaction(transaction => persistence.readBatch(transaction, {
     cleanupBatchId,
     environment: 'preview',
-    maxItemsPerBatch: claimBudget,
-    maxWorkflowRunsPerBatch: 4,
-    claimedAt,
-    staleBefore: new Date(Date.parse(claimedAt) - minutes(5)).toISOString(),
+    maxItems: pageSize,
+    maxWorkflowRuns: 4,
+    now,
   }), statements);
 }
 
-function expectCleanupClaim(
-  value: PublicationCleanupClaim,
-): Extract<PublicationCleanupClaim, { kind: 'cleanup' }> {
-  if (value.kind !== 'cleanup') throw new Error(`Expected a cleanup claim, received ${value.kind}`);
-  return value;
-}
-
-function recordDeleted(
-  claimed: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-  item: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>['items'][number],
-  deletedAt: string,
-) {
-  return inTransaction((transaction) => persistence.recordItemDeleted(transaction, {
-    cleanupBatchId,
-    cleanupItemId: item.cleanupItemId,
-    claimUpdatedAt: claimed.claimUpdatedAt,
-    expectedAttemptCount: item.attemptCount,
-    deletedAt,
-  }));
-}
-
-function recordFailed(
-  claimed: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-  item: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>['items'][number],
-  failedAt: string,
-  nextAttemptAt: string | null,
-) {
-  return inTransaction((transaction) => persistence.recordItemFailure(transaction, {
-    cleanupBatchId,
-    cleanupItemId: item.cleanupItemId,
-    claimUpdatedAt: claimed.claimUpdatedAt,
-    expectedAttemptCount: item.attemptCount,
-    failure: nextAttemptAt === null ? terminalItemFailure : retryableItemFailure,
-    failedAt,
-    nextAttemptAt,
-  }));
-}
-
-function releaseClaim(
-  claimed: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-  failedAt: string,
-  failure = PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
-) {
-  return inTransaction((transaction) => persistence.recordBatchFailure(transaction, {
-    cleanupBatchId,
-    claimUpdatedAt: claimed.claimUpdatedAt,
-    failure,
-    failedAt,
-  }));
-}
-
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
-
-afterEach(async () => {
-  await testDatabase.close();
-});
-
-describe('Drizzle publication cleanup persistence', () => {
-  it('drains 100 image objects and the artifact while loading each item row once', async () => {
-    await seedCleanupBatch(101);
-    const readPerClaim: number[] = [];
-    let deleted = 0;
-    let offset = 0;
-    for (;;) {
-      const statements: ReturnedRowsEntry[] = [];
-      const claimed = expectCleanupClaim(await claim(at(offset), statements));
-      readPerClaim.push(completeCleanupItemRowsRead(statements));
-      expect(claimed.items.map(({ ordinal }) => ordinal)).toEqual(
-        Array.from({ length: Math.min(claimBudget, 101 - deleted) }, (_, index) => deleted + index),
-      );
-      expect(claimed.items.every(({ status }) => status === 'deleting')).toBe(true);
-      expect(claimed.hasMoreItems).toBe(deleted + claimed.items.length < 101);
-      expect(claimed.nextAttemptAt).toBeNull();
-
-      for (const item of claimed.items) {
-        await expect(recordDeleted(claimed, item, at(offset + 1_000))).resolves.toBe(true);
-        deleted += 1;
-        // A replayed deletion is idempotent and leaves the counter unchanged.
-        await expect(recordDeleted(claimed, item, at(offset + 1_000))).resolves.toBe(false);
-        await expect(readBatchCounters()).resolves.toMatchObject({
-          status: 'running',
-          deleted_item_count: deleted,
-          deleted_items: deleted,
-        });
-      }
-      if (!claimed.hasMoreItems) {
-        await expect(inTransaction((transaction) => persistence.completeBatch(transaction, {
-          cleanupBatchId,
-          claimUpdatedAt: claimed.claimUpdatedAt,
-          completedAt: at(offset + 2_000),
-        }))).resolves.toBe('completed');
-        break;
-      }
-      await expect(releaseClaim(claimed, at(offset + 2_000))).resolves.toBe(true);
-      offset += minutes(1);
-    }
-
-    // 26 claims load 101 complete item rows in total, rather than rereading
-    // the whole batch (101 × 26 = 2,626 rows) on every continuation.
-    expect(readPerClaim).toHaveLength(26);
-    expect(readPerClaim.every((rows) => rows <= claimBudget)).toBe(true);
-    expect(readPerClaim.reduce((total, rows) => total + rows, 0)).toBe(101);
-    await expect(readBatchCounters()).resolves.toEqual({
-      status: 'succeeded',
-      deleted_item_count: 101,
-      deleted_items: 101,
-    });
-    await expect(claim(at(offset + minutes(1)))).resolves.toEqual({ kind: 'completed' });
+describe('Publication cleanup persistence', () => {
+  beforeEach(async () => {
+    testDatabase = await createWorkshopPGliteTestDatabase();
   });
 
-  it('keeps retry scheduling and the earliest next attempt in the claim summary', async () => {
+  afterEach(async () => {
+    await testDatabase?.close();
+  });
+
+  it('pages the pending inventory and counts duplicate deletion acknowledgements only once', async () => {
     await seedCleanupBatch(6);
-    const first = expectCleanupClaim(await claim(at(0)));
+    const statements: ReturnedRowsEntry[] = [];
+    const first = await readWork(statements);
+    if (first.kind !== 'cleanup') throw new Error('Expected pending work');
     expect(first.items.map(({ ordinal }) => ordinal)).toEqual([0, 1, 2, 3]);
     expect(first.hasMoreItems).toBe(true);
-    const [zero, one, two, three] = first.items;
-    if (!zero || !one || !two || !three) throw new Error('Expected four claimed items');
-    await expect(recordDeleted(first, zero, at(1_000))).resolves.toBe(true);
-    await expect(recordDeleted(first, one, at(1_000))).resolves.toBe(true);
-    await expect(recordFailed(first, three, at(1_000), at(minutes(20)))).resolves.toBe(true);
-    await expect(recordFailed(first, two, at(1_000), at(minutes(10)))).resolves.toBe(true);
-    await expect(releaseClaim(first, at(2_000), retryableItemFailure)).resolves.toBe(true);
-
-    const second = expectCleanupClaim(await claim(at(minutes(1))));
-    expect(second.items.map(({ ordinal }) => ordinal)).toEqual([4, 5]);
-    expect(second).toMatchObject({ hasMoreItems: false, nextAttemptAt: at(minutes(10)) });
-    for (const item of second.items) {
-      await expect(recordDeleted(second, item, at(minutes(1) + 1_000))).resolves.toBe(true);
-    }
-    await expect(releaseClaim(second, at(minutes(1) + 2_000))).resolves.toBe(true);
-
-    await expect(claim(at(minutes(2)))).resolves.toEqual({
-      kind: 'not_due',
-      nextAttemptAt: at(minutes(10)),
-    });
-    await expect(claim(at(minutes(10) - 1))).resolves.toEqual({
-      kind: 'not_due',
-      nextAttemptAt: at(minutes(10)),
-    });
-
-    // A retry is due exactly at its scheduled time and retains its attempt history.
-    const retry = expectCleanupClaim(await claim(at(minutes(10))));
-    expect(retry.items).toMatchObject([{ ordinal: 2, status: 'deleting', attemptCount: 2 }]);
-    expect(retry).toMatchObject({ hasMoreItems: false, nextAttemptAt: at(minutes(20)) });
-    await expect(recordDeleted(retry, retry.items[0]!, at(minutes(10) + 1_000))).resolves.toBe(true);
-    await expect(releaseClaim(retry, at(minutes(10) + 2_000))).resolves.toBe(true);
-
-    const last = expectCleanupClaim(await claim(at(minutes(21))));
-    expect(last.items).toMatchObject([{ ordinal: 3, status: 'deleting', attemptCount: 2 }]);
-    expect(last).toMatchObject({ hasMoreItems: false, nextAttemptAt: null });
-    await expect(recordDeleted(last, last.items[0]!, at(minutes(21) + 1_000))).resolves.toBe(true);
-    await expect(inTransaction((transaction) => persistence.completeBatch(transaction, {
-      cleanupBatchId,
-      claimUpdatedAt: last.claimUpdatedAt,
-      completedAt: at(minutes(21) + 2_000),
-    }))).resolves.toBe('completed');
+    expect(completeCleanupItemRowsRead(statements)).toBe(4);
+    await expect(readWork()).resolves.toEqual(first);
+    const firstItem = first.items[0]!;
+    const record = (cleanupItemId: string) => inTransaction(transaction => persistence.recordItemDeleted(
+      transaction, { cleanupBatchId, cleanupItemId, now },
+    ));
+    await record(firstItem.cleanupItemId);
+    await record(firstItem.cleanupItemId);
     await expect(readBatchCounters()).resolves.toEqual({
-      status: 'succeeded',
-      deleted_item_count: 6,
-      deleted_items: 6,
+      status: 'pending', deleted_item_count: 1, deleted_items: 1,
     });
+    for (const item of first.items.slice(1)) await record(item.cleanupItemId);
+    const second = await readWork();
+    if (second.kind !== 'cleanup') throw new Error('Expected remaining pending work');
+    expect(second.items.map(({ ordinal }) => ordinal)).toEqual([4, 5]);
+    expect(second.hasMoreItems).toBe(false);
+    for (const item of second.items) await record(item.cleanupItemId);
+    await expect(inTransaction(transaction => persistence.completeBatch(transaction, {
+      cleanupBatchId, now,
+    }))).resolves.toBe('completed');
+    await expect(readWork()).resolves.toEqual({ kind: 'completed' });
   });
 
-  it('fails closed when a retryable batch has an undeleted item with no retry time', async () => {
+  it('leaves transient failures immediately eligible and rejects stale failure evidence after deletion', async () => {
     await seedCleanupBatch(1);
-    const claimed = expectCleanupClaim(await claim(at(0)));
-    await expect(recordFailed(claimed, claimed.items[0]!, at(1_000), null)).resolves.toBe(true);
-    await expect(releaseClaim(claimed, at(2_000), retryableItemFailure)).resolves.toBe(true);
-    await expect(claim(at(minutes(1)))).rejects.toThrow(
-      'Retryable publication cleanup batch has no eligible item',
-    );
+    const work = await readWork();
+    if (work.kind !== 'cleanup') throw new Error('Expected pending work');
+    const cleanupItemId = work.items[0]!.cleanupItemId;
+    const input = { cleanupBatchId, cleanupItemId, now };
+    const fail = (failure: typeof retryableItemFailure) => inTransaction(transaction => (
+      persistence.recordBatchFailure(transaction, { ...input, failure })
+    ));
+    await expect(fail(retryableItemFailure)).resolves.toBe(true);
+    await expect(readWork()).resolves.toEqual(work);
+    await inTransaction(transaction => persistence.recordItemDeleted(transaction, input));
+    await expect(fail(terminalItemFailure)).resolves.toBe(false);
+    await expect(inTransaction(transaction => persistence.completeBatch(transaction, {
+      cleanupBatchId, now,
+    }))).resolves.toBe('completed');
   });
 
-  it('keeps the independent counter-integrity trigger behind the deletion increment', async () => {
-    await seedCleanupBatch(5);
-    const claimed = expectCleanupClaim(await claim(at(0)));
-    const [first, second] = claimed.items;
-    if (!first || !second) throw new Error('Expected claimed items');
-    await expect(recordDeleted(claimed, first, at(1_000))).resolves.toBe(true);
-
-    await expect(testDatabase.database.query(`
-      update workshop_blob_cleanup_batches
-      set deleted_item_count = deleted_item_count + 1
+  it('returns the first committed destination when a duplicate delivery tries to freeze another', async () => {
+    await seedCleanupBatch(1);
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_blob_cleanup_items
+      set source_object_status = 'planned', url = null, etag = null, content_type = null
       where cleanup_batch_id = $1
-    `, [cleanupBatchId])).rejects.toMatchObject({
-      code: '23514',
-      message: expect.stringContaining('counters must match'),
-    });
+    `, [cleanupBatchId]));
+    const work = await readWork();
+    if (work.kind !== 'cleanup') throw new Error('Expected pending work');
+    const item = work.items[0]!;
+    const destination = {
+      store: 'private',
+      url: `${privateOrigin}/${item.pathname}`,
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+      etag: 'first-object-etag',
+    } as const;
+    const freeze = (etag: string) => inTransaction(transaction => persistence.freezeItemDestination(
+      transaction, { cleanupBatchId, cleanupItemId: item.cleanupItemId, now, destination: { ...destination, etag } },
+    ));
 
-    // A counter corrupted outside the guarded path makes the next increment
-    // fail at commit, rolling the item transition back with it.
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.query(`
-        update workshop_blob_cleanup_batches set deleted_item_count = 2
-        where cleanup_batch_id = $1
-      `, [cleanupBatchId]);
+    await expect(freeze(destination.etag)).resolves.toEqual(destination);
+    await expect(freeze('later-object-etag')).resolves.toEqual(destination);
+    await expect(readWork()).resolves.toMatchObject({ items: [{ destination }] });
+  });
+
+  it('never reads deletion work until every recorded Workflow ID is resolved', async () => {
+    await seedCleanupBatch(1);
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_blob_cleanup_batches
+      set status = 'waiting_for_workflows', pending_workflow_run_ids = array['first', 'second']
+      where cleanup_batch_id = $1
+    `, [cleanupBatchId]));
+    await expect(readWork()).resolves.toEqual({ kind: 'waiting', workflowRunIds: ['first', 'second'] });
+    const forget = (workflowRunIds: string[]) => inTransaction(transaction => (
+      persistence.forgetTerminalWorkflowRuns(transaction, { cleanupBatchId, now, workflowRunIds })
+    ));
+    await forget(['first']);
+    await forget(['first']);
+    await expect(readWork()).resolves.toEqual({ kind: 'waiting', workflowRunIds: ['second'] });
+    await forget(['second']);
+    await expect(readWork()).resolves.toMatchObject({ kind: 'cleanup' });
+  });
+
+  it('hands off one package-shared image from two publications under one key', async () => {
+    await seedSharedImageCleanupBatch();
+    const work = await readWork();
+    if (work.kind !== 'cleanup') throw new Error('Expected pending work');
+    const images = work.items.filter(({ object }) => object.kind === 'asset');
+    expect(images.map(({ sourceReleasePublicationId, owner, pathname }) => ({
+      sourceReleasePublicationId, version: owner.version, pathname,
+    }))).toEqual([
+      { sourceReleasePublicationId, version: '1.0.0', pathname: sharedImagePathname },
+      { sourceReleasePublicationId: laterReleasePublicationId, version: '1.1.0', pathname: sharedImagePathname },
+    ]);
+    expect(work.items).toHaveLength(4);
+    for (const item of work.items) {
+      await inTransaction(transaction => persistence.recordItemDeleted(transaction, {
+        cleanupBatchId, cleanupItemId: item.cleanupItemId, now,
+      }));
+    }
+    await expect(readBatchCounters()).resolves.toEqual({
+      status: 'pending', deleted_item_count: 4, deleted_items: 4,
     });
-    await expect(recordDeleted(claimed, second, at(1_000))).rejects.toMatchObject({
-      code: '23514',
-      message: expect.stringContaining('counters must match'),
+    await expect(inTransaction(transaction => persistence.completeBatch(transaction, {
+      cleanupBatchId, now,
+    }))).resolves.toBe('completed');
+  });
+
+  it('still rejects two cleanup items for one release-scoped key', async () => {
+    await seedSharedImageCleanupBatch();
+    await expect(withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_blob_cleanup_items
+      set pathname = $2, url = $3
+      where cleanup_batch_id = $1 and owner_version = '1.1.0' and kind = 'artifact'
+    `, [
+      cleanupBatchId,
+      `packages/${sourcePackageRecordId}/releases/1.0.0/artifact.dymod`,
+      `${privateOrigin}/packages/${sourcePackageRecordId}/releases/1.0.0/artifact.dymod`,
+    ]))).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'workshop_blob_cleanup_items_release_destination_unique',
     });
-    await expect(testDatabase.database.query<{ status: string }>(
-      'select status from workshop_blob_cleanup_items where cleanup_item_id = $1',
-      [second.cleanupItemId],
-    )).resolves.toMatchObject({ rows: [{ status: 'deleting' }] });
+  });
+
+  it('terminally blocks a batch while a live publication object still names one of its keys', async () => {
+    await seedSharedImageCleanupBatch();
+    // A publication row that survived the handoff still references the shared image.
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, asset_id,
+        environment, store, store_identity, public_origin, pathname, blob_id,
+        sha256, byte_length, normalizer_version, mime_type, width, height,
+        blur_data_url, status, updated_by_attempt_id
+      ) values (
+        '01890d57-02d8-7cc1-98a1-000000000501', '01890d57-02d8-7cc1-98a1-000000000502', 0,
+        $1, $1, $2, '1.2.0', 'asset', '01890d57-02d8-7cc1-98a1-000000003000', 'preview',
+        'public', 'workshop-preview-blob-public', $3, $4, $5, $6, 4096,
+        'static-lossless-webp-v3', 'image/webp', 16, 16, 'data:image/webp;base64,AAAA',
+        'planned', '01890d57-02d8-7cc1-98a1-000000000503'
+      )
+    `, ['b'.repeat(64), sourcePackageRecordId, publicOrigin, sharedImagePathname,
+      `sha256:${sharedImageSha256}`, sharedImageSha256]));
+
+    await expect(readWork()).resolves.toEqual({ kind: 'terminal' });
+    const batch = await testDatabase.database.query<{ status: string; code: string }>(`
+      select status, failure_envelope #>> '{data,code}' code
+      from workshop_blob_cleanup_batches where cleanup_batch_id = $1
+    `, [cleanupBatchId]);
+    expect(batch.rows).toEqual([{ status: 'failed', code: 'PUBLICATION_CLEANUP_IDENTITY_CONFLICT' }]);
+    await expect(readBatchCounters()).resolves.toMatchObject({ deleted_items: 0 });
   });
 });

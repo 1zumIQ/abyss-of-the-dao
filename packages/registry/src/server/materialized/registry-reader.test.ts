@@ -1,14 +1,18 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  RegistryIndexSchemaVersion,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
   identifyRegistryIndex,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/authority';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import {
@@ -32,14 +36,6 @@ const emptyIndex = {
   cardManifests: [],
   packages: [],
 } as const;
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
-}
 
 async function createSignedChain(
   overrides: Partial<RegistrySnapshotDescriptorWireV1> = {},
@@ -143,7 +139,7 @@ describe('materialized Registry SSR reader', () => {
       [chain.indexUrl, { cache: 'force-cache' }],
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
-    expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: 5, openingDirectory: null });
+    expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
     expect(Object.isFrozen(snapshot)).toBe(true);
     expect(Object.isFrozen(snapshot.descriptor)).toBe(true);
     expect(Object.isFrozen(snapshot.descriptor.signature)).toBe(true);
@@ -167,6 +163,36 @@ describe('materialized Registry SSR reader', () => {
     expect(readCurrentPointer).toHaveBeenCalledTimes(2);
     expect(fetchImmutableBytes).toHaveBeenCalledOnce();
     expect(second).toBe(first);
+  });
+
+  it('authenticates current before exposing its identity and pins a deferred Index read', async () => {
+    const chain = await createSignedChain();
+    const pointer = chainPointerReader(chain);
+    const fetchIndex = chainFetcher(chain);
+    const reader = createMaterializedRegistryReader({
+      readCurrentPointer: pointer,
+      fetchImmutableBytes: fetchIndex,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const current = await reader.readCurrent();
+    expect(current.indexSha256).toBe(chain.descriptor.indexSha256);
+    expect(fetchIndex).not.toHaveBeenCalled();
+    pointer.mockRejectedValueOnce(new Error('current pointer changed'));
+    expect((await current.loadSnapshot()).descriptor).toEqual(chain.descriptor);
+    expect(pointer).toHaveBeenCalledOnce();
+    expect(fetchIndex).toHaveBeenCalledOnce();
+
+    const wrongKey = Uint8Array.from(chain.rawPublicKey, (byte, index) => index === 0 ? byte ^ 1 : byte);
+    const untrusted = createMaterializedRegistryReader({
+      readCurrentPointer: chainPointerReader(chain),
+      fetchImmutableBytes: fetchIndex,
+      builtInTrustRoot: trustRoot(wrongKey),
+    });
+    await expect(untrusted.readCurrent()).rejects.toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(fetchIndex).toHaveBeenCalledOnce();
   });
 
   it('singleflights concurrent immutable reads after independently checking current', async () => {

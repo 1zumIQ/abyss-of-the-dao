@@ -26,7 +26,7 @@ import {
   type PixelBox,
   type PixelFrame,
   type PixelSize,
-} from '@daoyuan/verification/android-modal/display-analysis';
+} from './modal-display-analysis';
 import sharp from 'sharp';
 
 type Box = PixelBox;
@@ -532,8 +532,11 @@ async function openCharacterModal(page: Page, link: Locator) {
 
 async function waitForTapPreviewToSettle(dialog: Locator) {
   const preview = dialog.getByTestId('modal-portrait-preview');
-  await expect(preview).toBeVisible({ timeout: 1_500 });
-  await expect(preview).toHaveCount(0, { timeout: 3_000 });
+  const isPainted = () => preview.evaluateAll((elements) => (
+    elements.some((element) => element.checkVisibility({ opacityProperty: true }))
+  ));
+  await expect.poll(isPainted, { timeout: 1_500 }).toBe(true);
+  await expect.poll(isPainted, { timeout: 3_000 }).toBe(false);
 }
 
 async function referenceForCurrentState(
@@ -1621,8 +1624,7 @@ async function main() {
       } finally {
         await resetActionMarker(page);
       }
-      // Capture the endpoint only after the decorative tap preview has
-      // actually unmounted; fixed delays can include its fallback path.
+      // Capture the endpoint only after the decorative tap preview has faded out.
       await waitForTapPreviewToSettle(dialog);
       const targetReference = await referenceForCurrentState(
         serial,

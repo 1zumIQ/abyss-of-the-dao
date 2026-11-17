@@ -7,14 +7,16 @@ import { env } from 'cloudflare:workers';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type WorkshopImageFailurePhase,
 } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+} from '@daoyuan/domain/normalized-image';
 import {
   type NormalizedWorkshopImage,
   type NormalizeWorkshopImageInput,
@@ -300,7 +302,7 @@ export async function normalizeWorkshopImage(
   assertBudget(budget);
 
   const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
-    normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+    normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
     blobId: `sha256:${digest}`,
     sha256: digest,
     mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,

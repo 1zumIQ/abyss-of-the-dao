@@ -13,7 +13,7 @@ describe('Gallery page cache contract', () => {
     expect(galleryPage).toMatchObject({
       dynamic: 'force-static',
       dynamicParams: false,
-      revalidate: 604800,
+      revalidate: 31_536_000,
     });
   });
 });

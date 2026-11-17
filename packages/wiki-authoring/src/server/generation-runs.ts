@@ -1,0 +1,513 @@
+import 'server-only';
+
+import { and, count, desc, eq, gt, ilike, inArray, isNotNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import {
+  wikiEntries,
+  wikiEntryRevisions,
+  wikiGenerationRunEntries,
+  wikiGenerationRuns,
+  workshopPackageReleases,
+  workshopPackages,
+  workshopPublisherProfiles,
+  workshopRegistryPublicationRequests,
+} from '@daoyuan/database/workshop/schema';
+
+/**
+ * The record of generation runs. Workflow lanes stay the executor of a run;
+ * these rows are what they did: the run is recorded before its first lane
+ * starts, and each lane settles its entries as its groups finish, so a run's
+ * counters and status follow its entries. Settling locks the run row first,
+ * so lanes that finish together settle one after another and the last one
+ * finishes the run.
+ */
+
+type Transaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
+
+/** What started a run. */
+export type WikiGenerationRunOrigin =
+  | Readonly<{ trigger: 'manual'; actorProfileId: string; retryOfRunId: string | null }>
+  | Readonly<{ trigger: 'source_event'; registryRequestId: string }>;
+
+/** Why the automatic rule left an entry alone, as a run records it. */
+export type WikiGenerationSkipReason = 'human' | 'hidden' | 'newer_source';
+
+export type WikiGenerationRunRecord = Readonly<{
+  runId: string;
+  releaseId: string;
+  origin: WikiGenerationRunOrigin;
+  /** `entries` when the request named its entries, `release` when the run took every entry of its release. */
+  scope: 'release' | 'entries';
+  rewrite: boolean;
+  fallback: boolean;
+  model: string;
+  sdkRevision: string;
+  /** The entries of each lane, in lane order. */
+  lanes: readonly (readonly string[])[];
+  skipped: readonly Readonly<{ entryId: string; reason: WikiGenerationSkipReason }>[];
+}>;
+
+/** What a lane came to for one entry. */
+export type WikiGenerationEntrySettlement = Readonly<{ entryId: string } & (
+  | { status: 'selected'; revisionId: string }
+  | { status: 'superseded'; reason: string }
+  | { status: 'refused'; problems: readonly string[] }
+  | { status: 'failed'; reason: string }
+)>;
+
+const PROBLEMS_MAX_CHARS = 8_000;
+
+/**
+ * Records a run and its entries before its lanes start. A replay with the
+ * same run ID finds the run it recorded and writes nothing.
+ */
+export async function recordWikiGenerationRun(
+  database: WorkshopDatabase,
+  record: WikiGenerationRunRecord,
+): Promise<void> {
+  const planned = record.lanes.reduce((total, lane) => total + lane.length, 0);
+  if (record.lanes.length === 0 || planned === 0) throw new Error('A Wiki generation run records at least one lane');
+  await database.transaction(async (transaction) => {
+    const [release] = await transaction
+      .select({ packageRecordId: workshopPackageReleases.packageRecordId })
+      .from(workshopPackageReleases)
+      .where(eq(workshopPackageReleases.releaseId, record.releaseId));
+    if (release === undefined) throw new Error(`Release ${record.releaseId} does not exist`);
+    const inserted = await transaction
+      .insert(wikiGenerationRuns)
+      .values({
+        runId: record.runId,
+        packageRecordId: release.packageRecordId,
+        releaseId: record.releaseId,
+        trigger: record.origin.trigger,
+        registryRequestId: record.origin.trigger === 'source_event' ? record.origin.registryRequestId : null,
+        actorProfileId: record.origin.trigger === 'manual' ? record.origin.actorProfileId : null,
+        retryOfRunId: record.origin.trigger === 'manual' ? record.origin.retryOfRunId : null,
+        scope: record.scope,
+        rewrite: record.rewrite,
+        fallback: record.fallback,
+        model: record.model,
+        sdkRevision: record.sdkRevision,
+        lanes: record.lanes.length,
+        planned,
+        skipped: record.skipped.length,
+      })
+      .onConflictDoNothing()
+      .returning({ runId: wikiGenerationRuns.runId });
+    if (inserted.length === 0) return;
+    const rows = [
+      ...record.lanes.flatMap((entryIds, lane) => entryIds.map((entryId) => ({
+        runId: record.runId, entryId, lane, outcome: 'pending' as const,
+      }))),
+      ...record.skipped.map(({ entryId, reason }) => ({
+        runId: record.runId, entryId, lane: null, outcome: 'skipped' as const, reason,
+      })),
+    ];
+    for (let start = 0; start < rows.length; start += 500) {
+      await transaction.insert(wikiGenerationRunEntries).values(rows.slice(start, start + 500));
+    }
+  });
+}
+
+function settlementColumns(settlement: WikiGenerationEntrySettlement) {
+  switch (settlement.status) {
+    case 'selected':
+      return { outcome: 'selected' as const, revisionId: settlement.revisionId, reason: null, problems: null };
+    case 'superseded':
+      return { outcome: 'superseded' as const, reason: settlement.reason, revisionId: null, problems: null };
+    case 'refused': {
+      const problems = settlement.problems.join('\n').slice(0, PROBLEMS_MAX_CHARS);
+      return { outcome: 'refused' as const, problems: problems === '' ? null : problems, reason: null, revisionId: null };
+    }
+    case 'failed':
+      return { outcome: 'failed' as const, reason: settlement.reason, revisionId: null, problems: null };
+  }
+}
+
+type SettledOutcome = 'selected' | 'superseded' | 'refused' | 'failed';
+
+/** Adds what this transaction settled to the run's counters, and finishes the run once nothing is pending. */
+async function applySettled(transaction: Transaction, runId: string, settled: readonly SettledOutcome[]) {
+  const written = settled.filter((outcome) => outcome === 'selected').length;
+  const skipped = settled.filter((outcome) => outcome === 'superseded').length;
+  const failed = settled.length - written - skipped;
+  const [pending] = await transaction
+    .select({ count: count() })
+    .from(wikiGenerationRunEntries)
+    .where(and(eq(wikiGenerationRunEntries.runId, runId), eq(wikiGenerationRunEntries.outcome, 'pending')));
+  const [run] = await transaction
+    .select({ written: wikiGenerationRuns.written, failed: wikiGenerationRuns.failed })
+    .from(wikiGenerationRuns)
+    .where(eq(wikiGenerationRuns.runId, runId));
+  if (run === undefined) return;
+  const totalWritten = run.written + written;
+  const totalFailed = run.failed + failed;
+  const status = (pending?.count ?? 0) > 0
+    ? 'running' as const
+    : totalFailed === 0 ? 'succeeded' as const : totalWritten === 0 ? 'failed' as const : 'partial' as const;
+  if (settled.length === 0 && status === 'running') return;
+  await transaction
+    .update(wikiGenerationRuns)
+    .set({
+      written: sql`${wikiGenerationRuns.written} + ${written}`,
+      skipped: sql`${wikiGenerationRuns.skipped} + ${skipped}`,
+      failed: sql`${wikiGenerationRuns.failed} + ${failed}`,
+      status,
+    })
+    .where(and(eq(wikiGenerationRuns.runId, runId), eq(wikiGenerationRuns.status, 'running')));
+}
+
+/** Locks the run, or returns false for a run that is not recorded or already finished. */
+async function lockRunningRun(transaction: Transaction, runId: string): Promise<boolean> {
+  const [run] = await transaction
+    .select({ status: wikiGenerationRuns.status })
+    .from(wikiGenerationRuns)
+    .where(eq(wikiGenerationRuns.runId, runId))
+    .for('update');
+  return run?.status === 'running';
+}
+
+/**
+ * Settles the entries a lane finished. Only pending entries settle, so a
+ * replayed step changes nothing it settled before.
+ */
+export async function settleWikiGenerationEntries(
+  database: WorkshopDatabase,
+  runId: string,
+  settlements: readonly WikiGenerationEntrySettlement[],
+): Promise<void> {
+  if (settlements.length === 0) return;
+  await database.transaction(async (transaction) => {
+    if (!(await lockRunningRun(transaction, runId))) return;
+    const settled: SettledOutcome[] = [];
+    for (const settlement of settlements) {
+      const columns = settlementColumns(settlement);
+      const [row] = await transaction
+        .update(wikiGenerationRunEntries)
+        .set(columns)
+        .where(and(
+          eq(wikiGenerationRunEntries.runId, runId),
+          eq(wikiGenerationRunEntries.entryId, settlement.entryId),
+          eq(wikiGenerationRunEntries.outcome, 'pending'),
+        ))
+        .returning({ outcome: wikiGenerationRunEntries.outcome });
+      if (row !== undefined) settled.push(columns.outcome);
+    }
+    await applySettled(transaction, runId, settled);
+  });
+}
+
+/**
+ * Fails every entry a lane left pending: the lane could not run, or stopped
+ * before it settled them.
+ */
+export async function failPendingWikiGenerationLane(
+  database: WorkshopDatabase,
+  input: Readonly<{ runId: string; lane: number; reason: string }>,
+): Promise<void> {
+  await database.transaction(async (transaction) => {
+    if (!(await lockRunningRun(transaction, input.runId))) return;
+    const rows = await transaction
+      .update(wikiGenerationRunEntries)
+      .set({ outcome: 'failed', reason: input.reason })
+      .where(and(
+        eq(wikiGenerationRunEntries.runId, input.runId),
+        eq(wikiGenerationRunEntries.lane, input.lane),
+        eq(wikiGenerationRunEntries.outcome, 'pending'),
+      ))
+      .returning({ entryId: wikiGenerationRunEntries.entryId });
+    await applySettled(transaction, input.runId, rows.map(() => 'failed' as const));
+  });
+}
+
+// --- Reads ---
+
+/** What a run's row shows: which status filter it passes. */
+export type WikiGenerationRunStatusFilter = 'all' | 'running' | 'failures';
+
+export type WikiGenerationRunCursor = Readonly<{ startedAt: string; runId: string }>;
+
+export type WikiGenerationRunListQuery = Readonly<{
+  /** Matches the work's title or its package ID. */
+  search: string;
+  status: WikiGenerationRunStatusFilter;
+  /** Runs a Registry event started, or runs an operator started; `anyone` keeps both. */
+  startedBy: 'anyone' | 'automatic' | 'manual';
+  cursor: WikiGenerationRunCursor | null;
+  limit: number;
+}>;
+
+type RegistryRequestKind = (typeof workshopRegistryPublicationRequests.$inferSelect)['kind'];
+
+export type WikiGenerationRunRow = Readonly<{
+  runId: string;
+  packageRecordId: string;
+  packageId: string;
+  title: string;
+  version: string;
+  releaseId: string;
+  trigger: 'manual' | 'source_event';
+  /** The kind of the Registry event that started an automatic run. */
+  event: RegistryRequestKind | null;
+  actor: Readonly<{ displayName: string; username: string; publisherId: string }> | null;
+  retryOfRunId: string | null;
+  scope: 'release' | 'entries';
+  rewrite: boolean;
+  fallback: boolean;
+  model: string;
+  lanes: number;
+  planned: number;
+  written: number;
+  skipped: number;
+  failed: number;
+  status: 'running' | 'succeeded' | 'partial' | 'failed';
+  startedAt: Date;
+  finishedAt: Date | null;
+  /** Whether a later run retried this one's failed entries. */
+  retried: boolean;
+}>;
+
+export type WikiGenerationRunList = Readonly<{
+  items: readonly WikiGenerationRunRow[];
+  total: number;
+  nextCursor: WikiGenerationRunCursor | null;
+}>;
+
+const startedAtMilliseconds = sql<Date>`date_trunc('milliseconds', ${wikiGenerationRuns.startedAt})`
+  .mapWith(wikiGenerationRuns.startedAt);
+
+const retryRuns = alias(wikiGenerationRuns, 'wiki_generation_retry_runs');
+
+function runFilters(query: Pick<WikiGenerationRunListQuery, 'search' | 'status' | 'startedBy'>): SQL[] {
+  const conditions: SQL[] = [];
+  if (query.startedBy === 'automatic') conditions.push(eq(wikiGenerationRuns.trigger, 'source_event'));
+  if (query.startedBy === 'manual') conditions.push(eq(wikiGenerationRuns.trigger, 'manual'));
+  if (query.status === 'running') conditions.push(eq(wikiGenerationRuns.status, 'running'));
+  if (query.status === 'failures') conditions.push(inArray(wikiGenerationRuns.status, ['partial', 'failed']));
+  if (query.search !== '') {
+    const pattern = `%${query.search.replace(/[\\%_]/gu, (character) => `\\${character}`)}%`;
+    conditions.push(or(
+      ilike(workshopPackageReleases.displayName, pattern),
+      ilike(workshopPackages.packageId, pattern),
+    )!);
+  }
+  return conditions;
+}
+
+function runRowSelection() {
+  return {
+    runId: wikiGenerationRuns.runId,
+    packageRecordId: wikiGenerationRuns.packageRecordId,
+    packageId: workshopPackages.packageId,
+    title: workshopPackageReleases.displayName,
+    version: workshopPackageReleases.version,
+    releaseId: wikiGenerationRuns.releaseId,
+    trigger: wikiGenerationRuns.trigger,
+    event: workshopRegistryPublicationRequests.kind,
+    actorDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
+    actorUsername: workshopPublisherProfiles.lastKnownUsername,
+    actorPublisherId: workshopPublisherProfiles.publisherId,
+    retryOfRunId: wikiGenerationRuns.retryOfRunId,
+    scope: wikiGenerationRuns.scope,
+    rewrite: wikiGenerationRuns.rewrite,
+    fallback: wikiGenerationRuns.fallback,
+    model: wikiGenerationRuns.model,
+    lanes: wikiGenerationRuns.lanes,
+    planned: wikiGenerationRuns.planned,
+    written: wikiGenerationRuns.written,
+    skipped: wikiGenerationRuns.skipped,
+    failed: wikiGenerationRuns.failed,
+    status: wikiGenerationRuns.status,
+    startedAt: startedAtMilliseconds,
+    finishedAt: wikiGenerationRuns.finishedAt,
+    // The inner table is aliased, so the run ID names the outer row.
+    retried: sql<boolean>`exists (
+      select 1 from ${wikiGenerationRuns} as wiki_generation_retry
+      where wiki_generation_retry.retry_of_run_id = ${wikiGenerationRuns.runId}
+    )`.mapWith(Boolean),
+  };
+}
+
+/** Runs with their release, package, starting event and actor, ready for a filter. */
+function selectRunRows(transaction: Transaction) {
+  return transaction
+    .select(runRowSelection())
+    .from(wikiGenerationRuns)
+    .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, wikiGenerationRuns.releaseId))
+    .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, wikiGenerationRuns.packageRecordId))
+    .leftJoin(
+      workshopRegistryPublicationRequests,
+      eq(workshopRegistryPublicationRequests.requestId, wikiGenerationRuns.registryRequestId),
+    )
+    .leftJoin(workshopPublisherProfiles, eq(workshopPublisherProfiles.profileId, wikiGenerationRuns.actorProfileId))
+    .$dynamic();
+}
+
+type SelectedRunRow = Awaited<ReturnType<typeof selectRunRows>>[number];
+
+function runRow(row: SelectedRunRow): WikiGenerationRunRow {
+  return {
+    runId: row.runId,
+    packageRecordId: row.packageRecordId,
+    packageId: row.packageId,
+    title: row.title,
+    version: row.version,
+    releaseId: row.releaseId,
+    trigger: row.trigger,
+    event: row.event ?? null,
+    actor: row.actorDisplayName === null || row.actorUsername === null || row.actorPublisherId === null
+      ? null
+      : { displayName: row.actorDisplayName, username: row.actorUsername, publisherId: row.actorPublisherId },
+    retryOfRunId: row.retryOfRunId,
+    scope: row.scope,
+    rewrite: row.rewrite,
+    fallback: row.fallback,
+    model: row.model,
+    lanes: row.lanes,
+    planned: row.planned,
+    written: row.written,
+    skipped: row.skipped,
+    failed: row.failed,
+    status: row.status,
+    startedAt: row.startedAt,
+    finishedAt: row.finishedAt,
+    retried: row.retried,
+  };
+}
+
+const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
+
+/** Runs newest first, with the total the search and status filter match. */
+export function listWikiGenerationRuns(
+  database: WorkshopDatabase,
+  query: WikiGenerationRunListQuery,
+): Promise<WikiGenerationRunList> {
+  return database.transaction(async (transaction) => {
+    const filters = runFilters(query);
+    const cursorFilter = query.cursor === null ? [] : [or(
+      lt(startedAtMilliseconds, new Date(query.cursor.startedAt)),
+      and(
+        eq(startedAtMilliseconds, new Date(query.cursor.startedAt)),
+        lt(wikiGenerationRuns.runId, query.cursor.runId),
+      ),
+    )!];
+    const rows = await selectRunRows(transaction)
+      .where(and(...filters, ...cursorFilter))
+      .orderBy(desc(startedAtMilliseconds), desc(wikiGenerationRuns.runId))
+      .limit(query.limit + 1);
+    const [total] = await transaction
+      .select({ count: count() })
+      .from(wikiGenerationRuns)
+      .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, wikiGenerationRuns.releaseId))
+      .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, wikiGenerationRuns.packageRecordId))
+      .where(and(...filters));
+    const items = rows.slice(0, query.limit).map(runRow);
+    const last = rows.length > query.limit ? items.at(-1) : undefined;
+    return {
+      items,
+      total: total?.count ?? 0,
+      nextCursor: last === undefined ? null : { startedAt: last.startedAt.toISOString(), runId: last.runId },
+    };
+  }, SNAPSHOT);
+}
+
+export type WikiGenerationRunEntryRow = Readonly<{
+  entryId: string;
+  /** The title of the entry's Wiki page now; null while it has none. */
+  title: string | null;
+  lane: number | null;
+  outcome: 'pending' | 'skipped' | 'selected' | 'superseded' | 'refused' | 'failed';
+  reason: string | null;
+  problems: string | null;
+  revisionId: string | null;
+  settledAt: Date | null;
+}>;
+
+export type WikiGenerationRunDetail = Readonly<{
+  run: WikiGenerationRunRow;
+  entries: readonly WikiGenerationRunEntryRow[];
+}>;
+
+/** One run with every entry it considered, failures first. */
+export function readWikiGenerationRun(
+  database: WorkshopDatabase,
+  runId: string,
+): Promise<WikiGenerationRunDetail | null> {
+  return database.transaction(async (transaction) => {
+    const [row] = await selectRunRows(transaction).where(eq(wikiGenerationRuns.runId, runId));
+    if (row === undefined) return null;
+    const order = sql`case ${wikiGenerationRunEntries.outcome}
+      when 'failed' then 0 when 'refused' then 1 when 'pending' then 2
+      when 'superseded' then 3 when 'skipped' then 4 else 5 end`;
+    const entries = await transaction
+      .select({
+        entryId: wikiGenerationRunEntries.entryId,
+        title: sql<string | null>`${wikiEntryRevisions.document} -> 'data' ->> 'title'`,
+        lane: wikiGenerationRunEntries.lane,
+        outcome: wikiGenerationRunEntries.outcome,
+        reason: wikiGenerationRunEntries.reason,
+        problems: wikiGenerationRunEntries.problems,
+        revisionId: wikiGenerationRunEntries.revisionId,
+        settledAt: wikiGenerationRunEntries.settledAt,
+      })
+      .from(wikiGenerationRunEntries)
+      .leftJoin(wikiEntries, eq(wikiEntries.entryId, wikiGenerationRunEntries.entryId))
+      .leftJoin(wikiEntryRevisions, eq(wikiEntryRevisions.revisionId, wikiEntries.headRevisionId))
+      .where(eq(wikiGenerationRunEntries.runId, runId))
+      .orderBy(order, wikiGenerationRunEntries.entryId);
+    return { run: runRow(row), entries };
+  }, SNAPSHOT);
+}
+
+/** The package and the failed or refused entries of a finished run, which a retry writes again. */
+export async function readWikiGenerationRunFailures(
+  database: WorkshopDatabase,
+  runId: string,
+): Promise<Readonly<{ packageId: string; status: WikiGenerationRunRow['status']; entryIds: string[] }> | null> {
+  const [run] = await database
+    .select({ packageId: workshopPackages.packageId, status: wikiGenerationRuns.status })
+    .from(wikiGenerationRuns)
+    .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, wikiGenerationRuns.packageRecordId))
+    .where(eq(wikiGenerationRuns.runId, runId));
+  if (run === undefined) return null;
+  const rows = await database
+    .select({ entryId: wikiGenerationRunEntries.entryId })
+    .from(wikiGenerationRunEntries)
+    .where(and(
+      eq(wikiGenerationRunEntries.runId, runId),
+      inArray(wikiGenerationRunEntries.outcome, ['failed', 'refused']),
+    ))
+    .orderBy(wikiGenerationRunEntries.entryId);
+  return { packageId: run.packageId, status: run.status, entryIds: rows.map(({ entryId }) => entryId) };
+}
+
+/** How long a run with failures counts as waiting for someone. */
+export const WIKI_GENERATION_FAILURE_ATTENTION_DAYS = 7;
+
+/**
+ * Runs that finished with failures in the last week and that no later run
+ * retried: what the management rail counts beside Wiki. Reads at most `limit`.
+ */
+export async function countUnresolvedWikiGenerationFailures(
+  database: Pick<WorkshopDatabase, 'select'>,
+  now: Date,
+  limit: number,
+): Promise<number> {
+  const since = new Date(now.getTime() - WIKI_GENERATION_FAILURE_ATTENTION_DAYS * 24 * 60 * 60 * 1000);
+  const rows = await database
+    .select({ runId: wikiGenerationRuns.runId })
+    .from(wikiGenerationRuns)
+    .where(and(
+      inArray(wikiGenerationRuns.status, ['partial', 'failed']),
+      isNotNull(wikiGenerationRuns.finishedAt),
+      gt(wikiGenerationRuns.finishedAt, since),
+      notExists(database
+        .select({ runId: retryRuns.runId })
+        .from(retryRuns)
+        .where(eq(retryRuns.retryOfRunId, wikiGenerationRuns.runId))),
+    ))
+    .limit(limit);
+  return rows.length;
+}

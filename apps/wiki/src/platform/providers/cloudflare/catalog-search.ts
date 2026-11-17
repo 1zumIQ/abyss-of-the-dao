@@ -5,16 +5,12 @@ import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
 } from '@daoyuan/data/search';
-import type { CatalogSearchArtifactKind, CatalogSearchResource } from '@daoyuan/search/resource';
+import type { CatalogSearchArtifactKind, CatalogSearchArtifactResource } from '@daoyuan/search/resource';
 import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
 import type { CatalogSearchScope } from '@daoyuan/content/search';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 import { catalogSearchAssetPath } from '../catalog-search-assets';
-
-export {
-  rejectDirectCatalogSearchAssetRequest,
-} from '../catalog-search-assets';
 
 const CATALOG_SEARCH_ASSET_ORIGIN = 'https://catalog-search-assets.invalid';
 
@@ -56,7 +52,7 @@ export async function loadCatalogSearchArtifact(
   kind: CatalogSearchArtifactKind,
   request?: Request,
   manifest?: CatalogSearchManifest,
-): Promise<CatalogSearchResource> {
+): Promise<CatalogSearchArtifactResource> {
   const [loadedManifest, bytes] = await Promise.all([
     manifest ?? loadCatalogSearchManifest(version, request).then((loaded) => loaded.manifest),
     readCatalogSearchAsset(catalogSearchAssetPath(

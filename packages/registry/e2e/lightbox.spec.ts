@@ -69,7 +69,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(dialog.getByRole('img', { name: 'Image 2', exact: true })).toBeVisible();
     await page.keyboard.press('Tab');
     await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-    await dialog.getByRole('button', { name: 'Close image preview' }).click();
+    await dialog.getByRole('button', { name: 'Close preview' }).click();
     await expect(dialog).toBeHidden();
   });
 

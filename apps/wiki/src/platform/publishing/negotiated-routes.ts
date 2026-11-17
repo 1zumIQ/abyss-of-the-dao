@@ -17,5 +17,7 @@ export function negotiatedMarkdownPath(
 export function isMarkdownNegotiatedPath(pathname: string): boolean {
   return pathname === '/'
     || /^\/v\d+\/characters\/[^/]+$/u.test(pathname)
-    || /^\/v\d+\/lore\/[^/]+\/[^/]+$/u.test(pathname);
+    || /^\/v\d+\/lore\/[^/]+\/[^/]+$/u.test(pathname)
+    // Workshop details: the route's own handler rejects a segment that is no entry UUID.
+    || /^\/(?:characters|lore)\/workshop\/[^/]+$/u.test(pathname);
 }

@@ -33,7 +33,7 @@ function assertDatabaseCommand(command: WorkshopEnvironmentCommand): void {
   }
   if (!administratorCommands.has(script) && ![
     `db:preflight:${command.target}`, `db:verify-remote:${command.target}`,
-    `db:migrate:${command.target}`,
+    `db:migrate:${command.target}`, `wiki:publication:${command.target}`,
   ].includes(script)) {
     throw new Error('WORKSHOP_DATABASE_COMMAND_UNSUPPORTED');
   }

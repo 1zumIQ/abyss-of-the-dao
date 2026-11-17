@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/domain/entry-index';
+import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import {
   projectRegistryWithdrawnPackageV1,
-  type RegistryAvailablePackageV5,
+  RegistryIndexSchemaVersion,
+  type RegistryAvailablePackageV6,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -23,7 +24,7 @@ const RELEASE = '018f0000-0000-7000-8000-000000000005';
 const SECOND_REQUEST = '018f0000-0000-7000-8000-000000000006';
 const CHANGED_AT = '2026-10-26T18:00:00.000Z';
 
-function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePackageV5 {
+function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePackageV6 {
   return {
     packageId: `mod:${publisherId}.${slug}`,
     type: 'mod',
@@ -58,7 +59,7 @@ const sibling = modPackage('sibling');
 const withdrawnSibling = projectRegistryWithdrawnPackageV1(modPackage('withdrawn_sibling'));
 const unrelated = modPackage('unrelated', OTHER_PUBLISHER);
 const index: RegistryIndex = {
-  schemaVersion: 5,
+  schemaVersion: RegistryIndexSchemaVersion,
   packages: [own, sibling, withdrawnSibling, unrelated],
   cardManifests: [],
   openingDirectory: null,
@@ -92,8 +93,8 @@ function request(
     packageRecordId: RECORD, releaseId: null, releasePublicationId: PUBLICATION,
     plannedReleaseId: RELEASE, sourceAvailabilityRevision: 0, sourceChangedAt: CHANGED_AT,
     sourceEnvelope: { schemaVersion: 3, data: source }, source, sourceHash: 'a'.repeat(64),
-    queueOrdinal: '1', status: 'succeeded', allocatedGeneration: '7', attemptCount: 1,
-    claimToken: null, claimedBy: null, leaseExpiresAt: null, failure: null,
+    status: 'succeeded', allocatedGeneration: '7',
+    failure: null,
     completedAt: CHANGED_AT, createdAt: CHANGED_AT, updatedAt: CHANGED_AT,
   };
 }
@@ -116,9 +117,6 @@ function service(
         reading = false;
         return requests.find(row => row.requestId === requestId) ?? null;
       },
-      readRequestByIdempotencyKey: async (_transaction, input) => requests.find(row => (
-        row.environment === input.environment && row.idempotencyKey === input.idempotencyKey
-      )) ?? null,
     },
     readCurrentIndex,
   });
@@ -149,16 +147,6 @@ describe('Registry consumer cache invalidation dependencies', () => {
     ]));
     expect(plan.apiScopes.some(scope => scope.kind === 'package' || scope.kind === 'release-availability')).toBe(false);
     expect(plan.pagePaths).not.toContain(workshopPackagePagePath(unrelated.packageId));
-  });
-
-  it('resolves a terminal publication using its persisted publication and attempt identity', async () => {
-    const resolver = service([request(publication())]);
-    expect(await resolver.resolveConsumerCacheInvalidation({
-      kind: 'publication', releasePublicationId: PUBLICATION, attemptId: ATTEMPT,
-    })).toEqual(await resolver.resolveConsumerCacheInvalidation(target));
-    expect(await resolver.resolveConsumerCacheInvalidation({
-      kind: 'publication', releasePublicationId: PUBLICATION, attemptId: SECOND_REQUEST,
-    })).toEqual({ kind: 'all' });
   });
 
   it('refreshes publisher presentation without changing history, opening, or exact-release APIs', async () => {

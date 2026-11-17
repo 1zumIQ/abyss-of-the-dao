@@ -3,7 +3,6 @@ import 'server-only';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import {
-  getAllModalCharacterAssetParams,
   getModalCharacterAssetRouteData,
   type ModalCharacterAssetRouteData,
 } from "./character-asset-projection";
@@ -37,7 +36,4 @@ export async function resolveModalCharacterAssetPage(
   return { kind: 'render', version, data };
 }
 
-export {
-  getAllModalCharacterAssetParams,
-  getModalCharacterAssetRouteData,
-};
+export { getModalCharacterAssetRouteData };

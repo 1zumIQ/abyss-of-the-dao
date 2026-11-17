@@ -12,14 +12,15 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
+  DPOP_GRANT_TYPE,
 } from '@daoyuan/auth/contracts';
 import {
-  DPOP_GRANT_TYPE,
   createDpopGrantClaims,
   deriveDpopGrantKey,
+  type DpopConsumerReplayPort,
 } from '@daoyuan/auth/server/dpop-consumer';
+import type { SiteRequestLimiter } from '@daoyuan/redis/server';
 import { mintDpopConsumerGrant } from './grant';
-import type { DpopSecurityRepository } from './dpop-security-repository';
 import { exchangeDpopConsumerToken } from './token-exchange';
 
 const NOW = new Date('2026-07-24T08:00:00.000Z');
@@ -30,17 +31,18 @@ const CONFIG = {
 } as const;
 const SUBJECT = 'a'.repeat(64);
 
-function securityRepository(): DpopSecurityRepository {
+function exchangePorts() {
   const claimed = new Set<string>();
   return {
-    claimProof: vi.fn(async (policyId, jkt, proofId) => {
-      const key = `${policyId}:${jkt}:${proofId}`;
-      if (claimed.has(key)) return false;
-      claimed.add(key);
-      return true;
-    }),
-    consumeRequest: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
-    consumeExchange: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
+    replay: {
+      claimProof: vi.fn<DpopConsumerReplayPort['claimProof']>(async ({ policyId, jkt, proofId }) => {
+        const key = `${policyId}:${jkt}:${proofId}`;
+        if (claimed.has(key)) return false;
+        claimed.add(key);
+        return true;
+      }),
+    },
+    admitSiteRequest: vi.fn<SiteRequestLimiter>(async () => ({ allowed: true })),
   };
 }
 
@@ -109,7 +111,7 @@ function request(proofValue?: string): Request {
 describe('Wiki DPoP grant exchange', () => {
   it('verifies possession and frozen/current policy before minting one short token', async () => {
     const value = await fixture();
-    const repository = securityRepository();
+    const ports = exchangePorts();
     const result = await exchangeDpopConsumerToken(
       request(await proof(value)),
       {
@@ -117,7 +119,7 @@ describe('Wiki DPoP grant exchange', () => {
         consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       },
       CONFIG,
-      repository,
+      ports,
       NOW,
     );
 
@@ -134,23 +136,18 @@ describe('Wiki DPoP grant exchange', () => {
       consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       exp: NOW.getTime() / 1_000 + 300,
     });
-    expect(repository.claimProof).toHaveBeenCalledWith(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      value.jkt,
-      'proof_jti_1234567890123456',
-      71,
-    );
-    expect(repository.consumeExchange).toHaveBeenCalledWith(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      SUBJECT,
-      120,
-      60,
-    );
+    expect(ports.replay.claimProof).toHaveBeenCalledWith({
+      policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      jkt: value.jkt,
+      proofId: 'proof_jti_1234567890123456',
+      ttlSeconds: 71,
+    });
+    expect(ports.admitSiteRequest.mock.calls).toEqual([[SUBJECT]]);
   });
 
   it('rejects a replay and an ath-bearing resource proof as invalid proof', async () => {
     const value = await fixture();
-    const repository = securityRepository();
+    const ports = exchangePorts();
     const proofValue = await proof(value);
     const input = {
       grant: value.grant,
@@ -161,14 +158,14 @@ describe('Wiki DPoP grant exchange', () => {
       request(proofValue),
       input,
       CONFIG,
-      repository,
+      ports,
       NOW,
     )).resolves.toMatchObject({ kind: 'success' });
     await expect(exchangeDpopConsumerToken(
       request(proofValue),
       input,
       CONFIG,
-      repository,
+      ports,
       NOW,
     )).resolves.toEqual({ kind: 'error', error: 'invalid-dpop-proof' });
     await expect(exchangeDpopConsumerToken(
@@ -178,64 +175,84 @@ describe('Wiki DPoP grant exchange', () => {
       })),
       input,
       CONFIG,
-      securityRepository(),
+      ports,
       NOW,
     )).resolves.toEqual({ kind: 'error', error: 'invalid-dpop-proof' });
+    expect(ports.admitSiteRequest).toHaveBeenCalledOnce();
   });
 
-  it('maps invalid grants, frozen allowlists, rate limits and store failures exactly', async () => {
+  it('does not charge for missing proofs, invalid grants or unauthorized policies', async () => {
     const value = await fixture([WIKI_APPLAUSE_CONSUMER_POLICY_ID]);
     const input = {
       grant: value.grant,
       consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
     } as const;
+    const ports = exchangePorts();
 
     await expect(exchangeDpopConsumerToken(
       request(),
       input,
       CONFIG,
-      securityRepository(),
+      ports,
       NOW,
     )).resolves.toEqual({ kind: 'error', error: 'invalid-dpop-proof' });
     await expect(exchangeDpopConsumerToken(
       request(await proof(value)),
       { ...input, grant: 'invalid.grant.signature' },
       CONFIG,
-      securityRepository(),
+      ports,
       NOW,
     )).resolves.toEqual({ kind: 'error', error: 'reauth-required' });
     await expect(exchangeDpopConsumerToken(
       request(await proof(value)),
       input,
       CONFIG,
-      securityRepository(),
+      ports,
       NOW,
     )).resolves.toEqual({ kind: 'error', error: 'consumer-not-authorized' });
+    expect(ports.admitSiteRequest).not.toHaveBeenCalled();
+  });
 
-    const allowed = await fixture();
-    const limited = securityRepository();
-    vi.mocked(limited.consumeExchange).mockResolvedValue({
+  it('uses the same subject for both policies and returns the shared retry delay', async () => {
+    const allowed = await fixture([
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    ]);
+    const ports = exchangePorts();
+    ports.admitSiteRequest.mockResolvedValueOnce({ allowed: true }).mockResolvedValueOnce({
       allowed: false,
       retryAfterSeconds: 17,
     });
     await expect(exchangeDpopConsumerToken(
       request(await proof(allowed)),
+      { grant: allowed.grant, consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID },
+      CONFIG,
+      ports,
+      NOW,
+    )).resolves.toMatchObject({ kind: 'success' });
+    await expect(exchangeDpopConsumerToken(
+      request(await proof(allowed, { jti: 'workshop_1234567890123456' })),
       {
         grant: allowed.grant,
         consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       },
       CONFIG,
-      limited,
+      ports,
       NOW,
     )).resolves.toEqual({
       kind: 'error',
       error: 'rate-limited',
       retryAfterSeconds: 17,
     });
+    expect(ports.admitSiteRequest.mock.calls).toEqual([[SUBJECT], [SUBJECT]]);
+  });
 
-    const unavailable = securityRepository();
+  it.each(['replay', 'admission'] as const)('fails closed when %s is unavailable', async (stage) => {
+    const allowed = await fixture();
+    const ports = exchangePorts();
     const cause = new Error('unavailable');
-    vi.mocked(unavailable.claimProof).mockRejectedValue(cause);
+    if (stage === 'replay') ports.replay.claimProof.mockRejectedValue(cause);
+    else ports.admitSiteRequest.mockRejectedValue(cause);
     await expect(exchangeDpopConsumerToken(
       request(await proof(allowed, {
         jti: 'unavailable_123456789012345',
@@ -245,8 +262,9 @@ describe('Wiki DPoP grant exchange', () => {
         consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       },
       CONFIG,
-      unavailable,
+      ports,
       NOW,
     )).resolves.toEqual({ kind: 'error', error: 'service-unavailable', cause });
+    if (stage === 'replay') expect(ports.admitSiteRequest).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,9 @@
 import 'server-only';
 
 import { z } from 'zod';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   hasWorkshopReviewCapability,
   requireWorkshopCapability,
@@ -9,17 +11,21 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
-  packageReleaseIdSchema,
-  publicationAttemptDataSchemaV1,
-  publicationPackageIdSchema,
-  releasePublicationIdSchema,
-  releasePublicationStatusSchema,
   workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
-  type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
+import {
+  packageReleaseIdSchema,
+} from '@daoyuan/domain/mod-content/release-identity';
+import {
+  publicationAttemptDataSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import {
+  releasePublicationIdSchema,
+  releasePublicationStatusSchema,
+} from '@daoyuan/publication/domain/release-publication';
 import type {
   createPublicationAdministrationReads,
 } from '@daoyuan/publication/server/administration-read';
@@ -27,14 +33,18 @@ import { publicationError } from '@daoyuan/publication/server/publication-error'
 import {
   requirePublicationReviewAccess,
 } from '@daoyuan/publication/server/publication-review-authorization';
+import {
+  reviewPublicationTasksSchemaV1,
+  type ReviewPublicationApprovalV1,
+  type ReviewPublicationTasksV1,
+} from '@daoyuan/review/domain';
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,
-  packageId: publicationPackageIdSchema,
+  packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   status: releasePublicationStatusSchema,
-  executable: z.boolean(),
-  retryAvailableAt: z.iso.datetime({ offset: true }).nullable(),
+  canRetry: z.boolean(),
   releaseId: packageReleaseIdSchema.nullable(),
   attemptCount: z.number().int().nonnegative().safe(),
   attempts: z.array(publicationAttemptDataSchemaV1)
@@ -45,11 +55,10 @@ const publicationStatusReadSchema = z.object({
 
 function publicationOperationPackageTypes(
   actor: WorkshopActor,
-): readonly ('dlc' | 'mod')[] {
-  return Object.freeze([
-    ...(hasWorkshopReviewCapability(actor, 'dlc') ? ['dlc' as const] : []),
-    ...(hasWorkshopReviewCapability(actor, 'mod') ? ['mod' as const] : []),
-  ]);
+): readonly WorkshopPackageType[] {
+  return Object.freeze(WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
+    hasWorkshopReviewCapability(actor, packageType)
+  )));
 }
 
 function projectPublicationStatus(
@@ -61,8 +70,7 @@ function projectPublicationStatus(
     packageId: status.packageId,
     version: status.version,
     status: status.status,
-    canRetry: status.executable,
-    retryAvailableAt: status.retryAvailableAt,
+    canRetry: status.canRetry,
     releaseId: status.releaseId,
     attemptCount: status.attemptCount,
     attempts: status.attempts.map((attempt) => ({
@@ -82,9 +90,14 @@ function projectPublicationStatus(
 type PublicationAdministrationReads = Pick<
   ReturnType<typeof createPublicationAdministrationReads>,
   'readPublicationStatus' | 'listPublicationOperations'
->;
+> & Readonly<{
+  /** The approvals that started the given publications; a deleted package's are absent. */
+  readPublicationApprovals: (
+    releasePublicationIds: readonly string[],
+  ) => Promise<readonly ReviewPublicationApprovalV1[]>;
+}>;
 
-/** Reviewer-authorized publication status and operations over the platform's reads. */
+/** Reviewer-authorized publication status and desk tasks over the platform's reads. */
 export function createWorkshopPublicationReviewReads(reads: PublicationAdministrationReads) {
   async function readWorkshopPublicationStatus(
     actor: WorkshopActor,
@@ -104,17 +117,37 @@ export function createWorkshopPublicationReviewReads(reads: PublicationAdministr
     return status;
   }
 
+  /**
+   * The publications that need a reviewer's attention, each with the work's title and the
+   * approval that started it. A task whose package was deleted between the two reads is left out.
+   */
   async function listWorkshopPublicationOperations(
     actor: WorkshopActor,
     query: WorkshopPublicationOperationsQuery,
-  ): Promise<WorkshopPublicationOperationsData> {
+  ): Promise<ReviewPublicationTasksV1> {
     requireWorkshopCapability(actor, 'review_mod');
-    return workshopPublicationOperationsDataSchema.parse(
+    const operations = workshopPublicationOperationsDataSchema.parse(
       await reads.listPublicationOperations({
         allowedPackageTypes: publicationOperationPackageTypes(actor),
         query,
       }),
     );
+    const approvals = new Map((await reads.readPublicationApprovals(
+      operations.items.map((operation) => operation.releasePublicationId),
+    )).map(({ releasePublicationId, ...approval }) => [releasePublicationId, approval]));
+    try {
+      return reviewPublicationTasksSchemaV1.parse({
+        items: operations.items.flatMap((operation) => {
+          const approval = approvals.get(operation.releasePublicationId);
+          return approval ? [{ operation, approval }] : [];
+        }),
+        nextCursor: operations.nextCursor,
+      });
+    } catch (cause) {
+      throw publicationError('PUBLICATION_INPUT_INVALID', {
+        classification: 'source_integrity', retryable: false,
+      }, { cause });
+    }
   }
 
   return Object.freeze({ readWorkshopPublicationStatus, listWorkshopPublicationOperations });

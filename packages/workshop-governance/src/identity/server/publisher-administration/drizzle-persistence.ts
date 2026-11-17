@@ -7,12 +7,14 @@ import {
   WorkshopPublisherAdministrationError,
   requireWorkshopCapability,
   workshopActorSchema,
+  workshopAdminSearchPattern,
   workshopPublisherAdministrationAuditCodec,
-  workshopPublisherReleaseHistoryItemSchemaV1,
+  workshopPublisherWorkSchemaV1,
   workshopSecurityAuditCodec,
   type WorkshopActor,
   type WorkshopPublisherAdminMutationResultV1,
   type WorkshopPublisherAdministrationAuditDataV1,
+  type WorkshopPublisherReferenceV1,
   type WorkshopPublisherSecurityStateV1,
   type WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
@@ -31,6 +33,7 @@ import {
   eq,
   exists,
   gt,
+  ilike,
   inArray,
   isNull,
   lt,
@@ -39,7 +42,7 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import type { WorkshopDatabaseTransaction } from '../drizzle-profile-persistence';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   WorkshopOperatorRoleGrantError,
   type WorkshopOperatorRoleGrantPersistence,
@@ -540,53 +543,69 @@ function historyCursorCondition(
   );
 }
 
-function releaseCursorCondition(cursor: Readonly<{
-  publishedAt: string;
-  packageId: string;
-  version: string;
-}> | null) {
-  if (!cursor) return undefined;
-  const publishedAt = new Date(cursor.publishedAt);
-  const publishedAtMilliseconds = sql<Date>`date_trunc(
-    'milliseconds', ${workshopPackageReleases.publishedAt}
-  )`;
-  return or(
-    lt(publishedAtMilliseconds, publishedAt),
-    and(
-      eq(publishedAtMilliseconds, publishedAt),
-      gt(workshopPackages.packageId, cursor.packageId),
-    ),
-    and(
-      eq(publishedAtMilliseconds, publishedAt),
-      eq(workshopPackages.packageId, cursor.packageId),
-      gt(workshopPackageReleases.version, cursor.version),
-    ),
-  );
+/** The operator of a history event as a page names them, or null when no account acted. */
+function actorReference(row: Readonly<{
+  actorPublisherId: string | null;
+  actorDisplayName: string | null;
+  actorUsername: string | null;
+}>): WorkshopPublisherReferenceV1 | null {
+  if (row.actorPublisherId === null) return null;
+  if (row.actorDisplayName === null || row.actorUsername === null) {
+    throw integrityFailure('Workshop history operator profile is incomplete');
+  }
+  return Object.freeze({
+    publisherId: row.actorPublisherId,
+    displayName: row.actorDisplayName,
+    username: row.actorUsername,
+  });
 }
 
-function releaseHistoryItemFromRow(row: Readonly<{
+/**
+ * A work's most recently published release, which names it, as the Works list reads it. The
+ * window counts every release of the work before the limit keeps the latest.
+ */
+function latestReleaseOfEachPackage(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    version: workshopPackageReleases.version,
+    displayName: workshopPackageReleases.displayName,
+    publishedAt: sql<Date>`date_trunc(
+      'milliseconds', ${workshopPackageReleases.publishedAt}
+    )`.mapWith(workshopPackageReleases.publishedAt).as('latest_published_at'),
+    releaseCount: sql<number>`(count(*) over ())::integer`.as('release_count'),
+  }).from(workshopPackageReleases).where(
+    eq(workshopPackageReleases.packageRecordId, workshopPackages.packageRecordId),
+  ).orderBy(
+    desc(workshopPackageReleases.publishedAt),
+    desc(workshopPackageReleases.releaseId),
+  ).limit(1).as('latest_release');
+}
+
+function workFromRow(row: Readonly<{
   packageRecordId: string;
   packageId: string;
-  version: string;
-  publishedAt: Date;
+  packageType: 'dlc' | 'mod';
+  title: string;
+  latestVersion: string;
+  releaseCount: number;
+  lastPublishedAt: Date;
   availabilityRevision: number;
   availabilityUpdatedAt: Date;
   deletedAt: Date | null;
-  updatedAt: Date;
 }>) {
-  const item = workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+  const item = workshopPublisherWorkSchemaV1.safeParse({
     packageRecordId: row.packageRecordId,
     packageId: row.packageId,
-    version: row.version,
-    publishedAt: row.publishedAt.toISOString(),
+    packageType: row.packageType,
+    title: row.title,
+    latestVersion: row.latestVersion,
+    releaseCount: row.releaseCount,
+    lastPublishedAt: row.lastPublishedAt.toISOString(),
     availability: row.deletedAt === null ? 'available' : 'withdrawn',
     availabilityRevision: row.availabilityRevision,
     availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
-    deletedAt: row.deletedAt?.toISOString() ?? null,
-    updatedAt: row.updatedAt.toISOString(),
   });
   if (!item.success) {
-    throw integrityFailure('Workshop package availability token is invalid');
+    throw integrityFailure('Workshop publisher work is invalid');
   }
   return Object.freeze(item.data);
 }
@@ -753,7 +772,15 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
   > = {
     async listPublishers(transaction, actorProfileId, query) {
       await readCurrentAdmin(transaction, actorProfileId);
+      const searchPattern = query.search ? workshopAdminSearchPattern(query.search) : null;
       const conditions = [
+        searchPattern === null
+          ? undefined
+          : or(
+              ilike(workshopPublisherProfiles.lastKnownDisplayName, searchPattern),
+              ilike(workshopPublisherProfiles.lastKnownUsername, searchPattern),
+              ilike(workshopPublisherProfiles.publisherId, searchPattern),
+            ),
         query.status === 'all'
           ? undefined
           : eq(workshopPublisherProfiles.status, query.status),
@@ -825,47 +852,49 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
       });
     },
 
-    async listReleases(transaction, actorProfileId, publisherId, query) {
+    async listWorks(transaction, actorProfileId, publisherId, query) {
       await readCurrentAdmin(transaction, actorProfileId);
       const target = await readTargetProfile(transaction, publisherId, true);
       if (!target) return null;
+      const latestRelease = latestReleaseOfEachPackage(transaction);
+      const cursor = query.cursor;
       const rows = await transaction
         .select({
-          packageRecordId: workshopPackageReleases.packageRecordId,
+          packageRecordId: workshopPackages.packageRecordId,
           packageId: workshopPackages.packageId,
-          version: workshopPackageReleases.version,
-          publishedAt: workshopPackageReleases.publishedAt,
+          packageType: workshopPackages.type,
+          title: latestRelease.displayName,
+          latestVersion: latestRelease.version,
+          releaseCount: latestRelease.releaseCount,
+          lastPublishedAt: latestRelease.publishedAt,
           availabilityRevision: workshopPackages.availabilityRevision,
           availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
           deletedAt: workshopPackages.deletedAt,
-          updatedAt: workshopPackages.updatedAt,
         })
-        .from(workshopPackageReleases)
-        .innerJoin(
-          workshopPackages,
-          eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
-        )
+        .from(workshopPackages)
+        .innerJoinLateral(latestRelease, sql`true`)
         .where(and(
           eq(workshopPackages.ownerProfileId, target.profileId),
-          releaseCursorCondition(query.cursor),
+          cursor
+            ? or(
+                lt(latestRelease.publishedAt, new Date(cursor.lastPublishedAt)),
+                and(
+                  eq(latestRelease.publishedAt, new Date(cursor.lastPublishedAt)),
+                  gt(workshopPackages.packageId, cursor.packageId),
+                ),
+              )
+            : undefined,
         ))
-        .orderBy(
-          desc(sql<Date>`date_trunc(
-            'milliseconds', ${workshopPackageReleases.publishedAt}
-          )`),
-          asc(workshopPackages.packageId),
-          asc(workshopPackageReleases.version),
-        )
+        .orderBy(desc(latestRelease.publishedAt), asc(workshopPackages.packageId))
         .limit(query.limit + 1);
-      const page = rows.slice(0, query.limit);
-      const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
+      const items = rows.slice(0, query.limit).map(workFromRow);
+      const last = rows.length > query.limit ? items.at(-1) : undefined;
       return Object.freeze({
         publisherId,
-        items: page.map(releaseHistoryItemFromRow),
-        nextCursor: cursorSource ? Object.freeze({
-          packageId: cursorSource.packageId,
-          version: cursorSource.version,
-          publishedAt: cursorSource.publishedAt.toISOString(),
+        items,
+        nextCursor: last ? Object.freeze({
+          lastPublishedAt: last.lastPublishedAt,
+          packageId: last.packageId,
         }) : null,
       });
     },
@@ -880,6 +909,8 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
           eventId: workshopSecurityAuditEvents.eventId,
           eventType: workshopSecurityAuditEvents.eventType,
           actorPublisherId: actorProfile.publisherId,
+          actorDisplayName: actorProfile.lastKnownDisplayName,
+          actorUsername: actorProfile.lastKnownUsername,
           detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
           occurredAt: workshopSecurityAuditEvents.occurredAt,
         })
@@ -919,7 +950,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         const data = decoded.data.data;
         return Object.freeze({
           eventId: event.eventId,
-          actorPublisherId: event.actorPublisherId,
+          actor: actorReference(event),
           previousStatus: data.before.status,
           nextStatus: data.after.status,
           reason: data.reason,
@@ -949,6 +980,8 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
           eventId: workshopSecurityAuditEvents.eventId,
           eventType: workshopSecurityAuditEvents.eventType,
           actorPublisherId: actorProfile.publisherId,
+          actorDisplayName: actorProfile.lastKnownDisplayName,
+          actorUsername: actorProfile.lastKnownUsername,
           detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
           occurredAt: workshopSecurityAuditEvents.occurredAt,
         })
@@ -1001,7 +1034,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
           const data = decoded.data.data;
           return Object.freeze({
             eventId: event.eventId,
-            actorPublisherId: event.actorPublisherId,
+            actor: actorReference(event),
             action: data.action === 'role_granted' ? 'granted' as const : 'revoked' as const,
             role: data.role,
             reason: data.reason,
@@ -1021,7 +1054,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         const data = bootstrap.data.data;
         return Object.freeze({
           eventId: event.eventId,
-          actorPublisherId: event.actorPublisherId,
+          actor: actorReference(event),
           action: 'bootstrap' as const,
           role: data.role,
           reason: null,

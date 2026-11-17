@@ -1,0 +1,357 @@
+/** @vitest-environment jsdom */
+
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { Settings2 } from 'lucide-react';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
+import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
+import { ToastProvider } from '@daoyuan/ui/toast';
+
+import {
+  configurationTestIds as ids,
+  heavyConfigurationGraph,
+} from '@daoyuan/previewer/testing/configuration-overview-fixture';
+import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+
+import { useConfigurationSession } from './configuration-session';
+import { ConfigurationPageWorkbench } from './ConfigurationPageWorkbench';
+import { LocalFilePicker } from './LocalFilePicker';
+import { workshopPreviewHeaderStats } from './presentation';
+import { useEphemeralFileSelection } from './useEphemeralFileSelection';
+import { TavernTaskLine } from './TavernTaskLine';
+
+const t = (key: keyof typeof configurationWorkbenchMessages.en, parameters?: MessageParameters) => (
+  translate(configurationWorkbenchMessages, 'en', key, parameters)
+);
+const graphT = (key: keyof typeof localPreviewGraphMessages.en, parameters?: MessageParameters) => (
+  translate(localPreviewGraphMessages, 'en', key, parameters)
+);
+const fileT = (key: keyof typeof localPreviewWorkspaceMessages.en) => translate(localPreviewWorkspaceMessages, 'en', key);
+const uiT = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
+
+const empty = createEmptyLocalPreviewProjectionV1();
+const autoResolve = graphT('resolve_automatically');
+
+function createPreview(tavern: Partial<WorkshopPreviewContextValue['tavern']> = {}, hasCard = true) {
+  const preview = createPreviewContextFixture({
+    card: hasCard ? { status: 'exact', coreVersion: '5.2.0' } : null,
+    undoDepth: hasCard ? 3 : 0,
+    analysis: { status: 'verdict', verdict: 'invalid', reason: null },
+    projection: hasCard ? {
+      ...empty,
+      kind: 'resolved',
+      graph: heavyConfigurationGraph(),
+      overlay: {
+        ...empty.overlay,
+        state: 'conflict',
+        items: [{
+          code: 'DEPENDENCY_CONFLICT',
+          severity: 'blocked',
+          nodeIds: [ids.qingyun, ids.leijie],
+          edgeIds: [],
+          unresolvedRelationIds: [],
+          explanations: [],
+        }],
+      },
+      diff: { groups: [], summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 } },
+      capabilities: { repair: true, tavernApply: null },
+    } as unknown as WorkshopPreviewContextValue['state']['projection'] : empty,
+  });
+  return { ...preview, tavern: { ...preview.tavern, ...tavern } };
+}
+
+function Link({ href, children, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props}>{children}</a>;
+}
+
+function renderPage(
+  preview: WorkshopPreviewContextValue,
+  layout: 'desktop' | 'phone',
+  surface: 'file' | 'tavern' = 'file',
+  headerStats: ComponentProps<typeof ConfigurationPageWorkbench>['headerStats'] = [],
+) {
+  return render(
+    <ToastProvider>
+      <MobileShell
+        linkComponent={Link}
+        tabs={[{ key: 'configuration', label: 'Configuration', icon: Settings2, href: '/configurations', active: true }]}
+        title="Configuration"
+      >
+        <ConfigurationPageWorkbench
+          actions={<button type="button">{autoResolve}</button>}
+          busy={false}
+          feedback={null}
+          fileName={surface === 'file' ? '林婉儿.json' : null}
+          headerStats={headerStats}
+          heading={<h1>Configuration</h1>}
+          layout={layout}
+          menuItems={[]}
+          menuLabel="Configuration menu"
+          onSelectedNodeIdChange={() => undefined}
+          preview={preview}
+          selectedNodeId={null}
+          setup={surface === 'tavern' ? <TavernTaskLine preview={preview} /> : <p>Loaded: 林婉儿.json</p>}
+          surface={surface}
+          task={<button type="button">Read again</button>}
+          title="Configuration"
+        />
+      </MobileShell>
+    </ToastProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+/** The phone top bar's status line under the title. */
+function statusLine() {
+  return within(screen.getByRole('banner')).queryByRole('status');
+}
+
+describe('ConfigurationPageWorkbench on the desktop', () => {
+  it('puts the page task after the adjustment actions in the command bar', () => {
+    renderPage(createPreview(), 'desktop');
+    // The command bar's, before the Checks note's own.
+    const firstAutoResolve = screen.getAllByRole('button', { name: autoResolve })[0]!;
+    const task = screen.getByRole('button', { name: 'Read again' });
+    expect(firstAutoResolve.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('words a conflict on the verdict pill as what to resolve and how many adjustments wait', () => {
+    renderPage(createPreview(), 'desktop');
+    expect(screen.getByRole('button', {
+      name: t('verdict.open', {
+        title: graphT('overlay.conflict.title'),
+        description: `${t('verdict.toResolve', { count: 2 })} · ${t('verdict.adjustments', { count: 4 })}`,
+      }),
+    })).toBeInTheDocument();
+  });
+
+  const ready = (dismissible: boolean) => ({ status: 'ready' as const, releaseId: 'release-1', generation: 1, dismissible });
+  const planned = { snapshotId: 's', previewId: 'p', planHash: 'a'.repeat(64) };
+  it.each([
+    { session: 'connecting', tavern: { bridge: { status: 'connecting' as const } }, hasCard: false, title: 'tavern.line.connecting', detail: 'tavern.line.noneDetail' },
+    { session: 'reading without a card', tavern: { bridge: ready(true), operation: { status: 'capturing' as const } }, hasCard: false, title: 'tavern.line.none', detail: 'tavern.line.reading' },
+    {
+      session: 'saving',
+      tavern: { bridge: ready(false), operation: { status: 'applying' as const, preview: planned, state: null } },
+      hasCard: true,
+      title: 'tavern.line.read',
+      detail: 'tavern.line.saving',
+    },
+    { session: 'prepared', tavern: { bridge: ready(true), operation: { status: 'prepared' as const, preview: planned } }, hasCard: true, title: 'tavern.line.read', detail: 'tavern.line.prepared' },
+    { session: 'expired', tavern: { bridge: { status: 'invalidated' as const, reason: 'closed' as const, dismissible: true } }, hasCard: true, title: 'tavern.line.expired', detail: 'tavern.line.expiredDetail' },
+  ] as const)('words the Tavern line while the session is $session', ({ tavern, hasCard, title, detail }) => {
+    render(<TavernTaskLine preview={createPreview(tavern as Partial<WorkshopPreviewContextValue['tavern']>, hasCard)} />);
+    expect(screen.getByText(t(title))).toBeInTheDocument();
+    expect(screen.getByText(t(detail))).toBeInTheDocument();
+  });
+
+  it('marks the card and core stats empty until they are known', () => {
+    const preview = createPreview({}, false);
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(null, []) }));
+    expect(result.current.stats).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'character-card', empty: true }),
+      expect.objectContaining({ id: 'core', empty: true }),
+    ]));
+  });
+
+  it('marks the card and core stats known once a card with a core version is read', () => {
+    const preview = createPreview();
+    const card = { status: 'exact' as const, coreVersion: '5.2.0' };
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(card, []) }));
+    expect(result.current.stats).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'character-card', empty: false }),
+      expect.objectContaining({ id: 'core', empty: false }),
+    ]));
+  });
+});
+
+describe('ConfigurationPageWorkbench empty canvas', () => {
+  function FilePage({ preview }: Readonly<{ preview: WorkshopPreviewContextValue }>) {
+    const selection = useEphemeralFileSelection(preview.actions);
+    return (
+      <LocalFilePicker preview={preview} selection={selection}>
+        {({ action, input, details, emptyCanvas }) => (
+          <>
+            {input}
+            <ConfigurationPageWorkbench
+              actions={null}
+              busy={false}
+              emptyCanvas={emptyCanvas}
+              feedback={null}
+              fileName={selection.selectedFileName}
+              headerStats={[]}
+              heading={<h1>Configuration</h1>}
+              layout="desktop"
+              menuItems={[]}
+              menuLabel="Configuration menu"
+              onSelectedNodeIdChange={() => undefined}
+              preview={preview}
+              selectedNodeId={null}
+              setup={details}
+              surface="file"
+              task={action}
+              title="Configuration"
+            />
+          </>
+        )}
+      </LocalFilePicker>
+    );
+  }
+
+  function renderFilePage() {
+    const preview = createPreview({}, false);
+    render(<ToastProvider><FilePage preview={preview} /></ToastProvider>);
+    return { preview, zone: screen.getByRole('region', { name: t('map.empty.dropZone') }) };
+  }
+
+  it('opens the file picker’s input from the empty canvas’s button', () => {
+    const { zone } = renderFilePage();
+    const click = vi.spyOn(screen.getByLabelText<HTMLInputElement>(fileT('select_json_file'), { selector: 'input' }), 'click');
+    fireEvent.click(within(zone).getByRole('button', { name: fileT('select_json_file') }));
+    expect(click).toHaveBeenCalled();
+  });
+
+  it('imports a dropped JSON file through the file picker and names it', async () => {
+    const { preview, zone } = renderFilePage();
+    const card = new File(['{}'], '林婉儿.json', { type: 'application/json' });
+    await act(async () => {
+      fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [card] } });
+    });
+    expect(preview.actions.importCardFile).toHaveBeenCalledWith(card);
+    expect(await screen.findByText('林婉儿.json')).toBeInTheDocument();
+  });
+});
+
+describe('ConfigurationPageWorkbench on a phone', () => {
+  it('leads the status line with a button to Checks naming the page state, then the file', () => {
+    renderPage(createPreview(), 'phone');
+    const status = statusLine()!;
+    // The board's few words: what the Checks sheet lists to resolve first, as conflicts.
+    const open = within(status).getByRole('button', { name: startsWithOpenChecks() });
+    expect(open).toHaveTextContent(t('phone.status.conflicts', { count: 2 }));
+    const file = within(status).getByText('林婉儿.json');
+    expect(open.compareDocumentPosition(file) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens Checks from the status line', () => {
+    renderPage(createPreview(), 'phone');
+    fireEvent.click(within(statusLine()!).getByRole('button', { name: startsWithOpenChecks() }));
+    expect(screen.getByRole('dialog', { name: t('phone.sheet.checks') })).toBeInTheDocument();
+  });
+
+  it('says no file is selected before a card', () => {
+    renderPage(createPreview({}, false), 'phone');
+    expect(statusLine()).toHaveTextContent(fileT('no_file_selected'));
+  });
+
+  it('leaves the status line to the Tavern session', () => {
+    renderPage(createPreview({}, false), 'phone', 'tavern');
+    expect(statusLine()).toBeNull();
+  });
+
+  async function openMenu() {
+    act(() => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: t('phone.menu.moreNone') }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    });
+    return screen.findByRole('menu');
+  }
+
+  it('adds Undo, Reset all and Legend to the ⋯ menu with their counts', async () => {
+    renderPage(createPreview(), 'phone');
+    const menu = await openMenu();
+    expect(within(menu).getByRole('menuitem', { name: startsWith(t('phone.menu.undo')) })).toHaveTextContent(t('phone.menu.steps', { count: 3 }));
+    expect(within(menu).getByRole('menuitem', { name: startsWith(t('phone.menu.reset')) })).toHaveTextContent(t('phone.menu.changes', { count: 4 }));
+    // Legend is a plain row: it opens the legend over the map.
+    expect(within(menu).getByRole('menuitem', { name: t('map.legend') })).toBeInTheDocument();
+  });
+
+  it('undoes one step from the ⋯ menu', async () => {
+    const preview = createPreview();
+    renderPage(preview, 'phone');
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: startsWith(t('phone.menu.undo')) }));
+    expect(preview.actions.undo).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts Fit view in the float slot until search takes the top bar', async () => {
+    renderPage(createPreview(), 'phone');
+    expect(await screen.findByRole('button', { name: t('map.fit') })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('phone.search', { count: 312 }) }));
+    await within(screen.getByRole('banner')).findByRole('searchbox', { name: t('search.label') });
+    expect(screen.queryByRole('button', { name: t('map.fit') })).not.toBeInTheDocument();
+  });
+
+  it('hands search to the top bar from the find row, and Cancel gives the row back', async () => {
+    renderPage(createPreview(), 'phone');
+    const find = t('phone.search', { count: 312 });
+    fireEvent.click(screen.getByRole('button', { name: find }));
+    const banner = within(screen.getByRole('banner'));
+    fireEvent.change(await banner.findByRole('searchbox', { name: t('search.label') }), { target: { value: '青云' } });
+    expect(await screen.findByRole('listbox', { name: t('search.results') })).toBeInTheDocument();
+    fireEvent.click(banner.getByRole('button', { name: uiT('cancel') }));
+    expect(await screen.findByRole('button', { name: find })).toBeInTheDocument();
+    expect(banner.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  it('names the ⋯ trigger with the unread notifications its badge shows', () => {
+    const preview = createPreview();
+    render(
+      <ToastProvider>
+        <MobileShell
+          linkComponent={Link}
+          menuBadgeCount={3}
+          tabs={[{ key: 'configuration', label: 'Configuration', icon: Settings2, href: '/configurations', active: true }]}
+          title="Configuration"
+        >
+          <ConfigurationPageWorkbench
+            actions={null}
+            busy={false}
+            feedback={null}
+            fileName="林婉儿.json"
+            headerStats={[]}
+            heading={<h1>Configuration</h1>}
+            layout="phone"
+            menuItems={[]}
+            menuLabel="Configuration menu"
+            onSelectedNodeIdChange={() => undefined}
+            preview={preview}
+            selectedNodeId={null}
+            setup={null}
+            surface="file"
+            task={null}
+            title="Configuration"
+          />
+        </MobileShell>
+      </ToastProvider>,
+    );
+    expect(screen.getByRole('button', { name: t('phone.menu.more', { count: 3 }) })).toBeInTheDocument();
+  });
+});
+
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function startsWith(text: string): RegExp {
+  return new RegExp(`^${literal(text)}`, 'u');
+}
+
+function startsWithOpenChecks(): RegExp {
+  return startsWith(t('phone.status.open', { state: '' }));
+}

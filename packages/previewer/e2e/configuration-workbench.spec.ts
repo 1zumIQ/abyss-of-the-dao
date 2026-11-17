@@ -1,0 +1,619 @@
+import { fileURLToPath } from 'node:url';
+
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import {
+  bounds,
+  expectAbove,
+  expectAligned,
+  expectContained,
+  expectNoPageOverflow,
+  settleAnimations,
+  type Box,
+} from '@daoyuan/config/testing/browser-geometry';
+import { translate, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
+
+import { configurationWorkbenchMessages } from '../src/ui/configuration-messages';
+import { localPreviewGraphMessages } from '../src/ui/graph-messages';
+import { localPreviewMessages } from '../src/ui/messages';
+import { localPreviewWorkspaceMessages } from '../src/ui/workspace-messages';
+import { tavernSnapshotMessages } from '../src/workshop/panel/tavern-snapshot-messages';
+
+let fixture: StaticReactSpa;
+const shots = process.env.CONFIGURATION_WORKBENCH_SHOTS;
+test.use({ isMobile: false, hasTouch: false });
+test.beforeAll(async () => {
+  fixture = await startStaticReactSpa({
+    directory: new URL('./fixtures/configuration-workbench/', import.meta.url),
+    conditions: ['cloudflare', 'style'],
+    compiledStyles: await compileFixtureStyles(new URL('./styles.css', import.meta.url)),
+  });
+});
+test.afterAll(async () => { await fixture?.close(); });
+
+function catalog<Key extends string>(messages: LocalizedMessages<Key>) {
+  return (key: Key, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
+}
+const workbench = catalog(configurationWorkbenchMessages);
+const graph = catalog(localPreviewGraphMessages);
+const preview = catalog(localPreviewMessages);
+const workspace = catalog(localPreviewWorkspaceMessages);
+const tavern = catalog(tavernSnapshotMessages);
+const ui = catalog(uiMessages);
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+/** A parameter placeholder: `startingWith` matches a name that opens with a message's words before it. */
+const slot = '\0';
+const startingWith = (message: string) => new RegExp(`^${escape(message.split(slot)[0]!)}`, 'u');
+
+// Fixture data: the card's file, its focus item and neighbour, a second item, the requirement group, the
+// search query, the item count and the unread notifications in the shell's ⋯ footer.
+const cardFile = '林婉儿.json';
+const qingyun = '青云宗扩展';
+const sect = '宗门系统';
+const bestiary = '灵兽图鉴';
+const group = '182 MODs';
+const query = '青云';
+const unread = 3;
+const modCategory = workbench('group.code.mod');
+
+const mapName = workbench('map.label');
+const inspectorName = workbench('inspector.label');
+const checksTab = startingWith(workbench('inspector.checks'));
+const adjustmentsTab = startingWith(workbench('inspector.adjustments'));
+const detailsTab = startingWith(workbench('inspector.details'));
+const searchName = workbench('search.label');
+const browseName = workbench('rail.title');
+
+/** The map; under a phone's modal sheet it leaves the accessibility tree but still takes taps. */
+function map(page: Page, includeHidden = false) {
+  return page.getByRole('group', { name: mapName, includeHidden });
+}
+/** A map node, named by its title first. */
+function node(page: Page, title: string, includeHidden = false) {
+  return map(page, includeHidden).getByRole('button', { name: startingWith(`${title}, `), includeHidden });
+}
+function groupNode(page: Page) {
+  return map(page).getByRole('button', { name: startingWith(`${group} `) });
+}
+
+/** The layout viewport, without a scrollbar. */
+async function viewport(page: Page): Promise<Box> {
+  return page.evaluate(() => ({
+    x: 0, y: 0, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
+  }));
+}
+
+async function setTheme(page: Page, theme: string) {
+  await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+  await settleAnimations(page);
+}
+
+/** Saves the settled page when a shots directory is set, for a side-by-side check with the design boards. */
+async function shot(page: Page, name: string) {
+  if (!shots) return;
+  await settleAnimations(page);
+  await page.screenshot({ path: `${shots}/${name}.png` });
+}
+
+/** No document scroll, and no gradient fills or glow shadows anywhere on the page or its sheets. */
+async function expectFlatAndStill(page: Page) {
+  await settleAnimations(page);
+  const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(overflow).toBeLessThanOrEqual(0);
+  const decorated = await page.evaluate(() => [...document.querySelectorAll('body *')].flatMap((element) => {
+    const style = getComputedStyle(element);
+    const found = [];
+    // The map's dot grid: 22px on the desktop, 20px on a phone, as the boards draw it.
+    const dotGrid = style.backgroundImage.startsWith('radial-gradient') && ['22px 22px', '20px 20px'].includes(style.backgroundSize);
+    if (style.backgroundImage.includes('gradient') && !dotGrid) {
+      found.push(`${element.className}: ${style.backgroundImage}`);
+    }
+    if (style.textShadow !== 'none') found.push(`${element.className}: text-shadow ${style.textShadow}`);
+    return found;
+  }));
+  expect(decorated).toEqual([]);
+}
+
+/** Whether something other than the element itself, or what it contains, is drawn over its centre. */
+async function covered(locator: Locator): Promise<string | null> {
+  return locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return top && (top === element || element.contains(top)) ? null : (top?.className.toString() ?? 'nothing');
+  });
+}
+
+/** The toast layer; a toast stays out of the accessibility tree until it is announced. */
+function toasts(page: Page) {
+  return page.getByRole('region', { name: ui('notifications'), includeHidden: true });
+}
+
+/** The command bar's task slot, which carries no role of its own. */
+function commandBarTask(page: Page) {
+  return page.locator('[class*="commandBar__task"]');
+}
+
+test('the browse rail expands and collapses with visible snapshot motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(fixture.origin);
+  const rail = page.getByRole('complementary', { name: browseName });
+  await expect(rail).toHaveAttribute('data-expanded', 'false');
+
+  for (const expanded of [true, false]) {
+    const motion = await page.evaluate(async () => {
+      const control = Reflect.get(window, 'configurationRailToggle') as { onToggle(): void };
+      const startViewTransition = document.startViewTransition.bind(document);
+      let transition: ViewTransition | undefined;
+      document.startViewTransition = (callback) => {
+        transition = startViewTransition(callback);
+        document.startViewTransition = startViewTransition;
+        return transition;
+      };
+      control.onToggle();
+      if (!transition) throw new Error('The Browse rail changed without a view transition');
+      await transition.ready;
+      const snapshotAnimation = (pseudoElement: string) => {
+        const animation = document.getAnimations().find((candidate) => (
+          candidate.effect instanceof KeyframeEffect
+          && candidate.effect.pseudoElement === pseudoElement
+        ));
+        if (!animation || animation.playState !== 'running' || !(animation.effect instanceof KeyframeEffect)) {
+          throw new Error(`The ${pseudoElement} snapshot is not animating`);
+        }
+        return animation.effect.getKeyframes();
+      };
+      const [railFrom, railTo] = snapshotAnimation('::view-transition-group(configuration-rail)');
+      const [mapFrom, mapTo] = snapshotAnimation('::view-transition-group(configuration-map)');
+      const [revealFrom, revealTo] = snapshotAnimation('::view-transition-new(configuration-rail)');
+      await transition.finished;
+      return { railFrom, railTo, mapFrom, mapTo, revealFrom, revealTo };
+    });
+    expect(motion.railFrom.width).not.toBe(motion.railTo.width);
+    expect(motion.mapFrom.transform).not.toBe(motion.mapTo.transform);
+    expect(motion.revealFrom.clipPath).not.toBe(motion.revealTo.clipPath);
+    await expect(rail).toHaveAttribute('data-expanded', String(expanded));
+  }
+});
+
+// A desktop with the browse rail open, a laptop and the 64rem tablet where the rail folds.
+for (const size of [{ width: 1600, height: 1000 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
+  test(`the folded overview fits the workbench without page scroll at ${size.width}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto(fixture.origin);
+    await expect(groupNode(page)).toBeVisible();
+    for (const theme of ['dark', 'light']) {
+      await setTheme(page, theme);
+      await expectFlatAndStill(page);
+      await shot(page, `overview-${size.width}-${theme}`);
+    }
+  });
+}
+
+test('a group list, focus and search render over the map at 1600px', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(fixture.origin);
+  await groupNode(page).click();
+  const list = page.getByRole('dialog', { name: group });
+  await expect(list).toBeVisible();
+  await shot(page, 'group-list-1600');
+  await list.getByRole('button', { name: workbench('list.close', { title: group }) }).click();
+
+  await node(page, qingyun).click();
+  await expect(page.getByRole('tab', { name: detailsTab })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: checksTab })).toHaveAttribute('aria-selected', 'false');
+  await page.mouse.move(800, 900);
+  // Focus draws the whole neighbourhood at full strength; only the overview dims what needs nothing.
+  await expect.poll(() => node(page, sect).evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
+  await shot(page, 'focus-1600');
+
+  await page.keyboard.press('/');
+  await expect(page.getByRole('combobox', { name: searchName })).toBeFocused();
+  await page.keyboard.type(query);
+  await expect(page.getByRole('listbox', { name: workbench('search.results') })).toBeVisible();
+  await shot(page, 'search-1600');
+});
+
+test('the inspector tabs move with the arrow keys and carry each tab’s own content', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(fixture.origin);
+  const inspector = page.getByRole('region', { name: inspectorName });
+  const tabs = inspector.getByRole('tablist', { name: inspectorName });
+  await expect(tabs.getByRole('tab', { name: checksTab })).toHaveAttribute('aria-selected', 'true');
+  // Every tab sits inside the bar, on one line.
+  for (const tab of await tabs.getByRole('tab').all()) await expectContained(tab, tabs);
+  await expect(inspector.getByText(new RegExp(`^${escape(workbench('checks.affected'))} · \\d+$`, 'u'))).toBeVisible();
+  // Arrow keys move along the tabs and select as they go.
+  await tabs.getByRole('tab', { name: checksTab }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('tab', { name: adjustmentsTab })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab', { name: adjustmentsTab })).toBeFocused();
+  await expect(inspector.getByText(graph('graph.nodeStatus.will-change-version'))).toBeVisible();
+  await expect(inspector.getByRole('button', { name: startingWith(workbench('adjustments.undo', { count: slot })) }))
+    .toBeEnabled();
+  for (const theme of ['dark', 'light']) {
+    await setTheme(page, theme);
+    await shot(page, `adjustments-1600-${theme}`);
+  }
+  await setTheme(page, 'dark');
+  await node(page, qingyun).click();
+  await expect(inspector.getByRole('switch').first()).toBeVisible();
+  await expect(inspector.getByRole('list', { name: startingWith(workbench('inspector.entries', { count: slot })) }))
+    .toBeVisible();
+  await page.mouse.move(800, 900);
+  for (const theme of ['dark', 'light']) {
+    await setTheme(page, theme);
+    await shot(page, `details-1600-${theme}`);
+  }
+  await setTheme(page, 'dark');
+  await page.getByRole('button', { name: workbench('map.backToOverview') }).click();
+  await groupNode(page).click();
+  await page.getByRole('dialog', { name: group })
+    .getByRole('button', { name: workbench('list.close', { title: group }) }).click();
+  await expect(inspector.getByRole('button', { name: workbench('inspector.openList') })).toBeVisible();
+  await shot(page, 'group-1600');
+});
+
+const desktopTavern = ['read', 'reading', 'loaded', 'verifying', 'confirm', 'saving', 'failed'] as const;
+
+test('the Tavern task steps through the command bar, each busy step in its place', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const widths = new Map<string, number>();
+  for (const step of desktopTavern) {
+    await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=${step}`);
+    const task = commandBarTask(page);
+    await expect(task).toBeVisible();
+    widths.set(step, (await bounds(task.getByRole('button').first())).width);
+    if (step === 'confirm') {
+      await expect(task.getByRole('button', { name: tavern('cancel_apply') })).toBeVisible();
+      await expect(task.getByRole('button', { name: tavern('confirm_apply_to_sillytavern') })).toBeEnabled();
+      await expect(page.getByText(tavern('value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen', {
+        value1: tavern('diff.summary.counts', { adjustments: 4, entries: 14 }),
+      }))).toBeVisible();
+    }
+    if (step === 'saving') {
+      await expect(page.getByText(tavern('writing_to_sillytavern_keep_tavern_open'))).toBeVisible();
+      await expect(task.getByRole('button', { name: tavern('applying_to_sillytavern') })).toBeDisabled();
+    }
+    if (step === 'failed') {
+      // A failed save turns the toast into a warning with an outline "Copy failure details" button, as the board words it.
+      await expect(toasts(page).getByRole('button', { name: tavern('copy_failure_details'), includeHidden: true })).toBeVisible();
+    }
+    if (step === 'loaded' || step === 'confirm') {
+      // Checks carry the runtime notice only Tavern can give.
+      await page.getByRole('tab', { name: checksTab }).click();
+      await expect(page.getByText(graph('character_scripts_are_turned_off'))).toBeVisible();
+    }
+    await expectFlatAndStill(page);
+    await shot(page, `tavern-${step}-1600`);
+  }
+  // Read character → Reading and Read again → its busy states keep the first step's width.
+  expect(widths.get('reading')).toBe(widths.get('read'));
+  expect(widths.get('verifying')).toBe(widths.get('loaded'));
+
+  for (const session of ['connecting', 'expired'] as const) {
+    await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=loaded&session=${session}`);
+    await expect(commandBarTask(page).getByRole('button', {
+      name: tavern(session === 'connecting' ? 'connecting' : 'session_expired'),
+    })).toBeDisabled();
+    await shot(page, `tavern-${session}-1600`);
+  }
+});
+
+test('between 40rem and 64rem the desktop workbench keeps one line with the rail folded', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`${fixture.origin}/?page=1&mode=file`);
+  await expect(page.getByRole('complementary', { name: browseName })).toHaveAttribute('data-expanded', 'false');
+  const bar = page.locator('[class*="commandBar_"]').first();
+  expect(await bar.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await expectFlatAndStill(page);
+  await shot(page, 'tablet-768');
+});
+
+/** Focus 青云宗扩展 from the map, with its details loaded. */
+async function focusQingyun(page: Page) {
+  await node(page, qingyun).click();
+  await expect(page.getByRole('switch').first()).toBeVisible();
+  await page.mouse.move(2, 2);
+}
+
+/**
+ * Every desktop board of the design, at its size and in its state, saved as board-<Board>.png beside the
+ * design's renders for a side-by-side check.
+ */
+const boards: readonly Readonly<{
+  name: string;
+  query: string;
+  viewport?: { width: number; height: number };
+  theme?: 'light';
+  arrange?(page: Page): Promise<void>;
+}>[] = [
+  { name: 'ConfigDesk', query: 'mode=file' },
+  { name: 'ConfigDeskFocus', query: 'mode=file', arrange: focusQingyun },
+  {
+    name: 'ConfigDeskSearch',
+    query: 'mode=file',
+    arrange: async (page) => {
+      await page.keyboard.press('/');
+      await page.keyboard.type(query);
+      await expect(page.getByRole('listbox', { name: workbench('search.results') })).toBeVisible();
+    },
+  },
+  {
+    name: 'ConfigDeskCategory',
+    query: 'mode=file',
+    arrange: async (page) => {
+      await page.getByRole('complementary', { name: browseName }).getByRole('button', { name: startingWith(modCategory) }).first().click();
+      await expect(page.getByRole('dialog', { name: startingWith(modCategory) })).toBeVisible();
+    },
+  },
+  { name: 'ConfigDeskLaptop', query: 'mode=file', viewport: { width: 1280, height: 800 }, arrange: focusQingyun },
+  { name: 'ConfigDeskTablet', query: 'mode=file', viewport: { width: 1024, height: 768 } },
+  { name: 'ConfigDeskEmpty', query: 'mode=empty' },
+  { name: 'ConfigDeskLight', query: 'mode=file', theme: 'light', arrange: focusQingyun },
+  {
+    name: 'ConfigDeskTavern',
+    query: 'mode=tavern&step=confirm',
+    arrange: async (page) => {
+      await page.getByRole('tab', { name: adjustmentsTab }).click();
+      await page.getByRole('button', { name: workbench('map.legend') }).click();
+      await expect(page.getByRole('dialog', { name: workbench('map.legend') })).toBeVisible();
+    },
+  },
+  { name: 'ConfigDeskTavernConnecting', query: 'mode=tavern&step=read&session=connecting' },
+  { name: 'ConfigDeskTavernRead', query: 'mode=tavern&step=read' },
+  { name: 'ConfigDeskTavernLoaded', query: 'mode=tavern&step=loaded' },
+  {
+    name: 'ConfigDeskTavernSaving',
+    query: 'mode=tavern&step=saving',
+    arrange: async (page) => { await page.getByRole('tab', { name: adjustmentsTab }).click(); },
+  },
+  { name: 'ConfigDeskTavernFailed', query: 'mode=tavern&step=failed' },
+];
+
+for (const board of boards) {
+  test(`board ${board.name} draws flat at ${board.viewport?.width ?? 1600}px`, async ({ page }) => {
+    await page.setViewportSize(board.viewport ?? { width: 1600, height: 1000 });
+    await page.goto(`${fixture.origin}/?page=1&${board.query}`);
+    if (board.theme) await setTheme(page, board.theme);
+    await expect(page.locator('[class*="commandBar_"]').first()).toBeVisible();
+    await board.arrange?.(page);
+    await expectFlatAndStill(page);
+    await expectNoPageOverflow(page);
+    await shot(page, `board-${board.name}`);
+  });
+}
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // The shell's brand mark, as Workshop serves it.
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/daoyuan-logo.png', (route) => route.fulfill({
+      path: fileURLToPath(new URL('../../../apps/workshop/public/daoyuan-logo.png', import.meta.url)),
+      contentType: 'image/png',
+    }));
+  });
+
+  const openChecks = startingWith(workbench('phone.status.open', { state: slot }));
+  const phoneSearch = startingWith(workbench('phone.search', { count: slot }));
+  const moreMenu = workbench('phone.menu.more', { count: unread });
+  // While a modal sheet is open the shell's bars leave the accessibility tree but stay on screen.
+  const dock = (page: Page) => page.getByRole('toolbar', { name: ui('pageActions'), includeHidden: true });
+  const tabBar = (page: Page) => page.getByRole('navigation', { name: ui('tabNavigation'), includeHidden: true });
+  const sheetFor = (page: Page, title: string) => page.getByRole('dialog', { name: title });
+
+  // One shot per design board (ConfigPhone*.dc.html), at the board's 390×844, named as the board.
+  const phoneBoards: ReadonlyArray<readonly [string, string, ((page: Page) => Promise<void>)?]> = [
+    ['ConfigPhone', 'mode=file'],
+    ['ConfigPhoneLight', 'mode=file', async (page) => { await setTheme(page, 'light'); }],
+    ['ConfigPhoneNode', 'mode=file', async (page) => {
+      await node(page, qingyun).click();
+      await expect(sheetFor(page, qingyun).getByRole('switch').first()).toBeVisible();
+    }],
+    ['ConfigPhoneEntries', 'mode=file', async (page) => {
+      await node(page, qingyun).click();
+      const sheet = sheetFor(page, qingyun);
+      await sheet.getByRole('button', { name: workbench('phone.raise') }).click();
+      await sheet.getByRole('tab', { name: startingWith(workbench('search.scope.entry')) }).click();
+    }],
+    ['ConfigPhoneChecks', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: openChecks }).click();
+      await expect(page.getByRole('dialog', { name: workbench('phone.sheet.checks') })).toBeVisible();
+    }],
+    ['ConfigPhoneMenu', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: moreMenu }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+    }],
+    ['ConfigPhoneSearch', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: phoneSearch }).click();
+      await expect(page.getByRole('searchbox', { name: searchName })).toBeFocused();
+      await page.keyboard.type(query);
+    }],
+    ['ConfigPhoneBrowse', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: browseName }).click();
+      await expect(sheetFor(page, browseName)).toBeVisible();
+    }],
+    ['ConfigPhoneCategory', 'mode=file', async (page) => {
+      await page.getByRole('button', { name: browseName }).click();
+      await sheetFor(page, browseName).getByRole('button', { name: startingWith(`${modCategory}, `) }).click();
+    }],
+    ['ConfigPhoneEmpty', 'mode=empty'],
+    ['ConfigPhoneTavern', 'mode=tavern&step=confirm'],
+    ['ConfigPhoneTavernConnecting', 'mode=tavern&step=read&session=connecting'],
+    ['ConfigPhoneTavernRead', 'mode=tavern&step=read'],
+    ['ConfigPhoneTavernLoaded', 'mode=tavern&step=loaded'],
+    ['ConfigPhoneTavernMenu', 'mode=tavern&step=confirm', async (page) => {
+      await page.getByRole('button', { name: moreMenu }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+    }],
+    ['ConfigPhoneTavernSaving', 'mode=tavern&step=saving'],
+    ['ConfigPhoneTavernFailed', 'mode=tavern&step=failed'],
+  ];
+  for (const [board, boardQuery, setup] of phoneBoards) {
+    test(`matches the ${board} board`, async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&${boardQuery}`);
+      await expect(page.getByRole('navigation', { name: ui('tabNavigation') })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await setup?.(page);
+      await expectFlatAndStill(page);
+      await shot(page, board);
+    });
+  }
+
+  test('the map fills a page that never scrolls, under the status line, the dock and the tab bar', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+    await expect(groupNode(page)).toBeAttached();
+    await expect(page.getByRole('button', { name: openChecks })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('status')).toContainText(cardFile);
+    await expect(dock(page).getByRole('button', { name: workspace('replace_json_file') })).toBeVisible();
+    // The canvas draws no view controls: Fit view sits in the shell's float slot, on the ⋯ axis.
+    await expect(page.getByRole('group', { name: workbench('map.controls') })).toHaveCount(0);
+    expect(await covered(page.getByRole('button', { name: workbench('map.fit') }))).toBeNull();
+    await expectFlatAndStill(page);
+    for (const theme of ['dark', 'light']) {
+      await setTheme(page, theme);
+      await shot(page, `phone-overview-${theme}`);
+    }
+  });
+
+  test('an item rises at half height, pulls up to its entries, and leaves the map controls clear', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+    await node(page, qingyun).click();
+    // The sheet is named by its title, the selection.
+    const sheet = sheetFor(page, qingyun);
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: qingyun })).toBeVisible();
+    await settleAnimations(page);
+    await shot(page, 'phone-item-half');
+    // The focus chip names the selection and starts inside the map, not scrolled past its edge; the half
+    // sheet rises below it.
+    const chip = page.locator('[class*="focusChip"]');
+    await expect(chip).toContainText(`${qingyun} · `);
+    const chipBox = await bounds(chip);
+    await expectContained(chipBox, await viewport(page));
+    expect(await page.locator('[class*="canvas"]').first().evaluate((element) => element.scrollLeft)).toBe(0);
+    const halfBox = await bounds(sheet);
+    expectAbove(chipBox, halfBox);
+    // Fit view leaves the float slot while a sheet is open.
+    await expect(page.getByRole('button', { name: workbench('map.fit') })).toHaveCount(0);
+    // Dock and tab bar float over the sheet's clear foot.
+    expect(await covered(dock(page).getByRole('button', { includeHidden: true }).first())).toBeNull();
+    expect(await covered(tabBar(page).getByRole('link', { includeHidden: true }).first())).toBeNull();
+    // The map still selects under the half sheet: another item takes the sheet.
+    await node(page, bestiary, true).click();
+    await expect(sheetFor(page, bestiary)).toBeVisible();
+    await node(page, qingyun, true).click();
+    await expectFlatAndStill(page);
+    await sheet.getByRole('button', { name: workbench('phone.raise') }).click();
+    await expect.poll(async () => (await bounds(sheet)).height).toBeGreaterThan(halfBox.height);
+    await expectContained(sheet, await viewport(page));
+    await shot(page, 'phone-item-full');
+    await sheet.getByRole('button', { name: workbench('phone.closeSheet', { title: qingyun }) }).click();
+    await expect(sheet).toBeHidden();
+  });
+
+  test('Checks and Adjustments open from the status line with their actions in the header', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded`);
+    await page.getByRole('button', { name: openChecks }).click();
+    const sheet = page.getByRole('dialog', { name: workbench('phone.sheet.checks') });
+    await expect(sheet).toBeVisible();
+    // Each tab carries its own actions: Auto-resolve over Checks, Undo and Reset all over Adjustments.
+    const autoResolve = sheet.getByRole('button', { name: preview('resolve_automatically') });
+    const undo = sheet.getByRole('button', { name: startingWith(preview('undo_adjustment')) });
+    const resetAll = sheet.getByRole('button', { name: startingWith(preview('reset_all_adjustments')) });
+    await expect(autoResolve).toBeVisible();
+    await expect(undo).toHaveCount(0);
+    await expect(sheet.getByText(graph('character_scripts_are_turned_off'))).toBeVisible();
+    await expectFlatAndStill(page);
+    await shot(page, 'phone-checks');
+    await sheet.getByRole('tab', { name: adjustmentsTab }).click();
+    await expect(undo).toBeVisible();
+    await expect(resetAll).toBeVisible();
+    await expect(autoResolve).toHaveCount(0);
+    await shot(page, 'phone-adjustments');
+  });
+
+  test('Browse opens category tiles, a tile its windowed list, and Search its own sheet', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+    await page.getByRole('button', { name: browseName }).click();
+    const browse = sheetFor(page, browseName);
+    const modTile = browse.getByRole('button', { name: startingWith(`${modCategory}, `) });
+    await expect(modTile).toBeVisible();
+    await shot(page, 'phone-browse');
+    await modTile.click();
+    await expect(browse.getByRole('region', { name: modCategory })).toBeVisible();
+    await expect(browse.getByRole('list', { name: modCategory })).toBeVisible();
+    await shot(page, 'phone-category');
+    await browse.getByRole('button', { name: browseName }).click();
+    await expect(modTile).toBeVisible();
+    await browse.getByRole('button', { name: workbench('phone.closeSheet', { title: browseName }) }).click();
+    await expect(browse).toBeHidden();
+
+    // Search takes the top bar: the shell's field and Cancel, with the results filling the page under it.
+    await page.getByRole('button', { name: phoneSearch }).click();
+    await expect(page.getByRole('banner').getByRole('searchbox', { name: searchName })).toBeFocused();
+    await page.keyboard.type(query);
+    const search = page.getByRole('listbox', { name: workbench('search.results') });
+    await expect(search.getByRole('option').first()).toBeVisible();
+    await expectFlatAndStill(page);
+    await shot(page, 'phone-search');
+    await search.getByRole('option', { name: new RegExp(escape(qingyun), 'u') }).first().click();
+    await expect(sheetFor(page, qingyun)).toBeVisible();
+  });
+
+  test('the ⋯ menu adds Undo, Reset all and Legend before the shell’s own rows', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=confirm`);
+    // The ⋯ trigger names its unread notifications, as its badge shows them.
+    await page.getByRole('button', { name: moreMenu }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: new RegExp(escape(tavern('read_again')), 'u') })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: startingWith(workbench('phone.menu.undo')) })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: startingWith(workbench('phone.menu.reset')) })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: new RegExp(escape(workbench('map.legend')), 'u') })).toBeVisible();
+    // The shell's rows: the fixture's Notifications row with its count, and Light mode saying Off instead of
+    // drawing a switch.
+    await expect(menu.getByRole('menuitem', { name: 'Notifications' })).toContainText(`${unread} unread`);
+    await expect(menu.getByRole('menuitemcheckbox', { name: ui('lightMode') })).toContainText(ui('toggleOff'));
+    await shot(page, 'phone-tavern-menu');
+  });
+
+  for (const step of ['read', 'loaded', 'confirm', 'saving', 'failed'] as const) {
+    test(`Tavern ${step}: the dock holds the task and the toast spans the width above it`, async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=${step}`);
+      if (step === 'read') {
+        await expect(dock(page).getByRole('button', { name: tavern('read_current_character') })).toBeVisible();
+      }
+      if (step === 'loaded') {
+        await expect(dock(page).getByRole('button', { name: tavern('read_again') })).toBeVisible();
+        await expect(dock(page).getByRole('button', { name: tavern('apply_to_sillytavern') })).toBeVisible();
+      }
+      if (step === 'confirm') {
+        // While a save waits, Read again moves into ⋯.
+        await expect(dock(page).getByRole('button', { name: tavern('read_again') })).toHaveCount(0);
+        await expect(dock(page).getByRole('button', { name: tavern('confirm_apply_to_sillytavern') })).toBeVisible();
+      }
+      if (step === 'confirm' || step === 'saving' || step === 'failed') {
+        const toast = toasts(page).getByRole('dialog', { includeHidden: true })
+          .or(toasts(page).getByRole('alertdialog', { includeHidden: true })).first();
+        await expect(toast).toBeVisible();
+        await settleAnimations(page);
+        const [toastBox, dockBox, frame] = await Promise.all([bounds(toast), bounds(dock(page)), viewport(page)]);
+        expectAbove(toastBox, dockBox);
+        // Spanning the width: the toast is centred with one inset on each side, as wide as the dock or wider.
+        expectAligned(toastBox, frame, 'centerX');
+        expect(toastBox.width).toBeGreaterThanOrEqual(dockBox.width - 1);
+      }
+      await expectFlatAndStill(page);
+      await shot(page, `phone-tavern-${step}`);
+    });
+  }
+
+  test('before a card is read the dock holds Select JSON file', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=empty`);
+    await expect(dock(page).getByRole('button', { name: workspace('select_json_file') })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('status')).toContainText(workspace('no_file_selected'));
+    await expectFlatAndStill(page);
+    await shot(page, 'phone-empty');
+  });
+});

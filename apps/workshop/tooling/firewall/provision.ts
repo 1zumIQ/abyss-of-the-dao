@@ -1,5 +1,5 @@
 import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
-import type { WafEmergencyProvision, WafRuleset } from '@daoyuan/ops-cli/app';
+import type { WafEmergencyProvision, WafRuleset } from '@daoyuan/app-manifest/provisions';
 
 import { cloudflareWafToolkit } from './cloudflare-waf-rules';
 import { setWorkshopArtifactCloudflareEmergency } from './set-artifact-emergency';
@@ -7,7 +7,8 @@ import { setWorkshopArtifactCloudflareEmergency } from './set-artifact-emergency
 /** The Workshop artifact ruleset, for `waf plan|apply --ruleset artifact`. */
 export const artifactRuleset: WafRuleset = {
   label: 'Workshop artifact Cloudflare WAF',
-  phases: [CLOUDFLARE_WAF_PHASES.custom, CLOUDFLARE_WAF_PHASES.ratelimit],
+  // Live legacy rate rules are retired separately after Worker verification.
+  phases: [CLOUDFLARE_WAF_PHASES.custom],
   toolkit: cloudflareWafToolkit,
 };
 

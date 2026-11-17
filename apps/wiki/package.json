@@ -12,9 +12,8 @@
     "predev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel env run --environment=preview -- pnpm exec next dev --hostname 127.0.0.1 --port 3000",
     "build": "tsx tooling/build/platform/run-build.ts",
-    "build:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm build",
     "build:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm build",
-    "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public && NODE_OPTIONS=--conditions=react-server tsx tooling/build/catalog/sync-modal-assets.ts",
+    "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public && NODE_OPTIONS=--conditions=react-server TSX_DISABLE_CACHE=1 tsx tooling/build/catalog/sync-modal-assets.ts",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
     "preview:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel next start --hostname 127.0.0.1 --port 3000",
     "check:vinext": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
@@ -31,11 +30,12 @@
     "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsx ../../tooling/verification/run-parallel.ts 'tsrs -p tsconfig.json --noEmit' 'tsrs -p tsconfig.test.json --noEmit' 'tsrs -p tsconfig.cloudflare.json --noEmit'",
     "lint": "node ../../tooling/verification/lint.mjs src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run",
+    "test:built-cache": "NODE_OPTIONS=--conditions=react-server tsx tooling/testing/run-built-cache-acceptance.ts",
     "test:watch": "vitest",
     "test:redis:provider": "tsx tooling/testing/run-redis-provider-tests.ts",
     "verify:route-runtime-boundaries": "tsx tooling/build/performance/verify-route-runtime-boundaries.ts",
     "verify:vinext-patches": "tsx tooling/build/vinext/verify-patches.ts",
-    "build:cloudflare:compile": "tsx tooling/build/platform/run-build.ts"
+    "build:cloudflare:compile": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare tsx tooling/build/platform/run-build.ts"
   },
   "imports": {
     "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.mjs",
@@ -68,6 +68,7 @@
     "#wiki/provider/image-optimization": "./src/platform/providers/cloudflare/image-optimization.ts",
     "#wiki/provider/modal-route-boundary": "./src/platform/providers/cloudflare/modal-route-boundary.ts",
     "#wiki/provider/observability": "./src/platform/providers/cloudflare/observability.ts",
+    "#wiki/provider/page-cache": "./src/platform/providers/cloudflare/page-cache.ts",
     "#wiki/provider/ranking-cache": {
       "cloudflare": "./src/platform/providers/cloudflare/ranking-cache.ts",
       "default": "./src/platform/providers/vercel/ranking-cache.ts"
@@ -77,6 +78,10 @@
       "default": "./src/platform/providers/vercel/request-identity.ts"
     },
     "#wiki/provider/static-asset-boundary": "./src/platform/providers/cloudflare/static-asset-boundary.ts",
+    "#wiki/provider/wiki-datasets": {
+      "cloudflare": "./src/platform/providers/cloudflare/wiki-datasets.ts",
+      "default": "./src/platform/providers/vercel/wiki-datasets.ts"
+    },
     "#wiki/provider/zone-proxy": {
       "cloudflare": "./src/platform/providers/cloudflare/zone-proxy.ts",
       "default": "./src/platform/providers/vercel/zone-proxy.ts"
@@ -88,8 +93,8 @@
     "@daoyuan/cache": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/data": "workspace:*",
-    "@daoyuan/domain": "workspace:*",
     "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
@@ -111,7 +116,6 @@
     "@vercel/functions": "catalog:",
     "@vercel/speed-insights": "catalog:",
     "@vinext/cloudflare": "catalog:",
-    "ipaddr.js": "catalog:",
     "jose": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
@@ -128,11 +132,11 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@daoyuan/ops-cli": "workspace:*",
     "@cloudflare/vite-plugin": "catalog:",
+    "@daoyuan/app-manifest": "workspace:*",
+    "@daoyuan/build-analysis": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/verification": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "@next/env": "catalog:",
     "@sentry/browser": "catalog:",

@@ -10,26 +10,17 @@ import {
   DPOP_GRANT_TYPE,
   type ConsumerPolicyId,
   type DaoyuanWikiLegalVersion,
+  DPOP_GRANT_TTL_SECONDS,
 } from '@daoyuan/auth/contracts';
-import {
-  authEnvironmentSchema,
-  type AuthEnvironment,
-} from '@daoyuan/auth/session/config';
+import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { jwtVerify } from 'jose';
 import { z } from 'zod';
 import type { DpopConsumerClockPort } from './ports';
-import {
-  DPOP_GRANT_TTL_SECONDS,
-  type DpopConsumerPolicy,
-} from './policy';
+import type { DpopConsumerPolicy } from './policy';
 
 export const DPOP_ACCESS_TOKEN_SCHEMA_VERSION = 2 as const;
 export const DPOP_ACCESS_TOKEN_TYPE = 'daoyuan-dpop-access+jwt' as const;
-export {
-  DPOP_GRANT_AUDIENCE,
-  DPOP_GRANT_SCHEMA_VERSION,
-  DPOP_GRANT_TYPE,
-};
 export const DPOP_GRANT_KEY_SALT = 'daoyuan-dpop-grant-key:v2' as const;
 export const DPOP_ACCESS_TOKEN_KEY_SALT = 'daoyuan-dpop-access-key:v2' as const;
 
@@ -117,14 +108,14 @@ export type VerifiedDpopAccessToken = Readonly<{
 }>;
 
 export function dpopTokenIssuer(environment: AuthEnvironment): string {
-  return `daoyuan:${authEnvironmentSchema.parse(environment)}`;
+  return `daoyuan:${runtimeEnvironmentSchema.parse(environment)}`;
 }
 
 function deriveDpopTokenKey(
   config: DpopTokenKeyConfig,
   salt: string,
 ): Uint8Array {
-  authEnvironmentSchema.parse(config.environment);
+  runtimeEnvironmentSchema.parse(config.environment);
   if (
     !ArrayBuffer.isView(config.sessionSecret)
     || config.sessionSecret.byteLength !== 32

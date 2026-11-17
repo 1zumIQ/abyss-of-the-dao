@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-function sha256Utf8(text: string): string {
+/** Lowercase hex SHA-256 of a text's UTF-8 bytes: the identity of stored bytes kept in their own format. */
+export function sha256Utf8(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 

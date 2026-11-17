@@ -5,6 +5,7 @@ import {
   PREVIEWER_ENTRY_SOURCES,
   previewerEntryKind,
   previewerEntrySource,
+  type PreviewerEntrySource,
 } from './kinds';
 import type { LocalSnapshotV1 } from './local-snapshot';
 import {
@@ -42,7 +43,7 @@ type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
  * marker; a script carries none, so only a captured Ledger records one.
  */
 export type InstalledPackageMarkerSourceV1 = Readonly<{
-  kind: 'worldbook' | 'regex' | 'script';
+  kind: PreviewerEntrySource['kind'];
   sourceIndex: number;
 }>;
 

@@ -7,9 +7,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Flame, Moon } from 'lucide-react';
 
-import { versionPath } from '@daoyuan/content/versioning/normalization';
+import { versionPath } from '@daoyuan/content/versioning';
 import {
   MobileShellChrome,
+  MobileShellTopBarBack,
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
@@ -17,7 +18,7 @@ import { useUserPreferences } from '@/features/preferences/UserPreferencesProvid
 
 import type { RankingsPeriodLatest } from "./RankingsPeriodNav";
 
-/** Registers the mobile-shell top bar title and the board quick-navigation menu. */
+/** Registers the mobile-shell top bar title, its back button and the board quick-navigation menu. */
 export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest }) {
   const t = useTranslations(messages);
   const router = useRouter();
@@ -59,19 +60,20 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
   }
 
   return (
+    <>
+    <MobileShellTopBarBack>
+      <Link
+        href={versionPath(defaultVersion) as Route}
+        prefetch={false}
+        className="c-back-button"
+        aria-label={t('returnToCharacterCatalog')}
+        title={t('returnToCharacterCatalog')}
+      >
+        <ArrowLeft aria-hidden="true" />
+      </Link>
+    </MobileShellTopBarBack>
     <MobileShellChrome
       title={t('rankings')}
-      leadingActions={(
-        <Link
-          href={versionPath(defaultVersion) as Route}
-          prefetch={false}
-          className="c-mobile-topbar__action c-rankings-board__mobile-back"
-          aria-label={t('returnToCharacterCatalog')}
-          title={t('returnToCharacterCatalog')}
-        >
-          <ArrowLeft aria-hidden="true" />
-        </Link>
-      )}
       menu={{
         label: t('rankingsNavigationSettings'),
         items: [
@@ -80,5 +82,6 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
         ],
       }}
     />
+    </>
   );
 }

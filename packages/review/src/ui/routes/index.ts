@@ -1,12 +1,16 @@
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
+import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { Route } from 'next';
 
 import {
+  listReviewDecisionsQuerySchemaV1,
   listReviewQueueQuerySchemaV1,
   reviewSubmissionIdSchema,
   reviewSubmissionSectionQuerySchemaV2,
+  type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
@@ -19,13 +23,7 @@ import {
 } from '@daoyuan/publication/domain/browser-transport';
 
 function base64UrlUtf8(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/gu, '');
+  return encodeBase64Url(new TextEncoder().encode(value));
 }
 
 function withSearch(pathname: string, search: URLSearchParams): string {
@@ -47,6 +45,7 @@ function queueSearch(rawQuery: ListReviewQueueQueryV1): URLSearchParams {
   if (query.packageType !== 'all') {
     search.set('packageType', query.packageType);
   }
+  if (query.lane !== 'all') search.set('lane', query.lane);
   if (query.cursor) {
     search.set('cursor', encodeReviewQueueCursor(query.cursor));
   }
@@ -54,8 +53,22 @@ function queueSearch(rawQuery: ListReviewQueueQueryV1): URLSearchParams {
   return search;
 }
 
+/** The desk's tabs: waiting submissions (the default), publication tasks and recent decisions. */
+export type ReviewDeskView = 'waiting' | 'publishing' | 'decided';
+
+/** A desk tab under a type filter, from its first page. */
+export function reviewDeskViewPath(
+  view: ReviewDeskView,
+  packageType: 'all' | WorkshopPackageType,
+): Route {
+  const search = new URLSearchParams();
+  if (view !== 'waiting') search.set('view', view);
+  if (packageType !== 'all') search.set('packageType', packageType);
+  return withSearch('/workshop/review', search) as Route;
+}
+
 export function reviewQueueFilterPath(
-  packageType: 'all' | 'dlc' | 'mod',
+  packageType: 'all' | WorkshopPackageType,
 ): Route {
   return publicPageRoute(packageType === 'all'
     ? '/workshop/review'
@@ -68,6 +81,29 @@ export function reviewQueuePagePath(query: ListReviewQueueQueryV1): Route {
 
 export function reviewQueueApiPath(query: ListReviewQueueQueryV1): string {
   return withSearch('/workshop/api/review/submissions', queueSearch(query));
+}
+
+/* Recent decisions */
+
+function decisionsSearch(rawQuery: ListReviewDecisionsQueryV1): URLSearchParams {
+  const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery).data;
+  const search = new URLSearchParams();
+  if (query.packageType !== 'all') search.set('packageType', query.packageType);
+  if (query.cursor) search.set('cursor', base64UrlUtf8(requireCanonicalJson(query.cursor)));
+  if (query.limit !== 30) search.set('limit', String(query.limit));
+  return search;
+}
+
+/** A page of the Decided tab; its view parameter leads. */
+export function reviewDecisionsPagePath(query: ListReviewDecisionsQueryV1): Route {
+  return withSearch('/workshop/review', new URLSearchParams([
+    ['view', 'decided'],
+    ...decisionsSearch(query).entries(),
+  ])) as Route;
+}
+
+export function reviewDecisionsApiPath(query: ListReviewDecisionsQueryV1): string {
+  return withSearch('/workshop/api/review/decisions', decisionsSearch(query));
 }
 
 /* Submission details */
@@ -158,6 +194,11 @@ export function reviewSubmissionApiPath(submissionId: string): string {
 
 export function reviewSubmissionDiffApiPath(submissionId: string): string {
   return `${reviewSubmissionApiPath(submissionId)}/diff`;
+}
+
+/** The viewer's presence on a submission page: PUT renews it, DELETE leaves. */
+export function reviewSubmissionPresenceApiPath(submissionId: string): string {
+  return `${reviewSubmissionApiPath(submissionId)}/presence`;
 }
 
 export function reviewSubmissionEntryApiPath(

@@ -9,17 +9,19 @@ import { LoreDirectory } from '@/features/lore/LoreDirectory';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
 import { LoreCategoryPage, LoreIndexPage } from '@/features/lore/LoreDirectoryPages';
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
+import { builtinLoreSource } from '@/features/lore/lore-source';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import type { CharacterRecord } from '@daoyuan/content/character/domain';
-import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
+import type { LoreCategoryGroup, LoreEntryCard, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
 const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
 const mockRouterReplace = vi.hoisted(() => vi.fn());
+const mockRouterPush = vi.hoisted(() => vi.fn());
 const loreSearchFixtures = vi.hoisted(() => [
   [
     { id: 10, searchText: '境界\n境界体系\n境界说明' },
@@ -38,6 +40,15 @@ const loreSearchFixtures = vi.hoisted(() => [
   ],
 ]);
 
+// Every rendered page supplies a search session for its version.
+vi.mock('@/shared/search/CatalogSearchSessionProvider', () => ({
+  useCatalogSearchSession: (version: string) => ({
+    sourceVersion: version,
+    searchRevision: `sha256:${'a'.repeat(64)}`,
+    token: 'a'.repeat(64),
+  }),
+}));
+
 vi.mock('@/shared/search/search-provider', async () => {
   const actual = await vi.importActual<
     typeof import('@/shared/search/search-provider')
@@ -51,6 +62,7 @@ vi.mock('@/shared/search/search-provider', async () => {
     // the real substring search and ranking logic.
     getWikiCatalogSearchProvider: (
       _identity: unknown,
+      _session: unknown,
       expectedKeys: readonly string[],
     ) => {
       const documents = (loreSearchFixtures.find((entries) => (
@@ -77,7 +89,7 @@ vi.mock('@/shared/search/search-provider', async () => {
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   usePathname: () => mockUsePathname(),
-  useRouter: () => ({ replace: mockRouterReplace }),
+  useRouter: () => ({ push: mockRouterPush, replace: mockRouterReplace }),
   useSearchParams: () => mockUseSearchParams(),
 }); });
 
@@ -384,19 +396,18 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: "Switch section: Characters" }));
     expect(screen.getByRole('link', { name: "Characters", current: "page" })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: "Lore" })).toHaveAttribute('href', '/v51/lore');
-    expect(screen.getByRole('link', { name: "Workshop" })).toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: "Daoyuan Workshop" })).toHaveAttribute('href', '/workshop');
     await flushPendingUpdates();
   });
 
-  it('renders canonical neighboring character links', () => {
-    const previousCharacter = { ...baseCharacter, id: 2, name: '乔梦玉' } satisfies CharacterRecord;
-    const nextCharacter = { ...baseCharacter, id: 3, name: '苏明月' } satisfies CharacterRecord;
-
+  it('renders the neighboring character links it is given', () => {
     render(
       <StandaloneCharacterPage
-        character={baseCharacter}
-        version="v51"
-        navigationCharacters={[previousCharacter, baseCharacter, nextCharacter]}
+        entry={{ kind: 'builtin', version: 'v51', character: baseCharacter }}
+        neighbours={{
+          previous: { name: '乔梦玉', path: '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89' },
+          next: { name: '苏明月', path: '/v51/characters/%E8%8B%8F%E6%98%8E%E6%9C%88' },
+        }}
       />,
     );
 
@@ -411,12 +422,15 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     render(
       <StandaloneCharacterPage
-        character={{
-          ...baseCharacter,
-          rawText: '相关人物：乔梦玉',
+        entry={{
+          kind: 'builtin',
+          version: 'v51',
+          character: {
+            ...baseCharacter,
+            rawText: '相关人物：乔梦玉',
+          },
         }}
-        version="v51"
-        navigationCharacters={[baseCharacter, linkedCharacter]}
+        characterLinks={[baseCharacter, linkedCharacter]}
       />,
     );
 
@@ -425,7 +439,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
   });
 
-  it('opens the shared popover for duplicate terms on standalone character pages', () => {
+  it('follows a duplicate term choice on a standalone character page as a client navigation', async () => {
     const linkedCharacter = {
       ...baseCharacter,
       id: 4,
@@ -434,15 +448,19 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     } satisfies CharacterRecord;
     const mockNavigateDocumentHref = navigateDocumentHref as MockedFunction<typeof navigateDocumentHref>;
     mockNavigateDocumentHref.mockReset();
+    mockRouterPush.mockReset();
 
     render(
       <StandaloneCharacterPage
-        character={{
-          ...baseCharacter,
-          rawText: '相关：东极青木域',
+        entry={{
+          kind: 'builtin',
+          version: 'v51',
+          character: {
+            ...baseCharacter,
+            rawText: '相关：东极青木域',
+          },
         }}
-        version="v51"
-        navigationCharacters={[baseCharacter, linkedCharacter]}
+        characterLinks={[baseCharacter, linkedCharacter]}
         loreEntriesForLinks={[
           {
             id: 89,
@@ -461,9 +479,13 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     const popover = within(shadowRoot as unknown as HTMLElement);
 
     fireEvent.click(popover.getByRole('button', { name: /苏琉璃/u }));
-    fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
+    // The popover reports its action outside React's event system.
+    await act(async () => {
+      fireEvent.click(popover.getByRole('button', { name: 'Open entry' }));
+    });
 
-    expect(mockNavigateDocumentHref).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    expect(mockRouterPush).toHaveBeenCalledWith('/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    expect(mockNavigateDocumentHref).not.toHaveBeenCalled();
   });
 });
 
@@ -484,7 +506,7 @@ const loreEntries: LoreIndexEntry[] = [
 ];
 
 const unfilteredDirectoryProps = {
-  version: 'v51',
+  source: builtinLoreSource('v51'),
   query: '',
   onQueryChange: () => {},
   normalizedQuery: '',
@@ -548,11 +570,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -569,7 +591,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(within(topbar).getByText('境界体系')).toBeInTheDocument();
 
     fireEvent.pointerDown(within(topbar).getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
+    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     const directorySheet = await screen.findByRole('dialog', { name: "Lore directory" });
     expect(within(directorySheet).getByRole('navigation', { name: "Lore categories" })).toBeInTheDocument();
@@ -589,11 +611,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -630,11 +652,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -662,11 +684,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     const { rerender } = render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -703,14 +725,13 @@ describe('LoreEntryPage detail route prefetching', () => {
     rerender(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreEntryPage
-            version="v51"
+            source={{ kind: 'builtin', version: 'v51', entry: { ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' } }}
             entries={loreEntries}
             characterLinks={[baseCharacter]}
-            entry={{ ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' }}
             previousEntry={loreEntries[0]}
             nextEntry={null}
           />
@@ -789,14 +810,13 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={searchGroups}
         >
           <LoreEntryPage
-            version="v51"
+            source={{ kind: 'builtin', version: 'v51', entry: currentEntry }}
             entries={searchGroups.flatMap((group) => group.entries)}
             characterLinks={[baseCharacter]}
-            entry={currentEntry}
             previousEntry={null}
             nextEntry={null}
           />
@@ -878,14 +898,13 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={searchGroups}
         >
           <LoreEntryPage
-            version="v51"
+            source={{ kind: 'builtin', version: 'v51', entry: currentEntry }}
             entries={searchGroups.flatMap((group) => group.entries)}
             characterLinks={[baseCharacter]}
-            entry={currentEntry}
             previousEntry={null}
             nextEntry={null}
           />
@@ -915,11 +934,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell
-          version="v51"
+          source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
           <LoreCategoryPage
-            version="v51"
+            source={builtinLoreSource('v51')}
             category="境界体系"
             entries={[loreEntry]}
           />
@@ -940,10 +959,9 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('renders canonical neighboring lore links', () => {
     render(
       <LoreEntryPage
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51', entry: loreEntry }}
         entries={loreEntries}
         characterLinks={[baseCharacter]}
-        entry={loreEntry}
         previousEntry={loreEntries[0]}
         nextEntry={loreEntries[1]}
       />,
@@ -960,10 +978,9 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('renders canonical generated markdown lore and character links', () => {
     render(
       <LoreEntryPage
-        version="v51"
+        source={{ kind: 'builtin', version: 'v51', entry: loreEntry }}
         entries={loreEntries}
         characterLinks={[baseCharacter]}
-        entry={loreEntry}
         previousEntry={null}
         nextEntry={null}
       />,
@@ -979,31 +996,13 @@ describe('LoreEntryPage detail route prefetching', () => {
 });
 
 describe('Lore catalog page detail route navigation', () => {
-  const categoryEntries: LoreRecord[] = [
-    {
-      id: 10,
-      title: '境界',
-      category: '境界体系',
-      keys: ['核心规则'],
-      enabled: true,
-      sourceComment: '境界',
-      rawText: '境界说明',
-      images: [],
-    },
-    {
-      id: 98,
-      title: '炼气期',
-      category: '境界体系',
-      keys: ['境界'],
-      enabled: true,
-      sourceComment: '炼气期',
-      rawText: '炼气期说明',
-      images: [],
-    },
+  const categoryEntries: LoreEntryCard[] = [
+    { id: 10, title: '境界', category: '境界体系', keys: ['核心规则'], summary: '境界说明' },
+    { id: 98, title: '炼气期', category: '境界体系', keys: ['境界'], summary: '炼气期说明' },
   ];
 
   it('renders canonical category and sample entry links', () => {
-    render(<LoreIndexPage version="v51" groups={loreGroups} />);
+    render(<LoreIndexPage source={builtinLoreSource('v51')} groups={loreGroups} />);
 
     const categoryLink = screen.getByRole('link', { name: '境界体系' });
 
@@ -1020,7 +1019,7 @@ describe('Lore catalog page detail route navigation', () => {
   it('renders canonical lore entry links from category cards', () => {
     render(
       <LoreCategoryPage
-        version="v51"
+        source={builtinLoreSource('v51')}
         category="境界体系"
         entries={categoryEntries}
       />,

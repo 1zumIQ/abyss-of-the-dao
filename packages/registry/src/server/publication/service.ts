@@ -2,11 +2,9 @@ import 'server-only';
 
 import { v7 as uuidV7 } from 'uuid';
 
-import type {
-  WorkshopRegistryPublicationRecoveryService,
-  WorkshopRegistryPublicationWorkflowStepService,
-} from '@daoyuan/publication/domain';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
+import type { PublicationExecutionFenceV1 } from '@daoyuan/publication/domain/attempt';
+import type { RegistryQueueWriteResult, WorkshopRegistryQueueWriter } from './metadata-queue';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 
 import {
   createRegistryConsumerCacheInvalidationService,
@@ -26,8 +24,11 @@ import { createRegistrySnapshotWriter } from './snapshot-writer';
 import { createVerifiedRegistryReader } from './verified-current';
 
 type WorkshopRegistryPublicationService =
-  & WorkshopRegistryPublicationWorkflowStepService
-  & WorkshopRegistryPublicationRecoveryService
+  & WorkshopRegistryQueueWriter
+  & Readonly<{
+    prepareRegistryPublication(input: Readonly<{ fence: PublicationExecutionFenceV1 }>): Promise<Readonly<{ registryRequestId: string }>>;
+    classifyFailure(phase: unknown, error: unknown): ReturnType<typeof classifyRegistryPublicationFailure>;
+  }>
   & WorkshopRegistryMaintenancePublicationPort
   & WorkshopRegistryConsumerCacheInvalidationService;
 
@@ -61,7 +62,6 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   const writer = createRegistrySnapshotWriter(context, reader);
   const release = createRegistryReleasePublicationSteps(
     context,
-    reader,
     createReleasePublicationProjector(context),
     writer,
   );
@@ -77,20 +77,50 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     },
   });
 
+  const { registryPersistence, runTransaction, blobPlatform } = context;
+  const { environment } = blobPlatform;
+
+  async function publishRequest(requestId: string): Promise<RegistryQueueWriteResult> {
+    const request = await runTransaction(async transaction => {
+      const observed = await registryPersistence.readRequest(transaction, requestId);
+      if (observed === null) return null;
+      if (observed.environment !== environment || observed.trustDomain !== context.signingKeys.trustDomain) {
+        throw serviceError('REGISTRY_REQUEST_ENVIRONMENT_INVALID', 'source_integrity', false,
+          'Registry request does not belong to this environment');
+      }
+      if (observed.status === 'failed') return null;
+      if (observed.status !== 'succeeded') return registryPersistence.startRequest(transaction, requestId);
+      if (observed.kind === 'snapshot_renewal') return null;
+      const snapshot = await registryPersistence.readSnapshotByRequest(transaction, requestId);
+      return snapshot?.status === 'published' ? { refreshRequestId: requestId } : null;
+    });
+    if (request === null) return { status: 'unchanged' };
+    if ('refreshRequestId' in request) {
+      return { status: 'unchanged', refreshRequestId: request.refreshRequestId };
+    }
+    return request.kind === 'release_published'
+      ? release.publishReleaseRequest(request)
+      : metadata.publishMetadataRequest(request);
+  }
+
   return Object.freeze({
     prepareRegistryPublication: release.prepareRegistryPublication,
-    sealRegistrySnapshot: release.sealRegistrySnapshot,
-    commitRegistrySnapshot: release.commitRegistrySnapshot,
-    drainNextMetadataRequest: metadata.drainNextMetadataRequest,
-    publishPreparedSnapshotRenewal: metadata.publishPreparedSnapshotRenewal,
+    publishRequest,
+    async recoverReadySnapshot() {
+      const requestId = await runTransaction(transaction => (
+        registryPersistence.readReadySnapshotRequestId(transaction, environment)
+      ));
+      return requestId === null ? { status: 'unchanged' as const } : publishRequest(requestId);
+    },
+    readPendingRequestIds: (afterRequestId?: string) => runTransaction(transaction => (
+      registryPersistence.readPendingRequestIds(transaction, environment, afterRequestId)
+    )),
     readMaintenanceBase: metadata.readMaintenanceBase,
     prepareMaintenanceRequest: metadata.prepareMaintenanceRequest,
     classifyFailure: (_phase: unknown, error: unknown) => classifyRegistryPublicationFailure(
       options.publicationBusiness,
       error,
     ),
-    recordExecutionFailure: release.recordExecutionFailure,
-    settleExhaustedReleaseExecution: release.settleExhaustedReleaseExecution,
     resolveConsumerCacheInvalidation: cacheInvalidation.resolveConsumerCacheInvalidation,
   });
 }

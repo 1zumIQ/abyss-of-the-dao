@@ -1,29 +1,38 @@
 import 'server-only';
 
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
-import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
   FrozenPublicationPlan,
+} from '@daoyuan/publication/domain/build-plan';
+import type {
   PackageReleasePrivateData,
-  PublicationAttemptDataV1,
   PublicationBuildData,
-  PublicationExecutionFenceV1,
-  PublicationExecutionLeaseDataV1,
-  PublicationFailureV1,
   PublicationObjectDescriptor,
   PublicationObjectDestination,
   PublicationObjectLedger,
-  ReleasePublicationStatus,
   VerifiedPublicationObjectLedger,
+} from '@daoyuan/publication/domain';
+import type {
+  PublicationAttemptDataV1,
+  PublicationExecutionFenceV1,
+} from '@daoyuan/publication/domain/attempt';
+import type {
+  PublicationFailureV1,
+} from '@daoyuan/publication/domain/shared';
+import type {
+  ReleasePublicationStatus,
+} from '@daoyuan/publication/domain/release-publication';
+import type {
   WorkshopPublicationOperationsData,
   WorkshopPublicationOperationsQuery,
-} from '@daoyuan/publication/domain';
+} from '@daoyuan/publication/domain/browser-transport';
 
 export type PublicationFence = PublicationExecutionFenceV1;
-type PublicationLease = PublicationExecutionLeaseDataV1;
 
 export type PublicationPersistenceFailureCode =
   | 'not_found'
@@ -37,21 +46,12 @@ export type PublicationPersistenceResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; code: PublicationPersistenceFailureCode; cause?: unknown }>;
 
-export type PublicationDispatchPreparation =
-  | Readonly<{
-      status: 'ready';
-      releasePublicationId: string;
-      attemptId: string;
-    }>
-  | Readonly<{ status: 'terminal' }>;
-
 export type PublicationStatusRead = Readonly<{
   releasePublicationId: string;
   packageId: string;
   version: string;
   status: ReleasePublicationStatus;
-  executable: boolean;
-  retryAvailableAt: string | null;
+  canRetry: boolean;
   releaseId: string | null;
   attemptCount: number;
   attempts: readonly PublicationAttemptDataV1[];
@@ -60,7 +60,7 @@ export type PublicationStatusRead = Readonly<{
 }>;
 
 export type PublicationOperationsReadQuery = Readonly<{
-  allowedPackageTypes: readonly ('dlc' | 'mod')[];
+  allowedPackageTypes: readonly WorkshopPackageType[];
   query: WorkshopPublicationOperationsQuery;
 }>;
 
@@ -68,23 +68,10 @@ export type PublicationOperationsRead = WorkshopPublicationOperationsData;
 
 export type RegisterManualPublicationRetryResult = Readonly<{
   changed: boolean;
-  preparation: PublicationDispatchPreparation;
-}>;
-
-export type RegisterManualPublicationRetryRecord = Readonly<{
-  releasePublicationId: string;
-  attemptId: string;
-  initiatedByProfileId: string;
-}>;
-
-type ClaimPublicationAttemptRecord = Readonly<{
-  releasePublicationId: string;
-  attemptId: string;
-  workflowRunId: string;
 }>;
 
 export type ClaimPublicationAttemptResult =
-  | Readonly<{ status: 'acquired'; lease: PublicationLease }>
+  | Readonly<{ status: 'acquired' }>
   | Readonly<{
       status: 'terminal';
       publicationStatus: 'succeeded' | 'terminated';
@@ -143,11 +130,6 @@ export type PublicationAssetTask = Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
   }>;
   source: PublicationResolvedAssetSource;
-}>;
-
-export type PublicationAssetWorkInventory = Readonly<{
-  assetObjectCount: number;
-  objectIds: readonly string[];
 }>;
 
 export type PublicationObjectPublicationRecord = Readonly<{
@@ -209,16 +191,7 @@ export type MaterializeReleaseResult = Readonly<{
   changed: boolean;
 }>;
 
-/**
- * Internal post-Registry-CAS ledger repair boundary.
- *
- * Once the public Registry pointer commits, the immutable PackageRelease must
- * be materialized even when the execution lease expires before Neon catches
- * up. Callers must prove the exact frozen publication/attempt/build binding;
- * this operation deliberately does not complete any workflow state.
- */
 /** Completes the mutable success state after an exact release exists. */
-export type CompletePublicationFinalizationRecord = MaterializeReleaseRecord;
 export type CompletePublicationFinalizationResult = MaterializeReleaseResult & Readonly<{
   cleanupOutboxIds: readonly string[];
 }>;
@@ -226,8 +199,7 @@ export type CompletePublicationFinalizationResult = MaterializeReleaseResult & R
 export type RecordPublicationFailureRecord = Readonly<{
   releasePublicationId: string;
   attemptId: string;
-  generation: number | null;
-  workflowRunId: string | null;
+  attemptStatus: 'pending' | 'running';
   failure: PublicationFailureV1;
 }>;
 
@@ -243,18 +215,18 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     query: PublicationOperationsReadQuery,
   ): Promise<PublicationPersistenceResult<PublicationOperationsRead>>;
-  registerManualRetry(
-    transaction: Transaction,
-    record: RegisterManualPublicationRetryRecord,
-  ): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>>;
   claimAttempt(
     transaction: Transaction,
-    record: ClaimPublicationAttemptRecord,
+    record: PublicationFence,
   ): Promise<PublicationPersistenceResult<ClaimPublicationAttemptResult>>;
-  renewLease(
+  readRegistryHandoffFence(
+    transaction: Transaction,
+    attempt: PublicationFence,
+  ): Promise<PublicationPersistenceResult<PublicationFence>>;
+  assertCurrentAttempt(
     transaction: Transaction,
     fence: PublicationFence,
-  ): Promise<PublicationPersistenceResult<PublicationLease>>;
+  ): Promise<PublicationPersistenceResult<void>>;
   readPlanning(
     transaction: Transaction,
     fence: PublicationFence,
@@ -268,11 +240,21 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     record: SealPublicationBuildRecord,
   ): Promise<PublicationPersistenceResult<SealedPublicationBuildResult>>;
-  /** Renews the execution fence while locking its sealed inventory once. */
+  /**
+   * Marks each planned package-shared image verified when another publication
+   * of the same package and environment already stored and verified that
+   * exact object, adopting its stored identity. It reads and writes no Blob:
+   * the earlier byte-level verification stands for the immutable object.
+   */
+  reuseVerifiedSharedAssets(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<Readonly<{ reusedCount: number }>>>;
+  /** Checks the current attempt while locking its sealed inventory once. */
   listUnverifiedAssetObjectIds(
     transaction: Transaction,
     fence: PublicationFence,
-  ): Promise<PublicationPersistenceResult<PublicationAssetWorkInventory>>;
+  ): Promise<PublicationPersistenceResult<string[]>>;
   /** Renews the fence and reads only the immutable source binding of each task. */
   listAssetTasks(
     transaction: Transaction,
@@ -311,14 +293,6 @@ export interface WorkshopPublicationPersistence<Transaction> {
     read: PublicationFinalizationRead,
   ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>>;
   /** Internal: call only after the exact public Registry CAS has committed. */
-  materializeRelease(
-    transaction: Transaction,
-    record: MaterializeReleaseRecord,
-  ): Promise<PublicationPersistenceResult<MaterializeReleaseResult>>;
-  completeFinalization(
-    transaction: Transaction,
-    record: CompletePublicationFinalizationRecord,
-  ): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>>;
   /**
    * Materialize core -> finalize Registry -> complete core under one transaction.
    * The callback only mutates Registry ledgers. Unwrap failures to roll back.

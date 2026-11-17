@@ -8,8 +8,8 @@ import {
 } from '@daoyuan/cloudflare-waf/rules';
 
 import {
-  CLOUDFLARE_WAF_RULE_REFS,
-  createCloudflareWafRules,
+  CLOUDFLARE_WAF_EMERGENCY_RULE_REF,
+  cloudflareWafToolkit,
 } from './cloudflare-waf-rules';
 import {
   setWorkshopArtifactCloudflareEmergency,
@@ -17,8 +17,7 @@ import {
 } from './set-artifact-emergency';
 
 function convergedCloudflareRules(): CloudflareWafRuleState[] {
-  return createCloudflareWafRules()
-    .filter((rule) => rule.phase === CLOUDFLARE_WAF_PHASES.custom)
+  return cloudflareWafToolkit.planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.custom, []).add
     .map((rule) => ({ id: `cf-${rule.ref}`, ...cloudflareWafRuleInput(rule) }));
 }
 
@@ -45,6 +44,8 @@ function cloudflareDependencies(
   };
 }
 
+// This operator CLI reports through plain errors and log lines (no codes), so the tests
+// pin the phrase that names each outcome or refusal.
 describe('Workshop artifact emergency Cloudflare WAF operation', () => {
   it('resolves the rule by its stable ref and defaults to a dry run', async () => {
     const deps = cloudflareDependencies([
@@ -57,14 +58,14 @@ describe('Workshop artifact emergency Cloudflare WAF operation', () => {
     );
 
     expect(deps.log).toHaveBeenCalledWith(expect.stringContaining(
-      CLOUDFLARE_WAF_RULE_REFS.previewEmergency,
+      CLOUDFLARE_WAF_EMERGENCY_RULE_REF.preview,
     ));
     expect(deps.updateRule).not.toHaveBeenCalled();
   });
 
   it('enables only the Preview emergency stop and verifies the readback', async () => {
     const after = convergedCloudflareRules().map((rule) => (
-      rule.ref === CLOUDFLARE_WAF_RULE_REFS.previewEmergency
+      rule.ref === CLOUDFLARE_WAF_EMERGENCY_RULE_REF.preview
         ? { ...rule, enabled: true }
         : rule
     ));
@@ -83,7 +84,7 @@ describe('Workshop artifact emergency Cloudflare WAF operation', () => {
       'ruleset-custom',
       'cf-daoyuan_workshop_artifact_preview_emergency_stop',
       expect.objectContaining({
-        ref: CLOUDFLARE_WAF_RULE_REFS.previewEmergency,
+        ref: CLOUDFLARE_WAF_EMERGENCY_RULE_REF.preview,
         enabled: true,
       }),
     );
@@ -110,7 +111,7 @@ describe('Workshop artifact emergency Cloudflare WAF operation', () => {
 
   it('fails closed when the emergency rule structure drifted', async () => {
     const drifted = convergedCloudflareRules().map((rule) => (
-      rule.ref === CLOUDFLARE_WAF_RULE_REFS.previewEmergency
+      rule.ref === CLOUDFLARE_WAF_EMERGENCY_RULE_REF.preview
         ? { ...rule, expression: 'http.request.uri.path eq "/other"' }
         : rule
     ));
@@ -125,10 +126,10 @@ describe('Workshop artifact emergency Cloudflare WAF operation', () => {
 
   it('fails closed when another rule changes in the readback', async () => {
     const after = convergedCloudflareRules().map((rule) => {
-      if (rule.ref === CLOUDFLARE_WAF_RULE_REFS.previewEmergency) {
+      if (rule.ref === CLOUDFLARE_WAF_EMERGENCY_RULE_REF.preview) {
         return { ...rule, enabled: true };
       }
-      if (rule.ref === CLOUDFLARE_WAF_RULE_REFS.methodDeny) {
+      if (rule.ref === 'daoyuan_workshop_artifact_method_deny') {
         return { ...rule, enabled: false };
       }
       return rule;

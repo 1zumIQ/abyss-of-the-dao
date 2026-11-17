@@ -27,18 +27,17 @@ import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
-  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
-  LEGACY_AUTH_POPUP_MESSAGE_TYPE,
-  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   decodeDiscordAuthStartRequest,
   decodeEmbedCookieProbeRequest,
   encodeAuthResultChannelMessage,
+  encodeAuthSessionBroadcast,
   encodeAuthSessionResponse,
   encodeAuthResultMessage,
   encodeDpopAttemptCreateResponse,
@@ -219,7 +218,7 @@ function mockAuthSessionChannel() {
     });
   };
   return {
-    emit: (data: unknown) => emit('daoyuan:auth:v1', data),
+    emitSessionChanged: () => emit(AUTH_SESSION_CHANNEL_NAME, encodeAuthSessionBroadcast()),
     emitResult: (data: unknown) => emit(AUTH_RESULT_CHANNEL_NAME, data),
     restore: () => vi.unstubAllGlobals(),
   };
@@ -571,7 +570,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
     await clickDiscordLogin();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Authorized. Continue" })).toBeEnabled();
     const previousRequestId = readDiscordStartRequest().requestId;
     await userEvent.click(screen.getByRole('button', { name: "Close" }));
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
@@ -580,10 +579,10 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
     expect(readDiscordStartRequest().requestId).not.toBe(previousRequestId);
     authenticated = true;
-    await userEvent.click(screen.getByRole('button', { name: "Authorization complete, continue" }));
+    await userEvent.click(screen.getByRole('button', { name: "Authorized. Continue" }));
     expect(await screen.findByText('道友')).toBeInTheDocument();
     expect(submittedStarts).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: "Authorization complete, continue" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Authorized. Continue" })).not.toBeInTheDocument();
   });
 
   it('submits the embed OAuth form only after explicit legal consent', async () => {
@@ -636,7 +635,7 @@ describe('AuthProvider', () => {
     expect(submittedStarts).toHaveLength(1);
     expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.anything());
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Authorized. Continue" })).toBeEnabled();
   });
 
   it('continues a denied storage request with the same consent and drops it when the prompt closes', async () => {
@@ -674,7 +673,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
     expect(await screen.findByRole('button', { name: /Sign in with Discord/u })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
-    expect(screen.queryByRole('button', { name: "Authorization complete, continue" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Authorized. Continue" })).not.toBeInTheDocument();
     await clickDiscordLogin();
     expect(requestStorageAccess).toHaveBeenCalledTimes(2);
     expect(submittedStarts).toHaveLength(1);
@@ -910,12 +909,12 @@ describe('AuthProvider', () => {
           : undefined;
         await userEvent.click(await screen.findByRole('button', { name: "Sign out" }));
         if (blockedOpen && blockedDelete) {
-          expect(await screen.findByRole('alert')).toHaveTextContent(/sign-in may still be active/u);
+          expect(await screen.findByRole('alert')).toHaveTextContent(/may still be signed in/u);
           expect(screen.queryByText("Connected")).not.toBeInTheDocument();
           blockedOpen.mockRestore();
           blockedDelete.mockRestore();
           await userEvent.click(screen.getByRole('button', { name: "View Account error" }));
-          await userEvent.click(screen.getByRole('button', { name: "Retry signing out" }));
+          await userEvent.click(screen.getByRole('button', { name: "Retry" }));
           await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
         }
         expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
@@ -1026,7 +1025,7 @@ describe('AuthProvider', () => {
       await waitFor(() => expect(resolveResult).toBeDefined());
 
       await act(async () => {
-        channel.emit({ schemaVersion: 1, type: 'session-changed' });
+        channel.emitSessionChanged();
         await Promise.resolve();
       });
       await waitFor(() => {
@@ -1042,7 +1041,7 @@ describe('AuthProvider', () => {
       });
 
       expect(await screen.findByText(
-        /Update TauriTavern/u,
+        /Update it or your system/u,
       )).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: "Sign in to view notifications" })).toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
@@ -1213,7 +1212,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
 
-    expect(await screen.findByText(/sign-in service is temporarily unavailable/u)).toBeInTheDocument();
+    expect(await screen.findByText(/Sign-in unavailable/u)).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     expect(externalAuthOpenCalls(parent)).toHaveLength(0);
@@ -1416,12 +1415,12 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
-      fireEvent.click(screen.getByRole('button', { name: "Authorization complete, continue" }));
+      fireEvent.click(screen.getByRole('button', { name: "Authorized. Continue" }));
     });
     expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Sign in to view notifications" })).toBeInTheDocument();
-    expect(screen.getByText(/Complete sign-in on Discord/u)).toHaveAttribute('role', 'status');
-    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
+    expect(screen.getByText(/Finish on Discord/u)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: "Authorized. Continue" })).toBeEnabled();
     expect(submittedStarts).toHaveLength(1);
   });
 
@@ -1459,7 +1458,7 @@ describe('AuthProvider', () => {
         expect.stringContaining('[DaoYuan Wiki] auth failed'), expect.any(TypeError),
         expect.objectContaining({ stage: 'session-confirmation', reason: 'network' }),
       );
-      expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
+      expect(screen.getByRole('button', { name: "Authorized. Continue" })).toBeEnabled();
     } finally {
       vi.useRealTimers();
     }
@@ -1870,7 +1869,7 @@ describe('AuthProvider', () => {
     });
 
     expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Authorized. Continue" })).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: "Close" }));
@@ -1880,31 +1879,6 @@ describe('AuthProvider', () => {
     await clickDiscordLogin();
     expect(readDiscordStartRequest().requestId).not.toBe(previousRequestId);
     expect(submittedStarts).toHaveLength(2);
-  });
-
-  it('falls back to legacy redirect storage when current records are corrupt', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ authenticated: false }));
-    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, '{');
-    window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, '{');
-    window.sessionStorage.setItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify({
-      surface: 'settings',
-      returnTo: '/v52',
-    }));
-    window.sessionStorage.setItem(LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify({
-      type: LEGACY_AUTH_POPUP_MESSAGE_TYPE,
-      ok: false,
-      error: 'failed',
-    }));
-
-    renderProvider();
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in could not be completed');
-    expect(screen.getByRole('heading', { name: "Settings" })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
-    expect(window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();
   });
 
   it('loads real settings quota and refreshes it when the same account signs in again', async () => {
@@ -1923,7 +1897,7 @@ describe('AuthProvider', () => {
       renderProvider(null, (store) => { activeStore = store; });
       await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
       expect(await screen.findByText('137', { exact: true })).toBeInTheDocument();
-      await act(async () => channel.emit({ schemaVersion: 1, type: 'session-changed' }));
+      await act(async () => channel.emitSessionChanged());
       expect(await screen.findByText('98', { exact: true })).toBeInTheDocument();
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(2);
       expect(fetchMock.mock.calls.filter(([input]) => (
@@ -1954,7 +1928,7 @@ describe('AuthProvider', () => {
       }));
     });
 
-    expect(await screen.findByRole('heading', { name: "Your session has expired" })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Session expired" })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /Sign in with Discord/u })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(bindAuthorization).toHaveBeenLastCalledWith();

@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  createSanitizedWorkshopFailure,
-  type SanitizedWorkshopFailure,
-} from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { readDymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
@@ -73,7 +71,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
     );
     expect(response.headers.get('etag')).toBe(expected.etag);
     expect(response.headers.get('cache-control')).toBe(
-      'public, max-age=0, must-revalidate',
+      'private, max-age=0, must-revalidate',
     );
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe(
       'no-store',
@@ -127,7 +125,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
     await expect(response.text()).resolves.toBe('');
     expect(response.headers.get('etag')).toBe(expected.etag);
     expect(response.headers.get('cache-control')).toBe(
-      'public, max-age=0, must-revalidate',
+      'private, max-age=0, must-revalidate',
     );
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('content-type')).toBeNull();

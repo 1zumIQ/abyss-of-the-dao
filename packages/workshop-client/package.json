@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./browser/history-entry-state": "./src/browser/history-entry-state.ts",
+    "./browser/return-navigation": "./src/browser/return-navigation.ts",
     "./browser/session-history": "./src/browser/session-history.ts",
+    "./browser/session-history-tracker": "./src/browser/session-history-tracker.ts",
     "./browser/timers": "./src/browser/timers.ts",
     "./data": "./src/data/index.ts",
     "./navigation": "./src/navigation/index.ts",
@@ -23,6 +26,10 @@
     "./shell/ListPager": "./src/shell/ListPager.tsx",
     "./shell/LoginAction": "./src/shell/LoginAction.tsx",
     "./shell/NavigationLink": "./src/shell/NavigationLink.tsx",
+    "./shell/ReturnLink": "./src/shell/ReturnLink.tsx",
+    "./shell/WorkshopHistoryTracker": "./src/shell/WorkshopHistoryTracker.tsx",
+    "./shell/use-history-entry-state": "./src/shell/use-history-entry-state.ts",
+    "./shell/use-remembered-state": "./src/shell/use-remembered-state.ts",
     "./shell/RouteError": "./src/shell/RouteError.tsx",
     "./shell/StaleData": "./src/shell/StaleData.tsx",
     "./shell/TavernSessionControls": "./src/shell/TavernSessionControls.tsx",
@@ -38,11 +45,12 @@
     "./shell/use-workshop-command": "./src/shell/use-workshop-command.ts",
     "./shell/useWorkshopBrowserAuth": "./src/shell/useWorkshopBrowserAuth.tsx",
     "./static-ui": "./src/static-ui/index.ts",
-    "./workshop-overlay.css": "./src/shell/workshop-overlay.css"
+    "./workshop-overlay.css": "./src/shell/workshop-overlay.css",
+    "./testing/messages": "./testing/messages.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts vitest.setup.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src e2e testing vitest.config.ts vitest.setup.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },

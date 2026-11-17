@@ -157,10 +157,7 @@ const applauseEmbedMessageDataSchema = z.discriminatedUnion('type', [
 ]);
 
 function createLegacyMessageSchema<Message>(messageSchema: z.ZodType<Message>) {
-  return z.unknown().transform((value, context): {
-    legacyVersion: typeof DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION;
-    data: Message;
-  } | typeof z.NEVER => {
+  return z.unknown().transform((value, context): { data: Message } | typeof z.NEVER => {
     const version = z.object({
       version: z.literal(DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION),
     }).safeParse(value);
@@ -175,10 +172,7 @@ function createLegacyMessageSchema<Message>(messageSchema: z.ZodType<Message>) {
       }
       return z.NEVER;
     }
-    return {
-      legacyVersion: DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
-      data: message.data,
-    };
+    return { data: message.data };
   });
 }
 

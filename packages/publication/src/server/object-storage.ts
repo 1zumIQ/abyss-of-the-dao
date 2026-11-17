@@ -13,26 +13,32 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
-import {
-  WorkshopBlobPreconditionFailedError,
-} from '@daoyuan/blob/workshop/server';
+import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 
-type PublicationBlobIdentity = Readonly<{
+/**
+ * The identity a ledger, plan or cleanup item already decoded, or the digest
+ * and length of bytes in hand. These operations verify provider metadata and
+ * bytes against it; they do not re-validate its fields.
+ */
+type PublicationBlobContentIdentity = Readonly<{
   pathname: ServerOwnedBlobPathname;
   sha256: string;
   byteLength: number;
   contentType: string;
   etag?: string;
-  /** Required for public release objects, omitted for private sources. */
-  url?: string;
-  /** Canonically derived from `url` with only `download=1`. */
-  downloadUrl?: string;
 }>;
 
-export type PublicationPublicBlobIdentity = PublicationBlobIdentity & Readonly<{
+export type PublicationPublicBlobIdentity = PublicationBlobContentIdentity & Readonly<{
+  /** The public release object's URL. */
   url: string;
+  /** Canonically derived from `url` with only `download=1`. */
   downloadUrl: string;
 }>;
+
+/** A public release object names both URLs; a private source names neither. */
+type PublicationBlobIdentity =
+  | (PublicationBlobContentIdentity & Readonly<{ url?: undefined; downloadUrl?: undefined }>)
+  | PublicationPublicBlobIdentity;
 
 type PublicationPublicBlobDestination = Readonly<{
   pathname: ServerOwnedBlobPathname;
@@ -151,22 +157,6 @@ function metadataMatches(
     );
 }
 
-function requireIdentity(identity: PublicationBlobIdentity): void {
-  if (
-    !/^[0-9a-f]{64}$/u.test(identity.sha256)
-    || !Number.isSafeInteger(identity.byteLength)
-    || identity.byteLength <= 0
-    || identity.contentType.length === 0
-    || ((identity.url === undefined) !== (identity.downloadUrl === undefined))
-    || (
-      hasCompletePublicIdentity(identity)
-      && !publicUrlMatches(identity.url, identity.downloadUrl, identity)
-    )
-  ) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
-}
-
 async function readAndVerify(
   store: WorkshopBlobStorePort,
   identity: PublicationBlobIdentity,
@@ -196,7 +186,6 @@ export async function readVerifiedPublicationSource(
   identity: PublicationBlobIdentity,
   signal?: AbortSignal,
 ): Promise<VerifiedPublicationBlob> {
-  requireIdentity(identity);
   const head = await store.head(identity.pathname, { signal });
   if (head === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   if (!metadataMatches(head, identity)) {
@@ -215,10 +204,6 @@ type PutImmutablePublicationObjectInput = Readonly<{
   body: Exclude<WorkshopBlobBody, Blob>;
   cacheControlMaxAge: number;
   signal?: AbortSignal;
-  validate?: (
-    bytes: Uint8Array,
-    metadata: WorkshopBlobMetadata,
-  ) => void | Promise<void>;
 }>;
 
 function bodyBytes(body: WorkshopBlobBody): Uint8Array {
@@ -236,7 +221,6 @@ function bodyBytes(body: WorkshopBlobBody): Uint8Array {
 export async function putImmutablePublicationObject(
   input: PutImmutablePublicationObjectInput,
 ): Promise<VerifiedPublicationPublicBlob> {
-  requireIdentity(input.identity);
   const bytes = bodyBytes(input.body);
   if (
     bytes.byteLength !== input.identity.byteLength
@@ -255,6 +239,7 @@ export async function putImmutablePublicationObject(
         contentType: input.identity.contentType,
         cacheControlMaxAge: input.cacheControlMaxAge,
         maximumSizeInBytes: input.identity.byteLength,
+        waitForCompletion: true,
         signal: input.signal,
       });
       if (
@@ -294,9 +279,6 @@ export async function putImmutablePublicationObject(
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
   await verifyPublicationObjectStream(readback.stream, input.identity);
-  // Exact readback hash/length equality lets image decoding reuse the frozen
-  // input instead of retaining a second complete image for every parallel step.
-  await input.validate?.(bytes, readback.metadata);
   return Object.freeze({
     bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     metadata: readback.metadata,
@@ -313,7 +295,7 @@ export async function putImmutablePublicationObject(
 
 type PutImmutablePrivatePublicationObjectInput = Readonly<{
   store: WorkshopBlobStorePort<'private'>;
-  identity: PublicationBlobIdentity;
+  identity: PublicationBlobContentIdentity;
   body: Exclude<WorkshopBlobBody, Blob>;
   cacheControlMaxAge: number;
   signal?: AbortSignal;
@@ -330,10 +312,6 @@ type PutImmutablePrivatePublicationObjectInput = Readonly<{
 export async function putImmutablePrivatePublicationObject(
   input: PutImmutablePrivatePublicationObjectInput,
 ): Promise<VerifiedPublicationPrivateBlob> {
-  requireIdentity(input.identity);
-  if (input.identity.url !== undefined || input.identity.downloadUrl !== undefined) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
   const bytes = bodyBytes(input.body);
   if (
     bytes.byteLength !== input.identity.byteLength
@@ -354,6 +332,7 @@ export async function putImmutablePrivatePublicationObject(
         contentType: input.identity.contentType,
         cacheControlMaxAge: input.cacheControlMaxAge,
         maximumSizeInBytes: input.identity.byteLength,
+        waitForCompletion: true,
         signal: input.signal,
       });
       if (
@@ -419,7 +398,6 @@ export async function deleteVerifiedPublicationObject(input: Readonly<{
   identity: PublicationBlobIdentity;
   signal?: AbortSignal;
 }>): Promise<DeleteVerifiedPublicationObjectResult> {
-  requireIdentity(input.identity);
   const head = await input.store.head(input.identity.pathname, { signal: input.signal });
   if (head === null) return Object.freeze({ changed: false });
   if (!metadataMatches(head, input.identity)) {

@@ -1,40 +1,36 @@
 'use client';
 
-import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { SearchResourceUnavailableError } from '@daoyuan/search/provider';
-import type { ArtifactSearchProvider } from '@daoyuan/search/artifacts-provider';
+import {
+  decodeSearchArtifactResources,
+  getArtifactSearchProvider,
+  resetArtifactSearchProvider,
+  type ArtifactSearchProvider,
+} from '@daoyuan/search/artifacts-provider';
 export type { ArtifactSearchProvider as WikiCatalogSearchProvider } from '@daoyuan/search/artifacts-provider';
 
+import type { CatalogSearchSession } from './search-session';
 import {
-  getCatalogSearchProvider,
-  resetCatalogSearchProvider,
+  catalogSearchPolicyOf,
+  catalogSearchResourcePath,
   type CatalogSearchIdentity,
-  type CatalogSearchResourceReader,
-} from '@daoyuan/data/search';
+} from './search-source';
 
-export type {
-  CatalogSearchIdentity,
-} from '@daoyuan/data/search';
+export type { CatalogSearchIdentity } from './search-source';
 
-function locator(
-  target: Parameters<CatalogSearchResourceReader>[0],
-  revision: `sha256:${string}`,
-): string {
-  const resource = target.kind === 'manifest'
-    ? 'manifest'
-    : `${target.scope}.${target.artifact}`;
-  return `/api/v1/catalog/${target.version}/search/${resource}.${revision.slice('sha256:'.length)}.json`;
-}
+type SearchResourceSession = Pick<CatalogSearchSession, 'searchRevision' | 'token'>;
 
 function createBrowserResourceReader(
-  revision: `sha256:${string}`,
-): CatalogSearchResourceReader {
-  return async (target) => {
-    const response = await fetch(locator(target, revision), { credentials: 'omit' });
+  identity: CatalogSearchIdentity,
+  token: string,
+) {
+  return async (kind: 'manifest' | 'orama' | 'legacy') => {
+    const resource = kind === 'manifest' ? kind : `${identity.scope}.${kind}` as const;
+    const response = await fetch(catalogSearchResourcePath(identity.sourceVersion, resource, token), { credentials: 'omit' });
     if (response.status === 410) {
       throw new SearchResourceUnavailableError(
         'stale-resource',
-        'Catalog search resources belong to another deployment',
+        'Catalog search resources are no longer published',
       );
     }
     if (!response.ok) {
@@ -47,24 +43,28 @@ function createBrowserResourceReader(
   };
 }
 
+/** The browser provider of the resources a page's search session names. */
 export function getWikiCatalogSearchProvider(
   identity: CatalogSearchIdentity,
+  session: SearchResourceSession,
   expectedKeys: readonly string[],
 ): ArtifactSearchProvider {
-  const revision = catalogSearchRevisions[identity.sourceVersion];
-  return getCatalogSearchProvider({
+  const policy = catalogSearchPolicyOf(identity.sourceVersion);
+  return getArtifactSearchProvider({
     cacheNamespace: 'browser',
     identity,
+    revision: session.searchRevision,
     expectedKeys,
-    readResource: createBrowserResourceReader(revision),
+    policy,
+    resources: decodeSearchArtifactResources(
+      identity, policy, createBrowserResourceReader(identity, session.token),
+    ),
   });
 }
 
 export function resetWikiCatalogSearchProvider(
   identity: CatalogSearchIdentity,
+  session: SearchResourceSession,
 ): void {
-  resetCatalogSearchProvider(
-    'browser',
-    identity,
-  );
+  resetArtifactSearchProvider('browser', identity, session.searchRevision);
 }

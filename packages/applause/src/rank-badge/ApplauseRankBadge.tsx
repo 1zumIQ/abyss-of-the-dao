@@ -2,11 +2,11 @@ import { messages } from './messages';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 /* These pre-sized transparent lossless WebPs are tiny UI glyphs the App serves from public/. */
 
-import type { ApplauseReadState } from '@daoyuan/applause/domain/contracts';
 import type {
+  ApplauseReadState,
   ApplauseBadgeTier,
   ApplauseRankedCount,
-} from '@daoyuan/applause/domain/ranking';
+} from '@daoyuan/applause/domain';
 
 export type ApplauseRankBadgeVisual =
   | { state: 'ranked'; tier: ApplauseBadgeTier; rank: number }

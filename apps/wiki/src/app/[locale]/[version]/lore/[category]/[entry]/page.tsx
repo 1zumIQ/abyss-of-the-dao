@@ -14,6 +14,7 @@ import {
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
+import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 
 type LoreEntryPageParams = {
   version: string;
@@ -21,9 +22,15 @@ type LoreEntryPageParams = {
   entry: string;
 };
 
+// The page renders inside the category layout's Suspense boundary, where its
+// own notFound() would stream a 200. vinext evaluates these static params per
+// uncached request against the request's catalog instead: a new entry renders
+// on demand, and an unknown one is a 404 that is never stored.
 export const dynamicParams = false;
 export const dynamic = 'force-static';
-export const revalidate = false;
+// Catalog content: refreshed on catalog change, see "Page refresh" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 31_536_000;
 
 export async function generateStaticParams() {
   return wikiCatalog.getAllLoreEntryRouteParams();
@@ -76,12 +83,17 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
     redirect(loreEntryPath(version, data.entry));
   }
 
+  // Of the version's entries and characters, only those the body can link.
+  const linkable = versionTermLinkSourcesInBody(version, data.entry.rawText, {
+    characters: characterLinks,
+    lore: data.entries,
+  });
+
   return (
     <LoreEntryPage
-      version={version}
-      entries={data.entries}
-      characterLinks={characterLinks.map(({ name, aliases }) => ({ name, aliases }))}
-      entry={data.entry}
+      source={{ kind: 'builtin', version, entry: data.entry }}
+      entries={linkable.lore.map(({ id, category, title, keys }) => ({ id, category, title, keys }))}
+      characterLinks={linkable.characters.map(({ name, aliases }) => ({ name, aliases }))}
       previousEntry={data.previousEntry}
       nextEntry={data.nextEntry}
     />

@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 
-import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
-  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-  createLocalPreviewProposalStateV1,
-  type LocalPreviewActualStateV1,
-} from '@daoyuan/previewer/domain';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@daoyuan/previewer/domain/limits';
+import { createLocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
+import { type LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
@@ -26,16 +24,16 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
-  workshopPreviewWorkerCurrentViewStateSchema,
+  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
 import {
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV3,
+  decodeWorkshopTavernApplyWorkerRequest,
+  encodeWorkshopTavernApplyWorkerResponse,
+  type WorkshopTavernApplyWorkerRequest,
+  type WorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 
 import {
@@ -151,7 +149,7 @@ function viewState(
   const projection = packageIntents.length > 0
     ? projectionWithPackageIntents(packageIntents)
     : overriddenProjection ?? createEmptyLocalPreviewProjectionV1();
-  return workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return workshopPreviewWorkerViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -175,7 +173,7 @@ function createFakeWorker() {
   const errors = new Set<ErrorListener>();
   const requests: WorkshopPreviewWorkerRequest[] = [];
   const detailRequests: WorkshopLocalPreviewDetailRequest[] = [];
-  const tavernApplyRequests: WorkshopTavernApplyWorkerRequestV1[] = [];
+  const tavernApplyRequests: WorkshopTavernApplyWorkerRequest[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
 
@@ -197,7 +195,7 @@ function createFakeWorker() {
       });
       try {
         tavernApplyRequests.push(
-          workshopTavernApplyWorkerRequestCodec.decode(cloned).data,
+          decodeWorkshopTavernApplyWorkerRequest(cloned),
         );
       } catch {
         try {
@@ -231,9 +229,9 @@ function createFakeWorker() {
       });
       for (const listener of messages) listener(event);
     },
-    emitTavernApply(response: WorkshopTavernApplyWorkerResponseV3): void {
+    emitTavernApply(response: WorkshopTavernApplyWorkerResponse): void {
       const event = new MessageEvent('message', {
-        data: workshopTavernApplyWorkerResponseCodec.encode(response),
+        data: encodeWorkshopTavernApplyWorkerResponse(response),
       });
       for (const listener of messages) listener(event);
     },
@@ -285,8 +283,8 @@ function responseFor(
 }
 
 function tavernApplyResponseFor(
-  request: WorkshopTavernApplyWorkerRequestV1,
-): WorkshopTavernApplyWorkerResponseV3 {
+  request: WorkshopTavernApplyWorkerRequest,
+): WorkshopTavernApplyWorkerResponse {
   return {
     source: 'daoyuan-workshop-tavern-apply-worker',
     type: 'apply-plan',

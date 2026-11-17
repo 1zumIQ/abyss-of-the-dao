@@ -9,10 +9,6 @@ export type ShareRev = 1 | 2;
 export const DEFAULT_SHARE_REV: ShareRev = 1;
 export const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
 
-export function normalizeDirectShareText(value: string | null | undefined): string | undefined {
-  return value ?? undefined;
-}
-
 export function normalizeShareId(value: unknown): string | undefined {
   const id = typeof value === 'string' ? value.trim() : undefined;
   if (!id || !/^[A-Za-z0-9_-]{6,64}$/.test(id)) return undefined;
@@ -74,7 +70,9 @@ export type CreateShareResult = {
 
 export type CreateShare = (payload: CreateSharePayload) => Promise<CreateShareResult>;
 
-export function normalizeShareLandingPayload(value: unknown): ShareLandingPayload | null {
+export function normalizeShareLandingPayload(value: unknown): (
+  ShareLandingPayload & { version: VersionKey; rev: ShareRev }
+) | null {
   if (!value || typeof value !== 'object') return null;
   const payload = value as Record<string, unknown>;
   const name = typeof payload.name === 'string' ? payload.name.trim() : '';
@@ -89,8 +87,8 @@ export function normalizeShareLandingPayload(value: unknown): ShareLandingPayloa
 
   return {
     name,
-    ...(version ? { version } : {}),
-    ...(rev ? { rev } : {}),
+    version,
+    rev,
     ...(portrait ? { portrait } : {}),
     ...(message ? { message } : {}),
     ...(fragment ? { fragment } : {}),

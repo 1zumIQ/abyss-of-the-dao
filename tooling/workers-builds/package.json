@@ -6,7 +6,9 @@
   "exports": {
     "./artifact": "./src/artifact.ts",
     "./cache": "./src/cache.ts",
-    "./environment": "./src/environment.ts"
+    "./environment": "./src/environment.ts",
+    "./wrangler-source": "./src/wrangler-source.ts",
+    "./worker-classes": "./src/worker-classes.ts"
   },
   "scripts": {
     "test:unit": "vitest run --config vitest.config.ts",
@@ -15,6 +17,7 @@
   },
   "dependencies": {
     "jsonc-parser": "catalog:",
+    "typescript": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -22,7 +25,6 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
-    "typescript": "catalog:",
     "vitest": "catalog:"
   }
 }

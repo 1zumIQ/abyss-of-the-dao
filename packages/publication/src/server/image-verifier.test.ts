@@ -3,16 +3,11 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
-import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  type NormalizedPrivateImageMetadataV1,
-} from '@daoyuan/domain/assets';
-import { publicationAssetImageMetadata } from '@daoyuan/publication/domain';
+import { type NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
+import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 
-import {
-  PublicationImageVerificationError,
-  verifyNormalizedPublicationImage,
-} from './image-verifier';
+import { verifyNormalizedPublicationImage } from './image-verifier';
+import { PublicationImageVerificationError } from './image-verifier-error';
 
 async function fixture(): Promise<Readonly<{
   bytes: Buffer;
@@ -30,7 +25,7 @@ async function fixture(): Promise<Readonly<{
   return {
     bytes,
     metadata: {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
@@ -64,7 +59,7 @@ describe('publication image verifier', () => {
     const corrupt = Buffer.from('not a webp');
     const sha256 = createHash('sha256').update(corrupt).digest('hex');
     await expect(verifyNormalizedPublicationImage(corrupt, {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
@@ -110,20 +105,5 @@ describe('publication image verifier', () => {
     } as NormalizedPrivateImageMetadataV1)).rejects.toBeInstanceOf(
       PublicationImageVerificationError,
     );
-  });
-
-  it('projects a frozen descriptor to the exact current image contract', async () => {
-    const image = await fixture();
-    const metadata = publicationAssetImageMetadata({
-      kind: 'asset',
-      assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a01',
-      ...image.metadata,
-    });
-
-    expect(metadata).toEqual(image.metadata);
-    expect(metadata).not.toHaveProperty('kind');
-    expect(metadata).not.toHaveProperty('assetId');
-    await expect(verifyNormalizedPublicationImage(image.bytes, metadata))
-      .resolves.toBeUndefined();
   });
 });

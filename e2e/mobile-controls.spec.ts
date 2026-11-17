@@ -6,6 +6,32 @@ test.beforeAll(async () => { fixture = await startMobileControlsFixture(); });
 test.afterAll(async () => { await fixture.close(); });
 
 const longCharacterName = 'ACharacterNameWithoutAnySpaces'.repeat(3);
+
+test('character cards preserve names before affiliations without overflowing long names', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${fixture.wikiOrigin}/?character-cards&locale=zh`);
+  const cards = page.getByRole('region', { name: 'Character cards' });
+  const heading = cards.getByRole('heading', { name: '洛挽心', exact: true });
+  await expect(heading).toBeVisible();
+  expect(await heading.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  const affiliation = cards.getByTitle('南梁古国第一青楼醉仙楼及斩仙盟').first();
+  expect(await affiliation.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(1);
+  const shortAffiliation = cards.getByTitle('散修');
+  await expect(shortAffiliation).toBeVisible();
+  expect(await shortAffiliation.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+
+  const longNameCard = cards.getByRole('article').filter({ has: page.getByRole('heading', { name: longCharacterName, exact: true }) });
+  const longName = longNameCard.getByRole('heading');
+  expect(await longName.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(1);
+  const frame = (await longNameCard.boundingBox())!;
+  const nameBounds = (await longName.boundingBox())!;
+  const genderBounds = (await longNameCard.getByLabel('性别：女', { exact: true }).boundingBox())!;
+  expect(nameBounds.x + nameBounds.width).toBeLessThanOrEqual(genderBounds.x);
+  expect(genderBounds.x + genderBounds.width).toBeLessThanOrEqual(frame.x + frame.width);
+  expect(frame.x + frame.width).toBeLessThanOrEqual(360);
+});
+
 for (const [width, name, textSize] of [
   [320, longCharacterName, '100%'],
   [390, '卡斯蒂利亚·哈布斯堡', '125%'],
@@ -49,12 +75,12 @@ for (const app of ['workshop', 'wiki']) {
     await expect(menu).toBeVisible();
     await expect.poll(() => menu.evaluate((node) => node.getAnimations().length)).toBe(0);
 
-    const sort = menu.getByRole('group', { name: app === 'wiki' ? 'Character sort order' : 'Directory sort' });
+    const sort = menu.getByRole('group', { name: app === 'wiki' ? 'Sort order' : 'Sort' });
     expect(await sort.boundingBox()).toMatchObject({ height: 40 });
     if (app === 'workshop') {
       expect(await menu.getByRole('radiogroup', { name: 'Directory scope', exact: true }).boundingBox()).toMatchObject({ height: 40 });
     } else {
-      const toggles = menu.getByRole('group', { name: 'Character quick options' }).getByRole('button');
+      const toggles = menu.getByRole('group', { name: 'Quick options' }).getByRole('button');
       await expect(toggles).toHaveCount(3);
       for (const toggle of await toggles.all()) {
         expect(await toggle.boundingBox()).toMatchObject({ height: 40 });
@@ -124,10 +150,30 @@ test('detail version history supports keyboard selection and unavailable version
   await expect(trigger).toBeFocused();
 });
 
-test('mobile version group folds history without closing its parent menu', async ({ page }) => {
+test('mobile version group matches menu rows and folds history without closing the menu', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${fixture.wikiOrigin}/?locale=zh`);
+  await page.addStyleTag({ content: 'html { font-size: 20px; }' });
   await page.getByRole('button', { name: '打开筛选与设置菜单', exact: true }).click();
-  await page.getByRole('menuitem', { name: /版本/ }).click();
+  const version = page.getByRole('menuitem', { name: /版本/ });
+  const settings = page.getByRole('menuitem', { name: '设置', exact: true });
+  const rowGeometry = async (row: typeof version, label: string) => {
+    const icon = (await row.locator('svg').first().boundingBox())!;
+    const textHeight = await row.getByText(label, { exact: true }).evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().height;
+    });
+    return { iconWidth: icon.width, iconHeight: icon.height, textHeight };
+  };
+  const reference = await rowGeometry(settings, '设置');
+  expect(await rowGeometry(version, '版本')).toEqual({
+    iconWidth: expect.closeTo(reference.iconWidth, 1),
+    iconHeight: expect.closeTo(reference.iconHeight, 1),
+    textHeight: expect.closeTo(reference.textHeight, 1),
+  });
+
+  await version.click();
   await expect(page.getByRole('menuitemradio')).toHaveCount(3);
   const history = page.getByRole('menuitem', { name: /历史版本/ });
   await expect(history).toHaveAttribute('aria-expanded', 'false');

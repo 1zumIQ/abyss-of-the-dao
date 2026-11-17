@@ -4,7 +4,6 @@ import {
   WorkshopIdentityError,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import type {
   WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
@@ -20,18 +19,11 @@ import {
 import {
   createWorkshopReadOnlyRequestIdentity,
   hasWorkshopSession,
-  readWorkshopIdentityCompositionConfig,
-  readWorkshopOperatorRequest,
-  readWorkshopVerifiedSession,
+  resolveWorkshopRequestIdentity,
   type WorkshopReadOnlyRequestIdentity,
+  type WorkshopRequestAdmission,
 } from './read-only-identity';
 
-export {
-  hasWorkshopPrimarySession,
-  hasWorkshopSession,
-  readWorkshopSessionKey,
-} from './read-only-identity';
-export type { WorkshopReadOnlyRequestIdentity } from './read-only-identity';
 
 export type WorkshopRequestIdentity<Transaction> = Readonly<{
   readActor: (
@@ -67,74 +59,44 @@ export type WorkshopCallerLockedRequestIdentity<Transaction> = Readonly<{
 export function createWorkshopRequestIdentity<Transaction>(
   identityService: WorkshopIdentityService<Transaction>,
   operators?: WorkshopOperatorActors<Transaction>,
+  admit?: WorkshopRequestAdmission,
 ): WorkshopRequestIdentity<Transaction>
   & WorkshopCallerLockedRequestIdentity<Transaction>
   & WorkshopReadOnlyRequestIdentity<Transaction> {
-  const readOnlyIdentity = createWorkshopReadOnlyRequestIdentity(identityService, operators);
-  async function readMutationSession(
-    request: Request,
-    environment: Readonly<Record<string, string | undefined>>,
-  ) {
-    const session = await runFailurePhase(
-      'identity_session', () => readWorkshopVerifiedSession(request, environment),
-    );
-    if (!session) {
+  const readOnlyIdentity = createWorkshopReadOnlyRequestIdentity(identityService, operators, admit);
+  async function requireIdentity(request: Request, environment: WorkshopEnvironment) {
+    const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+    if (!actor) {
       throw new WorkshopIdentityError(
         'AUTHENTICATION_REQUIRED',
         'A verified Discord session is required for Workshop mutations',
       );
     }
-    return session;
+    return actor;
   }
   return Object.freeze({
     ...readOnlyIdentity,
 
     async withExistingActor(request, callback, environment = process.env) {
-      const operator = readWorkshopOperatorRequest(request, environment, operators);
-      if (operator) {
-        return operator.operators.withExistingActor(operator.profileId, callback);
-      }
-      const session = await runFailurePhase(
-        'identity_session', () => readWorkshopVerifiedSession(request, environment),
-      );
-      if (!session) return null;
-      return identityService.withExistingActor(
-        session,
-        runFailurePhaseSync(
-          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
-        ),
-        callback,
-      );
+      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+      if (!actor) return null;
+      return actor.kind === 'operator'
+        ? actor.operators.withExistingActor(actor.profileId, callback)
+        : identityService.withExistingActor(actor.session, actor.config, callback);
     },
 
     async withMutationActor(request, mutation, environment = process.env) {
-      const operator = readWorkshopOperatorRequest(request, environment, operators);
-      if (operator) {
-        return operator.operators.withMutationActor(operator.profileId, mutation);
-      }
-      const session = await readMutationSession(request, environment);
-      return identityService.withMutationActor(
-        session,
-        runFailurePhaseSync(
-          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
-        ),
-        mutation,
-      );
+      const actor = await requireIdentity(request, environment);
+      return actor.kind === 'operator'
+        ? actor.operators.withMutationActor(actor.profileId, mutation)
+        : identityService.withMutationActor(actor.session, actor.config, mutation);
     },
 
     async withCallerLockedMutationActor(request, mutation, environment = process.env) {
-      const operator = readWorkshopOperatorRequest(request, environment, operators);
-      if (operator) {
-        return operator.operators.withCallerLockedMutationActor(operator.profileId, mutation);
-      }
-      const session = await readMutationSession(request, environment);
-      return identityService.withCallerLockedMutationActor(
-        session,
-        runFailurePhaseSync(
-          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
-        ),
-        mutation,
-      );
+      const actor = await requireIdentity(request, environment);
+      return actor.kind === 'operator'
+        ? actor.operators.withCallerLockedMutationActor(actor.profileId, mutation)
+        : identityService.withCallerLockedMutationActor(actor.session, actor.config, mutation);
     },
   });
 }

@@ -6,6 +6,8 @@ export type ReviewDecisionAnalysisSubject = Readonly<{
   submissionId: string;
   packageRecordId: string;
   snapshotHash: string;
+  /** Whether the decided snapshot's verified frozen content has a script entry. */
+  containsScript: boolean;
   /** Opaque token of the advisory analysis view the reviewer saw; Review never interprets it. */
   viewToken: string | null;
 }>;

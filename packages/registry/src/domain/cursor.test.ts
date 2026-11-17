@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,
+} from './contracts';
+import {
   decodePackageListCursor,
   decodeRegistryTargetsCursor,
   encodePackageListCursor,

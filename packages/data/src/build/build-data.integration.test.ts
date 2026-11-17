@@ -430,15 +430,6 @@ describe('real data build', () => {
           )).data,
         ]),
       );
-      const fingerprintTuples = PUBLISHED_VERSION_KEYS.flatMap((version) => (
-        [...(indexes.get(version)?.characters ?? [])]
-          .sort((left, right) => left.id - right.id)
-          .map(({ id, name, realmTier }) => [version, id, name, realmTier])
-      ));
-      const expectedFingerprint = createHash('sha256')
-        .update(JSON.stringify(fingerprintTuples))
-        .digest('hex');
-      expect(indexManifest.APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT).toBe(expectedFingerprint);
       for (const version of REGISTERED_VERSION_KEYS) {
         const loaded = datasetIndexCodec.decode(await indexManifest.datasetIndexLoaders[version]());
         expect(loaded.data).toEqual(indexes.get(version));

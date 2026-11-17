@@ -1,21 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   REGISTERED_VERSION_KEYS,
   PUBLISHED_VERSION_KEYS,
-  getCatalogVersionRegistration,
   type ConcreteVersionKey,
-  type PublishedVersionKey,
   VERSION_LABELS,
 } from '@daoyuan/content/versioning';
-import {
-  characterPrimaryPortraitFor,
-  type CharacterData,
-  type CharacterRecord,
-} from '@daoyuan/content/character/domain';
+import { characterPrimaryPortraitFor, type CharacterData } from '@daoyuan/content/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { ManagedImage } from '@daoyuan/content/images';
 import {
   APPLAUSE_CHARACTERS,
@@ -39,7 +33,13 @@ import {
 } from './data-cleaner';
 import {
   loadExtractionConfig,
-} from './extraction-config';
+} from '@daoyuan/data/extraction-config';
+import {
+  getGeneratedAtForSourceFiles,
+  catalogVersionSourceInputs,
+  getImagesPathForVersion,
+  getSourcePathForVersion,
+} from '@daoyuan/data/catalog-sources';
 import { buildFortuneData } from './fortune-extractor';
 import {
   buildCatalogSearchProjection,
@@ -153,86 +153,8 @@ const defaultPaths = createBuildPaths(
 
 type CatalogArtifactData = CharacterData;
 
-export function getSourcePathForVersion(version: ConcreteVersionKey): string {
-  const { sourceFile } = getCatalogVersionRegistration(version);
-  return path.join(packageRoot, sourceFile);
-}
-
 function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
-}
-
-export function getImagesPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(packageRoot, 'data', 'catalog', 'versions', version, 'images.json');
-}
-
-function getSourceDateEpochTimestamp(): Date | undefined {
-  const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;
-  if (!sourceDateEpoch) {
-    return undefined;
-  }
-
-  if (!/^\d+$/.test(sourceDateEpoch)) {
-    throw new Error('SOURCE_DATE_EPOCH must be a non-negative integer epoch timestamp');
-  }
-
-  const timestamp = new Date(Number(sourceDateEpoch) * 1000);
-  if (!Number.isFinite(timestamp.getTime())) {
-    throw new Error('SOURCE_DATE_EPOCH must be a valid epoch timestamp');
-  }
-  return timestamp;
-}
-
-function getGitCommitTimestampForSourceFile(pathname: string, repositoryRoot: string): string | undefined {
-  const git = (...args: string[]) => execFileSync('git', ['-C', repositoryRoot, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  let relativePath = path.relative(repositoryRoot, pathname).replaceAll(path.sep, '/');
-  let revision = 'HEAD';
-  try {
-    for (;;) {
-      // Skip unrelated commits on this parent chain. --follow cannot track
-      // a rename on one merge parent and an edit on another reliably.
-      const [commit, parents = '', timestamp] = git(
-        'log', '-1', '--first-parent', '--no-patch', '--format=%H%x00%P%x00%cI',
-        revision, '--', relativePath,
-      ).trim().split('\0');
-      if (!commit) return undefined;
-
-      let unchangedParent: string | undefined;
-      for (const parent of parents.split(' ').filter(Boolean)) {
-        // Compare the whole trees: restricting the diff to the destination
-        // would hide a rename's source on this particular merge parent.
-        const changes = git(
-          'diff-tree', '-r', '--no-commit-id', '--name-status', '-z',
-          '--find-renames=100%', parent, commit,
-        ).split('\0');
-        let parentPath: string | undefined = relativePath;
-        for (let index = 0; index < changes.length - 1;) {
-          const status = changes[index++]!;
-          const from = changes[index++]!;
-          const to = status.startsWith('R') ? changes[index++]! : from;
-          if (to === relativePath) {
-            parentPath = status === 'R100' ? from : undefined;
-            break;
-          }
-        }
-        if (parentPath !== undefined) {
-          unchangedParent = parent;
-          relativePath = parentPath;
-          break;
-        }
-      }
-      // New content differs from every parent; unchanged content inherits
-      // its parent's history, even when it arrived under another path.
-      if (unchangedParent === undefined) return timestamp;
-      revision = unchangedParent;
-    }
-  } catch {
-    // Missing history uses the explicit epoch fallback below.
-    return undefined;
-  }
 }
 
 function isGitTrackedSourceFile(pathname: string): boolean {
@@ -244,46 +166,6 @@ function isGitTrackedSourceFile(pathname: string): boolean {
   } catch {
     return false;
   }
-}
-
-function hasCompleteGitHistory(repositoryRoot: string): boolean {
-  try {
-    return execFileSync('git', ['-C', repositoryRoot, 'rev-parse', '--is-shallow-repository'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim() === 'false';
-  } catch {
-    return false;
-  }
-}
-
-export function getGeneratedAtForSourceFiles(pathnames: string[], repositoryRoot = monorepoRoot): Date {
-  if (pathnames.length === 0) {
-    throw new Error('At least one source file is required');
-  }
-
-  // A shallow boundary can look like an input's creation commit. Never use
-  // that checkout-dependent timestamp as source provenance.
-  const hasHistory = hasCompleteGitHistory(repositoryRoot);
-  const gitTimestamps = pathnames.map((pathname) => hasHistory
-    ? getGitCommitTimestampForSourceFile(pathname, repositoryRoot)
-    : undefined);
-  if (gitTimestamps.every((timestamp): timestamp is string => Boolean(timestamp))) {
-    return new Date(Math.max(...gitTimestamps.map((timestamp) => Date.parse(timestamp))));
-  }
-
-  const sourceDateEpochTimestamp = getSourceDateEpochTimestamp();
-  if (sourceDateEpochTimestamp) {
-    return sourceDateEpochTimestamp;
-  }
-
-  const missingPaths = pathnames
-    .filter((_, index) => !gitTimestamps[index])
-    .map((pathname) => path.relative(repositoryRoot, pathname))
-    .join(', ');
-  throw new Error(
-    `Cannot determine deterministic generatedAt for ${missingPaths}. Run in a git checkout with full source history or set SOURCE_DATE_EPOCH.`,
-  );
 }
 
 function readOptionalVersionedCharacterOverlay(pathname: string): VersionedCharacterOverlayMap {
@@ -696,43 +578,12 @@ function writeCatalogSearchGeneratedModules(
   );
 }
 
-type FeaturedTopFingerprintCharacter = Pick<CharacterRecord, 'id' | 'name' | 'realmTier'>;
-type FeaturedTopFingerprintDatasets = Record<
-  PublishedVersionKey,
-  { characters: readonly FeaturedTopFingerprintCharacter[] }
->;
-
-function compareFingerprintCharacters(
-  left: FeaturedTopFingerprintCharacter,
-  right: FeaturedTopFingerprintCharacter,
-): number {
-  if (left.id !== right.id) return left.id - right.id;
-  if (left.name !== right.name) return left.name < right.name ? -1 : 1;
-  if (left.realmTier === right.realmTier) return 0;
-  return left.realmTier < right.realmTier ? -1 : 1;
-}
-
-export function buildApplauseFeaturedTopDatasetFingerprint(
-  datasets: FeaturedTopFingerprintDatasets,
-): string {
-  const tuples = PUBLISHED_VERSION_KEYS.flatMap((version) => (
-    [...datasets[version].characters]
-      .sort(compareFingerprintCharacters)
-      .map(({ id, name, realmTier }) => [version, id, name, realmTier] as const)
-  ));
-  return createHash('sha256').update(JSON.stringify(tuples)).digest('hex');
-}
-
 function writeDatasetIndexManifest(
   paths: BuildPaths,
-  datasets: Record<ConcreteVersionKey, CatalogArtifactData>,
 ) {
-  const fingerprint = buildApplauseFeaturedTopDatasetFingerprint(datasets);
   const lines = [
     '// This file is generated by packages/data/src/build/build-data.ts. Do not edit manually.',
     "import type { ConcreteVersionKey } from '@daoyuan/content/versioning';",
-    '',
-    `export const APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT = '${fingerprint}' as const;`,
     '',
     'export const datasetIndexLoaders: Record<ConcreteVersionKey, () => Promise<unknown>> = {',
     ...REGISTERED_VERSION_KEYS.map(
@@ -979,10 +830,7 @@ export type BuildCatalogDataOptions = Readonly<{
  */
 export function catalogTimestampInputs(): string[] {
   return [
-    ...REGISTERED_VERSION_KEYS.map(getSourcePathForVersion),
-    ...REGISTERED_VERSION_KEYS
-      .filter((version) => loadExtractionConfig(version, extractionSettingPath).imageDiscovery === 'images-json')
-      .map(getImagesPathForVersion),
+    ...REGISTERED_VERSION_KEYS.flatMap(catalogVersionSourceInputs),
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
     ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
     ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
@@ -1151,7 +999,7 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     writeCatalogSearchArtifacts(paths, version, searchArtifacts[version]);
   }
 
-  writeDatasetIndexManifest(paths, datasets);
+  writeDatasetIndexManifest(paths);
   writeDatasetManifest(paths, datasets, loreDatasets);
   writeCatalogSearchGeneratedModules(paths, searchArtifacts);
   writeChangelog(paths, datasets);

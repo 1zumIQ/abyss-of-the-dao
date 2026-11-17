@@ -13,9 +13,6 @@ type RegistryReadinessDatabaseRow = Readonly<{
   snapshotEnvironment: 'preview' | 'production';
   snapshotTrustDomain: string;
   snapshotGeneration: string;
-  snapshotIndexPathname: string;
-  snapshotIndexSha256: string;
-  snapshotIndexByteLength: string;
   snapshotStatus: string;
   snapshotDescriptorEnvelope: unknown;
   snapshotDescriptorHash: string | null;
@@ -39,9 +36,6 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
     environment: 'preview' | 'production';
     trustDomain: string;
     generation: string;
-    indexPathname: string;
-    indexSha256: string;
-    indexByteLength: number;
     status: string;
     descriptorEnvelope: unknown;
     descriptorHash: string | null;
@@ -86,9 +80,6 @@ export function createDrizzleRegistryReadinessDatabasePort(
           snapshot.environment as "snapshotEnvironment",
           snapshot.trust_domain as "snapshotTrustDomain",
           snapshot.generation::text as "snapshotGeneration",
-          snapshot.index_pathname as "snapshotIndexPathname",
-          snapshot.index_sha256 as "snapshotIndexSha256",
-          snapshot.index_byte_length::text as "snapshotIndexByteLength",
           snapshot.status as "snapshotStatus",
           snapshot.descriptor_envelope as "snapshotDescriptorEnvelope",
           snapshot.descriptor_hash as "snapshotDescriptorHash",
@@ -106,6 +97,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
         from public.workshop_registry_snapshots as snapshot
         inner join public.workshop_registry_objects as index_object
           on index_object.object_id = snapshot.index_object_id
+          and index_object.environment = snapshot.environment
         where snapshot.environment = ${environment}
           and snapshot.trust_domain = ${environment}
           and ${generation === undefined
@@ -124,9 +116,6 @@ export function createDrizzleRegistryReadinessDatabasePort(
           environment: row.snapshotEnvironment,
           trustDomain: row.snapshotTrustDomain,
           generation: row.snapshotGeneration,
-          indexPathname: row.snapshotIndexPathname,
-          indexSha256: row.snapshotIndexSha256,
-          indexByteLength: Number(row.snapshotIndexByteLength),
           status: row.snapshotStatus,
           descriptorEnvelope: row.snapshotDescriptorEnvelope,
           descriptorHash: row.snapshotDescriptorHash,

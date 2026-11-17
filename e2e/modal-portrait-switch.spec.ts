@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
@@ -36,9 +37,12 @@ async function openTargetModal(
 
 async function readBox(locator: Locator, label: string): Promise<Box> {
   await expect(locator, `${label} should be visible`).toBeVisible();
-  const box = await locator.boundingBox();
-  if (!box) throw new Error(`Missing bounding box for ${label}`);
-  return box;
+  // The optimistic shell hands over to the loaded dialog; read the box once that element is laid out.
+  let box: Box | null = null;
+  await expect.poll(async () => (box = await locator.boundingBox()), {
+    message: `${label} should have a bounding box`,
+  }).not.toBeNull();
+  return box!;
 }
 
 function expectInsideViewport(box: Box, viewport: { width: number; height: number }) {
@@ -117,13 +121,17 @@ async function measurePortraitPaintResponse(
   }));
 }
 
-async function expectPortraitSourceChange(image: Locator, previousSource: string | null) {
-  await expect.poll(() => image.getAttribute('src')).not.toBe(previousSource);
+async function expectPortraitDecoded(image: Locator) {
   await expect.poll(() => image.evaluate((element) => {
     return element instanceof HTMLImageElement
       && element.complete
       && element.naturalWidth > 0;
   })).toBe(true);
+}
+
+async function expectPortraitSourceChange(image: Locator, previousSource: string | null) {
+  await expect.poll(() => image.getAttribute('src')).not.toBe(previousSource);
+  await expectPortraitDecoded(image);
 }
 
 async function tap(page: Page, target: Locator) {
@@ -266,7 +274,7 @@ async function drag(page: Page, start: Locator, target: Locator) {
       type: 'touchMove',
       touchPoints: [{ x, y: (startY + targetY) / 2 }],
     });
-    await page.waitForTimeout(30);
+    await nextFrames(page);
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x, y: targetY }],
@@ -280,7 +288,7 @@ async function drag(page: Page, start: Locator, target: Locator) {
   }
 }
 
-test('mobile portrait selection paints promptly under constrained CPU', async ({
+test('mobile portrait selection paints promptly under constrained CPU', { tag: '@performance-budget' }, async ({
   page,
 }, testInfo) => {
   const dialog = await openTargetModal(page);
@@ -290,12 +298,15 @@ test('mobile portrait selection paints promptly under constrained CPU', async ({
 
   // Decode both endpoints before measuring layout/paint responsiveness. Network
   // variance is a different boundary from the WebView resize regression.
+  const portrait = dialog.getByRole('img', { name: TARGET_NAME });
   await thirdPortrait.click();
   await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-  await page.waitForTimeout(1_500);
+  await expectPortraitDecoded(portrait);
+  await waitForSettledPage(page);
   await firstPortrait.click();
   await expect(firstPortrait).toHaveAttribute('aria-pressed', 'true');
-  await page.waitForTimeout(1_500);
+  await expectPortraitDecoded(portrait);
+  await waitForSettledPage(page);
 
   const session = await page.context().newCDPSession(page);
   const samples: PortraitPaintResponse[] = [];
@@ -304,7 +315,7 @@ test('mobile portrait selection paints promptly under constrained CPU', async ({
     for (const target of [thirdPortrait, firstPortrait, thirdPortrait, firstPortrait]) {
       samples.push(await measurePortraitPaintResponse(target));
       await expect(target).toHaveAttribute('aria-pressed', 'true');
-      await page.waitForTimeout(350);
+      await waitForSettledPage(page);
     }
   } finally {
     await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
@@ -323,28 +334,6 @@ test('mobile portrait selection paints promptly under constrained CPU', async ({
   expect(median(samples.map((sample) => sample.longestFrame))).toBeLessThanOrEqual(60);
   expect(median(samples.map((sample) => sample.longestTask))).toBeLessThanOrEqual(50);
   await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
-});
-
-test('mobile portrait selection updates the image and keeps the dialog in view', async ({
-  page,
-}) => {
-  const dialog = await openTargetModal(page);
-  const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
-  const portraits = portraitGroup.getByRole('button', { name: /^portrait \d+$/ });
-  expect(await portraits.count()).toBeGreaterThan(4);
-
-  const image = dialog.getByRole('img', { name: TARGET_NAME });
-  const initialSource = await image.getAttribute('src');
-  const initialBox = await readBox(dialog, 'initial dialog');
-  await portraits.nth(2).click();
-  await expect(portraits.nth(2)).toHaveAttribute('aria-pressed', 'true');
-  await expectPortraitSourceChange(image, initialSource);
-  await page.waitForTimeout(600);
-  const finalBox = await readBox(dialog, 'resized dialog');
-
-  expect(Math.abs(finalBox.height - initialBox.height)).toBeGreaterThan(1);
-  expectInsideViewport(initialBox, MOBILE_VIEWPORT);
-  expectInsideViewport(finalBox, MOBILE_VIEWPORT);
 });
 
 test('wide modal stays inside the viewport while browser height shrinks', async ({ page }) => {
@@ -382,6 +371,20 @@ test('wide modal stays inside the viewport while browser height shrinks', async 
     .toBe(true);
 });
 
+test('portrait reading keeps both gutters on a short mobile viewport', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const dialog = await openTargetModal(page);
+  const expand = page.getByRole('button', { name: 'Expand details' });
+  await expand.click();
+  await expect(expand).toBeHidden();
+  await page.setViewportSize({ width: 700, height: 320 });
+
+  await expect.poll(() => dialog.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return Math.min(top, innerHeight - bottom);
+  })).toBeGreaterThanOrEqual(11);
+});
+
 test('vertical portrait controls stay usable after collapse and touch drag', async ({ page }) => {
   const dialog = await openTargetModal(page);
   const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
@@ -394,7 +397,7 @@ test('vertical portrait controls stay usable after collapse and touch drag', asy
   await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: "Expand details" }).click();
   await expect(page.getByRole('button', { name: "Expand details" })).toBeHidden();
-  await page.waitForTimeout(900);
+  await waitForSettledPage(page);
 
   await expect(portraitGroup).toBeVisible();
   expectContained(
@@ -456,7 +459,7 @@ test('variant selection resets both portrait index and visible geometry', async 
   await tap(page, secondPortrait);
   await expect(secondPortrait).toHaveAttribute('aria-pressed', 'true');
   await expectPortraitSourceChange(image, initialSource);
-  await page.waitForTimeout(400);
+  await waitForSettledPage(page);
   const nonFirstBox = await readBox(dialog, 'non-first portrait dialog');
   expect(Math.abs(nonFirstBox.height - initialBox.height)).toBeGreaterThan(1);
 
@@ -466,7 +469,7 @@ test('variant selection resets both portrait index and visible geometry', async 
   await tap(page, variant);
   await expect(variant).not.toHaveAttribute('aria-checked', initialVariant ?? 'false');
   await expectPortraitSourceChange(image, portraitSource);
-  await page.waitForTimeout(400);
+  await waitForSettledPage(page);
   const variantBox = await readBox(dialog, 'variant first portrait dialog');
 
   expect(Math.abs(variantBox.height - nonFirstBox.height)).toBeGreaterThan(1);

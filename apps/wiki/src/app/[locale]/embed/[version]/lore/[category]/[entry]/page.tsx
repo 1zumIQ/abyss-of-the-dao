@@ -4,7 +4,8 @@ import { LoreModalShell } from '@/features/modal/lore/LoreModalShell';
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import { getModalLoreRouteData } from '@/features/modal/queries/lore-projection';
-import { wikiCatalog } from '@/platform/catalog';
+import { notFoundOutsideRouteDomain, wikiCatalog } from '@/platform/catalog';
+import { resolveLoreCategory } from '@/shared/catalog/lore-reads';
 
 type LoreEmbedPageParams = {
   version: string;
@@ -16,17 +17,18 @@ type LoreEmbedPageProps = {
   params: Promise<LoreEmbedPageParams>;
 };
 
+// Entries render on demand; the embed version layout rejects unknown
+// versions, and an unknown entry is a stored 404.
 export const dynamic = 'force-static';
-export const revalidate = false;
-
-export async function generateStaticParams() {
-  return wikiCatalog.getAllLoreEntryRouteParams();
-}
+// Catalog content: refreshed on catalog change, see "Page refresh" in
+// docs/architecture/wiki-datasets-and-workshop-publishing.md.
+export const revalidate = 31_536_000;
 
 export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
   const { version: rawVersion, category: rawCategory, entry: rawEntry } = await params;
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
+  if (!resolveLoreCategory(rawCategory)) notFoundOutsideRouteDomain();
 
   const data = await getModalLoreRouteData(wikiCatalog, version, rawCategory, rawEntry);
   if (!data) notFound();
@@ -39,8 +41,7 @@ export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
   return (
     <EmbedModalBridge canonicalPath={canonicalPath}>
       <LoreModalShell
-        version={version}
-        entry={data.entry}
+        source={{ kind: 'builtin', version, entry: data.entry }}
         loreEntries={data.loreEntries}
         characterLinks={data.characterLinks}
         surface="embed"

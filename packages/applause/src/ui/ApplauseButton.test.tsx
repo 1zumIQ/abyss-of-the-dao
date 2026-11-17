@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { ApplauseStore, type ApplauseClientEnvironment } from '@daoyuan/applause/client/store';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
+import type { ApplauseClientEnvironment } from '@daoyuan/applause/client/store-contract';
 import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   applausePostRequestCodec,
@@ -156,14 +157,16 @@ function createTimedWeeklyStore(): {
     const asOf = new Date(wallStart + mono).toISOString();
     const weekId = getBeijingPeriods(new Date(asOf)).week;
     return new Response(JSON.stringify({
-      schemaVersion: 1,
-      asOf,
-      timezone: 'Asia/Shanghai',
-      periods: { week: weekId },
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
-        characterId: character.characterId,
-        week: index === 0 ? 10 : 0,
-      })),
+      schemaVersion: 3,
+      data: {
+        asOf,
+        timezone: 'Asia/Shanghai',
+        periods: { week: weekId },
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+          characterId: character.characterId,
+          week: index === 0 ? 10 : 0,
+        })),
+      },
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -206,7 +209,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: "Applaud 林若悠" });
-    expect(button).toHaveAccessibleDescription(/hold for continuous applause.*Space or Enter/i);
+    expect(button).toHaveAccessibleDescription(/Hold \(or Space\/Enter\) for continuous applause/i);
     expect(button.textContent).toBe('');
 
     fireEvent.click(button);
@@ -614,7 +617,7 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
     });
-    expect(screen.getByText("Applause could not be confirmed and may not have been counted")).toBeInTheDocument();
+    expect(screen.getByText("Applause unconfirmed; it may not have counted")).toBeInTheDocument();
   });
 
   it('keeps only the actually clicked instance open while sharing the count', async () => {
@@ -679,7 +682,7 @@ describe('ApplauseButton', () => {
       expect(feedback()).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(350));
-      expect(screen.getByText("1 applause in this session; confirming the weekly total")).toBeInTheDocument();
+      expect(screen.getByText("1 applause this session; confirming weekly total")).toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(1_150));
       expect(feedback()).not.toBeInTheDocument();

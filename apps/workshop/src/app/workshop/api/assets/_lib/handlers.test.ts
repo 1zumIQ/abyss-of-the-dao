@@ -20,7 +20,8 @@ import type {
 import type {
   WorkshopImageUploadOperations,
 } from '@daoyuan/assets/server/upload-operations';
-import type { SanitizedWorkshopFailure, WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
+import type { WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import {
   installWorkshopFailureReporter,
@@ -689,13 +690,14 @@ describe('Workshop asset HTTP handlers', () => {
       getRequestService: () => serviceWith({ getDraftAssetPreview }),
       environment,
     });
+    const contentVersion = 'c'.repeat(64);
     const request = new Request(
-      `${publicSiteOrigin}/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
+      `${publicSiteOrigin}/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`,
     );
 
     const response = await handlers.getDraftAssetPreview(
       request,
-      Promise.resolve({ draftId, assetId }),
+      Promise.resolve({ draftId, assetId, contentVersion }),
     );
 
     expect(response.status).toBe(200);
@@ -711,13 +713,55 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.headers.get('etag')).toBe('"asset-etag"');
     expect(getDraftAssetPreview).toHaveBeenCalledWith(
       request,
-      { schemaVersion: 1, data: { draftId, assetId } },
+      { schemaVersion: 1, data: { draftId, assetId, contentVersion } },
       environment,
     );
     const serializedHeaders = JSON.stringify(Object.fromEntries(response.headers));
     expect(serializedHeaders).not.toContain(privateObjectId);
     expect(serializedHeaders).not.toContain('pathname');
     expect(serializedHeaders).not.toContain('sha256');
+  });
+
+  it('answers 404 without caching when the Draft asset preview version is malformed', async () => {
+    const getDraftAssetPreview = vi.fn<WorkshopImageAssetTestOperations['getDraftAssetPreview']>();
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({ getDraftAssetPreview }),
+      environment,
+    });
+    const contentVersion = 'not-a-hash';
+
+    const response = await handlers.getDraftAssetPreview(
+      new Request(
+        `${publicSiteOrigin}/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`,
+      ),
+      Promise.resolve({ draftId, assetId, contentVersion }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(getDraftAssetPreview).not.toHaveBeenCalled();
+    expect(response.headers.get('cache-control') ?? '').not.toContain('immutable');
+  });
+
+  it('answers 404 without caching when the operation reports another version', async () => {
+    const getDraftAssetPreview = vi.fn<WorkshopImageAssetTestOperations['getDraftAssetPreview']>(async () => {
+      throw new WorkshopImageError('ASSET_NOT_FOUND', 'x');
+    });
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({ getDraftAssetPreview }),
+      environment,
+    });
+    const contentVersion = '0'.repeat(64);
+
+    const response = await handlers.getDraftAssetPreview(
+      new Request(
+        `${publicSiteOrigin}/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`,
+      ),
+      Promise.resolve({ draftId, assetId, contentVersion }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(getDraftAssetPreview).toHaveBeenCalledOnce();
+    expect(response.headers.get('cache-control') ?? '').not.toContain('immutable');
   });
 
   it('maps domain failures to stable no-store envelopes without returning error details', async () => {

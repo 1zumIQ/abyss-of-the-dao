@@ -10,7 +10,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
@@ -28,6 +27,7 @@ import {
 
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 import { containedArtifactPath } from '@daoyuan/workers-builds/artifact';
+import { readWranglerSource, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 
 import {
   cloudflareRuntimeVariableNames,
@@ -107,14 +107,27 @@ const sourceWranglerQueueSchema = z.looseObject({
 
 const SCRIPT_REVIEW_SANDBOX_CLASS = 'WorkshopScriptReviewSandbox';
 
-/** Containers whose images Wrangler builds from Dockerfiles beside the App. */
+/**
+ * A container image is either published already and pinned by digest, which a
+ * deployment only references, or a Dockerfile beside the App that Wrangler
+ * builds with Docker while deploying.
+ */
+const dockerfileContainerImageSchema = z.looseObject({ dockerfile: z.string(), build_context: z.string().optional() });
+const generatedContainerImageSchema = z.union([
+  dockerfileContainerImageSchema,
+  z.looseObject({ image: z.string() }),
+]);
+
+function isDockerfileContainerImage(
+  image: z.infer<typeof generatedContainerImageSchema>,
+): image is z.infer<typeof dockerfileContainerImageSchema> {
+  return typeof image.dockerfile === 'string';
+}
+
 const generatedContainersSchema = z.array(z.looseObject({
   name: z.string(),
   class_name: z.string().optional(),
-  images: z.record(z.string(), z.looseObject({
-    dockerfile: z.string(),
-    build_context: z.string().optional(),
-  })).optional(),
+  images: z.record(z.string(), generatedContainerImageSchema).optional(),
 }));
 
 const generatedWranglerConfigSchema = z.looseObject({
@@ -181,12 +194,6 @@ export {
   parseCloudflareDeploymentInput,
 };
 
-function expectedWorkerName(target: WorkshopDeploymentTarget): string {
-  return target === 'production'
-    ? 'daoyuan-workshop'
-    : 'daoyuan-workshop-preview';
-}
-
 function hasDevelopmentQueueVariables(config: GeneratedWranglerConfig): boolean {
   return [
     WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
@@ -216,27 +223,14 @@ function comparableQueues(queues: z.output<typeof generatedQueuesSchema>) {
   };
 }
 
-async function assertCloudflareDeploymentQueues(
-  projectRoot: string,
+function assertCloudflareDeploymentQueues(
+  source: unknown,
   config: GeneratedWranglerConfig,
   target: WorkshopDeploymentTarget,
-): Promise<void> {
+): void {
   const queues = config.queues;
-  const consumers = queues?.consumers;
-  if (
-    queues === undefined
-    || consumers === undefined
-  ) {
+  if (!queues?.consumers) {
     throw new Error('Generated Cloudflare Workshop Queue configuration is invalid');
-  }
-  let source: unknown;
-  try {
-    source = parseJsonc(await readFile(resolve(projectRoot, 'wrangler.jsonc'), 'utf8'));
-  } catch (error) {
-    throw new Error(
-      'Cloudflare Workshop source Queue configuration is unavailable',
-      { cause: error },
-    );
   }
   const parsed = sourceWranglerQueueSchema.safeParse(source);
   if (
@@ -313,11 +307,11 @@ export function materializeCloudflareDeploymentConfig(
       containers: generatedConfig.containers.map((container) => ({
         ...container,
         ...(container.images === undefined ? {} : {
-          images: Object.fromEntries(Object.entries(container.images).map(([name, image]) => [name, {
+          images: Object.fromEntries(Object.entries(container.images).map(([name, image]) => [name, isDockerfileContainerImage(image) ? {
             ...image,
             dockerfile: resolve(serverRoot, image.dockerfile),
             ...(image.build_context === undefined ? {} : { build_context: resolve(serverRoot, image.build_context) }),
-          }])),
+          } : image])),
         }),
       })),
     }),
@@ -591,15 +585,16 @@ export async function assertCloudflareDeploymentArtifact(
     ?.app_id !== expectedFlagshipAppId) {
     throw new Error('Generated Cloudflare Workshop Flagship binding does not match the selected environment');
   }
+  const source = readWranglerSource(projectRoot);
   if (
-    config.name !== expectedWorkerName(target)
+    config.name !== wranglerWorkerName(source, target)
     || config.vars.DAOYUAN_ENVIRONMENT !== target
     || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
     || hasDevelopmentQueueVariables(config)
   ) {
     throw new Error('Generated Cloudflare Workshop configuration targets another selection');
   }
-  await assertCloudflareDeploymentQueues(projectRoot, config, target);
+  assertCloudflareDeploymentQueues(source, config, target);
   assertScriptReviewSandbox(config);
   assertScriptReviewClassifier(config);
   await assertCloudflareArtifactFiles(projectRoot, config);
@@ -611,7 +606,7 @@ export async function assertCloudflareDevelopmentArtifact(
 ): Promise<GeneratedWranglerConfig> {
   const config = await readCloudflareArtifactConfig(projectRoot);
   if (
-    config.name !== 'daoyuan-workshop-local'
+    config.name !== wranglerWorkerName(readWranglerSource(projectRoot), '')
     || config.vars.DAOYUAN_ENVIRONMENT !== 'development'
     || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
     || config.images.remote !== true
@@ -688,13 +683,17 @@ async function assertCloudflareArtifactFiles(
     config.assets.directory,
     'assets',
   );
-  // Container images build from App sources, outside the build output.
-  const imagePaths = (config.containers ?? []).flatMap(({ images }) => Object.values(images ?? {}).flatMap((image) => [
-    assertArtifactPath(serverRoot, projectRoot, image.dockerfile, 'container Dockerfile'),
-    ...(image.build_context === undefined
-      ? []
-      : [assertArtifactPath(serverRoot, projectRoot, image.build_context, 'container build context')]),
-  ]));
+  // Dockerfile images build from App sources, outside the build output; a pinned image has no files.
+  const imagePaths = (config.containers ?? []).flatMap(({ images }) => Object.values(images ?? {}).flatMap((image) => (
+    isDockerfileContainerImage(image)
+      ? [
+          assertArtifactPath(serverRoot, projectRoot, image.dockerfile, 'container Dockerfile'),
+          ...(image.build_context === undefined
+            ? []
+            : [assertArtifactPath(serverRoot, projectRoot, image.build_context, 'container build context')]),
+        ]
+      : []
+  )));
   try {
     await Promise.all([
       access(mainPath, constants.R_OK),

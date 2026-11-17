@@ -1,19 +1,28 @@
 import 'server-only';
 
-import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
-import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
-import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import {
+  WorkshopAuthoringReadModelError,
+  encodeAuthoringReadResponse,
+  projectWorkshopAuthoringReadModelError,
+} from '@daoyuan/editor/authoring/server/read-model';
+import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { z } from 'zod';
+import { workshopEncodedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
 import {
+  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   workshopAuthoringHttpError,
   workshopAuthoringHttpFailure,
 } from './http';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
   hasNoQueryParameters,
   hasNoRequestBody,
@@ -22,6 +31,21 @@ import {
 
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
+
+/**
+ * Sends a read model its query already validated: serialized once and bounded
+ * by exactly those bytes, without parsing it again.
+ */
+export function workshopAuthoringReadResponse<Data>(
+  section: string,
+  data: Data,
+  schemaVersion: number = WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
+): Response {
+  return workshopEncodedBrowserJsonResponse(
+    encodeAuthoringReadResponse(section, { schemaVersion, data }),
+    { headers: WORKSHOP_API_NO_STORE_HEADERS },
+  );
+}
 
 export function preflightAuthoringRead(
   request: Request,
@@ -76,8 +100,6 @@ export type WorkshopDraftViewHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
 }>;
 
-const draftViewParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
-
 /** Reads one derived Draft view; failures outside its own errors are unavailable, never identity-specific. */
 export async function readDraftView<Result>(
   request: Request,
@@ -109,7 +131,7 @@ export async function readDraftView<Result>(
       request,
     );
   }
-  const parsed = draftViewParametersSchema.safeParse(rawParameters);
+  const parsed = workshopDraftLocatorSchema.safeParse(rawParameters);
   if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
 
   try {

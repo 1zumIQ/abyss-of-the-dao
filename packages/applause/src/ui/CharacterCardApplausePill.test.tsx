@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ApplauseStore, type ApplauseClientEnvironment } from '@daoyuan/applause/client/store';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
+import type { ApplauseClientEnvironment } from '@daoyuan/applause/client/store-contract';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
@@ -16,33 +17,37 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
   const periods = getBeijingPeriods(new Date(asOf));
   const weekId = periods.week;
   const weeklyResponse = {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods: { week: weekId },
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-      characterId: character.characterId,
-      week: character.characterId === rankedCharacterId ? 10 : 0,
-    })),
+    schemaVersion: 3,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods: { week: weekId },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
+        characterId: character.characterId,
+        week: character.characterId === rankedCharacterId ? 10 : 0,
+      })),
+    },
   };
   const fullResponse = {
-    schemaVersion: 1,
-    asOf,
-    timezone: 'Asia/Shanghai',
-    periods,
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => {
-      const ranked = character.characterId === rankedCharacterId;
-      return {
-        characterId: character.characterId,
-        counts: {
-          day: ranked ? 1 : 0,
-          week: ranked ? 10 : 0,
-          month: ranked ? 100 : 0,
-          year: ranked ? 1_000 : 0,
-          total: ranked ? 10_000 : 0,
-        },
-      };
-    }),
+    schemaVersion: 3,
+    data: {
+      asOf,
+      timezone: 'Asia/Shanghai',
+      periods,
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => {
+        const ranked = character.characterId === rankedCharacterId;
+        return {
+          characterId: character.characterId,
+          counts: {
+            day: ranked ? 1 : 0,
+            week: ranked ? 10 : 0,
+            month: ranked ? 100 : 0,
+            year: ranked ? 1_000 : 0,
+            total: ranked ? 10_000 : 0,
+          },
+        };
+      }),
+    },
   };
   const env: ApplauseClientEnvironment = {
     fetch: vi.fn(async (input) => {
@@ -78,7 +83,7 @@ describe('CharacterCardApplausePill', () => {
 
     expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
     expect(screen.getByRole('button', {
-      name: `View popularity statistics for ${character.name}, this week: Rank 1`,
+      name: `View ${character.name} popularity, this week: Rank 1`,
     })).toBeInTheDocument();
   });
 
@@ -98,17 +103,17 @@ describe('CharacterCardApplausePill', () => {
     );
 
     const statsButton = await screen.findByRole('button', {
-      name: `View popularity statistics for ${character.name}, this week: Rank 1`,
+      name: `View ${character.name} popularity, this week: Rank 1`,
     });
     fireEvent.click(statsButton);
 
     await screen.findByRole('dialog', {
-      name: `${character.name} popularity statistics`,
+      name: `${character.name} popularity`,
     });
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', {
-      name: `${character.name} popularity statistics`,
+      name: `${character.name} popularity`,
     })).not.toBeInTheDocument();
     expect(statsButton).toHaveFocus();
   });
@@ -129,6 +134,6 @@ describe('CharacterCardApplausePill', () => {
     );
 
     expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /View popularity statistics for .*/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^View .* popularity, this week:/ })).not.toBeInTheDocument();
   });
 });

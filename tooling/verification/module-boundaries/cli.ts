@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { moduleBoundaryConfig } from './config';
-import { buildImportGraph } from './graph';
+import { buildImportGraph } from '@daoyuan/build-analysis/import-graph';
 import { evaluateModuleBoundaries } from './rules';
 
 const monorepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -23,7 +23,8 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/blob/src',
   'packages/assets/src',
   'packages/validation/src',
-  'packages/workflow-dispatch/src',
+  'packages/agent-runtime/src',
+  'packages/wiki-authoring/src',
   'packages/registry/src',
   'packages/review/src',
   'packages/script-review/src',
@@ -51,6 +52,8 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/monitoring/src',
   'packages/notifications/src',
   'packages/cloudflare-waf/src',
+  'tooling/app-manifest/src',
+  'tooling/build-analysis/src',
   'tooling/cli/src',
   'tooling/daoyuan-ops-cli/src',
   'tooling/response-store/src',

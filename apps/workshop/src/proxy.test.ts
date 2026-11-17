@@ -11,7 +11,8 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 
 const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
@@ -191,7 +192,7 @@ describe('Workshop hidden locale routing', () => {
   });
 
   it.each(['allowed', 'denied'] as const)('canonicalizes direct internal URLs after checking %s access with the public pathname', async (kind) => {
-    const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag' } : { kind });
+    const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag', session: null } : { kind });
     const response = await gate.proxy(workshopRequest('/workshop/zh/create?type=mod', {
       headers: { Cookie: 'daoyuan.locale=en; __Host-daoyuan-session=session' },
     }));
@@ -215,6 +216,45 @@ describe('Workshop hidden locale routing', () => {
     expect(destination.pathname).toBe('/workshop/zh/embed/access-gate/unauthenticated');
     expect(destination.searchParams.get('returnTo')).toBe('/workshop/embed/private?theme=dark');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('opens an admitted Draft editor document at its basic section before rendering', async () => {
+    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag', session: null });
+    const response = await gate.proxy(workshopRequest('/workshop/drafts/draft%2Did?from=dashboard', {
+      headers: { 'Accept-Language': 'zh' },
+    }));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id/basic');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('opens a Draft editor through an explicit locale URL after saving the locale', async () => {
+    const gate = localizedProxy({ kind: 'allowed', source: 'access-flag', session: null });
+    const saved = await gate.proxy(workshopRequest('/workshop/zh/drafts/draft-id'));
+
+    expect(saved.status).toBe(307);
+    expect(saved.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id');
+    expect(saved.headers.get('set-cookie')).toContain('daoyuan.locale=zh');
+
+    const opened = await gate.proxy(workshopRequest('/workshop/drafts/draft-id', {
+      headers: { Cookie: 'daoyuan.locale=zh' },
+    }));
+    expect(opened.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id/basic');
+  });
+
+  it.each([
+    ['an RSC navigation', { kind: 'allowed', source: 'access-flag', session: null }, { Accept: 'text/x-component', RSC: '1' }, '/workshop/zh/drafts/draft-id'],
+    ['a rejected document', { kind: 'unauthenticated' }, {}, '/workshop/zh/access-gate/preparing'],
+  ] as const)('leaves %s of the Draft editor index to the page', async (_name, result, headers, expected) => {
+    const gate = localizedProxy(result);
+    const response = await gate.proxy(workshopRequest('/workshop/drafts/draft-id', {
+      headers: { 'Accept-Language': 'zh', ...headers },
+    }));
+
+    expect(response.headers.get('location')).toBeNull();
+    expect(new URL(getRewrittenUrl(response)!).pathname).toBe(expected);
   });
 
   it('keeps disabled internal URLs terminal before a canonical redirect', async () => {
@@ -253,7 +293,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages', false],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, false],
+    [REGISTRY_DISCOVERY_PATH_V1, false],
     ['/workshop-static/chunks/app.js', false],
     ['/_next/static/chunks/app.js', false],
     ['/api/auth/discord', false],
@@ -274,9 +314,9 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD', 'registry-artifact-consumer'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'POST', 'user'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'registry-public-read'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'HEAD', 'registry-public-read'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'POST', 'user'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'GET', 'registry-public-read'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'HEAD', 'registry-public-read'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'POST', 'user'],
     [WORKSHOP_HEALTHZ_PATH, 'GET', 'monitoring-machine'],
     [`${WORKSHOP_HEALTHZ_PATH}/extra`, 'GET', 'user'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
@@ -334,7 +374,7 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'GET'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, 'GET'],
@@ -354,7 +394,7 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     ['/workshop', 'GET'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
+    [REGISTRY_DISCOVERY_PATH_V1, 'GET'],
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
@@ -506,23 +546,43 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.headers.get('retry-after')).toBe(retryAfter);
   });
 
-  it('adds deployment gate headers without forwarding authority', async () => {
+  it('adds visibility headers without forwarding authority or setting cache policy', async () => {
     const gate = accessProxy({
       kind: 'allowed',
       source: 'access-flag',
+      session: null,
     });
 
     const response = await gate.proxy(workshopRequest('/workshop/api/admin'));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull();
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
     expect([...response.headers.keys()].filter((name) => (
       /principal|access-granted|discord|subject/u.test(name)
     ))).toEqual([]);
+  });
+
+  it.each([
+    [`/workshop/api/drafts/draft-id/assets/asset-id/preview/${'a'.repeat(64)}`, 'GET'],
+    ['/workshop/api/assets/private/01890d57-02d8-7cc1-98a1-123456789abe', 'GET'],
+    ['/workshop/api/registry/dymod-keys', 'GET'],
+    ['/workshop/api/registry/dymod-keys', 'HEAD'],
+  ])('leaves %s %s cache policy to its handler after admission', async (path, method) => {
+    const allowed = accessProxy({ kind: 'allowed', source: 'access-flag', session: null });
+    const admitted = await allowed.proxy(workshopRequest(path, { method }));
+    expect(allowed.readAccess).toHaveBeenCalledOnce();
+    expect(admitted.headers.get('x-middleware-next')).toBe('1');
+    expect(admitted.headers.get('cloudflare-cdn-cache-control')).toBeNull();
+
+    const denied = await accessProxy({ kind: 'denied' }).proxy(workshopRequest(path, { method }));
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get('cache-control')).toBe('private, no-store');
+    expect(denied.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   });
 
   it('does not expose the verified targeting subject in a rejected response', async () => {
@@ -801,6 +861,7 @@ describe('anonymous published Registry reads', () => {
     ...['readme', 'readme/raw', 'entries', 'assets', 'relations'].map((part) => `${releasePath}/${part}`),
     publisherPath, `${publisherPath}/packages`, '/workshop/api/registry/targets',
     '/workshop/api/registry/downloads/rankings', '/workshop/api/registry/downloads/counts', `${packagePath}/downloads`,
+    `${packagePath}/wiki`,
   ];
   it.each(publicPaths)('allows %s to reach its public handler without middleware cache veto', (pathname) => {
     for (const method of ['GET', 'HEAD']) {
@@ -811,6 +872,7 @@ describe('anonymous published Registry reads', () => {
   });
   it.each([
     `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
+    `${packagePath}/wiki/private`,
     `${publisherPath}/packages/private`, '/workshop/api/registry/targets/private',
     '/workshop/api/registry/opening-directory/private', '/workshop/api/registry/dymod-keys',
     '/workshop/api/registry', '/workshop/api/registry/downloads', '/workshop/api/registry/publishers',

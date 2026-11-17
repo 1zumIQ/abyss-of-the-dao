@@ -12,6 +12,11 @@ vi.mock('@/features/rankings/rankings-board', () => ({
   enumerateWeeklyBoardParams: enumerateWeeklyBoardParamsMock,
 }));
 
+// The frame is the header, shell and chrome around the page's own content.
+vi.mock('./_components/period-board', () => ({
+  RankingsRouteFrame: ({ children }: { children: unknown }) => children,
+}));
+
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({ redirect: redirectMock });
@@ -44,6 +49,6 @@ describe('applause rankings landing page', () => {
     const markup = await renderToString(await ApplauseRankingsLandingPage());
 
     expect(redirectMock).not.toHaveBeenCalled();
-    expect(markup).toContain('Rankings data is currently unavailable');
+    expect(markup).toContain('Rankings unavailable');
   });
 });

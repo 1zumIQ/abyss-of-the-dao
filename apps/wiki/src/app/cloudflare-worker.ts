@@ -5,7 +5,7 @@ import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 
 import {
   rejectDirectCatalogSearchAssetRequest,
-} from '#wiki/provider/catalog-search';
+} from '@/platform/providers/catalog-search-assets';
 import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';
@@ -21,11 +21,44 @@ import {
   wikiCloudflareSentryOptions,
 } from '#wiki/provider/observability';
 import {
+  WikiCatalogPointer,
+  wikiCatalogPointer,
+} from '@/platform/providers/cloudflare/catalog-pointer';
+import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
+import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
+import { serveNegotiatedMarkdown } from '@/platform/providers/cloudflare/negotiated-markdown';
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/platform/applause';
+import { serveCatalogRequest } from '@/platform/catalog/unavailable';
+import {
+  WIKI_PAGE_REFRESH_ROUTE_PATH,
+  WIKI_PAGE_REFRESH_TOKEN_HEADER,
+  wikiPageRefreshTargetSchema,
+  wikiPageRefreshToken,
+} from '@/platform/catalog/page-refresh-target';
+
+export { WikiCatalogPointer };
+
+/** Routes only this Worker's own entrypoints dispatch to. */
+const INTERNAL_ROUTE_PREFIX = '/api/internal/';
+const WIKI_INTERNAL_ORIGIN = 'https://wiki.internal';
+
+/**
+ * Whether a public request names an internal route, as the framework will
+ * match it: it decodes each segment first, so `/api/%69nternal/...` is one.
+ * An undecodable path is treated as one too.
+ */
+function namesInternalRoute(request: Request): boolean {
+  const { pathname } = new URL(request.url);
+  try {
+    return decodeURIComponent(pathname).replace(/\/{2,}/gu, '/').startsWith(INTERNAL_ROUTE_PREFIX);
+  } catch {
+    return true;
+  }
+}
 
 // Image failures run in this entrypoint's own invocation, so it needs its own client.
 export const WikiImageBinding = Sentry.withSentry(
@@ -38,8 +71,53 @@ export const WikiImageBinding = Sentry.withSentry(
   },
 );
 
+/**
+ * The catalog pointer as the Workshop's publication Workflow calls it over
+ * its service binding: the pointer it reads before projecting and the
+ * compare-and-set that publishes a catalog. Every prototype member is
+ * callable over RPC, so this exposes these two and nothing else.
+ */
+export class WikiCatalogPointerBinding extends WorkerEntrypoint<CloudflareEnv> {
+  read(): Promise<string | null> {
+    return wikiCatalogPointer(this.env.WIKI_CATALOG_POINTER).read();
+  }
+
+  advance(request: string): Promise<string> {
+    return wikiCatalogPointer(this.env.WIKI_CATALOG_POINTER).advance(request);
+  }
+}
+
+/**
+ * Purges the stored pages of a refresh target, which only the catalog pointer
+ * Durable Object sends. It runs the internal route through the framework so
+ * the purge has a request context, and settles once the route reports the
+ * purge complete.
+ */
+export class WikiPageRefresh extends WorkerEntrypoint<CloudflareEnv> {
+  async refresh(target: string): Promise<void> {
+    const body = JSON.stringify(wikiPageRefreshTargetSchema.parse(JSON.parse(target)));
+    const request = new Request(new URL(WIKI_PAGE_REFRESH_ROUTE_PATH, WIKI_INTERNAL_ORIGIN), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [WIKI_PAGE_REFRESH_TOKEN_HEADER]: wikiPageRefreshToken(),
+      },
+      body,
+      redirect: 'manual',
+    });
+    const response = await serveCatalogRequest(request, () => handler.fetch(request, this.env, this.ctx));
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status !== 204) throw new Error(`The Wiki page refresh returned HTTP ${response.status}`);
+  }
+}
+
 const wikiCloudflareHandler = {
   async fetch(request, environment, context) {
+    if (namesInternalRoute(request)) {
+      return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const ingressResponse = await checkApplauseIngress(request, environment);
+    if (ingressResponse) return ingressResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
@@ -66,7 +144,13 @@ const wikiCloudflareHandler = {
       return response;
     }
     // Request-error reports state the response progress and downstream cancellation.
-    return runObservedRequest(async () => handler.fetch(normalizeModalRscRequest(request), environment, context));
+    // Each framework request pins one published catalog for its whole render,
+    // and unusable published bytes answer an uncached, retryable 503.
+    return runObservedRequest(async () => serveCatalogRequest(request, async () => {
+      const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
+      return await serveNegotiatedMarkdown(request, dispatch)
+        ?? dispatch(normalizeModalRscRequest(request));
+    }));
   },
 
   async scheduled(controller, environment, context) {
@@ -75,7 +159,7 @@ const wikiCloudflareHandler = {
     // through the real fetch handler so the route runs with a request
     // context (edge purge included).
     await dispatchWeeklyCronRevalidation(
-      async (request) => handler.fetch(request, environment, context),
+      async (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
       {
         scheduledTime: controller.scheduledTime,
         log(record) {

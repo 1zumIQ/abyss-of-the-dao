@@ -34,7 +34,7 @@ vi.mock("@/features/modal/loading/ModalLoadingStates", () => ({
 vi.mock("./CharacterModalShell", async () => {
   const { SearchHighlightedText } = await import("@/shared/search/SearchHighlight");
   return {
-    CharacterModalShell: ({ character }: { character: { name: string } }) => (
+    CharacterModalShell: ({ entry: { character } }: { entry: { character: { name: string } } }) => (
       <div role="dialog" aria-label={character.name}>
         Character details
         <SearchHighlightedText text={character.name} />
@@ -133,9 +133,9 @@ describe('modal character static asset route view', () => {
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
     // A 404 shows that the asset is missing, not that it is older.
-    expect(screen.getByRole('alert')).toHaveTextContent('These details were not found at the address this page expected.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Details not found.');
     expect(screen.getByRole('alert')).not.toHaveTextContent(/older/u);
-    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(characterMutate).not.toHaveBeenCalled();
     expect(linksMutate).not.toHaveBeenCalled();
@@ -155,6 +155,23 @@ describe('modal character static asset route view', () => {
     });
   });
 
+  it('refreshes the current route for a published asset whose pinned revision is gone', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const pinned = `/api/v1/catalog/modal/links/${'b'.repeat(64)}/v53.${digest}.json`;
+    useWikiCatalogAssetDataMock
+      .mockReturnValueOnce({ data: undefined, error: undefined, mutate: characterMutate })
+      .mockReturnValueOnce({ data: undefined, error: catalogDataError('http', 410), mutate: linksMutate });
+    render(<ModalCharacterRouteView
+      version="v53"
+      data={{ ...foundData, linksAsset: { pathname: pinned, identity } }}
+    />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Details not found.');
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
+    expect(refreshMock).toHaveBeenCalledOnce();
+    expect(linksMutate).not.toHaveBeenCalled();
+  });
+
   it('retries both resources for other failures and preserves links diagnostics', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -167,7 +184,7 @@ describe('modal character static asset route view', () => {
       });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
+    fireEvent.click(screen.getByRole('button', { name: "Reload" }));
     expect(characterMutate).toHaveBeenCalledOnce();
     expect(linksMutate).toHaveBeenCalledOnce();
     expect(refreshMock).not.toHaveBeenCalled();
@@ -196,8 +213,10 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('The details that arrived could not be read. Try again later.');
-    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn\'t read the details. Try again later.');
+    // Diagnostics sit below the panel's actions, in the shared disclosure.
+    fireEvent.click(screen.getByText('Diagnostics'));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const report = String(writeText.mock.calls[0]?.[0]);
     expect(report).toContain('Operation: catalog_asset_read');
@@ -232,13 +251,13 @@ describe('modal character static asset route view', () => {
         mutate: linksMutate,
       });
 
-    const { container } = render(
+    render(
       <ModalInteractionProvider initialState={{ backgroundSearch: '?q=%E6%9E%97' }}>
         <ModalCharacterRouteView version="v53" data={foundData} />
       </ModalInteractionProvider>,
     );
 
-    expect(container.querySelector('mark')).toHaveTextContent('林');
+    expect(screen.getByRole('mark')).toHaveTextContent('林');
     expect(window.location.search).toBe('');
   });
 });

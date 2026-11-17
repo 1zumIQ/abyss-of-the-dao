@@ -5,6 +5,8 @@ import { cache } from 'react';
 
 import {
   WorkshopRegistryError,
+} from '@daoyuan/registry/domain/errors';
+import {
   consumerDirectoryPageCodec,
   consumerDirectoryPageEnvelopeSchemaV1,
   consumerExactReleasePageCodec,
@@ -13,10 +15,12 @@ import {
   consumerPackagePageEnvelopeSchemaV1,
   consumerPublisherPageCodec,
   consumerPublisherPageEnvelopeSchemaV1,
+} from '@daoyuan/registry/domain/public-index-query';
+import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   type PackageListQueryScopeV1,
-} from '@daoyuan/registry/domain';
+} from '@daoyuan/registry/domain/contracts';
 import {
   loadWorkshopMaterializedRegistryContext,
 } from '@/platform/registry/materialized-runtime';

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getGeneratedAtForSourceFiles } from './build-data';
+import { getGeneratedAtForSourceFiles, getSourceCommitForSourceFiles } from '@daoyuan/data/catalog-sources';
 
 let directory: string;
 let repository: string;
@@ -94,6 +94,24 @@ describe('catalog generation timestamps', () => {
     commit('2026-10-25T13:03:50Z');
     expect(getGeneratedAtForSourceFiles([moved, second, third], repository).toISOString())
       .toBe('2026-09-18T00:00:00.000Z');
+  });
+
+  it('names the newest content commit across inputs, unchanged by later moves and other files', () => {
+    const first = write('first.json', 'first');
+    const second = write('second.json', 'second');
+    commit('2026-09-17T00:00:00Z');
+    write('second.json', 'updated second');
+    commit('2026-09-18T00:00:00Z');
+    const edited = git('rev-parse', 'HEAD');
+    const moved = path.join(repository, 'moved.json');
+    fs.renameSync(first, moved);
+    write('unrelated.json', 'unrelated');
+    commit('2026-09-19T00:00:00Z');
+
+    expect(getSourceCommitForSourceFiles([moved, second], repository)).toBe(edited);
+    vi.stubEnv('SOURCE_DATE_EPOCH', '0');
+    expect(() => getSourceCommitForSourceFiles([write('uncommitted.json', 'new')], repository))
+      .toThrow('source commit');
   });
 
   it('dates content introduced when resolving a merge conflict', () => {

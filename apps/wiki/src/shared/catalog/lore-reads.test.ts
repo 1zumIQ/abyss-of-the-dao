@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { createCatalogReader } from './reader';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
 const {
-  getAllLoreCategoryRouteParams,
   getAllLoreEntryRouteParams,
   getLoreCategoryData,
   getLoreEntryData,
   getLoreIndexData,
-} = createCatalogReader({ assetOrigin: () => null });
+} = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('lore query', () => {
   afterEach(() => {
@@ -34,16 +34,10 @@ describe('lore query', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('generates canonical category and entry params from published lore data', async () => {
-    const categoryParams = await getAllLoreCategoryRouteParams();
+  it('generates canonical entry params from published lore data', async () => {
     const entryParams = await getAllLoreEntryRouteParams();
 
-    expect(new Set(categoryParams.map((item) => item.version))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
     expect(new Set(entryParams.map((item) => item.version))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
-    expect(categoryParams).toContainEqual({
-      version: 'v51',
-      category: '境界体系',
-    });
     expect(entryParams).toContainEqual({
       version: 'v51',
       category: '境界体系',
@@ -54,6 +48,13 @@ describe('lore query', () => {
       category: '其它底层机制',
       entry: '1-秘境~2F遗迹生成',
     });
+
+    const published = createCatalogReader({
+      source: generatedCatalogSource,
+      assetOrigin: () => null,
+      publishedVersions: async () => ['v52'],
+    });
+    expect(new Set((await published.getAllLoreEntryRouteParams()).map((item) => item.version))).toEqual(new Set(['v52']));
   });
 
   it('resolves canonical category and entry data with neighboring navigation', async () => {

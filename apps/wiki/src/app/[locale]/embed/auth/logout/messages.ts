@@ -5,12 +5,12 @@ export const logoutMessages = defineMessages({
     signingOut: 'Signing out…',
     sessionCleared: 'Signed out',
     signOutFailed: 'Sign-out failed. Retry',
-    signOut: 'Sign out of this account',
+    signOut: 'Sign out',
   },
   zh: {
-    signingOut: '正在退出…',
+    signingOut: '退出中…',
     sessionCleared: '已退出登录',
     signOutFailed: '退出失败，点击重试',
-    signOut: '退出当前账号',
+    signOut: '退出登录',
   },
 });

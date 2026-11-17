@@ -1,9 +1,9 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
-export const DownloadRankingSchemaVersion = 1 as const;
+const DownloadRankingSchemaVersion = 1 as const;
 export const PackageDownloadCountsMaxItems = 60 as const;
 
 const downloadCountSchemaV1 = z.number().int().nonnegative().safe();
@@ -106,55 +106,41 @@ export const packageDownloadCountCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: packageDownloadCountDataSchemaV1,
 });
-export const packageDownloadCountEnvelopeSchemaV1 = packageDownloadCountCodec.currentSchema;
 
-const downloadRankingSnapshotDataSchemaV1 = z.object({
+const downloadRankingSnapshotDataSchemaV2 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   registryIdentity: z.string().regex(/^[0-9a-f]{64}$/u),
-  rankedItems: z.array(packageDownloadCountItemSchemaV1),
+  rankedPackageIds: z.array(packageIdSchemaV1),
   visiblePackageCounts: z.record(packageIdSchemaV1, downloadCountSchemaV1),
 }).superRefine((snapshot, context) => {
-  const rankedIds = new Set<string>();
-  snapshot.rankedItems.forEach((item, index) => {
-    if (rankedIds.has(item.packageId)) {
+  let previousId: string | undefined;
+  let previousCount: number | undefined;
+  snapshot.rankedPackageIds.forEach((packageId, index) => {
+    const count = snapshot.visiblePackageCounts[packageId];
+    if (count === undefined) {
       context.addIssue({
         code: 'custom',
-        path: ['rankedItems', index, 'packageId'],
-        message: 'Download ranking packages must be unique',
+        path: ['rankedPackageIds', index],
+        message: 'Ranked packages must have a visible download count',
+      });
+    } else if (
+      previousId !== undefined && previousCount !== undefined
+      && (previousCount < count || (previousCount === count && previousId >= packageId))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['rankedPackageIds', index],
+        message: 'Download rankings must use count-descending packageId-ascending order',
       });
     }
-    rankedIds.add(item.packageId);
-    if (index > 0) {
-      const previous = snapshot.rankedItems[index - 1]!;
-      if (
-        previous.downloadCount < item.downloadCount
-        || (
-          previous.downloadCount === item.downloadCount
-          && previous.packageId >= item.packageId
-        )
-      ) {
-        context.addIssue({
-          code: 'custom',
-          path: ['rankedItems', index],
-          message: 'Download rankings must use count-descending packageId-ascending order',
-        });
-      }
-    }
+    previousId = packageId;
+    previousCount = count;
   });
-  for (const item of snapshot.rankedItems) {
-    if (snapshot.visiblePackageCounts[item.packageId] !== item.downloadCount) {
-      context.addIssue({
-        code: 'custom',
-        path: ['visiblePackageCounts', item.packageId],
-        message: 'Ranking and visible package count projections must agree',
-      });
-    }
-  }
 });
 
 export const downloadRankingSnapshotCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: DownloadRankingSchemaVersion,
-  dataSchema: downloadRankingSnapshotDataSchemaV1,
+  schemaVersion: 2,
+  dataSchema: downloadRankingSnapshotDataSchemaV2,
 });
 
 export type DownloadRankingPageDataV1 = z.infer<
@@ -166,6 +152,6 @@ export type PackageDownloadCountDataV1 = z.infer<
 export type PackageDownloadCountsDataV1 = z.infer<
   typeof packageDownloadCountsDataSchemaV1
 >;
-export type DownloadRankingSnapshotDataV1 = z.infer<
-  typeof downloadRankingSnapshotDataSchemaV1
+export type DownloadRankingSnapshotDataV2 = z.infer<
+  typeof downloadRankingSnapshotDataSchemaV2
 >;
