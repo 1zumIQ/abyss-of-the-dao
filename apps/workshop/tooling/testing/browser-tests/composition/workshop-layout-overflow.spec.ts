@@ -217,7 +217,9 @@ test('review submission keeps badges readable and summary cards in the desktop a
   const packageLabel = await box(page.getByText('Package ID:', { exact: true }));
   const submissionLabel = await box(page.getByText('Submission ID:', { exact: true }));
   expect(packageLabel.x).toBe(submissionLabel.x);
-  const packageValue = await box(page.getByText('mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z', { exact: true }));
+  // The package by its own name; the whole ID is its title.
+  const packageValue = await box(page.getByTitle('mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z', { exact: true }));
+  await expect(page.getByTitle('mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z', { exact: true })).toHaveText('z');
   const submissionValue = await box(page.getByTitle('01890d57-02d8-7cc1-98a1-123456789a01', { exact: true }));
   expect(packageValue.x).toBe(submissionValue.x);
   expect(submissionValue.y).toBeGreaterThanOrEqual(packageValue.y + packageValue.height);

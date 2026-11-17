@@ -17,9 +17,11 @@ import {
   workshopExactReleasePagePath,
   workshopModPackageId,
   workshopModalEntryEmbedPath,
+  workshopPackageLocalNameOf,
   workshopPackageNameOf,
   workshopPackagePagePath,
   workshopPackageTypeOf,
+  workshopPublisherIdAbbreviation,
   workshopPublisherIdOf,
 } from './index';
 import { zoneOfPathname } from '@daoyuan/content/zones';
@@ -74,6 +76,9 @@ describe('Workshop package names', () => {
     expect(workshopPackageNameOf(dlcPackageId)).toBe('daoyuan.template_character');
     expect(workshopPackageNameOf(modPackageId)).toBe(`${publisherId}.snow`);
     expect(workshopPublisherIdOf(modPackageId)).toBe(publisherId);
+    expect(workshopPackageLocalNameOf(dlcPackageId)).toBe('template_character');
+    expect(workshopPackageLocalNameOf(modPackageId)).toBe('snow');
+    expect(workshopPublisherIdAbbreviation('pub_v1_0c5522ff738a00000000000000001234')).toBe('pub_v1_0c55…1234');
   });
 
   it('binds a MOD ID to the publisher that begins its name', () => {

@@ -639,7 +639,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     // status takes its tone.
     const parts: ReactNode[] = [
       configurationTypeText(configurationItemType(node), t),
-      ...(publisher ? [configurationPublisherText(publisher, t)] : []),
+      ...(publisher ? [configurationPublisherText(publisher, node.publisherName, t)] : []),
       ...(status === 'ok' ? [] : [(
         <span data-tone={status} key="status">
           {configurationItemStatusText(node, status, graphT, t, configurationMissingTarget(graph, node.nodeId))}
@@ -666,7 +666,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return {
       id: nodeId,
       name: labelOf(nodeId),
-      by: publisher ? configurationPublisherName(publisher, t) : configurationTypeText(type, t),
+      by: publisher ? configurationPublisherName(publisher, node.publisherName, t) : configurationTypeText(type, t),
       status,
       type,
       end: listRowEnd(node, status),
@@ -710,10 +710,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   }, [categories, groupTitle, groupsById, itemRow, panel, t]);
   const publisherOptions = useMemo(() => {
     if (!listView || listView.groups) return [];
-    const keys = new Set(listView.rows.map(({ publisherKey }) => publisherKey).filter((key): key is string => key !== null));
-    return [...keys].map((key) => ({ key, label: configurationPublisherName(key, t) }))
+    // A publisher's rows all name them the same way, so the first row's name labels the option.
+    const labels = new Map<string, string>();
+    for (const { by, publisherKey } of listView.rows) {
+      if (publisherKey !== null && !labels.has(publisherKey)) labels.set(publisherKey, by);
+    }
+    return [...labels].map(([key, label]) => ({ key, label }))
       .sort((left, right) => left.label.localeCompare(right.label));
-  }, [listView, t]);
+  }, [listView]);
 
   // Emphasis on the overview: the open list's items, or what the open tab is about.
   const highlightIds = useMemo<ReadonlySet<string> | null>(() => {

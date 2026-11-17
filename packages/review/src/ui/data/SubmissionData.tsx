@@ -1,4 +1,5 @@
 'use client';
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -320,7 +321,7 @@ export function SubmissionData({
             key={publication.attempts.at(-1)?.attemptId
               ?? 'unattempted'}
             releasePublicationId={publication.releasePublicationId}
-            targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(publication.packageId), value2: String(publication.version), value3: String(publication.releasePublicationId) })}
+            targetLabel={translateCopy("reviewpublicationdata.publication", { value1: workshopPackageLocalNameOf(publication.packageId), value2: String(publication.version), value3: String(publication.releasePublicationId) })}
           />
         ) : null}
         <p className="c-pub-note">
@@ -439,7 +440,7 @@ export function SubmissionData({
             onDecisionCommitted={analysis?.refresh}
             requestedAction={sectionQuery?.kind === 'feedback' ? 'reject' : undefined}
             submissionId={submission.submissionId}
-            targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: String(submission.packageId), value4: String(submission.submissionId) })}
+            targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: workshopPackageLocalNameOf(submission.packageId), value4: String(submission.submissionId) })}
             variant="flat"
           >
             {renderWorkspace}
