@@ -3,7 +3,7 @@ declare module 'cloudflare:workers' {
     ASSETS: Readonly<{
       fetch(input: Request): Promise<Response>;
     }>;
-    /** Bound in Preview (and local development) only; Production has no namespace yet. */
+    /** Each deployed environment binds its own Wiki Dataset namespace. */
     WIKI_DATASETS?: Readonly<{
       get(key: string, options: Readonly<{ type: 'text'; cacheTtl?: number }>): Promise<string | null>;
     }>;

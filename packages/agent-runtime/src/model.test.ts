@@ -25,7 +25,7 @@ function settings(
       id: 'direct',
       access,
       baseUrl: access === 'openai-compatible' ? 'https://api.compatible.example/v1' : null,
-      apiKeySecret: access === 'ai-gateway' ? null : 'SCRIPT_REVIEW_AGENT_KEY_DIRECT',
+      apiKeySecret: access === 'ai-gateway' || access === 'ai-gateway-anthropic' ? null : 'SCRIPT_REVIEW_AGENT_KEY_DIRECT',
       gateway: null,
     },
     model: access === 'ai-gateway' ? 'openai/gpt-5.5' : 'reviewer-model',
@@ -132,6 +132,41 @@ it('builds an AI Gateway model only with the AI binding', async () => {
   const built = await createAgentModel({ ...env, AI: { run: async () => ({}) } } as never, modelAccess, settings('ai-gateway'), metadata);
   expect(built.model).toMatchObject({ modelId: 'openai/gpt-5.5' });
   expect(built.providerOptions).toEqual({});
+});
+
+it.each([
+  ['claude-opus-5-5', { type: 'required' }, 'auto', ['lookup', 'answer']],
+  ['claude-sonnet-5-5', { type: 'tool', toolName: 'answer' }, 'auto', ['answer']],
+  ['claude-haiku-5-5', { type: 'required' }, 'any', ['lookup', 'answer']],
+] as const)('routes %s through native Anthropic BYOK', async (modelId, toolChoice, nativeChoice, offered) => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({
+    id: 'msg_test', type: 'message', role: 'assistant', model: modelId,
+    content: [{ type: 'text', text: 'Done' }],
+    stop_reason: 'end_turn', stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  }));
+  const { model, providerOptions } = await createAgentModel(
+    { ...env, AI: { fetch } } as never,
+    modelAccess,
+    settings('ai-gateway-anthropic', { model: modelId, effort: 'medium' }),
+    metadata,
+  );
+  await (model as Exclude<typeof model, string>).doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Summarize' }] }],
+    tools: ['lookup', 'answer'].map((name) => ({ type: 'function', name, inputSchema: { type: 'object' } })),
+    toolChoice,
+    providerOptions,
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [url, request] = fetch.mock.calls[0]!;
+  expect(new URL(url).pathname).toBe('/ai-gateway/gateways/gateway-preview/anthropic/v1/messages');
+  expect(new Headers(request.headers).has('x-api-key')).toBe(false);
+  const body = JSON.parse(String(request.body));
+  expect(body).toMatchObject({
+    model: modelId, tool_choice: { type: nativeChoice }, output_config: { effort: 'medium' },
+    tools: offered.map((name) => expect.objectContaining({ name })),
+  });
+  expect(body.thinking?.type ?? 'adaptive').toBe('adaptive');
 });
 
 it('reads only key secrets under the Agent prefix, and only when they are set', async () => {

@@ -219,6 +219,9 @@
           "bucket_name": "daoyuan-workshop-private"
         }
       ],
+      "kv_namespaces": [
+        { "binding": "WIKI_DATASETS", "id": "efed92786d104ea5baa0d51f0b55c09f" }
+      ],
       "queues": {
         "producers": [
           {
