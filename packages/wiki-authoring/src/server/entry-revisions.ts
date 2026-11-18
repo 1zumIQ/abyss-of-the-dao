@@ -31,7 +31,9 @@ import { wikiGenerationOperationId } from '../generation-operation-id';
 import { settleWikiGenerationEntries } from './generation-runs';
 import {
   automaticWikiSelectionRefusal,
-  type WikiAutomaticSelectionRefusal,
+  readWikiEntryGenerationSource,
+  wikiEntryContentEquals,
+  type WikiGeneratedResultSupersession,
 } from './release-source';
 
 /**
@@ -125,7 +127,7 @@ export type WikiRevisionOperation = Readonly<{
  */
 export type WikiGeneratedRevisionOutcome =
   | Extract<WikiRevisionOutcome, Readonly<{ status: 'selected' | 'not_found' | 'rejected' }>>
-  | Readonly<{ status: 'superseded'; reason: WikiAutomaticSelectionRefusal }>;
+  | Readonly<{ status: 'superseded'; reason: WikiGeneratedResultSupersession }>;
 
 /** A generated selection states no base: the automatic rule decides against whatever head it finds. */
 const ANY_HEAD = Symbol('any head');
@@ -520,12 +522,37 @@ export function acceptGeneratedWikiSummary(
   });
 }
 
+/** Whether `releaseId` and `otherReleaseId` hold the entry with the same content. */
+async function sameContent(
+  transaction: Transaction,
+  entryId: string,
+  releaseId: string,
+  otherReleaseId: string,
+): Promise<boolean> {
+  const [row] = await transaction
+    .select({
+      equal: wikiEntryContentEquals(
+        sql`${entryId}::uuid`,
+        sql`${releaseId}::uuid`,
+        sql`${otherReleaseId}::uuid`,
+      ),
+    })
+    .from(workshopPackageEntryIdentities)
+    .where(eq(workshopPackageEntryIdentities.entryId, entryId));
+  return row?.equal === true;
+}
+
 /**
  * Selects a generated document under the automatic rule: the source release
- * must still be available and hold the entry, and the head must be one
- * `automaticWikiSelectionRefusal` lets go. The document is listed, carries the
- * release's prepared images and names the entries it cites after its own
- * source. A replay of the operation finds the revision it committed.
+ * must still be available and hold the entry, its content must be the
+ * entry's content in the release generation writes from now
+ * (`readWikiEntryGenerationSource`, read after the head lock), and the head
+ * must be one `automaticWikiSelectionRefusal` lets go. So with v1.0 = A
+ * selected, a late v1.1 = B result is discarded once v1.2 = A is released,
+ * and a result equal to a still-eligible head is discarded as redundant.
+ * The document is listed, carries the release's prepared images and names
+ * the entries it cites after its own source. A replay of the operation finds
+ * the revision it committed.
  */
 export function selectGeneratedWikiEntryRevision(
   database: WorkshopDatabase,
@@ -559,10 +586,18 @@ export function selectGeneratedWikiEntryRevision(
         contentAuthor: head.contentAuthor,
         sourceVersion: headSource.version,
         sourceAvailable: headSource.yankedAt === null,
+        sourceContentEqual: await sameContent(transaction, input.entryId, head.sourceReleaseId, input.releaseId),
       }, source.version);
-      const rewritten = input.rewrite === true && refusal === 'newer_source'
-        && head.sourceReleaseId === input.releaseId;
+      // A historical rewrite still replaces a same-release head, and an unchanged older one as before.
+      const rewritten = input.rewrite === true && (refusal === 'unchanged_source'
+        || refusal === 'newer_source' && head.sourceReleaseId === input.releaseId);
       if (refusal !== null && !rewritten) throw new Unselectable({ status: 'superseded', reason: refusal });
+    }
+    // Read after the head lock: see readWikiGenerationTargets for the race with a release publication.
+    const target = await readWikiEntryGenerationSource(transaction, input.entryId);
+    if (target !== null && target.releaseId !== input.releaseId
+      && !await sameContent(transaction, input.entryId, input.releaseId, target.releaseId)) {
+      throw new Unselectable({ status: 'superseded', reason: 'changed_source' });
     }
     return {
       contentAuthor: 'agent',

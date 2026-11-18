@@ -405,7 +405,7 @@ describe('Wiki entry editor reads', () => {
         kind: 'lore',
         head: {
           revisionId: headId, title: 'Sect', visibility: 'listed', contentAuthor: 'human',
-          sourceReleaseId: '018f0000-0000-7000-8000-0000000000ab',
+          sourceReleaseId: '018f0000-0000-7000-8000-0000000000ab', sourceCurrent: false,
         },
       }],
     });
