@@ -326,7 +326,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
                 title: entry.head.title,
                 visibility: entry.head.visibility,
                 contentAuthor: entry.head.contentAuthor,
-                sourceCurrent: entry.head.sourceReleaseId === listing.release?.releaseId,
+                sourceCurrent: entry.head.sourceCurrent,
               },
             })),
           },

@@ -34,7 +34,7 @@ export type WikiGenerationRunOrigin =
   | Readonly<{ trigger: 'source_event'; registryRequestId: string }>;
 
 /** Why the automatic rule left an entry alone, as a run records it. */
-export type WikiGenerationSkipReason = 'human' | 'hidden' | 'newer_source';
+export type WikiGenerationSkipReason = 'human' | 'hidden' | 'newer_source' | 'unchanged_source';
 
 export type WikiGenerationRunRecord = Readonly<{
   runId: string;
