@@ -355,6 +355,20 @@ export function cloudflareDirectDeployArguments(
   ];
 }
 
+const wranglerVersionUploadSchema = z.object({
+  type: z.literal('version-upload'),
+  worker_name: z.string(),
+  version_id: z.uuid(),
+});
+
+function uploadedPreviewVersion(output: string, workerName: string): string {
+  for (const line of output.trim().split('\n').reverse()) {
+    const result = wranglerVersionUploadSchema.safeParse(JSON.parse(line) as unknown);
+    if (result.success && result.data.worker_name === workerName) return result.data.version_id;
+  }
+  throw new Error(`Wrangler output does not identify an uploaded version for ${workerName}`);
+}
+
 function assertArtifactPath(
   baseDirectory: string,
   allowedRoot: string,
@@ -790,6 +804,9 @@ async function publishCloudflareArtifact(
 
   const environment = wranglerEnvironment(context, input);
   const wrangler = resolve(context.projectRoot, 'node_modules/.bin/wrangler');
+  const runWrangler = (args: readonly string[], env = environment) => (
+    context.runCommand(wrangler, args, { cwd: context.projectRoot, environment: env })
+  );
   try {
     await runCloudflareDeploymentWithRegistryHook(
       !dryRun,
@@ -800,21 +817,28 @@ async function publishCloudflareArtifact(
       }),
       async () => {
         if (!dryRun) {
-          await context.runCommand(
-            wrangler,
-            ['whoami', '--json', '--account', input.accountId],
-            { cwd: context.projectRoot, environment },
-          );
+          await runWrangler(['whoami', '--json', '--account', input.accountId]);
         }
-        await context.runCommand(
-          wrangler,
-          cloudflareDirectDeployArguments(
-            context.projectRoot,
-            configPath,
-            dryRun,
-          ),
-          { cwd: context.projectRoot, environment },
+        if (target === 'production') {
+          await runWrangler(cloudflareDirectDeployArguments(context.projectRoot, configPath, dryRun));
+          return;
+        }
+
+        const configArgs = ['--config', configPath, '--cwd', context.projectRoot];
+        const dryRunArgs = dryRun ? ['--dry-run'] : [];
+        const uploadOutput = join(temporaryDirectory, 'version-upload.jsonl');
+        await runWrangler(
+          ['versions', 'upload', ...configArgs, '--tag', workshopCloudflareDatabaseCompatibilityTag, ...dryRunArgs],
+          { ...environment, WRANGLER_OUTPUT_FILE_PATH: uploadOutput },
         );
+
+        if (!dryRun) {
+          const version = uploadedPreviewVersion(await readFile(uploadOutput, 'utf8'), generatedConfig.name);
+          console.log(`Uploaded Workshop Preview version ${version}. Promoting to 100% traffic.`);
+          await runWrangler(['versions', 'deploy', `${version}@100%`, '--yes', ...configArgs]);
+          console.log(`Workshop Preview version ${version} promoted. Applying triggers.`);
+        }
+        await runWrangler(['triggers', 'deploy', ...configArgs, ...dryRunArgs]);
       },
     );
   } finally {
