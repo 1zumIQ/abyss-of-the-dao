@@ -331,7 +331,7 @@ describe('runWikiGenerationLane', () => {
         return { status: 'selected', revision: { revisionId: operationId } };
       }),
       startPublication: vi.fn(async () => undefined),
-      readUsage: async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }),
+      readUsage: async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }) as never,
       settle: vi.fn<WikiGenerationLaneRuntime['settle']>(async () => undefined),
       failPending: vi.fn<WikiGenerationLaneRuntime['failPending']>(async () => undefined),
       release: vi.fn(async () => undefined),
@@ -381,7 +381,8 @@ describe('runWikiGenerationLane', () => {
         { entryId: A, status: 'selected', revisionId: wikiGenerationOperationId(RUN, A) },
         { entryId: B, status: 'selected', revisionId: wikiGenerationOperationId(RUN, B) },
       ],
-      usage: { inputTokens: 1_000, outputTokens: 200, modelSteps: 9 },
+      // Usage an earlier version recorded reads with the counters it lacked.
+      usage: { inputTokens: 1_000, outputTokens: 200, modelSteps: 9, cacheReadTokens: 0, cacheWriteTokens: 0, peakInputTokens: 0 },
     });
     const { files, context } = runtime.prepareAgent.mock.calls[0]![0];
     expect(files.map(({ path }) => path)).toContain(`entries/${A}.md`);

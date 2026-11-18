@@ -112,6 +112,22 @@ describe('Script Review report codec', () => {
       .toBe(false);
   });
 
+  it('records the upstream models of an Agent alias as an optional addition to v1', () => {
+    const report = completedReport();
+    // A report written before the addition names no upstream model.
+    expect(report.configuration.models.every((model) => !('resolvedIds' in model))).toBe(true);
+    const agent = { role: 'agent' as const, id: 'openai-responses:magpie/group/never-stuck@high', resolvedIds: ['deepseek-v4.1-flash'] };
+    const resolved = { ...report, configuration: { ...report.configuration, models: [...report.configuration.models, agent] } };
+    const encoded = scriptReviewReportCodec.encode(resolved);
+    expect(encoded.schemaVersion).toBe(1);
+    expect(scriptReviewReportCodec.decodeJson(JSON.stringify(encoded)).data.configuration.models.at(-1)).toEqual(agent);
+    // An empty list is never written; absence already means none were reported.
+    expect(scriptReviewReportCodec.safeDecode({
+      schemaVersion: 1,
+      data: { ...resolved, configuration: { ...resolved.configuration, models: [{ ...agent, resolvedIds: [] }] } },
+    }).success).toBe(false);
+  });
+
   it('records every analysis stage', () => {
     const { precheck: _precheck, ...stages } = completedReport().stages;
     expect(accepts({ ...completedReport(), stages })).toBe(false);

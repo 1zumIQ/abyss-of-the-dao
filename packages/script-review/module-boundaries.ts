@@ -100,6 +100,8 @@ export default {
       'agent-runtime.model-retry',
       'agent-runtime.sandbox',
       'agent-runtime.settings',
+      // The Agent stage reads which upstream models answered from the shared usage record.
+      'agent-runtime.usage',
       'agent-runtime.workspace',
       // Each stage step opens a Cloudflare span correlated by the attempt's identities.
       'monitoring.tracing',

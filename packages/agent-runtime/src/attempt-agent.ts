@@ -5,6 +5,7 @@ import { tool } from 'ai';
 import {
   Think,
   type ChatErrorClassification,
+  type StepContext,
   type ToolCallContext,
   type ToolCallDecision,
   type TurnConfig,
@@ -31,6 +32,7 @@ import {
 } from '@daoyuan/agent-runtime/sandbox';
 import { AGENT_SDK_ARCHIVE, AGENT_SDK_INSTRUCTIONS, type AgentSdkManifest } from '@daoyuan/agent-runtime/sdk';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
+import { addAgentModelStep, readAgentModelUsage, type AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import {
   AGENT_TRUSTED_ROOT,
   agentWorkspaceFileMissing,
@@ -41,6 +43,8 @@ import {
 
 /** Long enough for the release call to return to the Workflow before the Agent aborts. */
 const RELEASE_DESTROY_DELAY_SECONDS = 5;
+/** What the provider reported the attempt's model requests spent, kept beside the task's own storage keys. */
+const USAGE_KEY = 'usage';
 /** The published instructions in the workspace, which no tool of the Agent can change. */
 const INSTRUCTIONS_PATH = `${AGENT_TRUSTED_ROOT}/${AGENT_SDK_INSTRUCTIONS}`;
 
@@ -260,6 +264,22 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       // Traces otherwise name the Agent after its minified class, a new name each build.
       telemetry: { functionId: this.delivery.telemetryId },
     };
+  }
+
+  /**
+   * Counts each model request through the synchronous API, so no other step
+   * interleaves. The total spans every conversation of the attempt, including
+   * cleared and restarted ones, until the Agent is released.
+   */
+  override onStepEnd(step: StepContext): void {
+    const { kv } = this.ctx.storage;
+    const key = this.storageKey(USAGE_KEY);
+    kv.put(key, addAgentModelStep(readAgentModelUsage(kv.get(key)), step));
+  }
+
+  /** What the attempt's model requests spent so far, as the provider reported it. */
+  async readModelUsage(): Promise<AgentModelUsage> {
+    return readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)));
   }
 
   /** A model can still emit a call to a tool it was not offered; that call never runs. */
