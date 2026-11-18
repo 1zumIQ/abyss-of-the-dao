@@ -108,6 +108,7 @@ export function useWikiRun(runId: string | null) {
   return useSWR<WikiRunDetailView, WorkshopDataError>(
     runId === null ? null : wikiAdministrationDataKeys.run(runId),
     async () => (await requestWorkshopData(`${API_ROOT}/runs/${runId}`, wikiRunResponseSchema)).data,
+    { refreshInterval: (detail) => detail?.run.status === 'running' ? 5_000 : 0 },
   );
 }
 

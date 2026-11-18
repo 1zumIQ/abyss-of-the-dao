@@ -114,7 +114,7 @@ type PlanState =
  * be written, what is skipped and why, and how many lanes run; confirming starts the runs. The work
  * is the one the page is about (its filter, or the work of the checked rows); without one, its card
  * opens the list of works. A work's scope is its missing and outdated pages, or every entry the
- * rules allow, which rewrites its Agent pages too; with rows checked, the checked rows are a scope.
+ * rules allow, which prepares proposals for review; checked rows form another review scope.
  */
 export function WikiGenerateDialog({
   contextPackageId,
@@ -346,7 +346,7 @@ export function WikiGenerateDialog({
                     {plan.unavailableWorks.length > 0 ? (
                       <li>{t('generate.someUnavailable', { works: plan.unavailableWorks.join(', ') })}</li>
                     ) : null}
-                    <li>{plan.write === 0 ? t('generate.nothing') : t('generate.follow')}</li>
+                    <li>{plan.write === 0 ? t('generate.nothing') : t(scope === 'missing' ? 'generate.follow' : 'generate.followReview')}</li>
                   </ul>
                 </>
               ) : null}
