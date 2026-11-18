@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { catalogAssetOrigin } from './fixtures/catalog-asset-origin-address';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
@@ -196,7 +197,7 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
 
     let releaseOriginals!: () => void;
     const originalsReleased = new Promise<void>((resolve) => { releaseOriginals = resolve; });
-    await page.route('https://cdn.daoyuan.mayuworld.com/**', async (route) => {
+    await page.route(`${catalogAssetOrigin}/**`, async (route) => {
       await originalsReleased;
       await route.continue();
     });
