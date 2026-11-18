@@ -299,7 +299,9 @@ describe('CardManifest source builder', () => {
 
   it('rejects malformed Unicode hidden in loose legacy source fields', () => {
     const malformedSource = structuredClone(fullSourceFixture);
-    malformedSource.data.character_book.entries[0]!.content = 'bad\uD800';
+    Object.assign(malformedSource.data.character_book.entries[0]!, {
+      legacyNote: 'bad\uD800',
+    });
 
     expect(() => buildCardManifestFromSource(
       malformedSource,
