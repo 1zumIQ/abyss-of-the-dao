@@ -421,8 +421,7 @@ After the required checks and explicit release authorization, select the
 affected application and target. Check a deployment first with
 `pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>`, which
 builds the bundle and dry-runs its deploy (every Worker in the target without
-`--worker`). Direct deploy writes have no CLI
-command yet and keep the package scripts:
+`--worker`). Manual deploys use the package scripts:
 
 | Application | Dry run | Preview deploy | Production deploy |
 | --- | --- | --- | --- |
@@ -430,6 +429,15 @@ command yet and keep the package scripts:
 | Workshop | `daoyuan deploy check --worker workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
 | Check IP | `daoyuan deploy check --target production --worker check-ip` | No Preview environment | `pnpm deploy:check-ip` |
 | Notifications | `daoyuan deploy check --worker notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+
+The Workshop Preview script builds the Worker and uploads its version with
+`wrangler versions upload`. It then runs `wrangler versions deploy` with the
+returned version ID at 100% traffic, applies the configured triggers, and
+enqueues Registry metadata reconciliation. The Preview dry run checks upload
+packaging and trigger configuration. Apply any pending legacy Durable Object
+migrations separately before using version upload. If the manual deploy fails
+during or after promotion, read back active traffic before retrying. Trigger or
+Registry errors can occur after the uploaded version has started serving.
 
 A successful Workers Build alone does not prove a version serves traffic. Read the
 active deployment back with
