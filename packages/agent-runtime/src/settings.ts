@@ -17,19 +17,22 @@ export const agentAccessSchema = z.enum([
   'anthropic',
   'ai-gateway',
   'ai-gateway-anthropic',
+  'ai-gateway-openai',
 ]);
 
 export type AgentAccess = z.infer<typeof agentAccessSchema>;
 
 const ANTHROPIC_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+const OPENAI_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 /** Reasoning effort each access method's provider options accept. */
 const EFFORTS = Object.freeze({
-  'openai-compatible': ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  'openai-responses': ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+  'openai-compatible': OPENAI_EFFORTS,
+  'openai-responses': OPENAI_EFFORTS,
   anthropic: ANTHROPIC_EFFORTS,
   'ai-gateway': ['low', 'medium', 'high'],
   'ai-gateway-anthropic': ANTHROPIC_EFFORTS,
+  'ai-gateway-openai': OPENAI_EFFORTS,
 } as const satisfies Record<AgentAccess, readonly string[]>);
 
 const slugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/u);
@@ -123,7 +126,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     gateway: slugSchema.nullable(),
   }).superRefine((row, context) => {
     const issue = (column: string, message: string) => context.addIssue({ code: 'custom', path: [column], message });
-    if (row.access === 'ai-gateway' || row.access === 'ai-gateway-anthropic') {
+    if (row.access === 'ai-gateway' || row.access === 'ai-gateway-anthropic' || row.access === 'ai-gateway-openai') {
       // AI Gateway holds the provider credentials and has no base URL of its own.
       if (row.base_url !== null) issue('base_url', 'AI Gateway access has no base URL');
       if (row.api_key_secret !== null) issue('api_key_secret', 'AI Gateway access needs no key');
@@ -192,8 +195,9 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     if (provider.data.access === 'ai-gateway' && !agent.data.model.includes('/')) {
       return { kind: 'invalid', problems: ['agent.model'] };
     }
-    // The Anthropic endpoint takes vendor model IDs, without a Gateway catalog prefix.
-    if (provider.data.access === 'ai-gateway-anthropic' && agent.data.model.includes('/')) {
+    // The native endpoints take vendor model IDs, without a Gateway catalog prefix.
+    if ((provider.data.access === 'ai-gateway-anthropic' || provider.data.access === 'ai-gateway-openai')
+      && agent.data.model.includes('/')) {
       return { kind: 'invalid', problems: ['agent.model'] };
     }
     return {

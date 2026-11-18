@@ -2,7 +2,7 @@ import 'server-only';
 
 import { NonRetryableError } from 'cloudflare:workflows';
 
-import type { ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
+import { scriptReviewDecisionsUsage, type ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
 
 /**
  * Script Review's risk classifier through an AI Gateway, which supplies the
@@ -29,6 +29,13 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
             skipCache: true,
           },
         });
+        // One line per call with its counters, so its cost, cache writes included, can be computed.
+        console.info(JSON.stringify({
+          event: 'script_review.classifier_call',
+          ...metadata,
+          model,
+          usage: scriptReviewDecisionsUsage(body),
+        }));
         return { kind: 'answered', body };
       } catch (error) {
         // The gateway already retried the request, so the Workflow step does not.

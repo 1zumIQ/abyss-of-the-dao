@@ -99,6 +99,8 @@ export type ScriptReviewPreAgentStages = Readonly<Omit<ScriptReviewReportDataV1[
 export type ScriptReviewAgentReview = Readonly<{
   overallReview: string;
   comments: readonly ScriptReviewComment[];
+  /** The upstream models that answered, as the provider reported them; absent from a review recorded before. */
+  resolvedModels?: readonly string[];
 }>;
 
 /**

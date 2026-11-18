@@ -3,8 +3,6 @@ import 'server-only';
 import { tool } from 'ai';
 import { z } from 'zod';
 
-import type { StepContext } from '@cloudflare/think';
-
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
@@ -44,11 +42,6 @@ import {
 const CONTEXT_KEY = 'context';
 /** The entries the current turn writes: the group, narrowed by each correction. */
 const GROUP_KEY = 'group';
-/** What the provider reported the lane's turns spent, counted through the synchronous API. */
-const USAGE_KEY = 'usage';
-
-const NO_USAGE: WikiGenerationUsage = Object.freeze({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
-
 const WIKI_SUMMARY_AGENT_TASK = Object.freeze({ storagePrefix: 'wiki-summary', work: 'generation' });
 
 /** What the App configures for the WikiSummaryAgent, beyond what every attempt Agent needs. */
@@ -141,23 +134,14 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
   }
 
+  /** What the lane's turns spent; the attempt Agent counts every step under `wiki-summary:usage`. */
   async readUsage(): Promise<WikiGenerationUsage> {
-    return this.ctx.storage.kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
+    return this.readModelUsage();
   }
 
   /** Releases the lane's Agent, its workspace and its sandbox once its groups are settled. */
   async releaseGeneration(): Promise<void> {
     await this.releaseAttempt();
-  }
-
-  override onStepFinish(step: StepContext): void {
-    const { kv } = this.ctx.storage;
-    const used = kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
-    kv.put(this.storageKey(USAGE_KEY), {
-      inputTokens: used.inputTokens + (step.usage.inputTokens ?? 0),
-      outputTokens: used.outputTokens + (step.usage.outputTokens ?? 0),
-      modelSteps: used.modelSteps + 1,
-    } satisfies WikiGenerationUsage);
   }
 
   /** The tools a writing turn adds to the SDK's file tools. */

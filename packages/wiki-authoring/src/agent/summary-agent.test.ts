@@ -241,8 +241,23 @@ it('enforces tool permissions and records provider usage', async () => {
     expect(agent.beforeToolCall({ toolName } as never)).toMatchObject({ action: 'block' });
   }
 
-  await expect(agent.readUsage()).resolves.toEqual({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
-  agent.onStepFinish({ usage: { inputTokens: 1_200, outputTokens: 300 } } as never);
-  agent.onStepFinish({ usage: { inputTokens: 800, outputTokens: undefined } } as never);
-  await expect(agent.readUsage()).resolves.toEqual({ inputTokens: 2_000, outputTokens: 300, modelSteps: 2 });
+  await expect(agent.readUsage()).resolves.toMatchObject({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
+  agent.onStepEnd({
+    usage: { inputTokens: 1_200, inputTokenDetails: { cacheReadTokens: 1_000, cacheWriteTokens: 150 }, outputTokens: 300 },
+    response: { modelId: 'claude-opus-5-5' },
+  } as never);
+  agent.onStepEnd({ usage: { inputTokens: 800, inputTokenDetails: {}, outputTokens: undefined, outputTokenDetails: {} } } as never);
+  await expect(agent.readUsage()).resolves.toEqual({
+    inputTokens: 2_000, cacheReadTokens: 1_000, cacheWriteTokens: 150, outputTokens: 300, reasoningTokens: 0,
+    peakInputTokens: 1_200, modelSteps: 2, models: ['claude-opus-5-5'],
+  });
+});
+
+it('keeps counting on a usage record an earlier version wrote for the lane', async () => {
+  const { agent, stored } = await preparedAgent();
+  stored.set('wiki-summary:usage', { inputTokens: 2_000, outputTokens: 300, modelSteps: 2 });
+  agent.onStepEnd({ usage: { inputTokens: 500, inputTokenDetails: { cacheReadTokens: 400 }, outputTokens: 50 } } as never);
+  await expect(agent.readUsage()).resolves.toMatchObject({
+    inputTokens: 2_500, cacheReadTokens: 400, outputTokens: 350, peakInputTokens: 500, modelSteps: 3,
+  });
 });

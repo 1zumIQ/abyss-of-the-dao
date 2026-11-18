@@ -51,6 +51,12 @@ const configurationSchemaV1 = z.object({
   models: z.array(z.object({
     role: z.enum(['classification', 'agent']),
     id: z.string().min(1).max(200),
+    /**
+     * The upstream models the provider reported answering, when that differs
+     * from what `id` names, as a relay's alias does. An optional same-version
+     * addition: a report without it records none, and an earlier reader drops it.
+     */
+    resolvedIds: z.array(z.string().min(1).max(200)).min(1).max(8).optional(),
   })).max(4),
   references: z.array(z.object({
     name: z.enum(['tavern-helper', 'project-documents']),

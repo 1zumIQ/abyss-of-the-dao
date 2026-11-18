@@ -17,6 +17,7 @@ export default {
       'agent-runtime.sandbox',
       'agent-runtime.sdk',
       'agent-runtime.settings',
+      'agent-runtime.usage',
       'agent-runtime.workspace',
       'assets.server',
       'blob.workshop',

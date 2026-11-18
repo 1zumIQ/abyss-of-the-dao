@@ -15,6 +15,7 @@ import {
   type AgentSettings,
   type AgentSettingsRows,
 } from '@daoyuan/agent-runtime/settings';
+import { readAgentModelUsage, type AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import type { AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
 import type { ManagedImage } from '@daoyuan/content/images';
 import {
@@ -339,7 +340,7 @@ export type WikiSummaryAgentPreparation = Readonly<{
 }>;
 
 /** What the Agent spent over the lane, as its provider reported it. */
-export type WikiGenerationUsage = Readonly<{ inputTokens: number; outputTokens: number; modelSteps: number }>;
+export type WikiGenerationUsage = AgentModelUsage;
 
 type ReleaseIdentity = Readonly<{ packageId: string; version: string }>;
 
@@ -741,7 +742,8 @@ export async function runWikiGenerationLane(
       model: prepared.model,
       sdkRevision: prepared.sdkRevision,
       entries,
-      usage: finished.usage,
+      // A step recorded by an earlier version replays its narrower usage.
+      usage: readAgentModelUsage(finished.usage),
       startedAt: prepared.startedAt,
       finishedAt: finished.finishedAt,
     };
