@@ -24,12 +24,18 @@ const serverBuild = {
   },
 };
 
+// The browser suite serves catalog images from its own origin; a process value
+// replaces the file's asset origin and nothing else.
+const processAssetOrigin = process.env.DAOYUAN_ASSET_ORIGIN;
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
-  ? Object.fromEntries(Object.entries(parseEnv(
-    readFileSync(new URL('./.env.cloudflare.preview', import.meta.url), 'utf8'),
-  )).filter((entry): entry is [string, string] => (
-    entry[0] !== 'CLOUDFLARE_ACCOUNT_ID' && entry[1] !== undefined
-  )))
+  ? {
+    ...Object.fromEntries(Object.entries(parseEnv(
+      readFileSync(new URL('./.env.cloudflare.preview', import.meta.url), 'utf8'),
+    )).filter((entry): entry is [string, string] => (
+      entry[0] !== 'CLOUDFLARE_ACCOUNT_ID' && entry[1] !== undefined
+    ))),
+    ...(processAssetOrigin ? { DAOYUAN_ASSET_ORIGIN: processAssetOrigin } : {}),
+  }
   : undefined;
 
 if (resolvePlatformProvider(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== 'cloudflare') {
