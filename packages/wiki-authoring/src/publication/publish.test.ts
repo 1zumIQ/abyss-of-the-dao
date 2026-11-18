@@ -385,7 +385,7 @@ describe('publishWikiCatalog', () => {
     expect(current?.catalog).toEqual({ fingerprint: current?.catalog.fingerprint, datasets: [] });
   });
 
-  it('reports the entries the catalog publishes for a package with their source release versions', async () => {
+  it('reports the entries the catalog publishes for a package with their source releases', async () => {
     const store = createMemoryWikiDatasetStore();
     expect(await readPublishedWorkshopPackage({ store, pointer: store.pointer }, 'dlc:daoyuan.pack')).toBeNull();
     const lore = selectedEntry(1);
@@ -396,8 +396,8 @@ describe('publishWikiCatalog', () => {
     const published = await readPublishedWorkshopPackage({ store, pointer: store.pointer }, 'dlc:daoyuan.pack');
     expect(published?.entries).toHaveLength(2);
     expect(published?.entries).toEqual(expect.arrayContaining([
-      { entryId: lore.entryId, kind: 'lore', version: '1.0.0' },
-      { entryId: character.entryId, kind: 'character', version: '1.0.0' },
+      { entryId: lore.entryId, kind: 'lore', releaseId: lore.sourceReleaseId, version: '1.0.0' },
+      { entryId: character.entryId, kind: 'character', releaseId: character.sourceReleaseId, version: '1.0.0' },
     ]));
     expect(await readPublishedWorkshopPackage({ store, pointer: store.pointer }, 'dlc:daoyuan.other')).toBeNull();
   });

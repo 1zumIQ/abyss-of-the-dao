@@ -24,12 +24,20 @@ const WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS = 60;
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
+type PublishedEntry = Omit<WikiPackagePublication['entries'][number], 'contentVersions'>
+  & Readonly<{ releaseId: string }>;
+
 export function createWikiPackagePublicationHttpHandler(options: Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   /** Null when the Wiki does not list the package's Dataset. */
-  readPublished: (packageId: string) => Promise<Readonly<{
-    entries: readonly WikiPackagePublication['entries'][number][];
-  }> | null>;
+  readPublished: (packageId: string) => Promise<Readonly<{ entries: readonly PublishedEntry[] }> | null>;
+  /**
+   * By entry, the release versions that hold the same content of the entry
+   * as the release its document was written from.
+   */
+  readContentVersions: (
+    sources: readonly Readonly<{ entryId: string; releaseId: string }>[],
+  ) => Promise<ReadonlyMap<string, readonly string[]>>;
 }>) {
   return async function getWikiPackagePublication(
     request: Request,
@@ -55,11 +63,22 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
     ) return workshopRegistryHttpError('INVALID_REQUEST');
     try {
       const published = await options.readPublished(packageId.data);
+      const entries = published?.entries ?? [];
+      const contentVersions = await options.readContentVersions(entries);
       return workshopBrowserJsonResponse(
         wikiPackagePublicationEnvelopeSchemaV1,
         {
           schemaVersion: 1,
-          data: { packageId: packageId.data, published: published !== null, entries: [...published?.entries ?? []] },
+          data: {
+            packageId: packageId.data,
+            published: published !== null,
+            entries: entries.map(({ entryId, kind, version }) => ({
+              entryId,
+              kind,
+              version,
+              contentVersions: [...new Set([version, ...contentVersions.get(entryId) ?? []])],
+            })),
+          },
         },
         {
           status: 200,

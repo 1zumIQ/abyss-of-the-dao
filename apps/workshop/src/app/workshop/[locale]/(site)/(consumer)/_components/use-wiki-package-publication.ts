@@ -42,15 +42,16 @@ export function useWikiPackagePublication(packageId: string, enabled = true): Wi
 
 /**
  * Registry's resolver for one release: the Wiki embed of each entry whose
- * public document was written against exactly this release version. Only on
- * the independent site: inside a Tavern frame a Wiki link would navigate that
- * frame, so the Tavern keeps Registry's own preview.
+ * public document was written against a release with the same content of the
+ * entry as this one. An entry whose content differs keeps Registry's raw
+ * preview. Only on the independent site: inside a Tavern frame a Wiki link
+ * would navigate that frame, so the Tavern keeps Registry's own preview.
  */
 export function useWikiEntryEmbed(packageId: string, version: string): ConsumerEntryEmbedResolver {
   const publication = useWikiPackagePublication(packageId, useEmbedMode() === 'independent');
   return useMemo(() => {
     const embeds = new Map((publication?.entries ?? [])
-      .filter((entry) => entry.version === version)
+      .filter((entry) => (entry.contentVersions ?? [entry.version]).includes(version))
       .map(({ entryId, kind }) => [
         `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`,
         workshopEntryEmbedPath(kind, `${WORKSHOP_WIKI_ID_PREFIX}${entryId}`),

@@ -464,6 +464,7 @@ describe('readWikiEntryEditorState', () => {
               visibility: 'listed',
               contentAuthor: 'human',
               sourceReleaseId: releaseId,
+              sourceCurrent: false,
             },
           },
           { entryId: added.character, kind: 'character', head: null },
@@ -471,5 +472,14 @@ describe('readWikiEntryEditorState', () => {
       });
     expect(await testDatabase.execute((database) => readWikiPackageEntries(database, randomUUID())))
       .toBeNull();
+  });
+
+  it('counts a head current when the listed release keeps its source content', async () => {
+    await start();
+    await withReplicaFixtureWrites(testDatabase.database, () => fixtures.insertRelease(
+      packageRecordId, '1.1.0', [entryId], { contentHashes: { [entryId]: `hash-${releaseId}-${entryId}` } },
+    ));
+    expect((await testDatabase.execute((database) => readWikiPackageEntries(database, packageRecordId)))?.entries)
+      .toMatchObject([{ entryId, head: { sourceReleaseId: releaseId, sourceCurrent: true } }]);
   });
 });
