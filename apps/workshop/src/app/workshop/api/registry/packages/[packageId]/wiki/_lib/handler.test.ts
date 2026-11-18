@@ -10,19 +10,29 @@ import { createWikiPackagePublicationHttpHandler } from './handler';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.wiki_pack`;
 const path = wikiPackagePublicationApiPath(packageId);
+const sourceReleaseId = '0198c0de-0000-7000-8000-0000000000aa';
 const entries = [
-  { entryId: '0198c0de-0000-7000-8000-000000000001', kind: 'character', version: '1.2.0' },
-  { entryId: '0198c0de-0000-7000-8000-000000000002', kind: 'lore', version: '1.1.0' },
+  { entryId: '0198c0de-0000-7000-8000-000000000001', kind: 'character', releaseId: sourceReleaseId, version: '1.2.0' },
+  { entryId: '0198c0de-0000-7000-8000-000000000002', kind: 'lore', releaseId: sourceReleaseId, version: '1.1.0' },
 ] as const;
+/** The answer's entries when no other release holds their content. */
+const answered = entries.map(({ entryId, kind, version }) => ({ entryId, kind, version, contentVersions: [version] }));
 
 type ReadPublished = Parameters<typeof createWikiPackagePublicationHttpHandler>[0]['readPublished'];
+type ReadContentVersions = Parameters<typeof createWikiPackagePublicationHttpHandler>[0]['readContentVersions'];
 
 function createFixture(
   readPublished: ReadPublished = async () => ({ entries }),
   environment: Readonly<Record<string, string | undefined>> = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+  readContentVersions: ReadContentVersions = async () => new Map(),
 ) {
   const read = vi.fn(readPublished);
-  return { read, get: createWikiPackagePublicationHttpHandler({ environment, readPublished: read }) };
+  const readVersions = vi.fn(readContentVersions);
+  return {
+    read,
+    readVersions,
+    get: createWikiPackagePublicationHttpHandler({ environment, readPublished: read, readContentVersions: readVersions }),
+  };
 }
 
 function request(pathname: string, init?: RequestInit) {
@@ -35,7 +45,7 @@ afterEach(() => {
 
 describe('Wiki package publication HTTP handler', () => {
   it.each([
-    ['a listed package with its published entries', { entries }, { published: true, entries }],
+    ['a listed package with its published entries', { entries }, { published: true, entries: answered }],
     ['a listed package without readable entries', { entries: [] }, { published: true, entries: [] }],
     ['an unlisted package', null, { published: false, entries: [] }],
   ] as const)('answers %s with short public caching', async (_case, read, expected) => {
@@ -49,6 +59,17 @@ describe('Wiki package publication HTTP handler', () => {
     expect(wikiPackagePublicationCodec.decode(await response.json()).data)
       .toEqual({ packageId, ...expected });
     expect(fixture.read).toHaveBeenCalledWith(packageId);
+  });
+
+  it('names the releases that hold the same content of each entry as its document\'s source', async () => {
+    const fixture = createFixture(undefined, undefined, async () => new Map([[entries[0].entryId, ['1.2.0', '1.3.0']]]));
+    const response = await fixture.get(request(path), Promise.resolve({ packageId }));
+
+    expect(fixture.readVersions).toHaveBeenCalledWith(entries);
+    expect(wikiPackagePublicationCodec.decode(await response.json()).data.entries).toEqual([
+      { ...answered[0], contentVersions: ['1.2.0', '1.3.0'] },
+      answered[1],
+    ]);
   });
 
   it('projects HEAD from the same GET semantics without a body', async () => {

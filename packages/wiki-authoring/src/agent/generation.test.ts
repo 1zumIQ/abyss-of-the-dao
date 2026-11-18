@@ -138,7 +138,7 @@ describe('startWikiGeneration', () => {
         release: { releaseId: RELEASE, version: '1.2.0' },
         fallback: false,
         entries: 2,
-        kept: { human: 1, hidden: 0, newer_source: 0 },
+        kept: { human: 1, hidden: 0, newer_source: 0, unchanged_source: 0 },
         runId: RUN,
         lanes: [{ lane: 0, groups: 1, entries: 2, workflowRunId: 'run-0' }],
       }],
@@ -182,6 +182,36 @@ describe('startWikiGeneration', () => {
       origin: manual, rewrite: true, lanes: [[A, B]], skipped: [{ entryId: C, reason: 'newer_source' }],
     }));
     expect(deps.startLane).toHaveBeenCalledWith(expect.objectContaining({ actorProfileId: ACTOR, review: true }), settings);
+  });
+
+  it('skips entries whose content is unchanged before allocating lanes, unless asked to review', async () => {
+    const unchanged = (entryIds: readonly string[]): WikiGenerationTargets => ({
+      ...targets,
+      releases: [{ ...targets.releases[0]!, entries: targets.releases[0]!.entries.map((entry) => (
+        entryIds.includes(entry.entryId) ? { ...entry, refusal: 'unchanged_source' as const } : entry
+      )) }],
+    });
+    // A metadata-only release: nothing is recorded or started.
+    const quiet = runtime({ readTargets: async () => unchanged([A, C]) });
+    expect(await startWikiGeneration(request, quiet)).toMatchObject({
+      runs: [{ entries: 0, kept: { human: 1, unchanged_source: 2 }, runId: null, lanes: [] }],
+    });
+    expect(quiet.recordRun).not.toHaveBeenCalled();
+    expect(quiet.startLane).not.toHaveBeenCalled();
+
+    // A mixed release writes only the changed entry and records why it skips the rest.
+    const mixed = runtime({ readTargets: async () => unchanged([A]) });
+    await startWikiGeneration(request, mixed);
+    expect(mixed.recordRun).toHaveBeenCalledWith(expect.objectContaining({
+      lanes: [[C]], skipped: [{ entryId: A, reason: 'unchanged_source' }, { entryId: B, reason: 'human' }],
+    }));
+
+    // Review still proposes a summary for an unchanged entry.
+    const review = runtime({ readTargets: async () => unchanged([A, C]) });
+    await startWikiGeneration({
+      ...request, origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null }, review: true,
+    }, review);
+    expect(review.recordRun).toHaveBeenCalledWith(expect.objectContaining({ lanes: [[A, B, C]], skipped: [] }));
   });
 
   it('fails the recorded lane of a Workflow that did not start', async () => {

@@ -1,10 +1,16 @@
 import 'server-only';
 
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import semver from 'semver';
 
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
-import { wikiEntryRevisions, workshopPackageReleases } from '@daoyuan/database/workshop/schema';
+import {
+  wikiEntries,
+  wikiEntryRevisions,
+  workshopPackageEntryIdentities,
+  workshopPackageReleaseEntries,
+  workshopPackageReleases,
+} from '@daoyuan/database/workshop/schema';
 
 /**
  * The rules that relate a Wiki entry to Workshop releases, stated once for
@@ -21,29 +27,84 @@ export type WikiAutomaticSelectionRefusal =
   /** An editor unpublished the entry; the hidden selection stays across releases. */
   | 'hidden'
   /** The head was written from an available release at least as new as the result's. */
-  | 'newer_source';
+  | 'newer_source'
+  /**
+   * The head was written from an older available release that holds the same
+   * content of the entry as the result's: a new document would describe the
+   * same entry again.
+   */
+  | 'unchanged_source';
+
+/**
+ * Why a generated result is discarded: the automatic rule kept the head, or
+ * `changed_source`, the entry's current generation source is a newer release
+ * whose content differs from the result's, so the result already describes
+ * an earlier content.
+ */
+export type WikiGeneratedResultSupersession = WikiAutomaticSelectionRefusal | 'changed_source';
+
+/** What the automatic rule reads of an entry's head. */
+export type WikiAutomaticSelectionHead = Readonly<{
+  visibility: 'listed' | 'hidden';
+  contentAuthor: 'agent' | 'human';
+  sourceVersion: string;
+  sourceAvailable: boolean;
+  /**
+   * Whether the head's source release holds the entry with the same content
+   * hash as the result's release, by `wikiEntryContentEquals`.
+   */
+  sourceContentEqual: boolean;
+}>;
 
 /**
  * The automatic selection rule, stated once for the run that plans generation
  * and the transaction that selects its result: a generated document may become
  * the head when there is none, or when the head is listed, Agent-authored and
- * written from a release that is older than the result's or no longer
- * available. It needs no base revision, so results of two releases converge on
- * the newer one in either completion order.
+ * written from a release that is no longer available, or that is older than
+ * the result's and holds a different content of the entry. Human and hidden
+ * heads are refused first, so the content check never overrides an editor.
+ * `newer_source` comes before `unchanged_source`, so a head of the result's
+ * own release keeps the reason a rewrite and a review look for; both leave
+ * the head, so the order only names the reason. It needs no base revision,
+ * so results of two releases converge on the newer one in either completion
+ * order. A yanked head source is never "unchanged", so yank recovery still
+ * writes a new document.
  */
 export function automaticWikiSelectionRefusal(
-  head: Readonly<{
-    visibility: 'listed' | 'hidden';
-    contentAuthor: 'agent' | 'human';
-    sourceVersion: string;
-    sourceAvailable: boolean;
-  }> | null,
+  head: WikiAutomaticSelectionHead | null,
   resultVersion: string,
 ): WikiAutomaticSelectionRefusal | null {
   if (head === null) return null;
   if (head.contentAuthor !== 'agent') return 'human';
   if (head.visibility !== 'listed') return 'hidden';
-  return head.sourceAvailable && !semver.lt(head.sourceVersion, resultVersion) ? 'newer_source' : null;
+  if (!head.sourceAvailable) return null;
+  if (!semver.lt(head.sourceVersion, resultVersion)) return 'newer_source';
+  return head.sourceContentEqual ? 'unchanged_source' : null;
+}
+
+/**
+ * Whether two releases hold an entry with the same content: the one owner of
+ * Wiki content equivalence, for generation planning, result selection, the
+ * Outdated queue and the Workshop embed. `content_hash` is the SHA-256 of the
+ * canonical published entry file, which package metadata and the README do
+ * not enter. Two primary-key lookups on `(release_id, entry_id)`; false when
+ * either release does not hold the entry. The lookups use their own aliases,
+ * so a column argument must render qualified (a column of a query with
+ * joins) or be a parameter: a bare `entry_id` would bind to the lookup.
+ */
+export function wikiEntryContentEquals(
+  entryId: SQLWrapper,
+  releaseId: SQLWrapper,
+  otherReleaseId: SQLWrapper,
+): SQL<boolean> {
+  const lookup = (name: string, release: SQLWrapper) => {
+    const column = (column: Readonly<{ name: string }>) => sql`${sql.identifier(name)}.${sql.identifier(column.name)}`;
+    return sql`(select ${column(workshopPackageReleaseEntries.contentHash)}
+      from ${workshopPackageReleaseEntries} as ${sql.identifier(name)}
+      where ${column(workshopPackageReleaseEntries.releaseId)} = ${release}
+        and ${column(workshopPackageReleaseEntries.entryId)} = ${entryId})`;
+  };
+  return sql<boolean>`coalesce(${lookup('wiki_equal_left', releaseId)} = ${lookup('wiki_equal_right', otherReleaseId)}, false)`;
 }
 
 /** The highest release by SemVer. Callers pass available (not yanked) releases. */
@@ -62,6 +123,23 @@ export type WikiYankedAgentSource = Readonly<{ version: string; yankedAt: Date }
 
 /** What the membership rule reads of a package's highest available release. */
 type WikiLatestRelease = Readonly<{ version: string; publishedAt: Date }>;
+
+/**
+ * The release an entry's documents are generated from now: the package's
+ * highest available release when it holds the entry, else, under the yank
+ * fallback, the highest available release that does; null when the entry
+ * is not a member. Planning and the selection recheck both decide through
+ * this function. `holding` are the available releases that hold the entry.
+ */
+export function wikiEntryGenerationSource<Release extends Readonly<{ releaseId: string; version: string }>>(
+  latest: (Release & WikiLatestRelease) | null,
+  holding: readonly Release[],
+  yankedAgentSources: Iterable<WikiYankedAgentSource>,
+): Release | null {
+  if (latest === null) return null;
+  if (holding.some(({ releaseId }) => releaseId === latest.releaseId)) return latest;
+  return wikiEntryMember(latest, false, yankedAgentSources) ? highestRelease(holding) : null;
+}
 
 /**
  * Whether an entry belongs to its package's Wiki Dataset: the highest
@@ -138,4 +216,62 @@ export async function readWikiYankedAgentSources(
     sources.set(entryId, list);
   }
   return sources;
+}
+
+/**
+ * The release an entry's documents are generated from now, by
+ * `wikiEntryGenerationSource`, read from the committed release list. The
+ * selection transaction calls it after locking the entry's head, so a release
+ * committed before that lock is in the list.
+ */
+export async function readWikiEntryGenerationSource(
+  database: Pick<WorkshopDatabase, 'select' | 'selectDistinct'>,
+  entryId: string,
+): Promise<Readonly<{ releaseId: string; version: string }> | null> {
+  const releases = await database
+    .select({
+      releaseId: workshopPackageReleases.releaseId,
+      version: workshopPackageReleases.version,
+      publishedAt: workshopPackageReleases.publishedAt,
+      holds: sql<boolean>`${workshopPackageReleaseEntries.entryId} is not null`,
+    })
+    .from(workshopPackageEntryIdentities)
+    .innerJoin(
+      workshopPackageReleases,
+      eq(workshopPackageReleases.packageRecordId, workshopPackageEntryIdentities.packageRecordId),
+    )
+    .leftJoin(workshopPackageReleaseEntries, and(
+      eq(workshopPackageReleaseEntries.releaseId, workshopPackageReleases.releaseId),
+      eq(workshopPackageReleaseEntries.entryId, entryId),
+    ))
+    .where(and(eq(workshopPackageEntryIdentities.entryId, entryId), isNull(workshopPackageReleases.yankedAt)));
+  const latest = highestRelease(releases);
+  const holding = releases.filter(({ holds }) => holds);
+  const inLatest = latest !== null && holding.includes(latest);
+  const yanked = inLatest ? [] : (await readWikiYankedAgentSources(database, [entryId])).get(entryId) ?? [];
+  const source = wikiEntryGenerationSource(latest, holding, yanked);
+  return source === null ? null : { releaseId: source.releaseId, version: source.version };
+}
+
+/**
+ * The heads of these entries now, read under `FOR SHARE` at READ COMMITTED.
+ * The lock waits for a selection that holds a head `FOR UPDATE` to commit, so
+ * the answer includes every selection that locked the head before this read;
+ * a selection that locks it after this read sees every release committed
+ * before it. Generation planning uses this to confirm the heads it decided
+ * to keep.
+ */
+export async function readLockedWikiHeads(
+  database: WorkshopDatabase,
+  entryIds: readonly string[],
+): Promise<ReadonlyMap<string, string | null>> {
+  if (entryIds.length === 0) return new Map();
+  return database.transaction(async (transaction) => {
+    const rows = await transaction
+      .select({ entryId: wikiEntries.entryId, headRevisionId: wikiEntries.headRevisionId })
+      .from(wikiEntries)
+      .where(inArray(wikiEntries.entryId, [...entryIds]))
+      .for('share');
+    return new Map(rows.map(({ entryId, headRevisionId }) => [entryId, headRevisionId]));
+  }, { isolationLevel: 'read committed' });
 }

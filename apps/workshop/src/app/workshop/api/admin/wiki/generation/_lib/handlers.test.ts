@@ -23,7 +23,7 @@ const ready: WikiGenerationStart = {
     release: { releaseId: '018f0000-0000-7000-8000-000000000002', version: '1.0.0' },
     fallback: false,
     entries: 13,
-    kept: { human: 1, hidden: 0, newer_source: 2 },
+    kept: { human: 1, hidden: 0, newer_source: 2, unchanged_source: 0 },
     runId: '018f0000-0000-7000-8000-000000000003',
     lanes: [
       { lane: 0, groups: 1, entries: 12, workflowRunId: 'wiki-generation-018f0000-0000-7000-8000-000000000003-0' },
