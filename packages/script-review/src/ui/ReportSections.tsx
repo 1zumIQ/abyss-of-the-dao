@@ -177,7 +177,13 @@ function Details({ body }: BodyProps) {
         </Fact>
         <Fact label={t('details.models')}>
           <ul>
-            {configuration.models.map(({ role, id }) => <li key={role}><code className="c-mono">{agentModelName(id)}</code></li>)}
+            {configuration.models.map(({ role, id, resolvedIds }) => (
+              <li key={role}>
+                <code className="c-mono">{agentModelName(id)}</code>
+                {/* A relay's alias, then the upstream models its provider reported answering. */}
+                {resolvedIds === undefined ? null : <> → <code className="c-mono">{resolvedIds.join(', ')}</code></>}
+              </li>
+            ))}
           </ul>
         </Fact>
         <Fact label={t('details.references')}>
