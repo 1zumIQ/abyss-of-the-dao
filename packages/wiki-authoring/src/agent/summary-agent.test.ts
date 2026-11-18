@@ -197,21 +197,32 @@ it('reads and searches the release\'s source from the workspace', async () => {
   });
 });
 
-it('checks a draft for the current group with the gate\'s checks and selects nothing', async () => {
+it('checks the draft documents it is given for the entries still to write, and selects nothing', async () => {
   const { agent } = await preparedAgent();
   const character = {
     entryId: CHARACTER, kind: 'character', title: '李青', aliases: [], keywords: [], summary: '剑修。',
     citations: [{ kind: 'builtin', ref: 'v54/characters/42.md' }],
   };
+  // One document checks on its own; the rest of the group is what the answer still needs.
   await expect(execute(agent, 'check_summary', { answer: { entries: [character] } })).resolves.toEqual({
-    passed: false,
+    passed: true,
     accepted: [CHARACTER],
-    problems: [`${LORE} (青云宗): no document was given for this entry`],
+    problems: [],
+    remaining: [LORE],
   });
   await expect(execute(agent, 'check_summary', {
     answer: { entries: [{ ...character, citations: [{ kind: 'builtin', ref: 'v54/characters/8.md' }] }] },
-  })).resolves.toMatchObject({ passed: false, accepted: [] });
+  })).resolves.toMatchObject({ passed: false, accepted: [], remaining: [CHARACTER, LORE] });
   await expect(execute(agent, 'check_summary', { answer: { entries: 'none' } })).resolves.toMatchObject({ passed: false });
+
+  // A correction narrows the check to the entries it still writes.
+  await agent.narrowGroup([LORE]);
+  await expect(execute(agent, 'check_summary', { answer: { entries: [character] } })).resolves.toEqual({
+    passed: false,
+    accepted: [],
+    problems: [`${CHARACTER} (李青): not an entry you are writing now; leave it out`],
+    remaining: [LORE],
+  });
 });
 
 it('enforces tool permissions and records provider usage', async () => {

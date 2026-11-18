@@ -42,7 +42,7 @@ import {
 
 /** What the lane's answers are checked against, fixed when the lane is prepared. */
 const CONTEXT_KEY = 'context';
-/** The entries the current turn writes. */
+/** The entries the current turn writes: the group, narrowed by each correction. */
 const GROUP_KEY = 'group';
 /** What the provider reported the lane's turns spent, counted through the synchronous API. */
 const USAGE_KEY = 'usage';
@@ -136,6 +136,11 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     await this.prepareSandbox(manifest, async () => undefined);
   }
 
+  /** Names the entries a correction still writes; the conversation keeps what it read. */
+  async narrowGroup(entryIds: readonly string[]): Promise<void> {
+    this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
+  }
+
   async readUsage(): Promise<WikiGenerationUsage> {
     return this.ctx.storage.kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
   }
@@ -176,9 +181,12 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
       }),
       // The gate's own checks, offered so a draft can pass them before it is given.
       [WIKI_SUMMARY_CHECK_TOOL]: tool({
-        description: 'Checks a complete draft answer for the current group against the output schema, the text limits and its citations, '
-          + 'returning the problems of each entry. It does not judge whether the writing is faithful or good.',
-        inputSchema: z.object({ answer: z.record(z.string(), z.unknown()).describe('The complete draft answer') }),
+        description: 'Checks draft documents for entries you are writing against the output schema, the text limits and their citations, '
+          + 'returning the problems of each and the entries still without an acceptable document. Give only the documents to check, '
+          + 'each once it is final, not your whole draft again. It does not judge whether the writing is faithful or good.',
+        inputSchema: z.object({
+          answer: z.record(z.string(), z.unknown()).describe('Draft documents in the answer\'s shape, { entries: [...] }, for some or all of the entries'),
+        }),
         execute: ({ answer }) => this.checkDraft(answer),
       }),
     };

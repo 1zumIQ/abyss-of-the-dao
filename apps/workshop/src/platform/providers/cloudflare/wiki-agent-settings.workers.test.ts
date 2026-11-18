@@ -34,10 +34,10 @@ it('keeps the WikiSummaryAgent\'s own rows under its own defaults and key prefix
   database.exec(`INSERT INTO agent (id, provider, model, sdk_revision)
     VALUES (1, 'anthropic', 'claude-opus-5-5', 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8')`);
   const rows = await settings.readAgentSettings();
-  expect(rows.agent).toMatchObject({ max_steps: 200, prompt_timeout_minutes: 25 });
+  expect(rows.agent).toMatchObject({ max_steps: 400, prompt_timeout_minutes: 60 });
   expect(wikiAgentSettingsPolicy.decode(rows)).toMatchObject({
     kind: 'configured',
-    settings: { maxSteps: 200, promptTimeoutMinutes: 25, provider: { apiKeySecret: 'WIKI_AGENT_KEY_ANTHROPIC' } },
+    settings: { maxSteps: 400, promptTimeoutMinutes: 60, provider: { apiKeySecret: 'WIKI_AGENT_KEY_ANTHROPIC' } },
   });
   // Script Review's policy reads neither this Agent's key secret nor its budget.
   expect(scriptReviewAgentSettingsPolicy.decode(rows)).toMatchObject({ kind: 'invalid' });
