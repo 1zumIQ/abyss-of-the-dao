@@ -23,7 +23,6 @@ import {
 import {
   workshopTavernRegexSchemaV1,
   workshopTavernObservableHashPayloadV1,
-  type WorkshopTavernObservableEntryV1,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 
@@ -366,7 +365,7 @@ export class CardManifestSourceCoverageError extends Error {
 function computeCardSourceRecordHash(
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
-  let canonicalRecord: string | undefined;
+  let canonicalRecord: string;
   try {
     canonicalRecord = canonicalizeJson(sourceRecord);
   } catch (error) {
@@ -375,19 +374,7 @@ function computeCardSourceRecordHash(
       { cause: error },
     );
   }
-  if (canonicalRecord === undefined) {
-    throw new CardManifestSourceMappingError(
-      'Source entry cannot be represented as RFC 8785 JCS JSON',
-    );
-  }
   return `sha256:${createHash('sha256').update(canonicalRecord, 'utf8').digest('hex')}`;
-}
-
-function computeTavernObservableHash(
-  entry: WorkshopTavernObservableEntryV1,
-): string {
-  const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
-  return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
 }
 
 function computeSourceTavernObservableHash(
@@ -395,11 +382,11 @@ function computeSourceTavernObservableHash(
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
   try {
-    return computeTavernObservableHash(
-      sourceType === 'worldbook'
-        ? projectWorkshopDymodWorldbookObservableV1(sourceRecord)
-        : projectWorkshopDymodRegexObservableV1(sourceRecord),
-    );
+    const entry = sourceType === 'worldbook'
+      ? projectWorkshopDymodWorldbookObservableV1(sourceRecord)
+      : projectWorkshopDymodRegexObservableV1(sourceRecord);
+    const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
+    return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
   } catch (error) {
     throw new CardManifestSourceMappingError(
       `Source ${sourceType} entry cannot be projected to Tavern observable content`,
