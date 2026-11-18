@@ -50,7 +50,7 @@ const NAMES_SHOWN = 3;
 
 type Scope = 'missing' | 'selected' | 'all';
 
-type Kept = Readonly<{ human: number; hidden: number; newer_source: number }>;
+type Kept = Readonly<{ human: number; hidden: number; newer_source: number; unchanged_source: number }>;
 
 /** What a plan or a start came to, summed over its runs and works. */
 type Plan = Readonly<{
@@ -65,13 +65,14 @@ type Plan = Readonly<{
   overflow: boolean;
 }>;
 
-const NO_KEPT: Kept = { human: 0, hidden: 0, newer_source: 0 };
+const NO_KEPT: Kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 };
 
 function addKept(left: Kept, right: Kept): Kept {
   return {
     human: left.human + right.human,
     hidden: left.hidden + right.hidden,
     newer_source: left.newer_source + right.newer_source,
+    unchanged_source: left.unchanged_source + right.unchanged_source,
   };
 }
 
@@ -235,8 +236,13 @@ export function WikiGenerateDialog({
         count: number(plan.kept.newer_source),
       })
       : null,
+    plan.kept.unchanged_source > 0
+      ? t('generate.skippedUnchanged', { count: number(plan.kept.unchanged_source) })
+      : null,
   ].filter((part): part is string => part !== null);
-  const skipped = plan === null ? 0 : plan.kept.human + plan.kept.hidden + plan.kept.newer_source;
+  const skipped = plan === null
+    ? 0
+    : plan.kept.human + plan.kept.hidden + plan.kept.newer_source + plan.kept.unchanged_source;
 
   const workIdentity = work === null ? null : (
     <div className="c-admin-ident">

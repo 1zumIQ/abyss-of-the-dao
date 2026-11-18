@@ -71,7 +71,7 @@ const retryPlan = {
   status: 'ready', packageId: 'dlc:daoyuan.pack', model: 'm', sdkRevision: 'a'.repeat(40),
   runs: [{
     release: { releaseId: RUN, version: '2.4.1' }, fallback: false, entries: 3,
-    kept: { human: 0, hidden: 0, newer_source: 0 }, runId: RUN, lanes: [],
+    kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 }, runId: RUN, lanes: [],
   }],
 };
 
