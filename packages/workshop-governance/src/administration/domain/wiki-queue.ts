@@ -165,6 +165,7 @@ const generationKeptSchema = z.strictObject({
   human: countSchema,
   hidden: countSchema,
   newer_source: countSchema,
+  unchanged_source: countSchema,
 });
 
 const generationUnavailableReasonSchema = z.enum([

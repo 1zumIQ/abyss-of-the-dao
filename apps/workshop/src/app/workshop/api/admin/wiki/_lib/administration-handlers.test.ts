@@ -163,7 +163,7 @@ describe('the Wiki bulk actions', () => {
       status: 'ready', packageId: 'dlc:daoyuan.pack', model: 'm', sdkRevision: 'a'.repeat(40),
       runs: [{
         release: { releaseId: RELEASE, version: '0.9.4' }, fallback: false, entries: 1,
-        kept: { human: 0, hidden: 0, newer_source: 0 }, runId: null,
+        kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 }, runId: null,
         lanes: [{ lane: 0, groups: 1, entries: 1, workflowRunId: null }],
       }],
     };
@@ -181,7 +181,7 @@ describe('the Wiki bulk actions', () => {
       overflow: false,
       works: [{
         packageId: 'dlc:daoyuan.pack', title: 'Pack', status: 'ready', reason: null, entries: 1,
-        kept: { human: 0, hidden: 0, newer_source: 0 }, lanes: 1, runIds: [],
+        kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 }, lanes: 1, runIds: [],
       }],
     });
     expect(subject.dependencies.startGeneration).toHaveBeenCalledWith({

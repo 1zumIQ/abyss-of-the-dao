@@ -111,11 +111,12 @@ export async function readPublishedWorkshopEntryRevision(
   return manifest?.entries.find((summary) => summary.id === id)?.document ?? null;
 }
 
-/** A Workshop entry the Wiki publishes a document for, and the release version that document was written against. */
+/** A Workshop entry the Wiki publishes a document for, and the release that document was written against. */
 export type WikiPublishedWorkshopEntry = Readonly<{
   /** The bare entry UUID. */
   entryId: string;
   kind: WikiEntryKind;
+  releaseId: string;
   version: string;
 }>;
 
@@ -133,7 +134,9 @@ export async function readPublishedWorkshopPackage(
   if (manifest === null) return null;
   return {
     entries: (manifest?.entries ?? []).flatMap(({ kind, source }) => (
-      source.kind === 'workshop' ? [{ entryId: source.entryId, kind, version: source.version }] : []
+      source.kind === 'workshop'
+        ? [{ entryId: source.entryId, kind, releaseId: source.releaseId, version: source.version }]
+        : []
     )),
   };
 }

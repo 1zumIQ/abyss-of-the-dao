@@ -69,6 +69,27 @@ describe('useWikiEntryEmbed', () => {
     expect(resolve(`entry_${characterUuid}`)).toBeNull();
   });
 
+  it('embeds an entry on every release that holds the content its document was written from', async () => {
+    fetch.mockResolvedValue(Response.json(wikiPackagePublicationCodec.encode({
+      packageId,
+      published: true,
+      entries: [{ ...entries[0]!, contentVersions: ['1.2.0', '1.3.0'] }, { ...entries[1]!, contentVersions: ['1.1.0'] }],
+    })));
+
+    const resolve = await resolverFor('1.3.0');
+
+    expect(resolve(`entry_${characterUuid}`)).toBe(`/embed/characters/workshop/${characterUuid}`);
+    // 1.3.0 changed the Lore entry, so it keeps the raw preview.
+    expect(resolve(`entry_${loreUuid}`)).toBeNull();
+  });
+
+  it('reads an answer without content versions as naming its source version alone', async () => {
+    // Literal v1 bytes as a shared copy written before `contentVersions` holds them.
+    fetch.mockResolvedValue(Response.json(JSON.parse(`{"schemaVersion":1,"data":{"packageId":"${packageId}","published":true,"entries":[{"entryId":"${characterUuid}","kind":"character","version":"1.2.0"}]}}`)));
+
+    expect((await resolverFor('1.2.0'))(`entry_${characterUuid}`)).toBe(`/embed/characters/workshop/${characterUuid}`);
+  });
+
   it('embeds nothing while the answer is unknown or cannot be decoded', async () => {
     fetch.mockResolvedValue(Response.json({ schemaVersion: 1, data: { packageId, published: true } }));
     const view = renderHook(() => useWikiEntryEmbed(packageId, '1.2.0'), { wrapper: Wrapper });
