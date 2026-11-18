@@ -3,7 +3,10 @@ import { blocked, failed } from '@daoyuan/cli/operation';
 import { requireTargetEnvironmentFile, type Target } from '@daoyuan/cli/target';
 import type { DatabaseProvision, ProvisionContext } from '@daoyuan/app-manifest/provisions';
 
-import { readWorkshopCommandEnvironment } from '../environment/workshop-command-environment';
+import {
+  assertWorkshopAdministratorTarget,
+  readWorkshopCommandEnvironment,
+} from '../environment/workshop-command-environment';
 import { resolveWorkshopPostgresConfiguration } from './drizzle-config';
 import { formatWorkshopRemoteCatalogFailure, runWorkshopRemoteCatalogVerification } from './remote-catalog-verifier';
 import { formatWorkshopRemotePreflightFailure, runWorkshopRemoteDatabasePreflight } from './remote-preflight';
@@ -37,6 +40,21 @@ export async function workshopDatabaseEnvironment(
   } catch (error) {
     throw blocked(`Workshop ${target} database configuration is invalid: ${
       safeFailureCode(error, WORKSHOP_FAILURE_CODE, 'WORKSHOP_DATABASE_CONFIGURATION_INVALID')}`);
+  }
+}
+
+export async function workshopWritableDatabaseEnvironment(
+  target: Target,
+  script: string,
+  context: ProvisionContext,
+): Promise<NodeJS.ProcessEnv> {
+  const environment = await workshopDatabaseEnvironment(target, script, context);
+  try {
+    await assertWorkshopAdministratorTarget(target, environment);
+    return environment;
+  } catch (error) {
+    throw failed(`Workshop ${target} database target check failed: ${
+      safeFailureCode(error, WORKSHOP_FAILURE_CODE, 'WORKSHOP_DATABASE_TARGET_CHECK_FAILED')}`);
   }
 }
 

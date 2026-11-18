@@ -145,7 +145,7 @@ export const wikiBulkCommandSchema = z.strictObject({
         type: z.literal('hide'),
         reason: z.string().trim().min(1).max(WIKI_HIDE_REASON_MAX_CHARS),
       }),
-      /** Plans, and with `apply` starts, runs that rewrite the target's entries. */
+      /** Plans, and with `apply` starts, runs that propose updates for the target's entries. */
       z.strictObject({ type: z.literal('regenerate'), apply: z.boolean() }),
     ]),
   }),
@@ -217,7 +217,7 @@ export const wikiGenerationCommandSchema = z.strictObject({
     packageId: packageIdSchemaV1,
     /** Only these entries; by default every entry the automatic rule would write. */
     entryIds: z.array(uuidSchema).min(1).max(WIKI_GENERATION_MAX_ENTRY_IDS).optional(),
-    /** Also rewrite listed Agent pages written from the run's own release. */
+    /** Explicit regeneration. Its results are proposals that an editor must accept. */
     rewrite: z.boolean().optional(),
     /** False plans: it reports what a run would write and starts nothing. */
     apply: z.boolean(),
@@ -349,9 +349,15 @@ export const wikiRunResponseSchema = z.strictObject({
       /** The page title now, else the entry's name in the run's release; null when neither can be read. */
       name: z.string().nullable(),
       kind: wikiEntryKindSchema.nullable(),
-      outcome: z.enum(['pending', 'skipped', 'selected', 'superseded', 'refused', 'failed']),
+      outcome: z.enum(['pending', 'skipped', 'selected', 'superseded', 'refused', 'failed', 'proposed']),
       reason: z.string().nullable(),
       problems: z.string().nullable(),
+      proposal: z.strictObject({
+        summary: z.string(),
+        currentSummary: z.string().nullable(),
+        base: uuidSchema.nullable(),
+        applied: z.boolean(),
+      }).optional(),
     })),
   }),
 });

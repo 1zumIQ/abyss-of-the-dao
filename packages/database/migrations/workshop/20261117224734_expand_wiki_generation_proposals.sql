@@ -1,0 +1,3 @@
+ALTER TYPE "public"."workshop_wiki_generation_entry_outcome" ADD VALUE 'proposed';--> statement-breakpoint
+ALTER TABLE "workshop_wiki_generation_run_entries" ADD COLUMN "proposal" jsonb;--> statement-breakpoint
+ALTER TABLE "workshop_wiki_generation_run_entries" ADD CONSTRAINT "workshop_wiki_generation_run_entries_proposal_shape" CHECK (("workshop_wiki_generation_run_entries"."proposal" is not null) = ("workshop_wiki_generation_run_entries"."outcome"::text = 'proposed'));
