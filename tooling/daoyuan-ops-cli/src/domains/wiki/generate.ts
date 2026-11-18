@@ -25,7 +25,13 @@ const responseSchema = z.object({
         release: z.object({ releaseId: z.string(), version: z.string() }),
         fallback: z.boolean(),
         entries: z.number(),
-        kept: z.object({ human: z.number(), hidden: z.number(), newer_source: z.number() }),
+        kept: z.object({
+          human: z.number(),
+          hidden: z.number(),
+          newer_source: z.number(),
+          // Absent from a Workshop deployed before content-unchanged entries were kept.
+          unchanged_source: z.number().optional(),
+        }),
         runId: z.string().nullable(),
         lanes: z.array(z.object({
           lane: z.number(),

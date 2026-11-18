@@ -264,7 +264,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
         apply,
       });
-      const empty = { human: 0, hidden: 0, newer_source: 0 };
+      const empty = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 };
       if (outcome.status !== 'ready') {
         results.push({
           packageId, title: work.title, status: outcome.status, reason: outcome.status === 'unavailable' ? outcome.reason : null,
