@@ -451,31 +451,35 @@ export function projectWorkshopTavernObservableV2ToV1(
   input: WorkshopTavernObservableEntryV2,
 ): WorkshopTavernObservableEntryV1 {
   const parsed = workshopTavernObservableEntrySchemaV2.parse(input);
-  if (parsed.kind === 'regex') {
-    return createWorkshopTavernObservableEntryV1(parsed);
-  }
-  return createWorkshopTavernObservableEntryV1({
+  // Regex has the same schema in both versions. Worldbook V2 adds fields.
+  if (parsed.kind === 'regex') return parsed;
+  const { strategy, position, content, probability, recursion, effect } = parsed.content;
+  return {
     kind: 'worldbook',
-    content: {
-      strategy: parsed.content.strategy,
-      position: parsed.content.position,
-      content: parsed.content.content,
-      probability: parsed.content.probability,
-      recursion: parsed.content.recursion,
-      effect: parsed.content.effect,
-    },
-  });
+    content: { strategy, position, content, probability, recursion, effect },
+  };
 }
 
+/**
+ * Builds the shared CardManifest fingerprint input. Published Worldbook
+ * sources already require NFC and LF. Bring the observed body into that form
+ * for comparison while keeping the original text in the Tavern snapshot.
+ */
 export function workshopTavernObservableHashPayloadV1(
   entry: WorkshopTavernObservableEntryV1,
 ): Readonly<{
   domain: typeof WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1;
   entry: WorkshopTavernObservableEntryV1;
 }> {
+  const fingerprintEntry = workshopTavernObservableEntrySchemaV1.parse(entry);
+  if (fingerprintEntry.kind === 'worldbook') {
+    fingerprintEntry.content.content = fingerprintEntry.content.content
+      .replaceAll(/\r\n?/gu, '\n')
+      .normalize('NFC');
+  }
   return Object.freeze({
     domain: WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1,
-    entry: workshopTavernObservableEntrySchemaV1.parse(entry),
+    entry: fingerprintEntry,
   });
 }
 
