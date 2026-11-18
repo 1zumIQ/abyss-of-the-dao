@@ -38,7 +38,7 @@ Use `{ datasetId, id }` for content references, with `wiki:<id>` and
 and APIs. Share the complete managed-image presentation type while retaining
 daoyuan-image v2 source semantics. Build `WikiSummaryAgent` on the same `Think` /
 `ThinkWorkflow` runtime used by Script Review, with one Agent per group of up
-to twelve entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
+to 64 entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
 The independent Wiki SDK supplies writing rules, templates, examples and builtin
 reference files. The Agent reads those files with the existing SDK workspace and
 sandbox tools; Workshop source reads retain their frozen release identity. The
@@ -799,8 +799,10 @@ lifecycle.
 
 A run does not start an Agent or a sandbox per entry: a package can hold
 hundreds of entries and dozens of characters. A run's entries are split, in
-release order, into groups of at most twelve (m = 12), and at most four
-Agents (n = 4) work on one run at a time. Each Agent is one `Think`
+release order, into as few groups as hold them at no more than 64 entries
+(m = 64), of sizes that differ by one at most, and at most four
+Agents (n = 4) work on one run at a time. A release of up to 64 entries stays
+with one Agent in one conversation. Each Agent is one `Think`
 instance with one conversation and one sandbox checkout of the SDK; it takes
 the next group, writes it, and takes another until none is left. A package
 has one run for its highest available release. A yank fallback that writes
@@ -973,12 +975,18 @@ revision in Workshop's Agent settings fixes which files a run reads.
    search/read SDK reference files, collect evidence and draft the structured
    answer through the existing Think tool loop and `step.prompt()`. For a large
    source, synthesize section notes into one complete answer.
-3. The Agent can call `check_summary` while drafting. Every final answer passes
-   the same gate again.
+3. The Agent can call `check_summary` while drafting, on any of the documents
+   it is writing, so it checks each document once rather than its whole draft
+   again. Every final answer passes the same gate again.
 4. Supply the Wiki gate to the shared `runAgentConversation`, which returns
-   problems to the same conversation under its existing correction allowance
-   and failure policy. Exhaustion fails the entry without selecting partial
-   output.
+   problems to the same conversation under the Wiki's correction allowance of
+   three returns. The gate selects each passing entry at once and keeps it;
+   a correction asks for only the entries still missing or refused, with their
+   problems, and the draft check narrows to them. When the allowance ends, a
+   refused entry stays `refused` with its problems and an entry never answered
+   fails as `unanswered`, without selecting partial output. A turn that
+   reaches its step limit must answer with what it has, which the next
+   correction completes.
 5. Return accepted output to the Workflow for composition and SQL selection,
    then release the Agent, workspace and sandbox through the shared cleanup.
    Retrying publication never reruns the Agent.

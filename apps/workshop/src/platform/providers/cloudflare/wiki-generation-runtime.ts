@@ -70,6 +70,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     },
     prepareAgent: (input) => agent.prepareGeneration(input),
     beginGroup: (entryIds) => agent.beginGroup(entryIds),
+    narrowGroup: (entryIds) => agent.narrowGroup(entryIds),
     clearTurn: () => agent.clearMessages(),
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
