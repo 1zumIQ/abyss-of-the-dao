@@ -8,6 +8,7 @@ import {
   dbMigrateContract,
   dbPreflightContract,
   dbVerifyRemoteContract,
+  dbWikiHistoryPruneContract,
 } from './contract';
 
 export const dbCommands: readonly CommandDefinition[] = [
@@ -18,4 +19,5 @@ export const dbCommands: readonly CommandDefinition[] = [
   command(['db', 'grant-role'], dbGrantRoleContract),
   command(['db', 'entry-content-backfill'], dbEntryContentBackfillContract),
   command(['db', 'entry-content-verify'], dbEntryContentVerifyContract),
+  command(['db', 'wiki-history', 'prune'], dbWikiHistoryPruneContract),
 ];

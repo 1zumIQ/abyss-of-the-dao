@@ -9,20 +9,25 @@ import {
 
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
 import {
+  acceptGeneratedWikiSummary,
+  recordGeneratedWikiProposal,
   saveWikiEntryRevision,
-  selectGeneratedWikiEntryRevision,
   setWikiEntryVisibility,
   type WikiEntryContent,
+  type WikiGeneratedRevisionInput,
   type WikiGeneratedRevisionOutcome,
+  type WikiRevisionOutcome,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
+import { readWikiGenerationRun, recordWikiGenerationRun } from '@daoyuan/wiki-authoring/server/generation-runs';
 import {
   readCommittedWikiRevisionIds,
   readWikiGenerationTargets,
   readWikiPackageOfReleasePublication,
 } from '@daoyuan/wiki-authoring/server/generation-source';
 import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/publication-source';
+import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
-import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
+import { generateWikiFixture, wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
 type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
 
@@ -46,10 +51,10 @@ function lore(body: string): WikiEntryContent {
 function generate(
   releaseId: string,
   body: string,
-  overrides: Partial<Parameters<typeof selectGeneratedWikiEntryRevision>[1]> = {},
+  overrides: Partial<WikiGeneratedRevisionInput> = {},
 ): Promise<WikiGeneratedRevisionOutcome> {
-  return testDatabase.execute((database) => selectGeneratedWikiEntryRevision(database, {
-    operationId: randomUUID(),
+  return testDatabase.execute((database) => generateWikiFixture(database, {
+    runId: randomUUID(),
     entryId,
     releaseId,
     content: lore(body),
@@ -59,10 +64,10 @@ function generate(
     writingRuleRevision: SDK_REVISION,
     actorProfileId: null,
     ...overrides,
-  }));
+  }, editor));
 }
 
-function selected(outcome: WikiGeneratedRevisionOutcome) {
+function selected(outcome: WikiGeneratedRevisionOutcome | WikiRevisionOutcome) {
   if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${JSON.stringify(outcome)}`);
   return outcome.revision;
 }
@@ -87,6 +92,28 @@ function targets() {
   return testDatabase.execute((database) => readWikiGenerationTargets(database, PACKAGE_ID));
 }
 
+async function proposalForHumanPage() {
+  const current = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+    operationId: randomUUID(), entryId, base: null, actorProfileId: editor,
+    content: lore('Edited body'), initial: { releaseId: r3, images: [] },
+  })));
+  const runId = randomUUID();
+  await testDatabase.execute((database) => recordWikiGenerationRun(database, {
+    runId, releaseId: r3, origin: { trigger: 'manual', actorProfileId: editor, retryOfRunId: null },
+    scope: 'entries', rewrite: true, fallback: false, model: MODEL, sdkRevision: SDK_REVISION,
+    lanes: [[entryId]], skipped: [],
+  }));
+  await testDatabase.execute((database) => recordGeneratedWikiProposal(database, {
+    runId, entryId, releaseId: r3, version: '3.0.0',
+    content: { ...lore('Generated body'), summary: 'An independent proposed summary.' },
+    images: [], related: [],
+  }));
+  const accept = () => testDatabase.execute((database) => acceptGeneratedWikiSummary(database, {
+    runId, entryId, base: current.revisionId, actorProfileId: editor,
+  }));
+  return { runId, current, accept };
+}
+
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   fixtures = wikiSourceFixtures(testDatabase);
@@ -101,6 +128,61 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await testDatabase.close();
+});
+
+describe('generated summary proposals', () => {
+  it('shows the proposal and leaves the selected document alone until approval', async () => {
+    const { runId, current, accept } = await proposalForHumanPage();
+    const detail = () => testDatabase.execute((database) => readWikiGenerationRun(database, runId));
+    expect(await detail()).toMatchObject({ run: { status: 'succeeded' }, entries: [{
+      outcome: 'proposed', proposal: {
+        summary: 'An independent proposed summary.', currentSummary: 'A sect.', base: current.revisionId, applied: false,
+      },
+    }] });
+    expect((await testDatabase.execute(readWikiPublicationSelections)).entries[0]?.revisionId).toBe(current.revisionId);
+    const revision = selected(await accept());
+    const currentState = await testDatabase.execute((database) => readWikiEntryEditorState(database, entryId));
+    expect(currentState?.head?.revisionId).toBe(revision.revisionId);
+    expect(wikiEntryDocumentCodec.decode(currentState?.head?.document).data).toMatchObject({
+      body: 'Edited body', summary: 'An independent proposed summary.',
+    });
+    expect(await detail()).toMatchObject({ entries: [{ proposal: { applied: true } }] });
+    expect(await accept()).toMatchObject({ revision: { revisionId: revision.revisionId } });
+    await testDatabase.execute((database) => pruneWikiHistory(database, {
+      runIds: [runId], revisionIds: [], apply: true,
+    }));
+    expect(await accept()).toEqual({ status: 'not_found' });
+    expect(await testDatabase.execute((database) => readWikiEntryEditorState(database, entryId)))
+      .toMatchObject({ head: { revisionId: revision.revisionId } });
+  });
+
+  it('keeps an edit made after the summary was reviewed', async () => {
+    const { current, accept } = await proposalForHumanPage();
+    const edited = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(), entryId, base: current.revisionId, actorProfileId: editor,
+      content: lore('New human edit'),
+    })));
+    expect(await accept()).toEqual({ status: 'conflict', headRevisionId: edited.revisionId });
+    expect(await headBody()).toBe('New human edit');
+  });
+
+  it('keeps a proposal applied when its approval revision is removed', async () => {
+    const { runId, accept } = await proposalForHumanPage();
+    const approved = selected(await accept());
+    const head = selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(), entryId, base: approved.revisionId, actorProfileId: editor,
+      content: lore('New human edit'),
+    })));
+    expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
+      runIds: [], revisionIds: [approved.revisionId], apply: true,
+    }))).toMatchObject({ applied: true, preservedApprovals: [{ runId, entryId }] });
+    expect(await testDatabase.execute((database) => readWikiGenerationRun(database, runId)))
+      .toMatchObject({ entries: [{ proposal: { applied: true } }] });
+    expect(await testDatabase.execute((database) => acceptGeneratedWikiSummary(database, {
+      runId, entryId, base: head.revisionId, actorProfileId: editor,
+    }))).toEqual({ status: 'not_found' });
+    expect(await headBody()).toBe('New human edit');
+  });
 });
 
 describe('selectGeneratedWikiEntryRevision', () => {
@@ -200,18 +282,18 @@ describe('selectGeneratedWikiEntryRevision', () => {
   });
 
   it('finds the revision a replayed operation committed and refuses another kind or entry', async () => {
-    const operationId = randomUUID();
-    const first = selected(await generate(r3, 'From R3', { operationId }));
+    const runId = randomUUID();
+    const first = selected(await generate(r3, 'From R3', { runId }));
     // The replay carries other content, as a re-answered group does; the committed revision stands.
-    expect(selected(await generate(r3, 'Changed', { operationId })).revisionId).toBe(first.revisionId);
+    expect(selected(await generate(r3, 'Changed', { runId })).revisionId).toBe(first.revisionId);
     expect(await headBody()).toBe('From R3');
-    expect(await testDatabase.execute((database) => readCommittedWikiRevisionIds(database, [operationId, randomUUID()])))
-      .toEqual([operationId]);
+    expect(await testDatabase.execute((database) => readCommittedWikiRevisionIds(database, [first.revisionId, randomUUID()])))
+      .toEqual([first.revisionId]);
 
     expect(await generate(r3, 'x', {
       content: { kind: 'character', title: 'T', aliases: [], keywords: [], summary: 's', body: 'b', facets: {}, extras: {} },
     })).toEqual({ status: 'rejected', reason: 'kind_mismatch' });
-    expect(await generate(r3, 'x', { entryId: randomUUID() })).toEqual({ status: 'not_found' });
+    expect(await generate(r3, 'x', { runId, entryId: randomUUID() })).toEqual({ status: 'not_found' });
   });
 });
 
@@ -260,6 +342,7 @@ describe('readWikiGenerationTargets', () => {
     let r35: string;
     let r4: string;
     let kept: string;
+    let yankedSourceRevisionId: string;
 
     async function publicEntryIds() {
       return (await testDatabase.execute(readWikiPublicationSelections)).entries.map((entry) => entry.entryId);
@@ -284,7 +367,7 @@ describe('readWikiGenerationTargets', () => {
         r35 = await fixtures.insertRelease(packageRecordId, '3.5.0', [kept]);
         r4 = await fixtures.insertRelease(packageRecordId, '4.0.0', [entryId, kept]);
       });
-      selected(await generate(r4, 'From R4'));
+      yankedSourceRevisionId = selected(await generate(r4, 'From R4')).revisionId;
     });
 
     it('falls back to the highest release that holds the entry, and publishes its result', async () => {
@@ -298,12 +381,17 @@ describe('readWikiGenerationTargets', () => {
 
       selected(await generate(r3, 'From R3'));
       expect(await headBody()).toBe('From R3');
-      expect(await publicEntryIds()).toEqual([entryId]);
       expect(await editorState()).toMatchObject({ public: true, latestRelease: { version: '3.5.0', containsEntry: false } });
       // The fallback is written; a rerun leaves it alone.
       expect((await targets())?.releases[1]?.entries).toEqual([
         { entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true },
       ]);
+      expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
+        runIds: [], revisionIds: [yankedSourceRevisionId], apply: true,
+      }))).toMatchObject({
+        applied: false, blockers: [{ kind: 'yank_fallback', id: yankedSourceRevisionId }],
+      });
+      expect(await publicEntryIds()).toEqual([entryId]);
     });
 
     it('removes the entry when the omitting release was published after the yank', async () => {

@@ -219,9 +219,9 @@ the editor request handler, the generation step or the builtin CLI. The
 transaction inserts the editorial revision with its document and conditionally
 selects its head, or conditionally replaces a builtin Dataset's manifest
 reference. The caller learns success or conflict from that transaction. Only
-successful selections enter permanent history. A unique operation ID makes a
-retried request or a retried Workflow step return the revision it already
-committed; a new intentional action uses a new ID. An identical builtin selection
+successful selections enter editorial history. While a revision is retained,
+its operation ID lets a retried request or Workflow step return what it
+already committed. A new intentional action uses a new ID. An identical builtin selection
 is a no-op and a changed expected reference is a conflict.
 
 After commit the caller starts the publication Workflow. If that start fails, the
@@ -785,8 +785,9 @@ script execution. One entry produces one Wiki document in the first version.
    reading, searching, comparison, drafting and structured answer.
 3. Apply the final application-owned output gate. Resolve accepted evidence
    references and attach identity, the exact released entry text as the body, and managed images.
-4. Select the result in one SQL transaction under the automatic rule below, then
-   start publication. No normal human approval gate precedes publication.
+4. For automatic generation, select the result in one SQL transaction under
+   the automatic rule below and start publication. For explicit regeneration,
+   retain the checked result on the run for editorial review.
 
 Workflow parameters carry references and configuration; results carry the
 accepted answers. PostgreSQL stores the final editorial document. Think holds
@@ -810,7 +811,7 @@ existing provider rate limits and retry policy.
 
 Acceptance stays per entry. An Agent answers a group as a list of structured
 entries; the gate accepts or refuses each one, and each accepted entry is
-selected in its own transaction and published as it arrives. One refused or
+selected for automatic publication or recorded as a proposal. One refused or
 failed entry does not hold back the others in its group, a failed group does
 not roll back another, and Workshop release success remains independent. A
 later run writes the entries that have no head from that release.
@@ -830,7 +831,7 @@ writes and its written, skipped and failed counters, status and times.
 `workshop_wiki_generation_run_entries` holds one outcome per entry it
 considered: `skipped` with the automatic rule's reason for an entry the plan
 kept, otherwise `pending` until its lane settles it as `selected` (with the
-revision), `superseded` (with the rule's reason), `refused` (with the gate's
+revision), `proposed` (with the checked Wiki document), `superseded` (with the rule's reason), `refused` (with the gate's
 problems) or `failed` (with the reason).
 
 The start records the run and its entries before the first lane starts, and a
@@ -840,9 +841,10 @@ stops fails what it left pending. Settling locks the run row first, updates
 only pending entries, adds what it settled to the counters and finishes the
 run once nothing is pending: `succeeded` without failures, `failed` when
 nothing was written, else `partial`. A replayed step changes nothing it
-settled. Own-row guards keep runs and outcomes as retained history: a run's
-identity is immutable, its counters only grow and it finishes once; an
-outcome settles once. A lane whose Workflow ends without reaching its own
+settled. Own-row guards keep run identities immutable, counters monotonic
+and outcomes single-settlement during ordinary execution. Maintainers can
+prune finished runs and their outcomes through the database CLI. A lane
+whose Workflow ends without reaching its own
 failure handling leaves its entries pending and the run running.
 
 ### WikiSummaryAgent responsibilities
@@ -1016,7 +1018,7 @@ Script Review, under Wiki's own settings identity. A run uses the revision
 selected when it starts. A missing or incompatible publication fails
 preparation.
 
-## Revisions, editing and permanent provenance
+## Revisions, editing and provenance
 
 Use the existing database for content, selections and history. The tables
 carry the `workshop_` prefix because Workshop's catalog verification, ownership
@@ -1039,6 +1041,12 @@ references are publication inputs; KV's current catalog is the public read
 version. Builtin references let a later publication reconstruct the complete
 catalog without reading KV.
 
+The database maintenance CLI can prune named historical revisions. It
+keeps the selected head, old edition selection and yank fallback inputs
+intact. A retained run preserves its outcome when its result's revision
+link is cleared. A proposal whose approval revision was pruned remains
+applied.
+
 Use ordinary keys, necessary foreign keys/uniqueness and one conditional head
 update. Validate document JSON at its Zod boundary. Do not duplicate snapshot
 hashes, package metadata, source bodies, task counters or JSON format checks
@@ -1051,11 +1059,12 @@ across SQL columns.
 | Human save | Select a new human revision; preserve source references and visibility |
 | New source release, current content is human-authored | Keep the correction and show that the source has advanced |
 | Selected source release yanked, current content is `listed` and Agent-authored | Apply the yank fallback in the visibility rule below |
-| Explicit regenerate-and-replace | Generate against the selected source, or the highest available release containing the entry when that source is unavailable; preserve current visibility |
+| Explicit regeneration | Prepare a proposal from the run's released source, including for a human-authored head |
+| Accept generated summary | Select an editorial revision against the head reviewed by the editor, preserving the rest of an existing document and its visibility |
 | Restore historical content | Select a new human revision with that content and its original sources; preserve current visibility |
 | Unpublish / republish | Select a revision with `hidden` / `listed` visibility; preserve content authorship and record the actor |
 
-Human saves, restoration, visibility changes and explicit regeneration require
+Human saves, restoration, visibility changes and acceptance of a generated summary require
 their original base to match; otherwise report conflict in the response and
 retain the caller's input for a deliberate retry. Each operation locks the
 entry's head row, so the replay check, the base check and the head update see
@@ -1071,13 +1080,15 @@ result's or no longer available. It needs no base revision and no history walk.
 R3 therefore follows R2 in either completion order, and a result from R2
 replaces R3 once R3 is yanked. A human correction or a hidden entry is left
 alone, and an equal or newer available source makes the result superseded. A
-superseded result is discarded; it is not a permanent editorial revision.
+superseded result is discarded.
 Successful selection records the replaced head as parent in the same transaction.
 
-An operator's run may ask to rewrite. It then also replaces a listed
-Agent-authored head written from the result's own release, which the rule
-otherwise keeps as an equal source; a human correction, a hidden entry and a
-newer source still stand.
+An operator's explicit regeneration prepares a proposal for each eligible
+entry, including an equal-source Agent head or a human head. The proposal
+does not change the current revision. Generation runs show the proposed and
+current summaries together. Accepting a proposal uses the same base check as
+an editor save. The new editorial revision keeps an existing document's
+body, other fields and visibility, and pins the approved result to the run.
 
 Marking an Agent revision reviewed records when and by whom on that revision.
 It is the one change a revision accepts after its insert, it is made once,
