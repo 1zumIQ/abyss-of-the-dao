@@ -147,15 +147,15 @@ async function settleFrameAnimations(element: Locator): Promise<void> {
   });
 }
 
-function expectShallowBlackOverlayOnMagenta(pixel: number[]): void {
-  // Pure composite of rgba(5,6,4,0.3) over rgb(255,0,255) is ~[180,2,180].
-  // Allow minor browser compositing variance without accepting a heavy 0.78 dim.
-  expect(pixel[0]).toBeGreaterThan(150);
-  expect(pixel[0]).toBeLessThan(210);
-  expect(pixel[1]).toBeLessThan(40);
-  expect(pixel[2]).toBeGreaterThan(150);
-  expect(pixel[2]).toBeLessThan(210);
-  expect(Math.abs(pixel[0] - pixel[2])).toBeLessThan(12);
+/**
+ * Why `pixel` is not a shallow black tint over the magenta host, or undefined
+ * when it is. A pure composite of rgba(5,6,4,0.3) over rgb(255,0,255) is about
+ * [180,2,180]; the band allows compositing variance but not a heavy 0.78 dim.
+ */
+function shallowBlackOverlayOnMagentaProblem([red = 0, green = 0, blue = 0]: readonly number[]): string | undefined {
+  const inBand = (channel: number) => channel > 150 && channel < 210;
+  if (inBand(red) && inBand(blue) && green < 40 && Math.abs(red - blue) < 12) return undefined;
+  return `rgb(${red}, ${green}, ${blue}) is not a shallow black tint over magenta`;
 }
 
 async function installStreamingWidgetFixture(
@@ -1236,9 +1236,10 @@ test('cross-origin embed modal softly dims the host page outside the dialog', as
     await settleFrameAnimations(backdrop);
 
     // Sample a CSS corner well inside the mobile backdrop padding, away from
-    // modal chrome, once the tint has finished deepening.
-    await expect.poll(async () => (await readScreenshotPixel(page, 8, 8))[0]).toBeLessThan(210);
-    expectShallowBlackOverlayOnMagenta(await readScreenshotPixel(page, 8, 8));
+    // modal chrome. Hydration can restart the tint's fade, so the settled
+    // sample is the one the whole band holds for, not a second screenshot.
+    await expect.poll(async () => shallowBlackOverlayOnMagentaProblem(await readScreenshotPixel(page, 8, 8)))
+      .toBeUndefined();
   } finally {
     await parentServer.close();
   }
@@ -1257,7 +1258,7 @@ test('embed modal backdrop is a shallow tint before client hydration', async ({ 
     const backdrop = page.frameLocator('iframe').locator('.l-modal-backdrop');
     await expect(backdrop).toBeVisible();
     await settleFrameAnimations(backdrop);
-    expectShallowBlackOverlayOnMagenta(await readScreenshotPixel(page, 8, 8));
+    expect(shallowBlackOverlayOnMagentaProblem(await readScreenshotPixel(page, 8, 8))).toBeUndefined();
 
     const embedChrome = await backdrop.evaluate((backdrop) => {
       const view = backdrop.ownerDocument.defaultView;
