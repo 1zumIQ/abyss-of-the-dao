@@ -38,7 +38,10 @@ import type {
   WikiGenerationRunRecord,
 } from '../server/generation-runs';
 import type { WikiGenerationTargets } from '../server/generation-source';
-import type { WikiAutomaticSelectionRefusal } from '../server/release-source';
+import type {
+  WikiAutomaticSelectionRefusal,
+  WikiGeneratedResultSupersession,
+} from '../server/release-source';
 import { wikiReferenceVersionFor, type WikiReferenceIndex } from './references';
 import type { WikiSdkManifestV1 } from './sdk';
 import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES, wikiAgentSettingsPolicy } from './settings';
@@ -199,7 +202,8 @@ export type WikiGenerationStartRuntime = Readonly<{
  * its highest available release and one for each older release a yank
  * fallback writes from. It fixes the model and the SDK commit for all of them
  * and writes only the entries the automatic rule would select a result for,
- * so a rerun costs nothing for entries that already have a current document.
+ * so a rerun, or a release that leaves an entry's content unchanged, costs
+ * nothing for entries that already have a current document.
  * The allocation's Agent limit holds per run.
  */
 export async function startWikiGeneration(
@@ -225,12 +229,14 @@ export async function startWikiGeneration(
   const runs: WikiGenerationRunPlan[] = [];
   for (const release of targets.withdrawn ? [] : targets.releases) {
     const candidates = release.entries.filter(({ entryId }) => wanted === null || wanted.has(entryId));
-    // A proposed summary can be reviewed even when the head is an editor's revision.
+    // A proposed summary can be reviewed even when the head is an editor's revision or the
+    // entry's content is unchanged since the head's release.
     const refusalOf = (entry: (typeof candidates)[number]) => (
-      review && (entry.refusal === 'human' || entry.refusal === 'newer_source' && entry.headFromRelease)
+      review && (entry.refusal === 'human' || entry.refusal === 'unchanged_source'
+        || entry.refusal === 'newer_source' && entry.headFromRelease)
         ? null : entry.refusal
     );
-    const kept = { human: 0, hidden: 0, newer_source: 0 };
+    const kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 };
     const skipped: { entryId: string; reason: WikiAutomaticSelectionRefusal }[] = [];
     for (const entry of candidates) {
       const refusal = refusalOf(entry);
@@ -375,8 +381,8 @@ export type WikiGenerationLaneRuntime = Readonly<{
 export type WikiGenerationEntryOutcome = Readonly<{ entryId: string } & (
   | { status: 'selected'; revisionId: string }
   | { status: 'proposed' }
-  /** The automatic rule kept the head; the result was discarded. */
-  | { status: 'superseded'; reason: WikiAutomaticSelectionRefusal }
+  /** The automatic rule kept the head, or the entry changed since; the result was discarded. */
+  | { status: 'superseded'; reason: WikiGeneratedResultSupersession }
   /** The answer never passed the check. */
   | { status: 'refused'; problems: readonly string[] }
   | {

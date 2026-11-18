@@ -143,7 +143,7 @@ export function WikiChipFilter<Value extends string>({
 }
 
 const REASONS = new Set([
-  'human', 'hidden', 'newer_source', 'timeout', 'unusable_answer', 'provider', 'not_run', 'not_found',
+  'human', 'hidden', 'newer_source', 'unchanged_source', 'changed_source', 'timeout', 'unusable_answer', 'provider', 'not_run', 'not_found',
   'not_started', 'interrupted', 'settings_missing', 'sdk_unavailable', 'sandbox_unavailable',
   'operation_reused', 'source_required', 'source_unusable', 'kind_mismatch', 'document_invalid',
   'visibility_unchanged',

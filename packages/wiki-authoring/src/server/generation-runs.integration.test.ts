@@ -216,6 +216,13 @@ describe('the Wiki generation run record', () => {
       .toEqual({ packageId: 'dlc:daoyuan.pack', status: 'partial', rewrite: false, entryIds: [entries[1], entries[2]].sort() });
   });
 
+  it('records the entries a run keeps because their content is unchanged', async () => {
+    const started = await start({ lanes: [[entries[0]!]], skipped: [{ entryId: entries[1]!, reason: 'unchanged_source' }] });
+    expect((await run(started.runId))?.entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entryId: entries[1], outcome: 'skipped', reason: 'unchanged_source' }),
+    ]));
+  });
+
   it('finishes succeeded when nothing failed and failed when nothing was written', async () => {
     const clean = await start({ lanes: [[entries[0]!]], skipped: [] });
     await testDatabase.execute((database) => settleWikiGenerationEntries(database, clean.runId, [

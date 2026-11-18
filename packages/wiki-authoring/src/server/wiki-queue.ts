@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, not, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
@@ -16,6 +16,8 @@ import {
   workshopPackages,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
+
+import { wikiEntryContentEquals } from './release-source';
 
 /**
  * The Wiki queues: the character and Worldbook entries of every listed
@@ -73,7 +75,10 @@ export type WikiQueueWork = Readonly<{
   publisherDisplayName: string | null;
   version: string;
   entries: number;
-  /** Entries without a page, and listed pages written for an older release, before any filter. */
+  /**
+   * Entries without a page, and listed pages whose source release holds another
+   * content of the entry than this release, before any filter.
+   */
   missing: number;
   outdated: number;
 }>;
@@ -129,6 +134,12 @@ function queueUniverse(transaction: Transaction) {
       contentModel: head.contentModel,
       reviewedAt: head.reviewedAt,
       sourceReleaseId: head.sourceReleaseId,
+      // Whether the head's source holds the entry's content of the latest release.
+      sourceCurrent: sql<boolean>`${wikiEntryContentEquals(
+        workshopPackageReleaseEntries.entryId,
+        latest.releaseId,
+        head.sourceReleaseId,
+      )}`.as('source_current'),
       writtenAt: head.createdAt,
       sourceVersion: sql<string | null>`${source.version}`.as('source_version'),
       sortAt: sql<Date>`date_trunc('milliseconds', coalesce(${head.createdAt}, ${latest.publishedAt}))`
@@ -160,7 +171,7 @@ function queuePredicate(universe: Universe, queue: WikiQueue): SQL | undefined {
     case 'missing':
       return isNull(universe.headRevisionId);
     case 'outdated':
-      return and(eq(universe.visibility, 'listed'), ne(universe.sourceReleaseId, universe.releaseId));
+      return and(eq(universe.visibility, 'listed'), not(universe.sourceCurrent));
     case 'hidden':
       return eq(universe.visibility, 'hidden');
     case 'all':
@@ -203,6 +214,7 @@ function queueRow(row: Readonly<{
   contentModel: string | null;
   reviewedAt: Date | null;
   sourceReleaseId: string | null;
+  sourceCurrent: boolean;
   writtenAt: Date | null;
   sourceVersion: string | null;
   sortAt: Date;
@@ -219,7 +231,7 @@ function queueRow(row: Readonly<{
       contentAuthor: row.contentAuthor,
       model: row.contentModel,
       sourceVersion: row.sourceVersion,
-      sourceCurrent: row.sourceReleaseId === row.releaseId,
+      sourceCurrent: row.sourceCurrent,
       writtenAt: row.writtenAt,
       reviewedAt: row.reviewedAt,
     };

@@ -398,8 +398,9 @@ asset. Once the Workshop gallery exists they converge on one:
   existing embed protocol, and no longer render that entry themselves.
 
 Workshop keeps a raw preview only where no public Wiki document can exist:
-an entry kind the Wiki does not publish, a release that is not the one the
-document was written against, a hidden or not yet generated entry, and the
+an entry kind the Wiki does not publish, a release whose entry content differs
+from the release the document was written against, a hidden or not yet
+generated entry, and the
 authoring and review surfaces, which must show exactly what a release
 contains. That preview is the reduced remainder, not a second presentation
 of the same content. The Workshop modal asset contract is retired when no
@@ -1056,6 +1057,7 @@ across SQL columns.
 | --- | --- |
 | First generation | Select the successful revision as `listed` and publish if source-eligible |
 | New source release, current content is `listed` and Agent-authored | Automatically generate and publish the update |
+| New source release keeps the entry's content, current content is `listed` and Agent-authored | Keep the revision; plan no generation |
 | Human save | Select a new human revision; preserve source references and visibility |
 | New source release, current content is human-authored | Keep the correction and show that the source has advanced |
 | Selected source release yanked, current content is `listed` and Agent-authored | Apply the yank fallback in the visibility rule below |
@@ -1075,13 +1077,39 @@ replace only the text.
 
 Automatic selection is one predicate inside the conditional head update. The
 result's source release must still be available, and the head must be empty, or
-`listed` and Agent-authored with a source release that is older than the
-result's or no longer available. It needs no base revision and no history walk.
-R3 therefore follows R2 in either completion order, and a result from R2
-replaces R3 once R3 is yanked. A human correction or a hidden entry is left
-alone, and an equal or newer available source makes the result superseded. A
-superseded result is discarded.
+`listed` and Agent-authored with a source release that is no longer available,
+or older than the result's and holding a different content of the entry. It
+needs no base revision and no history walk. R3 therefore follows R2 in either
+completion order, and a result from R2 replaces R3 once R3 is yanked. A human
+correction or a hidden entry is left alone, an equal or newer available source
+makes the result superseded, and so does an older available source with the
+same entry content (`unchanged_source`). A superseded result is discarded.
 Successful selection records the replaced head as parent in the same transaction.
+
+Entry content is compared by `workshop_package_release_entries.content_hash`,
+the SHA-256 of the canonical released entry file, which package metadata and
+the README do not enter. One SQL predicate,
+[`wikiEntryContentEquals`](../../packages/wiki-authoring/src/server/release-source.ts),
+compares an entry in two releases with two primary-key lookups, for
+planning, selection, the Outdated queue and the Workshop embed. A release that
+leaves an entry's content unchanged therefore plans no Agent work for it: the
+head keeps its revision, its original source citation and its review state,
+and stays out of the Outdated queue and on the release page's embed. The head
+is compared, not the previous release, so a release that keeps the content of
+an intervening release whose generation failed still regenerates the entry.
+Explicit regeneration ignores `unchanged_source` and keeps its own rules.
+
+Selection also rechecks the entry's current generation source, the release
+planning would write from now with the same highest-available and yank
+fallback rule, after it locks the head. A result whose entry content differs
+from that release's is superseded as `changed_source`: with R1 = A selected,
+R2 = B generating and R3 = A released, R3 keeps the R1 page and the late R2
+result is discarded. Planning reads one snapshot after the release commits,
+then confirms each head it keeps as unchanged under `FOR SHARE` at READ
+COMMITTED, and reads again if one moved. A selection holds its head
+`FOR UPDATE` from before it reads the release list until it commits, so
+either the confirmation waits for it and plans the moved entry, or the
+selection locks afterwards, sees R3 and is superseded.
 
 An operator's explicit regeneration prepares a proposal for each eligible
 entry, including an equal-source Agent head or a human head. The proposal

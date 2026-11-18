@@ -83,7 +83,15 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
     packageRecordId: string,
     version: string,
     entryIds: readonly string[],
-    options: { yanked?: boolean; kind?: 'worldbook' | 'character' | 'regex' } = {},
+    options: {
+      yanked?: boolean;
+      kind?: 'worldbook' | 'character' | 'regex';
+      /**
+       * Each entry's content hash by entry ID. An entry without one gets a hash
+       * of its own, so by default every release changes every entry.
+       */
+      contentHashes?: Readonly<Record<string, string>>;
+    } = {},
   ): Promise<string> {
     const releaseId = randomUUID();
     await query(`
@@ -110,10 +118,11 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
         insert into workshop_package_release_entries (
           release_id, package_record_id, entry_id, kind, order_group, ordinal,
           archive_path, default_enabled, content_hash, byte_length
-        ) values ($1, $2, $3, $4, $5, $6, $7, true, 'hash', 1)
+        ) values ($1, $2, $3, $4, $5, $6, $7, true, $8, 1)
       `, [
         releaseId, packageRecordId, entryId, kind, kind === 'regex' ? 'regex' : 'worldbook',
         ordinal, `${directory}/entry_${entryId}.json`,
+        options.contentHashes?.[entryId] ?? `hash-${releaseId}-${entryId}`,
       ]);
     }
     return releaseId;
