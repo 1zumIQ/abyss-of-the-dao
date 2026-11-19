@@ -18,7 +18,8 @@ type DatasetState = 'in-sync' | 'unselected' | 'unpublished' | 'not-produced';
  * projected from the selections the database holds now. A run then publishes
  * them: the next requested one, or the two-hour reconciliation. A checkout
  * whose projection formats differ from the deployed Workshop's also reads as
- * pending.
+ * pending. `gateways.ready` is false while either AI Gateway is missing or the
+ * token may not read it.
  */
 export default defineOperation(wikiStatusContract, async ({ target }, context) => {
   const wiki = context.subject.provision;
@@ -31,6 +32,18 @@ export default defineOperation(wikiStatusContract, async ({ target }, context) =
   const credentials = await context.steps.run('resolve-credentials', () => wiki.credentials(target, provision));
   const client = createWikiCloudflareClient({ credentials, namespaceId: destination.namespaceId, signal: context.signal });
   const published = await context.steps.run('read-published-catalog', () => readPublishedCatalog(client));
+  // The AI Gateways the target's Workshop Worker reaches its models through when a provider row selects
+  // Gateway access, by the `<worker>-wiki` and `<worker>-script-review` convention its gateway maps follow.
+  // The Worker's own availability check sees only its AI binding, so these lookups are the readiness gate.
+  // A provider row with its own `gateway` names another gateway, which this does not read.
+  const gateways = await context.steps.run('read-ai-gateways', async () => {
+    const read = async (id: string) => ({ id, state: await client.readGateway(id) });
+    const [wikiGateway, scriptReview] = await Promise.all([
+      read(`${destination.workerName}-wiki`),
+      read(`${destination.workerName}-script-review`),
+    ]);
+    return { wiki: wikiGateway, scriptReview };
+  });
 
   const producedById = new Map(produced.map(({ datasetId, manifestRevision }) => [datasetId, manifestRevision]));
   const selectedById = new Map(selections.map(({ datasetId, manifestRevision }) => [datasetId, manifestRevision]));
@@ -57,6 +70,7 @@ export default defineOperation(wikiStatusContract, async ({ target }, context) =
       catalog: published === null ? null : { revision: published.revision, fingerprint: published.fingerprint },
       publication: { selected, published: published?.fingerprint ?? null, pending: published?.fingerprint !== selected },
       datasets,
+      gateways: { ready: gateways.wiki.state === 'ready' && gateways.scriptReview.state === 'ready', ...gateways },
     },
   };
 });

@@ -3,10 +3,10 @@ import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 /**
- * The Workers KV and Workflows REST calls the `wiki` commands make: listing,
- * reading and bulk-writing one Dataset namespace, and starting one instance
- * of the publication Workflow. Errors name the call and Cloudflare's
- * messages, never the token.
+ * The Workers KV, Workflows and AI Gateway REST calls the `wiki` commands
+ * make: listing, reading and bulk-writing one Dataset namespace, starting one
+ * instance of the publication Workflow, and reading one gateway's details.
+ * Errors name the call and Cloudflare's messages, never the token.
  */
 const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 const REQUEST_TIMEOUT_MS = 120_000;
@@ -31,6 +31,11 @@ const bulkResultSchema = z.looseObject({
 const instanceSchema = z.looseObject({ id: z.string().min(1) });
 
 export type ListedKey = Readonly<{ name: string; metadata?: unknown }>;
+/**
+ * Whether an AI Gateway exists in the account: `missing` on HTTP 404,
+ * `unreadable` when the token may not read gateways (HTTP 401 or 403).
+ */
+type GatewayState = 'ready' | 'missing' | 'unreadable';
 export type KvPair = Readonly<{ key: string; value: string }>;
 
 export type WikiCloudflareClient = Readonly<{
@@ -41,6 +46,8 @@ export type WikiCloudflareClient = Readonly<{
   putBulk(pairs: readonly KvPair[], metadata: Readonly<Record<string, unknown>>): Promise<Readonly<{ requests: number }>>;
   /** Starts one Workflow instance and returns its ID. */
   startWorkflow(workflowName: string, params: unknown): Promise<string>;
+  /** Reads one AI Gateway's details; changes nothing. */
+  readGateway(gatewayId: string): Promise<GatewayState>;
 }>;
 
 /** Splits pairs into requests within {@link KV_BULK_LIMITS}, measured on the serialized body. */
@@ -82,7 +89,10 @@ export function createWikiCloudflareClient(options: Readonly<{
   }
 
   async function json(operation: string, url: string, init?: RequestInit) {
-    const response = await send(operation, url, init);
+    return envelopeOf(operation, await send(operation, url, init));
+  }
+
+  async function envelopeOf(operation: string, response: Response) {
     let body: unknown;
     try {
       body = await response.json();
@@ -144,6 +154,15 @@ export function createWikiCloudflareClient(options: Readonly<{
       const instance = instanceSchema.safeParse(envelope.result);
       if (!instance.success) throw failed('Cloudflare Workflow instance creation returned no instance ID');
       return instance.data.id;
+    },
+    async readGateway(gatewayId) {
+      const url = `${API_BASE_URL}/accounts/${accountId}/ai-gateway/gateways/${encodeURIComponent(gatewayId)}`;
+      const operation = `AI Gateway lookup of ${gatewayId}`;
+      const response = await send(operation, url);
+      if (response.status === 404) return 'missing';
+      if (response.status === 401 || response.status === 403) return 'unreadable';
+      await envelopeOf(operation, response);
+      return 'ready';
     },
   };
 }
