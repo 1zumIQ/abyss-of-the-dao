@@ -1,3 +1,4 @@
+import { NonRetryableError } from 'cloudflare:workflows';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
@@ -44,10 +45,36 @@ function modelReply(probability = 0.25) {
   };
 }
 
+/**
+ * The Workflow's durable steps: a finished step's output is recorded, so a
+ * replay reads it back instead of running it, and a thrown error is retried
+ * twice, as the core's stage policy does, unless it is non-retryable.
+ */
+function durableSteps() {
+  const recorded = new Map<string, unknown>();
+  const step: Parameters<ScriptReviewStages['classify']>[1] = {
+    async do(name, callback) {
+      if (recorded.has(name)) return recorded.get(name) as never;
+      for (let tries = 1; ; tries += 1) {
+        try {
+          const output = await callback();
+          recorded.set(name, output);
+          return output;
+        } catch (error) {
+          if (tries > 2 || error instanceof NonRetryableError) throw error;
+        }
+      }
+    },
+  };
+  return step;
+}
+
 function harness(options: Readonly<{
   subject?: ScriptReviewSubject | null;
   decide?: ScriptReviewClassifier['decide'];
   now?: () => number;
+  /** A replayed run's steps; omitted, the run starts with none recorded. */
+  steps?: ReturnType<typeof durableSteps>;
 }> = {}) {
   const decide = vi.fn(options.decide ?? (async (): Promise<ScriptReviewClassifierResult> => ({
     kind: 'answered',
@@ -63,7 +90,8 @@ function harness(options: Readonly<{
     classifier: { decide },
     ...(options.now === undefined ? {} : { now: options.now }),
   });
-  return { decide, classify: stage.classify };
+  const steps = options.steps ?? durableSteps();
+  return { decide, classify: (input: Parameters<ScriptReviewStages['classify']>[0]) => stage.classify(input, steps) };
 }
 
 describe('Script Review classification stage', () => {
@@ -233,10 +261,59 @@ describe('Script Review classification stage', () => {
     });
   });
 
-  it('throws on a malformed response so the core retries the step', async () => {
-    const { classify } = harness({ decide: async () => ({ kind: 'answered', body: { answers: 'none' } }) });
+  it('asks again only for the script whose answer was malformed', async () => {
+    const [, malformedId] = entryIds;
+    let malformed = true;
+    const { classify, decide } = harness({
+      decide: async ({ metadata }) => {
+        if (metadata.entryId !== malformedId || !malformed) return { kind: 'answered', body: modelReply() };
+        malformed = false;
+        return { kind: 'answered', body: { answers: 'none' } };
+      },
+    });
 
-    await expect(classify(stageInput())).rejects.toThrow('malformed');
+    await expect(classify(stageInput())).resolves.toMatchObject({ outcome: 'succeeded' });
+    const asked = decide.mock.calls.map(([{ metadata }]) => metadata.entryId);
+    expect(asked.sort()).toEqual([...entryIds, malformedId!].sort());
+  });
+
+  it('replays the answered scripts after a malformed sibling exhausts its retries, asking only for that one', async () => {
+    const [, malformedId] = entryIds;
+    const steps = durableSteps();
+    const first = harness({
+      steps,
+      decide: async ({ metadata }) => ({
+        kind: 'answered',
+        body: metadata.entryId === malformedId ? { answers: 'none' } : modelReply(),
+      }),
+    });
+    await expect(first.classify(stageInput())).rejects.toThrow('malformed');
+
+    const replayed = harness({ steps });
+    await expect(replayed.classify(stageInput())).resolves.toMatchObject({
+      outcome: 'succeeded',
+      output: { scripts: entryIds.map((entryId) => ({ entryId })) },
+    });
+    expect(replayed.decide.mock.calls.map(([{ metadata }]) => metadata.entryId)).toEqual([malformedId]);
+  });
+
+  it('reports the first failure in script order, whichever finished first', async () => {
+    const [, refusedId, unavailableId] = entryIds;
+    const { classify } = harness({
+      decide: async ({ metadata }) => {
+        if (metadata.entryId === unavailableId) return { kind: 'unavailable' };
+        // The earlier script's refusal arrives after its sibling's failure.
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        return {
+          kind: 'answered',
+          body: metadata.entryId === refusedId ? { model: 'gpt-6-luna', answers: [{ name: 'remote_code', type: 'refusal' }] } : modelReply(),
+        };
+      },
+    });
+
+    await expect(classify(stageInput())).resolves.toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_REFUSED', safeMessage: expect.stringContaining(refusedId!) },
+    });
   });
 
   it('settles a timeout instead of starting a request the stage budget cannot cover', async () => {
@@ -281,7 +358,8 @@ describe('Script Review classification stage', () => {
 
     const throwing = harness({
       decide: async ({ metadata }) => {
-        if (metadata.entryId === entryIds[0]) throw new Error('Gateway unavailable');
+        // The gateway adapter fails what it already retried as final.
+        if (metadata.entryId === entryIds[0]) throw new NonRetryableError('Gateway unavailable');
         return slow();
       },
     });

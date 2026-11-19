@@ -113,6 +113,27 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
   expect(step.prompt).toHaveBeenCalledExactlyOnceWith('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' });
 });
 
+it('runs concurrent steps on the runtime step at once, as the classification pool issues them', async () => {
+  let inFlight = 0;
+  let peak = 0;
+  mocks.analyse.mockImplementation(async (_run: unknown, step: ScriptReviewWorkflowStep) => {
+    const classify = (index: number) => step.do(`classify risk ${index}`, policy, async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlight -= 1;
+      return index;
+    });
+    await expect(Promise.all([0, 1, 2, 3].map(classify))).resolves.toEqual([0, 1, 2, 3]);
+    return { attemptId, status: 'completed' };
+  });
+  const step = createStep();
+
+  await createScriptReviewAgentAnalysis(createRuntime().runtime)(run, step as unknown as ThinkWorkflowStep);
+  expect(peak).toBe(4);
+  expect(step.do).toHaveBeenCalledTimes(4);
+});
+
 it('records the configured tools and models, and releases the attempt\'s Agent', async () => {
   const { runtime, agent } = createRuntime();
   createScriptReviewAgentAnalysis(runtime);
