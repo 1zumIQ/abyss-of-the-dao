@@ -50,7 +50,13 @@ const NAMES_SHOWN = 3;
 
 type Scope = 'missing' | 'selected' | 'all';
 
-type Kept = Readonly<{ human: number; hidden: number; newer_source: number; unchanged_source: number }>;
+type Kept = Readonly<{
+  human: number;
+  hidden: number;
+  newer_source: number;
+  unchanged_source: number;
+  in_progress: number;
+}>;
 
 /** What a plan or a start came to, summed over its runs and works. */
 type Plan = Readonly<{
@@ -65,7 +71,7 @@ type Plan = Readonly<{
   overflow: boolean;
 }>;
 
-const NO_KEPT: Kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 };
+const NO_KEPT: Kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
 
 function addKept(left: Kept, right: Kept): Kept {
   return {
@@ -73,6 +79,7 @@ function addKept(left: Kept, right: Kept): Kept {
     hidden: left.hidden + right.hidden,
     newer_source: left.newer_source + right.newer_source,
     unchanged_source: left.unchanged_source + right.unchanged_source,
+    in_progress: left.in_progress + right.in_progress,
   };
 }
 
@@ -239,10 +246,13 @@ export function WikiGenerateDialog({
     plan.kept.unchanged_source > 0
       ? t('generate.skippedUnchanged', { count: number(plan.kept.unchanged_source) })
       : null,
+    plan.kept.in_progress > 0
+      ? t('generate.skippedInProgress', { count: number(plan.kept.in_progress) })
+      : null,
   ].filter((part): part is string => part !== null);
   const skipped = plan === null
     ? 0
-    : plan.kept.human + plan.kept.hidden + plan.kept.newer_source + plan.kept.unchanged_source;
+    : plan.kept.human + plan.kept.hidden + plan.kept.newer_source + plan.kept.unchanged_source + plan.kept.in_progress;
 
   const workIdentity = work === null ? null : (
     <div className="c-admin-ident">

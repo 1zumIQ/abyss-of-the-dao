@@ -166,6 +166,8 @@ const generationKeptSchema = z.strictObject({
   hidden: countSchema,
   newer_source: countSchema,
   unchanged_source: countSchema,
+  /** Already being written by another running run. */
+  in_progress: countSchema,
 });
 
 const generationUnavailableReasonSchema = z.enum([

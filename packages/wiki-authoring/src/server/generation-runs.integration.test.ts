@@ -13,7 +13,9 @@ import {
   failPendingWikiGenerationLane,
   listWikiGenerationRuns,
   readWikiGenerationRun,
+  readWikiGenerationEntriesInProgress,
   readWikiGenerationRunFailures,
+  readUnsettledWikiGenerationLanes,
   recordWikiGenerationRun,
   settleWikiGenerationEntries,
   type WikiGenerationRunRecord,
@@ -30,6 +32,7 @@ const SDK_REVISION = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 let testDatabase: WikiTestDatabase;
 let fixtures: WikiSourceFixtures;
 let operator: string;
+let packageRecordId: string;
 let releaseId: string;
 let entries: string[];
 
@@ -47,8 +50,8 @@ async function start(overrides: Partial<WikiGenerationRunRecord> = {}) {
     skipped: [{ entryId: entries[3]!, reason: 'human' }],
     ...overrides,
   };
-  await testDatabase.execute((database) => recordWikiGenerationRun(database, record));
-  return record;
+  const recording = await testDatabase.execute((database) => recordWikiGenerationRun(database, record));
+  return { ...record, recording };
 }
 
 function selectResult(runId: string, entryId: string, rewrite = false) {
@@ -80,7 +83,7 @@ beforeEach(async () => {
   fixtures = wikiSourceFixtures(testDatabase);
   await withReplicaFixtureWrites(testDatabase.database, async () => {
     operator = await fixtures.insertProfile('Operator');
-    const packageRecordId = await fixtures.insertPackage('pack');
+    packageRecordId = await fixtures.insertPackage('pack');
     entries = [];
     for (let index = 0; index < 4; index += 1) entries.push(await fixtures.insertEntry(packageRecordId));
     releaseId = await fixtures.insertRelease(packageRecordId, '1.0.0', entries);
@@ -176,6 +179,44 @@ afterEach(async () => {
 });
 
 describe('the Wiki generation run record', () => {
+  it('records no run whose entries another running run still writes, until that run settles them', async () => {
+    const first = await start({ lanes: [[entries[0]!, entries[1]!]], skipped: [] });
+    expect(first.recording).toEqual({ status: 'recorded' });
+
+    const overlapping = await start({ lanes: [[entries[1]!, entries[2]!]], skipped: [] });
+    expect(overlapping.recording).toEqual({ status: 'busy', entryIds: [entries[1]] });
+    expect(await run(overlapping.runId)).toBeNull();
+    expect(await testDatabase.execute((database) => readWikiGenerationEntriesInProgress(
+      database, packageRecordId, entries,
+    ))).toEqual(expect.arrayContaining([entries[0], entries[1]]));
+
+    await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
+      runId: first.runId, lane: 0, reason: 'interrupted',
+    }));
+    expect((await start({ lanes: [[entries[1]!, entries[2]!]], skipped: [] })).recording).toEqual({ status: 'recorded' });
+  });
+
+  it('finds the same run again on a replay instead of calling its own entries busy', async () => {
+    const { recording: _first, ...record } = await start({ lanes: [[entries[0]!]], skipped: [] });
+    expect(await testDatabase.execute((database) => recordWikiGenerationRun(database, record)))
+      .toEqual({ status: 'recorded' });
+    expect(await run(record.runId)).toMatchObject({ run: { planned: 1 } });
+  });
+
+  it('lists the lanes of runs started before an instant that still hold pending entries', async () => {
+    const started = await start();
+    await testDatabase.execute((database) => settleWikiGenerationEntries(database, started.runId, [
+      { entryId: entries[2]!, status: 'failed', reason: 'provider' },
+    ]));
+    const unsettled = (startedBefore: Date) => testDatabase.execute((database) => readUnsettledWikiGenerationLanes(
+      database, { startedBefore, limit: 10 },
+    ));
+    expect(await unsettled(new Date(Date.now() + 60_000))).toEqual([
+      expect.objectContaining({ runId: started.runId, lane: 0 }),
+    ]);
+    expect(await unsettled(new Date(Date.now() - 60_000))).toEqual([]);
+  });
+
   it('counts what its lanes settle and finishes once nothing is pending', async () => {
     const started = await start();
     // A replayed start records nothing twice.
