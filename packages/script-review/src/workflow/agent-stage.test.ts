@@ -9,6 +9,14 @@ import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script
 import { createScriptReviewAgentStage, type ScriptReviewAgentRuntime } from './agent-stage';
 import type { ScriptReviewPreAgentStages, ScriptReviewStages } from './stages';
 
+// Observability is a module boundary: failure reports are recorded, not sent.
+const reported = vi.hoisted(() => [] as { error: unknown; context: Record<string, unknown> }[]);
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+  reportWorkshopFailure: (error: unknown, context: Record<string, unknown>) => {
+    reported.push({ error, context });
+  },
+}));
+
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
 const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac32102';
 const scriptA = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001';
@@ -244,6 +252,21 @@ describe('Script Review Agent stage', () => {
         resolvedModels: ['deepseek-v4.1-flash'],
       },
     });
+  });
+
+  it('keeps the accepted review without resolved models when its model usage cannot be read', async () => {
+    reported.length = 0;
+    const failure = new Error('Agent unreachable');
+    const { stage } = harness({ runtime: { readModelUsage: async () => { throw failure; } } });
+
+    const result = await review(stage, fakeStep(answer()).step);
+
+    expect(result).toMatchObject({ outcome: 'succeeded', output: { comments: [expect.objectContaining({ entryId: scriptB })] } });
+    expect(result.outcome === 'succeeded' && result.output).not.toHaveProperty('resolvedModels');
+    expect(reported).toEqual([{
+      error: failure,
+      context: expect.objectContaining({ level: 'warning', actionId: attemptId, workItemId: submissionId }),
+    }]);
   });
 
   it('offers the classifier with each script\'s input when classification was left to the Agent', async () => {
