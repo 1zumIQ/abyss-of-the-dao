@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, count, desc, eq, gt, ilike, inArray, isNotNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, ilike, inArray, isNotNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
@@ -33,8 +33,11 @@ export type WikiGenerationRunOrigin =
   | Readonly<{ trigger: 'manual'; actorProfileId: string; retryOfRunId: string | null }>
   | Readonly<{ trigger: 'source_event'; registryRequestId: string }>;
 
-/** Why the automatic rule left an entry alone, as a run records it. */
-export type WikiGenerationSkipReason = 'human' | 'hidden' | 'newer_source' | 'unchanged_source';
+/**
+ * Why a run left an entry alone, as it records it: the automatic rule's
+ * reason, or `in_progress`, another running run already writes the entry.
+ */
+export type WikiGenerationSkipReason = 'human' | 'hidden' | 'newer_source' | 'unchanged_source' | 'in_progress';
 
 export type WikiGenerationRunRecord = Readonly<{
   runId: string;
@@ -63,21 +66,79 @@ export type WikiGenerationEntrySettlement = Readonly<{ entryId: string } & (
 const PROBLEMS_MAX_CHARS = 8_000;
 
 /**
- * Records a run and its entries before its lanes start. A replay with the
- * same run ID finds the run it recorded and writes nothing.
+ * What recording a run came to: recorded, or nothing written because another
+ * running run of the package still writes some of its entries.
+ */
+export type WikiGenerationRunRecording =
+  | Readonly<{ status: 'recorded' }>
+  | Readonly<{ status: 'busy'; entryIds: readonly string[] }>;
+
+/**
+ * Serializes the runs a package records, so two starts that read the same
+ * entries as free cannot both claim them. Held until the transaction ends.
+ */
+async function lockPackageRuns(transaction: Transaction, packageRecordId: string): Promise<void> {
+  await transaction.execute(sql`
+    select pg_advisory_xact_lock(hashtextextended(${`wiki-generation:${packageRecordId}`}, 0))
+  `);
+}
+
+/** Which of these entries a running run of the package other than `runId` still writes. */
+async function readBusyEntries(
+  database: Pick<WorkshopDatabase, 'selectDistinct'>,
+  packageRecordId: string,
+  entryIds: readonly string[],
+  runId: string | null,
+): Promise<string[]> {
+  if (entryIds.length === 0) return [];
+  const rows = await database
+    .selectDistinct({ entryId: wikiGenerationRunEntries.entryId })
+    .from(wikiGenerationRunEntries)
+    .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
+    .where(and(
+      inArray(wikiGenerationRunEntries.entryId, [...entryIds]),
+      eq(wikiGenerationRunEntries.outcome, 'pending'),
+      eq(wikiGenerationRuns.packageRecordId, packageRecordId),
+      eq(wikiGenerationRuns.status, 'running'),
+      ...(runId === null ? [] : [ne(wikiGenerationRuns.runId, runId)]),
+    ));
+  return rows.map(({ entryId }) => entryId);
+}
+
+/**
+ * Which of a package's entries a running run still writes. Planning reads it
+ * to report them; recording a run is what refuses them.
+ */
+export function readWikiGenerationEntriesInProgress(
+  database: Pick<WorkshopDatabase, 'selectDistinct'>,
+  packageRecordId: string,
+  entryIds: readonly string[],
+): Promise<string[]> {
+  return readBusyEntries(database, packageRecordId, entryIds, null);
+}
+
+/**
+ * Records a run and its entries before its lanes start. An entry has at most
+ * one writer: while another running run of the package holds one of the
+ * run's entries pending, nothing is written and the start re-plans without
+ * them. A replay with the same run ID finds the run it recorded and writes
+ * nothing.
  */
 export async function recordWikiGenerationRun(
   database: WorkshopDatabase,
   record: WikiGenerationRunRecord,
-): Promise<void> {
+): Promise<WikiGenerationRunRecording> {
   const planned = record.lanes.reduce((total, lane) => total + lane.length, 0);
   if (record.lanes.length === 0 || planned === 0) throw new Error('A Wiki generation run records at least one lane');
-  await database.transaction(async (transaction) => {
+  return database.transaction(async (transaction): Promise<WikiGenerationRunRecording> => {
     const [release] = await transaction
       .select({ packageRecordId: workshopPackageReleases.packageRecordId })
       .from(workshopPackageReleases)
       .where(eq(workshopPackageReleases.releaseId, record.releaseId));
     if (release === undefined) throw new Error(`Release ${record.releaseId} does not exist`);
+    await lockPackageRuns(transaction, release.packageRecordId);
+    const busy = await readBusyEntries(transaction, release.packageRecordId, record.lanes.flat(), record.runId);
+    if (busy.length > 0) return { status: 'busy', entryIds: busy };
     const inserted = await transaction
       .insert(wikiGenerationRuns)
       .values({
@@ -99,7 +160,7 @@ export async function recordWikiGenerationRun(
       })
       .onConflictDoNothing()
       .returning({ runId: wikiGenerationRuns.runId });
-    if (inserted.length === 0) return;
+    if (inserted.length === 0) return { status: 'recorded' };
     const rows = [
       ...record.lanes.flatMap((entryIds, lane) => entryIds.map((entryId) => ({
         runId: record.runId, entryId, lane, outcome: 'pending' as const,
@@ -111,6 +172,7 @@ export async function recordWikiGenerationRun(
     for (let start = 0; start < rows.length; start += 500) {
       await transaction.insert(wikiGenerationRunEntries).values(rows.slice(start, start + 500));
     }
+    return { status: 'recorded' };
   });
 }
 
@@ -225,6 +287,38 @@ export async function failPendingWikiGenerationLane(
       .returning({ entryId: wikiGenerationRunEntries.entryId });
     await applySettled(transaction, input.runId, rows.map(() => 'failed' as const));
   });
+}
+
+/** A lane of a running run that still holds pending entries. */
+export type WikiGenerationUnsettledLane = Readonly<{ runId: string; lane: number }>;
+
+/**
+ * The lanes of runs started before `startedBefore` that still hold pending
+ * entries, oldest first. A lane settles or fails its own entries, so one
+ * found here either still runs or lost its Workflow, or never started; the
+ * scheduled reconciliation reads its Workflow to tell which.
+ */
+export async function readUnsettledWikiGenerationLanes(
+  database: WorkshopDatabase,
+  input: Readonly<{ startedBefore: Date; limit: number }>,
+): Promise<(WikiGenerationUnsettledLane & Readonly<{ startedAt: Date }>)[]> {
+  const rows = await database
+    .selectDistinct({
+      runId: wikiGenerationRunEntries.runId,
+      lane: wikiGenerationRunEntries.lane,
+      startedAt: wikiGenerationRuns.startedAt,
+    })
+    .from(wikiGenerationRunEntries)
+    .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
+    .where(and(
+      eq(wikiGenerationRuns.status, 'running'),
+      lt(wikiGenerationRuns.startedAt, input.startedBefore),
+      eq(wikiGenerationRunEntries.outcome, 'pending'),
+    ))
+    .orderBy(wikiGenerationRuns.startedAt, wikiGenerationRunEntries.runId, wikiGenerationRunEntries.lane)
+    .limit(input.limit);
+  // A pending entry always has a lane: only skipped entries have none.
+  return rows.flatMap(({ runId, lane, startedAt }) => (lane === null ? [] : [{ runId, lane, startedAt }]));
 }
 
 /** Which entries a previous attempt or correction round already proposed. */

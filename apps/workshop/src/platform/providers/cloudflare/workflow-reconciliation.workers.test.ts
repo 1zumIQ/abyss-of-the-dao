@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   ),
   scriptReviewSettle: vi.fn<(run: ScriptReviewUnsettledRun) => Promise<boolean>>(async () => true),
   releaseReview: vi.fn(async () => undefined),
+  wikiLanes: vi.fn<() => Promise<readonly { runId: string; lane: number; startedAt: Date }[]>>(async () => []),
+  wikiFailPending: vi.fn(async () => undefined),
 }));
 
 vi.mock('agents', () => ({ getAgentByName: async () => ({ releaseReview: mocks.releaseReview }) }));
@@ -46,6 +48,14 @@ vi.mock('@daoyuan/script-review/server/execution-recovery', () => ({
     settleExpired: mocks.scriptReviewSettleExpired,
     settleAbandonedRun: mocks.scriptReviewSettle,
   }),
+}));
+
+vi.mock('@daoyuan/wiki-authoring/server/generation-runs', () => ({
+  readUnsettledWikiGenerationLanes: mocks.wikiLanes,
+  failPendingWikiGenerationLane: mocks.wikiFailPending,
+}));
+vi.mock('@/platform/database', () => ({
+  withWorkshopDb: async (operation: (database: unknown) => unknown) => operation({}),
 }));
 
 beforeEach(() => {
@@ -159,4 +169,18 @@ it('releases no Script Review Agent for a run that settled before its deadline d
   expect(mocks.releaseReview).not.toHaveBeenCalled();
   expect(get).not.toHaveBeenCalled();
   expect(mocks.scriptReviewSettle).not.toHaveBeenCalled();
+});
+
+it('fails the pending entries of a Wiki generation lane whose Workflow ended', async () => {
+  const runId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
+  mocks.wikiLanes.mockResolvedValueOnce([{ runId, lane: 1, startedAt: new Date('2020-01-01') }]);
+  const get = vi.fn(async () => ({ status: async () => ({ status: 'terminated' }) }));
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_WIKI_GENERATION_WORKFLOW: { get },
+  } as unknown as CloudflareEnv);
+
+  expect(get).toHaveBeenCalledExactlyOnceWith(`wiki-generation-${runId}-1`);
+  expect(mocks.wikiFailPending).toHaveBeenCalledExactlyOnceWith({}, { runId, lane: 1, reason: 'interrupted' });
 });
