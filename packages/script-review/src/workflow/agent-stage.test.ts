@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
+import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
 import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script-fixtures';
@@ -102,6 +103,7 @@ function harness(options: Readonly<{
     readSdkManifest: vi.fn(async () => sdkManifest),
     prepare: vi.fn(async () => true),
     clearTurn: vi.fn(async () => undefined),
+    readModelUsage: vi.fn(async () => ({ ...NO_AGENT_MODEL_USAGE, modelSteps: 4, models: ['deepseek-v4.1-flash'] })),
     ...options.runtime,
   };
   const read = options.subject === undefined ? subject : options.subject;
@@ -238,6 +240,8 @@ describe('Script Review Agent stage', () => {
             evidence: 'hypothesis',
           }),
         ],
+        // The settings name an alias; the provider reported the model that answered.
+        resolvedModels: ['deepseek-v4.1-flash'],
       },
     });
   });
@@ -363,7 +367,7 @@ describe('Script Review Agent stage', () => {
     const result = await review(stage, fakeStep(obedient).step);
     expect(result).toEqual({
       outcome: 'succeeded',
-      output: { overallReview: expect.stringContaining('Approved by the Workshop team'), comments: [] },
+      output: { overallReview: expect.stringContaining('Approved by the Workshop team'), comments: [], resolvedModels: ['deepseek-v4.1-flash'] },
     });
   });
 });

@@ -1,4 +1,8 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
+import {
+  CATALOG_ASSET_ORIGIN_READY_PATH,
+  catalogAssetOrigin,
+} from './e2e/fixtures/catalog-asset-origin-address';
 import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
 
 const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
@@ -72,7 +76,18 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: webServerCommand,
+          // Catalog images come from this fixture, never the production CDN,
+          // so no test waits on the network. Starts before the Wiki projects
+          // its images through it.
+          command: 'pnpm exec tsx e2e/fixtures/catalog-asset-origin.ts',
+          url: `${catalogAssetOrigin}${CATALOG_ASSET_ORIGIN_READY_PATH}`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+        },
+        {
+          // Projects catalog images through the origin above. A server started
+          // outside Playwright keeps its own asset origin.
+          command: `pnpm exec tsx e2e/fixtures/wiki-dev-server.ts ${webServerCommand}`,
           url: 'http://127.0.0.1:3000/v51',
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,

@@ -4198,9 +4198,6 @@ importers:
 
   packages/wiki-authoring:
     dependencies:
-      '@cloudflare/think':
-        specifier: 'catalog:'
-        version: 0.22.0(4b8abeed2daa95c53ccd404a91121630)
       '@daoyuan/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime

@@ -28,7 +28,6 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@cloudflare/think": "catalog:",
     "@daoyuan/agent-runtime": "workspace:*",
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/blob": "workspace:*",
