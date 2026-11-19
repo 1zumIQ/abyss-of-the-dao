@@ -468,10 +468,10 @@ export type WikiGenerationLaneRuntime = Readonly<{
   /** The reference index of a published SDK commit; null when that commit is unavailable. */
   readReferenceIndex(sdkRevision: string): Promise<WikiReferenceIndex | null>;
   /**
-   * Prepares one batch of the release's entry images. `images` is complete at
+   * Prepares one batch of these entries' images. `images` is complete at
    * `pending` zero, by entry ID; null when the Registry offers no such release.
    */
-  prepareImages(release: ReleaseIdentity): Promise<Readonly<{
+  prepareImages(release: ReleaseIdentity, entryIds: readonly string[]): Promise<Readonly<{
     pending: number;
     created: number;
     images: Readonly<Record<string, readonly ManagedImage[]>>;
@@ -770,7 +770,7 @@ export async function runWikiGenerationLane(
     let images: Readonly<Record<string, readonly ManagedImage[]>> | null = null;
     for (let round = 1; images === null; round += 1) {
       const batch = await step.do(`prepare images ${round}`, POLICIES.stage, async () => {
-        const preparation = await runtime.prepareImages(release);
+        const preparation = await runtime.prepareImages(release, laneEntryIds);
         if (preparation === null) throw new Error(`Release ${input.version} of ${input.packageId} is not available`);
         return {
           pending: preparation.pending,

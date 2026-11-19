@@ -105,6 +105,21 @@ describe('prepareWikiReleaseImages', () => {
       .toMatchObject({ created: 0, reused: 3, pending: 0 });
   });
 
+  it('reads and prepares only the images of the entries it is given', async () => {
+    const { document, objects, publicStore } = release(3);
+    const unrelated = [...objects.keys()].filter((pathname) => !pathname.endsWith(
+      `${createHash('sha256').update('image 0').digest('hex')}.webp`,
+    ));
+    // The unrelated images are gone, so preparing them would fail.
+    for (const pathname of unrelated) objects.delete(pathname);
+
+    const prepared = await prepareWikiReleaseImages({
+      contentBaseUrl: baseUrl, document, publicStore, derive: frameOnlyJpeg, entryIds: new Set(['hero']),
+    });
+    expect(prepared).toMatchObject({ imageCount: 1, created: 1, pending: 0 });
+    expect(prepared.entries.map(({ entryId }) => entryId)).toEqual(['hero']);
+  });
+
   it('stops at its batch and reports what is left', async () => {
     const { document, publicStore } = release(7);
     const options = { contentBaseUrl: baseUrl, document, publicStore, derive: frameOnlyJpeg, limit: 2 };

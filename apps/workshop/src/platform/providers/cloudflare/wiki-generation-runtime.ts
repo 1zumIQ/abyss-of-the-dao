@@ -50,7 +50,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     readSettings: () => agent.readGenerationSettings(),
     loadRelease: async (release) => (await loadWorkshopAvailableReleaseDocument(release))?.document ?? null,
     readReferenceIndex: (revision) => readWikiSdkReferenceIndex(env.WORKSHOP_PRIVATE_OBJECTS, revision),
-    async prepareImages(release) {
+    async prepareImages(release, entryIds) {
       const loaded = await loadWorkshopAvailableReleaseDocument(release);
       if (loaded === null) return null;
       const preparation = await prepareWikiReleaseImages({
@@ -58,6 +58,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
         document: loaded.document,
         publicStore: createWorkshopBlobPlatform().publicStore,
         derive: deriveReleaseImageOg,
+        entryIds: new Set(entryIds.map((entryId) => `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`)),
       });
       return {
         pending: preparation.pending,
