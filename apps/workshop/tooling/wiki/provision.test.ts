@@ -13,19 +13,23 @@ const workshopRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 describe('Wiki publication destination', () => {
   it.each([
-    ['preview', '1f5dcd03a3304b768c5f38e451d0297b', 'daoyuan-workshop-preview-wiki-publication'],
-    ['production', 'efed92786d104ea5baa0d51f0b55c09f', 'daoyuan-workshop-wiki-publication'],
-  ] as const)('reads the %s publication destination from Wrangler', async (target, namespaceId, workflowName) => {
-    expect(await readWikiPublicationDestination(workshopRoot, target)).toEqual({ namespaceId, workflowName });
+    ['preview', 'daoyuan-workshop-preview', '1f5dcd03a3304b768c5f38e451d0297b', 'daoyuan-workshop-preview-wiki-publication'],
+    ['production', 'daoyuan-workshop', 'efed92786d104ea5baa0d51f0b55c09f', 'daoyuan-workshop-wiki-publication'],
+  ] as const)('reads the %s publication destination from Wrangler', async (target, workerName, namespaceId, workflowName) => {
+    expect(await readWikiPublicationDestination(workshopRoot, target)).toEqual({ workerName, namespaceId, workflowName });
   });
 
-  it('blocks a target without its own namespace binding', async () => {
+  const bound = {
+    kv_namespaces: [{ binding: 'WIKI_DATASETS', id: 'production-namespace' }],
+    workflows: [{ binding: 'WIKI_PUBLICATION_WORKFLOW', name: 'production-publication' }],
+  };
+  it.each([
+    ['its own namespace binding', { name: 'production-worker', workflows: bound.workflows }],
+    ['a Worker name', bound],
+  ])('blocks a target without %s', async (_missing, production) => {
     const root = await mkdtemp(join(tmpdir(), 'wiki-destination-'));
     await writeFile(join(root, 'wrangler.jsonc'), JSON.stringify({
-      env: {
-        preview: { kv_namespaces: [{ binding: 'WIKI_DATASETS', id: 'preview-namespace' }] },
-        production: { workflows: [{ binding: 'WIKI_PUBLICATION_WORKFLOW', name: 'production-publication' }] },
-      },
+      env: { preview: { name: 'preview-worker', ...bound }, production },
     }));
     await expect(readWikiPublicationDestination(root, 'production')).rejects.toMatchObject({ status: 'blocked' });
   });

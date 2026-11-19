@@ -469,8 +469,12 @@ export type WikiBuiltinDataset = Readonly<{
 /** The manifest a builtin Dataset has selected in the target database. */
 export type WikiBuiltinSelection = Readonly<{ datasetId: string; manifestRevision: string }>;
 
-/** A target's Wiki Dataset namespace and publication Workflow, from checked-in configuration. */
-export type WikiPublicationDestination = Readonly<{ namespaceId: string; workflowName: string }>;
+/**
+ * A target's Workshop Worker, Wiki Dataset namespace and publication Workflow,
+ * from checked-in configuration. The Worker name also names the environment's
+ * AI Gateways: `<workerName>-wiki` and `<workerName>-script-review`.
+ */
+export type WikiPublicationDestination = Readonly<{ workerName: string; namespaceId: string; workflowName: string }>;
 
 /**
  * A run of the publication Workflow an operator starts: a projection of
@@ -484,7 +488,7 @@ export type WikiOperatorRun =
 export interface WikiPublicationProvision extends StorageCredentials {
   /** How long retention keeps a key no retained catalog reaches, counted from its write time. */
   readonly retentionMs: number;
-  /** Blocks when the target binds no Dataset namespace or publication Workflow. */
+  /** Blocks when the target names no Worker or binds no Dataset namespace or publication Workflow. */
   destination(target: Target, context: ProvisionContext): Promise<WikiPublicationDestination>;
   /** Every builtin Dataset of this checkout; the same checkout yields the same bytes. */
   produce(context: ProvisionContext): Promise<readonly WikiBuiltinDataset[]>;
