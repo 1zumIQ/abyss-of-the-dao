@@ -56,8 +56,13 @@ type Prepared =
   | Readonly<{ outcome: 'prepared'; requests: readonly ScriptRequest[] }>
   | Failed
   | Readonly<{ outcome: 'not_applicable'; detail: string }>;
-/** The `plan` step's output: requests are rebuilt from the source, never recorded. */
-type Planned = Exclude<Prepared, Readonly<{ outcome: 'prepared' }>> | Readonly<{ outcome: 'planned'; scripts: number }>;
+/**
+ * The `plan` step's output: requests are rebuilt from the source, never
+ * recorded. The deadline is, so every script step, retry and replay shares it.
+ */
+type Planned =
+  | Exclude<Prepared, Readonly<{ outcome: 'prepared' }>>
+  | Readonly<{ outcome: 'planned'; scripts: number; deadline: number }>;
 /** A script step's output, which a replay reads back instead of asking again. */
 type ScriptResult = Classified | Failed;
 
@@ -123,11 +128,13 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
 
       const planned = await step.do('plan', async (): Promise<Planned> => {
         const prepared = await prepare();
-        return prepared.outcome === 'prepared' ? { outcome: 'planned', scripts: prepared.requests.length } : prepared;
+        return prepared.outcome === 'prepared'
+          ? { outcome: 'planned', scripts: prepared.requests.length, deadline: now() + SCRIPT_REVIEW_STAGE_BUDGET_MS }
+          : prepared;
       });
       if (planned.outcome !== 'planned') return planned;
+      const { deadline } = planned;
 
-      const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
       /** One script's durable step, so a retry or replay asks the classifier again only for this script. */
       function classifyScript(index: number): Promise<ScriptResult> {
         return step.do(String(index), async (): Promise<ScriptResult> => {
@@ -136,13 +143,30 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
           const script = prepared.outcome === 'prepared' ? prepared.requests[index] : undefined;
           if (script === undefined) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
           // A request the budget cannot cover is not started, so the stage times out visibly instead.
-          if (deadline - now() < REQUEST_BUDGET_MS) return FAILURES.timeout;
+          const remaining = deadline - now();
+          if (remaining < REQUEST_BUDGET_MS) return FAILURES.timeout;
           const { entryId, request } = script;
-          const answer = await classifyScriptReviewRequest(options.classifier, {
-            attemptId: input.attemptId,
-            entryId,
-            request,
-          });
+          // The gateway waits out its final attempt whatever its request
+          // timeout, so the stage deadline aborts the call, retries included.
+          // The timer is cleared once the call settles, so none outlives it.
+          const abort = new AbortController();
+          const timer = setTimeout(() => {
+            abort.abort(new DOMException('The classification stage deadline passed', 'TimeoutError'));
+          }, remaining);
+          let answer: Awaited<ReturnType<typeof classifyScriptReviewRequest>>;
+          try {
+            answer = await classifyScriptReviewRequest(options.classifier, {
+              attemptId: input.attemptId,
+              entryId,
+              request,
+              signal: abort.signal,
+            });
+          } catch (error) {
+            if (abort.signal.aborted) return FAILURES.timeout;
+            throw error;
+          } finally {
+            clearTimeout(timer);
+          }
           switch (answer.kind) {
             case 'unavailable':
               return FAILURES.unavailable;

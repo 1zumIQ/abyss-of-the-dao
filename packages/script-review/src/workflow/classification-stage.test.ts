@@ -334,6 +334,51 @@ describe('Script Review classification stage', () => {
     expect(decide).toHaveBeenCalledOnce();
   });
 
+  it('aborts a request still running at the stage deadline and settles a timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const { classify } = harness({
+        now: () => 0,
+        // As the gateway binding does, a call rejects once its signal aborts.
+        decide: ({ signal }) => new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new NonRetryableError('The operation was aborted')));
+        }),
+      });
+
+      const result = classify(stageInput());
+      await vi.advanceTimersByTimeAsync(12 * 60_000);
+      await expect(result).resolves.toMatchObject({
+        outcome: 'failed',
+        failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', retryable: true },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the recorded deadline on replay instead of starting a new budget', async () => {
+    const [, malformedId] = entryIds;
+    const steps = durableSteps();
+    let clock = 0;
+    const first = harness({
+      steps,
+      now: () => clock,
+      decide: async ({ metadata }) => ({
+        kind: 'answered',
+        body: metadata.entryId === malformedId ? { answers: 'none' } : modelReply(),
+      }),
+    });
+    await expect(first.classify(stageInput())).rejects.toThrow('malformed');
+
+    // Ten minutes after the plan, two of the stage's twelve remain: too few for a request.
+    clock = 10 * 60_000;
+    const replayed = harness({ steps, now: () => clock });
+    await expect(replayed.classify(stageInput())).resolves.toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT' },
+    });
+    expect(replayed.decide).not.toHaveBeenCalled();
+  });
+
   it('keeps at most four requests in flight and starts none after a failure or an error', async () => {
     let inFlight = 0;
     let peak = 0;
