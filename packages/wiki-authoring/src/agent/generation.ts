@@ -835,8 +835,8 @@ export async function runWikiGenerationLane(
       }
       entries.push(...outcomes);
       await record(label, outcomes);
-      // One run publishes whatever the group selected; with nothing new it changes nothing.
-      if (!input.review) {
+      // One run publishes whatever the group selected; a group that selected nothing requests none.
+      if (!input.review && outcomes.some(({ status }) => status === 'selected')) {
         await step.do(`${label}: publish`, POLICIES.persistence, async () => {
           await runtime.startPublication();
           return null;
