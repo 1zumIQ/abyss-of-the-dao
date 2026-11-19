@@ -529,11 +529,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         derived_scan: reportStage(recordOf(derived.derivedScan)),
       };
 
+      const classifyStep: Pick<AgentConversationStep, 'do'> = {
+        do: (name, callback) => step.do(`classify risk ${name}`, POLICIES.stage, traced('classification', callback)),
+      };
       const classified = await attemptStage(
         'classification',
-        () => step.do('classify risk', POLICIES.stage, traced('classification', () => (
-          stages.classify({ ...stageInput, evidence, stages: toolStages })
-        ))),
+        () => stages.classify({ ...stageInput, evidence, stages: toolStages }, classifyStep),
         (output) => buildScriptReviewClassification(output, scriptEntryIds),
       );
       const classification = classified.outcome === 'succeeded' ? classified.output : null;
