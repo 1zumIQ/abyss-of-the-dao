@@ -596,6 +596,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
             : null,
         );
       const agentReview = review.outcome === 'succeeded' ? review.output : null;
+      const resolvedIds = agentReview?.resolvedModels ?? [];
       return {
         stages: { ...preAgent, agent_review: recordOf(review) },
         classification,
@@ -604,7 +605,11 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
           : { kind: 'not_run', reason: review.outcome === 'failed' ? review.failure.safeMessage : 'Agent review did not run' },
         agentConfiguration: agentConfiguration.kind === 'configured'
           ? {
-            models: [{ role: 'agent', id: agentModelId(agentConfiguration.settings) }],
+            models: [{
+              role: 'agent',
+              id: agentModelId(agentConfiguration.settings),
+              ...(resolvedIds.length > 0 ? { resolvedIds: resolvedIds.slice(0, 8) } : {}),
+            }],
             references: agentConfiguration.references,
           }
           : NO_AGENT_CONFIGURATION,

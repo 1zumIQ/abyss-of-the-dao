@@ -3,8 +3,6 @@ import 'server-only';
 import { tool } from 'ai';
 import { z } from 'zod';
 
-import type { StepContext } from '@cloudflare/think';
-
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
@@ -42,13 +40,8 @@ import {
 
 /** What the lane's answers are checked against, fixed when the lane is prepared. */
 const CONTEXT_KEY = 'context';
-/** The entries the current turn writes. */
+/** The entries the current turn writes: the group, narrowed by each correction. */
 const GROUP_KEY = 'group';
-/** What the provider reported the lane's turns spent, counted through the synchronous API. */
-const USAGE_KEY = 'usage';
-
-const NO_USAGE: WikiGenerationUsage = Object.freeze({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
-
 const WIKI_SUMMARY_AGENT_TASK = Object.freeze({ storagePrefix: 'wiki-summary', work: 'generation' });
 
 /** What the App configures for the WikiSummaryAgent, beyond what every attempt Agent needs. */
@@ -136,23 +129,19 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     await this.prepareSandbox(manifest, async () => undefined);
   }
 
+  /** Names the entries a correction still writes; the conversation keeps what it read. */
+  async narrowGroup(entryIds: readonly string[]): Promise<void> {
+    this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
+  }
+
+  /** What the lane's turns spent; the attempt Agent counts every step under `wiki-summary:usage`. */
   async readUsage(): Promise<WikiGenerationUsage> {
-    return this.ctx.storage.kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
+    return this.readModelUsage();
   }
 
   /** Releases the lane's Agent, its workspace and its sandbox once its groups are settled. */
   async releaseGeneration(): Promise<void> {
     await this.releaseAttempt();
-  }
-
-  override onStepFinish(step: StepContext): void {
-    const { kv } = this.ctx.storage;
-    const used = kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
-    kv.put(this.storageKey(USAGE_KEY), {
-      inputTokens: used.inputTokens + (step.usage.inputTokens ?? 0),
-      outputTokens: used.outputTokens + (step.usage.outputTokens ?? 0),
-      modelSteps: used.modelSteps + 1,
-    } satisfies WikiGenerationUsage);
   }
 
   /** The tools a writing turn adds to the SDK's file tools. */
@@ -176,9 +165,12 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
       }),
       // The gate's own checks, offered so a draft can pass them before it is given.
       [WIKI_SUMMARY_CHECK_TOOL]: tool({
-        description: 'Checks a complete draft answer for the current group against the output schema, the text limits and its citations, '
-          + 'returning the problems of each entry. It does not judge whether the writing is faithful or good.',
-        inputSchema: z.object({ answer: z.record(z.string(), z.unknown()).describe('The complete draft answer') }),
+        description: 'Checks draft documents for entries you are writing against the output schema, the text limits and their citations, '
+          + 'returning the problems of each and the entries still without an acceptable document. Give only the documents to check, '
+          + 'each once it is final, not your whole draft again. It does not judge whether the writing is faithful or good.',
+        inputSchema: z.object({
+          answer: z.record(z.string(), z.unknown()).describe('Draft documents in the answer\'s shape, { entries: [...] }, for some or all of the entries'),
+        }),
         execute: ({ answer }) => this.checkDraft(answer),
       }),
     };

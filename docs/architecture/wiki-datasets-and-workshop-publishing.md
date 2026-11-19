@@ -38,7 +38,7 @@ Use `{ datasetId, id }` for content references, with `wiki:<id>` and
 and APIs. Share the complete managed-image presentation type while retaining
 daoyuan-image v2 source semantics. Build `WikiSummaryAgent` on the same `Think` /
 `ThinkWorkflow` runtime used by Script Review, with one Agent per group of up
-to twelve entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
+to 64 entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
 The independent Wiki SDK supplies writing rules, templates, examples and builtin
 reference files. The Agent reads those files with the existing SDK workspace and
 sandbox tools; Workshop source reads retain their frozen release identity. The
@@ -800,8 +800,10 @@ lifecycle.
 
 A run does not start an Agent or a sandbox per entry: a package can hold
 hundreds of entries and dozens of characters. A run's entries are split, in
-release order, into groups of at most twelve (m = 12), and at most four
-Agents (n = 4) work on one run at a time. Each Agent is one `Think`
+release order, into as few groups as hold them at no more than 64 entries
+(m = 64), of sizes that differ by one at most, and at most four
+Agents (n = 4) work on one run at a time. A release of up to 64 entries stays
+with one Agent in one conversation. Each Agent is one `Think`
 instance with one conversation and one sandbox checkout of the SDK; it takes
 the next group, writes it, and takes another until none is left. A package
 has one run for its highest available release. A yank fallback that writes
@@ -880,7 +882,7 @@ change with its behavior kept.
 | --- | --- | --- |
 | Agent/Workflow execution | [Attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts), extended by the [Script Review Agent](../../packages/script-review/src/agent/agent.ts) and the [WikiSummaryAgent](../../packages/wiki-authoring/src/agent/summary-agent.ts), whose Workshop classes ([Script Review](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts), [Wiki](../../apps/workshop/src/platform/providers/cloudflare/wiki-summary-agent.ts)) supply bindings, model access, telemetry name and failure reporting | Attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; each task supplies its preparation and tools |
 | Answer correction and turn restart | [`runAgentConversation`](../../packages/agent-runtime/src/conversation.ts) | One runner owns issue feedback, round names/idempotency, correction allowance and the restart of a turn Think could not continue; each task supplies its answer schema and gate |
-| Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy and stream-delta batching; each task names its key secrets, gateways and telemetry identity |
+| Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy, stream-delta batching, Anthropic prompt-cache breakpoints and the attempt's [usage record](../../packages/agent-runtime/src/usage.ts); each task names its key secrets, gateways and telemetry identity |
 | Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
 | SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../packages/agent-runtime/src/published-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
 | Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout, file tools, `run_command` and lifecycle; Wiki adds source operations and `check_summary`, not a builtin retrieval API |
@@ -974,12 +976,18 @@ revision in Workshop's Agent settings fixes which files a run reads.
    search/read SDK reference files, collect evidence and draft the structured
    answer through the existing Think tool loop and `step.prompt()`. For a large
    source, synthesize section notes into one complete answer.
-3. The Agent can call `check_summary` while drafting. Every final answer passes
-   the same gate again.
+3. The Agent can call `check_summary` while drafting, on any of the documents
+   it is writing, so it checks each document once rather than its whole draft
+   again. Every final answer passes the same gate again.
 4. Supply the Wiki gate to the shared `runAgentConversation`, which returns
-   problems to the same conversation under its existing correction allowance
-   and failure policy. Exhaustion fails the entry without selecting partial
-   output.
+   problems to the same conversation under the Wiki's correction allowance of
+   three returns. The gate selects each passing entry at once and keeps it;
+   a correction asks for only the entries still missing or refused, with their
+   problems, and the draft check narrows to them. When the allowance ends, a
+   refused entry stays `refused` with its problems and an entry never answered
+   fails as `unanswered`, without selecting partial output. A turn that
+   reaches its step limit must answer with what it has, which the next
+   correction completes.
 5. Return accepted output to the Workflow for composition and SQL selection,
    then release the Agent, workspace and sandbox through the shared cleanup.
    Retrying publication never reruns the Agent.
