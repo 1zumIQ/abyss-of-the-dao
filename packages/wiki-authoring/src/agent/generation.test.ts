@@ -714,6 +714,8 @@ describe('runWikiGenerationLane', () => {
     });
     await run();
     expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({ entryId: A, images: [image] }));
+    // Each round asks for the lane's own entries only.
+    for (const [, entryIds] of prepareImages.mock.calls) expect(entryIds).toEqual([A, B]);
   });
 
   it.each<[string, Partial<WikiGenerationLaneRuntime>, string]>([
