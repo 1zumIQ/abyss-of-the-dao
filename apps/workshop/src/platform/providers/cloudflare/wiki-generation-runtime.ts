@@ -5,7 +5,11 @@ import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-iden
 import type { WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
-import { recordGeneratedWikiProposal, selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
+import {
+  recordGeneratedWikiProposal,
+  refreshGeneratedWikiEntryImages,
+  selectGeneratedWikiEntryRevision,
+} from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   failPendingWikiGenerationLane,
   readProposedWikiGenerationEntries,
@@ -74,6 +78,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     narrowGroup: (entryIds) => agent.narrowGroup(entryIds),
     clearTurn: () => agent.clearMessages(),
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
+    refreshImages: (input) => withWorkshopDb((database) => refreshGeneratedWikiEntryImages(database, input)),
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
     readProposed: (runId, entryIds) => withWorkshopDb((database) => readProposedWikiGenerationEntries(database, runId, entryIds)),
     propose: (input) => withWorkshopDb((database) => recordGeneratedWikiProposal(database, input)),
