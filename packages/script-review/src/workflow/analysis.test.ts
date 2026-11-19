@@ -811,6 +811,24 @@ describe('Script Review analysis core', () => {
     expect(analysis.agent.releases).toBe(1);
   });
 
+  it('records the upstream models that answered beside the configured alias', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({
+      stages: {
+        ...stages,
+        reviewWithAgent: async (input, step) => {
+          const reviewed = await stages.reviewWithAgent!(input, step);
+          return reviewed.outcome === 'succeeded'
+            ? { ...reviewed, output: { ...reviewed.output, resolvedModels: ['deepseek-v4.1-flash'] } }
+            : reviewed;
+        },
+      },
+    });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(analysis.report().configuration.models)
+      .toContainEqual({ role: 'agent', id: agentModelId, resolvedIds: ['deepseek-v4.1-flash'] });
+  });
+
   it('fails the Agent stage without running it when the Agent is unavailable', async () => {
     const unconfigured = {
       code: 'SCRIPT_REVIEW_AGENT_UNCONFIGURED',

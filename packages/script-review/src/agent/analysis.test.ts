@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import { z } from 'zod';
 
+import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
 import type { ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';
 import type { ScriptReviewStepPolicy, ScriptReviewWorkflowStep } from '@daoyuan/script-review/workflow/analysis';
 import { SCRIPT_REVIEW_MODELS } from '@daoyuan/script-review/workflow/classifier';
@@ -74,6 +75,7 @@ function createRuntime() {
     readDerivedView: vi.fn(async () => 'deobfuscated()'),
     prepareReview: vi.fn(async () => true),
     clearMessages: vi.fn(async () => undefined),
+    readModelUsage: vi.fn(async () => NO_AGENT_MODEL_USAGE),
     releaseReview: vi.fn(async () => undefined),
   };
   const settings = {

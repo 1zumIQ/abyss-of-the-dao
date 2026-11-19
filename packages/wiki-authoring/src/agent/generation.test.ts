@@ -43,22 +43,24 @@ const settingsRows = {
 describe('allocateWikiGenerationLanes', () => {
   const ids = (count: number) => Array.from({ length: count }, (_, index) => entryId(index + 1));
 
-  it('gives a small release one Agent and nothing none', () => {
+  it('gives a release of up to 64 entries one Agent with one conversation, and nothing none', () => {
     expect(allocateWikiGenerationLanes([])).toEqual([]);
     expect(allocateWikiGenerationLanes(ids(12))).toEqual([[ids(12)]]);
+    expect(allocateWikiGenerationLanes(ids(64))).toEqual([[ids(64)]]);
   });
 
-  it('splits in release order into groups of twelve, one lane per group up to four', () => {
-    const lanes = allocateWikiGenerationLanes(ids(30));
-    expect(lanes.map((groups) => groups.map((group) => group.length))).toEqual([[12], [12], [6]]);
-    expect(lanes.flat(2)).toEqual(ids(30));
+  it('splits a larger release in release order into even groups of at most 64, one lane per group up to four', () => {
+    const sizes = (count: number) => allocateWikiGenerationLanes(ids(count)).map((groups) => groups.map((group) => group.length));
+    expect(sizes(65)).toEqual([[33], [32]]);
+    expect(sizes(200)).toEqual([[50], [50], [50], [50]]);
+    expect(allocateWikiGenerationLanes(ids(65)).flat(2)).toEqual(ids(65));
   });
 
   it('deals further groups round the four lanes', () => {
-    const lanes = allocateWikiGenerationLanes(ids(100));
-    expect(lanes.map((groups) => groups.map((group) => group.length))).toEqual([[12, 12, 4], [12, 12], [12, 12], [12, 12]]);
-    expect(lanes[0]![1]![0]).toBe(entryId(49));
-    expect(new Set(lanes.flat(2)).size).toBe(100);
+    const lanes = allocateWikiGenerationLanes(ids(300));
+    expect(lanes.map((groups) => groups.map((group) => group.length))).toEqual([[60, 60], [60], [60], [60]]);
+    expect(lanes[0]![1]![0]).toBe(entryId(241));
+    expect(new Set(lanes.flat(2)).size).toBe(300);
   });
 });
 
@@ -74,6 +76,21 @@ describe('the generation Workflow input', () => {
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace('"lane":1', '"lane":4')).success).toBe(false);
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace(`[["${A}","${B}"]]`, '[[]]')).success).toBe(false);
     expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace('"schemaVersion":1', '"schemaVersion":3')).success).toBe(false);
+    // V1 keeps its shipped bound of twelve entries per group.
+    const thirteen = Array.from({ length: 13 }, (_, index) => `"${entryId(index + 1)}"`).join(',');
+    expect(wikiGenerationWorkflowInputCodec.safeDecodeJson(frozen.replace(`[["${A}","${B}"]]`, `[[${thirteen}]]`)).success).toBe(false);
+  });
+
+  it('writes v1 while it round-trips and v2 for a group of up to 64 entries', () => {
+    const input = {
+      runId: RUN, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId: RELEASE, version: '1.2.0', actorProfileId: null, rewrite: false,
+    };
+    const group = (count: number) => Array.from({ length: count }, (_, index) => entryId(index + 1));
+    expect(wikiGenerationWorkflowInputCodec.encode({ ...input, groups: [group(12)] }).schemaVersion).toBe(1);
+    const large = wikiGenerationWorkflowInputCodec.encode({ ...input, groups: [group(64)] });
+    expect(large).toEqual({ schemaVersion: 2, data: { ...input, groups: [group(64)] } });
+    expect(wikiGenerationWorkflowInputCodec.decodeJson(JSON.stringify(large)).data.groups[0]).toHaveLength(64);
+    expect(() => wikiGenerationWorkflowInputCodec.encode({ ...input, groups: [group(65)] })).toThrow();
   });
 
   it('derives one revision ID per run and entry', () => {
@@ -330,6 +347,7 @@ describe('runWikiGenerationLane', () => {
       prepareImages: async () => ({ pending: 0, created: 0, images: { [A]: [image as never], [C]: [] } }),
       prepareAgent: vi.fn<WikiGenerationLaneRuntime['prepareAgent']>(async () => true),
       beginGroup: vi.fn(async () => undefined),
+      narrowGroup: vi.fn<WikiGenerationLaneRuntime['narrowGroup']>(async () => undefined),
       clearTurn: vi.fn(async () => undefined),
       readCommitted: async (ids: readonly string[]) => ids.filter((id) => committed.has(id)),
       readProposed: async (_runId: string, ids: readonly string[]) => ids.filter((id) => proposals.has(id)),
@@ -343,7 +361,7 @@ describe('runWikiGenerationLane', () => {
         return { status: 'selected', revision: { revisionId: operationId } };
       }),
       startPublication: vi.fn(async () => undefined),
-      readUsage: async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }),
+      readUsage: async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }) as never,
       settle: vi.fn<WikiGenerationLaneRuntime['settle']>(async () => undefined),
       failPending: vi.fn<WikiGenerationLaneRuntime['failPending']>(async () => undefined),
       release: vi.fn(async () => undefined),
@@ -393,7 +411,8 @@ describe('runWikiGenerationLane', () => {
         { entryId: A, status: 'selected', revisionId: wikiGenerationOperationId(RUN, A) },
         { entryId: B, status: 'selected', revisionId: wikiGenerationOperationId(RUN, B) },
       ],
-      usage: { inputTokens: 1_000, outputTokens: 200, modelSteps: 9 },
+      // Usage an earlier version recorded reads with the counters it lacked.
+      usage: { inputTokens: 1_000, outputTokens: 200, modelSteps: 9, cacheReadTokens: 0, cacheWriteTokens: 0, peakInputTokens: 0 },
     });
     const { files, context } = runtime.prepareAgent.mock.calls[0]![0];
     expect(files.map(({ path }) => path)).toContain(`entries/${A}.md`);
@@ -426,13 +445,75 @@ describe('runWikiGenerationLane', () => {
     expect((await run()).status === 'completed').toBe(true);
     expect(messages[1]).toContain(`${B} (青云宗): category:`);
     expect(messages[1]).not.toContain(A);
+    expect(runtime.narrowGroup).toHaveBeenCalledExactlyOnceWith([B]);
     // A was selected in the first round; the second answer of it selects nothing.
     expect(runtime.select.mock.calls.map(([{ entryId: id, content }]) => [id, content.summary])).toEqual([[A, '摘要'], [B, '摘要']]);
   });
 
+  describe('with a group of 64 entries', () => {
+    const ids = Array.from({ length: 64 }, (_, index) => entryId(index + 1));
+    const large = {
+      ...release,
+      ordering: { worldbookOrder: ids.map((id) => `entry_${id}`) },
+      entries: Object.fromEntries(ids.map((id, index) => [`entry_${id}`, {
+        type: index === 0 ? 'character' : 'worldbook',
+        content: { displayName: `条目${index + 1}`, worldbook: { keys: [], content: `条目${index + 1}原文` }, images: [] },
+      }])),
+    };
+    const answer = (entryIds: readonly string[]) => ({ entries: entryIds.map((id) => document(id)) });
+    const overrides = { loadRelease: async () => large as never };
+
+    it('writes the whole group in one conversation on one lane', async () => {
+      const { run, runtime, messages } = lane([answer(ids)], { groups: [ids], overrides });
+      const result = await run();
+      expect(result).toMatchObject({ status: 'completed', lane: 0 });
+      expect(result.status === 'completed' && result.entries.map(({ status }) => status)).toEqual(ids.map(() => 'selected'));
+      expect(runtime.beginGroup).toHaveBeenCalledExactlyOnceWith(ids);
+      expect(messages).toHaveLength(1);
+      expect(runtime.startPublication).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the accepted entries of a partial answer and asks only for the missing and refused ones', async () => {
+      const missing = [ids[9]!, ids[40]!];
+      const refused = ids[20]!;
+      const first = answer(ids.filter((id) => !missing.includes(id)))
+        .entries.map((entry) => (entry.entryId === refused ? { ...entry, category: undefined } : entry));
+      const { run, runtime, messages } = lane([{ entries: first }, answer([...missing, refused])], { groups: [ids], overrides });
+      const result = await run();
+      expect(result.status === 'completed' && result.entries.every(({ status }) => status === 'selected')).toBe(true);
+      const correction = messages[1]!;
+      for (const id of [...missing, refused]) expect(correction).toContain(id);
+      for (const id of ids.filter((id) => ![...missing, refused].includes(id))) expect(correction).not.toContain(id);
+      expect(correction).toContain('these 3 entries only');
+      expect(correction).toContain('2 of these entries have no document yet');
+      expect(runtime.narrowGroup).toHaveBeenCalledExactlyOnceWith([ids[9], refused, ids[40]]);
+      // Each entry is selected once: the accepted ones in the first round, the rest from the correction.
+      expect(runtime.select).toHaveBeenCalledTimes(64);
+      expect(new Set(runtime.select.mock.calls.map(([{ entryId: id }]) => id)).size).toBe(64);
+    });
+
+    it('reports the entries still unresolved once the corrections are used up', async () => {
+      const missing = ids[63]!;
+      const refused = ids[1]!;
+      const partial = {
+        entries: answer(ids.filter((id) => id !== missing)).entries
+          .map((entry) => (entry.entryId === refused ? { ...entry, summary: '' } : entry)),
+      };
+      const stillWrong = { entries: [{ ...document(refused), summary: '' }] };
+      const { run, messages } = lane([partial, stillWrong, stillWrong, stillWrong], { groups: [ids], overrides });
+      const result = await run();
+      // One answer and three corrections, each asking for the two entries alone.
+      expect(messages).toHaveLength(4);
+      expect(result.status === 'completed' && result.entries.filter(({ status }) => status !== 'selected')).toEqual([
+        { entryId: refused, status: 'refused', problems: ['summary: a document has a summary'] },
+        { entryId: missing, status: 'failed', reason: 'unanswered' },
+      ]);
+    });
+  });
+
   it('keeps what was selected when the rest stays refused, and goes on to the next group', async () => {
     const refused = { entries: [document(A), document(B, { summary: '' })] };
-    const { run, runtime } = lane([refused, refused, refused, { entries: [document(C)] }], { groups: [[A, B], [C]] });
+    const { run, runtime } = lane([refused, refused, refused, refused, { entries: [document(C)] }], { groups: [[A, B], [C]] });
     expect(await run()).toMatchObject({
       status: 'completed',
       entries: [

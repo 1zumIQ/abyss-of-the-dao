@@ -6,7 +6,7 @@ export default {
     // can show in the browser; publication runs in an operator's tooling; the
     // attempt Agent base, model adapter, published SDK reads, conversation
     // runner, retry schedule, sandbox and workspace contracts run on the
-    // server, in a task's Workflow and Agent.
+    // server, in a task's Workflow and Agent, as does the usage record.
     runtimeKind: (key) => key === './settings' || key === './sdk' ? 'browser-safe'
       : key === './sdk-publication' ? 'build'
         : 'server',
@@ -40,6 +40,7 @@ export default {
       'agent-runtime.sandbox',
       'agent-runtime.sdk',
       'agent-runtime.settings',
+      'agent-runtime.usage',
       'agent-runtime.workspace',
     ],
     'agent-runtime.conversation': ['agent-runtime.model-retry'],
