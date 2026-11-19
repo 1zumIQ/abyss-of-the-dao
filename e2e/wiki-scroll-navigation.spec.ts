@@ -240,6 +240,10 @@ test('closing a Gallery route modal preserves the visible character position', a
     window.scrollTo({ top: 5_000, left: 0, behavior: 'instant' });
     document.documentElement.style.scrollBehavior = '';
   });
+  // The site entrance keeps raising cards for about two seconds after the
+  // preloader hides, and rows mounted by the scroll join it. A card still
+  // rising would read as drift, so the baseline waits for it to finish.
+  await waitForSettledPage(page);
 
   let anchorHref: string | null = null;
   await expect.poll(async () => {
