@@ -11,11 +11,13 @@ import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-a
 import {
   acceptGeneratedWikiSummary,
   recordGeneratedWikiProposal,
+  refreshGeneratedWikiEntryImages,
   saveWikiEntryRevision,
   setWikiEntryVisibility,
   type WikiEntryContent,
   type WikiGeneratedRevisionInput,
   type WikiGeneratedRevisionOutcome,
+  type WikiImageRefreshOutcome,
   type WikiRevisionOutcome,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import { readWikiGenerationRun, recordWikiGenerationRun } from '@daoyuan/wiki-authoring/server/generation-runs';
@@ -34,6 +36,7 @@ type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDataba
 const PACKAGE_ID = 'dlc:daoyuan.pack';
 const MODEL = 'anthropic:direct/writer@default';
 const SDK_REVISION = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+const MATERIAL = 'a'.repeat(64);
 
 let testDatabase: WikiTestDatabase;
 let fixtures: WikiSourceFixtures;
@@ -62,12 +65,13 @@ function generate(
     related: [],
     model: MODEL,
     writingRuleRevision: SDK_REVISION,
+    sourceMaterialHash: MATERIAL,
     actorProfileId: null,
     ...overrides,
   }, editor));
 }
 
-function selected(outcome: WikiGeneratedRevisionOutcome | WikiRevisionOutcome) {
+function selected(outcome: WikiGeneratedRevisionOutcome | WikiRevisionOutcome | WikiImageRefreshOutcome) {
   if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${JSON.stringify(outcome)}`);
   return outcome.revision;
 }
@@ -187,6 +191,79 @@ describe('generated summary proposals', () => {
       runId, entryId, base: head.revisionId, actorProfileId: editor,
     }))).toEqual({ status: 'not_found' });
     expect(await headBody()).toBe('New human edit');
+  });
+});
+
+describe('refreshGeneratedWikiEntryImages', () => {
+  const image = {
+    url: 'https://content.example/packages/pack/releases/3.0.0/assets/portrait.webp',
+    width: 800,
+    height: 1_200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: { url: 'https://content.example/og/portrait.jpg', width: 512, height: 768 },
+    theme: 'default',
+    tags: [],
+  };
+
+  /** Release 4.0.0, whose entry file differs from R3's. */
+  let r4: string;
+
+  async function release4() {
+    r4 = await withReplicaFixtureWrites(testDatabase.database, () => fixtures.insertRelease(packageRecordId, '4.0.0', [entryId]));
+  }
+
+  async function refresh(sourceMaterialHash: string) {
+    const runId = randomUUID();
+    await testDatabase.execute((database) => recordWikiGenerationRun(database, {
+      runId, releaseId: r4, origin: { trigger: 'manual', actorProfileId: editor, retryOfRunId: null },
+      scope: 'entries', rewrite: false, fallback: false, model: 'anthropic:direct/other@default', sdkRevision: SDK_REVISION,
+      lanes: [[entryId]], skipped: [],
+    }));
+    return testDatabase.execute((database) => refreshGeneratedWikiEntryImages(database, {
+      runId, entryId, releaseId: r4, sourceMaterialHash, images: [image],
+    }));
+  }
+
+  it('carries an Agent head written from the same material to the release\'s images and source', async () => {
+    const related: WikiEntryCitation[] = [{ kind: 'entry', datasetId: 'builtin:v54', id: 'wiki:42', entryKind: 'character' }];
+    const head = selected(await generate(r3, 'From R3', { related }));
+    await release4();
+
+    const revision = selected(await refresh(MATERIAL));
+    expect(revision).toMatchObject({
+      parentRevisionId: head.revisionId, sourceReleaseId: r4, contentAuthor: 'agent', contentModel: MODEL,
+    });
+    const stored = await testDatabase.execute((database) => readWikiEntryRevision(database, entryId, revision.revisionId));
+    expect(wikiEntryDocumentCodec.decode(stored?.document).data).toMatchObject({
+      body: 'From R3',
+      summary: 'A sect.',
+      images: [image],
+      sources: [{ kind: 'workshop', releaseId: r4, entryId, version: '4.0.0' }, ...related],
+    });
+  });
+
+  it('leaves an entry to a conversation when the Agent would read it differently, or a person wrote it', async () => {
+    const head = selected(await generate(r3, 'From R3'));
+    await release4();
+    expect(await refresh('b'.repeat(64))).toEqual({ status: 'unwritten' });
+
+    selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(), entryId, base: head.revisionId, actorProfileId: editor, content: lore('Edited'),
+    })));
+    expect(await refresh(MATERIAL)).toEqual({ status: 'unwritten' });
+  });
+
+  it('applies the automatic rule to a head written from a newer release', async () => {
+    selected(await generate(r3, 'From R3'));
+    const runId = randomUUID();
+    await testDatabase.execute((database) => recordWikiGenerationRun(database, {
+      runId, releaseId: r2, origin: { trigger: 'manual', actorProfileId: editor, retryOfRunId: null },
+      scope: 'entries', rewrite: false, fallback: false, model: MODEL, sdkRevision: SDK_REVISION,
+      lanes: [[entryId]], skipped: [],
+    }));
+    expect(await testDatabase.execute((database) => refreshGeneratedWikiEntryImages(database, {
+      runId, entryId, releaseId: r2, sourceMaterialHash: MATERIAL, images: [],
+    }))).toEqual({ status: 'superseded', reason: 'newer_source' });
   });
 });
 

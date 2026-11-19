@@ -61,6 +61,13 @@ export const wikiEntryRevisions = pgTable(
     /** Model and writing-rule revision of Agent content; null for human content. */
     contentModel: text('content_model'),
     contentWritingRuleRevision: text('content_writing_rule_revision'),
+    /**
+     * SHA-256 of what the Agent read of the entry when it wrote the content
+     * (`wikiSourceMaterialHash`): a later release with the same hash needs no
+     * new writing. Null for human content and for Agent content written
+     * before it was recorded.
+     */
+    sourceMaterialHash: text('source_material_hash'),
     /** Who performed this operation; null for an automatic run. */
     actorProfileId: uuid('actor_profile_id')
       .references(() => workshopPublisherProfiles.profileId, { onDelete: 'restrict' }),
@@ -99,6 +106,12 @@ export const wikiEntryRevisions = pgTable(
         and ${table.contentAuthorProfileId} is not null
         and ${table.contentModel} is null
         and ${table.contentWritingRuleRevision} is null
+      )`,
+    ),
+    check(
+      'workshop_wiki_entry_revisions_source_material_hash_shape',
+      sql`${table.sourceMaterialHash} is null or (
+        ${table.contentAuthor} = 'agent' and ${table.sourceMaterialHash} ~ '^[0-9a-f]{64}$'
       )`,
     ),
     check(

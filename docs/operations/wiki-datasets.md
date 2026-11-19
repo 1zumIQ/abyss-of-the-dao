@@ -329,7 +329,11 @@ or one run per release: the package's highest available release, and each
 older release a yank fallback writes from. A run writes only the entries the
 automatic rule would select a result for (no document yet, or an Agent-written
 one whose source is older or yanked); `kept` counts the rest by reason
-(`human`, `hidden`, `newer_source`). Accepted documents are selected and
+(`human`, `hidden`, `newer_source`, `unchanged_source`, and `in_progress` for an
+entry another running run is already writing). An Agent-written entry whose
+kind, name, Worldbook keys and text are unchanged since its document, so that
+only its images or other fields differ, takes the new release's images and
+source without a model call. Accepted documents are selected and
 published as they arrive, so a rerun after a partial failure writes only what
 is still missing. With the flag on, a release publication, a yank, a
 withdrawal and their restorations start the same runs automatically.
