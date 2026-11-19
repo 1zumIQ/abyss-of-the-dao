@@ -9,6 +9,7 @@ import type { AgentProvider, AgentSettingsRows } from '@daoyuan/agent-runtime/se
 import type { AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentLocationProblemLines,
@@ -211,8 +212,23 @@ export function createScriptReviewAgentStage<Transaction>(
           clearConversation: () => runtime.clearTurn(),
         });
         if (reviewed.outcome !== 'succeeded') return reviewed;
-        // The settings name an alias at most; the report also records the models that answered.
-        const usage = await step.do('read model usage', async () => runtime.readModelUsage());
+        // The settings name an alias at most; the report also records the
+        // models that answered. They annotate an accepted review, so a failed
+        // read keeps the review without them rather than failing the stage.
+        const usage = await step.do('read model usage', async () => runtime.readModelUsage())
+          .catch((error: unknown) => {
+            reportWorkshopFailure(error, {
+              level: 'warning',
+              boundary: 'workflow',
+              subsystem: 'script_review',
+              operation: 'run_script_review_analysis',
+              actionId: input.attemptId,
+              workItemId: input.submissionId,
+              errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'model_usage' },
+            });
+            return null;
+          });
+        if (usage === null) return reviewed;
         return { ...reviewed, output: { ...reviewed.output, resolvedModels: [...usage.models] } };
       } catch (error) {
         if (agentPromptTimedOut(error)) return FAILURES.timeout;
