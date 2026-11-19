@@ -673,6 +673,14 @@ describe('runWikiGenerationLane', () => {
     });
   });
 
+  it('requests no publication after a group that selected nothing', async () => {
+    const { run, runtime } = lane([{ entries: [document(A), document(B)] }], {
+      overrides: { select: async () => ({ status: 'superseded', reason: 'human' }) },
+    });
+    await run();
+    expect(runtime.startPublication).not.toHaveBeenCalled();
+  });
+
   it('recovers a v1 checkpoint after a timeout, failing only the unwritten entry and continuing', async () => {
     // A shipped Workflow checkpoints revision IDs, even when the current body is replayed.
     const priorRevisionId = '66283b10-3b28-853c-aad9-11d68594fb34';

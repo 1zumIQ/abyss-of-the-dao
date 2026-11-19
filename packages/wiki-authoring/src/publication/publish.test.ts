@@ -26,16 +26,22 @@ import {
   WikiPublicationSourceError,
   type WikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/publication';
+import { wikiSelectionFingerprint } from './projection';
+import type { WikiPublicationSelectionReaders } from './publish';
 import { createMemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEdition, selectedEntry } from './testing/selections';
 
 const builtinManifest = 'b'.repeat(64);
 
+/** Both selection readers over the same selections, as the Workflow's snapshot reads give them. */
 function selections(
   entries: WikiPublicationSelections['entries'],
   builtin: WikiPublicationSelections['builtin'] = [],
-): () => Promise<WikiPublicationSelections> {
-  return () => Promise.resolve({ builtin, entries });
+): WikiPublicationSelectionReaders {
+  return {
+    readFingerprint: async () => wikiSelectionFingerprint({ builtin, entries }),
+    readSelections: async () => ({ builtin, entries }),
+  };
 }
 
 function kinds(keys: readonly string[]): string[] {
@@ -116,7 +122,7 @@ describe('publishWikiCatalog', () => {
     const result = await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1), selectedEntry(2)]),
+      ...selections([selectedEntry(1), selectedEntry(2)]),
     });
 
     expect(result).toMatchObject({ status: 'published', writes: 14, withoutSearch: false });
@@ -145,7 +151,7 @@ describe('publishWikiCatalog', () => {
     await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections(
+      ...selections(
         [selectedEntry(1)],
         [{ datasetId: 'builtin:v55', manifestRevision: builtinManifest }],
       ),
@@ -160,13 +166,27 @@ describe('publishWikiCatalog', () => {
     expect(store.values.has(wikiDatasetKeys.dataset(builtinManifest))).toBe(false);
   });
 
+  it('reads no selected document when the fingerprint matches the served catalog', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const readers = selections([selectedEntry(1)]);
+    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
+
+    const result = await publishWikiCatalog({
+      store,
+      pointer: store.pointer,
+      readFingerprint: readers.readFingerprint,
+      readSelections: () => Promise.reject(new Error('documents were read')),
+    });
+    expect(result).toMatchObject({ status: 'unchanged', writes: 0 });
+  });
+
   it('finishes without writing when the selections are already published', async () => {
     const store = createMemoryWikiDatasetStore();
-    const readSelections = selections([selectedEntry(1)]);
-    const first = await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    const readers = selections([selectedEntry(1)]);
+    const first = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
     store.writes.length = 0;
 
-    const second = await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    const second = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
 
     expect(second).toEqual({
       status: 'unchanged',
@@ -184,7 +204,7 @@ describe('publishWikiCatalog', () => {
     await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1), selectedEntry(2), other]),
+      ...selections([selectedEntry(1), selectedEntry(2), other]),
     });
     store.writes.length = 0;
 
@@ -195,7 +215,7 @@ describe('publishWikiCatalog', () => {
     await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1), edited, other]),
+      ...selections([selectedEntry(1), edited, other]),
     });
 
     // A body is in no index or search document, so only the document and its manifest change.
@@ -205,12 +225,12 @@ describe('publishWikiCatalog', () => {
   it('builds the scope whose documents changed and references the unchanged one again', async () => {
     const store = createMemoryWikiDatasetStore();
     const character = selectedEntry(5, { character: { facets: {} } });
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([selectedEntry(1), character]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([selectedEntry(1), character]) });
     const before = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog.workshopSearch!;
     store.writes.length = 0;
 
     const edited = selectedEntry(1, { revisionId: '0198c0de-2222-7000-8000-000000000001', summary: 'A gate.' });
-    const result = await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([edited, character]) });
+    const result = await publishWikiCatalog({ store, pointer: store.pointer, ...selections([edited, character]) });
 
     expect(result.withoutSearch).toBe(false);
     // The Lore index and document set, then the search manifest; the indexes list no summary.
@@ -227,7 +247,7 @@ describe('publishWikiCatalog', () => {
   it('publishes one search of every Workshop entry and leaves it out of the Dataset manifests', async () => {
     const store = createMemoryWikiDatasetStore();
     const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([selectedEntry(1), other]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([selectedEntry(1), other]) });
 
     const current = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog;
     for (const { manifest } of current.datasets) {
@@ -259,7 +279,7 @@ describe('publishWikiCatalog', () => {
     });
     const bare = selectedEntry(2, { character: { facets: {} } });
     const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([described, bare, selectedEntry(3), other]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([described, bare, selectedEntry(3), other]) });
 
     const current = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog;
     const characters = wikiWorkshopCharacterIndexCodec.decodeJson(
@@ -294,8 +314,8 @@ describe('publishWikiCatalog', () => {
 
   it('rewrites a Dataset manifest an earlier build published with search of its own', async () => {
     const store = createMemoryWikiDatasetStore();
-    const readSelections = selections([selectedEntry(1)]);
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    const readers = selections([selectedEntry(1)]);
+    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
     const published = await currentManifest(store);
     await publishEarlier(store, wikiDatasetManifestCodec.encodeJson({
       ...published,
@@ -304,7 +324,7 @@ describe('publishWikiCatalog', () => {
     }));
     store.writes.length = 0;
 
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
 
     expect(kinds(store.writes)).toContain('dataset');
     expect(await currentManifest(store)).toEqual(published);
@@ -315,7 +335,7 @@ describe('publishWikiCatalog', () => {
     await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([
+      ...selections([
         selectedEntry(1, { character: { facets: { world: '玄天界', realmTier: '金丹期' }, extras: { 灵根: '木' } } }),
         selectedEntry(2, { character: { facets: {} } }),
         selectedEntry(3),
@@ -337,8 +357,8 @@ describe('publishWikiCatalog', () => {
 
   it('projects again a Dataset an earlier build published in another shape', async () => {
     const store = createMemoryWikiDatasetStore();
-    const readSelections = selections([selectedEntry(1, { character: { facets: { gender: '女' } } })]);
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    const readers = selections([selectedEntry(1, { character: { facets: { gender: '女' } } })]);
+    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
     const published = await currentManifest(store);
     // The same selections, as a build before summaries carried facets published them.
     const earlier = wikiDatasetManifestCodec.encodeJson({
@@ -347,7 +367,7 @@ describe('publishWikiCatalog', () => {
     });
     await publishEarlier(store, earlier);
 
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
 
     expect(await currentManifest(store)).toEqual(published);
   });
@@ -356,9 +376,9 @@ describe('publishWikiCatalog', () => {
     const store = createMemoryWikiDatasetStore();
     const large = selectedEntry(1, { summary: '道'.repeat(WORKSHOP_SEARCH_DOCUMENT_BYTES / 3 + 1) });
     const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
-    const readSelections = selections([large, other]);
+    const readers = selections([large, other]);
 
-    const result = await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    const result = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
 
     expect(result.withoutSearch).toBe(true);
     expect(kinds(store.writes)).not.toContain('search');
@@ -369,7 +389,7 @@ describe('publishWikiCatalog', () => {
     for (const field of ['workshopEntries', 'workshopCharacters', 'workshopLore'] as const) {
       expect(store.values.has(wikiDatasetKeys.resource(current[field]!))).toBe(true);
     }
-    await expect(publishWikiCatalog({ store, pointer: store.pointer, readSelections })).resolves.toMatchObject({
+    await expect(publishWikiCatalog({ store, pointer: store.pointer, ...readers })).resolves.toMatchObject({
       status: 'unchanged',
       withoutSearch: true,
     });
@@ -377,9 +397,9 @@ describe('publishWikiCatalog', () => {
 
   it('drops a Dataset whose entries are no longer selected', async () => {
     const store = createMemoryWikiDatasetStore();
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([selectedEntry(1)]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([selectedEntry(1)]) });
 
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([]) });
 
     const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
     expect(current?.catalog).toEqual({ fingerprint: current?.catalog.fingerprint, datasets: [] });
@@ -391,7 +411,7 @@ describe('publishWikiCatalog', () => {
     const lore = selectedEntry(1);
     const character = selectedEntry(2, { character: { facets: {} } });
 
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([lore, character]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([lore, character]) });
 
     const published = await readPublishedWorkshopPackage({ store, pointer: store.pointer }, 'dlc:daoyuan.pack');
     expect(published?.entries).toHaveLength(2);
@@ -415,7 +435,7 @@ describe('publishWikiCatalog', () => {
     const identity = { packageId: entry.packageId, entryId: entry.entryId };
     expect(await readPublishedWorkshopEntryRevision({ store, pointer: store.pointer }, identity)).toBeNull();
 
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([entry]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([entry]) });
 
     const published = await readPublishedWorkshopEntryRevision({ store, pointer: store.pointer }, identity);
     expect(published).toBe(wikiEntryDocumentRevision(entry.document));
@@ -439,13 +459,16 @@ describe('publishWikiCatalog', () => {
       },
     };
     let current = [selectedEntry(1)];
-    const readSelections = () => Promise.resolve({ builtin: [], entries: current });
+    const readers: WikiPublicationSelectionReaders = {
+      readFingerprint: async () => wikiSelectionFingerprint({ builtin: [], entries: current }),
+      readSelections: async () => ({ builtin: [], entries: current }),
+    };
 
-    await expect(publishWikiCatalog({ store, pointer: flaky, readSelections })).rejects.toThrow('unavailable');
+    await expect(publishWikiCatalog({ store, pointer: flaky, ...readers })).rejects.toThrow('unavailable');
     expect(await readCurrentWikiCatalog({ store, pointer: store.pointer })).toBeNull();
     expect(store.values.has(wikiDatasetKeys.current)).toBe(false);
     current = [selectedEntry(1), selectedEntry(2)];
-    await publishWikiCatalog({ store, pointer: flaky, readSelections });
+    await publishWikiCatalog({ store, pointer: flaky, ...readers });
 
     const published = await readCurrentWikiCatalog({ store, pointer: store.pointer });
     const manifest = wikiDatasetManifestCodec.safeDecodeJson(
@@ -457,11 +480,11 @@ describe('publishWikiCatalog', () => {
 
   it('advances the pointer from the catalog it replaced', async () => {
     const store = createMemoryWikiDatasetStore();
-    const first = await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([selectedEntry(1)]) });
+    const first = await publishWikiCatalog({ store, pointer: store.pointer, ...selections([selectedEntry(1)]) });
     const second = await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1), selectedEntry(2)]),
+      ...selections([selectedEntry(1), selectedEntry(2)]),
     });
 
     expect(store.pointer.advances).toEqual([
@@ -474,21 +497,21 @@ describe('publishWikiCatalog', () => {
 
   it('fails a run whose pointer another writer moved', async () => {
     const store = createMemoryWikiDatasetStore();
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([selectedEntry(1)]) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([selectedEntry(1)]) });
     const stale = { ...store.pointer, read: () => Promise.resolve(null) };
 
-    await expect(publishWikiCatalog({ store, pointer: stale, readSelections: selections([selectedEntry(2)]) }))
+    await expect(publishWikiCatalog({ store, pointer: stale, ...selections([selectedEntry(2)]) }))
       .rejects.toBeInstanceOf(WikiCatalogPointerConflictError);
   });
 
   it('rebuilds an emptied store with the same keys', async () => {
     const store = createMemoryWikiDatasetStore();
-    const readSelections = selections([selectedEntry(1), selectedEntry(2)]);
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    const readers = selections([selectedEntry(1), selectedEntry(2)]);
+    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
     const keys = [...store.values.keys()].sort();
     store.values.clear();
 
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
 
     expect([...store.values.keys()].sort()).toEqual(keys);
   });
@@ -496,15 +519,15 @@ describe('publishWikiCatalog', () => {
   it('publishes the same catalog bytes after reusing resources as when built into an empty store', async () => {
     const reused = createMemoryWikiDatasetStore();
     const character = selectedEntry(5, { character: { facets: { gender: '女' } } });
-    await publishWikiCatalog({ store: reused, pointer: reused.pointer, readSelections: selections([selectedEntry(1), character]) });
+    await publishWikiCatalog({ store: reused, pointer: reused.pointer, ...selections([selectedEntry(1), character]) });
     const latest = selections([
       selectedEntry(1, { revisionId: '0198c0de-2222-7000-8000-000000000001', summary: 'A gate.' }),
       character,
       selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' }),
     ]);
-    const incremental = await publishWikiCatalog({ store: reused, pointer: reused.pointer, readSelections: latest });
+    const incremental = await publishWikiCatalog({ store: reused, pointer: reused.pointer, ...latest });
     const fresh = createMemoryWikiDatasetStore();
-    const rebuilt = await publishWikiCatalog({ store: fresh, pointer: fresh.pointer, readSelections: latest });
+    const rebuilt = await publishWikiCatalog({ store: fresh, pointer: fresh.pointer, ...latest });
 
     expect(rebuilt.catalog).toBe(incremental.catalog);
     const catalogKey = wikiDatasetKeys.catalog(rebuilt.catalog);
@@ -521,7 +544,7 @@ describe('publishWikiCatalog', () => {
     await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1, { ...current, editions }), selectedEntry(2)]),
+      ...selections([selectedEntry(1, { ...current, editions }), selectedEntry(2)]),
     });
 
     const [first, second] = (await currentManifest(store)).entries;
@@ -544,7 +567,7 @@ describe('publishWikiCatalog', () => {
     const next = await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1, { ...current, editions: [...editions, added] }), selectedEntry(2)]),
+      ...selections([selectedEntry(1, { ...current, editions: [...editions, added] }), selectedEntry(2)]),
     });
     expect(next.status).toBe('published');
     expect(kinds(store.writes).filter((kind) => kind === 'entry')).toHaveLength(1);
@@ -562,7 +585,7 @@ describe('publishWikiCatalog', () => {
         editions: [citing(selectedEdition(3, '1.0.0', 'As of 1.0.0'), cited.entryId)],
       }),
     ];
-    await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections(entries) });
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections(entries) });
 
     const first = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog;
     const key = wikiDatasetKeys.resource(first.workshopCitations!);
@@ -587,7 +610,7 @@ describe('publishWikiCatalog', () => {
     const next = await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([...entries, selectedEntry(4)]),
+      ...selections([...entries, selectedEntry(4)]),
     });
     expect(next.status).toBe('published');
     const second = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog;
@@ -602,7 +625,7 @@ describe('publishWikiCatalog', () => {
     await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1, { editions: [foreign, selectedEdition(1, '0.4.0', 'Kept')] })]),
+      ...selections([selectedEntry(1, { editions: [foreign, selectedEdition(1, '0.4.0', 'Kept')] })]),
     });
 
     expect((await currentManifest(store)).entries[0]!.editions).toMatchObject([{ source: { version: '0.4.0' } }]);
@@ -610,13 +633,13 @@ describe('publishWikiCatalog', () => {
 
   it('keeps the public catalog when a selected document does not describe its entry', async () => {
     const store = createMemoryWikiDatasetStore();
-    const first = await publishWikiCatalog({ store, pointer: store.pointer, readSelections: selections([selectedEntry(1)]) });
+    const first = await publishWikiCatalog({ store, pointer: store.pointer, ...selections([selectedEntry(1)]) });
     const foreign = selectedEntry(2, { document: selectedEntry(3).document });
 
     await expect(publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readSelections: selections([selectedEntry(1), foreign]),
+      ...selections([selectedEntry(1), foreign]),
     })).rejects.toBeInstanceOf(WikiPublicationSourceError);
 
     expect((await readCurrentWikiCatalog({ store, pointer: store.pointer }))?.revision).toBe(first.catalog);
