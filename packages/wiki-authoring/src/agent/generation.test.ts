@@ -3,11 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import {
   allocateWikiGenerationLanes,
+  reconcileWikiGenerationLanes,
   runWikiGenerationLane,
+  WIKI_GENERATION_ABSENT_AFTER_MS,
   startWikiGeneration,
   WikiGenerationInputError,
   wikiGenerationWorkflowInputCodec,
   type WikiGenerationLaneRuntime,
+  type WikiGenerationReconciliationRuntime,
   type WikiGenerationStartRuntime,
   type WikiGenerationStep,
   type WikiGenerationWorkflowInput,
@@ -111,9 +114,9 @@ describe('startWikiGeneration', () => {
       version: '1.2.0',
       fallback: false,
       entries: [
-        { entryId: A, kind: 'character', refusal: null, headFromRelease: false },
-        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: false },
-        { entryId: C, kind: 'lore', refusal: null, headFromRelease: false },
+        { entryId: A, kind: 'character', refusal: null, headFromRelease: false, inProgress: false },
+        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: false, inProgress: false },
+        { entryId: C, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
       ],
     }],
   };
@@ -125,9 +128,10 @@ describe('startWikiGeneration', () => {
       readSdkManifest: async () => ({ contract: 2, network: { allow: [] }, revision: SDK_REVISION, trusted: [] }),
       readTargets: async () => targets,
       newRunId: vi.fn(() => RUN),
-      recordRun: vi.fn<WikiGenerationStartRuntime['recordRun']>(async () => undefined),
+      recordRun: vi.fn<WikiGenerationStartRuntime['recordRun']>(async () => ({ status: 'recorded' })),
       failLane: vi.fn<WikiGenerationStartRuntime['failLane']>(async () => undefined),
       startLane: vi.fn(async (input: WikiGenerationWorkflowInput) => `run-${input.lane}`),
+      reportLaneFailure: vi.fn<WikiGenerationStartRuntime['reportLaneFailure']>(),
     } satisfies WikiGenerationStartRuntime;
     return {
       ...mocks,
@@ -136,6 +140,7 @@ describe('startWikiGeneration', () => {
       newRunId: mocks.newRunId,
       recordRun: mocks.recordRun,
       failLane: mocks.failLane,
+      reportLaneFailure: mocks.reportLaneFailure,
     };
   }
   const request = {
@@ -155,7 +160,7 @@ describe('startWikiGeneration', () => {
         release: { releaseId: RELEASE, version: '1.2.0' },
         fallback: false,
         entries: 2,
-        kept: { human: 1, hidden: 0, newer_source: 0, unchanged_source: 0 },
+        kept: { human: 1, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 },
         runId: RUN,
         lanes: [{ lane: 0, groups: 1, entries: 2, workflowRunId: 'run-0' }],
       }],
@@ -184,9 +189,9 @@ describe('startWikiGeneration', () => {
     const own: WikiGenerationTargets = {
       ...targets,
       releases: [{ ...targets.releases[0]!, entries: [
-        { entryId: A, kind: 'character', refusal: 'newer_source', headFromRelease: true },
-        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: true },
-        { entryId: C, kind: 'lore', refusal: 'newer_source', headFromRelease: false },
+        { entryId: A, kind: 'character', refusal: 'newer_source', headFromRelease: true, inProgress: false },
+        { entryId: B, kind: 'lore', refusal: 'human', headFromRelease: true, inProgress: false },
+        { entryId: C, kind: 'lore', refusal: 'newer_source', headFromRelease: false, inProgress: false },
       ] }],
     };
     const deps = runtime({ readTargets: async () => own });
@@ -231,11 +236,88 @@ describe('startWikiGeneration', () => {
     expect(review.recordRun).toHaveBeenCalledWith(expect.objectContaining({ lanes: [[A, B, C]], skipped: [] }));
   });
 
-  it('fails the recorded lane of a Workflow that did not start', async () => {
+  // Three lanes: 12 entries per group, more than one group per lane.
+  const wide: WikiGenerationTargets = {
+    ...targets,
+    releases: [{
+      ...targets.releases[0]!,
+      entries: Array.from({ length: 200 }, (_, index) => ({
+        entryId: entryId(index + 1), kind: 'lore' as const, refusal: null, headFromRelease: false, inProgress: false,
+      })),
+    }],
+  };
+
+  it('starts a lane again when its first start fails', async () => {
     const deps = runtime();
     deps.startLane.mockRejectedValueOnce(new Error('Agent unreachable'));
-    await expect(startWikiGeneration(request, deps)).rejects.toThrow('Agent unreachable');
-    expect(deps.failLane).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason: 'not_started' });
+    expect(await startWikiGeneration(request, deps)).toMatchObject({
+      runs: [{ runId: RUN, lanes: [{ lane: 0, workflowRunId: 'run-0' }] }],
+    });
+    expect(deps.failLane).not.toHaveBeenCalled();
+  });
+
+  it('fails only the lane that never starts, starts the rest and returns the recorded run', async () => {
+    const deps = runtime({ readTargets: async () => wide });
+    deps.startLane.mockImplementation(async (input) => {
+      if (input.lane === 1) throw new Error('Agent unreachable');
+      return `run-${input.lane}`;
+    });
+    const started = await startWikiGeneration(request, deps);
+    expect(started).toMatchObject({ status: 'ready', runs: [{ runId: RUN }] });
+    const lanes = started.status === 'ready' ? started.runs[0]!.lanes : [];
+    expect(lanes.map(({ lane, workflowRunId }) => [lane, workflowRunId])).toEqual(
+      lanes.map(({ lane }) => [lane, lane === 1 ? null : `run-${lane}`]),
+    );
+    expect(lanes.length).toBeGreaterThan(2);
+    expect(deps.failLane).toHaveBeenCalledExactlyOnceWith({ runId: RUN, lane: 1, reason: 'not_started' });
+  });
+
+  it('still returns the run when a lane that never started cannot be failed', async () => {
+    const deps = runtime();
+    deps.startLane.mockRejectedValue(new Error('Agent unreachable'));
+    deps.failLane.mockRejectedValueOnce(new Error('database unavailable'));
+    expect(await startWikiGeneration(request, deps)).toMatchObject({
+      runs: [{ runId: RUN, lanes: [{ lane: 0, workflowRunId: null }] }],
+    });
+    expect(deps.reportLaneFailure).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves an entry another run is writing and writes the rest', async () => {
+    const busy: WikiGenerationTargets = {
+      ...targets,
+      releases: [{ ...targets.releases[0]!, entries: targets.releases[0]!.entries.map((entry) => (
+        entry.entryId === A ? { ...entry, inProgress: true } : entry
+      )) }],
+    };
+    const deps = runtime({ readTargets: async () => busy });
+    expect(await startWikiGeneration(request, deps)).toMatchObject({
+      runs: [{ entries: 1, kept: { human: 1, in_progress: 1 }, runId: RUN }],
+    });
+    expect(deps.recordRun).toHaveBeenCalledWith(expect.objectContaining({
+      lanes: [[C]], skipped: [{ entryId: A, reason: 'in_progress' }, { entryId: B, reason: 'human' }],
+    }));
+  });
+
+  it('plans again without the entries a concurrent start claimed first', async () => {
+    const deps = runtime();
+    deps.recordRun.mockResolvedValueOnce({ status: 'busy', entryIds: [C] });
+    expect(await startWikiGeneration(request, deps)).toMatchObject({
+      runs: [{ entries: 1, kept: { in_progress: 1 }, runId: RUN, lanes: [{ entries: 1 }] }],
+    });
+    expect(deps.recordRun).toHaveBeenLastCalledWith(expect.objectContaining({
+      runId: RUN, lanes: [[A]], skipped: [{ entryId: B, reason: 'human' }, { entryId: C, reason: 'in_progress' }],
+    }));
+    expect(deps.startLane).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ groups: [[A]] }), settings);
+  });
+
+  it('records and starts nothing when a concurrent start claimed every entry', async () => {
+    const deps = runtime();
+    deps.recordRun.mockResolvedValueOnce({ status: 'busy', entryIds: [A, C] });
+    expect(await startWikiGeneration(request, deps)).toMatchObject({
+      runs: [{ entries: 0, kept: { in_progress: 2 }, runId: null, lanes: [] }],
+    });
+    expect(deps.recordRun).toHaveBeenCalledOnce();
+    expect(deps.startLane).not.toHaveBeenCalled();
   });
 
   it('only plans without apply, and narrows to the entries asked for', async () => {
@@ -256,7 +338,7 @@ describe('startWikiGeneration', () => {
         ...targets,
         releases: [
           ...targets.releases,
-          { releaseId: older, version: '1.1.0', fallback: true, entries: [{ entryId: B, kind: 'lore', refusal: null, headFromRelease: false }] },
+          { releaseId: older, version: '1.1.0', fallback: true, entries: [{ entryId: B, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
         ],
       }),
     });
@@ -293,6 +375,56 @@ describe('startWikiGeneration', () => {
     const deps = runtime(overrides);
     expect(await startWikiGeneration(request, deps)).toMatchObject({ status: 'unavailable', reason });
     expect(deps.startLane).not.toHaveBeenCalled();
+  });
+});
+
+describe('reconcileWikiGenerationLanes', () => {
+  const NOW = Date.parse('2026-11-18T12:00:00Z');
+  const lane = (lane: number, startedAt: number) => ({ runId: RUN, lane, startedAt: new Date(startedAt) });
+
+  function reconciliation(
+    lanes: ReturnType<typeof lane>[],
+    status: (lane: number) => Promise<string>,
+  ) {
+    const failed: { runId: string; lane: number; reason: string }[] = [];
+    const runtime: WikiGenerationReconciliationRuntime = {
+      listUnsettled: async (startedBefore) => lanes.filter(({ startedAt }) => startedAt < startedBefore),
+      readStatus: async ({ lane: number }) => status(number),
+      failPending: async (input) => { failed.push(input); },
+      report: vi.fn(),
+      now: () => NOW,
+    };
+    return { runtime, failed };
+  }
+
+  it('fails the pending entries of a lane whose Workflow ended, and leaves a running lane', async () => {
+    const { runtime, failed } = reconciliation(
+      [lane(0, NOW - 3_600_000), lane(1, NOW - 3_600_000), lane(2, NOW - 3_600_000)],
+      async (number) => ['errored', 'running', 'complete'][number]!,
+    );
+    await reconcileWikiGenerationLanes(runtime);
+    expect(failed).toEqual([
+      { runId: RUN, lane: 0, reason: 'interrupted' },
+      { runId: RUN, lane: 2, reason: 'interrupted' },
+    ]);
+  });
+
+  it('leaves a recently started lane to settle itself', async () => {
+    const { runtime, failed } = reconciliation([lane(0, NOW - 60_000)], async () => 'errored');
+    await reconcileWikiGenerationLanes(runtime);
+    expect(failed).toEqual([]);
+  });
+
+  it('takes a lane whose Workflow cannot be read as never started only long after its start', async () => {
+    const absent = async () => { throw new Error('instance does not exist'); };
+    const recent = reconciliation([lane(0, NOW - 3_600_000)], absent);
+    await reconcileWikiGenerationLanes(recent.runtime);
+    expect(recent.failed).toEqual([]);
+    expect(recent.runtime.report).toHaveBeenCalledOnce();
+
+    const old = reconciliation([lane(0, NOW - WIKI_GENERATION_ABSENT_AFTER_MS - 1)], absent);
+    await reconcileWikiGenerationLanes(old.runtime);
+    expect(old.failed).toEqual([{ runId: RUN, lane: 0, reason: 'not_started' }]);
   });
 });
 

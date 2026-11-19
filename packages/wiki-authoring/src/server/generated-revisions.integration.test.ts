@@ -332,14 +332,14 @@ describe('readWikiGenerationTargets', () => {
       version: '3.1.0',
       fallback: false,
       entries: [
-        { entryId, kind: 'lore', refusal: null, headFromRelease: false },
-        { entryId: other, kind: 'lore', refusal: null, headFromRelease: false },
+        { entryId, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
+        { entryId: other, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
       ],
     }]);
 
     selected(await generate(found!.releases[0]!.releaseId, 'From R3.1'));
     expect((await targets())?.releases[0]?.entries[0]).toEqual({
-      entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true,
+      entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true, inProgress: false,
     });
   });
 
@@ -394,8 +394,8 @@ describe('readWikiGenerationTargets', () => {
       // The head's source is yanked, so nothing is public until the fallback is selected.
       expect(await publicEntryIds()).toEqual([]);
       expect((await targets())?.releases).toEqual([
-        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, kind: 'lore', refusal: null, headFromRelease: false }] },
-        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, kind: 'lore', refusal: null, headFromRelease: false }] },
+        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
+        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
       ]);
 
       selected(await generate(r3, 'From R3'));
@@ -403,7 +403,7 @@ describe('readWikiGenerationTargets', () => {
       expect(await editorState()).toMatchObject({ public: true, latestRelease: { version: '3.5.0', containsEntry: false } });
       // The fallback is written; a rerun leaves it alone.
       expect((await targets())?.releases[1]?.entries).toEqual([
-        { entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true },
+        { entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true, inProgress: false },
       ]);
       expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
         runIds: [], revisionIds: [yankedSourceRevisionId], apply: true,
@@ -488,7 +488,7 @@ describe('releases that keep an entry\'s content', () => {
   it('keeps the page of an entry a metadata-only release leaves unchanged', async () => {
     await release('4.0.0', [entryId], { [entryId]: r3 });
     expect((await targets())?.releases).toMatchObject([{
-      version: '4.0.0', entries: [{ entryId, refusal: 'unchanged_source', headFromRelease: false }],
+      version: '4.0.0', entries: [{ entryId, refusal: 'unchanged_source', headFromRelease: false, inProgress: false }],
     }]);
     // The page stays public, with its own source, on the new release.
     expect((await testDatabase.execute(readWikiPublicationSelections)).entries)
