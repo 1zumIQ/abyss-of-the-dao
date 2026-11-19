@@ -10,7 +10,7 @@ import {
   wikiEntryDocumentRevision,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
-import { selectedEdition, selectedEntry } from './testing/selections';
+import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
 
 const DAY = 24 * 60 * 60 * 1_000;
 const start = Date.parse('2026-11-01T00:00:00.000Z');
@@ -22,7 +22,7 @@ function publish(store: MemoryWikiDatasetStore, days: number, texts: readonly st
     store,
     pointer: store.pointer,
     now: at(days),
-    readSelections: () => Promise.resolve({
+    ...selectionReaders({
       builtin: [],
       entries: texts.map((text, index) => selectedEntry(index + 1, {
         body: text,
@@ -91,7 +91,7 @@ describe('retainWikiDatasets', () => {
     expect(workshop).toHaveLength(9);
     await publishWikiCatalog({
       store,
-      pointer: store.pointer, now: at(20), readSelections: () => Promise.resolve({ builtin: [], entries: [] }),
+      pointer: store.pointer, now: at(20), ...selectionReaders({ builtin: [], entries: [] }),
     });
 
     await retainWikiDatasets({ store, pointer: store.pointer, now: at(26) });
@@ -129,7 +129,7 @@ describe('retainWikiDatasets', () => {
       store,
       pointer: store.pointer,
       now: at(0),
-      readSelections: () => Promise.resolve({ builtin: [], entries: [selectedEntry(1, { editions: [edition] })] }),
+      ...selectionReaders({ builtin: [], entries: [selectedEntry(1, { editions: [edition] })] }),
     });
 
     await retainWikiDatasets({ store, pointer: store.pointer, now: at(400) });
@@ -167,7 +167,7 @@ describe('retainWikiDatasets', () => {
       store,
       pointer: store.pointer,
       now: at(0),
-      readSelections: () => Promise.resolve({
+      ...selectionReaders({
         builtin: [{ datasetId: 'builtin:v55', manifestRevision }],
         entries: [],
       }),
