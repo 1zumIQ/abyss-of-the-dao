@@ -16,10 +16,10 @@ function setup(initialDraft: OpeningChatDraft | null = null, initialError: Creat
   let listener: Parameters<CharacterCreatorHost['subscribe']>[0] | undefined;
   const host: CharacterCreatorHost = {
     target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', messageId: 0, swipeId: 0 },
-    initialDraft, initialError,
+    initialDraft, initialError, initialSaveError: null,
     saveDraft: vi.fn(), start: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), retryWithNewWorldbook: vi.fn(async () => undefined),
     pending: () => null, rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
-    reloadDraft: vi.fn(() => initialDraft), maintainCompletedOpening: async () => {}, isCurrent: () => true, legacyPresets: () => ({ presets: [], warning: null }),
+    reloadDraft: vi.fn(async () => initialDraft), maintainCompletedOpening: async () => {}, isCurrent: () => true, legacyPresets: () => ({ presets: [], warning: null }),
     subscribe: (next) => { listener = next; return () => { listener = undefined; }; }, dispose: vi.fn(),
   };
   const directory: OpeningDirectoryV1 = { schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } };
@@ -95,7 +95,7 @@ describe('character creator draft actions', () => {
     expect(state.draft.value.protagonist.name).toBe('5');
   });
 
-  it('preserves unsaved edits on external storage change and only reloads on explicit action', () => {
+  it('preserves unsaved edits on external storage change and only reloads on explicit action', async () => {
     vi.useFakeTimers();
     const original = createOpeningDraft(); original.protagonist.name = '已保存的人物';
     const { state, host, notify } = setup({ values: original, step: 1, pending: null });
@@ -103,7 +103,7 @@ describe('character creator draft actions', () => {
     notify({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
     vi.advanceTimersByTime(500); expect(host.saveDraft).not.toHaveBeenCalled();
     expect(state.draft.value.protagonist.name).toBe('本页编辑');
-    state.reload(); expect(state.draft.value.protagonist.name).toBe('已保存的人物');
+    await state.reload(); expect(state.draft.value.protagonist.name).toBe('已保存的人物');
     expect(state.externalChange.value).toBe(false);
   });
 
@@ -135,6 +135,17 @@ describe('character creator failure outcomes', () => {
   function ready(state: ReturnType<typeof setup>['state']) {
     state.edit((draft) => { draft.protagonist.name = '林青'; draft.opening = { kind: 'fixed', text: '山门在望。' }; });
   }
+  it('shows an autosave warning and still submits the current opening', async () => {
+    const { state, host } = setup();
+    ready(state);
+    vi.mocked(host.saveDraft).mockImplementationOnce(() => {
+      throw new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.');
+    });
+    await state.run('start');
+    expect(state.saveError.value).toMatchObject({ operation: 'save-draft', reason: 'storage.quota' });
+    expect(host.start).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青' }) }), 4);
+    expect(state.status.value).toMatchObject({ key: 'Opening completed. You can continue the story.' });
+  });
   it('keeps a stable reason, the original cause and the unchanged chat outcome for a start that wrote nothing', async () => {
     const { state, host } = setup();
     ready(state);
