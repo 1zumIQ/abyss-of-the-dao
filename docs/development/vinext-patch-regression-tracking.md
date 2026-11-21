@@ -4,7 +4,7 @@
 
 This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
-or retiring it. It covers all twelve capabilities in the installed vinext
+or retiring it. It covers all thirteen capabilities in the installed vinext
 manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, both adjacent
 Cloudflare adapter corrections, and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
@@ -80,7 +80,8 @@ The upgrade on **2026-11-05** uses `vinext@1.4.3`,
 React 19.3.1 and plugin-rsc 0.5.38 remain compatible. Installation schema 16
 identifies ten retained capabilities plus the new V15 correction; V09 and V11
 are now upstream-owned. The two adapter corrections remain local. Schema 17
-(2026-11-12) adds V16 to the same package versions.
+(2026-11-12) adds V16 and schema 18 (2026-11-21) adds V17 to the same package
+versions.
 
 V07 also preserves a Route Handler's complete request identity before cache
 lookup. Upstream [#4445](https://github.com/cloudflare/vinext/pull/4445) drops
@@ -182,7 +183,7 @@ route identity and existing layout/segment preservation checks.
 ## Vinext capability registry
 
 The identifiers retain their original numbering. V04, V05, V09 and V11 are
-retired; the other twelve match the installed manifest. Unless an upgrade note says
+retired; the other thirteen match the installed manifest. Unless an upgrade note says
 otherwise, “Interaction” describes the combined UI loading fix and the
 context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
@@ -505,6 +506,35 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   chosen sort. A frame-sampled local run on 2026-11-12 showed one painted frame
   on return with the saved sort, columns and scroll position.
 
+### V17 — `contextual-loading-shell-cache-bypass`
+
+- **Origin:** 2026-11-21, from Production R2 evidence in [#677][issue-677]: a
+  Workshop directory loading-shell prefetch from Configurations read one empty
+  Response Store key on every hover and never wrote it.
+- **Original problem:** A full prefetch also requests the target's loading
+  shell. When the target has no main-tree loading boundary
+  (`canUseCanonicalLoadingShell` false), the request stage does not canonicalize
+  that request, so it keeps `Next-Router-State-Tree`, `Next-Url` and the state
+  fingerprint. Completed-response admission then has no request identity and
+  denies storage, yet the request stage still chose the shared stage, and the
+  adapter looked the response up first.
+- **Design and owner:** `dist/server/app-rsc-handler.js` chooses `bypass` for an
+  App-page RSC loading-shell request of such a route, before the adapter's
+  lookup, and marks the response never-cacheable as for other contextual
+  bypasses. The bypassed render would otherwise carry the route's
+  `s-maxage` policy. The router payload and its request-scoped headers are
+  unchanged.
+- **Interaction:** Canonical loading shells (routes with a loading boundary),
+  full navigation payloads and HTML keep their shared admission, locale identity
+  and V13 template rules. The Wiki landing redirect's separate bypass is
+  application segment config (`dynamic = 'force-dynamic'`, [#676][issue-676]), not
+  this capability.
+- **Regression evidence:** The [Workshop directory prefetch test][directory-prefetch-tests]
+  runs the real Proxy, request stage and Response Store adapter: two
+  Configurations-to-directory shell prefetches per locale perform no store
+  operation and stay `no-store`, while directory navigation and the canonical
+  Configurations shell still go MISS then HIT.
+
 ## Cloudflare adapter and adjacent configuration
 
 ### A01 — Propagate unsuccessful invalidation
@@ -614,8 +644,8 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
 The installation manifest is separate from these runtime/wire contracts. Its
 schema and capability tuple are current-only package metadata, installed together
-with the patch and lockfile. Schema 17 is not a new browser, database, or stored
-application protocol version; it only identifies the twelve-capability set.
+with the patch and lockfile. Schema 18 is not a new browser, database, or stored
+application protocol version; it only identifies the thirteen-capability set.
 
 ## Recorded regression review
 
@@ -737,18 +767,22 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-10-23 | Following A02 rework | Stored pages answer validation from their stored validator; Handler conditionals still reach the handler. Local verification only; no deployed CPU measurement. |
 | 2026-11-05 | Vinext 1.4.3, adapter 1.3.3 and Response Store 1.1.5 | V09/V11 retired; ten capabilities retained, V15 added, both adapter corrections ported. Local checks/build and 23 built-artifact browser tests passed; no deployment or performance claim. |
 | 2026-11-12 | V16 added to vinext 1.4.3; schema 17 | External history entries restore with their own URL state. Local dev-server browser checks only; no built-artifact run or deployment. |
+| 2026-11-21 | V17 added to vinext 1.4.3; schema 18 | Contextual loading shells of routes without a loading boundary skip the Response Store. Focused installed-runtime tests only; no built-artifact run or deployment. |
 
 [patch-index]: ../../patches/README.md
 [vinext-patch]: ../../patches/vinext@1.4.3.patch
 [cf-patch]: ../../patches/@vinext__cloudflare@1.3.3.patch
 [issue-190]: https://github.com/1zumIQ/abyss-of-the-dao/issues/190
 [issue-191]: https://github.com/1zumIQ/abyss-of-the-dao/issues/191
+[issue-676]: https://github.com/1zumIQ/abyss-of-the-dao/issues/676
+[issue-677]: https://github.com/1zumIQ/abyss-of-the-dao/issues/677
 [issue-179]: https://github.com/1zumIQ/abyss-of-the-dao/issues/179
 [upstream-3832]: https://github.com/cloudflare/vinext/pull/3832
 [upstream-3717]: https://github.com/cloudflare/vinext/pull/3717
 [lockfile]: ../../pnpm-lock.yaml
 [verifier]: ../../apps/wiki/tooling/build/vinext/verify-patches.ts
 [public-directory-tests]: ../../apps/workshop/tooling/testing/browser-fixtures/public-production/public-production.spec.ts
+[directory-prefetch-tests]: ../../apps/workshop/src/app/workshop/%5Blocale%5D/(site)/(consumer)/directory-prefetch-cache.test.ts
 [wiki-runtime]: ../architecture/wiki-cloudflare-runtime.md
 [prefetch-tests]: ../../apps/wiki/tooling/build/vinext/prefetch-cache.test.ts
 [interception-tests]: ../../apps/wiki/tooling/build/vinext/interception-ownership.test.ts

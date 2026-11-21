@@ -13,7 +13,11 @@ See [Workshop Cloudflare runtime](./workshop-cloudflare-runtime.md),
 [Registry Index](./workshop-registry-index-v4.md) and
 [schema evolution](./schema-evolution.md) for their owning boundaries. Public URLs
 omit the internal `[locale]` route segment. Both `en` and `zh`, HTML, full RSC and
-cacheable loading shells belong to the same invalidation scope for a page.
+cacheable loading shells belong to the same invalidation scope for a page. Only a
+page with a route loading boundary, such as Configurations, has a cacheable loading
+shell. A loading-shell prefetch of any other page, such as the directory, carries the
+requesting router state, so it is never stored and skips the Response Store lookup
+([vinext patch V17](../development/vinext-patch-regression-tracking.md#v17--contextual-loading-shell-cache-bypass)).
 
 ## Cache policy vocabulary
 
