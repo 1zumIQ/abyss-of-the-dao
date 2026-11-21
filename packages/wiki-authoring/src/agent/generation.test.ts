@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
@@ -487,6 +489,7 @@ describe('runWikiGenerationLane', () => {
         if (!proposals.has(id)) proposals.set(id, content.summary);
         return true;
       },
+      refreshImages: vi.fn<WikiGenerationLaneRuntime['refreshImages']>(async () => ({ status: 'unwritten' })),
       select: vi.fn<WikiGenerationLaneRuntime['select']>(async ({ runId, entryId }) => {
         const operationId = wikiGenerationOperationId(runId, entryId);
         committed.add(operationId);
@@ -520,6 +523,65 @@ describe('runWikiGenerationLane', () => {
     });
     return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages, proposals };
   }
+
+  // What the Agent reads of an entry of the release fixture, hashed by an independent canonical form.
+  const materialOf = (id: string) => {
+    const entry = release.entries[`entry_${id}` as keyof typeof release.entries] as unknown as {
+      type: string; content: { displayName: string; worldbook: { keys: string[]; content: string } };
+    };
+    const kind = entry.type === 'character' ? 'character' : 'lore';
+    return createHash('sha256').update(JSON.stringify({
+      keys: entry.content.worldbook.keys, kind, name: entry.content.displayName, text: entry.content.worldbook.content,
+    })).digest('hex');
+  };
+
+  it('records what the Agent read of each entry with the document it selects', async () => {
+    const { run, runtime } = lane([{ entries: [document(A), document(B)] }]);
+    await run();
+    expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({ entryId: A, sourceMaterialHash: materialOf(A) }));
+    expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({ entryId: B, sourceMaterialHash: materialOf(B) }));
+  });
+
+  it('carries a head written from the same material to the new images without a conversation', async () => {
+    const refreshImages = vi.fn<WikiGenerationLaneRuntime['refreshImages']>(async ({ runId, entryId }) => (
+      entryId === A
+        ? { status: 'selected', revision: { revisionId: wikiGenerationOperationId(runId, entryId) } }
+        : { status: 'unwritten' }
+    ));
+    const { run, runtime } = lane([{ entries: [document(B)] }], { overrides: { refreshImages } });
+    expect(await run()).toMatchObject({
+      entries: [
+        { entryId: A, status: 'selected', revisionId: wikiGenerationOperationId(RUN, A) },
+        { entryId: B, status: 'selected' },
+      ],
+    });
+    expect(refreshImages).toHaveBeenCalledWith(expect.objectContaining({
+      entryId: A, releaseId: RELEASE, sourceMaterialHash: materialOf(A), images: [image],
+    }));
+    // Only the entry that needs writing goes to the Agent.
+    expect(runtime.beginGroup).toHaveBeenCalledExactlyOnceWith([B]);
+    expect(runtime.select).not.toHaveBeenCalledWith(expect.objectContaining({ entryId: A }));
+  });
+
+  it('starts no conversation when every entry only takes new images', async () => {
+    const { run, runtime } = lane([], {
+      overrides: {
+        refreshImages: async ({ runId, entryId }) => (
+          { status: 'selected', revision: { revisionId: wikiGenerationOperationId(runId, entryId) } }
+        ),
+      },
+    });
+    expect(await run()).toMatchObject({ status: 'completed', entries: [{ entryId: A }, { entryId: B }] });
+    expect(runtime.beginGroup).not.toHaveBeenCalled();
+    expect(runtime.startPublication).toHaveBeenCalledOnce();
+  });
+
+  it('writes a review run\'s proposals without carrying any head', async () => {
+    const refreshImages = vi.fn<WikiGenerationLaneRuntime['refreshImages']>();
+    const { run } = lane([{ entries: [document(A), document(B)] }], { review: true, overrides: { refreshImages } });
+    await run();
+    expect(refreshImages).not.toHaveBeenCalled();
+  });
 
   it('keeps an accepted proposal during correction and starts no publication', async () => {
     const { run, runtime, proposals } = lane([

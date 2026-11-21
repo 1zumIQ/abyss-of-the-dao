@@ -44,7 +44,7 @@ function lore(title: string) {
 async function generate(entryId: string, releaseId: string, title: string): Promise<string> {
   const outcome = await testDatabase.execute((database) => generateWikiFixture(database, {
     runId: randomUUID(), entryId, releaseId, content: lore(title), images: [], related: [],
-    model: MODEL, writingRuleRevision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8', actorProfileId: null,
+    model: MODEL, writingRuleRevision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8', sourceMaterialHash: 'a'.repeat(64), actorProfileId: null,
   }, editor));
   if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${outcome.status}`);
   return outcome.revision.revisionId;

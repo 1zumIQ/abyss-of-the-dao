@@ -28,6 +28,7 @@ type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDataba
 
 const MODEL = 'anthropic:direct/writer@default';
 const SDK_REVISION = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+const MATERIAL = 'a'.repeat(64);
 
 let testDatabase: WikiTestDatabase;
 let fixtures: WikiSourceFixtures;
@@ -64,6 +65,7 @@ function selectResult(runId: string, entryId: string, rewrite = false) {
     related: [],
     model: MODEL,
     writingRuleRevision: SDK_REVISION,
+    sourceMaterialHash: MATERIAL,
     actorProfileId: null,
   }));
 }
