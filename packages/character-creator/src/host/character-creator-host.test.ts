@@ -219,11 +219,8 @@ async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>)
 
 async function legacyPendingData(f: Awaited<ReturnType<typeof hostFixture>>) {
   const { step, pending } = openingRecoveryCodec.decodeJson(f.host.rawDraft()!).data;
-  await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('daoyuan-opening');
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
+  // A browser with a historical LocalStorage draft has no IndexedDB checkpoint.
+  vi.stubGlobal('indexedDB', new IDBFactory());
   const firstText = pending.firstText ?? (pending.values.opening.kind === 'fixed'
     ? pending.values.opening.text : '晨光映入山门，你踏上新的旅途。');
   const complete = Reflect.get(f.context.chat[0]!.extra, OPENING_OWNERSHIP_KEY) !== undefined;
@@ -1070,20 +1067,18 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('reuses the generated story after recovery storage fails', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
-    const put = IDBObjectStore.prototype.put;
-    const blocked = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
-      if (openingRecoveryCodec.decodeJson(value as string).data.pending.firstText) {
+    f.adapter.generate = async () => {
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
         throw new DOMException('Full', 'QuotaExceededError');
-      }
-      return put.call(this, value, key);
-    });
+      });
+      return '山门外忽然传来一阵钟声。';
+    };
     await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code: 'quota' });
-    const firstText = f.host.pending()!.firstText;
-    expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(0);
-    blocked.mockRestore();
+    expect(f.state.appended).toBe(0);
+    f.adapter.generate = async () => { throw new Error('The reply must be reused without another generation'); };
     await f.host.resume();
-    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining(firstText!) });
-    expect(f.state.generated).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('山门外忽然传来一阵钟声。') });
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it('preserves a concurrent draft instead of persisting a returned story over it', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
@@ -1342,8 +1337,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code: 'unavailable' });
     expect(f.server()).toEqual(original);
     expect([...f.books.keys()]).toEqual(['shared']);
-    expect(f.host.rawDraft()).toBeNull();
     f.host.dispose();
+    const reopened = await createCharacterCreatorSession(f.adapter, window);
+    expect(reopened.initialError).toBeNull();
+    expect(reopened.pending()).toBeNull(); reopened.dispose();
   });
   it('resumes a generated opening after ordinary draft storage fills and clears the checkpoint on completion', async () => {
     const f = await hostFixture();
