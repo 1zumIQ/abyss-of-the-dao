@@ -38,6 +38,7 @@
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "eslint": "catalog:",
+    "fake-indexeddb": "catalog:",
     "jsdom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
