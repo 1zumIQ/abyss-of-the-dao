@@ -576,13 +576,6 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.startPublication).toHaveBeenCalledOnce();
   });
 
-  it('writes a review run\'s proposals without carrying any head', async () => {
-    const refreshImages = vi.fn<WikiGenerationLaneRuntime['refreshImages']>();
-    const { run } = lane([{ entries: [document(A), document(B)] }], { review: true, overrides: { refreshImages } });
-    await run();
-    expect(refreshImages).not.toHaveBeenCalled();
-  });
-
   it('keeps an accepted proposal during correction and starts no publication', async () => {
     const { run, runtime, proposals } = lane([
       { entries: [document(A), document(B, { category: undefined })] },
@@ -590,6 +583,7 @@ describe('runWikiGenerationLane', () => {
     ], { review: true });
     expect(await run()).toMatchObject({ entries: [{ entryId: A, status: 'proposed' }, { entryId: B, status: 'proposed' }] });
     expect([...proposals]).toEqual([[A, '摘要'], [B, '摘要']]);
+    expect(runtime.refreshImages).not.toHaveBeenCalled();
     expect(runtime.select).not.toHaveBeenCalled();
     expect(runtime.startPublication).not.toHaveBeenCalled();
   });
