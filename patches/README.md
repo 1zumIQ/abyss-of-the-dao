@@ -17,7 +17,7 @@ The [design and regression tracking document](../docs/development/vinext-patch-r
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.4.3` carries twelve repository-owned capabilities:
+`vinext@1.4.3` carries thirteen repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -57,10 +57,19 @@ cross-capability interactions, regression owners, and dated verification limits.
   `useSearchParams()` readers mounted with stale values: the Workshop directory returned in its
   default sort for one render and lost its scroll position. Router-owned entries keep upstream's
   snapshot path.
+- Bypass the shared response stage for a loading-shell prefetch of a route without a main-tree
+  loading boundary, and keep that response uncached. Upstream keeps such a request's router-state
+  headers, so admission can never store it, yet looked it up on every prefetch: the Workshop
+  directory, prefetched from Configurations, read one empty Response Store key per hover
+  ([#677](https://github.com/1zumIQ/abyss-of-the-dao/issues/677)). Canonical loading shells, full
+  navigation payloads and HTML keep their shared cache.
 
 Wiki also relies on unpatched vinext behaviour that an upgrade must re-verify: `cacheLife()`
 outside a "use cache" scope keeps a render out of the response cache (the Wiki Datasets
-section of the [Wiki runtime](../docs/architecture/wiki-cloudflare-runtime.md) names the check).
+section of the [Wiki runtime](../docs/architecture/wiki-cloudflare-runtime.md) names the check),
+and a `force-dynamic` page bypasses the shared response stage before its lookup, which keeps the
+landing redirect off the Response Store ([#676](https://github.com/1zumIQ/abyss-of-the-dao/issues/676);
+`apps/wiki/src/app/[locale]/landing-cache.test.ts` runs the installed request stage and adapter).
 
 Response caching and optimistic loading have separate eligibility rules. A loading-shell template
 needs a real `LoadingBoundary` marker, the response's route identity and fresh resolved-target
@@ -136,7 +145,7 @@ authored length separately from the empty body stored for HEAD.
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 17 identifies this release's twelve capabilities; it does not version the framework's
+Schema 18 identifies this release's thirteen capabilities; it does not version the framework's
 browser wire format or an application storage schema.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
