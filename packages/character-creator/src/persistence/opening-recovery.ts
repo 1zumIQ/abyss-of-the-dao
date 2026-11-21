@@ -21,24 +21,24 @@ function openDatabase(window: Window): Promise<IDBDatabase> {
 export function createOpeningRecoveryStore(window: Window, key: string) {
   let observed: unknown;
 
-  async function access(change?: { raw: string | null }): Promise<unknown> {
+  async function access(next?: string | null): Promise<unknown> {
     const database = await openDatabase(window);
     try {
       return await new Promise((resolve, reject) => {
-        const transaction = database.transaction(storeName, change ? 'readwrite' : 'readonly');
+        const transaction = database.transaction(storeName, next === undefined ? 'readonly' : 'readwrite');
         const store = transaction.objectStore(storeName);
         const request = store.get(key);
         let failure: OpeningStorageError | undefined;
         transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Opening recovery transaction aborted.'));
-        transaction.oncomplete = () => resolve(change ? change.raw : request.result);
-        if (!change) return;
+        transaction.oncomplete = () => resolve(request.result);
+        if (next === undefined) return;
         request.onsuccess = () => {
           try {
             if (request.result !== observed) {
               throw new OpeningStorageError('conflict', 'Another window changed the draft. Reload to continue.');
             }
-            if (change.raw === null) store.delete(key);
-            else if (change.raw !== observed) store.put(change.raw, key);
+            if (next === null) store.delete(key);
+            else if (next !== observed) store.put(next, key);
           } catch (error) {
             failure = recoveryWriteError(error);
             transaction.abort();
@@ -50,7 +50,7 @@ export function createOpeningRecoveryStore(window: Window, key: string) {
 
   async function write(raw: string | null): Promise<void> {
     try {
-      await access({ raw });
+      await access(raw);
       observed = raw ?? undefined;
     } catch (error) {
       throw recoveryWriteError(error);
