@@ -25,7 +25,7 @@ import {
   wikiEntryGenerationSource,
   type WikiAutomaticSelectionRefusal,
 } from './release-source';
-import { readWikiGenerationEntriesInProgress } from './generation-runs';
+import { wikiReleaseEntryInProgress } from './generation-runs';
 
 /**
  * What a generation run reads of PostgreSQL before it starts: which releases
@@ -54,8 +54,8 @@ export type WikiGenerationRelease = Readonly<{
     /** Whether the entry's head was written from this release, which only a rewrite replaces. */
     headFromRelease: boolean;
     /**
-     * Whether a running run of the package still writes the entry when
-     * planning read it. Recording a run is what refuses such an entry.
+     * Whether another run still writes this release entry when planning
+     * reads it. Recording a run is what refuses such an entry.
      */
     inProgress: boolean;
   }>[];
@@ -168,6 +168,7 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
         sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
         sourceVersion: headSource.version,
         sourceYankedAt: headSource.yankedAt,
+        inProgress: wikiReleaseEntryInProgress(transaction),
         sourceContentEqual: wikiEntryContentEquals(
           workshopPackageReleaseEntries.entryId,
           workshopPackageReleaseEntries.releaseId,
@@ -202,11 +203,6 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
       if (source !== null) fallbackSource.set(entryId, source.releaseId);
     }
 
-    const inProgress = new Set(await readWikiGenerationEntriesInProgress(
-      transaction,
-      found.packageRecordId,
-      [...new Set(rows.map(({ entryId }) => entryId))],
-    ));
     const unchanged = new Map<string, string | null>();
     const plan = (release: (typeof available)[number], fallback: boolean): WikiGenerationRelease => ({
       releaseId: release.releaseId,
@@ -234,7 +230,7 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
             kind,
             refusal,
             headFromRelease: row.sourceReleaseId === release.releaseId,
-            inProgress: inProgress.has(row.entryId),
+            inProgress: row.inProgress,
           };
         }),
     });
