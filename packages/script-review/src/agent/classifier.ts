@@ -16,7 +16,7 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
   gateway: string;
 }>): ScriptReviewClassifier {
   return Object.freeze({
-    async decide({ model, request, metadata, timeoutMs, retries }) {
+    async decide({ model, request, metadata, timeoutMs, retries, signal }) {
       if (binding.ai === undefined) return { kind: 'unavailable' };
       try {
         const body = await binding.ai.run(model, request, {
@@ -28,6 +28,8 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
             // Every attempt classifies afresh; a cached answer is not this attempt's evidence.
             skipCache: true,
           },
+          // The gateway's final attempt ignores `requestTimeoutMs`, so only the caller's signal bounds it.
+          ...(signal === undefined ? {} : { signal }),
         });
         // One line per call with its counters, so its cost, cache writes included, can be computed.
         console.info(JSON.stringify({
