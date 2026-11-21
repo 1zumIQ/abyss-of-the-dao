@@ -25,12 +25,12 @@ index 7822f53..49161ba 100644
  	if (typeof value === "string") return true;
 diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
-index 0000000..62953da
+index 0000000..a1c9682
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,22 @@
 +{
-+  "schemaVersion": 17,
++  "schemaVersion": 18,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.4.3",
@@ -46,7 +46,8 @@ index 0000000..62953da
 +      "optimistic-loading-route-identity",
 +      "empty-slot-cache-context",
 +      "interception-source-response-vary",
-+      "external-history-restore-url-state"
++      "external-history-restore-url-state",
++      "contextual-loading-shell-cache-bypass"
 +    ]
 +  }
 +}
@@ -319,10 +320,24 @@ index 63d6309..b5040b7 100644
  }
  const SEGMENT_PARAM_TYPES = [
 diff --git a/dist/server/app-rsc-handler.js b/dist/server/app-rsc-handler.js
-index 1745795..2f891c7 100644
+index 1745795..775ea27 100644
 --- a/dist/server/app-rsc-handler.js
 +++ b/dist/server/app-rsc-handler.js
-@@ -540,7 +540,9 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
+@@ -499,7 +499,12 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
+ 	const isOnDemandRevalidate = isOnDemandRevalidateRequest(request.headers.get(PRERENDER_REVALIDATE_HEADER));
+ 	const transportedResponseStage = dispatchResponseStage ? async (stageRequest, props) => {
+ 		const responseStagePolicy = await loadResponseStagePolicy();
+-		const cache = responseStageProbeMode || isOnDemandRevalidate || (props.kind === "app-page" || props.kind === "app-route-handler") && (props.bypassInterceptionContextCache || props.forceDynamic === true && responseStagePolicy === null) ? "bypass" : canUseSharedWorkerResponseStage ? "shared" : "bypass";
++		// A loading-shell prefetch of a route without a main-tree loading boundary keeps its router-state
++		// headers, so completed-response admission has no request identity for it: no stored response can
++		// answer it and it is never stored. Skip the shared lookup and keep the contextual response uncached.
++		const contextualLoadingShell = props.kind === "app-page" && props.isRscRequest && props.renderMode === "prefetch-loading-shell" && !props.canUseCanonicalLoadingShell;
++		if (contextualLoadingShell) setInterceptionResponseUncacheable(true);
++		const cache = responseStageProbeMode || isOnDemandRevalidate || contextualLoadingShell || (props.kind === "app-page" || props.kind === "app-route-handler") && (props.bypassInterceptionContextCache || props.forceDynamic === true && responseStagePolicy === null) ? "bypass" : canUseSharedWorkerResponseStage ? "shared" : "bypass";
+ 		let dispatchRequest = props.kind === "app-page" ? prepareSharedAppPageDispatch(stageRequest, cache) : stageRequest;
+ 		let dispatchProps = props;
+ 		let canonicalRsc = null;
+@@ -540,7 +545,9 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
  			const rscPath = canonicalRsc.navigation ? createCanonicalRscRequestUrl(dispatchRequest.url) : await createRscRequestUrl(dispatchRequest.url, canonicalRsc.headers);
  			dispatchRequest = cloneRequestWithUrl(dispatchRequest, new URL(rscPath, dispatchRequest.url).toString());
  		}
@@ -333,7 +348,7 @@ index 1745795..2f891c7 100644
  		let response = await dispatchResponseStage(dispatchRequest, stageProps, cacheIdentity ? {
  			cache,
  			cacheIdentity
-@@ -797,7 +799,8 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
+@@ -797,7 +804,8 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
  			}
  			let sourceHeadersCompatible = true;
  			if (targetRequestHeaders) {
@@ -343,7 +358,7 @@ index 1745795..2f891c7 100644
  					sourceHeadersCompatible = false;
  					break;
  				}
-@@ -1222,15 +1225,18 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
+@@ -1222,15 +1230,18 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
  	match = renderedRouteMatch(match);
  	const { route, params } = match;
  	const requestPathnameDiffersFromCachePath = requestPathname !== cleanPathname;
