@@ -311,13 +311,15 @@ export type ScriptReviewClassifier = Readonly<{
     metadata: Readonly<{ attemptId: string; entryId: string; questionSetId: string }>;
     timeoutMs: number;
     retries: typeof AGENT_MODEL_REQUEST_RETRY;
+    /** Aborts the call, the gateway's retries included, at the caller's deadline. */
+    signal?: AbortSignal;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
 
 /** Calls and decodes the classifier under the same policy for the stage and the Agent's tool. */
 export async function classifyScriptReviewRequest(
   classifier: ScriptReviewClassifier,
-  input: Readonly<{ attemptId: string; entryId: string; request: ScriptReviewDecisionsRequest }>,
+  input: Readonly<{ attemptId: string; entryId: string; request: ScriptReviewDecisionsRequest; signal?: AbortSignal }>,
 ): Promise<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' }>> {
   const result = await classifier.decide({
     model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
@@ -325,6 +327,7 @@ export async function classifyScriptReviewRequest(
     metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
     timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
     retries: AGENT_MODEL_REQUEST_RETRY,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
 }
