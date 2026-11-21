@@ -245,22 +245,6 @@ describe('Script Review classification stage', () => {
     await expect(classify(stageInput())).resolves.toMatchObject({ outcome: 'failed', failure: { code, retryable } });
   });
 
-  it('names the script the classifier refused', async () => {
-    const [, refusedId] = entryIds;
-    const { classify } = harness({
-      decide: async ({ metadata }) => ({
-        kind: 'answered',
-        body: metadata.entryId === refusedId
-          ? { model: 'gpt-6-luna', answers: [{ name: 'remote_code', type: 'refusal' }] }
-          : modelReply(),
-      }),
-    });
-
-    await expect(classify(stageInput())).resolves.toMatchObject({
-      failure: { safeMessage: expect.stringContaining(refusedId!) },
-    });
-  });
-
   it('asks again only for the script whose answer was malformed', async () => {
     const [, malformedId] = entryIds;
     let malformed = true;

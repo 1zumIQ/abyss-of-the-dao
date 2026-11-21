@@ -183,8 +183,7 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
       // A bounded pool that starts no script after the first failure or
       // error, and settles once no script is still in flight. The outcome
       // reported is the first failure or error in script order.
-      // Sparse once the pool halts: scripts after the failure never started.
-      const results: (Readonly<{ result: ScriptResult }> | Readonly<{ error: unknown }> | undefined)[] = [];
+      const results: (ScriptResult | { outcome: 'threw'; error: unknown })[] = [];
       let halted = false;
       let next = 0;
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, planned.scripts) }, async () => {
@@ -193,20 +192,19 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
           next += 1;
           try {
             const result = await classifyScript(index);
-            results[index] = { result };
+            results[index] = result;
             if (result.outcome === 'failed') halted = true;
           } catch (error) {
-            results[index] = { error };
+            results[index] = { outcome: 'threw', error };
             halted = true;
           }
         }
       }));
       const scripts: Classified['script'][] = [];
-      for (const settled of results) {
-        if (settled === undefined) continue;
-        if ('error' in settled) throw settled.error;
-        if (settled.result.outcome === 'failed') return settled.result;
-        scripts.push(settled.result.script);
+      for (const result of results) {
+        if (result.outcome === 'threw') throw result.error;
+        if (result.outcome === 'failed') return result;
+        scripts.push(result.script);
       }
       return { outcome: 'succeeded', output: { questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID, scripts } };
     },

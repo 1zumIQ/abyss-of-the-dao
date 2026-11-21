@@ -276,7 +276,8 @@ export async function startWikiGeneration(
    * failed, so its run settles once the other lanes finish, and the start
    * goes on with the rest: earlier lanes may already be writing.
    */
-  const startLane = async (runId: string, lane: number, input: WikiGenerationWorkflowInput) => {
+  const startLane = async (input: WikiGenerationWorkflowInput) => {
+    const { runId, lane } = input;
     let failure: unknown;
     for (let attempt = 1; attempt <= LANE_START_ATTEMPTS; attempt += 1) {
       try {
@@ -298,12 +299,11 @@ export async function startWikiGeneration(
   const runs: WikiGenerationRunPlan[] = [];
   for (const release of targets.withdrawn ? [] : targets.releases) {
     const candidates = release.entries.filter(({ entryId }) => wanted === null || wanted.has(entryId));
-    // Another run writing this release entry already holds its claim.
-    const busy = new Set(candidates.filter(({ inProgress }) => inProgress).map(({ entryId }) => entryId));
+    const claimedSincePlanning = new Set<string>();
     // A proposed summary can be reviewed even when the head is an editor's revision or the
     // entry's content is unchanged since the head's release.
     const refusalOf = (entry: (typeof candidates)[number]): WikiGenerationSkipReason | null => {
-      if (busy.has(entry.entryId)) return 'in_progress';
+      if (entry.inProgress || claimedSincePlanning.has(entry.entryId)) return 'in_progress';
       return review && (entry.refusal === 'human' || entry.refusal === 'unchanged_source'
         || entry.refusal === 'newer_source' && entry.headFromRelease)
         ? null : entry.refusal;
@@ -313,16 +313,17 @@ export async function startWikiGeneration(
         human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0,
       };
       const skipped: { entryId: string; reason: WikiGenerationSkipReason }[] = [];
+      const toWrite: string[] = [];
       for (const entry of candidates) {
-        const refusal = refusalOf(entry);
-        if (refusal === null) continue;
-        kept[refusal] += 1;
-        skipped.push({ entryId: entry.entryId, reason: refusal });
+        const reason = refusalOf(entry);
+        if (reason === null) {
+          toWrite.push(entry.entryId);
+        } else {
+          kept[reason] += 1;
+          skipped.push({ entryId: entry.entryId, reason });
+        }
       }
-      const allocation = allocateWikiGenerationLanes(
-        candidates.filter((entry) => refusalOf(entry) === null).map(({ entryId }) => entryId),
-      );
-      return { kept, skipped, allocation };
+      return { kept, skipped, allocation: allocateWikiGenerationLanes(toWrite) };
     };
 
     let planned = plan();
@@ -348,14 +349,14 @@ export async function startWikiGeneration(
           runId = newRunId;
           break;
         }
-        for (const entryId of recording.entryIds) busy.add(entryId);
+        for (const entryId of recording.entryIds) claimedSincePlanning.add(entryId);
         planned = plan();
       }
     }
 
     const lanes: WikiGenerationRunPlan['lanes'][number][] = [];
     for (const [lane, groups] of planned.allocation.entries()) {
-      const workflowRunId = runId === null ? null : await startLane(runId, lane, {
+      const workflowRunId = runId === null ? null : await startLane({
         runId,
         lane,
         packageId: targets.packageId,
@@ -589,6 +590,18 @@ function outstanding(outcome: WikiGenerationEntryOutcome): boolean {
   return outcome.status === 'refused' || (outcome.status === 'failed' && outcome.reason === 'unanswered');
 }
 
+function selectionOutcome(
+  entryId: string,
+  result: Awaited<ReturnType<WikiGenerationLaneRuntime['select']>>,
+): WikiGenerationEntryOutcome {
+  switch (result.status) {
+    case 'selected': return { entryId, status: 'selected', revisionId: result.revision.revisionId };
+    case 'superseded': return { entryId, status: 'superseded', reason: result.reason };
+    case 'not_found': return { entryId, status: 'failed', reason: 'not_found' };
+    case 'rejected': return { entryId, status: 'failed', reason: result.reason };
+  }
+}
+
 function promptTimeout(minutes: number): AgentDuration {
   const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
   return bounded === 1 ? '1 minute' : `${bounded} minutes`;
@@ -716,11 +729,7 @@ export async function runWikiGenerationLane(
           actorProfileId: input.actorProfileId,
           rewrite: input.rewrite,
         });
-        outcomes.push(outcome.status === 'selected'
-          ? { entryId, status: 'selected', revisionId: outcome.revision.revisionId }
-          : outcome.status === 'superseded'
-            ? { entryId, status: 'superseded', reason: outcome.reason }
-            : { entryId, status: 'failed', reason: outcome.status === 'not_found' ? 'not_found' : outcome.reason });
+        outcomes.push(selectionOutcome(entryId, outcome));
       }
     }
     if (returned.size === 0) return { accepted: outcomes };
@@ -737,14 +746,22 @@ export async function runWikiGenerationLane(
     };
   }
 
-  /** Records what some of the lane's entries came to, as soon as they are known. */
-  async function record(label: string, outcomes: readonly WikiGenerationEntryOutcome[]): Promise<void> {
+  const entries: WikiGenerationEntryOutcome[] = [];
+  /** Proposals are already recorded. Settle the other outcomes, then publish any selected revisions. */
+  async function recordOutcomes(label: string, outcomes: readonly WikiGenerationEntryOutcome[]): Promise<void> {
+    entries.push(...outcomes);
     const unsettled = outcomes.filter((outcome) => outcome.status !== 'proposed');
     if (unsettled.length === 0) return;
     await step.do(`${label}: record`, POLICIES.persistence, async () => {
       await runtime.settle(input.runId, unsettled);
       return null;
     });
+    if (!input.review && unsettled.some(({ status }) => status === 'selected')) {
+      await step.do(`${label}: publish`, POLICIES.persistence, async () => {
+        await runtime.startPublication();
+        return null;
+      });
+    }
   }
 
   try {
@@ -805,7 +822,6 @@ export async function runWikiGenerationLane(
     }
     const laneImages = images;
 
-    const entries: WikiGenerationEntryOutcome[] = [];
     // An entry whose head the Agent wrote from the same material only takes this release's images.
     const refreshed = input.review ? [] : await step.do('refresh images', POLICIES.persistence, async () => {
       const document = await runtime.loadRelease(release);
@@ -822,24 +838,11 @@ export async function runWikiGenerationLane(
           images: laneImages[entryId] ?? [],
         });
         if (outcome.status === 'unwritten') continue;
-        outcomes.push(outcome.status === 'selected'
-          ? { entryId, status: 'selected', revisionId: outcome.revision.revisionId }
-          : outcome.status === 'superseded'
-            ? { entryId, status: 'superseded', reason: outcome.reason }
-            : { entryId, status: 'failed', reason: outcome.status === 'not_found' ? 'not_found' : outcome.reason });
+        outcomes.push(selectionOutcome(entryId, outcome));
       }
       return outcomes;
     });
-    if (refreshed.length > 0) {
-      entries.push(...refreshed);
-      await record('refresh images', refreshed);
-      if (refreshed.some(({ status }) => status === 'selected')) {
-        await step.do('refresh images: publish', POLICIES.persistence, async () => {
-          await runtime.startPublication();
-          return null;
-        });
-      }
-    }
+    await recordOutcomes('refresh images', refreshed);
     const settledByRefresh = new Set(refreshed.map(({ entryId }) => entryId));
 
     let providerLost = false;
@@ -849,8 +852,7 @@ export async function runWikiGenerationLane(
       const label = `group ${position + 1}`;
       if (providerLost) {
         const notRun = group.map((entryId) => ({ entryId, status: 'failed', reason: 'not_run' } as const));
-        entries.push(...notRun);
-        await record(label, notRun);
+        await recordOutcomes(label, notRun);
         continue;
       }
       await step.do(`${label}: begin`, POLICIES.persistence, async () => {
@@ -887,15 +889,7 @@ export async function runWikiGenerationLane(
         // A provider that failed a turn past its retries will fail the next group the same way.
         providerLost = failure === 'provider';
       }
-      entries.push(...outcomes);
-      await record(label, outcomes);
-      // One run publishes whatever the group selected; a group that selected nothing requests none.
-      if (!input.review && outcomes.some(({ status }) => status === 'selected')) {
-        await step.do(`${label}: publish`, POLICIES.persistence, async () => {
-          await runtime.startPublication();
-          return null;
-        });
-      }
+      await recordOutcomes(label, outcomes);
     }
 
     const finished = await step.do('read usage', POLICIES.persistence, async () => (

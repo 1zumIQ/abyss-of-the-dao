@@ -563,7 +563,7 @@ async function admitGeneratedResult(
   transaction: Transaction,
   input: Readonly<{ runId: string; entryId: string; releaseId: string; rewrite?: boolean }>,
   head: HeadRow | null,
-  kind: WikiEntryKind | null,
+  kind: WikiEntryKind,
 ): Promise<string> {
   // A delayed or replayed lane can only create a revision for an unsettled result.
   const [pending] = await transaction.select({ runId: wikiGenerationRuns.runId })
@@ -578,7 +578,7 @@ async function admitGeneratedResult(
     .for('share', { of: wikiGenerationRuns });
   if (pending === undefined) throw new Unselectable({ status: 'not_found' });
   const source = await initialSource(transaction, input.entryId, input.releaseId);
-  if (kind !== null && source.kind !== kind) reject('kind_mismatch');
+  if (source.kind !== kind) reject('kind_mismatch');
   if (head !== null) {
     const [headSource] = await transaction
       .select({ version: workshopPackageReleases.version, yankedAt: workshopPackageReleases.yankedAt })
