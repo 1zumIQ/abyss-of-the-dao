@@ -941,7 +941,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         state,
         () => state.contentRuntime.characters.randLegacy(seed),
       ),
-      (names) => state.contentRuntime.scanTerms(names),
+      state.contentRuntime.scanTerms,
       (error) => failHostOperation('character pool preparation', error),
       (names) => state.contentRuntime.characterEntries(names),
     );

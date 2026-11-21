@@ -49,6 +49,19 @@ describe('character injection dependency rule', () => {
     })]);
   });
 
+  it.each([
+    [{ beautyRankings: false, automaticEncounters: false }, 0],
+    [{ beautyRankings: false }, 1],
+    [{ automaticEncounters: false }, 1],
+  ] as const)('requires the component only for active pools (%j)', async (injection, count) => {
+    const draft = draftWithCharacters();
+    const entry = Object.values(draft.entries)[0]!;
+    if (entry.type !== 'character') throw new Error('Expected character fixture');
+    entry.content.injection = injection;
+    const findings = await characterInjectionDependencyRule.evaluate(createValidValidationSnapshot({ draft }));
+    expect(findings).toHaveLength(count);
+  });
+
   it('allows ordinary worldbook and Regex entries without the injection component', async () => {
     const draft = createValidValidationDraft();
     const regexId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';

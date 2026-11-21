@@ -9,6 +9,8 @@ import {
 } from '@daoyuan/domain/entry-content/draft-content';
 import {
   characterEntrySchemaV1,
+  characterInjectionSchema,
+  characterEntrySchemaV3,
   publishedWorldbookEntitySchemaV1,
   regexEntrySchemaV1,
   scriptEntrySchemaV1,
@@ -26,11 +28,11 @@ import {
  * and Draft content schemas and their orderings. Lineages that carry entries
  * record the version in the bytes (`contentVersion`) and validate entries with
  * that version, so a new kind or field is a new version here and no carrier
- * version changes. Version 1 is the shipped vocabulary; version 2 adds script.
+ * version changes. V2 adds scripts and V3 adds character injection switches.
  */
-export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2] as const);
+export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3] as const);
 export type WorkshopEntryContentVersion = typeof WORKSHOP_ENTRY_CONTENT_VERSIONS[number];
-export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 2 as const;
+export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 3 as const;
 
 const releasedContentV1 = Object.freeze({
   worldbook: worldbookEntitySchemaV1,
@@ -52,6 +54,7 @@ const releasedContentV2 = Object.freeze({ ...releasedContentV1, script: scriptEn
 const draftContentV2 = Object.freeze({ ...draftContentV1, script: draftScriptEntrySchemaV1 });
 const publishedContentV2 = Object.freeze({ ...publishedContentV1, script: scriptEntrySchemaV1 });
 
+const characterFieldsV3 = { injection: characterInjectionSchema.optional() };
 const WORKSHOP_ENTRY_CONTENT = Object.freeze({
   1: Object.freeze({
     released: releasedContentV1,
@@ -63,6 +66,12 @@ const WORKSHOP_ENTRY_CONTENT = Object.freeze({
     released: releasedContentV2,
     draft: draftContentV2,
     published: publishedContentV2,
+    orderingKeys: Object.freeze(['worldbookOrder', 'regexOrder', 'scriptOrder'] as const),
+  }),
+  3: Object.freeze({
+    released: { ...releasedContentV2, character: characterEntrySchemaV3 },
+    draft: { ...draftContentV2, character: draftCharacterEntrySchemaV1.extend(characterFieldsV3) },
+    published: { ...publishedContentV2, character: publishedWorldbookEntitySchemaV1.extend(characterFieldsV3) },
     orderingKeys: Object.freeze(['worldbookOrder', 'regexOrder', 'scriptOrder'] as const),
   }),
 });
@@ -113,6 +122,11 @@ export function workshopEntryContentSchemaAt<
   K extends keyof ContentMap<V, F>,
 >(version: V, form: F, kind: K): ContentMap<V, F>[K] {
   return (WORKSHOP_ENTRY_CONTENT[version][form] as ContentMap<V, F>)[kind];
+}
+
+export function workshopPublishedEntrySchemaAt(version: WorkshopEntryContentVersion, kind: WorkshopEntryKind) {
+  if (version === 1) return kind === 'script' ? z.never() : publishedContentV1[kind];
+  return WORKSHOP_ENTRY_CONTENT[version].published[kind];
 }
 
 /** The kinds a frozen version admits. */
@@ -312,15 +326,14 @@ export const workshopEntryContentVersionSchema = z.union(
 );
 
 /**
- * Lowest version that admits every entry. Versions only add kinds today, so
- * a kind's introducing version decides; a later field revision adds its own
- * check here.
+ * Lowest vocabulary that represents the entries, including authored character switches.
  */
 export function lowestWorkshopEntryContentVersion(
-  entries: Iterable<Readonly<{ type: WorkshopEntryKind }>>,
+  entries: Iterable<Readonly<{ type: WorkshopEntryKind; content?: unknown }>>,
 ): WorkshopEntryContentVersion {
   let version: WorkshopEntryContentVersion = 1;
-  for (const { type } of entries) {
+  for (const { type, content } of entries) {
+    if (type === 'character' && typeof content === 'object' && content !== null && 'injection' in content) return 3;
     version = Math.max(version, WORKSHOP_ENTRY_KIND_FACTS[type].introducedIn) as WorkshopEntryContentVersion;
   }
   return version;

@@ -60,7 +60,7 @@ export function readVerifiedPublicationArtifact(
       const text = decode(file);
       const indexed = entryByPath.get(file.path);
       if (indexed !== undefined) {
-        const content = dymodEntryDocumentSchema(indexed.entry.type).parse(JSON.parse(text));
+        const content = dymodEntryDocumentSchema(indexed.entry.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1).parse(JSON.parse(text));
         if (requireCanonicalJson(content) !== text) throw new PublicationArtifactInputError();
         entries[indexed.entryId] = {
           type: indexed.entry.type,
