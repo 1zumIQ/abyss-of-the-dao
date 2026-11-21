@@ -9,6 +9,7 @@ import {
   type WikiCharacterFacetField,
 } from '@daoyuan/content/wiki-dataset/character-facets';
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
@@ -80,6 +81,7 @@ function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base:
   const t = useTranslations(messages);
   const head = view.head;
   const wikiPath = wikiEntryPath(view);
+  const showWikiLink = useWorkshopWikiVisibility(view.published === 'live' && wikiPath !== null);
   return (
     <section aria-label={t('editor.status')} className="l-stack">
       <dl className="c-admin-fact-grid">
@@ -124,7 +126,7 @@ function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base:
           <dt>{t('editor.catalog')}</dt>
           <dd>
             {t(`published.${view.published}`)}
-            {view.published === 'live' && wikiPath !== null ? (
+            {showWikiLink && wikiPath !== null ? (
               <> · <a href={wikiPath} rel="noreferrer" target="_blank">{t('editor.openOnWiki')}</a></>
             ) : null}
           </dd>
