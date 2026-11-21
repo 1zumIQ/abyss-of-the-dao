@@ -291,7 +291,7 @@ export async function startWikiGeneration(
   const runs: WikiGenerationRunPlan[] = [];
   for (const release of targets.withdrawn ? [] : targets.releases) {
     const candidates = release.entries.filter(({ entryId }) => wanted === null || wanted.has(entryId));
-    // Another run that still writes an entry keeps it, whatever this request asks.
+    // Another run writing this release entry already holds its claim.
     const busy = new Set(candidates.filter(({ inProgress }) => inProgress).map(({ entryId }) => entryId));
     // A proposed summary can be reviewed even when the head is an editor's revision or the
     // entry's content is unchanged since the head's release.

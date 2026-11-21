@@ -9,6 +9,7 @@ import {
   wikiEntryRevisions,
   wikiGenerationRunEntries,
   wikiGenerationRuns,
+  workshopPackageReleaseEntries,
   workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
@@ -35,7 +36,7 @@ export type WikiGenerationRunOrigin =
 
 /**
  * Why a run left an entry alone, as it records it: the automatic rule's
- * reason, or `in_progress`, another running run already writes the entry.
+ * reason, or `in_progress`, another run is writing the entry for this release.
  */
 export type WikiGenerationSkipReason = 'human' | 'hidden' | 'newer_source' | 'unchanged_source' | 'in_progress';
 
@@ -67,7 +68,7 @@ const PROBLEMS_MAX_CHARS = 8_000;
 
 /**
  * What recording a run came to: recorded, or nothing written because another
- * running run of the package still writes some of its entries.
+ * run is already writing some entries for this release.
  */
 export type WikiGenerationRunRecording =
   | Readonly<{ status: 'recorded' }>
@@ -83,43 +84,27 @@ async function lockPackageRuns(transaction: Transaction, packageRecordId: string
   `);
 }
 
-/** Which of these entries a running run of the package other than `runId` still writes. */
-async function readBusyEntries(
-  database: Pick<WorkshopDatabase, 'selectDistinct'>,
-  packageRecordId: string,
-  entryIds: readonly string[],
-  runId: string | null,
-): Promise<string[]> {
-  if (entryIds.length === 0) return [];
-  const rows = await database
-    .selectDistinct({ entryId: wikiGenerationRunEntries.entryId })
+/** Whether a run is already writing the outer release entry. Shared by planning and claiming. */
+export function wikiReleaseEntryInProgress(
+  database: Pick<WorkshopDatabase, 'select'>,
+  exceptRunId?: string,
+): SQL<boolean> {
+  const pending = database.select({ runId: wikiGenerationRuns.runId })
     .from(wikiGenerationRunEntries)
     .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
     .where(and(
-      inArray(wikiGenerationRunEntries.entryId, [...entryIds]),
+      eq(wikiGenerationRunEntries.entryId, workshopPackageReleaseEntries.entryId),
+      eq(wikiGenerationRuns.releaseId, workshopPackageReleaseEntries.releaseId),
       eq(wikiGenerationRunEntries.outcome, 'pending'),
-      eq(wikiGenerationRuns.packageRecordId, packageRecordId),
       eq(wikiGenerationRuns.status, 'running'),
-      ...(runId === null ? [] : [ne(wikiGenerationRuns.runId, runId)]),
+      exceptRunId === undefined ? undefined : ne(wikiGenerationRuns.runId, exceptRunId),
     ));
-  return rows.map(({ entryId }) => entryId);
+  return sql<boolean>`exists (${pending})`;
 }
 
 /**
- * Which of a package's entries a running run still writes. Planning reads it
- * to report them; recording a run is what refuses them.
- */
-export function readWikiGenerationEntriesInProgress(
-  database: Pick<WorkshopDatabase, 'selectDistinct'>,
-  packageRecordId: string,
-  entryIds: readonly string[],
-): Promise<string[]> {
-  return readBusyEntries(database, packageRecordId, entryIds, null);
-}
-
-/**
- * Records a run and its entries before its lanes start. An entry has at most
- * one writer: while another running run of the package holds one of the
+ * Records a run and its entries before its lanes start. A release entry has at
+ * most one writer: while another running run of this release holds one of the
  * run's entries pending, nothing is written and the start re-plans without
  * them. A replay with the same run ID finds the run it recorded and writes
  * nothing.
@@ -137,8 +122,14 @@ export async function recordWikiGenerationRun(
       .where(eq(workshopPackageReleases.releaseId, record.releaseId));
     if (release === undefined) throw new Error(`Release ${record.releaseId} does not exist`);
     await lockPackageRuns(transaction, release.packageRecordId);
-    const busy = await readBusyEntries(transaction, release.packageRecordId, record.lanes.flat(), record.runId);
-    if (busy.length > 0) return { status: 'busy', entryIds: busy };
+    const busy = await transaction.select({ entryId: workshopPackageReleaseEntries.entryId })
+      .from(workshopPackageReleaseEntries)
+      .where(and(
+        eq(workshopPackageReleaseEntries.releaseId, record.releaseId),
+        inArray(workshopPackageReleaseEntries.entryId, record.lanes.flat()),
+        wikiReleaseEntryInProgress(transaction, record.runId),
+      ));
+    if (busy.length > 0) return { status: 'busy', entryIds: busy.map(({ entryId }) => entryId) };
     const inserted = await transaction
       .insert(wikiGenerationRuns)
       .values({
