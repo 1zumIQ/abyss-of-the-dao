@@ -13,13 +13,13 @@ import {
   failPendingWikiGenerationLane,
   listWikiGenerationRuns,
   readWikiGenerationRun,
-  readWikiGenerationEntriesInProgress,
   readWikiGenerationRunFailures,
   readUnsettledWikiGenerationLanes,
   recordWikiGenerationRun,
   settleWikiGenerationEntries,
   type WikiGenerationRunRecord,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
+import { readWikiGenerationTargets } from '@daoyuan/wiki-authoring/server/generation-source';
 import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
 import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
@@ -186,14 +186,29 @@ describe('the Wiki generation run record', () => {
     const overlapping = await start({ lanes: [[entries[1]!, entries[2]!]], skipped: [] });
     expect(overlapping.recording).toEqual({ status: 'busy', entryIds: [entries[1]] });
     expect(await run(overlapping.runId)).toBeNull();
-    expect(await testDatabase.execute((database) => readWikiGenerationEntriesInProgress(
-      database, packageRecordId, entries,
-    ))).toEqual(expect.arrayContaining([entries[0], entries[1]]));
+    const targets = await testDatabase.execute((database) => readWikiGenerationTargets(database, 'dlc:daoyuan.pack'));
+    expect(targets?.releases[0]?.entries.filter((entry) => entry.inProgress).map((entry) => entry.entryId))
+      .toEqual([entries[0], entries[1]]);
 
     await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
       runId: first.runId, lane: 0, reason: 'interrupted',
     }));
     expect((await start({ lanes: [[entries[1]!, entries[2]!]], skipped: [] })).recording).toEqual({ status: 'recorded' });
+  });
+
+  it('plans and records a changed release while the previous release is still writing the entry', async () => {
+    const entryId = entries[0]!;
+    const lane = { lanes: [[entryId]], skipped: [] };
+    const previous = await start(lane);
+    const nextRelease = await withReplicaFixtureWrites(testDatabase.database, () =>
+      fixtures.insertRelease(packageRecordId, '2.0.0', [entryId]));
+
+    const targets = await testDatabase.execute((database) => readWikiGenerationTargets(database, 'dlc:daoyuan.pack'));
+    expect(targets?.releases).toMatchObject([{
+      releaseId: nextRelease, entries: [{ entryId, refusal: null, inProgress: false }],
+    }]);
+    expect((await start({ ...lane, releaseId: nextRelease })).recording).toEqual({ status: 'recorded' });
+    expect(await selectResult(previous.runId, entryId)).toEqual({ status: 'superseded', reason: 'changed_source' });
   });
 
   it('finds the same run again on a replay instead of calling its own entries busy', async () => {
