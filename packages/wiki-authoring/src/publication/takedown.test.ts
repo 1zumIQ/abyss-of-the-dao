@@ -16,7 +16,7 @@ import {
   type WikiSelectedEntry,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
-import { selectedEdition, selectedEntry } from './testing/selections';
+import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
 
 const packageId = 'dlc:daoyuan.pack';
 /** The entry taken down, and one that stays published throughout. */
@@ -32,7 +32,7 @@ async function publish(store: MemoryWikiDatasetStore, entries: readonly WikiSele
     store,
     pointer: store.pointer,
     now: () => new Date(Date.UTC(2026, 10, day)),
-    readSelections: () => Promise.resolve({ builtin: [], entries }),
+    ...selectionReaders({ builtin: [], entries }),
   });
   return wikiDatasetKeys.catalog(catalog);
 }
