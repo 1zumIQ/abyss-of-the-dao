@@ -2,6 +2,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { HelpHint } from '@daoyuan/ui/help-hint';
+import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 import { Input } from '@daoyuan/ui/input';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { withDerivedEntryFields } from '@daoyuan/editor/domain/entry-mutations';
@@ -74,6 +75,22 @@ export function EntityFields({
         <WorldbookFields
           ref={worldbookFieldsRef}
           character={character}
+          injectionSwitches={entry.type === 'character' && (['beautyRankings', 'automaticEncounters'] as const).map((key) => (
+            <div key={key} className="c-entries-enable">
+              <SettingsToggleRow
+                id={`${idPrefix}-${key}`}
+                label={translateCopy(`worldbookfields.${key}`)}
+                checked={entry.content.injection?.[key] !== false}
+                disabled={!editable || !entry.content.worldbook.enabled}
+                onCheckedChange={(enabled) => {
+                  const { injection, ...content } = entry.content;
+                  const next = { ...injection, [key]: enabled };
+                  if (enabled) delete next[key];
+                  update({ ...entry, content: Object.keys(next).length ? { ...content, injection: next } : content });
+                }}
+              />
+            </div>
+          ))}
           variant={variant}
           assets={assets}
           idPrefix={`${idPrefix}-worldbook`}

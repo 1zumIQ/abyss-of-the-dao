@@ -144,7 +144,7 @@ function generationBridge(bridge: unknown): CharacterPoolGenerationBridge | null
 export function connectCharacterPoolPreparation(
   bridge: unknown,
   select: (seed: RuntimeCharacterSeed) => Promise<LegacySelection | null>,
-  scanTerms: (names: readonly string[]) => readonly string[],
+  scanTerms: (names: readonly string[], slotIndexes: readonly number[], coreVersion: string) => readonly string[],
   report: (error: unknown) => void,
   characterEntries: (names: readonly string[]) => readonly WorkshopCharacterEntry[],
 ): CharacterPoolPreparation | null {
@@ -210,9 +210,8 @@ export function connectCharacterPoolPreparation(
         // A selected MOD name is only usable after its own entry was accepted.
         selection: confirmedSelection(selection, characters, []),
       };
-      host.setCharacterPoolScanInput(
-        scanTerms(slots.slotIndexes.map((slotIndex) => selection[slotIndex])).join('\n'),
-      );
+      const input = scanTerms(selection, slots.slotIndexes, slots.coreVersion).join('\n');
+      host.setCharacterPoolScanInput(input || null);
     } catch (error) {
       // The scan input is written last, so a failure leaves none behind.
       retained = null;

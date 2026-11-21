@@ -257,7 +257,7 @@ describe('trusted catalog contract', () => {
       ...catalog,
       packages: catalog.packages.map((pkg) => ({
         ...pkg,
-        releases: pkg.releases.map((item) => ({ ...item, contentVersion: 3 })),
+        releases: pkg.releases.map((item) => ({ ...item, contentVersion: 4 })),
       })),
     }).success).toBe(false);
     expect(trustedCatalogSnapshotCodec.decodeJson(

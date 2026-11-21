@@ -18,7 +18,7 @@ export const characterInjectionDependencyRule = defineRule<
   ValidationRuleFindingV1
 >({
   ruleId: 'character.injection-dependency',
-  ruleVersion: '1',
+  ruleVersion: '2',
   target: 'relations',
   evaluate(snapshot) {
     const { entries, dependencies } = snapshot.draft.data;
@@ -34,7 +34,7 @@ export const characterInjectionDependencyRule = defineRule<
 
     return [ruleFinding(
       'character_injection_dependency_required',
-      'Enabled character entries require the Workshop character-pool injection component. Add it as a direct dependency under Dependencies and conflicts, then select an available version or version range.',
+      'Characters enabled for beauty rankings or automatic encounters require the Workshop character-pool injection component. Add it as a direct dependency under Dependencies and conflicts, then select an available version or version range.',
       packageLocator('/dependencies'),
     )];
   },
