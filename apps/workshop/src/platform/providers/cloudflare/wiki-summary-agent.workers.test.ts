@@ -1,11 +1,9 @@
-import { readFile } from 'node:fs/promises';
-
-import { parse as parseJsonc } from 'jsonc-parser';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
 import { wikiGenerationWorkflowInputCodec } from '@daoyuan/wiki-authoring/agent/generation';
 
+import { expectedAgentGateways } from '../../../../tooling/testing/agent-gateways';
 import { WorkshopWikiSummaryAgent } from './wiki-summary-agent';
 
 const mocks = vi.hoisted(() => ({ model: vi.fn(), report: vi.fn() }));
@@ -77,21 +75,7 @@ it('prepares from the Wiki SDK in the private bucket, in a Sandbox of Script Rev
   expect(sandbox.startCheckout).toHaveBeenCalledWith(expect.objectContaining({ archiveKey: `${sdkPrefix}sdk.tar.gz` }));
 });
 
-/**
- * Each environment's Workshop Worker as `wrangler.jsonc` names it. Its AI
- * Gateways are `<worker>-wiki` and `<worker>-script-review`: `daoyuan wiki
- * status` reads the gateways by these IDs.
- */
-async function workerNames(): Promise<Record<'production' | 'preview' | 'development', string>> {
-  const wrangler = parseJsonc(await readFile(new URL('../../../../wrangler.jsonc', import.meta.url), 'utf8')) as {
-    name: string;
-    env: Record<'production' | 'preview', { name: string }>;
-  };
-  return { production: wrangler.env.production.name, preview: wrangler.env.preview.name, development: wrangler.name };
-}
-
 it('reaches its model with the Wiki key secrets and gateways, and names itself in traces', async () => {
-  const workers = await workerNames();
   const { agent } = workerAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
   await agent.prepareGeneration({ files: [], context: {} as never });
@@ -104,11 +88,7 @@ it('reaches its model with the Wiki key secrets and gateways, and names itself i
     {
       agent: 'WikiSummaryAgent',
       keySecretPrefix: 'WIKI_AGENT_KEY_',
-      gateways: {
-        production: `${workers.production}-wiki`,
-        preview: `${workers.preview}-wiki`,
-        development: `${workers.development}-wiki`,
-      },
+      gateways: await expectedAgentGateways('wiki'),
     },
     settings,
     { attemptId: lane },
