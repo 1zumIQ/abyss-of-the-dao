@@ -18,10 +18,7 @@ import {
   type ScriptReviewDerivedViewStore,
   type ScriptReviewSandbox,
 } from '@daoyuan/script-review/workflow/sandbox';
-import {
-  createUnconfiguredScriptReviewStages,
-  type ScriptReviewStageInput,
-} from '@daoyuan/script-review/workflow/stages';
+import type { ScriptReviewStageInput } from '@daoyuan/script-review/workflow/stages';
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import { createScriptReviewToolStages } from '@daoyuan/script-review/workflow/tool-stages';
 
@@ -83,7 +80,6 @@ export function createScriptReviewAgentAnalysis<Transaction>(runtime: ScriptRevi
     runTransaction,
     reportStore: runtime.reportStore,
     stages: {
-      ...createUnconfiguredScriptReviewStages(),
       ...createScriptReviewToolStages({ persistence, runTransaction, openSandbox: runtime.openSandbox, derivedViews }),
       ...createScriptReviewClassificationStage({ persistence, runTransaction, classifier: runtime.classifier }),
       ...createScriptReviewAgentStage({
