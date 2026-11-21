@@ -50,13 +50,59 @@ function moduleStartLine(content: string, offset: number): number {
   return content.slice(0, offset).split('\n').length;
 }
 
+type ClassifyInput = Parameters<ScriptReviewStages['classify']>[0];
+/** Every script's request in script order, or the outcome that sends none. */
+type Prepared =
+  | Readonly<{ outcome: 'prepared'; requests: readonly ScriptRequest[] }>
+  | Failed
+  | Readonly<{ outcome: 'not_applicable'; detail: string }>;
+/**
+ * The `plan` step's output: requests are rebuilt from the source, never
+ * recorded. The deadline is, so every script step, retry and replay shares it.
+ */
+type Planned =
+  | Exclude<Prepared, Readonly<{ outcome: 'prepared' }>>
+  | Readonly<{ outcome: 'planned'; scripts: number; deadline: number }>;
+/** A script step's output, which a replay reads back instead of asking again. */
+type ScriptResult = Classified | Failed;
+
+async function prepareRequests<Transaction>(
+  reader: ScriptReviewSubjectReader<Transaction>,
+  input: ClassifyInput,
+): Promise<Prepared> {
+  const subject = await readScriptReviewSubject(reader, input);
+  if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+  const requests: ScriptRequest[] = [];
+  for (const script of subject.scripts) {
+    const { entryId, content } = script;
+    const module = tavernHelperScriptModule(content);
+    const context = scriptReviewClassifierContext(
+      script, { subject, evidence: input.evidence, stages: input.stages }, moduleStartLine(content, module.offset),
+    );
+    const built = buildScriptReviewDecisionsRequest(module.code, context);
+    // Classification covers every script or none, so nothing is sent when one cannot be.
+    if (built.kind === 'too_large') {
+      return {
+        outcome: 'not_applicable',
+        detail: `Script ${entryId} needs a request over the risk classifier's `
+          + `${SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET}-byte budget, `
+          + 'so no script is classified here and the Agent classifies the lines it chooses',
+      };
+    }
+    requests.push({ entryId, request: built.request });
+  }
+  return { outcome: 'prepared', requests };
+}
+
 /**
  * The classification stage asks the fixed risk questions of every script from
  * its verified frozen source, authored fields, package claims, tool findings
- * and check outcomes, one Decisions request per script. When a script's
- * request exceeds the byte budget, nothing is truncated or sent: the stage is
- * not applicable, the Agent must review the submission and classifies the
- * lines it chooses itself, so the scores never bypass it.
+ * and check outcomes, one Decisions request per script, each in its own
+ * durable step: a retry or replay asks again only for the script whose step
+ * did not finish. When a script's request exceeds the byte budget, nothing is
+ * truncated or sent: the stage is not applicable, the Agent must review the
+ * submission and classifies the lines it chooses itself, so the scores never
+ * bypass it.
  */
 export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSubjectReader<Transaction> & Readonly<{
   classifier: ScriptReviewClassifier;
@@ -65,83 +111,104 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
   const now = options.now ?? Date.now;
 
   return Object.freeze({
-    async classify(input) {
-      const subject = await readScriptReviewSubject(options, input);
-      if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
-      const { scripts } = subject;
-      const requests: ScriptRequest[] = [];
-      for (const script of scripts) {
-        const { entryId, content } = script;
-        const module = tavernHelperScriptModule(content);
-        const context = scriptReviewClassifierContext(
-          script, { subject, evidence: input.evidence, stages: input.stages }, moduleStartLine(content, module.offset),
-        );
-        const built = buildScriptReviewDecisionsRequest(module.code, context);
-        // Classification covers every script or none, so nothing is sent when one cannot be.
-        if (built.kind === 'too_large') {
-          return {
-            outcome: 'not_applicable',
-            detail: `Script ${entryId} needs a request over the risk classifier's `
-              + `${SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET}-byte budget, `
-              + 'so no script is classified here and the Agent classifies the lines it chooses',
-          };
-        }
-        requests.push({ entryId, request: built.request });
-      }
-
-      const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
-      async function classifyScript({ entryId, request }: ScriptRequest): Promise<Classified | Failed> {
-        // A request the budget cannot cover is not started, so the stage times out visibly instead.
-        if (deadline - now() < REQUEST_BUDGET_MS) return FAILURES.timeout;
-        const answer = await classifyScriptReviewRequest(options.classifier, {
-          attemptId: input.attemptId,
-          entryId,
-          request,
+    async classify(input, step) {
+      /**
+       * Every script's request, or the outcome that sends none. Each step
+       * that needs them reads the verified source itself; within one
+       * invocation they share a read, which a failure clears for the retry.
+       */
+      let preparing: Promise<Prepared> | undefined;
+      function prepare(): Promise<Prepared> {
+        preparing ??= prepareRequests(options, input).catch((error: unknown) => {
+          preparing = undefined;
+          throw error;
         });
-        switch (answer.kind) {
-          case 'unavailable':
-            return FAILURES.unavailable;
-          case 'model_mismatch':
-            return FAILURES.modelMismatch;
-          case 'refused':
-            return refused(entryId);
-          case 'answered':
-            return { outcome: 'succeeded', script: { entryId, risks: [...answer.risks] } };
-        }
+        return preparing;
       }
 
-      // A bounded pool that starts no request after the first failure; the
-      // failure reported is the first in script order, and a thrown error
-      // rethrows only once no request is still in flight.
-      // Sparse once the pool halts: requests after the failure never started.
-      const results: (Classified | Failed | undefined)[] = [];
-      const errors: unknown[] = [];
+      const planned = await step.do('plan', async (): Promise<Planned> => {
+        const prepared = await prepare();
+        return prepared.outcome === 'prepared'
+          ? { outcome: 'planned', scripts: prepared.requests.length, deadline: now() + SCRIPT_REVIEW_STAGE_BUDGET_MS }
+          : prepared;
+      });
+      if (planned.outcome !== 'planned') return planned;
+      const { deadline } = planned;
+
+      /** One script's durable step, so a retry or replay asks the classifier again only for this script. */
+      function classifyScript(index: number): Promise<ScriptResult> {
+        return step.do(String(index), async (): Promise<ScriptResult> => {
+          const prepared = await prepare();
+          // The plan saw every request, so a source unreadable since then fails the script.
+          const script = prepared.outcome === 'prepared' ? prepared.requests[index] : undefined;
+          if (script === undefined) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+          // A request the budget cannot cover is not started, so the stage times out visibly instead.
+          const remaining = deadline - now();
+          if (remaining < REQUEST_BUDGET_MS) return FAILURES.timeout;
+          const { entryId, request } = script;
+          // The gateway waits out its final attempt whatever its request
+          // timeout, so the stage deadline aborts the call, retries included.
+          // The timer is cleared once the call settles, so none outlives it.
+          const abort = new AbortController();
+          const timer = setTimeout(() => {
+            abort.abort(new DOMException('The classification stage deadline passed', 'TimeoutError'));
+          }, remaining);
+          let answer: Awaited<ReturnType<typeof classifyScriptReviewRequest>>;
+          try {
+            answer = await classifyScriptReviewRequest(options.classifier, {
+              attemptId: input.attemptId,
+              entryId,
+              request,
+              signal: abort.signal,
+            });
+          } catch (error) {
+            if (abort.signal.aborted) return FAILURES.timeout;
+            throw error;
+          } finally {
+            clearTimeout(timer);
+          }
+          switch (answer.kind) {
+            case 'unavailable':
+              return FAILURES.unavailable;
+            case 'model_mismatch':
+              return FAILURES.modelMismatch;
+            case 'refused':
+              return refused(entryId);
+            case 'answered':
+              return { outcome: 'succeeded', script: { entryId, risks: [...answer.risks] } };
+          }
+        });
+      }
+
+      // A bounded pool that starts no script after the first failure or
+      // error, and settles once no script is still in flight. The outcome
+      // reported is the first failure or error in script order.
+      // Sparse once the pool halts: scripts after the failure never started.
+      const results: (Readonly<{ result: ScriptResult }> | Readonly<{ error: unknown }> | undefined)[] = [];
       let halted = false;
       let next = 0;
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, requests.length) }, async () => {
-        while (!halted && next < requests.length) {
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, planned.scripts) }, async () => {
+        while (!halted && next < planned.scripts) {
           const index = next;
           next += 1;
           try {
-            const result = await classifyScript(requests[index]!);
-            results[index] = result;
+            const result = await classifyScript(index);
+            results[index] = { result };
             if (result.outcome === 'failed') halted = true;
           } catch (error) {
-            errors.push(error);
+            results[index] = { error };
             halted = true;
           }
         }
       }));
-      if (errors.length > 0) throw errors[0];
-      const failure = results.find((result): result is Failed => result?.outcome === 'failed');
-      if (failure !== undefined) return failure;
-      return {
-        outcome: 'succeeded',
-        output: {
-          questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID,
-          scripts: results.flatMap((result) => result?.outcome === 'succeeded' ? [result.script] : []),
-        },
-      };
+      const scripts: Classified['script'][] = [];
+      for (const settled of results) {
+        if (settled === undefined) continue;
+        if ('error' in settled) throw settled.error;
+        if (settled.result.outcome === 'failed') return settled.result;
+        scripts.push(settled.result.script);
+      }
+      return { outcome: 'succeeded', output: { questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID, scripts } };
     },
   });
 }

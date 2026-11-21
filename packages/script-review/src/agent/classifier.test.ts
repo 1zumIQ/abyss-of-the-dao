@@ -32,6 +32,15 @@ it('asks the gateway to retry the request as the call says, never from its cache
   });
 });
 
+it('aborts the gateway call with the caller\'s signal', async () => {
+  const run = vi.fn(async () => ({ model: 'gpt-6-luna', answers: [] }));
+  const classifier = createScriptReviewGatewayClassifier({ ai: { run } as unknown as Ai, gateway: 'review-gateway' });
+  const { signal } = new AbortController();
+
+  await classifier.decide({ ...call, signal });
+  expect(run).toHaveBeenCalledExactlyOnceWith(call.model, call.request, expect.objectContaining({ signal }));
+});
+
 it('is unavailable without the AI binding', async () => {
   const classifier = createScriptReviewGatewayClassifier({ ai: undefined, gateway: 'review-gateway' });
   await expect(classifier.decide(call)).resolves.toEqual({ kind: 'unavailable' });
