@@ -7,6 +7,11 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
 import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/server/execution-recovery';
 import { createWorkshopValidationReconciler } from '@daoyuan/validation/server/workflow-start';
+import { reconcileWikiGenerationLanes } from '@daoyuan/wiki-authoring/agent/generation';
+import {
+  failPendingWikiGenerationLane,
+  readUnsettledWikiGenerationLanes,
+} from '@daoyuan/wiki-authoring/server/generation-runs';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { withWorkshopDb } from '@/platform/database';
@@ -19,6 +24,7 @@ import {
   workshopWorkflowInstanceId,
   type WorkshopWorkflowStart,
 } from './workflow-start';
+import { wikiGenerationLaneInstanceId } from './workflow-instance-id';
 
 type UnsettledWork = WorkshopWorkflowStart & Readonly<{
   pending: boolean;
@@ -63,6 +69,9 @@ async function reconcileExecutions<Work extends UnsettledWork>(
     }
   }
 }
+
+/** Bounds the lanes one scheduled pass reads Workflow status for; the rest wait for the next pass. */
+const WIKI_LANES_PER_RECONCILIATION = 50;
 
 /** Redrive committed starts and settle terminal instances with no business result. */
 export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Promise<void> {
@@ -127,6 +136,26 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
         },
       );
     }],
+    // Wiki generation reports as publication, the subsystem its other failures use.
+    ['publication', () => reconcileWikiGenerationLanes({
+      listUnsettled: (startedBefore) => withWorkshopDb(
+        (database) => readUnsettledWikiGenerationLanes(database, { startedBefore, limit: WIKI_LANES_PER_RECONCILIATION }),
+        envConfig,
+      ),
+      readStatus: async (lane) => {
+        const instance = await workerEnv.WORKSHOP_WIKI_GENERATION_WORKFLOW.get(wikiGenerationLaneInstanceId(lane));
+        return (await instance.status()).status;
+      },
+      failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input), envConfig),
+      report: (error, lane) => reportWorkshopFailure(error, {
+        boundary: 'scheduled',
+        subsystem: 'publication',
+        operation: 'reconcile_workflow_execution',
+        executionId: wikiGenerationLaneInstanceId(lane),
+        retryable: true,
+      }),
+      now: () => Date.now(),
+    })],
   ] as const;
   await Promise.all(reconcilers.map(async ([subsystem, reconcile]) => {
     try {

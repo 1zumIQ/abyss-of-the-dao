@@ -66,7 +66,7 @@ const generationPlan = {
   sdkRevision: '0'.repeat(40),
   runs: [{
     release: { releaseId: heads[0], version: '0.9.4' }, fallback: false, entries: 23,
-    kept: { human: 2, hidden: 1, newer_source: 1, unchanged_source: 3 }, runId: null,
+    kept: { human: 2, hidden: 1, newer_source: 1, unchanged_source: 3, in_progress: 0 }, runId: null,
     lanes: [{ lane: 0, groups: 1, entries: 12, workflowRunId: null }, { lane: 1, groups: 1, entries: 11, workflowRunId: null }],
   }],
 };
@@ -250,7 +250,7 @@ describe('the Wiki queues', () => {
       overflow: false,
       works: [{
         packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', status: 'ready', reason: null, entries: 2,
-        kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0 }, lanes: 1,
+        kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 }, lanes: 1,
         runIds: command.action.apply ? ['019b1022-8a8e-7a86-96e8-3d458ac39c31'] : [],
       }],
     });
