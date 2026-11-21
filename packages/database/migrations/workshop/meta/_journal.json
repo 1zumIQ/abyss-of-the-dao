@@ -260,6 +260,13 @@
       "when": 1794958237500,
       "tag": "20261117233037_contract_wiki_history_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795077061287,
+      "tag": "20261119083101_expand_wiki_source_material_hash",
+      "breakpoints": true
     }
   ]
 }

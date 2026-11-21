@@ -23,7 +23,6 @@ import {
   WORKSHOP_UUID_PATTERN,
 } from '@daoyuan/content/workshop-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import { wikiGenerationOperationId } from '../generation-operation-id';
@@ -31,6 +30,8 @@ import type {
   WikiGeneratedProposalInput,
   WikiGeneratedRevisionInput,
   WikiGeneratedRevisionOutcome,
+  WikiImageRefreshInput,
+  WikiImageRefreshOutcome,
   WikiRevisionRejection,
 } from '../server/entry-revisions';
 import type {
@@ -46,7 +47,13 @@ import type { WikiGeneratedResultSupersession } from '../server/release-source';
 import { wikiReferenceVersionFor, type WikiReferenceIndex } from './references';
 import type { WikiSdkManifestV1 } from './sdk';
 import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES, wikiAgentSettingsPolicy } from './settings';
-import { wikiGenerationSource, wikiSourceMaterials, type WikiGenerationSource } from './source';
+import {
+  wikiGenerationSource,
+  wikiSourceEntry,
+  wikiSourceMaterialHash,
+  wikiSourceMaterials,
+  type WikiGenerationSource,
+} from './source';
 import {
   checkWikiGroupAnswer,
   wikiGroupAnswerSchema,
@@ -485,6 +492,14 @@ export type WikiGenerationLaneRuntime = Readonly<{
   /** Clears a failed turn's conversation, keeping the workspace and settings. */
   clearTurn(): Promise<void>;
   readCommitted(operationIds: readonly string[]): Promise<readonly string[]>;
+  /**
+   * Carries an entry's Agent head to this release when the Agent would read
+   * the entry the same; `unwritten` when it needs a conversation.
+   */
+  refreshImages(input: WikiImageRefreshInput): Promise<
+    | { status: 'selected'; revision: { revisionId: string } }
+    | Exclude<WikiImageRefreshOutcome, { status: 'selected' }>
+  >;
   select(input: WikiGeneratedRevisionInput): Promise<
     | { status: 'selected'; revision: { revisionId: string } }
     | Exclude<WikiGeneratedRevisionOutcome, { status: 'selected' }>
@@ -675,15 +690,15 @@ export async function runWikiGenerationLane(
         outcomes.push({ entryId, status: 'refused', problems });
       } else {
         const document = await (releaseDocument ??= runtime.loadRelease(release));
-        const source = document?.entries[`${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`];
-        if (source === undefined || !isWorkshopEntityEntry(source)) {
+        const source = document === null ? null : wikiSourceEntry(document, `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`);
+        if (source === null) {
           outcomes.push({ entryId, status: 'failed', reason: 'not_found' });
           continue;
         }
         const documentInput = {
           entryId,
           releaseId: input.releaseId,
-          content: { ...accepted.content, body: source.content.worldbook.content },
+          content: { ...accepted.content, body: source.text },
           images: images[entryId] ?? [],
           related: accepted.related,
         };
@@ -697,6 +712,7 @@ export async function runWikiGenerationLane(
           runId: input.runId,
           model: prepared.model,
           writingRuleRevision: prepared.sdkRevision,
+          sourceMaterialHash: wikiSourceMaterialHash(source),
           actorProfileId: input.actorProfileId,
           rewrite: input.rewrite,
         });
@@ -790,8 +806,46 @@ export async function runWikiGenerationLane(
     const laneImages = images;
 
     const entries: WikiGenerationEntryOutcome[] = [];
+    // An entry whose head the Agent wrote from the same material only takes this release's images.
+    const refreshed = input.review ? [] : await step.do('refresh images', POLICIES.persistence, async () => {
+      const document = await runtime.loadRelease(release);
+      if (document === null) return [];
+      const outcomes: WikiGenerationEntryOutcome[] = [];
+      for (const entryId of laneEntryIds) {
+        const source = wikiSourceEntry(document, `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`);
+        if (source === null) continue;
+        const outcome = await runtime.refreshImages({
+          runId: input.runId,
+          entryId,
+          releaseId: input.releaseId,
+          sourceMaterialHash: wikiSourceMaterialHash(source),
+          images: laneImages[entryId] ?? [],
+        });
+        if (outcome.status === 'unwritten') continue;
+        outcomes.push(outcome.status === 'selected'
+          ? { entryId, status: 'selected', revisionId: outcome.revision.revisionId }
+          : outcome.status === 'superseded'
+            ? { entryId, status: 'superseded', reason: outcome.reason }
+            : { entryId, status: 'failed', reason: outcome.status === 'not_found' ? 'not_found' : outcome.reason });
+      }
+      return outcomes;
+    });
+    if (refreshed.length > 0) {
+      entries.push(...refreshed);
+      await record('refresh images', refreshed);
+      if (refreshed.some(({ status }) => status === 'selected')) {
+        await step.do('refresh images: publish', POLICIES.persistence, async () => {
+          await runtime.startPublication();
+          return null;
+        });
+      }
+    }
+    const settledByRefresh = new Set(refreshed.map(({ entryId }) => entryId));
+
     let providerLost = false;
-    for (const [position, group] of input.groups.entries()) {
+    for (const [position, planned] of input.groups.entries()) {
+      const group = planned.filter((entryId) => !settledByRefresh.has(entryId));
+      if (group.length === 0) continue;
       const label = `group ${position + 1}`;
       if (providerLost) {
         const notRun = group.map((entryId) => ({ entryId, status: 'failed', reason: 'not_run' } as const));
