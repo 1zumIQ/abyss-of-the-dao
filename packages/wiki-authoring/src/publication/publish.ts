@@ -214,9 +214,20 @@ async function publishWorkshopSearch(
   return reference;
 }
 
+/** How a publication reads the selections it projects. */
+export type WikiPublicationSelectionReaders = Readonly<{
+  /** The fingerprint of the current selections, read without their documents. */
+  readFingerprint: () => Promise<string>;
+  /** Reads one consistent snapshot with the documents; its transaction ends before any store I/O. */
+  readSelections: () => Promise<WikiPublicationSelections>;
+}>;
+
 /**
  * Projects current selections into the store: entry documents, then Dataset
  * manifests, then the catalog's Workshop indexes and search, then the catalog.
+ * It first compares the selections' fingerprint, read without any document,
+ * with the served catalog's, so a run with nothing new to publish reads no
+ * selected document.
  * Then it advances the Wiki's catalog pointer from the catalog it read to the
  * new one, which makes the Wiki refresh the pages that changed, and writes
  * the `wiki:current` copy for operator tooling. Call it from one `step.do()`
@@ -230,24 +241,31 @@ async function publishWorkshopSearch(
  * written again, and no search index is built while the previous one indexes
  * the same documents.
  */
-export async function publishWikiCatalog(options: WikiPublishedDatasets & Readonly<{
-  /** Reads one consistent snapshot; its transaction ends before any store I/O. */
-  readSelections: () => Promise<WikiPublicationSelections>;
+export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPublicationSelectionReaders & Readonly<{
   now?: () => Date;
 }>): Promise<WikiPublicationResult> {
   const { store, pointer } = options;
-  const plan = planWikiPublication(await options.readSelections());
   const served = await pointer.read();
   const previous = served === null ? null : await readCatalogAt(store, served);
-  if (previous?.catalog.fingerprint === plan.fingerprint) {
-    return {
-      status: 'unchanged',
-      catalog: previous.revision,
-      fingerprint: plan.fingerprint,
-      writes: 0,
-      withoutSearch: lacksWorkshopSearch(previous.catalog),
-    };
+  const unchanged = (fingerprint: string): WikiPublicationResult | null => (
+    previous?.catalog.fingerprint === fingerprint
+      ? {
+        status: 'unchanged',
+        catalog: previous.revision,
+        fingerprint,
+        writes: 0,
+        withoutSearch: lacksWorkshopSearch(previous.catalog),
+      }
+      : null
+  );
+  if (previous !== null) {
+    const result = unchanged(await options.readFingerprint());
+    if (result !== null) return result;
   }
+  // The documents are read in a snapshot of their own, which may be newer than the fingerprint's.
+  const plan = planWikiPublication(await options.readSelections());
+  const result = unchanged(plan.fingerprint);
+  if (result !== null) return result;
 
   const metadata = { writtenAt: (options.now?.() ?? new Date()).toISOString() };
   let writes = 0;

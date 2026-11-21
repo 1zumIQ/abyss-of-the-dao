@@ -24,11 +24,13 @@ import {
 } from '../../../../../tooling/testing/cloudflare-workflow-step-harness';
 
 const mocks = vi.hoisted(() => ({
+  readFingerprint: vi.fn<() => Promise<string>>(),
   readSelections: vi.fn<() => Promise<WikiPublicationSelections>>(),
 }));
 
 // The real source opens PostgreSQL through Hyperdrive.
 vi.mock('@/platform/wiki/publication-source', () => ({
+  readWorkshopWikiPublicationFingerprint: mocks.readFingerprint,
   readWorkshopWikiPublicationSelections: mocks.readSelections,
 }));
 
@@ -145,6 +147,8 @@ function captureFailureReports(): () => unknown[] {
 
 beforeEach(() => {
   mocks.readSelections.mockReset();
+  // A fingerprint no catalog has, unless a test says otherwise: the run reads the documents.
+  mocks.readFingerprint.mockReset().mockResolvedValue('unpublished');
 });
 
 afterEach(() => {
@@ -167,6 +171,18 @@ it('publishes current selections and moves the pointer in one step', async () =>
 
   const repeated = run(publish, environment);
   await expect(repeated.result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
+});
+
+it('reads no selected document when the served catalog already has the fingerprint', async () => {
+  const { environment } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('first'));
+  const first = await run(publish, environment).result;
+  if (first.task !== 'publish') throw new Error('Expected a publish run');
+  mocks.readSelections.mockClear();
+  mocks.readFingerprint.mockResolvedValue(first.fingerprint);
+
+  await expect(run(publish, environment).result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
+  expect(mocks.readSelections).not.toHaveBeenCalled();
 });
 
 it('advances the Wiki pointer from the catalog it replaced, then writes the operator copy', async () => {
