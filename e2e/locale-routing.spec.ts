@@ -8,7 +8,13 @@ import { expectKnownProductBug } from './fixtures/known-product-bugs';
 
 type Locale = 'en' | 'zh';
 type LocaleText = Record<Locale, string>;
-type PageRoute = { path: string; heading: LocaleText; loading?: LocaleText };
+type PageRoute = {
+  path: string;
+  heading: LocaleText;
+  loading?: LocaleText;
+  /** How long a fresh document may take to hydrate; the default expect timeout when absent. */
+  hydrationTimeout?: number;
+};
 type LocaleFrame = { path: string; lang: string; heading: string };
 type Zone = {
   name: string;
@@ -22,6 +28,11 @@ type Zone = {
 };
 
 const localeCookie = 'daoyuan.locale';
+// The development Workshop sends its client as several hundred unbundled
+// modules through the Wiki's proxy, and its pages render their content once
+// those hydrate. With every suite worker loading pages from the same
+// development servers, a fresh Workshop document can outlast the default 10 s.
+const workshopDocumentHydration = 20_000;
 const frameStorageKey = 'daoyuan.e2e.locale-frames';
 const settings = { en: 'Settings', zh: '设置' } as const;
 const sectionToggle = { en: /^Switch section:/u, zh: /^切换栏目：/u } as const;
@@ -45,7 +56,7 @@ const zones: readonly [Zone, Zone] = [
     name: 'Workshop',
     baseURL: process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3001',
     routes: [
-      { path: '/workshop', heading: { en: 'Public directory', zh: '公开目录' } },
+      { path: '/workshop', heading: { en: 'Public directory', zh: '公开目录' }, hydrationTimeout: workshopDocumentHydration },
       { path: '/workshop/configurations', heading: { en: 'Configuration', zh: '配置' } },
     ],
     noJavaScript: { browserLocale: 'zh-CN', cookie: 'en' },
@@ -83,10 +94,12 @@ async function setLocaleCookie(context: BrowserContext, baseURL: string, locale:
 async function expectRoute(page: Page, zone: Zone, route: PageRoute, locale: Locale) {
   await expect.poll(() => new URL(page.url()).pathname.replace(/\/$/u, '')).toBe(route.path);
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
-  await expect(page.getByRole('heading', { level: 1, name: route.heading[locale], exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: route.heading[locale], exact: true }))
+    .toBeVisible({ timeout: route.hydrationTimeout });
   await expect(page.getByRole('heading', { level: 1, name: route.heading[locale === 'en' ? 'zh' : 'en'], exact: true })).toHaveCount(0);
   if (zone.readyButton) {
-    await expect(page.getByRole('button', { name: zone.readyButton[locale] })).toBeEnabled();
+    await expect(page.getByRole('button', { name: zone.readyButton[locale] }))
+      .toBeEnabled({ timeout: route.hydrationTimeout });
   }
 }
 
@@ -231,7 +244,9 @@ test.describe('cross-zone and modal locale routing', () => {
     const response = await page.goto('/workshop/packages/mod%3Adaoyuan.acceptance-missing');
     expect(response?.status()).toBe(404);
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
-    await expect(page.getByRole('heading', { name: '未找到内容', exact: true })).toBeVisible();
+    // The Workshop names the missing package once its client recovery has hydrated.
+    await expect(page.getByRole('heading', { name: '未找到内容', exact: true }))
+      .toBeVisible({ timeout: workshopDocumentHydration });
     await expect(page.getByRole('link', { name: '返回目录', exact: true })).toHaveAttribute('href', '/workshop');
   });
 
