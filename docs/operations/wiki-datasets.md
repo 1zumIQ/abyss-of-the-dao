@@ -305,7 +305,13 @@ the target has all of:
    object (Cloudflare's Durable Object data studio), the `agent` row naming
    the provider, the model and the published commit as `sdk_revision`.
 3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
-   AI Gateway. Use `ai-gateway` with a Gateway catalog model ID, or
+   AI Gateway. For Gateway access, first create the environment's Wiki AI
+   Gateway (`<worker>-wiki`, where `<worker>` is the environment's Workshop
+   Worker name in `apps/workshop/wrangler.jsonc`) with Unified Billing and the
+   settings of its `<worker>-script-review` gateway. The Worker checks only
+   its AI binding, not that the gateway exists: `wiki status --target <t>`
+   reads both gateways and reports `gateways.ready` false while either is
+   `missing` or `unreadable` to the token. Use `ai-gateway` with a Gateway catalog model ID, or
    `ai-gateway-anthropic` with an official Anthropic model ID such as
    `claude-opus-5-5`. The latter uses Anthropic's native protocol and the key
    registered on the Gateway. Changing to another Claude model only changes

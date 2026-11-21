@@ -63,7 +63,14 @@ export async function agentProviderKey(
   return typeof key === 'string' && key !== '' ? key : null;
 }
 
-/** Whether the provider can be reached: its key is set, or the AI binding exists for AI Gateway. */
+/**
+ * Whether the provider can be reached: its key is set, or the AI binding
+ * exists for AI Gateway. For Gateway access this checks only the binding, not
+ * that the named gateway exists in the account: a Worker whose gateway was
+ * never created passes, and its model calls fail. `daoyuan wiki status
+ * --target <t>` reads the environment's Wiki and Script Review gateways and
+ * is the readiness gate for them.
+ */
 export async function agentCredentialAvailable(
   env: AgentModelEnv,
   access: Pick<AgentModelAccess, 'keySecretPrefix'>,
