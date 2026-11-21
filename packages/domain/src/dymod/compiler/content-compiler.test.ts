@@ -1,3 +1,4 @@
+import { dymodEntryDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash } from 'node:crypto';
@@ -361,7 +362,7 @@ describe('dymod content compiler', () => {
       content.styles['assets/theme.css'] = `.snow { background: ${'url("./snow.webp"),'.repeat(300)}url("./missing.webp"); }`;
     }
     const native = submissionContentDataSchema.parse({
-      ...content, contentVersion: 2, openingPresets: {},
+      ...content, contentVersion: dymodTestContentVersion, openingPresets: {},
       ordering: { ...content.ordering, scriptOrder: [], openingPresetOrder: [] },
     });
     expect(checkDymodContentWriterLimits(native)).toBe('exceeded');
@@ -958,6 +959,23 @@ describe('dymod content compiler', () => {
       expect(v3.manifestVersion).toBe(3);
       expect(v3.files).toEqual(compiled.files);
     } else {
+      expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 2 }))
+        .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+    }
+  });
+
+  it('publishes each character opt-out verbatim and requires a reader of EC 3', () => {
+    for (const injection of [{ beautyRankings: false }, { automaticEncounters: false }]) {
+      const content = asEntryContentV2(createImagelessContent());
+      const entry = content.entries[characterEntryId];
+      if (entry?.type !== 'character') throw new Error('Expected a character');
+      entry.content.injection = injection;
+      const input = { submissionContent: content, verifiedPublicBlobs: [] };
+      const compiled = compileDymodContent(input);
+      expect(compiled.manifestPayloadSource).toMatchObject({ contentVersion: 3 });
+      const body: unknown = JSON.parse(fileSource(compiled, `characters/${characterEntryId}.json`));
+      expect(dymodEntryDocumentSchema('character', 3).parse(body)).toMatchObject({ injection });
+      expect(dymodEntryDocumentSchema('character', 2).safeParse(body).success).toBe(false);
       expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 2 }))
         .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
     }

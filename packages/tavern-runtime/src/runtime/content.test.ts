@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -98,7 +99,7 @@ describe('Workshop Tavern content runtime', () => {
     // uid 42 is 林雪, independent of the displayed entry name or trigger aliases.
     runtime.replaceContent([], workshopOrigin, [42]);
     await expect(runtime.characters.rand(seed)).resolves.toBe('林雪');
-    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    expect(await runtime.characters.randLegacy(seed)).toContain('林雪');
     runtime.replaceContent([], workshopOrigin, []);
     await expect(runtime.characters.rand(seed)).resolves.toBeNull();
 
@@ -119,11 +120,63 @@ describe('Workshop Tavern content runtime', () => {
     expect(characters.map(({ displayName }) => displayName)).toContain(await runtime.characters.rand(seed));
 
     runtime.replaceContent(characters.slice(1), workshopOrigin, []);
-    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    const partial = await runtime.characters.randLegacy(seed);
+    expect(partial?.filter((name) => name.startsWith('[RANDOM_'))).toHaveLength(1);
+    expect(partial).not.toContain(characters[0].displayName);
     expect(await runtime.characters.rand(seed)).not.toBe(characters[0].displayName);
     runtime.clear();
     await expect(runtime.characters.rand(seed)).resolves.toBeNull();
     await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+  });
+
+  it.each([[4, 0], [0, 4], [4, 2], [2, 4]])(
+    'fills %i encounter and %i ranking slots independently with one field missing',
+    async (encounters, rankings) => {
+      const runtime = createWorkshopContentRuntime();
+      const make = (count: number, pool: string, injection: { beautyRankings?: boolean; automaticEncounters?: boolean }) =>
+        Array.from({ length: count }, (_, index) => ({
+          ...installed(`${pool}${index}`, `${pool}${index}`), injection,
+        }));
+      const encounterOnly = make(encounters, 'Encounter', { beautyRankings: false });
+      const rankingOnly = make(rankings, 'Ranking', { automaticEncounters: false });
+      runtime.replaceContent([
+        ...encounterOnly, ...rankingOnly, ...make(1, 'Story', { beautyRankings: false, automaticEncounters: false }),
+      ], workshopOrigin, []);
+      const names = await runtime.characters.randLegacy(seed);
+      if (!names) throw new Error('Expected a partial selection');
+      for (const [offset, candidates] of [[0, encounterOnly], [4, rankingOnly]] as const) {
+        const group = names.slice(offset, offset + 4);
+        expect(group.filter((name) => !name.startsWith('[')).sort()).toEqual(candidates.map((c) => c.displayName).sort());
+        group.forEach((name, index) => {
+          if (name.startsWith('[')) expect(name).toBe(`[${WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[offset + index]!.slot}]`);
+        });
+      }
+    },
+  );
+
+  it.each([0, 4])('allows a legacy character with no switches into pool offset %i', async (offset) => {
+    const runtime = createWorkshopContentRuntime();
+    // Four entries only qualify for the opposite pool, leaving the legacy
+    // entry as the only eligible name in this one.
+    const injection = offset === 0 ? { automaticEncounters: false } : { beautyRankings: false };
+    runtime.replaceContent([installed('Legacy', 'old'), ...Array.from({ length: 4 }, (_, index) => ({
+      ...installed(`Peer ${index}`, `peer-${index}`), injection,
+    }))], workshopOrigin, []);
+    const selected = await runtime.characters.randLegacy(seed);
+    expect(selected?.slice(offset, offset + 4)).toContain('Legacy');
+  });
+
+  it('uses only eligible same-name sources for scan keys and activation evidence', async () => {
+    const runtime = createWorkshopContentRuntime();
+    const ranking = { ...installed('Shared', 'rank'), uid: 10, primaryKeys: ['Rank key'], injection: { automaticEncounters: false } };
+    const encounter = { ...installed('Shared', 'meet'), uid: 11, primaryKeys: ['Meet key'], injection: { beautyRankings: false } };
+    runtime.replaceContent([ranking, encounter], workshopOrigin, []);
+    const names = await runtime.characters.randLegacy(seed);
+    if (!names) throw new Error('Expected one selected slot');
+    const slot = names.indexOf('Shared');
+    const eligible = slot < 4 ? encounter : ranking;
+    expect(runtime.scanTerms(names, [0, 1, 2, 3, 4, 5, 6, 7], '5.4.2')).toEqual(['Shared', ...eligible.primaryKeys]);
+    expect(runtime.characterEntries(names).map(({ uid }) => uid)).toEqual([eligible.uid]);
   });
 
   it('preserves seeded character selections without SubtleCrypto', async () => {
@@ -436,22 +489,23 @@ describe('Workshop Tavern content runtime', () => {
 describe('Workshop Tavern scan terms', () => {
   // Authored keys of the 5.4.2 entries whose pool name is not one of their keys.
   it.each([
-    [151, '侯小妹', ['候小妹'], '候小妹'],
-    [290, '卡斯蒂利亚·哈布斯堡', ['卡斯蒂利亚_哈布斯堡'], '卡斯蒂利亚_哈布斯堡'],
+    [151, '侯小妹', ['候小妹'], '候小妹', 0],
+    [290, '卡斯蒂利亚·哈布斯堡', ['卡斯蒂利亚_哈布斯堡'], '卡斯蒂利亚_哈布斯堡', 1],
     // 万魂殿 and 聚魂瓶 key other entries; scanning them would activate those too.
-    [72, '噬魂', ['噬魂长老', '万魂殿长老', '《噬魂大法》', '聚魂瓶', '万魂殿'], '噬魂长老'],
-  ] as const)('scans an authored key of builtin uid %s next to its pool name', (uid, name, keys, key) => {
+    [72, '噬魂', ['噬魂长老', '万魂殿长老', '《噬魂大法》', '聚魂瓶', '万魂殿'], '噬魂长老', 1],
+  ] as const)('scans an authored key of builtin uid %s next to its pool name', (uid, name, keys, key, slot) => {
+    const names = Array<string>(slot + 1).fill(name);
     const runtime = createWorkshopContentRuntime();
 
     runtime.replaceContent([], workshopOrigin, [uid], new Map([[uid, keys]]));
-    expect(runtime.scanTerms([name])).toEqual([name, key]);
+    expect(runtime.scanTerms(names, [slot], '5.4.2')).toEqual([name, key]);
 
     // The keys follow the entry: a disabled entry or cleared content adds none.
     runtime.replaceContent([], workshopOrigin, [], new Map());
-    expect(runtime.scanTerms([name])).toEqual([name]);
+    expect(runtime.scanTerms(names, [slot], '5.4.2')).toEqual([name]);
     runtime.replaceContent([], workshopOrigin, [uid], new Map([[uid, keys]]));
     runtime.clear();
-    expect(runtime.scanTerms([name])).toEqual([name]);
+    expect(runtime.scanTerms(names, [slot], '5.4.2')).toEqual([name]);
   });
 
   it('scans only the name when it is one of its entry keys', () => {
@@ -461,7 +515,7 @@ describe('Workshop Tavern scan terms', () => {
 
     runtime.replaceContent([], workshopOrigin, [82], new Map([[82, keys]]));
 
-    expect(runtime.scanTerms(['苏媚'])).toEqual(['苏媚']);
+    expect(runtime.scanTerms(['苏媚'], [0], '5.4.2')).toEqual(['苏媚']);
   });
 
   it('scans an authored key of an installed Character whose keys omit its display name', () => {
@@ -479,7 +533,7 @@ describe('Workshop Tavern scan terms', () => {
 
     runtime.replaceContent([character, named, lore], workshopOrigin, [], new Map());
 
-    expect(runtime.scanTerms(['雪姬', '霜华'])).toEqual(['雪姬', '冰雪公主', '霜华']);
+    expect(runtime.scanTerms(['雪姬', '霜华'], [0, 1], '5.4.2')).toEqual(['雪姬', '冰雪公主', '霜华']);
     expect(runtime.characterEntries(['雪姬'])).toMatchObject([
       { displayName: '雪姬', worldbookName: character.worldbookName, uid: character.uid },
     ]);
@@ -498,6 +552,6 @@ describe('Workshop Tavern scan terms', () => {
 
     runtime.replaceContent([withPatterns, patternsOnly], workshopOrigin, [], new Map());
 
-    expect(runtime.scanTerms(['剑修', '剑修', '刀客'])).toEqual(['剑修', '问剑', '刀客']);
+    expect(runtime.scanTerms(['剑修', '剑修', '刀客'], [0, 1, 2], '5.4.2')).toEqual(['剑修', '问剑', '刀客']);
   });
 });

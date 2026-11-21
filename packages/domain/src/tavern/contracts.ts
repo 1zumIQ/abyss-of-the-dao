@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
+import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/modal/embed/protocol/theme';
@@ -811,6 +812,20 @@ export const workshopTavernInstallationSummarySchemaV2 =
           .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
       }),
     ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  });
+
+/** Ledger v4 records the signed switches only on Character inventory entries. */
+const [ledgerWorldbook, ledgerCharacter, ledgerRegex] = workshopTavernLedgerInventoryEntrySchemaV1.options;
+export const workshopTavernInstallationSummarySchemaV3 =
+  workshopTavernInstallationSummarySchemaV2.extend({
+    packages: z.array(workshopTavernInstallationSummarySchemaV2.shape.packages.element.extend({
+      entries: z.array(z.discriminatedUnion('kind', [
+        ledgerWorldbook,
+        ledgerCharacter.extend({ injection: characterInjectionSchema.optional() }),
+        ledgerRegex,
+        workshopTavernScriptLedgerInventoryEntrySchemaV1,
+      ])).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   });
 
 export const workshopTavernCapturedInstallationSummarySchemaV2 =
