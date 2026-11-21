@@ -15,7 +15,8 @@ import {
   createConsoleHostFailureReporter, createHostOperationScope, readAbortReason, readHostFailureReason, readHostOperationEnding,
   waitForHostState, type HostFailureReporter, type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
-import { createOpeningDraftStore, type OpeningDraftStore } from '../persistence/chat-draft';
+import { createOpeningDraftStore, OpeningStorageError, openingDraftKey, type OpeningDraftStore } from '../persistence/chat-draft';
+import { createOpeningRecoveryStore } from '../persistence/opening-recovery';
 import { CreatorError, type CreatorMessage } from '../i18n';
 import { creatorFailureOf, isCreatorOutcome, isReportableCreatorFailure, recordCreatorFailureTrace, type CreatorFeedback } from '../diagnostics';
 import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
@@ -193,7 +194,7 @@ export function createCharacterCreatorHost(frameWindow: Window) {
   return createCharacterCreatorSession(createTavernOpeningAdapter(frameWindow), frameWindow);
 }
 
-export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, frameWindow: Window) {
+export async function createCharacterCreatorSession(adapter: TavernOpeningAdapter, frameWindow: Window) {
   const listeners = new Set<(event: HostEvent) => void>();
   // A chat change invalidates the session; pagehide and dispose end it.
   const session = createHostOperationScope({ operation: 'creator session' });
@@ -202,8 +203,12 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   // Invalidation and conflicts outlast their event, so a later subscriber sees them.
   const sticky = new Map<StickyHostEvent['type'], StickyHostEvent>();
   let store: OpeningDraftStore | null = null;
+  let recovery: ReturnType<typeof createOpeningRecoveryStore> | null = null;
+  let recoveryLoaded = false;
+  let legacyPending = false;
   let target: OpeningTarget | null = null;
   let initialError: CreatorFeedback | null = null;
+  let initialSaveError: CreatorFeedback | null = null;
   let initialDraft: OpeningChatDraft | null = null;
   let currentDraft: OpeningChatDraft | null = null;
   let preparing: OpeningTarget | OpeningTwoPending | null = null;
@@ -214,8 +219,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   };
   try {
     target = adapter.identifyTarget();
-    store = createOpeningDraftStore(adapter.sourceWindow.localStorage, target);
-    initialDraft = store.load(); currentDraft = initialDraft;
+    recovery = createOpeningRecoveryStore(adapter.sourceWindow, openingDraftKey(target));
   } catch (error) {
     initialError = creatorFailureOf(error, 'Could not read current chat messages. Save the chat, refresh, and retry.',
       { operation: 'load-draft', outcome: 'draft-unchanged', subject: { coreVersion: target?.coreVersion } });
@@ -237,11 +241,12 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     session.end('session-invalid');
     emit({ type: 'target-changed', message: { key: 'The current chat changed. Reopen the creator in the new chat.' } });
   });
+  const reportStorageConflict = () => {
+    draftEpoch.end('superseded');
+    emit({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
+  };
   const onStorage = (event: StorageEvent) => {
-    if (event.key === store?.key && store.hasExternalChange()) {
-      draftEpoch.end('superseded');
-      emit({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
-    }
+    if (event.key === store?.key && store.hasExternalChange()) reportStorageConflict();
   };
   // The shared storage owner does not receive events for its own writes.
   frameWindow.addEventListener('storage', onStorage);
@@ -249,6 +254,32 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   const onPageHide = () => session.end('disposed');
   frameWindow.addEventListener('pagehide', onPageHide, { once: true });
   session.defer(() => frameWindow.removeEventListener('pagehide', onPageHide));
+
+  const loadDraft = async () => {
+    if (!target || !recovery) return null;
+    // Read recovery first so a reset of the local draft cannot discard an
+    // incomplete opening. Ordinary draft access can fail independently.
+    recoveryLoaded = false;
+    const savedRecovery = await recovery.load();
+    recoveryLoaded = true;
+    let local: OpeningChatDraft | null = null;
+    try {
+      store ??= createOpeningDraftStore(adapter.sourceWindow.localStorage, target);
+      local = store.load();
+      initialSaveError = null;
+    } catch (error) {
+      if (store && !(error instanceof OpeningStorageError && error.code === 'unavailable')) throw error;
+      initialSaveError = creatorFailureOf(error, 'The draft is not saved. Export a backup.',
+        { operation: 'load-draft', outcome: 'draft-unchanged', subject: { coreVersion: target.coreVersion } });
+    }
+    legacyPending = Boolean(local?.pending);
+    return savedRecovery ? { ...savedRecovery, values: savedRecovery.pending.values } : local;
+  };
+  try { initialDraft = await loadDraft(); currentDraft = initialDraft; }
+  catch (error) {
+    initialError = creatorFailureOf(error, 'Could not read current chat messages. Save the chat, refresh, and retry.',
+      { operation: 'load-draft', outcome: 'draft-unchanged', subject: { coreVersion: target?.coreVersion } });
+  }
 
   /** Stops an ended opening, a changed chat, and a target that no longer matches what this opening prepared. */
   const assertActive = (scope: HostOperationScope) => { scope.throwIfEnded(); assertCurrent(); };
@@ -270,10 +301,21 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     const value = await run();
     check(scope); return value;
   };
-  const save = (draft: OpeningChatDraft) => {
+  const assertDraftCurrent = () => {
     assertCurrent();
-    if (!store || initialError) throw new CreatorError(initialError?.key ?? 'Cannot save without a reliable chat identity.', initialError?.params);
-    store.save(draft); currentDraft = draft;
+    try {
+      if (store?.hasExternalChange()) throw new OpeningStorageError('conflict', 'Another window changed the draft. Reload to continue.');
+    } catch (error) {
+      if (!(error instanceof OpeningStorageError && error.code === 'unavailable') || legacyPending) throw error;
+    }
+  };
+  const saveRecovery = async (scope: HostOperationScope, pending: OpeningPending, step: number) => {
+    scope.throwIfEnded();
+    assertDraftCurrent();
+    await recovery!.save({ step, pending });
+    currentDraft = { values: pending.values, step, pending };
+    assertActive(scope);
+    assertDraftCurrent();
   };
   /**
    * Runs one opening action as its own operation, so its failure reports once
@@ -292,14 +334,15 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         if (!isCreatorOutcome(error)) failure = readAbortReason(scope.signal);
       } else scope.fail(error);
       recordCreatorFailureTrace(failure, scope.traceId);
+      if (failure instanceof OpeningStorageError && failure.code === 'conflict') reportStorageConflict();
       throw failure;
     } finally { preparing = null; }
   };
   /** One opening action per chat across every Tavern frame; writes it submitted keep the chat until they settle. */
   const single = (operation: string, work: (scope: HostOperationScope) => Promise<void>): Promise<void> => {
-    if (!store) return Promise.reject(new CreatorError(initialError?.key ?? 'Cannot start without a reliable chat identity.', initialError?.params));
+    if (!target || initialError) return Promise.reject(new CreatorError(initialError?.key ?? 'Cannot start without a reliable chat identity.', initialError?.params));
     const scope = createHostOperationScope({ operation, reporter, signal: draftEpoch.signal });
-    return adapter.exclusive(scope, store.key, () => run(scope, work));
+    return adapter.exclusive(scope, openingDraftKey(target), () => run(scope, work));
   };
   const requireBaseline = (pending: OpeningPending, capture: OpeningCapture) => {
     const fields = openingConflicts(capture, pending.target, pending);
@@ -330,7 +373,16 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     }
   };
   const finish = async (scope: HostOperationScope, pending: OpeningPending, reload = true) => {
-    save({ values: pending.values, step: currentDraft?.step ?? 4, pending: null });
+    assertDraftCurrent();
+    const draft = { values: pending.values, step: currentDraft?.step ?? 4, pending: null };
+    // Clear the historical pending value first so it cannot reappear after the
+    // IndexedDB checkpoint is deleted. Keep the user's editable draft.
+    if (legacyPending) {
+      store!.save(draft);
+      legacyPending = false;
+    }
+    await recovery!.clear();
+    currentDraft = draft;
     preGenerationMetadata = null;
     try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? []); }
     catch { console.warn('The opening was saved; these fields were not written to MVU:', pending.mvu?.skipped ?? []); }
@@ -373,7 +425,6 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   };
   const commitSingle = async (scope: HostOperationScope, pending: OpeningSinglePending) => {
     preparing = null;
-    if (!jsonEqual(pending.target, target)) throw new CreatorError('The pending record belongs to another chat. Preserve its original content for investigation.');
     let server = await checked(scope, () => adapter.readChat(scope, pending.target));
     // The marker was saved together with this attempt's first turn and MVU.
     // Once present in the persisted target, never initialize it again: native
@@ -418,7 +469,6 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   const commitTwo = async (scope: HostOperationScope, initial: OpeningTwoPending) => {
     let pending = initial;
     preparing = null;
-    if (!jsonEqual(pending.target, target)) throw new CreatorError('The pending record belongs to another chat. Preserve its original content for investigation.');
     let server = await checked(scope, () => adapter.readChat(scope, pending.target));
     if (hasOwnCompletion(server.message, pending)) {
       await maintainBook(scope, pending.worldbookName, undefined, false);
@@ -456,10 +506,11 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       const textIssues = validateOpeningFirstText(firstText, pending.values.opening.kind);
       if (textIssues.length) throw new OpeningRuleError(textIssues[0]!);
       pending = { ...pending, firstText };
+      // Keep the returned story in memory if its checkpoint cannot commit.
+      const step = currentDraft?.step ?? 4;
+      currentDraft = { values: pending.values, step, pending };
+      await saveRecovery(scope, pending, step);
     }
-    // Retain this draft if saving fails; resume persists it before appending.
-    currentDraft = { values: pending.values, step: currentDraft?.step ?? 4, pending };
-    save(currentDraft);
     preparing = pending;
     // Only native message creation emits the receive event that MVU owns. Never
     // recreate or replay it when an interrupted request already left this reply.
@@ -532,10 +583,14 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     await maintainBook(scope, pending.worldbookName, actual);
     await finish(scope, pending);
   };
-  const commit = (scope: HostOperationScope, pending: OpeningPending) => pending.layout === 'two-message' ? commitTwo(scope, pending) : commitSingle(scope, pending);
+  const commit = async (scope: HostOperationScope, pending: OpeningPending, step: number) => {
+    if (!jsonEqual(pending.target, target)) throw new CreatorError('The pending record belongs to another chat. Preserve its original content for investigation.');
+    await saveRecovery(scope, pending, step);
+    await (pending.layout === 'two-message' ? commitTwo(scope, pending) : commitSingle(scope, pending));
+  };
 
   return {
-    target, initialDraft, initialError,
+    target, initialDraft, initialError, initialSaveError,
     /**
      * Best-effort upkeep of a completed opening before the UI mounts. It never
      * rejects: the session keeps any invalidation or conflict it waited through.
@@ -552,16 +607,18 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     isCurrent,
     saveDraft(values: OpeningDraft, step: number): void {
       if (currentDraft?.pending) throw new CreatorError('An opening is pending. Complete the same first turn first.');
-      save({ values: openingDraftSchema.parse(values), step, pending: null });
+      assertCurrent();
+      if (!store || initialError) throw new CreatorError(initialError?.key ?? initialSaveError?.key ?? 'Cannot save without a reliable chat identity.');
+      store.save({ values: openingDraftSchema.parse(values), step, pending: null });
     },
     start(values: OpeningDraft, step: number): Promise<void> {
       return single('opening start', async (scope) => {
-        if (currentDraft?.pending) return commit(scope, currentDraft.pending);
+        if (currentDraft?.pending) return commit(scope, currentDraft.pending, currentDraft.step);
         preGenerationMetadata = null;
         const frozen = openingDraftSchema.parse(values);
         const issues = [...validateOpeningStart(frozen), ...validateOpeningRandomState(target?.coreVersion ?? '', frozen)];
         if (issues.length) throw new OpeningRuleError(issues[0]!.code);
-        save({ values: frozen, step, pending: null });
+        assertDraftCurrent();
         const baseline = adapter.capture();
         preparing = baseline.target;
         const server = await checked(scope, () => adapter.readChat(scope, baseline.target));
@@ -585,13 +642,12 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
           baseline: { message: baseline.message, worldbookName: baseline.worldbookName }, values: frozen,
           firstText: frozen.opening.kind === 'fixed' ? frozen.opening.text : null,
           setupText, settingEntries, mvu, worldbookName: `道渊开局 · ${attemptId}` });
-        save({ values: frozen, step, pending });
-        await commit(scope, pending);
+        await commit(scope, pending, step);
       });
     },
     resume: (): Promise<void> => single('opening resume', async (scope) => {
       if (!currentDraft?.pending) throw new CreatorError('The current chat has no pending opening.');
-      await commit(scope, currentDraft.pending);
+      await commit(scope, currentDraft.pending, currentDraft.step);
     }),
     retryWithNewWorldbook: (): Promise<void> => single('opening retry', async (scope) => {
       const old = currentDraft?.pending;
@@ -608,18 +664,18 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       }
       const attemptId = uuidv4();
       const next = openingPendingSchema.parse({ ...old, attemptId, worldbookName: `道渊开局 · ${attemptId}` });
-      save({ values: next.values, step: currentDraft?.step ?? 4, pending: next });
-      await commit(scope, next);
+      await commit(scope, next, currentDraft?.step ?? 4);
     }),
     pending: () => currentDraft?.pending ? structuredClone(currentDraft.pending) : null,
-    rawDraft: () => store?.raw() ?? null,
+    rawDraft: () => recovery?.raw() ?? store?.raw() ?? null,
     resetDraft: () => {
       assertCurrent();
-      if (currentDraft?.pending) throw new CreatorError('An opening is pending. Continue submitting it and retain the recovery record.');
+      if (!recoveryLoaded) throw new CreatorError('Could not read opening recovery in this browser. Reload and retry.');
+      if (currentDraft?.pending || recovery?.raw()) throw new CreatorError('An opening is pending. Continue submitting it and retain the recovery record.');
       store?.reset(); initialError = null; currentDraft = null;
     },
-    reloadDraft: () => {
-      currentDraft = store?.load() ?? null; preGenerationMetadata = null; initialError = null;
+    reloadDraft: async () => {
+      currentDraft = await loadDraft(); preGenerationMetadata = null; initialError = null;
       sticky.delete('storage-conflict');
       if (draftEpoch.ended && !session.ended) draftEpoch = session.child('draft epoch');
       return currentDraft;
@@ -634,4 +690,4 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     dispose: () => { session.end('disposed'); listeners.clear(); },
   };
 }
-export type CharacterCreatorHost = ReturnType<typeof createCharacterCreatorSession>;
+export type CharacterCreatorHost = Awaited<ReturnType<typeof createCharacterCreatorSession>>;
