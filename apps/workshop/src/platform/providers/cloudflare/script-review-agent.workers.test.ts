@@ -1,12 +1,10 @@
-import { readFile } from 'node:fs/promises';
-
-import { parse as parseJsonc } from 'jsonc-parser';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
 
+import { expectedAgentGateways } from '../../../../tooling/testing/agent-gateways';
 import { WorkshopScriptReviewAgent } from './script-review-agent';
 
 const mocks = vi.hoisted(() => ({ model: vi.fn(), report: vi.fn() }));
@@ -80,21 +78,7 @@ it('prepares from the review SDK in the private bucket, in the attempt\'s Script
   expect(sandbox.startCheckout).toHaveBeenCalledWith(expect.objectContaining({ archiveKey: `${sdkPrefix}sdk.tar.gz` }));
 });
 
-/**
- * Each environment's Workshop Worker as `wrangler.jsonc` names it. Its AI
- * Gateways are `<worker>-wiki` and `<worker>-script-review`: `daoyuan wiki
- * status` reads the gateways by these IDs.
- */
-async function workerNames(): Promise<Record<'production' | 'preview' | 'development', string>> {
-  const wrangler = parseJsonc(await readFile(new URL('../../../../wrangler.jsonc', import.meta.url), 'utf8')) as {
-    name: string;
-    env: Record<'production' | 'preview', { name: string }>;
-  };
-  return { production: wrangler.env.production.name, preview: wrangler.env.preview.name, development: wrangler.name };
-}
-
 it('reaches its model with Script Review\'s key secrets and gateways, and names itself in traces', async () => {
-  const workers = await workerNames();
   const { agent } = workerAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
   await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
@@ -107,11 +91,7 @@ it('reaches its model with Script Review\'s key secrets and gateways, and names 
     {
       agent: 'Script Review Agent',
       keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
-      gateways: {
-        production: `${workers.production}-script-review`,
-        preview: `${workers.preview}-script-review`,
-        development: `${workers.development}-script-review`,
-      },
+      gateways: await expectedAgentGateways('script-review'),
     },
     settings,
     { attemptId },

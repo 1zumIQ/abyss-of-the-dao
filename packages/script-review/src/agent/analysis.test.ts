@@ -99,7 +99,13 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
   const outcome = { attemptId, status: 'failed' };
   const output = z.object({ reviewed: z.boolean() });
   mocks.analyse.mockImplementation(async (_run: unknown, step: ScriptReviewWorkflowStep) => {
-    await expect(step.do('start analysis', policy, async () => 'started')).resolves.toBe('started');
+    // The second step must be able to run before the first one has finished.
+    let finishFirst!: (value: string) => void;
+    const pending = new Promise<string>((resolve) => { finishFirst = resolve; });
+    const first = step.do('first', policy, () => pending);
+    await expect(step.do('second', policy, async () => 'second result')).resolves.toBe('second result');
+    finishFirst('first result');
+    await expect(first).resolves.toBe('first result');
     await expect(step.prompt('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' }))
       .resolves.toEqual({ reviewed: true });
     return outcome;
@@ -109,29 +115,8 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
   await expect(createScriptReviewAgentAnalysis(createRuntime().runtime)(run, step as unknown as ThinkWorkflowStep))
     .resolves.toBe(outcome);
   expect(mocks.analyse).toHaveBeenCalledExactlyOnceWith(run, expect.anything());
-  expect(step.do).toHaveBeenCalledExactlyOnceWith('start analysis', policy, expect.any(Function));
+  expect(step.do.mock.calls.map(([name, config]) => [name, config])).toEqual([['first', policy], ['second', policy]]);
   expect(step.prompt).toHaveBeenCalledExactlyOnceWith('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' });
-});
-
-it('runs concurrent steps on the runtime step at once, as the classification pool issues them', async () => {
-  let inFlight = 0;
-  let peak = 0;
-  mocks.analyse.mockImplementation(async (_run: unknown, step: ScriptReviewWorkflowStep) => {
-    const classify = (index: number) => step.do(`classify risk ${index}`, policy, async () => {
-      inFlight += 1;
-      peak = Math.max(peak, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 1));
-      inFlight -= 1;
-      return index;
-    });
-    await expect(Promise.all([0, 1, 2, 3].map(classify))).resolves.toEqual([0, 1, 2, 3]);
-    return { attemptId, status: 'completed' };
-  });
-  const step = createStep();
-
-  await createScriptReviewAgentAnalysis(createRuntime().runtime)(run, step as unknown as ThinkWorkflowStep);
-  expect(peak).toBe(4);
-  expect(step.do).toHaveBeenCalledTimes(4);
 });
 
 it('records the configured tools and models, and releases the attempt\'s Agent', async () => {
