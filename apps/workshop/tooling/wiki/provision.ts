@@ -26,6 +26,7 @@ import { exportWikiBuiltinReferences } from './export-references';
 import { publishWikiSdkWithWrangler } from './publish-wiki-sdk';
 
 const bindingsSchema = z.looseObject({
+  name: z.string().min(1).optional(),
   kv_namespaces: z.array(z.looseObject({ binding: z.string(), id: z.string().min(1).optional() })).optional(),
   workflows: z.array(z.looseObject({ binding: z.string(), name: z.string().min(1) })).optional(),
 });
@@ -34,8 +35,8 @@ const wranglerSchema = z.looseObject({
 });
 
 /**
- * The target's Dataset namespace and publication Workflow, as
- * `apps/workshop/wrangler.jsonc` binds them for that environment.
+ * The target's Workshop Worker, Dataset namespace and publication Workflow,
+ * as `apps/workshop/wrangler.jsonc` names and binds them for that environment.
  */
 export async function readWikiPublicationDestination(
   workspaceRoot: string,
@@ -51,13 +52,17 @@ export async function readWikiPublicationDestination(
   const parsed = wranglerSchema.safeParse(source);
   if (errors.length > 0 || !parsed.success) throw failed('apps/workshop/wrangler.jsonc is invalid');
   const bindings = parsed.data.env[target];
+  const workerName = bindings.name;
   const namespaceId = bindings.kv_namespaces?.find(({ binding }) => binding === 'WIKI_DATASETS')?.id;
   const workflowName = bindings.workflows?.find(({ binding }) => binding === 'WIKI_PUBLICATION_WORKFLOW')?.name;
+  if (workerName === undefined) {
+    throw blocked(`The Workshop Worker is not configured for ${target}: apps/workshop/wrangler.jsonc env.${target} has no name`);
+  }
   if (namespaceId === undefined || workflowName === undefined) {
     throw blocked(`Wiki Datasets are not configured for ${target}: apps/workshop/wrangler.jsonc env.${target} `
       + `binds no ${namespaceId === undefined ? 'WIKI_DATASETS namespace ID' : 'WIKI_PUBLICATION_WORKFLOW'}`);
   }
-  return { namespaceId, workflowName };
+  return { workerName, namespaceId, workflowName };
 }
 
 type WikiDatabase = Readonly<{ environment: NodeJS.ProcessEnv }>;
