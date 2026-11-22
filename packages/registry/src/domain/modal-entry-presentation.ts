@@ -52,11 +52,9 @@ export function projectWorkshopModalAsset(
       { width: asset.width, height: asset.height },
     ]),
   );
-  let matchedDimensions = false;
   const images = entry.content.images.map((image) => {
     const dimensions = dimensionsByUrl.get(image.url);
     if (!dimensions) return image;
-    matchedDimensions = true;
     return { ...image, ...dimensions };
   });
 
@@ -66,8 +64,6 @@ export function projectWorkshopModalAsset(
     version,
     entryId,
     entryType: entry.type,
-    document: matchedDimensions
-      ? { ...entry.content, images }
-      : entry.content,
+    document: { displayName: entry.content.displayName, worldbook: entry.content.worldbook, images },
   });
 }
