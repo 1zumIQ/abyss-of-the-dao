@@ -149,12 +149,15 @@ Secrets belong to the owning provider or ignored local files.
 | Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
 | Historical Vercel `WORKSHOP_ZONE_ORIGIN` | `https://preview.workshop.example.com` | `https://workshop.daoyuan.mayuworld.com` |
 | Scripts public/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Wiki/Scripts asset upstream | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+| Historical Vercel Scripts asset upstream | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+| Scripts CDN | `https://cdn.daoyuan.mayuworld.com/scripts/preview/` | `https://cdn.daoyuan.mayuworld.com/scripts/prod/` |
 
 Cloudflare Production ingress routes `/workshop*` directly to Workshop. Wiki has
 no Production `WORKSHOP_ZONE_ORIGIN`; that variable is for loopback composition
-and historical Vercel. Enable/configure `SCRIPTS_ZONE_ORIGIN` only when proxying
-Scripts. Each deployed Workshop/Scripts unit enables its own flag.
+and historical Vercel. Wiki on Cloudflare composes Scripts the same way: only a
+loopback `SCRIPTS_ZONE_ORIGIN` in local development, so deployed Wikis serve no
+Scripts paths and published scripts load from the Scripts CDN. Each deployed
+Workshop/Scripts unit enables its own flag.
 
 ## Builds and validation
 
