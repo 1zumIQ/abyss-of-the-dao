@@ -267,10 +267,8 @@ stylesheets, the launcher, `e2e/` and `playwright.config.ts`, so an unchanged
 branch replays it from cache. Arguments after the command reach Playwright.
 The task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
-The Wiki's development start rewrites the committed modal manifest for the
-suite's image origin, and the suite restores it on shutdown. Turbo hashes
-inputs before the task runs and the task caches no outputs, so the rewrite
-never reaches a cache key.
+The local suite includes development environment files in its cache key. Its Wiki
+generates and serves the fixture's modal manifest from the ignored `apps/wiki/.tmp/` directory.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator

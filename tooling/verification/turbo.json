@@ -132,7 +132,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
-        "!$TURBO_ROOT$/apps/workshop/.tmp/**",
+        "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"
@@ -183,7 +183,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
-        "!$TURBO_ROOT$/apps/workshop/.tmp/**",
+        "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/tooling/codex/**"
       ]
@@ -231,7 +231,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
-        "!$TURBO_ROOT$/apps/workshop/.tmp/**",
+        "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
@@ -71,7 +72,12 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: cloudflareProviderAliases,
+    alias: {
+      ...cloudflareProviderAliases,
+      ...(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST ? {
+        '@/features/modal/assets/generated/manifest': fileURLToPath(new URL(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST, import.meta.url)),
+      } : {}),
+    },
   },
   plugins: [
     notificationDevelopmentSockets(process.env),
