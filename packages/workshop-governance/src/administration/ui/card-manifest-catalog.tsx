@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from './card-manifest-messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';

@@ -1,7 +1,8 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { selectMessage } from '@daoyuan/i18n/core';
-import { messages } from '../messages';
+import { messages } from '../work-messages';
+import { messages as sharedMessages } from '../shared-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { BookOpen, Eye, EyeOff, Layers, RotateCcw } from 'lucide-react';
@@ -79,6 +80,7 @@ export function PackageModerationAction({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   const { action, nextAvailability } = packageModerationTransition(availability);
   const unlisting = action === 'soft-delete';
   const reasonId = `package-reason-${packageRecordId}`;
@@ -175,7 +177,7 @@ export function PackageModerationAction({
         onSubmit={(event) => { void submit(event); }}
         open={open}
         pending={pending}
-        pendingLabel={translateCopy("packagemoderationaction.submitting")}
+        pendingLabel={sharedCopy("packagemoderationaction.submitting")}
         reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}
         reasonId={reasonId}
         reasonLabel={unlisting ? translateCopy("packagemoderationaction.unlistingReason") : translateCopy("packagemoderationaction.restorationReason")}

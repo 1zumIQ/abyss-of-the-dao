@@ -8,11 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import type { WorkshopPackageGovernanceReadModelV1 } from '@daoyuan/workshop-governance/moderation/domain';
 
-import { messages } from './messages';
+import { messages } from './work-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { PackageGovernance } from './package-governance';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
@@ -111,7 +114,7 @@ describe('PackageGovernance table', () => {
 
     const [mod] = tableRows();
     expect(within(mod!).getAllByRole('cell').slice(1, 5).map((cell) => cell.textContent))
-      .toEqual(['v0.9.4', '12', 'Mar 18, 2026', t('available')]);
+      .toEqual(['v0.9.4', '12', 'Mar 18, 2026', tShared('available')]);
   });
 
   it('names an official DLC without a publisher and shows it unlisted', () => {
@@ -120,7 +123,7 @@ describe('PackageGovernance table', () => {
     const [, dlc] = tableRows();
     const cells = within(dlc!).getAllByRole('cell');
     expect(within(cells[0]!).getByText(t('packagegovernance.officialDlc'))).toBeInTheDocument();
-    expect(within(cells[4]!).getByText(t('unlisted'))).toBeInTheDocument();
+    expect(within(cells[4]!).getByText(tShared('unlisted'))).toBeInTheDocument();
   });
 
   it('sorts by first publication, newest first, and counts the works shown', () => {
@@ -128,7 +131,7 @@ describe('PackageGovernance table', () => {
 
     expect(screen.getByRole('columnheader', { name: t('packagegovernance.firstPublished') }))
       .toHaveAttribute('aria-sort', 'descending');
-    expect(screen.getByRole('status')).toHaveTextContent(t('administrationlist.shown', { count: 2 }));
+    expect(screen.getByRole('status')).toHaveTextContent(tShared('administrationlist.shown', { count: 2 }));
   });
 
   it('pauses the row menus while the data is stale', () => {
@@ -144,16 +147,16 @@ describe('PackageGovernance stacked rows', () => {
   it('shows the same works as stacked rows that open each work', () => {
     renderWorks();
 
-    const rows = within(screen.getByRole('list', { name: t('packagegovernance.works') })).getAllByRole('link');
+    const rows = within(screen.getByRole('list', { name: tShared('packagegovernance.works') })).getAllByRole('link');
     expect(rows.map((row) => row.getAttribute('href'))).toEqual([
       `/workshop/admin/packages/${modRecordId}`,
       `/workshop/admin/packages/${dlcRecordId}`,
     ]);
-    expect(within(rows[0]!).getByText(t('packagegovernance.contextWithVersion', {
+    expect(within(rows[0]!).getByText(tShared('packagegovernance.contextWithVersion', {
       context: modContext,
       version: '0.9.4',
     }))).toBeInTheDocument();
-    expect(within(rows[1]!).getByText(t('unlisted'))).toBeInTheDocument();
+    expect(within(rows[1]!).getByText(tShared('unlisted'))).toBeInTheDocument();
   });
 });
 
@@ -172,15 +175,15 @@ describe('PackageGovernance filters', () => {
     const type = screen.getByRole('group', { name: t('packagegovernance.type') });
     expect(within(type).getByRole('link', { name: t('packagegovernance.all') }))
       .toHaveAttribute('aria-current', 'page');
-    expect(within(type).getByRole('link', { name: t('packagegovernance.dlc') }))
+    expect(within(type).getByRole('link', { name: tShared('packagegovernance.dlc') }))
       .toHaveAttribute('href', '/workshop/admin/packages?q=%E9%9B%AA&packageType=dlc&deletion=deleted');
   });
 
   it('links each status with the search kept, from the first page', () => {
     renderWorks({ query: onSecondPage });
 
-    const status = screen.getByRole('group', { name: t('packagegovernance.status') });
-    expect(within(status).getByRole('link', { name: t('unlisted') })).toHaveAttribute('aria-current', 'page');
+    const status = screen.getByRole('group', { name: tShared('packagegovernance.status') });
+    expect(within(status).getByRole('link', { name: tShared('unlisted') })).toHaveAttribute('aria-current', 'page');
     // Phones name the option "Any status"; both names render and CSS shows one.
     expect(within(status).getByRole('link', { name: new RegExp(`^${t('packagegovernance.all')}`, 'u') }))
       .toHaveAttribute('href', '/workshop/admin/packages?q=%E9%9B%AA');
@@ -192,7 +195,7 @@ describe('PackageGovernance row menu', () => {
     renderWorks();
 
     const menu = await openMenu('青云宗扩展');
-    expect(within(menu).getByRole('menuitem', { name: t('packagegovernance.versions') }))
+    expect(within(menu).getByRole('menuitem', { name: tShared('packagegovernance.versions') }))
       .toHaveAttribute('href', `/workshop/admin/packages/${modRecordId}`);
     expect(within(menu).getByRole('menuitem', { name: t('packagegovernance.wikiEntries') }))
       .toHaveAttribute('href', `/workshop/admin/packages/${modRecordId}/wiki`);
@@ -223,7 +226,7 @@ describe('PackageGovernance row menu', () => {
     expect(dialog).toHaveAccessibleName(t('packagemoderationaction.unlistPackage', { value1: '青云宗扩展' }));
     expect(within(dialog).getByText(t('moderationtarget.workContext', {
       owner: t('moderationtarget.byPublisher', { name: '清风' }),
-      type: t('packagegovernance.mod'),
+      type: tShared('packagegovernance.mod'),
       version: '0.9.4',
       versions: t('moderationtarget.versionCount', { count: 12 }),
     }))).toBeVisible();
@@ -261,11 +264,11 @@ describe('PackageGovernance empty results', () => {
   it('asks to change the search or filters when nothing matches', () => {
     renderWorks({ packages: { items: [], nextCursor: null } });
 
-    expect(screen.getByRole('status')).toHaveTextContent(t('administrationlist.shown', { count: 0 }));
+    expect(screen.getByRole('status')).toHaveTextContent(tShared('administrationlist.shown', { count: 0 }));
     expect(screen.getByText(t('packagegovernance.noMatchingWorks'))).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
     // Nothing narrows an unfiltered list, so there is nothing to clear.
-    expect(screen.queryByRole('link', { name: t('administrationlist.clearFilters') })).toBeNull();
+    expect(screen.queryByRole('link', { name: tShared('administrationlist.clearFilters') })).toBeNull();
   });
 
   it('clears the search and filters of an empty filtered list in one click', () => {
@@ -274,7 +277,7 @@ describe('PackageGovernance empty results', () => {
       query: { deletion: 'deleted', packageType: 'mod', search: '雷' },
     });
 
-    expect(screen.getByRole('link', { name: t('administrationlist.clearFilters') }))
+    expect(screen.getByRole('link', { name: tShared('administrationlist.clearFilters') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
   });
 });

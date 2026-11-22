@@ -7,11 +7,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublisherListReadModelV1 } from '@daoyuan/workshop-governance/identity/domain';
 
-import { messages } from './messages';
+import { messages } from './publisher-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { PublisherList } from './publisher-list';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -55,7 +58,7 @@ describe('PublisherList', () => {
     render(<PublisherList publishers={publishers} query={firstPage} search={search} />);
 
     expect(screen.getByRole('searchbox', { name: 'Search publishers' })).toHaveValue('sn');
-    expect(screen.getByRole('status')).toHaveTextContent(t('administrationlist.shown', { count: 1 }));
+    expect(screen.getByRole('status')).toHaveTextContent(tShared('administrationlist.shown', { count: 1 }));
   });
 
   it('shows each publisher as one table row that links to its detail', () => {
@@ -97,9 +100,9 @@ describe('PublisherList', () => {
   it('asks to change the search or filters when nothing matches', () => {
     render(<PublisherList publishers={{ items: [], nextCursor: null }} query={{ ...firstPage, search: 'nobody' }} search={search} />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(t('administrationlist.shown', { count: 0 }));
+    expect(screen.getByRole('status')).toHaveTextContent(tShared('administrationlist.shown', { count: 0 }));
     expect(screen.getByText(t('publisherlist.changeTheSearchAccountStatusOrRole'))).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: t('administrationlist.clearFilters') }))
+    expect(screen.getByRole('link', { name: tShared('administrationlist.clearFilters') }))
       .toHaveAttribute('href', '/workshop/admin/publishers');
   });
 });

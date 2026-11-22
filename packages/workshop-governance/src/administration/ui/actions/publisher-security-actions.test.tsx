@@ -7,14 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublisherDetailReadModelV1 } from '@daoyuan/workshop-governance/identity/domain';
 
-import { messages } from '../messages';
+import { messages } from '../publisher-messages';
+import { messages as sharedMessages } from '../shared-messages';
 import { PublisherAccountMenu } from './publisher-security-actions';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 const MANAGE_ACCOUNT = t('publisheraccountmenu.manageAccount');
 const REASON = t('publishersecurityactionsform.reason');
-const EFFECTS = t('moderationreasondialog.effects');
+const EFFECTS = tShared('moderationreasondialog.effects');
 const BAN_DIALOG = t('operationpolicy.banPublisher', { name: 'Snow' });
 /** The confirm button names its target: "Confirm ban Snow". */
 const CONFIRM_BAN = `${t('operationpolicy.confirmBan')} Snow`;
@@ -144,7 +147,7 @@ describe('PublisherAccountMenu', () => {
     const trigger = await prepare();
 
     fireEvent.click(within(screen.getByRole('dialog', { name: BAN_DIALOG }))
-      .getByRole('button', { name: t('moderationreasondialog.cancel') }));
+      .getByRole('button', { name: tShared('moderationreasondialog.cancel') }));
 
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(sent).toHaveLength(0);

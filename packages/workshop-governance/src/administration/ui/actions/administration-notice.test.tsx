@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 import { selectMessage, translate } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { messages } from '../messages';
+import { messages as cleanupMessages } from '../cleanup-messages';
+import { messages as publisherMessages } from '../publisher-messages';
+import { messages as sharedMessages } from '../shared-messages';
 import { AdministrationNotice, type AdministrationNoticeState } from './administration-notice';
 
 beforeEach(() => { setClientLocale('en'); });
@@ -24,8 +26,8 @@ function renderNotice(notice: AdministrationNoticeState) {
 
 const switchToChinese = () => fireEvent.click(screen.getByRole('button', { name: '中文' }));
 
-const failed = selectMessage(messages, 'publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd');
-const recorded = selectMessage(messages, 'publishersecurityactionsform.actionRecordedCurrentStateRefreshed');
+const failed = selectMessage(publisherMessages, 'publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd');
+const recorded = selectMessage(publisherMessages, 'publishersecurityactionsform.actionRecordedCurrentStateRefreshed');
 
 describe('administration notices', () => {
   it.each([
@@ -50,15 +52,15 @@ describe('administration notices', () => {
   it('names a capability conflict precisely and localizes it on rerender', () => {
     renderNotice({
       tone: 'error',
-      text: selectMessage(messages, 'cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry'),
+      text: selectMessage(cleanupMessages, 'cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry'),
       error: new WorkshopMutationError('do not show', 409, 'CLEANUP_STATE_CONFLICT'),
     });
-    expect(screen.getByText(translate(messages, 'en', 'conflictmessages.cleanupStateChangedRefreshAndRetry')))
+    expect(screen.getByText(translate(sharedMessages, 'en', 'conflictmessages.cleanupStateChangedRefreshAndRetry')))
       .toBeInTheDocument();
 
     switchToChinese();
 
-    expect(screen.getByText(translate(messages, 'zh', 'conflictmessages.cleanupStateChangedRefreshAndRetry')))
+    expect(screen.getByText(translate(sharedMessages, 'zh', 'conflictmessages.cleanupStateChangedRefreshAndRetry')))
       .toBeInTheDocument();
   });
 });

@@ -1,7 +1,8 @@
 'use client';
 import { translate, selectMessage, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '../messages';
+import { messages } from '../publisher-messages';
+import { messages as sharedMessages } from '../shared-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import {
@@ -218,6 +219,7 @@ function usePublisherAdministrationAction({
 }>): Readonly<{ dialog: ReactNode; notice: ReactNode; trigger: PublisherAdministrationTrigger }> {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   const operation = slotOperation(slot, publisher);
   const policy = operationPolicy(operation, publisher, locale);
   const {
@@ -274,7 +276,7 @@ function usePublisherAdministrationAction({
         onSubmit={(event) => { void submit(event); }}
         open={open}
         pending={pending}
-        pendingLabel={translateCopy("packagemoderationaction.submitting")}
+        pendingLabel={sharedCopy("packagemoderationaction.submitting")}
         reasonDescription={translateCopy("publishersecurityactionsform.theReasonIsStoredInSecurityActionRecordsAnd")}
         reasonId={`publisher-reason-${slot}`}
         reasonInvalid={reasonInvalid}

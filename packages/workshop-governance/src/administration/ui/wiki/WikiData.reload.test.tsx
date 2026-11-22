@@ -12,15 +12,15 @@ import type {
   WikiPackageEntriesView,
 } from '@daoyuan/workshop-governance/administration/domain';
 
-import { messages as administrationMessages } from '../messages';
+import { messages as workMessages } from '../work-messages';
 import { messages } from './messages';
 import { PackageWikiEntriesData } from './PackageWikiEntriesData';
 import { WikiEntryEditorData } from './WikiEntryEditorData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
-const tAdministration = (key: keyof typeof administrationMessages.en) =>
-  translate(administrationMessages, 'en', key);
+const tWork = (key: keyof typeof workMessages.en) =>
+  translate(workMessages, 'en', key);
 const title = '青云宗扩展';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
@@ -128,20 +128,20 @@ describe('Wiki pages after a command commits', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', {
-      name: `${tAdministration('packagemoderationaction.unlist')} ${title}`,
+      name: `${tWork('packagemoderationaction.unlist')} ${title}`,
     }));
     await flushPendingUpdates();
-    fireEvent.change(screen.getByRole('textbox', { name: tAdministration('packagemoderationaction.unlistingReason') }), {
+    fireEvent.change(screen.getByRole('textbox', { name: tWork('packagemoderationaction.unlistingReason') }), {
       target: { value: 'Policy violation' },
     });
     fireEvent.click(screen.getByRole('button', {
-      name: `${tAdministration('packagemoderationaction.confirmUnlisting')} ${title}`,
+      name: `${tWork('packagemoderationaction.confirmUnlisting')} ${title}`,
     }));
 
     expect(await screen.findByText(
-      tAdministration('packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot'),
+      tWork('packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot'),
     )).toBeInTheDocument();
-    expect(screen.queryByText(tAdministration('packagemoderationaction.statusRegisteredPublicDirectorySyncPending')))
+    expect(screen.queryByText(tWork('packagemoderationaction.statusRegisteredPublicDirectorySyncPending')))
       .not.toBeInTheDocument();
   });
 

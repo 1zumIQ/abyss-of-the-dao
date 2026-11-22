@@ -21,7 +21,8 @@ import {
   ScriptReviewReportCleanupSection,
   UploadCleanupSection,
 } from './cleanup-administration';
-import { messages } from './messages';
+import { messages } from './cleanup-messages';
+import { messages as sharedMessages } from './shared-messages';
 
 const tIn = (locale: Locale) => (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, locale, key, parameters);
@@ -138,7 +139,7 @@ describe('ScriptReviewReportCleanupSection', () => {
         items={[item]} onReadModelChanged={onReadModelChanged}
       /></LocaleProvider>);
       await retry();
-      await screen.findByText(t('conflictmessages.cleanupStateChangedRefreshAndRetry'));
+      await screen.findByText(translate(sharedMessages, 'en', 'conflictmessages.cleanupStateChangedRefreshAndRetry'));
     }
 
     beforeEach(() => onReadModelChanged.mockClear());
@@ -166,7 +167,7 @@ describe('ScriptReviewReportCleanupSection', () => {
 
       act(() => { setClientLocale('zh'); });
 
-      expect(screen.getByText(tZh('conflictmessages.cleanupStateChangedRefreshAndRetry'))).toBeInTheDocument();
+      expect(screen.getByText(translate(sharedMessages, 'zh', 'conflictmessages.cleanupStateChangedRefreshAndRetry'))).toBeInTheDocument();
       expect(screen.getByRole('button', { name: diagnosticsCopy.copy.zh })).toBeVisible();
       expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
       expect(fetchMutation).toHaveBeenCalledOnce();
