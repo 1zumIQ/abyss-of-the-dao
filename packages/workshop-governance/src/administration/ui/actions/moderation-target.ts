@@ -1,6 +1,7 @@
 import { translate, type Locale } from '@daoyuan/i18n/core';
 
-import { messages } from '../messages';
+import { messages } from '../work-messages';
+import { messages as sharedMessages } from '../shared-messages';
 
 /** A work as a moderation dialog names it: the facts a Works row already shows. */
 export type ModerationWork = Readonly<{
@@ -26,7 +27,7 @@ export function moderationWorkOwner(
 export function moderationWorkContext(work: ModerationWork, locale: Locale): string {
   return translate(messages, locale, 'moderationtarget.workContext', {
     owner: moderationWorkOwner(work, locale),
-    type: translate(messages, locale, work.packageType === 'dlc' ? 'packagegovernance.dlc' : 'packagegovernance.mod'),
+    type: translate(sharedMessages, locale, work.packageType === 'dlc' ? 'packagegovernance.dlc' : 'packagegovernance.mod'),
     version: work.latestVersion,
     versions: work.releaseCount === 1
       ? translate(messages, locale, 'moderationtarget.versionCountOne')

@@ -35,7 +35,8 @@ import {
 } from './administration-detail';
 import { ManagementEntityChrome } from './administration-navigation';
 import { formatAdministrationDate, formatAdministrationDateTime } from './format';
-import { messages } from './messages';
+import { messages } from './work-messages';
+import { messages as sharedMessages } from './shared-messages';
 
 export type WorkHeadPackage = WorkshopPackageReleaseGovernanceReadModelV1['package'];
 
@@ -60,6 +61,7 @@ export function WorkFrame({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   return (
     <>
       <WorkHead
@@ -71,7 +73,7 @@ export function WorkFrame({
       <AdministrationFactBar
         facts={[
           { label: translateCopy("releasegovernance.latestVersion"), value: `v${pkg.latestVersion}` },
-          { label: translateCopy("releasegovernance.publishedVersions"), value: pkg.releaseCount },
+          { label: sharedCopy("releasegovernance.publishedVersions"), value: pkg.releaseCount },
           {
             label: translateCopy("packagegovernance.firstPublished"),
             value: formatAdministrationDate(pkg.firstPublishedAt, locale),
@@ -100,7 +102,7 @@ export function WorkFrame({
         tabs={[
           {
             href: packageReleaseGovernanceRoute(pkg.packageRecordId),
-            label: translateCopy("packagegovernance.versions"),
+            label: sharedCopy("packagegovernance.versions"),
             count: pkg.releaseCount,
             current: current === 'versions',
           },
@@ -127,6 +129,7 @@ function WorkHead({
   pkg: WorkHeadPackage;
 }>) {
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   return (
     <AdministrationEntityHead
       actions={(
@@ -188,7 +191,7 @@ function WorkHead({
             />
           </>
         )}
-      crumbs={[{ href: packageGovernanceRoute(), label: translateCopy("packagegovernance.works") }]}
+      crumbs={[{ href: packageGovernanceRoute(), label: sharedCopy("packagegovernance.works") }]}
       identifier={(
         <AdministrationIdChip
           copyLabel={translateCopy("packagegovernance.copyPackageId")}
@@ -204,7 +207,7 @@ function WorkHead({
             {pkg.packageType === 'dlc' ? translateCopy("officialDlc") : translateCopy("communityMod")}
           </Badge>
           <Badge variant={availabilityBadgeVariant(pkg.availability)}>
-            {pkg.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
+            {pkg.availability === 'available' ? sharedCopy("available") : sharedCopy("unlisted")}
           </Badge>
         </>
       )}
@@ -230,6 +233,7 @@ function WorkPhoneChrome({
   pkg: WorkHeadPackage;
 }>) {
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   const router = useRouter();
   const [copied, setCopied] = useState<boolean | null>(null);
   // The menu is registered once per state; the dialog opener changes every render.
@@ -297,7 +301,7 @@ function WorkPhoneChrome({
       />
       {copied === null ? null : (
         <MobileShellStatus
-          label={copied ? translateCopy("administrationlist.copied") : packageId}
+          label={copied ? sharedCopy("administrationlist.copied") : packageId}
           tone={copied ? 'accent' : 'warning'}
         />
       )}

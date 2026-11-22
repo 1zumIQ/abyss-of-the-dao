@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from './work-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { Badge } from '@daoyuan/ui/badge';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
@@ -58,6 +59,7 @@ export function PackageGovernance({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   const context = (item: WorkshopPackageGovernanceItemV1) => (
     item.publisherDisplayName === null
       ? translateCopy("packagegovernance.officialDlc")
@@ -65,20 +67,20 @@ export function PackageGovernance({
   );
   const status = (item: WorkshopPackageGovernanceItemV1) => (
     <Badge variant={availabilityBadgeVariant(item.availability)}>
-      {item.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
+      {item.availability === 'available' ? sharedCopy("available") : sharedCopy("unlisted")}
     </Badge>
   );
 
   return (
-    <section aria-label={translateCopy("packagegovernance.works")} className="l-stack">
+    <section aria-label={sharedCopy("packagegovernance.works")} className="l-stack">
       <AdministrationToolbar>
         <AdministrationSearchField search={search} />
         <AdministrationFilter
           label={translateCopy("packagegovernance.type")}
           options={([
             ['all', translateCopy("packagegovernance.all")],
-            ['dlc', translateCopy("packagegovernance.dlc")],
-            ['mod', translateCopy("packagegovernance.mod")],
+            ['dlc', sharedCopy("packagegovernance.dlc")],
+            ['mod', sharedCopy("packagegovernance.mod")],
           ] as const).map(([value, label]) => ({
             value,
             label,
@@ -87,11 +89,11 @@ export function PackageGovernance({
           value={query.packageType}
         />
         <AdministrationFilter
-          label={translateCopy("packagegovernance.status")}
+          label={sharedCopy("packagegovernance.status")}
           options={([
             ['all', translateCopy("packagegovernance.all")],
-            ['active', translateCopy("available")],
-            ['deleted', translateCopy("unlisted")],
+            ['active', sharedCopy("available")],
+            ['deleted', sharedCopy("unlisted")],
           ] as const).map(([value, label]) => ({
             value,
             label,
@@ -118,11 +120,11 @@ export function PackageGovernance({
         />
       ) : (
         <AdministrationList
-          label={translateCopy("packagegovernance.works")}
+          label={sharedCopy("packagegovernance.works")}
           rows={packages.items.map((item) => (
             <AdministrationStackRow
               key={item.packageRecordId}
-              context={translateCopy("packagegovernance.contextWithVersion", {
+              context={sharedCopy("packagegovernance.contextWithVersion", {
                 context: context(item),
                 version: item.latestVersion,
               })}
@@ -136,15 +138,15 @@ export function PackageGovernance({
             <table>
               <thead>
                 <tr>
-                  <th scope="col">{translateCopy("packagegovernance.work")}</th>
-                  <th scope="col">{translateCopy("packagegovernance.latest")}</th>
-                  <th data-align="end" scope="col">{translateCopy("packagegovernance.versions")}</th>
+                  <th scope="col">{sharedCopy("packagegovernance.work")}</th>
+                  <th scope="col">{sharedCopy("packagegovernance.latest")}</th>
+                  <th data-align="end" scope="col">{sharedCopy("packagegovernance.versions")}</th>
                   <th aria-sort="descending" scope="col">
                     {translateCopy("packagegovernance.firstPublished")}<span aria-hidden="true"> ↓</span>
                   </th>
-                  <th scope="col">{translateCopy("packagegovernance.status")}</th>
+                  <th scope="col">{sharedCopy("packagegovernance.status")}</th>
                   <th data-cell="actions" scope="col">
-                    <span className="sr-only">{translateCopy("packagegovernance.actions")}</span>
+                    <span className="sr-only">{sharedCopy("packagegovernance.actions")}</span>
                   </th>
                 </tr>
               </thead>
@@ -211,6 +213,7 @@ export function WorkMenu({
   onReadModelChanged?: () => void | Promise<unknown>;
 }>) {
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   return (
     <PackageModerationAction
       availability={item.availability}
@@ -237,7 +240,7 @@ export function WorkMenu({
             href={packageReleaseGovernanceRoute(item.packageRecordId)}
             icon={<Layers aria-hidden="true" />}
           >
-            {translateCopy("packagegovernance.versions")}
+            {sharedCopy("packagegovernance.versions")}
           </AdministrationRowMenuLink>
           <AdministrationRowMenuLink
             href={wikiPackageAdministrationRoute(item.packageRecordId)}

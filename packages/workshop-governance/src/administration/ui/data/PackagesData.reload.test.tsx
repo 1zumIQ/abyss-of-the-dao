@@ -12,7 +12,7 @@ import {
   type WorkshopPackageGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 
-import { messages } from '../messages';
+import { messages } from '../work-messages';
 import { PackagesData } from './PackagesData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>

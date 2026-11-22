@@ -28,7 +28,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
-import { messages } from './messages';
+import { messages } from './shared-messages';
 import './administration-list.css';
 
 /** List toolbar: search first, filters that apply as soon as one is picked, the result count last; the URL holds the state. */

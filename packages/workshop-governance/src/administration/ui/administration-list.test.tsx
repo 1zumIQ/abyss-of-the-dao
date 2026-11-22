@@ -13,7 +13,7 @@ import {
   AdministrationSearchField,
   useAdministrationSearch,
 } from './administration-list';
-import { messages } from './messages';
+import { messages } from './shared-messages';
 
 const COPIED = translate(messages, 'en', 'administrationlist.copied');
 

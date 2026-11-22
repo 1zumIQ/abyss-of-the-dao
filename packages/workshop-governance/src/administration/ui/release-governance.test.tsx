@@ -8,11 +8,14 @@ import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 
-import { messages } from './messages';
+import { messages } from './work-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { ReleaseGovernance } from './release-governance';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
 
@@ -108,10 +111,10 @@ describe('ReleaseGovernance for an unlisted official work', () => {
     render(<ReleaseGovernance releases={releases} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Snow' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: t('packagegovernance.works') }))
+    expect(screen.getByRole('link', { name: tShared('packagegovernance.works') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
     expect(screen.getByText(t('packagegovernance.officialPlatformContent'))).toBeInTheDocument();
-    expect(screen.getByText(t('unlisted'))).toBeInTheDocument();
+    expect(screen.getByText(tShared('unlisted'))).toBeInTheDocument();
   });
 
   it('says who unlisted the work and when', () => {
@@ -205,14 +208,14 @@ describe('ReleaseGovernance for an available community work', () => {
     render(<ReleaseGovernance releases={modReleases} />);
 
     expect(fact(t('releasegovernance.latestVersion'))).toHaveTextContent('v0.9.4');
-    expect(fact(t('releasegovernance.publishedVersions'))).toHaveTextContent('2');
+    expect(fact(tShared('releasegovernance.publishedVersions'))).toHaveTextContent('2');
   });
 
   it('marks the Versions tab current and links the Wiki entries tab, each with its count', () => {
     render(<ReleaseGovernance releases={modReleases} />);
 
     const tabs = within(screen.getByRole('navigation', { name: '青云宗扩展' }));
-    expect(tabs.getByRole('link', { name: `${t('packagegovernance.versions')} 2` }))
+    expect(tabs.getByRole('link', { name: `${tShared('packagegovernance.versions')} 2` }))
       .toHaveAttribute('aria-current', 'page');
     expect(tabs.getByRole('link', { name: `${t('packagegovernance.wikiEntries')} 23` }))
       .toHaveAttribute('href', `/workshop/admin/packages/${packageRecordId}/wiki`);
@@ -224,7 +227,7 @@ describe('ReleaseGovernance for an available community work', () => {
     const [, latest, older] = within(screen.getByRole('table')).getAllByRole('row');
     expect(within(latest!).getByText(t('releasegovernance.latest'))).toBeInTheDocument();
     expect(within(older!).queryByText(t('releasegovernance.latest'))).toBeNull();
-    expect(within(screen.getByRole('list', { name: t('packagegovernance.versions') })).getAllByRole('listitem'))
+    expect(within(screen.getByRole('list', { name: tShared('packagegovernance.versions') })).getAllByRole('listitem'))
       .toHaveLength(2);
   });
 

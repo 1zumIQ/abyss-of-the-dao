@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from './publisher-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { Ban, CircleCheckBig, Minus, Plus, ShieldCheck } from 'lucide-react';
@@ -72,6 +73,7 @@ export function PublisherDetail({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   // A viewer who cannot change accounts gets no Manage account menu.
   const canManageAccount = useCanManagePublisherAccounts();
 
@@ -88,7 +90,7 @@ export function PublisherDetail({
         by={`@${publisher.username}`}
         crumbs={[{
           href: publisherAdministrationListRoute(),
-          label: translateCopy("managementNavigationDestinations.publishers"),
+          label: sharedCopy("managementNavigationDestinations.publishers"),
         }]}
         identifier={(
           <AdministrationIdChip
@@ -115,9 +117,9 @@ export function PublisherDetail({
 
       <AdministrationFactBar
         facts={[
-          { label: translateCopy("packagegovernance.works"), value: publisher.packageCount },
+          { label: sharedCopy("packagegovernance.works"), value: publisher.packageCount },
           { label: translateCopy("publisherdetail.publishedWorks"), value: publisher.publishedPackageCount },
-          { label: translateCopy("releasegovernance.publishedVersions"), value: publisher.releaseCount },
+          { label: sharedCopy("releasegovernance.publishedVersions"), value: publisher.releaseCount },
           { label: translateCopy("created"), value: formatAdministrationDate(publisher.createdAt, locale) },
           {
             label: translateCopy("publisherdetail.lastActive"),
@@ -128,7 +130,7 @@ export function PublisherDetail({
 
       <section aria-labelledby="publisher-works-title" className="c-admin-section">
         <div className="c-admin-section-head">
-          <h2 id="publisher-works-title">{translateCopy("packagegovernance.works")}</h2>
+          <h2 id="publisher-works-title">{sharedCopy("packagegovernance.works")}</h2>
           <p>{translateCopy("publisherdetail.worksLead")}</p>
         </div>
         {works.items.length === 0 ? (
@@ -227,21 +229,22 @@ function PublisherWorks({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   const type = (work: PublisherWork) => (work.packageType === 'dlc'
-    ? translateCopy("packagegovernance.dlc")
-    : translateCopy("packagegovernance.mod"));
+    ? sharedCopy("packagegovernance.dlc")
+    : sharedCopy("packagegovernance.mod"));
   const status = (work: PublisherWork) => (
     <Badge variant={availabilityBadgeVariant(work.availability)}>
-      {work.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
+      {work.availability === 'available' ? sharedCopy("available") : sharedCopy("unlisted")}
     </Badge>
   );
   return (
     <AdministrationList
-      label={translateCopy("packagegovernance.works")}
+      label={sharedCopy("packagegovernance.works")}
       rows={works.map((work) => (
         <AdministrationStackRow
           key={work.packageRecordId}
-          context={translateCopy("packagegovernance.contextWithVersion", {
+          context={sharedCopy("packagegovernance.contextWithVersion", {
             context: type(work),
             version: work.latestVersion,
           })}
@@ -255,13 +258,13 @@ function PublisherWorks({
         <table>
           <thead>
             <tr>
-              <th scope="col">{translateCopy("packagegovernance.work")}</th>
-              <th scope="col">{translateCopy("packagegovernance.latest")}</th>
-              <th data-align="end" scope="col">{translateCopy("packagegovernance.versions")}</th>
+              <th scope="col">{sharedCopy("packagegovernance.work")}</th>
+              <th scope="col">{sharedCopy("packagegovernance.latest")}</th>
+              <th data-align="end" scope="col">{sharedCopy("packagegovernance.versions")}</th>
               <th scope="col">{translateCopy("publisherdetail.lastPublished")}</th>
-              <th scope="col">{translateCopy("packagegovernance.status")}</th>
+              <th scope="col">{sharedCopy("packagegovernance.status")}</th>
               <th data-cell="actions" scope="col">
-                <span className="sr-only">{translateCopy("packagegovernance.actions")}</span>
+                <span className="sr-only">{sharedCopy("packagegovernance.actions")}</span>
               </th>
             </tr>
           </thead>

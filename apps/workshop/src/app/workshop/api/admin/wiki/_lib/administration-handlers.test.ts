@@ -7,6 +7,7 @@ import {
   wikiBulkResponseSchema,
   wikiQueueResponseSchema,
   wikiRunResponseSchema,
+  wikiRunsResponseSchema,
 } from '@daoyuan/workshop-governance/administration/domain';
 
 const runs = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const runs = vi.hoisted(() => ({
   readWikiGenerationRunFailures: vi.fn(),
 }));
 const queue = vi.hoisted(() => ({
+  countWikiQueues: vi.fn(),
   listWikiQueue: vi.fn(),
   markWikiRevisionsReviewed: vi.fn(),
   readWikiQueueEntries: vi.fn(),
@@ -192,6 +194,19 @@ describe('the Wiki bulk actions', () => {
 });
 
 describe('the generation runs', () => {
+  it('lists a page of runs with every queue\'s count', async () => {
+    runs.listWikiGenerationRuns.mockResolvedValue({ items: [runRow], total: 1, nextCursor: null });
+    queue.countWikiQueues.mockResolvedValue({ unreviewed: 4, missing: 1, outdated: 0, hidden: 0, all: 5 });
+    const response = await handlers().http.listRuns(get('/workshop/api/admin/wiki/runs'));
+    expect(response.status).toBe(200);
+    expect(wikiRunsResponseSchema.parse(await response.json()).data).toMatchObject({
+      items: [{ runId: RUN, status: 'partial' }],
+      total: 1,
+      counts: { unreviewed: 4, missing: 1, outdated: 0, hidden: 0, all: 5 },
+      failedRuns: 2,
+    });
+  });
+
   it('opens a run to its outcomes, naming entries without a page from the release', async () => {
     runs.readWikiGenerationRun.mockResolvedValue({
       run: runRow,

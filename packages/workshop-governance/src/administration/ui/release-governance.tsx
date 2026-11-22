@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from './work-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
@@ -38,11 +39,12 @@ export function ReleaseGovernance({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const sharedCopy = useTranslations(sharedMessages);
   const pkg = releases.package;
   const status = (release: ReleaseGovernanceItem) => (
     <Badge variant={availabilityBadgeVariant(release.availability)}>
       {release.availability === 'available'
-        ? translateCopy("available")
+        ? sharedCopy("available")
         : translateCopy("releasegovernance.withdrawn")}
     </Badge>
   );
@@ -84,13 +86,13 @@ export function ReleaseGovernance({
         pkg={pkg}
       />
 
-      <section aria-label={translateCopy("packagegovernance.versions")} className="c-admin-versions">
+      <section aria-label={sharedCopy("packagegovernance.versions")} className="c-admin-versions">
         <p className="c-admin-section-lead">{translateCopy("releasegovernance.sectionLead")}</p>
         {releases.items.length === 0 ? (
           <p className="c-empty-note">{translateCopy("thisPackageHasNoPublishedVersions")}</p>
         ) : (
           <AdministrationList
-            label={translateCopy("packagegovernance.versions")}
+            label={sharedCopy("packagegovernance.versions")}
             rows={releases.items.map((release) => (
               <li key={release.releaseId}>
                 <div className="c-admin-stack__row">
@@ -113,10 +115,10 @@ export function ReleaseGovernance({
                   <tr>
                     <th scope="col">{translateCopy("releasegovernance.version")}</th>
                     <th scope="col">{translateCopy("releasegovernance.published")}</th>
-                    <th scope="col">{translateCopy("packagegovernance.status")}</th>
+                    <th scope="col">{sharedCopy("packagegovernance.status")}</th>
                     <th scope="col">{translateCopy("statusUpdated2")}</th>
                     <th data-cell="actions" scope="col">
-                      <span className="sr-only">{translateCopy("packagegovernance.actions")}</span>
+                      <span className="sr-only">{sharedCopy("packagegovernance.actions")}</span>
                     </th>
                   </tr>
                 </thead>

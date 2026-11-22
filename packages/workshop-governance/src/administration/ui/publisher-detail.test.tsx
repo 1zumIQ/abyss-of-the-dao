@@ -16,11 +16,17 @@ import type {
 import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
 
 import { ManagementNavigationAccessProvider } from './administration-navigation';
-import { messages } from './messages';
+import { messages } from './publisher-messages';
+import { messages as workMessages } from './work-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { PublisherDetail } from './publisher-detail';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tWork = (key: keyof typeof workMessages.en, parameters?: MessageParameters) =>
+  translate(workMessages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 const MANAGE_ACCOUNT = t('publisheraccountmenu.manageAccount');
 const accountAction = (key: keyof typeof messages.en) => t('publisheraccountmenu.item', { action: t(key) });
 
@@ -176,8 +182,8 @@ describe('PublisherDetail head', () => {
   it('crumbs back to Publishers as the only way back to the list', () => {
     renderDetail();
 
-    expect(within(screen.getByRole('navigation', { name: t('administrationdetail.breadcrumb') }))
-      .getByRole('link', { name: t('managementNavigationDestinations.publishers') }))
+    expect(within(screen.getByRole('navigation', { name: tShared('administrationdetail.breadcrumb') }))
+      .getByRole('link', { name: tShared('managementNavigationDestinations.publishers') }))
       .toHaveAttribute('href', '/workshop/admin/publishers');
     expect(screen.getAllByRole('link').filter((link) => link.getAttribute('href') === '/workshop/admin/publishers'))
       .toHaveLength(1);
@@ -199,15 +205,15 @@ describe('PublisherDetail works', () => {
     expect(within(row!).getByRole('link', { name: '青云宗扩展' }))
       .toHaveAttribute('href', `/workshop/admin/packages/${packageRecordId}`);
     expect(within(row!).getAllByRole('cell').slice(1, 5).map((cell) => cell.textContent))
-      .toEqual(['v0.9.4', '12', 'Sep 2, 2026, 10:41 AM', t('available')]);
+      .toEqual(['v0.9.4', '12', 'Sep 2, 2026, 10:41 AM', tShared('available')]);
     expect(row).not.toHaveTextContent(packageId);
   });
 
   async function openUnlisting() {
-    const menu = await openMenu(screen.getByRole('button', { name: t('packagegovernance.moreFor', { title: '青云宗扩展' }) }));
-    fireEvent.click(within(menu).getByRole('menuitem', { name: t('packagegovernance.unlist') }));
+    const menu = await openMenu(screen.getByRole('button', { name: tWork('packagegovernance.moreFor', { title: '青云宗扩展' }) }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: tWork('packagegovernance.unlist') }));
     await flushPendingUpdates();
-    return screen.getByRole('dialog', { name: t('packagemoderationaction.unlistPackage', { value1: '青云宗扩展' }) });
+    return screen.getByRole('dialog', { name: tWork('packagemoderationaction.unlistPackage', { value1: '青云宗扩展' }) });
   }
 
   it('names the work being unlisted from its row menu', async () => {
@@ -216,11 +222,11 @@ describe('PublisherDetail works', () => {
     const dialog = await openUnlisting();
 
     // The work's line interpolates its publisher, type, version and version count.
-    expect(within(dialog).getByText(t('moderationtarget.workContext', {
-      owner: t('moderationtarget.byPublisher', { name: '清风' }),
-      type: t('packagegovernance.mod'),
+    expect(within(dialog).getByText(tWork('moderationtarget.workContext', {
+      owner: tWork('moderationtarget.byPublisher', { name: '清风' }),
+      type: tShared('packagegovernance.mod'),
       version: '0.9.4',
-      versions: t('moderationtarget.versionCount', { count: '12' }),
+      versions: tWork('moderationtarget.versionCount', { count: '12' }),
     }))).toBeVisible();
     expect(fetchMutation).not.toHaveBeenCalled();
   });
@@ -228,12 +234,12 @@ describe('PublisherDetail works', () => {
   it('unlists a work with the token the page read', async () => {
     renderDetail();
     const dialog = await openUnlisting();
-    fireEvent.change(within(dialog).getByRole('textbox', { name: t('packagemoderationaction.unlistingReason') }), {
+    fireEvent.change(within(dialog).getByRole('textbox', { name: tWork('packagemoderationaction.unlistingReason') }), {
       target: { value: 'Policy violation' },
     });
 
     fireEvent.click(within(dialog).getByRole('button', {
-      name: `${t('packagemoderationaction.confirmUnlisting')} 青云宗扩展`,
+      name: `${tWork('packagemoderationaction.confirmUnlisting')} 青云宗扩展`,
     }));
 
     await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));

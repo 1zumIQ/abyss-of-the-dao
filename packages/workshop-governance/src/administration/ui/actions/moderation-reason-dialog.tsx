@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '../messages';
+import { messages } from '../shared-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { Textarea } from '@daoyuan/ui/textarea';

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CardManifestAdministrationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
 
 import { CardManifestCatalog, CardManifestVersionPicker } from './card-manifest-catalog';
-import { messages } from './messages';
+import { messages } from './card-manifest-messages';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
