@@ -17,7 +17,10 @@ import {
 } from '@daoyuan/domain/normalized-image';
 
 export const WEBP_DATA_URL_PREFIX = `data:${WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE};base64,`;
-// Cloudflare Images defines WebP quality 100 as lossless output.
+// Cloudflare Images defines WebP quality 100 as lossless output. Miniflare's
+// local Images emulator (`wrangler dev --local`) ignores the quality and always
+// encodes lossy WebP without metadata, so only the remote binding that
+// development configures shows how hosted output meets this profile.
 export const CLOUDFLARE_LOSSLESS_WEBP_QUALITY = 100;
 export const LQIP_MAX_BYTES = Math.floor(
   (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
