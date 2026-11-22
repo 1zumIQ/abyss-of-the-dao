@@ -11,6 +11,7 @@ import {
   setWikiEntryVisibility,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
+  countWikiQueues,
   listWikiQueue,
   markWikiRevisionsReviewed,
   readWikiQueueEntries,
@@ -113,6 +114,10 @@ describe('the Wiki queues', () => {
       entryId: outdated, head: { sourceVersion: '1.9.0', sourceCurrent: false, title: 'Old page' },
     }]);
     expect((await list({ queue: 'hidden' })).items.map(({ entryId }) => entryId)).toEqual([hidden]);
+  });
+
+  it('counts every queue of the listed works without a page or filters', async () => {
+    expect(await testDatabase.execute((database) => countWikiQueues(database))).toEqual({ unreviewed: 2, missing: 1, outdated: 1, hidden: 1, all: 5 });
   });
 
   it('leaves pages of entries a newer release keeps unchanged out of Outdated, with their own source', async () => {

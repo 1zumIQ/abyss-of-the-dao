@@ -17,6 +17,7 @@ import {
   type WikiGenerationRunRow,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import {
+  countWikiQueues,
   listWikiQueue,
   markWikiRevisionsReviewed,
   readWikiQueueEntries,
@@ -404,10 +405,9 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
       return guard(request, 'list_wiki_generation_runs', 'GET', async () => {
         const query = parseWikiRunsQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const empty = { queue: 'all', search: '', packageRecordId: null, kind: 'all', model: null } as const;
-        const [runs, queue, failed] = await Promise.all([
+        const [runs, counts, failed] = await Promise.all([
           database((connection) => listWikiGenerationRuns(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE })),
-          database((connection) => listWikiQueue(connection, { ...empty, cursor: null, limit: 0 })),
+          database((connection) => countWikiQueues(connection)),
           failedRuns(),
         ]);
         return workshopBrowserJsonResponse(wikiRunsResponseSchema, {
@@ -415,7 +415,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
           data: {
             items: runs.items.map(runView),
             total: runs.total,
-            counts: queue.counts,
+            counts,
             failedRuns: failed,
             nextCursor: runs.nextCursor,
           },
