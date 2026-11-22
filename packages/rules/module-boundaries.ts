@@ -35,7 +35,6 @@ export default {
       'rules.tavern-projection',
     ],
     'rules.entry.kinds': [
-      'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
       'domain.mod-content',

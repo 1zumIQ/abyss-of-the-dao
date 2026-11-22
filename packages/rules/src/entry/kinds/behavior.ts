@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftEntry, WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type { WorkshopDymodTavernProjectionFacts } from '@daoyuan/rules/tavern-projection';
 
@@ -41,7 +41,7 @@ export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
     scope: readonly string[];
   }>[];
   signedDocument: Readonly<{
-    parse(document: unknown): RulesSignedEntryDocument;
+    parse(document: unknown, version: WorkshopEntryContentVersion): RulesSignedEntryDocument;
     localIdIssue: Readonly<{ path: readonly string[]; message: string }> | null;
     defaultEnabledMessage: string;
   }>;

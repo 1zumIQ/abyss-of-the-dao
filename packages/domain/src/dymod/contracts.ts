@@ -41,6 +41,7 @@ import { workshopNormalizedLabelSchema as labelSchema } from './content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   byWorkshopEntryContentVersion,
+  workshopPublishedEntrySchemaAt,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   normalizeWorkshopEntryOrdering,
   workshopEntryContentSchemaAt,
@@ -327,7 +328,7 @@ export const workshopReleaseDocumentEntrySchemaV1 = z.discriminatedUnion('type',
  * ReleaseDocument v3 entries of one entry-content version: published bodies
  * with their restated default switch. Both ReleaseDocument owners use them.
  */
-export function workshopReleaseDocumentEntrySchemaAt(version: WorkshopEntryContentVersion) {
+export function workshopReleaseDocumentEntrySchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return workshopEntryUnion(version, 'published', { defaultEnabled: z.boolean() })
     .superRefine(refineReleaseEntryDefault);
 }
@@ -665,9 +666,10 @@ export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1
 >;
 
-/** The signed entry document of a kind: its current published body. */
+/** Decode entry bytes with the vocabulary signed by their own manifest. */
 export function workshopDymodEntrySchema(
   type: WorkshopEntryKind,
-): z.ZodType<unknown> {
-  return workshopEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'published', type);
+  version: WorkshopEntryContentVersion = CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+) {
+  return workshopPublishedEntrySchemaAt(version, type);
 }

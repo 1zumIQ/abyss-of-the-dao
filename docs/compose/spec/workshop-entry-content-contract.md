@@ -135,7 +135,7 @@ contain:
 - the set of order groups.
 
 EC v1 is the shipped baseline vocabulary (Worldbook, Character, Regex). EC v2
-adds script. A new kind or a field change in one kind's content is a new EC
+adds script. EC v3 adds optional Character injection switches for beauty rankings and automatic encounters. A new kind or a field change in one kind's content is a new EC
 version; no other lineage changes. Shipped-kind facts are immutable in the
 current in-band-tag model: changing one would alter how older tags are read and
 requires an explicit per-version fact design, not merely another EC tag. Kind
