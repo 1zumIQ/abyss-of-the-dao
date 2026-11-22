@@ -16,14 +16,17 @@ import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-g
 
 import { AdministrationPage } from './admin-page';
 import { ManagementNavigationAccessProvider } from './administration-navigation';
-import { messages } from './messages';
+import { messages } from './navigation-messages';
+import { messages as sharedMessages } from './shared-messages';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 const REVIEW_DESK = t('managementNavigationDestinations.reviewDesk');
 const WORKS = t('managementNavigationDestinations.works');
 const WIKI = t('managementNavigationDestinations.wiki');
-const PUBLISHERS = t('managementNavigationDestinations.publishers');
+const PUBLISHERS = tShared('managementNavigationDestinations.publishers');
 const CLEANUP = t('managementNavigationDestinations.cleanupIssues');
 const CARD_MANIFESTS = t('managementNavigationDestinations.cardManifests');
 const NOTIFICATIONS = t('managementNavigationDestinations.notifications');

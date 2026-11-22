@@ -9,11 +9,14 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 
 import { AdministrationPage } from './admin-page';
-import { messages } from './messages';
+import { messages } from './work-messages';
+import { messages as sharedMessages } from './shared-messages';
 import { WorkFrame, type WorkHeadPackage } from './work-head';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 const OPEN_PUBLIC = t('packagegovernance.openInPublicDirectory');
 const COPY_ID = t('packagegovernance.copyPackageId');
 
@@ -122,7 +125,7 @@ describe('A work on a phone', () => {
     fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: COPY_ID }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(packageId));
-    expect(await within(screen.getByRole('banner')).findByText(t('administrationlist.copied'))).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(tShared('administrationlist.copied'))).toBeInTheDocument();
   });
 
   it('offers restoring an unlisted work, which has no public page', async () => {

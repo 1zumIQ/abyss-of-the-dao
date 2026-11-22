@@ -1,7 +1,7 @@
 'use client';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from './cleanup-messages';
 
 import { CircleCheckBig } from 'lucide-react';
 import type { ReactNode } from 'react';

@@ -9,7 +9,7 @@ import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import type { WorkshopAdministrationNavigationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
 
-import { messages as administrationMessages } from '../messages';
+import { messages as sharedMessages } from '../shared-messages';
 
 import {
   ManagementNavigationAccessProvider,
@@ -24,8 +24,8 @@ import { messages } from './messages';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
-const tAdministration = (key: keyof typeof administrationMessages.en) =>
-  translate(administrationMessages, 'en', key);
+const tShared = (key: keyof typeof sharedMessages.en) =>
+  translate(sharedMessages, 'en', key);
 const tShell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) =>
   translate(workshopShellMessages, 'en', key, parameters);
 /** The section the shell's failure states name. */
@@ -130,7 +130,7 @@ describe('AdministrationDataState', () => {
     }, missingWork);
 
     expect(mocks.notFound).not.toHaveBeenCalled();
-    const crumbs = screen.getByRole('navigation', { name: tAdministration('administrationdetail.breadcrumb') });
+    const crumbs = screen.getByRole('navigation', { name: tShared('administrationdetail.breadcrumb') });
     expect(within(crumbs).getByRole('link', { name: t('administrationmissing.works') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
     expect(within(crumbs).getByRole('listitem', { current: 'page' }))
@@ -235,7 +235,7 @@ describe('AdministrationDataFailure', () => {
     const alert = screen.getByRole('alert');
     expect(within(alert).getByRole('heading', {
       name: t('administrationdenied.pageIsForAdministrators', {
-        page: tAdministration('managementNavigationDestinations.publishers'),
+        page: tShared('managementNavigationDestinations.publishers'),
       }),
     })).toBeInTheDocument();
     // The interpolated account and its role are the behaviour here.

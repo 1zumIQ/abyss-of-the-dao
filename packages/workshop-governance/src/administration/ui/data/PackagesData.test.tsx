@@ -13,15 +13,15 @@ import {
   type WorkshopPackageGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 
-import { messages as administrationMessages } from '../messages';
+import { messages as workMessages } from '../work-messages';
 import { administrationDataKeys } from './keys';
 import { messages } from './messages';
 import { PackagesData } from './PackagesData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
-const tAdministration = (key: keyof typeof administrationMessages.en, parameters?: MessageParameters) =>
-  translate(administrationMessages, 'en', key, parameters);
+const tWork = (key: keyof typeof workMessages.en, parameters?: MessageParameters) =>
+  translate(workMessages, 'en', key, parameters);
 const tShell = (key: keyof typeof workshopShellMessages.en) => translate(workshopShellMessages, 'en', key);
 const NEXT_PAGE = tShell('pagerlabels.nextPage');
 const PREVIOUS_PAGE = tShell('pagerlabels.previousPage');
@@ -103,7 +103,7 @@ function renderPackages(list: ListWorkshopPackageGovernanceQueryV1 = query) {
   );
 }
 
-const rowMenu = () => screen.getByRole('button', { name: tAdministration('packagegovernance.moreFor', { title }) });
+const rowMenu = () => screen.getByRole('button', { name: tWork('packagegovernance.moreFor', { title }) });
 const searchBox = () => screen.getByRole('searchbox', { name: t('administrationpackagesdata.searchWorks') });
 
 /** The note a failed refresh puts over the list. */

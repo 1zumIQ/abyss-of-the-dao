@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from './publisher-messages';
 import { Badge } from '@daoyuan/ui/badge';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
