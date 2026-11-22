@@ -3,6 +3,7 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 const contentKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
   './terms/popover/markdown': 'client',
+  './wiki-dataset/visibility': 'client',
 };
 
 export default {
@@ -75,6 +76,7 @@ export default {
       'search.document',
       'search.resource',
     ],
+    'content.wiki-dataset.visibility': ['content.wiki-dataset'],
     'content.wiki-dataset': [
       'content.character.domain',
       'content.images',

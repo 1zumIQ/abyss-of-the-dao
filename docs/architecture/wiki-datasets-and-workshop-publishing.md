@@ -336,6 +336,17 @@ and a 3.5 MB native index, built in 0.9 s of CPU on a laptop; the format's
 is published without Workshop search: the lists keep their filters, show no
 search box, and the run reports it.
 
+The boolean `workshop-wiki-browsing` controls public access to both Workshop
+lists and their entries. Wiki's `WIKI_FLAGS` binding uses the environment's
+Workshop Flagship app. Its default variation is `off` (false) and its
+unconditional rule serves `on` (true) when enabled. The Worker checks before
+serving HTML, RSC, embeds, Markdown, search resources and release editions.
+A closed or unavailable flag returns an uncached 404. The two public sitemaps
+then serve their builtin-only copies. Clients check
+`HEAD /api/v1/workshop-wiki/visibility` before showing a Wiki entry point.
+A 204 reveals it. Workshop package pages otherwise use their raw entry previews.
+Generation and publication have their own controls.
+
 Both lists are the Wiki's own pages with another source, not separate
 pages: `/characters/workshop` renders the builtin gallery (topbar, filter
 panel, virtual grid, cards, search modes) and `/lore/workshop` the builtin
@@ -565,8 +576,10 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
 
 Public catalog pages, their embeds and Modal transport, builtin Markdown, and
 the Workshop entry edition API use a one-year revalidation interval
-(`revalidate = 31_536_000`). Both sitemaps use the one-hour discovery policy
-and participate in catalog invalidation. Fortune descriptions are immutable
+(`revalidate = 31_536_000`). The Worker selects the sitemap for the current browsing flag before reading
+the Response Store. Both variants use the discovery policy internally.
+Public responses require a fresh flag check. A builtin catalog change
+refreshes both variants, and a Workshop change refreshes the full sitemaps. Fortune descriptions are immutable
 only when the URL's revision matches the current projection.
 The applause rankings pages use the same lifetime; the weekly cron refreshes
 them and the Gallery as before. Freshness comes from the pointer:
