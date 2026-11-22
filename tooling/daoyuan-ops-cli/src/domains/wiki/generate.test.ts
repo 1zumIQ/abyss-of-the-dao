@@ -56,6 +56,15 @@ it('plans with one call that starts nothing', async () => {
   });
 });
 
+it.each([
+  ['the current Workshop', { human: 1, hidden: 0, newer_source: 2, unchanged_source: 4, in_progress: 3 }],
+  // Production at main-cf 04a7cd8f5 predates the unchanged_source and in_progress reasons.
+  ['a Workshop without the newer reasons', { human: 1, hidden: 0, newer_source: 2 }],
+])('reports every kept reason %s sends', async (_workshop, kept) => {
+  workshop({ ...ready, runs: [{ ...run13, kept }] });
+  expect(await run({})).toMatchObject({ status: 'passed', data: { runs: [{ kept }] } });
+});
+
 it('starts the run for the named entries with --apply', async () => {
   const runId = '019b1022-8a8e-7a86-96e8-3d458ac37200';
   const calls = workshop({
