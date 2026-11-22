@@ -122,7 +122,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_WIKI_PLATFORM_PROVIDER",
         "NODE_ENV"
       ],
       "inputs": [
@@ -137,6 +136,13 @@
         "!android/**",
         "!**/*.acceptance.ts",
         "!**/*.playwright.config.ts",
+        "$TURBO_ROOT$/apps/*/.env",
+        "$TURBO_ROOT$/apps/*/.env.local",
+        "$TURBO_ROOT$/apps/*/.env.development*",
+        "$TURBO_ROOT$/apps/*/.env.preview*",
+        "$TURBO_ROOT$/apps/*/.env.cloudflare.preview",
+        "$TURBO_ROOT$/apps/workshop/.env.cloudflare.development",
+        "$TURBO_ROOT$/apps/*/.dev.vars*",
         "$TURBO_ROOT$/patches/**",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/tsconfig.json",

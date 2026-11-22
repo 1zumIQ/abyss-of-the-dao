@@ -916,7 +916,7 @@ describe('monorepo operational safety', () => {
       'apps/wiki/src/app/globals.css',
       'packages/ui/src/styles/tokens.css',
       'tooling/dev/run-development.ts',
-      'e2e/fixtures/wiki-dev-server.ts',
+      'e2e/fixtures/catalog-asset-origin.ts',
       'e2e/locale-routing.spec.ts',
       'playwright.config.ts',
     ].map((file) => resolve(root, file))));

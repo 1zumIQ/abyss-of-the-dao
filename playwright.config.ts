@@ -5,9 +5,11 @@ import {
 } from './e2e/fixtures/catalog-asset-origin-address';
 import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
 
-const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
+const ownServers = process.env.DAOYUAN_E2E_OWN_SERVERS === 'true';
+const reuseExistingServer = !ownServers && !process.env.CI;
+const externalBaseUrl = ownServers ? undefined : process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
-const wikiProvider = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+const wikiProvider = ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
 // By default every zone, from the development launcher `pnpm dev` runs. The
 // suite starts it directly, so its Turbo task keys on the zones and the
 // launcher, not on the operations CLI around it.
@@ -84,15 +86,19 @@ export default defineConfig({
           // its images through it.
           command: 'pnpm exec tsx e2e/fixtures/catalog-asset-origin.ts',
           url: `${catalogAssetOrigin}${CATALOG_ASSET_ORIGIN_READY_PATH}`,
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer,
           timeout: 60_000,
         },
         {
           // Projects catalog images through the origin above. A server started
           // outside Playwright keeps its own asset origin.
-          command: `pnpm exec tsx e2e/fixtures/wiki-dev-server.ts ${webServerCommand}`,
+          command: webServerCommand,
+          env: {
+            DAOYUAN_ASSET_ORIGIN: catalogAssetOrigin,
+            DAOYUAN_WIKI_FIXTURE_MANIFEST: './.tmp/browser-modal-manifest.ts',
+          },
           url: 'http://127.0.0.1:3000/v51',
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer,
           timeout: 120_000,
           // Let the dev launcher forward shutdown to Turbo's zone processes.
           gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
