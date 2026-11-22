@@ -5,6 +5,7 @@ import { ChevronDown, History, ImageIcon, Package } from 'lucide-react';
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning';
+import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { Button } from '@daoyuan/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
@@ -62,6 +63,8 @@ function VersionMenuItems({ version, onVersionChange, availableVersions }: Versi
 /** The Workshop gallery beside the game versions: a link, outside the version choice, current while it is shown. */
 function WorkshopGalleryItem({ current }: { current: boolean }) {
   const t = useTranslations(messages);
+  const visible = useWorkshopWikiVisibility();
+  if (!visible) return null;
   return (
     <div className="mt-1 border-t border-border pt-1">
       <DropdownMenuItem asChild>
