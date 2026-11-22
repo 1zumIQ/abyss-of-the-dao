@@ -25,13 +25,9 @@ const responseSchema = z.object({
         release: z.object({ releaseId: z.string(), version: z.string() }),
         fallback: z.boolean(),
         entries: z.number(),
-        kept: z.object({
-          human: z.number(),
-          hidden: z.number(),
-          newer_source: z.number(),
-          // Absent from a Workshop deployed before content-unchanged entries were kept.
-          unchanged_source: z.number().optional(),
-        }),
+        // Entries left as they were, counted by reason. Every reason the Workshop reports reaches
+        // the output, a newer one included; one an older deployment does not send is absent.
+        kept: z.record(z.string(), z.number().int().nonnegative()),
         runId: z.string().nullable(),
         lanes: z.array(z.object({
           lane: z.number(),
