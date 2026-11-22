@@ -8,6 +8,7 @@ import {
 import { ArrowRight } from 'lucide-react';
 
 import {
+  characterEntrySchemaV3,
   worldbookEntitySchemaV1,
   type WorldbookEntityV1,
 } from '@daoyuan/domain/entry-content/kind-content';
@@ -373,8 +374,11 @@ function EntityModal({
   );
 }
 
-function parseEntity(content: unknown): WorldbookEntityV1 | null {
-  const result = worldbookEntitySchemaV1.safeParse(content);
+function parseEntity(content: unknown, kind: string): WorldbookEntityV1 | null {
+  const schema = kind === 'character'
+    ? characterEntrySchemaV3
+    : worldbookEntitySchemaV1;
+  const result = schema.safeParse(content);
   return result.success ? result.data : null;
 }
 
@@ -383,11 +387,11 @@ export function entityReviewKind(presentation: EntityPresentation): ReviewEntryK
   return {
     label: presentation.label,
     detail(entry, submissionId) {
-      const entity = parseEntity(entry.content);
+      const entity = parseEntity(entry.content, entry.type);
       return entity === null ? null : <WorldbookEntryContent entity={entity} submissionId={submissionId} />;
     },
     modal(props) {
-      const entity = parseEntity(props.raw.content);
+      const entity = parseEntity(props.raw.content, props.raw.type);
       return entity === null ? null : <EntityModal {...props} {...presentation} entity={entity} />;
     },
   };
