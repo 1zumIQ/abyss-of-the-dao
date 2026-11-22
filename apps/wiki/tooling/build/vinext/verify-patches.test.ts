@@ -34,7 +34,7 @@ describe('vinext patch contract', () => {
 
   it('strips additive fields from the current manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 18,
+      schemaVersion: 19,
       ignored: true,
       data: {
         package: 'vinext',
@@ -53,6 +53,7 @@ describe('vinext patch contract', () => {
           'interception-source-response-vary',
           'external-history-restore-url-state',
           'contextual-loading-shell-cache-bypass',
+          'request-owned-module-loads',
         ],
         ignored: true,
       },
@@ -73,13 +74,14 @@ describe('vinext patch contract', () => {
         'interception-source-response-vary',
         'external-history-restore-url-state',
         'contextual-loading-shell-cache-bypass',
+        'request-owned-module-loads',
       ],
     });
   });
 
   it('rejects an incomplete patch capability set', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 18,
+      schemaVersion: 19,
       data: {
         package: 'vinext',
         packageVersion: '1.4.3',
@@ -114,7 +116,7 @@ describe('vinext patch contract', () => {
 
   it('rejects an unknown future manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 18,
+      schemaVersion: 19,
       data: {},
     }))).rejects.toMatchObject(incompatibleAt(['data', 'package']));
   });

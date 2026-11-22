@@ -24,45 +24,41 @@ const OG_ERROR_RESPONSE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   ...createWikiProviderCacheHeaders('no-store'),
 });
-let ogFontsPromise: Promise<ImageResponseFont[]> | null = null;
+let ogFonts: ImageResponseFont[] | null = null;
 
+/**
+ * The bundled OG fonts. Only loaded fonts are kept for the isolate: a fetch
+ * in progress belongs to the request that started it, so a later request
+ * fetches its own until one has completed, and a failed load is not kept.
+ */
 async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
-  if (ogFontsPromise) {
-    return ogFontsPromise;
+  if (ogFonts) return ogFonts;
+
+  const { origin, invalidVariables } = parseWikiProviderFontOriginConfig(process.env);
+  if (!origin) {
+    if (invalidVariables.length > 0) {
+      throw new Error(`OG font origin is not configured (${invalidVariables.join(', ')})`);
+    }
+    return [];
   }
 
-  const fontsPromise = (async () => {
-    const { origin, invalidVariables } = parseWikiProviderFontOriginConfig(process.env);
-    if (!origin) {
-      if (invalidVariables.length > 0) {
-        throw new Error(`OG font origin is not configured (${invalidVariables.join(', ')})`);
+  const fonts = await Promise.all(
+    OG_FONT_WEIGHTS.map(async (weight) => {
+      const url = ogFontUrl(origin, weight);
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch font from ${url}: ${response.statusText}`);
       }
-      return [];
-    }
-
-    return Promise.all(
-      OG_FONT_WEIGHTS.map(async (weight) => {
-        const url = ogFontUrl(origin, weight);
-        const response = await fetch(url);
-        if (!response.ok) {
-          throw new Error(`Failed to fetch font from ${url}: ${response.statusText}`);
-        }
-        return {
-          name: OG_FONT_NAME,
-          data: await response.arrayBuffer(),
-          weight,
-          style: 'normal' as const,
-        };
-      })
-    );
-  })();
-  ogFontsPromise = fontsPromise;
-  // Concurrent callers share one load; a failed load must not outlive itself, so the next request retries.
-  fontsPromise.catch(() => {
-    if (ogFontsPromise === fontsPromise) ogFontsPromise = null;
-  });
-
-  return fontsPromise;
+      return {
+        name: OG_FONT_NAME,
+        data: await response.arrayBuffer(),
+        weight,
+        style: 'normal' as const,
+      };
+    })
+  );
+  ogFonts = fonts;
+  return fonts;
 }
 
 type WikiOgHandlerOptions = Pick<ShareOgHandlerOptions, 'ImageResponse'>
