@@ -1,15 +1,22 @@
 import 'server-only';
 
 import { Ratelimit } from '@upstash/ratelimit';
+import { errors } from '@upstash/redis';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { createUpstashRedisRuntime, type UpstashRedisStoreConfig } from './redis-store';
 
+/**
+ * Charges one request to the subject's quota. Redis gets at most two attempts
+ * of one second each; when neither answers this rejects and callers fail closed.
+ */
 export type SiteRequestLimiter = (subject: string) => Promise<
   { allowed: true } | { allowed: false; retryAfterSeconds: number }
 >;
 
 const requestsPerMinute = 120;
 const maximumCachedDenials = 1_024;
+/** Bounds every command of one attempt, including the SDK's NOSCRIPT fallback. */
+const attemptDeadlineMs = 1_000;
 
 class DenialCache extends Map<string, number> {
   override set(key: string, reset: number): this {
@@ -40,7 +47,7 @@ export function createUpstashSiteRateLimiter(
 
   const { redis, runOperation } = createUpstashRedisRuntime({
     ...config,
-    operationDeadlineMs: 2_000,
+    operationDeadlineMs: attemptDeadlineMs,
     retry: { retries: 0 },
     automaticDeserialization: true,
     enableAutoPipelining: false,
@@ -57,11 +64,25 @@ export function createUpstashSiteRateLimiter(
     ephemeralCache: new DenialCache(),
   });
 
+  /**
+   * An attempt without a Redis reply may or may not have counted the request,
+   * so one retry charges it at most twice: the quota errs toward denial, never
+   * toward admission. A Redis reply, an error included, is final.
+   */
+  const limit = async (subject: string) => {
+    try {
+      return await runOperation(() => limiter.limit(subject));
+    } catch (error) {
+      if (error instanceof errors.UpstashError) throw error;
+      return runOperation(() => limiter.limit(subject));
+    }
+  };
+
   const admit: SiteRequestLimiter = async (subject) => {
     if (!/^[a-f0-9]{64}$/u.test(subject)) {
       throw new TypeError('Invalid site rate-limit subject');
     }
-    const result = await runFailurePhase('site_rate_limit', () => runOperation(() => limiter.limit(subject)));
+    const result = await runFailurePhase('site_rate_limit', () => limit(subject));
     if (
       result.reason === 'timeout'
       || typeof result.success !== 'boolean'
