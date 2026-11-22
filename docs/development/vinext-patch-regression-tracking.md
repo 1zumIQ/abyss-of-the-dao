@@ -4,7 +4,7 @@
 
 This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
-or retiring it. It covers all thirteen capabilities in the installed vinext
+or retiring it. It covers all fourteen capabilities in the installed vinext
 manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, both adjacent
 Cloudflare adapter corrections, and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
@@ -80,8 +80,8 @@ The upgrade on **2026-11-05** uses `vinext@1.4.3`,
 React 19.3.1 and plugin-rsc 0.5.38 remain compatible. Installation schema 16
 identifies ten retained capabilities plus the new V15 correction; V09 and V11
 are now upstream-owned. The two adapter corrections remain local. Schema 17
-(2026-11-12) adds V16 and schema 18 (2026-11-21) adds V17 to the same package
-versions.
+(2026-11-12) adds V16, schema 18 (2026-11-21) adds V17 and schema 19
+(2026-11-22) adds V18 to the same package versions.
 
 V07 also preserves a Route Handler's complete request identity before cache
 lookup. Upstream [#4445](https://github.com/cloudflare/vinext/pull/4445) drops
@@ -183,7 +183,7 @@ route identity and existing layout/segment preservation checks.
 ## Vinext capability registry
 
 The identifiers retain their original numbering. V04, V05, V09 and V11 are
-retired; the other thirteen match the installed manifest. Unless an upgrade note says
+retired; the other fourteen match the installed manifest. Unless an upgrade note says
 otherwise, “Interaction” describes the combined UI loading fix and the
 context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
@@ -535,6 +535,44 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   operation and stay `no-store`, while directory navigation and the canonical
   Configurations shell still go MISS then HIT.
 
+### V18 — `request-owned-module-loads`
+
+- **Origin:** 2026-11-22, from Production Sentry and Workers evidence in
+  [#692][issue-692] and [#698][issue-698].
+- **Original problem:** Vinext memoizes App initialization (`__ensureInstrumentation`,
+  which imports the middleware and, in the response entry, the root modules) and
+  each route's and intercept's lazy module imports as one in-flight promise for
+  the isolate, and keeps the creating request alive with `waitUntil()`
+  (upstream [#4024][upstream-4024]). In Production that did not keep the
+  creator's imports alive. A `/v55/lore` RSC request canceled after 53 ms left
+  `route.__loading` pending; `/v53/lore`, the same route, awaited it 2.5 s later
+  and failed with workerd's "This promise was created by a request that has
+  since ended" exception at `ensureRouteLoaded`. In Singapore a character embed
+  canceled after 19 ms was followed by five embed 500s, each in about 13 ms and
+  3 ms CPU at the request stage's `await __ensureInstrumentation(ctx)`. A runtime
+  without workerd's orphaned-await rejection hangs instead.
+- **Design and owner:** `dist/server/app-route-module-loader.js` and the App entry
+  generator in `dist/entries/app-rsc-entry.js` share only completed loads: assigned
+  module namespaces, the route's `__loaded` flag and an `__applicationInitialized`
+  flag. A request that finds a load incomplete runs its own imports. The module
+  registry evaluates each module once, so concurrent requests receive the same
+  namespaces; in the response entry the first to finish assigns the derived root
+  state. These loaders no longer use `shareIsolatePromise`, and intercept load
+  state keeps only loaded modules.
+- **Interaction:** `ensureInstrumentationRegistered` still shares `register()`,
+  which Next.js runs once per process; the Wiki defines none. vinext's other
+  `shareIsolatePromise` memos (client-reference preload, plugin-rsc's SSR client
+  require, server references, the cache handler, ISR coalescing, `next/og`,
+  `next/dynamic` and hybrid Pages initialization) keep upstream's `waitUntil()`
+  approach: no Production event names them yet. Extend this capability to one
+  when the same exception does. Application state follows the same rule at its
+  own owners ([Wiki runtime][wiki-runtime]).
+- **Regression evidence:** The [module-load tests][module-load-tests] run the
+  installed loader with a first import that never settles, as when its request
+  ended, and require the next request's route, intercept page, not-found and
+  layout loads to complete; all four time out on unpatched 1.4.3. A loaded route
+  is shared without importing again.
+
 ## Cloudflare adapter and adjacent configuration
 
 ### A01 — Propagate unsuccessful invalidation
@@ -644,8 +682,8 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
 The installation manifest is separate from these runtime/wire contracts. Its
 schema and capability tuple are current-only package metadata, installed together
-with the patch and lockfile. Schema 18 is not a new browser, database, or stored
-application protocol version; it only identifies the thirteen-capability set.
+with the patch and lockfile. Schema 19 is not a new browser, database, or stored
+application protocol version; it only identifies the fourteen-capability set.
 
 ## Recorded regression review
 
@@ -768,6 +806,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-11-05 | Vinext 1.4.3, adapter 1.3.3 and Response Store 1.1.5 | V09/V11 retired; ten capabilities retained, V15 added, both adapter corrections ported. Local checks/build and 23 built-artifact browser tests passed; no deployment or performance claim. |
 | 2026-11-12 | V16 added to vinext 1.4.3; schema 17 | External history entries restore with their own URL state. Local dev-server browser checks only; no built-artifact run or deployment. |
 | 2026-11-21 | V17 added to vinext 1.4.3; schema 18 | Contextual loading shells of routes without a loading boundary skip the Response Store. Focused installed-runtime tests only; no built-artifact run or deployment. |
+| 2026-11-22 | V18 added to vinext 1.4.3; schema 19 | Route, intercept and App initialization loads share only completed modules. Installed-runtime tests and a local built Preview Worker run with canceled first requests; local workerd honors `waitUntil()`, so the Production failure itself was not reproduced locally. No deployment. |
 
 [patch-index]: ../../patches/README.md
 [vinext-patch]: ../../patches/vinext@1.4.3.patch
@@ -776,6 +815,9 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [issue-191]: https://github.com/1zumIQ/abyss-of-the-dao/issues/191
 [issue-676]: https://github.com/1zumIQ/abyss-of-the-dao/issues/676
 [issue-677]: https://github.com/1zumIQ/abyss-of-the-dao/issues/677
+[issue-692]: https://github.com/1zumIQ/abyss-of-the-dao/issues/692
+[issue-698]: https://github.com/1zumIQ/abyss-of-the-dao/issues/698
+[upstream-4024]: https://github.com/cloudflare/vinext/pull/4024
 [issue-179]: https://github.com/1zumIQ/abyss-of-the-dao/issues/179
 [upstream-3832]: https://github.com/cloudflare/vinext/pull/3832
 [upstream-3717]: https://github.com/cloudflare/vinext/pull/3717
@@ -789,6 +831,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [manifest-tests]: ../../apps/wiki/tooling/build/vinext/browser-route-manifest.test.ts
 [admission-tests]: ../../apps/wiki/tooling/build/vinext/cdn-admission.test.ts
 [scope-tests]: ../../apps/wiki/tooling/build/vinext/request-scopes.test.ts
+[module-load-tests]: ../../apps/wiki/tooling/build/vinext/request-owned-module-loads.test.ts
 [encoded-tests]: ../../apps/wiki/tooling/build/vinext/encoded-route-cache.test.ts
 [locale-cache-tests]: ../../apps/wiki/tooling/build/vinext/locale-cache.test.ts
 [canonical-tests]: ../../apps/wiki/tooling/build/vinext/canonical-rsc-request.test.ts
