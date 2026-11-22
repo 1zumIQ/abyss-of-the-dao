@@ -16,7 +16,7 @@ import {
 import {
   cardManifestDataSchemaV1,
 } from '@daoyuan/domain/card-manifest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import {
   lowerDownlevelExactly,
   lowestRepresentableDownlevel,
@@ -1104,7 +1104,7 @@ export function decodeRegistryAvailablePackage(
 }
 
 function requireRegistryIndexSchemaVersion(input: unknown): number {
-  requireCanonicalJson(input);
+  assertStrictJson(input);
   const probe = z.object({
     schemaVersion: z.number().int().positive(),
   }).parse(input);
