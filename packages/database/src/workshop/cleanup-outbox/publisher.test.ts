@@ -333,6 +333,16 @@ describe('Workshop cleanup Outbox publisher', () => {
     }));
   });
 
+  it('reads no page when the pass budget ended before the lane began', async () => {
+    const budget = new AbortController();
+    budget.abort();
+
+    await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now, budget.signal))
+      .resolves.toMatchObject({ attemptedCount: 0, hasMore: false });
+    expect(mocks.readPage).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it('fails closed on an inconsistent persisted identity', async () => {
     mocks.read.mockResolvedValue(expiryRow({
       aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',

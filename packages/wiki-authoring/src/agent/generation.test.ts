@@ -397,6 +397,7 @@ describe('reconcileWikiGenerationLanes', () => {
       report: vi.fn(),
       now: () => NOW,
       budget: budget.signal,
+      reportBudgetEnded: vi.fn(),
     };
     return { runtime, failed };
   }
@@ -413,7 +414,7 @@ describe('reconcileWikiGenerationLanes', () => {
     ]);
   });
 
-  it('finishes the lane in progress but checks no further lane once the pass budget ends', async () => {
+  it('finishes the lane in progress, then reports the lanes the ended pass budget left', async () => {
     const budget = new AbortController();
     const checked: number[] = [];
     const { runtime, failed } = reconciliation(
@@ -429,6 +430,7 @@ describe('reconcileWikiGenerationLanes', () => {
     await reconcileWikiGenerationLanes(runtime);
     expect(checked).toEqual([0]);
     expect(failed).toEqual([{ runId: RUN, lane: 0, reason: 'interrupted' }]);
+    expect(runtime.reportBudgetEnded).toHaveBeenCalledExactlyOnceWith(2);
   });
 
   it('leaves a recently started lane to settle itself', async () => {
