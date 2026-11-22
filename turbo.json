@@ -121,6 +121,7 @@
     "dev:cloudflare": {
       "cache": false,
       "passThroughEnv": [
+        "DAOYUAN_WIKI_FIXTURE_MANIFEST",
         "DAOYUAN_ASSET_ORIGIN",
         "DAOYUAN_DEV_PORT_OFFSET",
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",

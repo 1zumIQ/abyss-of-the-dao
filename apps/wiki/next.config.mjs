@@ -250,6 +250,9 @@ const nextConfig = {
   },
   ...(platformProvider === 'vercel' ? {
     webpack(config) {
+      if (process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST) {
+        config.resolve.alias['@/features/modal/assets/generated/manifest'] = resolve(projectRoot, process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST);
+      }
       config.module.rules.push({
         test: /\.png$/i,
         resourceQuery: /inline/,
@@ -284,6 +287,9 @@ const nextConfig = {
         },
       },
       resolveAlias: {
+        ...(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST ? {
+          '@/features/modal/assets/generated/manifest': process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST,
+        } : {}),
         'tw-animate-css': './node_modules/tw-animate-css/dist/tw-animate.css',
       },
       root: monorepoRoot,
