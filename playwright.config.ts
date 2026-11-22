@@ -8,11 +8,14 @@ import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selecti
 const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
 const wikiProvider = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+// By default every zone, from the development launcher `pnpm dev` runs. The
+// suite starts it directly, so its Turbo task keys on the zones and the
+// launcher, not on the operations CLI around it.
 const webServerCommand = wikiProvider === 'cloudflare'
   ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
   : wikiProvider === 'vercel'
     ? 'pnpm --filter @daoyuan/wiki dev:vercel:preview'
-    : 'pnpm dev';
+    : 'node --import tsx tooling/dev/run-development.ts';
 
 /**
  * Suites whose evidence the development servers cannot give. Each runs only in
@@ -94,7 +97,7 @@ export default defineConfig({
           // Let the dev launcher forward shutdown to Turbo's zone processes.
           gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
         },
-        // `pnpm dev` starts every zone, but the Wiki answers first; specs
+        // The launcher starts every zone, but the Wiki answers first; specs
         // that open Workshop or Scripts pages would race their startup. These
         // entries only wait for each zone behind the Wiki's proxy.
         ...(wikiProvider ? [] : ['http://127.0.0.1:3000/workshop', 'http://127.0.0.1:3000/scripts/fixture.html']).map((url) => ({

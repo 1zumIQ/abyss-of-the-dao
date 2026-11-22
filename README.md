@@ -260,6 +260,17 @@ It is one Turbo run: Wiki's `test:built-cache` depends on
 clears `apps/wiki/dist`, because a cache hit restores files without removing
 others and `pnpm build` writes the default-target Worker there.
 The pre-push gate runs this without an opt-in flag.
+`pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
+`chromium-mobile` project, as E2E's cached `test:wiki-apps` task against every
+zone the development launcher starts. It hashes those zones' sources and
+stylesheets, the launcher, `e2e/` and `playwright.config.ts`, so an unchanged
+branch replays it from cache. Arguments after the command reach Playwright.
+The task always starts its own servers; to test another server, run
+`pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
+The Wiki's development start rewrites the committed modal manifest for the
+suite's image origin, and the suite restores it on shutdown. Turbo hashes
+inputs before the task runs and the task caches no outputs, so the rewrite
+never reaches a cache key.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator
