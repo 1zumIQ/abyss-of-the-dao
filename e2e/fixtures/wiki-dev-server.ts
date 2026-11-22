@@ -11,7 +11,8 @@ import { catalogAssetOrigin } from './catalog-asset-origin-address';
  * The Wiki's development start regenerates the modal assets manifest for the
  * origin it projects through, and that manifest is committed for the default
  * origin. The bytes found at start are put back on shutdown, so a run leaves
- * the working tree as it found it.
+ * the working tree as it found it. The suite's Turbo task hashes its inputs
+ * before it starts and caches no outputs, so the rewrite never reaches its key.
  *
  * Usage: tsx e2e/fixtures/wiki-dev-server.ts <command> [arguments...]
  */
