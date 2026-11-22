@@ -1,11 +1,59 @@
+import { Duplex } from 'node:stream';
+
 import { Client } from 'pg';
 import { env } from 'cloudflare:workers';
+import { DrizzleQueryError, sql } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
+
+import { createWorkshopDatabaseExecutor } from '@daoyuan/database/workshop/server';
 
 import {
   createCloudflareWorkshopDatabaseSessionFactory,
   resolveWorkshopDatabaseCacheNamespace,
 } from './database';
+
+function backendMessage(type: string, body = '') {
+  const payload = new TextEncoder().encode(body);
+  const message = new Uint8Array(5 + payload.length);
+  message[0] = type.charCodeAt(0);
+  new DataView(message.buffer).setInt32(1, 4 + payload.length);
+  message.set(payload, 5);
+  return message;
+}
+
+/**
+ * A Hyperdrive socket that answers the first `answered` frontend messages (the
+ * handshake, then simple queries) and then goes silent without closing, as a
+ * severed egress connection did on Preview.
+ */
+class SilentHyperdriveSocket extends Duplex {
+  #messages = 0;
+
+  constructor(private readonly answered: number) {
+    super();
+  }
+
+  connect() {
+    queueMicrotask(() => this.emit('connect'));
+    return this;
+  }
+
+  setNoDelay() {}
+  ref() {}
+  unref() {}
+
+  override _read() {}
+
+  override _write(_chunk: Uint8Array, _encoding: string, callback: () => void) {
+    this.#messages += 1;
+    if (this.#messages <= this.answered) {
+      this.push(this.#messages === 1
+        ? Buffer.concat([backendMessage('R', '\0\0\0\0'), backendMessage('Z', 'I')])
+        : Buffer.concat([backendMessage('C', 'BEGIN\0'), backendMessage('Z', 'T')]));
+    }
+    callback();
+  }
+}
 
 function createClientDouble() {
   return Object.assign(Object.create(Client.prototype) as Client, {
@@ -53,13 +101,37 @@ describe('Cloudflare Workshop database sessions', () => {
     await second.close();
 
     expect(createClient).toHaveBeenCalledTimes(2);
-    expect(createClient).toHaveBeenNthCalledWith(1, {
+    expect(createClient).toHaveBeenNthCalledWith(1, expect.objectContaining({
       connectionString: 'postgresql://hyperdrive.local/workshop',
-    });
+    }));
     expect(clients[0]?.connect).toHaveBeenCalledOnce();
     expect(clients[1]?.connect).toHaveBeenCalledOnce();
     expect(clients[0]?.end).not.toHaveBeenCalled();
     expect(clients[1]?.end).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the connection handshake', 0, Error],
+    ['a statement after BEGIN', 2, DrizzleQueryError],
+  ] as const)('fails an operation whose Hyperdrive socket stops answering %s', async (_name, answered, failure) => {
+    vi.useFakeTimers();
+    try {
+      const withDatabase = createWorkshopDatabaseExecutor(createCloudflareWorkshopDatabaseSessionFactory(
+        () => ({ connectionString: 'postgresql://workshop:secret@hyperdrive.local/workshop' } as Hyperdrive),
+        (config) => new Client({ ...config, stream: () => new SilentHyperdriveSocket(answered) }),
+      ));
+      const outcome = withDatabase(
+        (database) => database.transaction((transaction) => transaction.execute(sql`select 1`)),
+        { DAOYUAN_ENVIRONMENT: 'preview' },
+      ).then(() => 'answered', (error: unknown) => error);
+
+      // The severed Preview scans waited 6.5 to 14 minutes for the runtime (#699).
+      await vi.advanceTimersByTimeAsync(3 * 60 * 1_000);
+
+      expect(await Promise.race([outcome, Promise.resolve('waiting')])).toBeInstanceOf(failure);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('fails closed when the Hyperdrive binding is unavailable', async () => {

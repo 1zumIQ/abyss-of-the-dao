@@ -312,7 +312,7 @@ it('routes ten-minute recovery separately from two-hour maintenance', async () =
     cron: '*/10 * * * *',
     scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
   } as ScheduledController, environment, context);
-  expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment);
+  expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment, expect.objectContaining({ aborted: false }));
   expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
 
   await worker.scheduled({
