@@ -1,7 +1,7 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { selectMessage } from '@daoyuan/i18n/core';
-import { messages } from '../messages';
+import { messages } from '../cleanup-messages';
 
 
 import { Badge } from '@daoyuan/ui/badge';

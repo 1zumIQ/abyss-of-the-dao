@@ -1,4 +1,4 @@
-import { messages } from './messages';
+import { messages } from './publisher-messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
 /** Administration times read in one zone, so every list and detail agrees on the day. */

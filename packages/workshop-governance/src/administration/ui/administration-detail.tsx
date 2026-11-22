@@ -9,7 +9,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { AdministrationCoverMark, type AdministrationCover } from './administration-list';
-import { messages } from './messages';
+import { messages } from './shared-messages';
 import './administration-detail.css';
 
 /** How long a copy confirmation stays beside the ID. */

@@ -8,13 +8,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
-import { messages } from '../messages';
+import { messages } from '../work-messages';
+import { messages as sharedMessages } from '../shared-messages';
 import { ReleaseModerationAction } from './release-moderation-action';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 const tShell = (key: keyof typeof workshopShellMessages.en) => translate(workshopShellMessages, 'en', key);
-const RELEASE_CONFLICT = t('conflictmessages.theVersionStateChangedLoadTheLatestStateAnd');
+const RELEASE_CONFLICT = tShared('conflictmessages.theVersionStateChangedLoadTheLatestStateAnd');
 
 const mocks = vi.hoisted(() => {
   return {

@@ -1,7 +1,7 @@
 'use client';
 import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
 import { useLocale } from '@daoyuan/i18n/react';
-import { messages } from '../messages';
+import { messages } from '../shared-messages';
 
 
 import { useState } from 'react';

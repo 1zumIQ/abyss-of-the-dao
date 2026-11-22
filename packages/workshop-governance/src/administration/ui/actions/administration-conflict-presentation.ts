@@ -1,6 +1,6 @@
 'use client';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-import { messages } from '../messages';
+import { messages } from '../shared-messages';
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
 import { WIKI_REVISION_CONFLICT_CODE } from '@daoyuan/workshop-governance/administration/domain';

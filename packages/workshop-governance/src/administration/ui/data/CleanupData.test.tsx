@@ -14,14 +14,14 @@ import {
   workshopUploadCleanupListResponseCodec,
 } from '@daoyuan/workshop-governance/administration/domain';
 
-import { messages as administrationMessages } from '../messages';
+import { messages as cleanupMessages } from '../cleanup-messages';
 import { CleanupData } from './CleanupData';
 import { messages } from './messages';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
-const tAdministration = (key: keyof typeof administrationMessages.en) =>
-  translate(administrationMessages, 'en', key);
+const tCleanup = (key: keyof typeof cleanupMessages.en) =>
+  translate(cleanupMessages, 'en', key);
 const tShell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) =>
   translate(workshopShellMessages, 'en', key, parameters);
 
@@ -64,22 +64,22 @@ const lanes = {
   uploads: {
     path: '/workshop/api/admin/uploads',
     clear: () => Response.json(workshopUploadCleanupListResponseCodec.encode(empty)),
-    title: tAdministration('uploadcleanupsection.expiredUploadCleanup'),
+    title: tCleanup('uploadcleanupsection.expiredUploadCleanup'),
   },
   privateObjects: {
     path: '/workshop/api/admin/private-objects',
     clear: () => Response.json(workshopPrivateObjectCleanupListResponseCodec.encode(empty)),
-    title: tAdministration('privateobjectcleanupsection.privateAssetReclamation'),
+    title: tCleanup('privateobjectcleanupsection.privateAssetReclamation'),
   },
   publications: {
     path: '/workshop/api/admin/publication-cleanups',
     clear: () => Response.json(workshopPublicationCleanupListResponseCodec.encode(empty)),
-    title: tAdministration('publicationcleanupsection.publicationAssetCleanup'),
+    title: tCleanup('publicationcleanupsection.publicationAssetCleanup'),
   },
   scriptReviewReports: {
     path: '/workshop/api/admin/script-review-report-cleanups',
     clear: () => Response.json(workshopScriptReviewReportCleanupListResponseCodec.encode(empty)),
-    title: tAdministration('scriptreviewreportcleanupsection.scriptAnalysisReportCleanup'),
+    title: tCleanup('scriptreviewreportcleanupsection.scriptAnalysisReportCleanup'),
   },
 } as const;
 type Lane = keyof typeof lanes;
