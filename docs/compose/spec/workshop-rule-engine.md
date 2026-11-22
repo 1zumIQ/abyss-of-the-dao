@@ -126,8 +126,8 @@ Rules remains the deterministic judgment owner. Configured Workflow entrypoints
 invoke Validation operations; no runner, report repository or recovery orchestrator
 remains in the App. Ruleset version
 changes only for semantic changes; preserve Snapshot/ExecutionReport/HTTP/Workflow/
-database history. Validation reuses runs and marks them `ruleset_changed` by
-ruleset version alone, so any change to a member rule's version, the membership,
+database history. Validation reuses eligible runs by snapshot ID and ruleset version and marks
+them `ruleset_changed` when the stored and active ruleset versions differ, so any change to a member rule's version, the membership,
 order or a severity takes a new ruleset version, also between Production releases
 because Preview keeps runs too. The submission ruleset test records each merged
 version's rule list and fails when the active version runs a different one.
