@@ -65,6 +65,11 @@ it.each([
   expect(await run({})).toMatchObject({ status: 'passed', data: { runs: [{ kept }] } });
 });
 
+it('rejects a generation response missing a baseline kept count', async () => {
+  workshop({ ...ready, runs: [{ ...run13, kept: { human: 1, hidden: 0, in_progress: 3 } }] });
+  await expect(run({})).rejects.toThrow('returned an unrecognized response');
+});
+
 it('starts the run for the named entries with --apply', async () => {
   const runId = '019b1022-8a8e-7a86-96e8-3d458ac37200';
   const calls = workshop({
