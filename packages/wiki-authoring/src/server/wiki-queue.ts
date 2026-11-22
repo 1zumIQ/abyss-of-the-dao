@@ -83,10 +83,12 @@ export type WikiQueueWork = Readonly<{
   outdated: number;
 }>;
 
+export type WikiQueueCounts = Readonly<Record<WikiQueue, number>>;
+
 export type WikiQueuePage = Readonly<{
   items: readonly WikiQueueRow[];
   total: number;
-  counts: Readonly<Record<WikiQueue, number>>;
+  counts: WikiQueueCounts;
   works: readonly WikiQueueWork[];
   models: readonly string[];
   nextCursor: WikiQueueCursor | null;
@@ -199,6 +201,29 @@ function filterPredicates(universe: Universe, filter: Omit<WikiQueueFilter, 'que
   return conditions;
 }
 
+/** How many entries of the universe a queue holds; `all` counts every one. */
+function queueTally(universe: Universe, queue: WikiQueue) {
+  const predicate = queuePredicate(universe, queue);
+  return (predicate === undefined
+    ? sql<number>`count(*)::integer`
+    : sql<number>`(count(*) filter (where ${predicate}))::integer`).mapWith(Number);
+}
+
+/** Every queue's count under these filters, in one statement. */
+async function readQueueCounts(transaction: Transaction, universe: Universe, filters: readonly SQL[]): Promise<WikiQueueCounts> {
+  const [counts] = await transaction.with(universe)
+    .select({
+      unreviewed: queueTally(universe, 'unreviewed'),
+      missing: queueTally(universe, 'missing'),
+      outdated: queueTally(universe, 'outdated'),
+      hidden: queueTally(universe, 'hidden'),
+      all: queueTally(universe, 'all'),
+    })
+    .from(universe)
+    .where(and(...filters));
+  return counts ?? { unreviewed: 0, missing: 0, outdated: 0, hidden: 0, all: 0 };
+}
+
 function queueRow(row: Readonly<{
   entryId: string;
   kind: (typeof WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS)[number] | string;
@@ -264,22 +289,7 @@ export function listWikiQueue(
       .where(and(...filters, queuePredicate(universe, query.queue), ...cursor))
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
       .limit(query.limit + 1);
-    const tally = (queue: WikiQueue) => {
-      const predicate = queuePredicate(universe, queue);
-      return (predicate === undefined
-        ? sql<number>`count(*)::integer`
-        : sql<number>`(count(*) filter (where ${predicate}))::integer`).mapWith(Number);
-    };
-    const [counts] = await transaction.with(universe)
-      .select({
-        unreviewed: tally('unreviewed'),
-        missing: tally('missing'),
-        outdated: tally('outdated'),
-        hidden: tally('hidden'),
-        all: tally('all'),
-      })
-      .from(universe)
-      .where(and(...filters));
+    const counts = await readQueueCounts(transaction, universe, filters);
     const works = await transaction.with(universe)
       .select({
         packageRecordId: universe.packageRecordId,
@@ -288,8 +298,8 @@ export function listWikiQueue(
         publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
         version: universe.version,
         entries: count(),
-        missing: tally('missing'),
-        outdated: tally('outdated'),
+        missing: queueTally(universe, 'missing'),
+        outdated: queueTally(universe, 'outdated'),
       })
       .from(universe)
       .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, universe.packageRecordId))
@@ -311,16 +321,22 @@ export function listWikiQueue(
       .limit(MODEL_OPTIONS_LIMIT);
     const items = rows.slice(0, query.limit).map(queueRow);
     const last = rows.length > query.limit ? items.at(-1) : undefined;
-    const totals = counts ?? { unreviewed: 0, missing: 0, outdated: 0, hidden: 0, all: 0 };
     return {
       items,
-      total: totals[query.queue],
-      counts: totals,
+      total: counts[query.queue],
+      counts,
       works,
       models: models.flatMap(({ model }) => (model === null ? [] : [model])),
       nextCursor: last === undefined ? null : { sortAt: last.sortAt.toISOString(), entryId: last.entryId },
     };
   }, SNAPSHOT);
+}
+
+/** Every queue's count over all queued entries, without the rows or filter options of a page. */
+export function countWikiQueues(database: WorkshopDatabase): Promise<WikiQueueCounts> {
+  return database.transaction((transaction) => (
+    readQueueCounts(transaction, queueUniverse(transaction), [])
+  ), SNAPSHOT);
 }
 
 /** What a bulk action may change: unreviewed Agent pages for a review mark, listed pages for a hide. */
