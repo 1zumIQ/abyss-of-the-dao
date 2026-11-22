@@ -1,6 +1,5 @@
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
-import { characterPathWithPortrait } from '@daoyuan/content/character/routes';
-import type { VersionKey } from '@daoyuan/content/versioning';
+import { characterPathWithPortrait, type CharacterRouteParams } from '@daoyuan/content/character/routes';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 
 /**
@@ -8,7 +7,7 @@ import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
  * name, or a Workshop character by its entry ID.
  */
 export type ModalCharacterSequenceEntry =
-  | Readonly<{ version: VersionKey; name: string }>
+  | Readonly<CharacterRouteParams>
   | Readonly<{ workshopEntryId: string }>;
 
 type ResolvedModalCharacterSequence = {
