@@ -52,6 +52,7 @@ export async function serveWorkshopWikiBrowsing(
   // caches must return here to check availability on their next request.
   const result = new Response(response.body, response);
   result.headers.set('Cache-Control', 'no-store');
+  result.headers.set('CDN-Cache-Control', 'no-store');
   result.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
   return result;
 }
