@@ -79,7 +79,7 @@
     "test:e2e:tavern-transport": "turbo run test:e2e:transport --filter=@daoyuan/tavern-runtime --output-logs=new-only",
     "test:e2e:workshop-composition": "turbo run test:e2e:composition --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:apps": "playwright test",
-    "test:e2e:wiki-apps": "playwright test --project=chromium-mobile"
+    "test:e2e:wiki-apps": "turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",

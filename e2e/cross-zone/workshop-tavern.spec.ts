@@ -196,7 +196,7 @@ function tavernHostHtml(): string {
 }
 
 test.beforeAll(async () => {
-  const workshopRoot = path.resolve('apps/workshop');
+  const workshopRoot = path.resolve(import.meta.dirname, '../../apps/workshop');
   const bundle = await build({
     absWorkingDir: workshopRoot,
     bundle: true,

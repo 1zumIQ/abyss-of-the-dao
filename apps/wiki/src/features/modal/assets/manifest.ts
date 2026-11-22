@@ -7,7 +7,7 @@ import type {
   ModalAssetsManifest,
   ModalCharacterAssetRouteResolution,
 } from '@/features/modal/assets/contracts';
-import { modalAssetsManifest } from './generated/manifest';
+import { modalAssetsManifest } from '@/features/modal/assets/generated/manifest';
 
 export type ResolvedModalCharacterAssetData = ModalCharacterAssetRouteResolution;
 
