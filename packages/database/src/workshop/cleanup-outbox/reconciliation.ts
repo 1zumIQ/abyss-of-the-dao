@@ -45,6 +45,8 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
     let beyond: readonly WorkshopCleanupOutboxRow[] = [];
     let hasMore = false;
     for (let pageIndex = 0; pageIndex < RECONCILIATION_MAX_PAGES; pageIndex += 1) {
+      // After the budget no page is read; rows already read and unsent stay pending.
+      if (budget?.aborted) break;
       const excludedOutboxIds = [...failedOutboxIds];
       const rows = await delivery.withDatabase(
         database => database.transaction(transaction => (
@@ -85,7 +87,7 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
         ...rows.slice(RECONCILIATION_PAGE_SIZE),
       ];
       hasMore = beyond.length > 0;
-      if (!hasMore || budget?.aborted) break;
+      if (!hasMore) break;
     }
     const attemptedCount = results.length;
     const sentCount = results.filter(result => result.sent).length;
