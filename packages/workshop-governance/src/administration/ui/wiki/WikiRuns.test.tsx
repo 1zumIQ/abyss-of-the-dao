@@ -12,7 +12,7 @@ import {
   type WikiRunsView,
 } from '@daoyuan/workshop-governance/administration/domain';
 
-import { messages as administrationMessages } from '../messages';
+import { messages as sharedMessages } from '../shared-messages';
 import { messages } from './messages';
 import { WikiRuns } from './WikiRuns';
 
@@ -185,7 +185,7 @@ describe('the generation runs', () => {
 
     fireEvent.click(screen.getByRole('button', button));
     expect(await screen.findByText(edited.summary)).toBeInTheDocument();
-    const conflict = translate(administrationMessages, 'en', 'conflictmessages.wikiEntryChangedReviewLatestSummary');
+    const conflict = translate(sharedMessages, 'en', 'conflictmessages.wikiEntryChangedReviewLatestSummary');
     expect(screen.getByText(conflict)).toBeInTheDocument();
     expect(approvals).toMatchObject([{ base: WORK, action: { type: 'accept_generated_summary', runId: RUN } }]);
 

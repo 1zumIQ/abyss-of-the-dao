@@ -8,13 +8,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
-import { messages } from '../messages';
+import { messages } from '../work-messages';
+import { messages as sharedMessages } from '../shared-messages';
 import { PackageModerationAction } from './package-moderation-action';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 const tShell = (key: keyof typeof workshopShellMessages.en) => translate(workshopShellMessages, 'en', key);
-const PACKAGE_CONFLICT = t('conflictmessages.thePackageStateChangedLoadTheLatestStateAnd');
+const PACKAGE_CONFLICT = tShared('conflictmessages.thePackageStateChangedLoadTheLatestStateAnd');
 // The diagnostics disclosure's own words live in @daoyuan/ui, which exports no catalog.
 const DIAGNOSTICS = 'Diagnostics';
 
@@ -298,7 +301,7 @@ describe('PackageModerationAction conflicts', () => {
 
     submit();
 
-    const error = await screen.findByText(t('conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm'));
+    const error = await screen.findByText(tShared('conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm'));
     expect(error).toHaveAttribute('aria-live', 'polite');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
@@ -418,7 +421,7 @@ describe('PackageModerationAction dialog', () => {
     openAndFill(reason);
 
     expect(confirmUnlisting()).toHaveProperty('disabled', !enabled);
-    expect(screen.getByText(t('moderationreasondialog.count', { count, max: 1000 }))).toBeVisible();
+    expect(screen.getByText(tShared('moderationreasondialog.count', { count, max: 1000 }))).toBeVisible();
     expect(mocks.sendMutation).not.toHaveBeenCalled();
   });
 
@@ -429,7 +432,7 @@ describe('PackageModerationAction dialog', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(t('moderationtarget.workContext', {
       owner: t('moderationtarget.official'),
-      type: t('packagegovernance.dlc'),
+      type: tShared('packagegovernance.dlc'),
       version: '1.2.0',
       versions: t('moderationtarget.versionCount', { count: 3 }),
     }))).toBeVisible();
@@ -441,7 +444,7 @@ describe('PackageModerationAction dialog', () => {
     renderAction();
     openAndFill();
 
-    const effects = within(screen.getByRole('dialog')).getByRole('list', { name: t('moderationreasondialog.effects') });
+    const effects = within(screen.getByRole('dialog')).getByRole('list', { name: tShared('moderationreasondialog.effects') });
     expect(within(effects).getAllByRole('listitem')).toHaveLength(3);
     expect(within(effects).getByText(t('packagemoderationaction.effectVersionsKept', { count: 3 }))).toBeInTheDocument();
   });

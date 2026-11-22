@@ -10,14 +10,17 @@ import type {
   WikiPackageEntriesView,
 } from '@daoyuan/workshop-governance/administration/domain';
 
-import { messages as administrationMessages } from '../messages';
+import { messages as sharedMessages } from '../shared-messages';
+import { messages as workMessages } from '../work-messages';
 import { messages } from './messages';
 import { PackageWikiEntries } from './PackageWikiEntries';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
-const tAdministration = (key: keyof typeof administrationMessages.en, parameters?: MessageParameters) =>
-  translate(administrationMessages, 'en', key, parameters);
+const tWork = (key: keyof typeof workMessages.en, parameters?: MessageParameters) =>
+  translate(workMessages, 'en', key, parameters);
+const tShared = (key: keyof typeof sharedMessages.en, parameters?: MessageParameters) =>
+  translate(sharedMessages, 'en', key, parameters);
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
 
@@ -136,7 +139,7 @@ describe('PackageWikiEntries head', () => {
     renderTab();
 
     expect(screen.getByRole('heading', { level: 1, name: '青云宗扩展' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `${tAdministration('packagemoderationaction.unlist')} 青云宗扩展` }))
+    expect(screen.getByRole('button', { name: `${tWork('packagemoderationaction.unlist')} 青云宗扩展` }))
       .toBeEnabled();
   });
 
@@ -144,17 +147,17 @@ describe('PackageWikiEntries head', () => {
     renderTab();
 
     const tabs = within(screen.getByRole('navigation', { name: '青云宗扩展' }));
-    expect(tabs.getByRole('link', { name: `${tAdministration('packagegovernance.versions')} 12` }))
+    expect(tabs.getByRole('link', { name: `${tShared('packagegovernance.versions')} 12` }))
       .toHaveAttribute('href', `/workshop/admin/packages/${packageRecordId}`);
-    expect(tabs.getByRole('link', { name: `${tAdministration('packagegovernance.wikiEntries')} 4` }))
+    expect(tabs.getByRole('link', { name: `${tWork('packagegovernance.wikiEntries')} 4` }))
       .toHaveAttribute('aria-current', 'page');
   });
 
   it('gives the work’s facts', () => {
     renderTab();
 
-    expect(fact(tAdministration('releasegovernance.latestVersion'))).toHaveTextContent('v0.9.4');
-    expect(fact(tAdministration('releasegovernance.publishedVersions'))).toHaveTextContent('12');
+    expect(fact(tWork('releasegovernance.latestVersion'))).toHaveTextContent('v0.9.4');
+    expect(fact(tShared('releasegovernance.publishedVersions'))).toHaveTextContent('12');
   });
 });
 
@@ -257,7 +260,7 @@ describe('PackageWikiEntries filters', () => {
 
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByText(t('packages.noMatches'))).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: tAdministration('administrationlist.clearFilters') }))
+    expect(screen.getByRole('link', { name: tShared('administrationlist.clearFilters') }))
       .toHaveAttribute('href', base);
   });
 
