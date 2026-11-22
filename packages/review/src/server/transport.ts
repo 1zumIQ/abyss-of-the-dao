@@ -9,7 +9,6 @@ import {
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   isWorkshopEntityEntry,
   workshopEntryDefaultEnabled,
@@ -31,10 +30,6 @@ import {
   reviewDecisionReadModelSchemaV1,
   reviewDecisionTransportSchemaV2,
   reviewDiffMetadataTransportSchemaV1,
-  reviewQueueItemSchemaV1,
-  reviewQueueItemTransportSchemaV1,
-  reviewQueueReadModelSchemaV1,
-  reviewQueueTransportSchemaV1,
   reviewSubmissionDetailTransportSchemaV4,
   reviewResolutionSummaryTransportSchemaV1,
   reviewSubmissionMutationTokenSchemaV1,
@@ -139,18 +134,15 @@ export function projectAuthorRejectedRevisionTransport(
 }
 
 function projectOwner(item: ReviewQueueItemV1): ReviewSubmissionOwnerTransportV1 {
-  if (item.packageType === 'dlc') return Object.freeze({ kind: 'official' });
-  const publisherId = publisherIdSchema.parse(
-    workshopPublisherIdOf(item.packageId),
-  );
-  return Object.freeze({ kind: 'community', publisherId });
+  return item.packageType === 'dlc'
+    ? { kind: 'official' }
+    : { kind: 'community', publisherId: workshopPublisherIdOf(item.packageId) };
 }
 
 function projectReviewQueueItemTransport(
-  rawItem: ReviewQueueItemV1,
+  item: ReviewQueueItemV1,
 ): ReviewQueueItemTransportV1 {
-  const item = reviewQueueItemSchemaV1.parse(rawItem);
-  return reviewQueueItemTransportSchemaV1.parse({
+  return {
     submissionId: item.submissionId,
     packageId: item.packageId,
     version: item.version,
@@ -158,7 +150,7 @@ function projectReviewQueueItemTransport(
     displayName: item.displayName,
     owner: projectOwner(item),
     submittedAt: item.submittedAt,
-  });
+  };
 }
 
 /** The package types the viewer reviews, in canonical order. */
@@ -168,12 +160,16 @@ function reviewablePackageTypes(viewer: WorkshopActor) {
   ));
 }
 
+/**
+ * Projects the queue page persistence decoded into the desk's response, marking the viewer
+ * among each row's reviewers. The HTTP response parses it once with the transport schema, which
+ * holds the constraints only the response has.
+ */
 export function projectReviewQueueTransport(
-  rawQueue: ReviewQueueReadModelV1,
+  queue: ReviewQueueReadModelV1,
   viewer: WorkshopActor,
 ): ReviewQueueTransportV1 {
-  const queue = reviewQueueReadModelSchemaV1.parse(rawQueue);
-  return reviewQueueTransportSchemaV1.parse({
+  return {
     allowedPackageTypes: reviewablePackageTypes(viewer),
     lanes: queue.lanes,
     items: queue.items.map((row) => ({
@@ -188,7 +184,7 @@ export function projectReviewQueueTransport(
       })),
     })),
     nextCursor: queue.nextCursor,
-  });
+  };
 }
 
 export function projectReviewDecisionsTransport(
