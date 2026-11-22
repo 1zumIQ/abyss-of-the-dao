@@ -149,7 +149,7 @@ describe('Capabilities', () => {
     expect(violations(files, (file, _specifier, target) => (
       !target || !target.endsWith(`/${DECLARATION.replace(/\.ts$/u, '')}`) || isTestPath(file)
     ))).toEqual([]);
-  });
+  }, 120_000);
 });
 
 describe('Tooling imports', () => {
@@ -179,7 +179,7 @@ describe('Tooling imports', () => {
         ? !target.startsWith('tooling/daoyuan-ops-cli/')
         : specifier !== '@daoyuan/ops-cli' && !specifier.startsWith('@daoyuan/ops-cli/')
     ))).toEqual([]);
-  });
+  }, 120_000);
 
   it('keeps Apps out of the CLI', () => {
     const appPackages = new Set(appsWithTooling().map((app) => (

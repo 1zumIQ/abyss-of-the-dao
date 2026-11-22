@@ -1,7 +1,8 @@
 'use client';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from './navigation-messages';
+import { messages as sharedMessages } from './shared-messages';
 
 
 import {
@@ -159,7 +160,7 @@ function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonl
       { section: 'card-manifests', label: copy("managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute(), icon: ScrollText },
     ] },
     { key: 'accounts', label: copy("managementNavigationGroups.accounts"), destinations: [
-      { section: 'publishers', label: copy("managementNavigationDestinations.publishers"), href: publisherAdministrationListRoute(), icon: Users },
+      { section: 'publishers', label: translate(sharedMessages, locale, "managementNavigationDestinations.publishers"), href: publisherAdministrationListRoute(), icon: Users },
     ] },
     { key: 'operations', label: copy("managementNavigationGroups.operations"), destinations: [
       { section: 'cleanup', label: copy("managementNavigationDestinations.cleanupIssues"), href: cleanupAdministrationRoute(), icon: Hammer },
