@@ -55,6 +55,9 @@ function isScriptsZoneMethod(method: string): boolean {
   return method === 'GET' || method === 'HEAD';
 }
 
+// The Scripts zone composes behind the Wiki only in loopback development, as
+// the Workshop rewrites do in next.config.mjs. Deployed Wikis serve no Scripts
+// paths: published scripts load from the Scripts CDN.
 function readScriptsZoneOrigin(): string | undefined {
   if (process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') return undefined;
   const rawOrigin = process.env.SCRIPTS_ZONE_ORIGIN?.trim();
@@ -66,9 +69,10 @@ function readScriptsZoneOrigin(): string | undefined {
   } catch {
     return undefined;
   }
-  const isLoopbackDevelopment = origin.protocol === 'http:'
-    && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
-  if (origin.protocol !== 'https:' && !isLoopbackDevelopment) return undefined;
+  if (
+    origin.protocol !== 'http:'
+    || (origin.hostname !== '127.0.0.1' && origin.hostname !== 'localhost')
+  ) return undefined;
   if (
     origin.pathname !== '/'
     || origin.search
