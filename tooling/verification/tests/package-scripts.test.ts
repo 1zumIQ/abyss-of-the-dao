@@ -893,6 +893,38 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('replays the Wiki browser suite unless the stack it starts changes', () => {
+    // A Turbo task, so an unchanged branch replays it on pre-push; arguments still reach Playwright.
+    expect(rootPackage.scripts?.['test:e2e:wiki-apps'])
+      .toBe('turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --');
+    expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-apps');
+    const graph = (JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', 'test:wiki-apps', '--filter=@daoyuan/e2e', '--dry=json',
+    ], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { tasks: DryRunTask[] }).tasks;
+    const files = hashedFiles(graph, '@daoyuan/e2e#test:wiki-apps');
+    // The launcher runs every workspace's `dev:cloudflare`; the suite hashes each of those zones.
+    const zones = readdirSync(resolve(root, 'apps'))
+      .filter((app) => readJson<PackageJson>(`apps/${app}/package.json`).scripts?.['dev:cloudflare'] !== undefined);
+    expect(zones).toContain('wiki');
+    for (const zone of zones) expect(files, zone).toContain(resolve(root, `apps/${zone}/package.json`));
+    expect([...files]).toEqual(expect.arrayContaining([
+      'apps/wiki/src/app/globals.css',
+      'packages/ui/src/styles/tokens.css',
+      'tooling/dev/run-development.ts',
+      'e2e/fixtures/wiki-dev-server.ts',
+      'e2e/locale-routing.spec.ts',
+      'playwright.config.ts',
+    ].map((file) => resolve(root, file))));
+    // Never unit tests, other suites' entries or the operations CLI, which the suite does not start.
+    expect([...files].filter((file) => /\.test\.|\.acceptance\.|\/[^/]+\.playwright\.config\.|\/tooling\/daoyuan-ops-cli\//u.test(file)))
+      .toEqual([]);
+  });
+
   it('keeps resolver verification sensitive to generated artifact drift', () => {
     const verify = previewerPackage.scripts?.['verify:resolver-wasm'] ?? '';
 
