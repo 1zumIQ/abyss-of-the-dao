@@ -38,12 +38,28 @@ type ExecutionOperations<Work> = Readonly<{
   start: (work: Work) => Promise<void>;
 }>;
 
+/** Settles each listed execution in order until the pass budget ends; the next pass takes the rest. */
 async function reconcileExecutions<Work extends UnsettledWork>(
   bindings: CloudflareEnv,
+  budget: AbortSignal,
   workItems: readonly Work[],
   { settleBeforeStatus, settleTerminal, start }: ExecutionOperations<Work>,
 ): Promise<void> {
-  for (const work of workItems) {
+  for (const [index, work] of workItems.entries()) {
+    if (budget.aborted) {
+      reportWorkshopFailure(new Error('Workshop Workflow reconciliation pass budget ended'), {
+        level: 'warning',
+        boundary: 'scheduled',
+        subsystem: work.kind,
+        operation: 'reconcile_workflow_budget',
+        retryable: true,
+        errorProjection: {
+          kind: 'ReconciliationBudgetEnded',
+          counters: { pendingItems: workItems.length - index },
+        },
+      });
+      return;
+    }
     const instanceId = workshopWorkflowInstanceId(work);
     try {
       if (await settleBeforeStatus?.(work)) continue;
@@ -73,8 +89,14 @@ async function reconcileExecutions<Work extends UnsettledWork>(
 /** Bounds the lanes one scheduled pass reads Workflow status for; the rest wait for the next pass. */
 const WIKI_LANES_PER_RECONCILIATION = 50;
 
-/** Redrive committed starts and settle terminal instances with no business result. */
-export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Promise<void> {
+/**
+ * Redrive committed starts and settle terminal instances with no business
+ * result. Each family fails alone; none starts an execution after `budget`.
+ */
+export async function reconcileWorkshopWorkflows(
+  workerEnv: CloudflareEnv,
+  budget: AbortSignal,
+): Promise<void> {
   const environment = workerEnv.DAOYUAN_ENVIRONMENT;
   if (environment !== 'preview' && environment !== 'production') {
     throw new Error('Workshop Workflow reconciliation is disabled outside deployed environments');
@@ -97,6 +119,7 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
     ['publication', async () => {
       await reconcileExecutions(
         workerEnv,
+        budget,
         (await publication.listUnsettled())
           .map((work) => ({ ...work, kind: 'publication' as const, pending: work.attemptStatus === 'pending' })),
         {
@@ -108,6 +131,7 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
     ['validation', async () => {
       await reconcileExecutions(
         workerEnv,
+        budget,
         (await validation.listUnsettled())
           .map((work) => ({ ...work, kind: 'validation' as const, pending: work.status === 'queued' })),
         {
@@ -120,6 +144,7 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
     ['script_review', async () => {
       await reconcileExecutions(
         workerEnv,
+        budget,
         (await scriptReview.listUnsettledRuns())
           .map((work) => ({ ...work, kind: 'script_review' as const, pending: work.status === 'pending' })),
         {
@@ -155,6 +180,7 @@ export async function reconcileWorkshopWorkflows(workerEnv: CloudflareEnv): Prom
         retryable: true,
       }),
       now: () => Date.now(),
+      budget,
     })],
   ] as const;
   await Promise.all(reconcilers.map(async ([subsystem, reconcile]) => {

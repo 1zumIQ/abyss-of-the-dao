@@ -407,6 +407,8 @@ export type WikiGenerationReconciliationRuntime = Readonly<{
   failPending(input: Readonly<{ runId: string; lane: number; reason: string }>): Promise<void>;
   report(error: unknown, lane: WikiGenerationUnsettledLane): void;
   now(): number;
+  /** Ends the pass: no lane is checked after it aborts, and the next pass takes the rest. */
+  budget: AbortSignal;
 }>;
 
 const TERMINAL_WORKFLOW_STATUSES: ReadonlySet<string> = new Set(['complete', 'errored', 'terminated']);
@@ -420,6 +422,7 @@ const TERMINAL_WORKFLOW_STATUSES: ReadonlySet<string> = new Set(['complete', 'er
 export async function reconcileWikiGenerationLanes(runtime: WikiGenerationReconciliationRuntime): Promise<void> {
   const now = runtime.now();
   for (const lane of await runtime.listUnsettled(new Date(now - WIKI_GENERATION_RECONCILE_AFTER_MS))) {
+    if (runtime.budget.aborted) return;
     try {
       let reason: 'interrupted' | 'not_started' | null;
       try {

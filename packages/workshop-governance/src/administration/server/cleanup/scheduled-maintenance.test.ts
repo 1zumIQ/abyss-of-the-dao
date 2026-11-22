@@ -43,10 +43,11 @@ const runWorkshopScheduledMaintenance = createWorkshopScheduledMaintenance({
 function runScheduled(
   scheduledAt: number,
   environment: 'development' | 'preview' | 'production',
+  budget = new AbortController().signal,
 ) {
   return runWorkshopScheduledMaintenance(scheduledAt, environment, {
     sendRegistryReconciliation: mocks.registry,
-  });
+  }, budget);
 }
 
 describe('Workshop scheduled maintenance', () => {
@@ -96,6 +97,27 @@ describe('Workshop scheduled maintenance', () => {
         operation: 'reconcile_asset_gc_outbox',
       }),
     );
+  });
+
+  it('hands every lane the pass budget and reads no overdue evidence after it ends', async () => {
+    const budget = new AbortController();
+    mocks.reconcile.mockImplementation(async (topic: string) => {
+      // Publication cleanup outlasts the pass.
+      if (topic === 'publication_cleanup') budget.abort();
+      return { topic };
+    });
+    mocks.registry.mockResolvedValue(undefined);
+    mocks.overdueUpload.mockResolvedValue({
+      uploadIntentId: '019b1022-8a8e-7a86-96e8-3d458ac37303', plannedAt: '2000-01-01T00:00:00.000Z',
+    });
+
+    const result = await runScheduled(Date.parse('2030-01-01T02:00:00.000Z'), 'preview', budget.signal);
+
+    expect(result.cleanup.publication_cleanup.status).toBe('fulfilled');
+    expect(mocks.reconcile.mock.calls.map(([, , , signal]) => signal))
+      .toEqual(Array.from({ length: 4 }, () => budget.signal));
+    expect(mocks.overdueUpload).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
   });
 
   it('reports domain overdue evidence without creating recovery work', async () => {

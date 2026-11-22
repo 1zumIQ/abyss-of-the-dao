@@ -387,6 +387,7 @@ describe('reconcileWikiGenerationLanes', () => {
   function reconciliation(
     lanes: ReturnType<typeof lane>[],
     status: (lane: number) => Promise<string>,
+    budget = new AbortController(),
   ) {
     const failed: { runId: string; lane: number; reason: string }[] = [];
     const runtime: WikiGenerationReconciliationRuntime = {
@@ -395,6 +396,7 @@ describe('reconcileWikiGenerationLanes', () => {
       failPending: async (input) => { failed.push(input); },
       report: vi.fn(),
       now: () => NOW,
+      budget: budget.signal,
     };
     return { runtime, failed };
   }
@@ -409,6 +411,24 @@ describe('reconcileWikiGenerationLanes', () => {
       { runId: RUN, lane: 0, reason: 'interrupted' },
       { runId: RUN, lane: 2, reason: 'interrupted' },
     ]);
+  });
+
+  it('finishes the lane in progress but checks no further lane once the pass budget ends', async () => {
+    const budget = new AbortController();
+    const checked: number[] = [];
+    const { runtime, failed } = reconciliation(
+      [lane(0, NOW - 3_600_000), lane(1, NOW - 3_600_000), lane(2, NOW - 3_600_000)],
+      async (number) => {
+        checked.push(number);
+        // The first status read is slow enough to outlast the pass.
+        budget.abort();
+        return 'errored';
+      },
+      budget,
+    );
+    await reconcileWikiGenerationLanes(runtime);
+    expect(checked).toEqual([0]);
+    expect(failed).toEqual([{ runId: RUN, lane: 0, reason: 'interrupted' }]);
   });
 
   it('leaves a recently started lane to settle itself', async () => {
