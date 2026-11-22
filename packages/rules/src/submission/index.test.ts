@@ -17,6 +17,7 @@ import { characterInjectionDependencyRule } from './rules';
  * ruleset ID and a new entry.
  */
 const RULE_LISTS_BY_RULESET_VERSION: Readonly<Record<string, readonly string[]>> = {
+  // The Production list. Preview also ran injection rule v2 under this ID after #682.
   '2026-11-05.v1': [
     'submission.schema@3:error',
     'character.name@1:error',
