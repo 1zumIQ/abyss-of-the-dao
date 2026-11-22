@@ -253,6 +253,13 @@ it('offers a review turn only its tools, with the prepared model, budget and ins
 
   await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
   expect(agent.beforeToolCall({ toolName: 'classify_risk' } as never)).toMatchObject({ action: 'block' });
+
+  Object.assign(agent, { cancelSubmission: async () => ({ outcome: 'already_terminal' }) });
+  await agent.beginReviewRecovery('old-turn');
+  const continuation = await agent.beforeTurn({ tools } as never);
+  expect(continuation.maxSteps).toBe(6);
+  expect(continuation.activeTools).toEqual(['read', 'ls', 'find', 'grep', 'check_review_answer']);
+  expect(agent.beforeToolCall({ toolName: 'run_command' } as never)).toMatchObject({ action: 'block' });
 });
 
 it('classifies chosen lines through its classifier with the stored input, within the attempt\'s calls', async () => {

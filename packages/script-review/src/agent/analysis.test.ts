@@ -74,6 +74,7 @@ function createRuntime() {
     writeDerivedView: vi.fn(async () => undefined),
     readDerivedView: vi.fn(async () => 'deobfuscated()'),
     prepareReview: vi.fn(async () => true),
+    beginReviewRecovery: vi.fn(async () => undefined),
     clearMessages: vi.fn(async () => undefined),
     readModelUsage: vi.fn(async () => NO_AGENT_MODEL_USAGE),
     releaseReview: vi.fn(async () => undefined),

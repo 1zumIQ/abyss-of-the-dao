@@ -42,6 +42,9 @@ import type { ScriptReviewDerivedView, ScriptReviewEvidence, ScriptReviewPreAgen
  */
 export const SCRIPT_REVIEW_MATERIAL_ROOTS: ReadonlySet<string> = new Set(['INDEX.md', 'package', 'scripts', 'evidence']);
 
+/** A resumed submission yields its answer or checkpoint in at most this many model steps. */
+export const SCRIPT_REVIEW_CONTINUATION_STEPS = 6;
+
 /** The tool that runs the Workflow's answer checks on the Agent's draft. */
 export const SCRIPT_REVIEW_ANSWER_CHECK_TOOL = 'check_review_answer';
 

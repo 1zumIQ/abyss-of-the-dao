@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { TurnContext } from '@cloudflare/think';
 import { tool } from 'ai';
 import { z } from 'zod';
 
@@ -15,6 +16,7 @@ import {
   scriptReviewClassifierToolInputSchema,
 } from '@daoyuan/script-review/workflow/agent-classifier';
 import {
+  SCRIPT_REVIEW_CONTINUATION_STEPS,
   SCRIPT_REVIEW_MATERIAL_ROOTS,
   checkScriptReviewAgentAnswer,
   SCRIPT_REVIEW_ANSWER_CHECK_TOOL,
@@ -121,6 +123,23 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
     });
   }
 
+  /** A continuation keeps the workspace but never repeats a sandbox command with an unknown outcome. */
+  async beginReviewRecovery(submissionId: string): Promise<void> {
+    // The SDK's timeout cancellation is best-effort. Fence even a late or still-running predecessor.
+    await this.cancelSubmission(submissionId, 'Continuing the interrupted script review');
+    this.ctx.storage.kv.put(this.storageKey('continuing'), true);
+  }
+
+  private continuing(): boolean {
+    return this.ctx.storage.kv.get(this.storageKey('continuing')) === true;
+  }
+
+  override async beforeTurn(turn: TurnContext) {
+    const config = await super.beforeTurn(turn);
+    if (!this.continuing()) return config;
+    return { ...config, maxSteps: Math.min(config.maxSteps ?? SCRIPT_REVIEW_CONTINUATION_STEPS, SCRIPT_REVIEW_CONTINUATION_STEPS) };
+  }
+
   /** Releases the attempt's Agent, its workspace and its sandbox once its analysis is settled. */
   async releaseReview(): Promise<void> {
     await this.releaseAttempt();
@@ -197,6 +216,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   }
 
   protected override toolOffered(name: string): boolean {
+    if (this.continuing() && (name === AGENT_COMMAND_TOOL || name === SCRIPT_REVIEW_CLASSIFIER_TOOL)) return false;
     return scriptReviewAgentToolOffered(name, this.classifies());
   }
 

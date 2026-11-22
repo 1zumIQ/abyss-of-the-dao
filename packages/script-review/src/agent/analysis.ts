@@ -27,7 +27,7 @@ import type { ScriptReviewAgent } from './agent';
 /** The attempt's Agent as its Workflow reaches it, through the Agent's stub. */
 export type ScriptReviewAgentStub = Pick<
   ScriptReviewAgent<Cloudflare.Env & AgentModelEnv>,
-  'clearDerivedViews' | 'writeDerivedView' | 'readDerivedView' | 'prepareReview' | 'clearMessages' | 'readModelUsage' | 'releaseReview'
+  'clearDerivedViews' | 'writeDerivedView' | 'readDerivedView' | 'prepareReview' | 'beginReviewRecovery' | 'clearMessages' | 'readModelUsage' | 'releaseReview'
 >;
 
 /** What the App binds for one analysis run. */
@@ -38,7 +38,7 @@ export type ScriptReviewAgentAnalysisRuntime<Transaction> = Readonly<{
   openSandbox: (input: ScriptReviewStageInput, stage: ScriptReviewToolStage) => ScriptReviewSandbox;
   classifier: ScriptReviewClassifier;
   /** The operator-edited settings, this Worker's credentials and the published review SDK. */
-  settings: Omit<ScriptReviewAgentRuntime, 'prepare' | 'clearTurn' | 'readModelUsage'>;
+  settings: Omit<ScriptReviewAgentRuntime, 'prepare' | 'clearTurn' | 'beginRecovery' | 'readModelUsage'>;
   agent: ScriptReviewAgentStub;
 }>;
 
@@ -90,6 +90,7 @@ export function createScriptReviewAgentAnalysis<Transaction>(runtime: ScriptRevi
           ...runtime.settings,
           prepare: (input) => agent.prepareReview(input),
           clearTurn: () => agent.clearMessages(),
+          beginRecovery: (submissionId) => agent.beginReviewRecovery(submissionId),
           readModelUsage: () => agent.readModelUsage(),
         },
       }),

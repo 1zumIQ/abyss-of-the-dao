@@ -111,6 +111,7 @@ function harness(options: Readonly<{
     readSdkManifest: vi.fn(async () => sdkManifest),
     prepare: vi.fn(async () => true),
     clearTurn: vi.fn(async () => undefined),
+    beginRecovery: vi.fn(async () => undefined),
     readModelUsage: vi.fn(async () => ({ ...NO_AGENT_MODEL_USAGE, modelSteps: 4, models: ['deepseek-v4.1-flash'] })),
     ...options.runtime,
   };
@@ -351,13 +352,29 @@ describe('Script Review Agent stage', () => {
     expect(fake.prompts[1]!.prompt).toMatch(/Comment 1 cites a location that does not resolve.*line 1 has \d+ columns/u);
   });
 
-  it('does not run a turn again that ran out of time', async () => {
+  it('finishes the same attempt from its last checkpoint after a timeout and a lost alarm', async () => {
+    const { stage, runtime } = harness();
+    const timeout = Object.assign(new Error('waited'), { name: 'ThinkPromptTimeoutError', submissionId: 'timed-out' });
+    const interrupted = Object.assign(new Error('Submission was interrupted after messages were applied.'), {
+      name: 'ThinkPromptError', submissionId: 'lost-alarm',
+    });
+    const fake = fakeStep(timeout, { result: { kind: 'checkpoint', notes: 'Verified the first script; inspect the second.' } },
+      interrupted, { result: { kind: 'complete', answer: answer() } });
+    const result = await review(stage, fake.step);
+    expect(result).toMatchObject({ outcome: 'succeeded', output: { comments: [expect.objectContaining({ entryId: scriptB })] } });
+    expect(fake.prompts.at(-1)?.prompt).toContain('Verified the first script');
+    expect(vi.mocked(runtime.beginRecovery).mock.calls).toEqual([['timed-out'], ['lost-alarm']]);
+    expect(runtime.prepare).toHaveBeenCalledOnce();
+    expect(runtime.clearTurn).not.toHaveBeenCalled();
+  });
+
+  it('settles retryably when every bounded continuation times out', async () => {
     const { stage } = harness();
-    const fake = fakeStep(Object.assign(new Error('waited'), { name: 'ThinkPromptTimeoutError' }));
+    const fake = fakeStep(Object.assign(new Error('waited'), { name: 'ThinkPromptTimeoutError', submissionId: 'timed-out' }));
     await expect(review(stage, fake.step)).resolves.toMatchObject({
       outcome: 'failed', failure: { code: 'SCRIPT_REVIEW_AGENT_TIMEOUT', retryable: true },
     });
-    expect(fake.prompts).toHaveLength(1);
+    expect(fake.prompts).toHaveLength(1 + 120 / 6);
   });
 
   it('prompts nothing in an environment without containers, and may be retried', async () => {

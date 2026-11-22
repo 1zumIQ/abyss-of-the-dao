@@ -23,6 +23,7 @@ import {
   type ScriptReviewAgentPreparation,
   type ScriptReviewAgentViewReader,
 } from './agent-review';
+import { resumableReviewStep } from './review-continuation';
 import type { ScriptReviewDerivedViewStore } from './sandbox';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
@@ -53,6 +54,7 @@ export type ScriptReviewAgentRuntime = Readonly<{
   prepare(input: ScriptReviewAgentPreparation): Promise<boolean>;
   /** Clears a failed turn's conversation, keeping the materials and settings. */
   clearTurn(): Promise<void>;
+  beginRecovery(submissionId: string): Promise<void>;
   /** What the attempt Agent's model requests spent, with the upstream models that answered. */
   readModelUsage(): Promise<AgentModelUsage>;
 }>;
@@ -203,7 +205,8 @@ export function createScriptReviewAgentStage<Transaction>(
       if (prepared === 'sandbox_unavailable') return FAILURES.sandboxUnavailable;
 
       try {
-        const reviewed = await runAgentConversation(step, {
+        const reviewStep = resumableReviewStep(step, settings.maxSteps, (submissionId) => runtime.beginRecovery(submissionId));
+        const reviewed = await runAgentConversation(reviewStep, {
           name: 'review',
           prompt: scriptReviewAgentPrompt(input.attemptId),
           output: scriptReviewAgentAnswerSchema(answerContext),

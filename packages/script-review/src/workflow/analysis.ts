@@ -97,8 +97,9 @@ const POLICIES = {
 
 /** The Agent's prompt waits as long as its settings ask, within one to thirty minutes. */
 function agentPromptTimeout(minutes: number): AgentDuration {
-  const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
-  return bounded === 1 ? '1 minute' : `${bounded} minutes`;
+  const seconds = Math.max(1, Math.min(Math.round(minutes * 60), SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60));
+  if (seconds % 60 !== 0) return seconds === 1 ? '1 second' : `${seconds} seconds`;
+  return seconds === 60 ? '1 minute' : `${seconds / 60} minutes`;
 }
 
 const STAGE_LABELS = {
