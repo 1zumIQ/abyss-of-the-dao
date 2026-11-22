@@ -306,7 +306,7 @@ describe('current review read codecs', () => {
     }]).success).toBe(false);
   });
 
-  it('admits script entry summaries only at entry-content 2 in section v3', () => {
+  it('admits script entry summaries from entry-content 2 in section v3', () => {
     const scriptSection = {
       kind: 'entries',
       contentVersion: 2,
@@ -319,7 +319,7 @@ describe('current review read codecs', () => {
     };
     expect(reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 3, data: scriptSection }).data)
       .toEqual(scriptSection);
-    for (const contentVersion of [1, 3]) {
+    for (const contentVersion of [1, 4]) {
       expect(reviewSubmissionSectionTransportCodec.safeDecode({
         schemaVersion: 3, data: { ...scriptSection, contentVersion },
       }).success).toBe(false);

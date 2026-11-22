@@ -387,7 +387,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(() => encodeReleaseDocumentWireAt(2, scripted)).toThrow(TypeError);
     expect(decodeReleaseDocumentWire(encodeReleaseDocumentWireAt(3, scripted))).toEqual(scripted);
     expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 1 }))).toContainEqual(zodIssue(['entries', scriptId, 'type'], 'invalid_union'));
-    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 3 }))).toContainEqual(zodIssue(['contentVersion'], 'invalid_union'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 4 }))).toContainEqual(zodIssue(['contentVersion'], 'invalid_union'));
   });
 
   it('admits only package-shared image pathnames in ReleaseDocument v4 and only release-keyed ones before it', () => {

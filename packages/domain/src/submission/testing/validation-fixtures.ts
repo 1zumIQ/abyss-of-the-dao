@@ -20,7 +20,7 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 
 import {
   storedValidationSnapshotDataSchema,
@@ -350,7 +350,7 @@ type TestEntryContentStore = ReturnType<typeof createTestEntryContentStore>;
 /** Moves every inline Regex/script entry into the store, keeping its metadata on a reference. */
 export function referenceTestEntries<Entry extends Readonly<{ type: string }>>(
   entries: Readonly<Record<string, Entry>>,
-  contentVersion: 1 | 2,
+  contentVersion: WorkshopEntryContentVersion,
   store: TestEntryContentStore,
 ): Record<string, unknown> {
   return Object.fromEntries(Object.entries(entries).map(([entryId, entry]): [string, unknown] => {

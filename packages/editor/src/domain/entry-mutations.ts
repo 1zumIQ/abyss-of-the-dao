@@ -640,9 +640,12 @@ export function convertDraftEntry(
     );
   }
 
+  // Conversion carries the common entity fields. A newly converted
+  // Character starts with the same pool defaults as a new Character.
+  const { displayName, worldbook, images } = entry.content;
   const converted = {
     type: conversion.targetType,
-    content: entry.content,
+    content: { displayName, worldbook, images },
   } as WorkshopDraftEntry;
 
   return {

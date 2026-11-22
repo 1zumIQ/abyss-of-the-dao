@@ -73,6 +73,14 @@ export const WORKSHOP_ENTRY_ORDERING_KEYS: readonly WorkshopEntryOrderingKey[] =
   [...new Set(Object.values(WORKSHOP_ENTRY_KIND_FACTS).map(({ orderingKey }) => orderingKey))],
 );
 
+export function characterRequiresPoolInjection(content: Readonly<{
+  worldbook: Readonly<{ enabled: boolean }>;
+  injection?: Readonly<{ beautyRankings?: boolean; automaticEncounters?: boolean }>;
+}>): boolean {
+  return content.worldbook.enabled
+    && (content.injection?.beautyRankings !== false || content.injection?.automaticEncounters !== false);
+}
+
 type EntityContent = Readonly<{
   displayName: string;
   worldbook: Readonly<{ id: number; enabled: boolean }>;

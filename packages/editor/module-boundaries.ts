@@ -217,6 +217,7 @@ export default {
       'content.images',
       'domain.dymod',
       'domain.entry-content',
+      'domain.entry-content.facts',
       'editor.authoring.domain',
       'editor.authoring.ui',
       'editor.authoring.ui.editor.entries.messages',
