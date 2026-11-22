@@ -38,6 +38,25 @@ type ExecutionOperations<Work> = Readonly<{
   start: (work: Work) => Promise<void>;
 }>;
 
+type ReconciliationFamily = WorkshopWorkflowStart['kind'] | 'wiki_generation';
+
+/** One warning per family the pass budget cut short, so repeated starvation is visible. */
+function reportPassBudgetEnded(family: ReconciliationFamily, pendingItems: number): void {
+  reportWorkshopFailure(new Error('Workshop Workflow reconciliation pass budget ended'), {
+    level: 'warning',
+    boundary: 'scheduled',
+    // Wiki generation reports as publication, the subsystem its other failures use.
+    subsystem: family === 'wiki_generation' ? 'publication' : family,
+    operation: 'reconcile_workflow_budget',
+    retryable: true,
+    errorProjection: {
+      kind: 'ReconciliationBudgetEnded',
+      classification: family,
+      counters: { pendingItems },
+    },
+  });
+}
+
 /** Settles each listed execution in order until the pass budget ends; the next pass takes the rest. */
 async function reconcileExecutions<Work extends UnsettledWork>(
   bindings: CloudflareEnv,
@@ -47,17 +66,7 @@ async function reconcileExecutions<Work extends UnsettledWork>(
 ): Promise<void> {
   for (const [index, work] of workItems.entries()) {
     if (budget.aborted) {
-      reportWorkshopFailure(new Error('Workshop Workflow reconciliation pass budget ended'), {
-        level: 'warning',
-        boundary: 'scheduled',
-        subsystem: work.kind,
-        operation: 'reconcile_workflow_budget',
-        retryable: true,
-        errorProjection: {
-          kind: 'ReconciliationBudgetEnded',
-          counters: { pendingItems: workItems.length - index },
-        },
-      });
+      reportPassBudgetEnded(work.kind, workItems.length - index);
       return;
     }
     const instanceId = workshopWorkflowInstanceId(work);
@@ -181,6 +190,7 @@ export async function reconcileWorkshopWorkflows(
       }),
       now: () => Date.now(),
       budget,
+      reportBudgetEnded: (pendingLanes) => reportPassBudgetEnded('wiki_generation', pendingLanes),
     })],
   ] as const;
   await Promise.all(reconcilers.map(async ([subsystem, reconcile]) => {

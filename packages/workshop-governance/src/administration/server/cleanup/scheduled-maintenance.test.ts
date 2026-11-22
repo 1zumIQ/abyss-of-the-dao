@@ -22,6 +22,7 @@ import type {
   WorkshopDatabaseExecutor,
   WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
+import { createWorkshopCleanupOutboxReconciler } from '@daoyuan/database/workshop/cleanup-outbox/reconciliation';
 import type { WorkshopScriptReviewReportCleanupCollaborators } from './drizzle-persistence';
 import { createWorkshopScheduledMaintenance } from './scheduled-maintenance';
 
@@ -99,7 +100,7 @@ describe('Workshop scheduled maintenance', () => {
     );
   });
 
-  it('hands every lane the pass budget and reads no overdue evidence after it ends', async () => {
+  it('reads no overdue evidence once the pass budget ends during reconciliation', async () => {
     const budget = new AbortController();
     mocks.reconcile.mockImplementation(async (topic: string) => {
       // Publication cleanup outlasts the pass.
@@ -114,9 +115,37 @@ describe('Workshop scheduled maintenance', () => {
     const result = await runScheduled(Date.parse('2030-01-01T02:00:00.000Z'), 'preview', budget.signal);
 
     expect(result.cleanup.publication_cleanup.status).toBe('fulfilled');
-    expect(mocks.reconcile.mock.calls.map(([, , , signal]) => signal))
-      .toEqual(Array.from({ length: 4 }, () => budget.signal));
     expect(mocks.overdueUpload).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it('starts no Outbox handoff or database read after the pass budget ends', async () => {
+    let databaseOperations = 0;
+    const openDatabase: WorkshopDatabaseExecutor = async (operation) => {
+      databaseOperations += 1;
+      return operation(database);
+    };
+    const send = vi.fn(async () => undefined);
+    const delivery = { withDatabase: openDatabase, reportFailure: mocks.report };
+    const runBudgeted = createWorkshopScheduledMaintenance({
+      ...delivery,
+      reconcileOutbox: createWorkshopCleanupOutboxReconciler({
+        ...delivery,
+        sendMessage: send,
+        projectFailure: () => ({ kind: 'QueueFailure' }),
+      }),
+      decodePublicationFailure: () => ({ data: { safeMessage: 'Publication failure' } }),
+      scriptReviewReportReaders,
+    });
+    mocks.registry.mockResolvedValue(undefined);
+    const budget = new AbortController();
+    budget.abort();
+
+    const result = await runBudgeted(0, 'production', { sendRegistryReconciliation: mocks.registry }, budget.signal);
+
+    expect(Object.values(result.cleanup).map(lane => lane.status)).toEqual(Array(4).fill('fulfilled'));
+    expect(databaseOperations).toBe(0);
+    expect(send).not.toHaveBeenCalled();
     expect(mocks.report).not.toHaveBeenCalled();
   });
 
