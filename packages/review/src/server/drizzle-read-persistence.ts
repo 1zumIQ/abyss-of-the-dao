@@ -16,13 +16,11 @@ import {
   reviewDecisionsReadModelSchemaV1,
   reviewPublicationApprovalSchemaV1,
   reviewQueueReadModelSchemaV1,
-  reviewQueueRowSchemaV1,
   reviewSubmissionLineageSchemaV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionsReadModelV1,
   type ReviewPublicationApprovalV1,
   type ReviewQueueLaneV1,
-  type ReviewQueueRowV1,
   type ReviewSubmissionLineageV1,
   type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
@@ -70,7 +68,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import { hashPersistedReviewEnvelope } from './canonical';
-import { decodePresentReviewers, presentReviewersSql } from './presence';
+import { presentReviewersSql } from './presence';
 import { waitingSubmissionCondition, waitingSubmissionWorkflowJoin } from './waiting-submissions';
 import type {
   ReviewPersistenceResult,
@@ -633,7 +631,8 @@ async function listQueue(
   ).limit(query.limit + 1);
 
   try {
-    const items = rows.slice(0, query.limit).map((row): ReviewQueueRowV1 => {
+    const page = rows.slice(0, query.limit);
+    const items = page.map((row) => {
       const summary = submissionReviewQueueSummaryCodec.decode(
         row.reviewQueueSummaryEnvelope,
       ).data;
@@ -644,22 +643,19 @@ async function listQueue(
       ) {
         throw new TypeError('Queue submission summary identity is inconsistent');
       }
-      const lineage = reviewSubmissionLineageSchemaV1.parse({
-        submissionId: row.submissionId,
-        packageRecordId: row.packageRecordId,
-        workItemId: row.workItemId,
-        snapshotId: row.snapshotId,
-        snapshotHash: row.snapshotHash,
-        validationRunId: row.validationRunId,
-        rulesetVersion: row.rulesetVersion,
-        reportHash: row.reportHash,
-        contentHash: row.contentHash,
-        packageId: row.packageId,
-        version: row.version,
-      });
-      return reviewQueueRowSchemaV1.parse({
+      return {
         submission: {
-          ...lineage,
+          submissionId: row.submissionId,
+          packageRecordId: row.packageRecordId,
+          workItemId: row.workItemId,
+          snapshotId: row.snapshotId,
+          snapshotHash: row.snapshotHash,
+          validationRunId: row.validationRunId,
+          rulesetVersion: row.rulesetVersion,
+          reportHash: row.reportHash,
+          contentHash: row.contentHash,
+          packageId: row.packageId,
+          version: row.version,
           packageType: row.packageType,
           displayName: summary.displayName,
           ownerProfileId: row.ownerProfileId,
@@ -684,10 +680,11 @@ async function listQueue(
           scriptCount: row.scriptCount,
           regexCount: row.regexCount,
         },
-        reviewers: decodePresentReviewers(row.reviewers),
-      });
+        reviewers: row.reviewers,
+      };
     });
-    const last = items.at(-1)?.submission;
+    const last = page.at(-1);
+    // The page's one decode: its rows, counts and cursor enter typed here.
     return reviewPersistenceSuccess(reviewQueueReadModelSchemaV1.parse({
       lanes: laneCounts,
       items,

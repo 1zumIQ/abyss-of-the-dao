@@ -224,9 +224,13 @@ export const reviewQueueRowTransportSchemaV1 = z.object({
 });
 
 /**
- * The desk's Waiting tab: one oldest-first page of a lane with every lane's count. A
- * first-party page projection (schema evolution §2.1), changed in place; shipped bytes are
- * rejected and an open desk refreshes.
+ * The desk's Waiting tab: one oldest-first page of a lane with every lane's count. The desk
+ * reads it as a first-party page projection (schema evolution §2.1) that changes in place:
+ * shipped bytes are rejected and an open desk refreshes. The operator CLI (`daoyuan workshop
+ * submission list`) also reads it, from Workshops deployed before or after its checkout, so
+ * `nextCursor` and the `submissionId`, `packageId`, `version`, `packageType`, `displayName`
+ * and `submittedAt` of each `items[].submission` keep their names and meaning in this version;
+ * any other change to them takes a new envelope version.
  */
 export const reviewQueueTransportSchemaV1 = z.object({
   allowedPackageTypes: reviewAllowedPackageTypesSchemaV1,
