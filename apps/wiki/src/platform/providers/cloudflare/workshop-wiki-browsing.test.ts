@@ -8,6 +8,12 @@ const stored = async () => new Response('stored content', { headers: { 'Cache-Co
 const flags = (value: boolean) => ({ getBooleanValue: async () => value });
 
 describe('public Workshop Wiki browsing', () => {
+  it('prevents downstream caches from retaining an admitted immutable search response', async () => {
+    const response = await serveWorkshopWikiBrowsing(request('/api/v1/workshop-search/manifest.json'), flags(true),
+      async () => new Response(null, { headers: { 'CDN-Cache-Control': 'public, max-age=31536000, immutable' } }));
+    expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
+  });
+
   it.each([
     '/characters/workshop?package=pack',
     '/zh/lore/workshop/',
