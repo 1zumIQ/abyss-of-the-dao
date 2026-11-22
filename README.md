@@ -260,6 +260,15 @@ It is one Turbo run: Wiki's `test:built-cache` depends on
 clears `apps/wiki/dist`, because a cache hit restores files without removing
 others and `pnpm build` writes the default-target Worker there.
 The pre-push gate runs this without an opt-in flag.
+`pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
+`chromium-mobile` project, as E2E's cached `test:wiki-apps` task against every
+zone the development launcher starts. It hashes those zones' sources and
+stylesheets, the launcher, `e2e/` and `playwright.config.ts`, so an unchanged
+branch replays it from cache. Arguments after the command reach Playwright.
+The task always starts its own servers; to test another server, run
+`pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
+The local suite includes development environment files in its cache key. Its Wiki
+generates and serves the fixture's modal manifest from the ignored `apps/wiki/.tmp/` directory.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator
@@ -330,7 +339,9 @@ tasks read every workspace and replay from cache unless their inputs changed.
 It runs every workspace instead, and prints why, when a changed file lies
 outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
 task the filter would skip, such as `tooling/verification/lint.mjs`, which
-every workspace's `lint` hashes; unaffected tasks still replay from cache.
+every workspace's `lint` hashes. A deleted file counts when a task's declared
+inputs outside its workspace match it, such as `apps/wiki/daoyuan.config.ts`
+for the CLI's unit tests. Unaffected tasks still replay from cache.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
