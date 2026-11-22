@@ -67,8 +67,8 @@ alike.
 - Fixture pages mount the same shell production mounts, so phone controls that
   live in the shell's dock exist in the fixture too.
 - No test waits on the network. The Wiki suite's development server
-  (`e2e/fixtures/wiki-dev-server.ts`) projects catalog images through
-  `e2e/fixtures/catalog-asset-origin.ts`, which answers each image with a
+  projects catalog images through `e2e/fixtures/catalog-asset-origin.ts`,
+  which answers each image with a
   stand-in of its catalog size; a spec that holds or inspects image requests
   matches `catalogAssetOrigin`, never a CDN host.
 - Geometry: assert containment (`child.right <= container.right`), no overflow
