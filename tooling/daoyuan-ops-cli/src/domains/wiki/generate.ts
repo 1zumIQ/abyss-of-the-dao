@@ -8,6 +8,7 @@ import { wikiGenerateContract } from './contract';
 export const WIKI_GENERATION_PATH = '/workshop/api/admin/wiki/generation';
 
 // The Workshop Wiki generation wire contract, version 1.
+const keptCount = z.number().int().nonnegative();
 const responseSchema = z.object({
   schemaVersion: z.literal(1),
   data: z.discriminatedUnion('status', [
@@ -27,7 +28,7 @@ const responseSchema = z.object({
         entries: z.number(),
         // Entries left as they were, counted by reason. Every reason the Workshop reports reaches
         // the output, a newer one included; one an older deployment does not send is absent.
-        kept: z.record(z.string(), z.number().int().nonnegative()),
+        kept: z.object({ human: keptCount, hidden: keptCount, newer_source: keptCount }).catchall(keptCount),
         runId: z.string().nullable(),
         lanes: z.array(z.object({
           lane: z.number(),
