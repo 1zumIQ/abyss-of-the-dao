@@ -15,13 +15,16 @@ import { listWorkspaceDirs } from './module-boundaries/workspaces.ts';
  */
 const stages = ['check:static', 'check:test'] as const;
 
-/** One task of `turbo run --dry=json`; inputs are relative to its directory. */
+/** One task of `turbo run --dry=json`; paths and globs are relative to its directory. */
 export type DryRunTask = Readonly<{
   taskId: string;
   directory: string;
   command: string;
   dependencies: readonly string[];
+  /** The files Turbo hashed. */
   inputs: Readonly<Record<string, string>>;
+  /** The declared input globs, `$TURBO_ROOT$` resolved; `!` excludes. */
+  resolvedTaskDefinition: Readonly<{ inputs: readonly string[] }>;
 }>;
 
 /** The merge base of HEAD with the trunk, which the gate compares the working tree with. */
@@ -45,24 +48,36 @@ export function outsideWorkspaces(changedFiles: readonly string[], workspaces: r
 }
 
 /**
+ * Whether a declared input glob of `task` that reaches outside its workspace
+ * matches `file`, and no exclusion does.
+ */
+function declaredOutside(task: DryRunTask, file: string): boolean {
+  const globs = task.resolvedTaskDefinition.inputs;
+  const matches = (glob: string) => path.posix.matchesGlob(file, path.posix.join(task.directory, glob));
+  return globs.some((glob) => glob.startsWith('../') && matches(glob))
+    && !globs.some((glob) => glob.startsWith('!') && matches(glob.slice(1)));
+}
+
+/**
  * A changed file in the cache key of a task the filter skips: in the task's
- * own inputs or in those of a task it depends on.
+ * own inputs or in those of a task it depends on. A deleted file is no longer
+ * among the files Turbo hashed, so a file that a declared glob outside the
+ * task's workspace matches counts too; a deletion inside a workspace needs no
+ * glob, because the filter selects that workspace and its dependents.
  */
 export function skippedInput(
   changedFiles: readonly string[],
   tasks: readonly DryRunTask[],
   selected: ReadonlySet<string>,
 ): string | null {
-  const changed = new Set(changedFiles);
   const byId = new Map(tasks.map((task) => [task.taskId, task]));
   const found = new Map<string, string | null>();
   const changeIn = (taskId: string): string | null => {
     const known = found.get(taskId);
     if (known !== undefined) return known;
     const task = byId.get(taskId)!;
-    const file = Object.keys(task.inputs)
-      .map((input) => path.posix.join(task.directory, input))
-      .find((input) => changed.has(input))
+    const hashed = new Set(Object.keys(task.inputs).map((input) => path.posix.join(task.directory, input)));
+    const file = changedFiles.find((changed) => hashed.has(changed) || declaredOutside(task, changed))
       ?? task.dependencies.map(changeIn).find((input) => input !== null)
       ?? null;
     found.set(taskId, file);
