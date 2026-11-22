@@ -330,7 +330,9 @@ tasks read every workspace and replay from cache unless their inputs changed.
 It runs every workspace instead, and prints why, when a changed file lies
 outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
 task the filter would skip, such as `tooling/verification/lint.mjs`, which
-every workspace's `lint` hashes; unaffected tasks still replay from cache.
+every workspace's `lint` hashes. A deleted file counts when a task's declared
+inputs outside its workspace match it, such as `apps/wiki/daoyuan.config.ts`
+for the CLI's unit tests. Unaffected tasks still replay from cache.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
