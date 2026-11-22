@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { messages as cardMessages } from '@/features/gallery/components/messages';
+import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { GalleryClient } from "./GalleryClient";
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
@@ -229,6 +230,17 @@ describe('Gallery application integration', () => {
     await flushPendingUpdates();
 
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([204, 404])('offers the Workshop gallery in a version menu according to the visibility response (%s)', async (status) => {
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => new Response(null, {
+      status: path === WORKSHOP_WIKI_VISIBILITY_PATH && init?.method === 'HEAD' ? status : 405,
+    }));
+    renderGallery();
+    await userEvent.setup().click(getVersionButton());
+
+    const choices = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(choices.some((item) => item.getAttribute('href') === '/characters/workshop')).toBe(status === 204);
   });
 
   it('does not prefetch route data during passive gallery render', async () => {
@@ -778,12 +790,13 @@ describe('Gallery with the Workshop source', () => {
 
   it('names the Workshop gallery as the current gallery and opens a version\'s gallery from it', async () => {
     const user = userEvent.setup();
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 204 }));
     renderWorkshopGallery();
 
     const versionButton = await screen.findByRole('button', { name: 'Version' });
     expect(versionButton).toHaveTextContent('Workshop characters');
     await user.click(versionButton);
-    expect(screen.getByRole('menuitem', { name: /Workshop characters/u })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('menuitem', { current: 'page' })).toHaveAttribute('href', '/characters/workshop');
     const latest = VERSION_SELECTOR_ORDER[0]!;
     await user.click(screen.getByRole('menuitemradio', { name: VERSION_LABELS[latest] }));
 
