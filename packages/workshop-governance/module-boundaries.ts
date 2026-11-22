@@ -36,6 +36,7 @@ export default {
   ],
   allowedEdges: {
     'workshop-governance.administration.ui': [
+      'content.wiki-dataset.visibility',
       'content.wiki-dataset',
       'content.workshop-identity',
       'i18n.core',

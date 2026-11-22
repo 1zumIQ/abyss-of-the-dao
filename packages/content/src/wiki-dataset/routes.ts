@@ -36,6 +36,9 @@ const WORKSHOP_ENTRY_PATH_PATTERN = new RegExp(
  */
 export const WORKSHOP_LIST_PACKAGE_PARAM = 'package';
 
+/** A HEAD request answers 204 while the Wiki serves Workshop pages. */
+export const WORKSHOP_WIKI_VISIBILITY_PATH = '/api/v1/workshop-wiki/visibility';
+
 /** The list of every public Workshop entry of a kind: `/characters/workshop` or `/lore/workshop`. */
 export function workshopListPath(kind: WikiEntryKind): `/${KindSegment}/workshop` {
   return `/${KIND_SEGMENT[kind]}/${WORKSHOP_SEGMENT}`;
