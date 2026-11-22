@@ -6,22 +6,19 @@ import { z } from 'zod';
 
 const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });
 const reviewQueueCursorSchema = z.strictObject({ submittedAt: z.iso.datetime({ offset: true }), submissionId: z.uuidv7() });
-const queueSubmissionSchema = z.object({
-  submissionId: z.uuidv7(),
-  packageId: z.string(),
-  version: z.string(),
-  packageType: packageTypeSchemaV1,
-  displayName: z.string(),
-  submittedAt: z.iso.datetime({ offset: true }),
-});
-// Preview wraps each submission in a desk row; Production still serves flat rows.
-// Project both to the existing CLI output, independent of fields used only by the desk.
-const queueItemSchema = z.union([
-  z.object({ submission: queueSubmissionSchema }).transform(({ submission }) => submission),
-  queueSubmissionSchema,
-]);
+// What the CLI reports of each desk row: its submission, without the fields only the desk reads.
+// @daoyuan/review keeps these and `nextCursor` compatible within v1 (packages/review/README.md).
+const queueItemSchema = z.object({
+  submission: z.object({
+    submissionId: z.uuidv7(),
+    packageId: z.string(),
+    version: z.string(),
+    packageType: packageTypeSchemaV1,
+    displayName: z.string(),
+    submittedAt: z.iso.datetime({ offset: true }),
+  }),
+}).transform(({ submission }) => submission);
 const queueSchema = envelope(1, z.object({
-  allowedPackageTypes: z.array(packageTypeSchemaV1),
   items: z.array(queueItemSchema),
   nextCursor: reviewQueueCursorSchema.nullable(),
 }));

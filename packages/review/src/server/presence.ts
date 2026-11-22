@@ -55,7 +55,7 @@ export function presentReviewersSql(exceptProfileId?: string): SQL<unknown> {
   ), '[]'::json)`;
 }
 
-export function decodePresentReviewers(raw: unknown) {
+function decodePresentReviewers(raw: unknown) {
   return reviewPresenceReviewersSchemaV1.parse(raw);
 }
 
