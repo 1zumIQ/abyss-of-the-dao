@@ -6,6 +6,7 @@ import { env } from 'cloudflare:workers';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
+  stripWorkshopWebpMetadata,
   WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
   WorkshopImageError,
@@ -184,8 +185,9 @@ async function transform(
     );
   }
 
+  let transformed: Uint8Array;
   try {
-    return await boundedBytes(
+    transformed = await boundedBytes(
       output.image(),
       maximumSize,
       phases.outputValidation,
@@ -198,6 +200,10 @@ async function transform(
       'Image provider could not stream transformed bytes',
     );
   }
+  // Hosted Images keeps the source's EXIF copyright tag by default
+  // (`metadata=copyright`), and the binding has no option to turn that off,
+  // so the adapter itself completes the profile's metadata removal.
+  return stripWorkshopWebpMetadata(transformed);
 }
 
 export async function normalizeWorkshopImage(

@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
 
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +47,36 @@ function losslessWebpFixture(width: number, height: number): Buffer {
   const dimensions = (width - 1) | ((height - 1) << 14);
   fixture.writeUInt32LE(dimensions, 21);
   return fixture;
+}
+
+/**
+ * `normalizedWebp` in the extended layout, optionally with the EXIF chunk that
+ * hosted Images keeps for a source's copyright tag under its default
+ * `metadata=copyright` mode.
+ */
+function extendedNormalizedWebp(exifCopyright: boolean): Buffer {
+  const vp8x = Buffer.alloc(18);
+  vp8x.write('VP8X', 0, 'ascii');
+  vp8x.writeUInt32LE(10, 4);
+  vp8x[8] = exifCopyright ? 0x08 : 0;
+  vp8x.writeUIntLE(8 - 1, 12, 3);
+  vp8x.writeUIntLE(10 - 1, 15, 3);
+  // An even-length TIFF stub keeps the chunk free of a RIFF pad byte.
+  const exifPayload = Buffer.from('II*\0\x01\0\x98\x82copyright!', 'latin1');
+  const exif = Buffer.alloc(8 + exifPayload.byteLength);
+  exif.write('EXIF', 0, 'ascii');
+  exif.writeUInt32LE(exifPayload.byteLength, 4);
+  exifPayload.copy(exif, 8);
+  const body = Buffer.concat([
+    vp8x,
+    normalizedWebp.subarray(12),
+    ...(exifCopyright ? [exif] : []),
+  ]);
+  const header = Buffer.alloc(12);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(4 + body.byteLength, 4);
+  header.write('WEBP', 8, 'ascii');
+  return Buffer.concat([header, body]);
 }
 
 const scaleDownRoundedWebp = losslessWebpFixture(4_096, 2_049);
@@ -450,6 +481,25 @@ describe('Cloudflare image normalization', () => {
     });
   });
 
+  it('removes the EXIF copyright chunk that hosted Images keeps from the source', async () => {
+    const withCopyright = extendedNormalizedWebp(true);
+    const provider = imagesBinding([withCopyright, withCopyright]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    const normalized = await normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    });
+
+    const withoutMetadata = extendedNormalizedWebp(false);
+    expect(normalized.bytes).toEqual(withoutMetadata);
+    expect(normalized.metadata).toMatchObject({
+      sha256: createHash('sha256').update(withoutMetadata).digest('hex'),
+      byteLength: withoutMetadata.byteLength,
+      blurDataURL: `data:image/webp;base64,${withoutMetadata.toString('base64')}`,
+    });
+  });
+
   it('rejects a lossy normalized main image before freezing its identity', async () => {
     const lossy = imagesBinding([lossyWebp, normalizedWebp]);
     Object.assign(env, { IMAGES: lossy.binding });
@@ -459,6 +509,7 @@ describe('Cloudflare image normalization', () => {
     })).rejects.toMatchObject({
       code: 'NORMALIZATION_FAILED',
       phase: 'main_output_validation',
+      cause: { violation: 'lossy_payload', chunks: ['VP8'] },
     });
   });
 
