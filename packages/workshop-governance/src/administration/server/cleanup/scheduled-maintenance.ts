@@ -131,10 +131,13 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     topic: WorkshopCleanupOutboxTopic,
     environment: Readonly<{ DAOYUAN_ENVIRONMENT: DeployedWorkshopEnvironment }>,
     now: Date,
+    budget: AbortSignal,
   ): Promise<WorkshopCleanupOutboxReconciliationResult> {
     const subsystem = WORKSHOP_CLEANUP_TOPIC_OWNERS[topic];
     return runBranch(subsystem, `reconcile_${topic}_outbox`, async () => {
-      const reconciliation = await bindings.reconcileOutbox(topic, environment, now);
+      const reconciliation = await bindings.reconcileOutbox(topic, environment, now, budget);
+      // The next pass reads the lane's overdue evidence.
+      if (budget.aborted) return reconciliation;
       const oldestOverdue = await bindings.withDatabase(
         database => database.transaction(transaction => OVERDUE_READERS[topic](
           transaction,
@@ -165,12 +168,14 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
   /**
    * Reconciles only already-committed Queue handoffs. Domain cleanup remains
    * exclusively owned by Queue consumers. Registry Cron only wakes the same
-   * Queue for committed-request reconciliation and descriptor renewal.
+   * Queue for committed-request reconciliation and descriptor renewal. No lane
+   * starts a handoff or read after `budget` aborts; the next pass takes the rest.
    */
   async function runWorkshopScheduledMaintenance(
     scheduledAt: number,
     runtimeEnvironment: WorkshopRuntimeEnvironment,
     dependencies: WorkshopScheduledMaintenanceDependencies,
+    budget: AbortSignal,
   ): Promise<WorkshopScheduledMaintenanceResult> {
     const deployedEnvironment = requireDeployedEnvironment(runtimeEnvironment);
     const environment = Object.freeze({
@@ -180,7 +185,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
 
     const [settled, [registryResult]] = await Promise.all([
       Promise.allSettled(
-        WORKSHOP_CLEANUP_OUTBOX_TOPICS.map((topic) => reconcileCleanupLane(topic, environment, now)),
+        WORKSHOP_CLEANUP_OUTBOX_TOPICS.map((topic) => reconcileCleanupLane(topic, environment, now, budget)),
       ),
       Promise.allSettled([
         runBranch('registry', 'reconcile_registry_metadata_queue', () => (

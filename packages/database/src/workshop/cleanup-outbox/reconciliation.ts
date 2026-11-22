@@ -28,12 +28,16 @@ export type WorkshopCleanupOutboxReconciliationResult = Readonly<{
   oldestCreatedAt: Date | null;
 }>;
 
-/** Retries committed handoffs independently; failed rows remain durable for the next run. */
+/**
+ * Retries committed handoffs independently; failed rows remain durable for the
+ * next run, as do rows the page budget or `budget` leaves unsent.
+ */
 export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupOutboxDelivery) {
   return async function reconcileWorkshopCleanupOutbox(
     topic: WorkshopCleanupOutboxTopic,
     environment?: Readonly<Record<string, string | undefined>>,
     now: Date = new Date(),
+    budget?: AbortSignal,
   ): Promise<WorkshopCleanupOutboxReconciliationResult> {
     type ReconciliationResult = Readonly<{ sent: boolean; row: WorkshopCleanupOutboxRow }>;
     const results: ReconciliationResult[] = [];
@@ -55,6 +59,7 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
       );
       const page = rows.slice(0, RECONCILIATION_PAGE_SIZE);
       const pageResults = await pMap(page, async (row) => {
+        if (budget?.aborted) return null;
         try {
           await publishWorkshopCleanupOutboxRow(delivery, row, environment, now);
           return Object.freeze({ sent: true, row });
@@ -70,13 +75,17 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
           return Object.freeze({ sent: false, row });
         }
       }, { concurrency: RECONCILIATION_SEND_CONCURRENCY });
-      results.push(...pageResults);
+      const attempted = pageResults.filter(result => result !== null);
+      results.push(...attempted);
       failedOutboxIds.push(
-        ...pageResults.filter(result => !result.sent).map(result => result.row.outboxId),
+        ...attempted.filter(result => !result.sent).map(result => result.row.outboxId),
       );
-      beyond = rows.slice(RECONCILIATION_PAGE_SIZE);
+      beyond = [
+        ...page.filter((_row, index) => pageResults[index] === null),
+        ...rows.slice(RECONCILIATION_PAGE_SIZE),
+      ];
       hasMore = beyond.length > 0;
-      if (!hasMore) break;
+      if (!hasMore || budget?.aborted) break;
     }
     const attemptedCount = results.length;
     const sentCount = results.filter(result => result.sent).length;
@@ -105,7 +114,8 @@ export function createWorkshopCleanupOutboxReconciler(delivery: WorkshopCleanupO
           kind: 'CleanupOutboxOverdue',
           classification: topic,
           retryable: true,
-          // Each failed send has its own record; `morePending` means rows beyond this run's page budget.
+          // Each failed send has its own record; `morePending` means rows this
+          // run left unsent, past its page budget or its pass budget.
           counters: {
             attemptedItems: attemptedCount,
             sentItems: sentCount,

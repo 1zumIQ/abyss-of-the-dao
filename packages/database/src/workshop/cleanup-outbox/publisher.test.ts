@@ -305,6 +305,34 @@ describe('Workshop cleanup Outbox publisher', () => {
     }));
   });
 
+  it('sends no further row once the pass budget ends and reports the rest pending', async () => {
+    const rows = Array.from({ length: 12 }, (_, index) => {
+      const id = `019b1022-8a8e-7a86-96e8-3d458ac3${index.toString(16).padStart(4, '0')}`;
+      return expiryRow({
+        outboxId: id,
+        payload: { schemaVersion: 1, data: { outboxId: id, uploadIntentId } },
+        availableAt: now,
+        createdAt: new Date(now.getTime() - 60_000 + index),
+      });
+    });
+    mocks.readPage.mockResolvedValue(rows);
+    const budget = new AbortController();
+    // The first sends are slow enough to outlast the pass.
+    mocks.send.mockImplementation(async () => { budget.abort(); });
+
+    const result = await reconcileWorkshopCleanupOutbox('asset_expiry', {}, now, budget.signal);
+
+    const sent = new Set(mocks.remove.mock.calls.map(([, id]) => id));
+    const unsent = rows.filter(row => !sent.has(row.outboxId));
+    expect(unsent.length).toBeGreaterThan(0);
+    expect(mocks.readPage).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ failedCount: 0, hasMore: true, oldestCreatedAt: unsent[0]!.createdAt });
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      operation: 'cleanup_outbox_overdue',
+      errorProjection: expect.objectContaining({ counters: expect.objectContaining({ morePending: 1 }) }),
+    }));
+  });
+
   it('fails closed on an inconsistent persisted identity', async () => {
     mocks.read.mockResolvedValue(expiryRow({
       aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',
