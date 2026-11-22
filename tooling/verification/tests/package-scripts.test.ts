@@ -828,6 +828,10 @@ describe('monorepo operational safety', () => {
     expect(skippedBy('tooling/verification/lint.mjs', '@daoyuan/verification')).toMatch(/#lint, which the filter skips$/u);
     expect(skippedBy('apps/wiki/daoyuan.config.ts', '@daoyuan/wiki'))
       .toBe('apps/wiki/daoyuan.config.ts is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
+    // Scripts has no Wrangler file, the state its deletion would leave; the CLI's declared glob still names it.
+    expect(existsSync(resolve(root, 'apps/scripts/wrangler.jsonc'))).toBe(false);
+    expect(skippedBy('apps/scripts/wrangler.jsonc', '@daoyuan/scripts'))
+      .toBe('apps/scripts/wrangler.jsonc is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
     expect(skippedBy('packages/schema/src/text.ts', '@daoyuan/schema')).toBeNull();
   });
 
