@@ -24,7 +24,9 @@
     "run_worker_first": [
       "/_daoyuan/catalog-search*",
       "/_daoyuan/modal-descriptor*",
-      "/applause-character-registry.json"
+      "/applause-character-registry.json",
+      "/sitemap.xml",
+      "/sitemap.md"
     ]
   },
   "images": {
@@ -51,6 +53,7 @@
   "r2_buckets": [
     { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-response-cache" }
   ],
+  "flagship": [{ "binding": "WIKI_FLAGS", "app_id": "162451b6-2231-48d6-aab1-6e7a9d833586" }],
   "kv_namespaces": [
     { "binding": "WIKI_DATASETS", "id": "efed92786d104ea5baa0d51f0b55c09f" }
   ],
@@ -105,6 +108,7 @@
       "r2_buckets": [
         { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-preview-response-cache" }
       ],
+      "flagship": [{ "binding": "WIKI_FLAGS", "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576" }],
       // daoyuan-wiki-preview-datasets: written by the Preview Workshop. Local
       // development runs this environment, so it simulates the namespace
       // locally. Production binds its own namespace at the top level.

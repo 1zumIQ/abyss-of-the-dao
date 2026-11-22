@@ -6,6 +6,7 @@ import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
 } from '@daoyuan/auth/contracts';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import sitemap from './sitemap';
 import robots from './robots';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
@@ -56,32 +57,23 @@ describe('Sitemap & Robots routing files', () => {
         'https://test-daoyuan.vercel.app/legal/privacy',
       );
 
-      // Check version pages
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/v49',
-        lastModified: expect.any(Date),
-        changeFrequency: 'weekly',
-        priority: 0.8,
-      });
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/v50',
-        lastModified: expect.any(Date),
-        changeFrequency: 'weekly',
-        priority: 0.8,
-      });
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/v51',
-        lastModified: expect.any(Date),
-        changeFrequency: 'weekly',
-        priority: 0.8,
-      });
+      for (const version of PUBLISHED_VERSION_KEYS) {
+        expect(result).toContainEqual({
+          url: `https://test-daoyuan.vercel.app/${version}`,
+          lastModified: expect.any(Date),
+          changeFrequency: 'weekly',
+          priority: 0.8,
+        });
+      }
 
-      // Check character pages (at least one)
-      const characterUrlEntry = result.find(entry => entry.url.includes('/characters/'));
-      expect(characterUrlEntry).toBeDefined();
-      expect(characterUrlEntry).toEqual({
-        url: expect.stringMatching(/^https:\/\/test-daoyuan\.vercel\.app\/v\d{2}\/characters\//),
-        lastModified: expect.any(Date),
+      const characterPages = result.filter(({ url }) => url.includes('/characters/'));
+      const paths = characterPages.map(({ url }) => decodeURIComponent(new URL(url).pathname));
+      expect(new Set(paths.map((path) => path.split('/')[1]))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
+      expect(new Set(paths).size).toBe(paths.length);
+      expect(paths).not.toContain('/v51/characters/玉灵宫圣女');
+      expect(characterPages).toContainEqual({
+        url: `https://test-daoyuan.vercel.app/v51/characters/${encodeURIComponent('林若悠')}`,
+        lastModified: result.find(({ url }) => url.endsWith('/v51'))!.lastModified,
         changeFrequency: 'monthly',
         priority: 0.6,
       });
@@ -111,8 +103,6 @@ describe('Sitemap & Robots routing files', () => {
         priority: 0.5,
       });
 
-      // Assert total count makes sense (should have homepage, 3 versions, and lots of characters)
-      expect(result.length).toBeGreaterThan(100);
     });
   });
 

@@ -34,6 +34,7 @@
     "./wiki-dataset/identity": "./src/wiki-dataset/identity.ts",
     "./wiki-dataset/presentation": "./src/wiki-dataset/presentation.ts",
     "./wiki-dataset/routes": "./src/wiki-dataset/routes.ts",
+    "./wiki-dataset/visibility": "./src/wiki-dataset/visibility/index.ts",
     "./workshop-search": "./src/workshop-search/index.ts",
     "./workshop-search-build": "./src/workshop-search-build/index.ts",
     "./zones": "./src/zones/index.ts"
@@ -55,6 +56,7 @@
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
     "semver": "catalog:",
+    "swr": "catalog:",
     "unified": "catalog:",
     "unist-util-visit": "catalog:",
     "zod": "catalog:"

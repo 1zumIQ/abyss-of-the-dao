@@ -114,6 +114,7 @@ function stubServer({ reads, commands = [published()] }: Readonly<{
   let readCount = 0;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), window.location.origin);
+    if (pathname === '/api/v1/workshop-wiki/visibility') return new Response(null, { status: 204 });
     if (init?.method === 'POST') {
       expect(pathname).toBe(`${entryPath}/revisions`);
       const answer = commands[Math.min(sent.length, commands.length - 1)]!;
