@@ -402,11 +402,18 @@ export const WIKI_GENERATION_ABSENT_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
 export type WikiGenerationReconciliationRuntime = Readonly<{
   /** Lanes with pending entries of runs started before the instant. */
   listUnsettled(startedBefore: Date): Promise<readonly (WikiGenerationUnsettledLane & Readonly<{ startedAt: Date }>)[]>;
-  /** The lane Workflow's status; throws when it cannot be read, as for an instance that does not exist. */
+  /**
+   * The lane Workflow's status; throws when it cannot be read, as for an
+   * instance that does not exist, and with the budget's reason once it ends.
+   */
   readStatus(lane: WikiGenerationUnsettledLane): Promise<string>;
   failPending(input: Readonly<{ runId: string; lane: number; reason: string }>): Promise<void>;
   report(error: unknown, lane: WikiGenerationUnsettledLane): void;
   now(): number;
+  /** Ends the pass: no lane step starts after it aborts, and the next pass takes the rest. */
+  budget: AbortSignal;
+  /** Reports, once, the lanes the ended budget left unchecked. */
+  reportBudgetEnded(pendingLanes: number): void;
 }>;
 
 const TERMINAL_WORKFLOW_STATUSES: ReadonlySet<string> = new Set(['complete', 'errored', 'terminated']);
@@ -419,8 +426,11 @@ const TERMINAL_WORKFLOW_STATUSES: ReadonlySet<string> = new Set(['complete', 'er
  */
 export async function reconcileWikiGenerationLanes(runtime: WikiGenerationReconciliationRuntime): Promise<void> {
   const now = runtime.now();
-  for (const lane of await runtime.listUnsettled(new Date(now - WIKI_GENERATION_RECONCILE_AFTER_MS))) {
+  const lanes = await runtime.listUnsettled(new Date(now - WIKI_GENERATION_RECONCILE_AFTER_MS));
+  const { budget } = runtime;
+  for (const [index, lane] of lanes.entries()) {
     try {
+      budget.throwIfAborted();
       let reason: 'interrupted' | 'not_started' | null;
       try {
         reason = TERMINAL_WORKFLOW_STATUSES.has(await runtime.readStatus(lane)) ? 'interrupted' : null;
@@ -428,8 +438,15 @@ export async function reconcileWikiGenerationLanes(runtime: WikiGenerationReconc
         if (now - lane.startedAt.getTime() < WIKI_GENERATION_ABSENT_AFTER_MS) throw error;
         reason = 'not_started';
       }
+      // No settlement begins after the budget.
+      budget.throwIfAborted();
       if (reason !== null) await runtime.failPending({ runId: lane.runId, lane: lane.lane, reason });
     } catch (error) {
+      // The step the budget stopped rejects with its reason; that lane and the rest wait for the next pass.
+      if (budget.aborted && error === budget.reason) {
+        runtime.reportBudgetEnded(lanes.length - index);
+        return;
+      }
       runtime.report(error, { runId: lane.runId, lane: lane.lane });
     }
   }

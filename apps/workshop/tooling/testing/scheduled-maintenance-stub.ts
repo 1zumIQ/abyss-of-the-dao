@@ -9,6 +9,7 @@ export async function runWorkshopScheduledMaintenance(
   _dependencies: Readonly<{
     sendRegistryReconciliation: () => Promise<void>;
   }>,
+  _budget: AbortSignal,
 ): Promise<never> {
   throw new Error(
     'Scheduled maintenance is not available in Workflow entrypoint tests',
