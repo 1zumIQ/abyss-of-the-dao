@@ -112,7 +112,7 @@ const assetRemotePatterns = readAssetRemotePatterns(
 // Cloudflare composes the Workshop zone only in loopback development: the
 // production worker never sees /workshop (edge route patterns route it to
 // the Workshop worker), so a non-loopback origin is never registered. The
-// Scripts zone keeps its CF proxy.ts mechanism, not rewrites.
+// Scripts zone composes the same way through its CF zone proxy, not rewrites.
 function readCloudflareZoneOrigin({ enabledVariable, originVariable }) {
   if (process.env[enabledVariable] !== 'true') return undefined;
   return parseBareZoneOrigin(process.env[originVariable]?.trim(), false);

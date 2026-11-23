@@ -411,7 +411,7 @@ Canonical/share/metadata/sitemap URLs use Wiki's user domain. Scripts has no can
 
 Cloudflare production ingress is active. `dev-cf` is the GitHub default branch and integration trunk; its connected Wiki/Workshop Workers Builds projects update Preview. Connected Production projects use `main-cf`; merging an explicitly authorized release PR from `dev-cf` to `main-cf` triggers matching Production builds. Existing Vercel deployments remain historical and receive no formal-domain traffic. These facts do not authorize push/deploy or mutate Vercel settings.
 
-CF Wiki's local loopback exception can compose explicitly enabled Workshop rewrites. Scripts remains Vercel-only; enabled CF Wiki optionally proxies anonymous GET/HEAD for `/scripts/**` and `/scripts-static/**` to its configured origin, otherwise 404. Neither zone enters Wiki readiness/runtime dependencies.
+CF Wiki's local loopback exception can compose explicitly enabled Workshop rewrites. Scripts remains Vercel-only; CF Wiki proxies anonymous GET/HEAD for `/scripts/**` and `/scripts-static/**` only to an enabled loopback Scripts origin in local development, otherwise 404. Deployed Wikis therefore serve no Scripts paths; published scripts load from the Scripts CDN. Neither zone enters Wiki readiness/runtime dependencies.
 
 ## 6. Shared packages
 
