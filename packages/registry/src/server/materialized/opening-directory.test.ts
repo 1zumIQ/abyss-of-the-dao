@@ -225,12 +225,12 @@ describe('materialized interactive opening directory', () => {
   describe('concurrent cold reads of one directory', () => {
     afterEach(() => { vi.useRealTimers(); });
 
-    // Yields real event-loop turns, never fake time, until a read is waiting.
-    async function untilOneReadWaits() {
-      for (let turn = 0; turn < 500 && vi.getTimerCount() === 0; turn += 1) {
+    // Yields real event-loop turns, never fake time, until `done` holds.
+    async function until(done: () => boolean) {
+      for (let turn = 0; turn < 500 && !done(); turn += 1) {
         await new Promise((resolve) => { setImmediate(resolve); });
       }
-      expect(vi.getTimerCount()).toBe(1);
+      expect(done()).toBe(true);
     }
 
     async function blockedReader() {
@@ -248,13 +248,17 @@ describe('materialized interactive opening directory', () => {
       const { source, releases, fetchBytes, read } = await blockedReader();
       const decodesBefore = directoryDecodes.count;
 
-      const reads = Promise.all([read(), read()]);
-      await untilOneReadWaits();
+      const first = read();
+      await until(() => fetchBytes.mock.calls.length === 1);
+      const second = read();
+      await until(() => vi.getTimerCount() === 1);
       expect(fetchBytes).toHaveBeenCalledOnce();
       releases[0]!(source.directory.identity.bytes);
+      await expect(first).resolves.toBe(source.directory.identity.canonicalJson);
+      // The waiting read wakes on its next poll and finds the settled directory.
       await vi.advanceTimersByTimeAsync(100);
 
-      await expect(reads).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
+      await expect(second).resolves.toBe(source.directory.identity.canonicalJson);
       expect(fetchBytes).toHaveBeenCalledOnce();
       expect(directoryDecodes.count - decodesBefore).toBe(1);
     });
@@ -263,14 +267,16 @@ describe('materialized interactive opening directory', () => {
       const { source, releases, fetchBytes, read } = await blockedReader();
       const decodesBefore = directoryDecodes.count;
 
-      const reads = Promise.all([read(), read()]);
-      await untilOneReadWaits();
+      const stranded = read();
+      await until(() => fetchBytes.mock.calls.length === 1);
+      const waiting = read();
+      await until(() => vi.getTimerCount() === 1);
       // Well past any lease: the first request's I/O is treated as stranded.
       await vi.advanceTimersByTimeAsync(60_000);
       await vi.waitFor(() => expect(fetchBytes).toHaveBeenCalledTimes(2));
       for (const release of releases) release(source.directory.identity.bytes);
 
-      await expect(reads).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
+      await expect(Promise.all([stranded, waiting])).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
       expect(directoryDecodes.count - decodesBefore).toBe(1);
     });
   });
