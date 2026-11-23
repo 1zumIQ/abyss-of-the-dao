@@ -1,10 +1,11 @@
 import 'server-only';
 
-import { tool } from 'ai';
+import { tool, type PrepareStepResult, type ToolSet } from 'ai';
 
 import {
   Think,
   type ChatErrorClassification,
+  type PrepareStepContext,
   type StepContext,
   type ToolCallContext,
   type ToolCallDecision,
@@ -47,6 +48,22 @@ const RELEASE_DESTROY_DELAY_SECONDS = 5;
 const USAGE_KEY = 'usage';
 /** The published instructions in the workspace, which no tool of the Agent can change. */
 const INSTRUCTIONS_PATH = `${AGENT_TRUSTED_ROOT}/${AGENT_SDK_INSTRUCTIONS}`;
+/**
+ * The share of a turn's wait kept for its answer. Once only this much is left,
+ * the next step must answer, and both the step then in flight and the answer
+ * must end before the Workflow stops waiting. A fifth of a 30-minute review is
+ * six minutes; measured Production review steps took at most 40 seconds.
+ */
+const ANSWER_RESERVE = 0.2;
+/** Think's reserved final-answer tool, through which a Workflow prompt's turn answers (Think's `docs/workflows.md`). */
+const FINAL_ANSWER_TOOL = 'think_final_answer';
+
+/**
+ * What `beforeStep` may override, as the AI SDK defines it. Think's
+ * `StepConfig` omits `model` from the AI SDK 7 result, which includes
+ * `undefined`, and so keeps no other field.
+ */
+type StepOverride = NonNullable<PrepareStepResult<ToolSet>>;
 
 /** What one task fixes for every attempt Agent of its class. */
 export type AttemptAgentTask = Readonly<{
@@ -54,6 +71,8 @@ export type AttemptAgentTask = Readonly<{
   storagePrefix: string;
   /** Names an unprepared Agent's work in errors. */
   work: string;
+  /** What the step that must answer is told: why it cannot continue and what an incomplete answer reports. */
+  answerNow: string;
 }>;
 
 /**
@@ -82,6 +101,13 @@ export type AttemptAgentDelivery<Env> = Readonly<{
  * and the published SDK's trusted files, and its sandbox an unpacked copy of
  * the SDK. A turn runs with the model, budget and SDK commit the attempt
  * snapshotted, and may call only the tools its task offers.
+ *
+ * Every turn answers a Workflow prompt, which waits the settings' prompt
+ * timeout from its submission. A turn ends within both budgets: its last step,
+ * or its first step once only the answer's reserve of that wait is left,
+ * must answer and is told why. A task's class sets Think's
+ * `submissionRecoveryStaleMs` to its longest wait, so a turn the object lost
+ * while its Workflow still waits is recovered rather than ended.
  */
 export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> extends Think<Env> {
   // Session replay in the Agents dashboard. Traces then hold the attempt's material, as each task's retention records.
@@ -96,6 +122,9 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   protected abstract readonly task: AttemptAgentTask;
 
   protected abstract readonly delivery: AttemptAgentDelivery<Env>;
+
+  /** The running turn's step budget and when it must answer, fixed by `beforeTurn`. */
+  private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number }> | undefined;
 
   /** Whether a turn offers and may run a tool. */
   protected abstract toolOffered(name: string): boolean;
@@ -251,6 +280,13 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     if (settings === undefined) throw new Error(`The ${this.delivery.model.agent} has no prepared ${this.task.work}`);
     const instructions = await this.workspace.fs.readFile(INSTRUCTIONS_PATH, 'utf8');
     const { model, providerOptions } = await createAgentModel(this.env, this.delivery.model, settings, { attemptId: this.name });
+    // The Workflow's wait began with this submission, and a recovered turn continues the same one.
+    const [submission] = await this.listSubmissions({ status: 'running', limit: 1 });
+    const waitMs = settings.promptTimeoutMinutes * 60_000;
+    this.turnBudget = {
+      maxSteps: settings.maxSteps,
+      answerDueAt: (submission?.createdAt ?? Date.now()) + waitMs * (1 - ANSWER_RESERVE),
+    };
     return {
       model,
       // Published instructions, kept apart from the attempt's material and fixed for the attempt.
@@ -263,6 +299,24 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       providerOptions,
       // Traces otherwise name the Agent after its minified class, a new name each build.
       telemetry: { functionId: this.delivery.telemetryId },
+    };
+  }
+
+  /**
+   * Makes the step answer once the turn's steps or time run out. Think forces
+   * the answer on the last step only, and a turn the Workflow stopped waiting
+   * for loses all its work; either way the step is told why, so an answer cut
+   * short says what it could not finish instead of reading as complete. Only
+   * the tool choice changes, not the offered tools, which lead the cached
+   * prompt; the notice follows the conversation.
+   */
+  override beforeStep(step: PrepareStepContext): StepOverride | undefined {
+    const budget = this.turnBudget;
+    if (budget === undefined) return undefined;
+    if (step.stepNumber < budget.maxSteps - 1 && Date.now() < budget.answerDueAt) return undefined;
+    return {
+      toolChoice: { type: 'tool', toolName: FINAL_ANSWER_TOOL },
+      messages: [...step.messages, { role: 'user', content: this.task.answerNow }],
     };
   }
 

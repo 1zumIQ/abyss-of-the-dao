@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
+import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewSdk } from '@daoyuan/script-review/domain/references';
 import { SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
@@ -253,6 +254,12 @@ it('offers a review turn only its tools, with the prepared model, budget and ins
 
   await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
   expect(agent.beforeToolCall({ toolName: 'classify_risk' } as never)).toMatchObject({ action: 'block' });
+});
+
+it('recovers a turn its object lost for as long as a review Workflow may wait for it', () => {
+  // Think reads the window from the Agent's class; a turn older than it is ended as interrupted.
+  const { submissionRecoveryStaleMs } = ScriptReviewAgent as unknown as { submissionRecoveryStaleMs: number };
+  expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(scriptReviewAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
 });
 
 it('classifies chosen lines through its classifier with the stored input, within the attempt\'s calls', async () => {
