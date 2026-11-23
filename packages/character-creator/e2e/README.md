@@ -8,6 +8,11 @@ The tests consume file/HTTP inputs; none imports or invokes an App builder.
 Native installation, restoration and CAS belong to
 [Tavern Runtime's suite](../../tavern-runtime/e2e/README.md).
 
+`pnpm test:e2e:character-creator` (from the repository root) builds the
+artifact into a temporary directory and runs the HTTP and visual suites;
+the pre-push gate runs it. The manual steps below run one suite against a
+build you keep.
+
 Build the HTTP/visual artifact once through the existing Scripts command from
 the repository root:
 
