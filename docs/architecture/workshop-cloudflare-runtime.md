@@ -37,7 +37,14 @@ no result: Workshop reads each listed execution's Workflow status, and each
 capability owns its listing, settlement and start. PostgreSQL changes the
 result only if the execution is still current. Validation's three-minute
 deadline is a rule of the validation run: Validation settles a run past it
-before Workshop reads its Workflow status.
+before Workshop reads its Workflow status. Each scheduled pass, this one and
+the two-hour maintenance with its Wiki publication and retention starts,
+starts no step after five minutes and stops waiting for a Workflows status
+read then. It warns about work it listed but left, and the next pass
+continues from PostgreSQL. A step already started finishes: a database
+operation within the client timeouts below, a Workflows, Agent or Queue call
+when it returns. Starts resolve the derived instance and settlement checks
+the current execution, so two passes that meet stay correct.
 
 Approval, manual retry, and scheduled redrive use the same Publication start
 operation. Approval addresses the initial attempt; retry and redrive name the
@@ -74,7 +81,7 @@ A Workflow invocation runs every step it reaches until the instance completes or
 
 PostgreSQL owns approvals, active attempts, frozen inputs, object identity and business outcomes. Workflows owns execution status. R2 existence, hash and version checks corroborate object identity.
 
-Cloudflare WORKSHOP_DATABASE is environment-isolated, cache-disabled Hyperdrive to a direct PostgreSQL endpoint. Production uses the managed RDS PostgreSQL 17 instance through the stable Production Hyperdrive binding; its origin configuration owns the Production database credentials and mTLS configuration. Preview retains its independent Neon database. Each request/scheduled invocation/Workflow operation creates fresh pg.Client/request Drizzle and connects; no module Pool/Client/Promise/transaction or cross-step connection. Runtime cleans edge connection, so application does not call client.end; Hyperdrive owns origin pooling. There is no layered serverless driver or pooled origin endpoint in this path. Node-hosted operator tooling uses a bounded `pg` Pool through its `workshop-node` leaf; Workers never do. Existing migration schema was frozen for platform switch; post-launch evolution is append-only.
+Cloudflare WORKSHOP_DATABASE is environment-isolated, cache-disabled Hyperdrive to a direct PostgreSQL endpoint. Production uses the managed RDS PostgreSQL 17 instance through the stable Production Hyperdrive binding; its origin configuration owns the Production database credentials and mTLS configuration. Preview retains its independent Neon database. Each request/scheduled invocation/Workflow operation creates fresh pg.Client/request Drizzle and connects; no module Pool/Client/Promise/transaction or cross-step connection. Hyperdrive opens origin connections within 15 seconds and terminates statements after 60; the client fails a handshake after 15 seconds and a query after 75, so a Worker egress socket that dies without closing fails the call instead of waiting for the runtime to sever it. Runtime cleans edge connection, so application does not call client.end; Hyperdrive owns origin pooling. There is no layered serverless driver or pooled origin endpoint in this path. Node-hosted operator tooling uses a bounded `pg` Pool through its `workshop-node` leaf; Workers never do. Existing migration schema was frozen for platform switch; post-launch evolution is append-only.
 
 The [Production PostgreSQL migration record](./workshop-postgres-supabase-migration-spec.md) records the 2026-10-22 logical transfer and cutover from Neon to the existing plain RDS PostgreSQL instance, preserving the stable Production Hyperdrive binding. The 2026-10-31 [release runbook](https://github.com/1zumIQ/abyss-of-the-dao/issues/393) records RDS as the Production maintenance target; verify the actual target and journal before operations. Neon remains the documented Preview target. Authentication, R2, Redis, and Workflow contracts are unchanged; native backup-failure coverage and native recovery acceptance remain recorded limitations.
 
