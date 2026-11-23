@@ -15,13 +15,15 @@
 > authorization, replay, wire, or storage contracts in those documents.
 >
 > Admission amendment, 2026-11-22 ([#695](https://github.com/1zumIQ/abyss-of-the-dao/issues/695)):
-> the site quota retries once, replacing "do not retry uncertain mutations"
-> for this limiter. Each attempt has a one-second deadline covering EVALSHA and
-> its NOSCRIPT fallback, so admission still waits at most two seconds for Redis.
-> Only an attempt without a Redis reply is repeated. That attempt may already
-> have counted the request, so a retry charges it at most twice and the quota
-> errs toward denial, never toward admission. A Redis reply, an error included,
-> is final, and an unanswered check still returns 503 on every route.
+> the site quota repeats a Redis request only when no response arrived,
+> replacing "do not retry uncertain mutations" for this limiter. Each attempt
+> has a one-second deadline covering EVALSHA and its NOSCRIPT fallback, and an
+> expired deadline starts one second attempt, so admission still waits at most
+> two seconds for Redis. Within an attempt the SDK resends once when fetch
+> rejects before any response. A repeated request may follow one Redis already
+> counted, so the quota errs toward denial, never toward admission. Any response
+> is final: a Redis error, an undecodable body and an invalid result all fail
+> closed, and an unanswered check still returns 503 on every route.
 
 ## Context
 
