@@ -16,6 +16,8 @@ import type {
   MaterializedRegistrySnapshot,
 } from './registry-reader';
 
+import { createColdReadLeases } from './cold-read-lease';
+
 export type MaterializedOpeningDirectoryByteFetcher = (
   url: string,
   options: Readonly<{ cache: 'force-cache'; expectedByteLength: number }>,
@@ -67,9 +69,20 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   now?: () => number;
 }>): MaterializedOpeningDirectoryReader {
   const now = options.now ?? Date.now;
-  // Isolate scope holds only settled, verified directories; each request reads
-  // and verifies with its own I/O, so a canceled request cannot strand another.
+  // Isolate scope holds only settled values: verified directories and the
+  // leases of directories being read cold. Each request reads and verifies with
+  // its own I/O, so a canceled request cannot strand another.
   const verifiedDirectories = new Map<string, VerifiedOpeningDirectoryV1>();
+  const coldReads = createColdReadLeases();
+
+  function remember(sha256: string, directory: VerifiedOpeningDirectoryV1): void {
+    verifiedDirectories.delete(sha256);
+    verifiedDirectories.set(sha256, directory);
+    if (verifiedDirectories.size > 2) {
+      const oldest = verifiedDirectories.keys().next().value;
+      if (oldest !== undefined) verifiedDirectories.delete(oldest);
+    }
+  }
 
   function assertFresh(snapshot: MaterializedRegistrySnapshot): void {
     try {
@@ -101,8 +114,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       throw new MaterializedOpeningDirectoryReadError('invalid-directory', { cause });
     }
 
-    let directory = verifiedDirectories.get(locator.sha256);
-    if (!directory) {
+    const { sha256 } = locator;
+    const directory = await coldReads.read(sha256, () => verifiedDirectories.get(sha256), async () => {
       let bytes: Uint8Array;
       try {
         bytes = await options.fetchBytes(directoryUrl, {
@@ -114,8 +127,12 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       try {
         const authenticated = await authenticateOpeningDirectoryCanonicalBytes(bytes, locator);
         // The digest was the last await: reuse a directory another request
-        // settled meanwhile, or decode and cache it below in one synchronous run.
-        directory = verifiedDirectories.get(locator.sha256) ?? authenticated.decode();
+        // settled meanwhile, or decode and remember it in one synchronous run.
+        const settled = verifiedDirectories.get(sha256);
+        if (settled) return settled;
+        const verified = authenticated.decode();
+        remember(sha256, verified);
+        return verified;
       } catch (error) {
         throw new MaterializedOpeningDirectoryReadError(
           error instanceof UnsupportedRegistryWireSchemaVersionError
@@ -123,18 +140,14 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
           { cause: error },
         );
       }
-    }
+    });
+    // Every read, cached or not, checks the directory against its own snapshot.
     if (directory.identity.byteLength !== locator.byteLength) {
       throw new MaterializedOpeningDirectoryReadError('invalid-directory');
     }
     assertCurrentDirectorySources(snapshot, directory);
     assertFresh(snapshot);
-    verifiedDirectories.delete(locator.sha256);
-    verifiedDirectories.set(locator.sha256, directory);
-    if (verifiedDirectories.size > 2) {
-      const oldest = verifiedDirectories.keys().next().value;
-      if (oldest !== undefined) verifiedDirectories.delete(oldest);
-    }
+    remember(sha256, directory);
     return directory.identity.canonicalJson;
   };
 }

@@ -20,6 +20,8 @@ import type {
 } from '@daoyuan/domain/registry/snapshot';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
+import { createColdReadLeases } from './cold-read-lease';
+
 type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';
 }>;
@@ -201,10 +203,11 @@ export function createMaterializedRegistryReader(
   const cacheLimits = resolveVerifiedSnapshotCacheLimits(
     options.verifiedSnapshotCache,
   );
-  // Isolate scope holds only settled, verified generations. In-flight reads
-  // stay with the request that started them, so a canceled request cannot
-  // strand another one.
+  // Isolate scope holds only settled values: verified generations, and the
+  // leases of generations being read cold. In-flight reads stay with the
+  // request that started them, so a canceled request cannot strand another.
   const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
+  const coldReads = createColdReadLeases();
   let cachedCanonicalByteLength = 0;
 
   const readCachedSnapshot = (
@@ -256,11 +259,30 @@ export function createMaterializedRegistryReader(
   }
 
   /**
+   * Concurrent cold reads of one generation share a lease, so only one fetches
+   * the Index at a time. Without a cache there is no settled snapshot to wait for.
+   */
+  function loadVerifiedSnapshot(
+    descriptorIdentity: string,
+    descriptorBytes: Uint8Array,
+    descriptor: RegistrySnapshotDescriptorWireV1,
+    indexUrl: string,
+  ): Promise<MaterializedRegistrySnapshot> {
+    const verify = () => verifySnapshot(descriptorIdentity, descriptorBytes, descriptor, indexUrl);
+    if (cacheLimits === null) return verify();
+    return coldReads.read(
+      descriptorIdentity,
+      () => readCachedSnapshot(descriptorIdentity) ?? undefined,
+      verify,
+    );
+  }
+
+  /**
    * Reads and verifies one generation's Index with this request's own I/O.
    * The SHA-256 digest is the last await: the settled cache is checked after
-   * it, and the synchronous decode caches its snapshot in the same run. So
-   * while the generation fits the cache, concurrent reads decode it at most
-   * once per isolate and share one snapshot object.
+   * it, and the synchronous decode caches its snapshot in the same run. A read
+   * that overlaps another after a lease expired therefore still decodes the
+   * generation at most once per isolate and shares one snapshot object.
    */
   async function verifySnapshot(
     descriptorIdentity: string,
@@ -332,7 +354,7 @@ export function createMaterializedRegistryReader(
         hasVerifiedIndex: verifiedSnapshots.has(descriptorIdentity),
         async loadSnapshot() {
           try {
-            return readCachedSnapshot(descriptorIdentity) ?? await verifySnapshot(
+            return await loadVerifiedSnapshot(
               descriptorIdentity,
               verifiedDescriptor.identity.bytes,
               descriptor,
