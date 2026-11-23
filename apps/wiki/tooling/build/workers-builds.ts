@@ -1,7 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
@@ -25,6 +23,7 @@ import {
   workersDeployArguments,
 } from '@daoyuan/workers-builds/artifact';
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
+import { captureWranglerOutput, type WranglerOutputCapture } from '@daoyuan/workers-builds/wrangler-output';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
@@ -187,23 +186,6 @@ export function wikiWorkersDeployArguments(
 }
 
 /**
- * Workers Builds may consume Wrangler's structured output; keep its configured
- * file or directory and own only a temporary file.
- */
-export function wikiWranglerOutputFile(
-  environment: Readonly<Record<string, string | undefined>>,
-): Readonly<{ path: string; temporary: boolean }> {
-  const inheritedPath = environment.WRANGLER_OUTPUT_FILE_PATH;
-  const inheritedDirectory = environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
-  return {
-    path: resolve(projectRoot, inheritedPath || join(
-      inheritedDirectory || tmpdir(), `wrangler-output-${randomUUID()}.json`,
-    )),
-    temporary: !inheritedPath && !inheritedDirectory,
-  };
-}
-
-/**
  * Registers the exact Worker version a successful deploy published. The Worker
  * is already live when this runs, so a failure says so and names the version.
  */
@@ -232,10 +214,9 @@ type WikiPublicationSteps = Readonly<{
   readSentryConfiguration(): Promise<SentryConfiguration>;
   uploadSourceMaps(configuration: SentryConfiguration): Promise<void>;
   readBuildMetadata(): ReturnType<typeof readSentryBuildMetadata>;
-  runWrangler(outputPath: string | undefined): Promise<void>;
-  readWranglerOutput(path: string): Promise<string>;
+  captureWranglerOutput(): Promise<WranglerOutputCapture>;
+  runWrangler(outputEnvironment: Readonly<Record<string, string>>): Promise<void>;
   recordRelease(configuration: SentryConfiguration, version: string, commit: string | null, keepExistingCommits?: boolean): Promise<void>;
-  removeWranglerOutput(path: string): Promise<void>;
 }>;
 
 /**
@@ -246,25 +227,25 @@ export async function publishWikiWorkersBuild(
   action: 'deploy' | 'upload',
   input: WorkersBuildInput,
   steps: WikiPublicationSteps,
-  outputFile: Readonly<{ path: string; temporary: boolean }> = wikiWranglerOutputFile(process.env),
 ): Promise<void> {
   if (!wikiSentrySourceMapsEnabled(input)) {
-    await steps.runWrangler(undefined);
+    await steps.runWrangler({});
     return;
   }
   const sentryConfiguration = await steps.readSentryConfiguration();
   const build = await steps.readBuildMetadata();
   await steps.uploadSourceMaps(sentryConfiguration);
   if (action === 'upload') {
-    await steps.runWrangler(undefined);
+    await steps.runWrangler({});
     return;
   }
-  const serverEnabled = wikiServerSentryEnabled(input);
+  // Only the server release needs the deployed version from Wrangler's output.
+  const output = wikiServerSentryEnabled(input) ? await steps.captureWranglerOutput() : null;
   try {
-    await steps.runWrangler(serverEnabled ? outputFile.path : undefined);
-    if (serverEnabled) {
+    await steps.runWrangler(output?.environment ?? {});
+    if (output) {
       await recordDeployedWikiRelease(
-        () => steps.readWranglerOutput(outputFile.path),
+        () => output.read(),
         (version) => steps.recordRelease(sentryConfiguration, version, build.commit),
       );
     }
@@ -277,7 +258,7 @@ export async function publishWikiWorkersBuild(
       }
     }
   } finally {
-    if (serverEnabled && outputFile.temporary) await steps.removeWranglerOutput(outputFile.path);
+    await output?.dispose();
   }
 }
 
@@ -292,22 +273,18 @@ async function publish(
     readSentryConfiguration: () => readSentryUploadConfiguration(monorepoRoot, target),
     uploadSourceMaps: (configuration) => uploadSentrySourceMaps(sentryArtifactDirectory, configuration),
     readBuildMetadata: () => readSentryBuildMetadata(projectRoot),
-    runWrangler: (outputPath) => runCommand(
+    captureWranglerOutput: () => captureWranglerOutput(process.env, projectRoot),
+    runWrangler: (outputEnvironment) => runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
       wikiWorkersDeployArguments(action),
       {
         cwd: projectRoot,
-        environment: wranglerPublishEnvironment(
-          withoutBuildCacheCredentials(process.env),
-          outputPath === undefined ? {} : { WRANGLER_OUTPUT_FILE_PATH: outputPath },
-        ),
+        environment: wranglerPublishEnvironment(withoutBuildCacheCredentials(process.env), outputEnvironment),
       },
     ),
-    readWranglerOutput: (path) => readFile(path, 'utf8'),
     recordRelease: (configuration, version, commit, keepExistingCommits) => recordSentryRelease(configuration, version, target, {
       commit, keepExistingCommits,
     }),
-    removeWranglerOutput: (path) => rm(path, { force: true }),
   });
 }
 
