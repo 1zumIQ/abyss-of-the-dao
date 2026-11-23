@@ -200,6 +200,23 @@ export function inspectNormalizedWebp(
   }
 }
 
+function normalizedSizeExceeded(phase?: WorkshopImageFailurePhase): WorkshopImageError {
+  return new WorkshopImageError(
+    'NORMALIZED_SIZE_EXCEEDED',
+    'Normalized image exceeds its byte limit',
+    phase === undefined ? undefined : { phase },
+  );
+}
+
+export function requireByteLimit(
+  bytes: Uint8Array,
+  maximumSize: number,
+  phase?: WorkshopImageFailurePhase,
+): Uint8Array {
+  if (bytes.byteLength > maximumSize) throw normalizedSizeExceeded(phase);
+  return bytes;
+}
+
 export async function boundedBytes(
   stream: ReadableStream<Uint8Array>,
   maximumSize: number,
@@ -215,11 +232,7 @@ export async function boundedBytes(
       size += next.value.byteLength;
       if (size > maximumSize) {
         await reader.cancel();
-        throw new WorkshopImageError(
-          'NORMALIZED_SIZE_EXCEEDED',
-          'Normalized image exceeds its byte limit',
-          phase === undefined ? undefined : { phase },
-        );
+        throw normalizedSizeExceeded(phase);
       }
       chunks.push(next.value);
     }
