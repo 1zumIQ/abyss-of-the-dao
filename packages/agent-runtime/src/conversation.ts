@@ -60,8 +60,13 @@ function unusableAnswerProblems(error: unknown): readonly string[] | null {
     const { issues } = (error.cause ?? {}) as Partial<Pick<z.ZodError, 'issues'>>;
     return issues === undefined ? ['The answer does not match the required schema.'] : agentAnswerIssueLines(issues);
   }
-  // The SDK's message is all this failure carries.
-  if (error.name === 'ThinkPromptError' && error.message.startsWith('Model ended the turn without calling')) {
+  // The SDKs' messages are all these failures carry: Think's for a turn that
+  // called no final-answer tool, the AI SDK's for a step whose tool choice the
+  // model ignored.
+  if (error.name === 'ThinkPromptError' && (
+    error.message.startsWith('Model ended the turn without calling')
+    || error.message.startsWith('Model response did not contain a')
+  )) {
     return ['You ended the turn without giving an answer through the final answer tool.'];
   }
   return null;
