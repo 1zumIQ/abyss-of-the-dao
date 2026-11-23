@@ -15,7 +15,8 @@ type Transport =
   | { replyAfterMs: number }
   | 'network failure'
   | 'no reply'
-  | 'redis error';
+  | 'redis error'
+  | { body: unknown };
 
 /** An in-memory fixed-window counter behind the Upstash REST transport. */
 function upstash(...plan: Transport[]) {
@@ -35,10 +36,15 @@ function upstash(...plan: Transport[]) {
     if (transport === 'redis error') {
       return Promise.resolve(Response.json({ error: 'WRONGPASS invalid password' }, { status: 401 }));
     }
+    if (typeof transport === 'object' && 'body' in transport) {
+      return Promise.resolve(Response.json(transport.body));
+    }
     return new Promise<Response>((resolve, reject) => {
       const signal = init.signal!;
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      if (transport !== 'no reply') setTimeout(() => resolve(reply(init)), transport.replyAfterMs);
+      if (typeof transport === 'object' && 'replyAfterMs' in transport) {
+      setTimeout(() => resolve(reply(init)), transport.replyAfterMs);
+    }
     });
   });
   vi.stubGlobal('fetch', fetch);
@@ -105,7 +111,7 @@ describe('site request quota', () => {
   });
 
   it.each(['network failure', 'no reply'] as const)(
-    'admits on a second attempt after a %s',
+    'admits when Redis answers the request repeated after a %s',
     async (transport) => {
       useFakeClock();
       const fetch = upstash(transport);
@@ -137,6 +143,14 @@ describe('site request quota', () => {
     const admission = (await siteRateLimiter())(subject);
 
     await expect(admission).rejects.toBeInstanceOf(errors.UpstashError);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([{}, { result: 17 }])('does not repeat an admission Redis answered with %j', async (body) => {
+    const fetch = upstash({ body });
+    const admission = (await siteRateLimiter())(subject);
+
+    await expect(admission).rejects.toBeInstanceOf(TypeError);
     expect(fetch).toHaveBeenCalledOnce();
   });
 });
