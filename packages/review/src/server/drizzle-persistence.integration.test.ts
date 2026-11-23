@@ -1731,6 +1731,29 @@ describe('Drizzle Workshop review persistence', () => {
     });
   });
 
+  it.each([
+    ['names a different blob than its source', (assetId: string) => `jsonb_set(
+      submission_candidate_envelope, '{data,assets,${assetId},blobId}', '"sha256:${'f'.repeat(64)}"'::jsonb
+    )`],
+    ['comes from an unknown envelope version', () => `jsonb_set(
+      submission_candidate_envelope, '{schemaVersion}', '5'::jsonb
+    )`],
+  ])('rejects a frozen image entry that %s', async (_case, tampered) => {
+    const fixture = await seedDraftPrivateAsset();
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = ${tampered(fixture.assetId)}
+        where validation_run_id = $1
+      `, [ids.run]);
+    });
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
   it('does not find an image the frozen submission does not name', async () => {
     await seedDraftPrivateAsset();
     const persistence = createTestReviewPersistence();
