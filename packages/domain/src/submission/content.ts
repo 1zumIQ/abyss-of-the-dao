@@ -65,7 +65,11 @@ export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 /** Shipped SubmissionContent v1/v2 entries: entry-content 1, never scripts. */
 const submissionEntrySchemaV1 = workshopEntryUnion(1, 'released');
 
-const submissionAssetSchemaV1 = z.strictObject({
+/**
+ * One frozen asset entry. Every SubmissionContent version keeps this schema,
+ * so a narrow reader decodes a single `data.assets` member with it alone.
+ */
+export const submissionAssetSchemaV1 = z.strictObject({
   label: displayLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,

@@ -95,7 +95,7 @@ async function readSubmissionAsset(
   submissionId: string,
   assetId: string,
 ) {
-  const submission = await persistence.readSubmission(transaction, submissionId);
+  const submission = await persistence.readSubmissionAccess(transaction, submissionId);
   return submission.ok
     ? persistence.readSubmissionAsset(transaction, submission.value, assetId)
     : submission;
@@ -1696,6 +1696,48 @@ describe('Drizzle Workshop review persistence', () => {
         },
       },
     });
+  });
+
+  it('resolves an image from its own frozen entry without reading the rest of the submission', async () => {
+    const fixture = await seedDraftPrivateAsset();
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(
+          submission_candidate_envelope, '{data,package,displayName}', '"tampered"'::jsonb
+        ), report_envelope = jsonb_set(report_envelope, '{data,rulesetVersion}', '"tampered"'::jsonb)
+        where validation_run_id = $1
+      `, [ids.run]);
+      await database.query(`
+        update workshop_validation_snapshots
+        set content_envelope = jsonb_set(
+          content_envelope, '{data,draft,data,displayName}', '"tampered"'::jsonb
+        ) where snapshot_id = $1
+      `, [ids.snapshot]);
+    });
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => persistence.readSubmission(
+      transaction, ids.submission,
+    ))).resolves.toMatchObject({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        assetId: fixture.assetId,
+        source: { kind: 'draft_private', sha256: fixture.privateSource.sha256 },
+      },
+    });
+  });
+
+  it('does not find an image the frozen submission does not name', async () => {
+    await seedDraftPrivateAsset();
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, `asset_${ids.releaseAsset}`,
+    ))).resolves.toEqual({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
   });
 
   it('fails closed with REVIEW_DATA_INTEGRITY_FAILED when storage pathname is tampered', async () => {
