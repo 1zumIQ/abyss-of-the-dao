@@ -2,6 +2,8 @@ import { blocked, failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
+import type { WatchPaths } from './watch-paths';
+
 /**
  * Read-only views of what a Worker actually serves: its active deployment
  * (the provider's authoritative traffic split) and, per version, the
@@ -33,6 +35,10 @@ const buildSchema = z.looseObject({
   build_outcome: z.string().nullish(),
   created_on: z.string().nullish(),
   stopped_on: z.string().nullish(),
+  trigger: z.looseObject({
+    path_includes: z.array(z.string()).nullish(),
+    path_excludes: z.array(z.string()).nullish(),
+  }).nullish(),
   build_trigger_metadata: z.looseObject({
     commit_hash: z.string().nullish(),
     branch: z.string().nullish(),
@@ -49,6 +55,8 @@ export type BuildRecord = Readonly<{
   branch: string | null;
   createdOn: string | null;
   stoppedOn: string | null;
+  /** The watch paths of the trigger that ran the build. */
+  watchPaths: WatchPaths | null;
 }>;
 
 /** Where a version's source commit comes from, or why it is unknown. */
@@ -111,6 +119,9 @@ function buildRecord(build: z.infer<typeof buildSchema>): BuildRecord {
     branch: build.build_trigger_metadata?.branch ?? null,
     createdOn: build.created_on ?? null,
     stoppedOn: build.stopped_on ?? null,
+    watchPaths: build.trigger
+      ? { includes: build.trigger.path_includes ?? [], excludes: build.trigger.path_excludes ?? [] }
+      : null,
   };
 }
 
