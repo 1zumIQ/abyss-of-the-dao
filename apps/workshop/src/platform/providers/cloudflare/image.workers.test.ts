@@ -13,7 +13,7 @@ import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/f
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { normalizeWorkshopImage } from './image-normalizer';
-import { sha256 } from './image-primitives';
+import { LQIP_MAX_BYTES, sha256 } from './image-primitives';
 import { verifyNormalizedPublicationImage } from './publication-image-verifier';
 
 const sourcePng = Uint8Array.from([
@@ -57,32 +57,42 @@ function riffChunk(fourCC: string, payload: Buffer): Buffer {
   return chunk;
 }
 
-/**
- * `normalizedWebp` in the extended layout, optionally with the trailing EXIF
- * and XMP chunks that hosted Images writes, under its default
- * `metadata=copyright` mode, for a JPEG source carrying both.
- */
-function extendedNormalizedWebp(hostedMetadata: boolean): Buffer {
-  const vp8x = Buffer.alloc(10);
-  vp8x[0] = hostedMetadata ? 0x08 | 0x04 : 0;
-  vp8x.writeUIntLE(8 - 1, 4, 3);
-  vp8x.writeUIntLE(10 - 1, 7, 3);
-  const body = Buffer.concat([
-    riffChunk('VP8X', vp8x),
-    normalizedWebp.subarray(12),
-    ...(hostedMetadata
-      ? [
-        riffChunk('EXIF', Buffer.from('II*\0\x08\0\0\0\x01\0\x98\x82', 'latin1')),
-        riffChunk('XMP ', Buffer.from('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>')),
-      ]
-      : []),
-  ]);
+function webpContainer(...chunks: readonly Buffer[]): Buffer {
+  const body = Buffer.concat(chunks);
   const header = Buffer.alloc(12);
   header.write('RIFF', 0, 'ascii');
   header.writeUInt32LE(4 + body.byteLength, 4);
   header.write('WEBP', 8, 'ascii');
   return Buffer.concat([header, body]);
 }
+
+const VP8X_XMP = 0x04;
+const VP8X_EXIF = 0x08;
+
+/** The VP8X header of the 8 × 10 `normalizedWebp` canvas. */
+function vp8xChunk(flags: number): Buffer {
+  const payload = Buffer.alloc(10);
+  payload[0] = flags;
+  payload.writeUIntLE(8 - 1, 4, 3);
+  payload.writeUIntLE(10 - 1, 7, 3);
+  return riffChunk('VP8X', payload);
+}
+
+const normalizedVp8l = normalizedWebp.subarray(12);
+const strippedNormalizedWebp = webpContainer(vp8xChunk(0), normalizedVp8l);
+
+function xmpChunk(length: number): Buffer {
+  return riffChunk('XMP ', Buffer.alloc(length, ' '));
+}
+
+// Hosted Images writes EXIF and XMP after the image chunk, under its default
+// `metadata=copyright` mode, for a JPEG source carrying both.
+const hostedMetadataWebp = webpContainer(
+  vp8xChunk(VP8X_EXIF | VP8X_XMP),
+  normalizedVp8l,
+  riffChunk('EXIF', Buffer.from('II*\0\x08\0\0\0\x01\0\x98\x82', 'latin1')),
+  riffChunk('XMP ', Buffer.from('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>')),
+);
 
 const scaleDownRoundedWebp = losslessWebpFixture(4_096, 2_049);
 const scaleDownDistortedWebp = losslessWebpFixture(4_096, 2_050);
@@ -487,8 +497,7 @@ describe('Cloudflare image normalization', () => {
   });
 
   it('removes the EXIF and XMP chunks that hosted Images keeps from the source', async () => {
-    const withMetadata = extendedNormalizedWebp(true);
-    const provider = imagesBinding([withMetadata, withMetadata]);
+    const provider = imagesBinding([hostedMetadataWebp, hostedMetadataWebp]);
     Object.assign(env, { IMAGES: provider.binding });
 
     const normalized = await normalizeWorkshopImage({
@@ -496,13 +505,79 @@ describe('Cloudflare image normalization', () => {
       declaredMediaType: 'image/png',
     });
 
-    const withoutMetadata = extendedNormalizedWebp(false);
-    expect(normalized.bytes).toEqual(withoutMetadata);
+    expect(normalized.bytes).toEqual(strippedNormalizedWebp);
     expect(normalized.metadata).toMatchObject({
-      sha256: createHash('sha256').update(withoutMetadata).digest('hex'),
-      byteLength: withoutMetadata.byteLength,
-      blurDataURL: `data:image/webp;base64,${withoutMetadata.toString('base64')}`,
+      sha256: createHash('sha256').update(strippedNormalizedWebp).digest('hex'),
+      byteLength: strippedNormalizedWebp.byteLength,
+      blurDataURL: `data:image/webp;base64,${strippedNormalizedWebp.toString('base64')}`,
     });
+  });
+
+  it('accepts a provider LQIP over its cap when the stripped bytes fit', async () => {
+    const provider = imagesBinding([
+      normalizedWebp,
+      webpContainer(vp8xChunk(VP8X_XMP), normalizedVp8l, xmpChunk(LQIP_MAX_BYTES)),
+    ]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    const normalized = await normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    });
+
+    expect(normalized.metadata.blurDataURL).toBe(
+      `data:image/webp;base64,${strippedNormalizedWebp.toString('base64')}`,
+    );
+  });
+
+  it('rejects an LQIP whose stripped bytes still exceed its cap', async () => {
+    const provider = imagesBinding([
+      normalizedWebp,
+      webpContainer(
+        vp8xChunk(VP8X_XMP),
+        riffChunk('VP8L', Buffer.alloc(LQIP_MAX_BYTES)),
+        xmpChunk(16),
+      ),
+    ]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).rejects.toMatchObject({
+      code: 'NORMALIZED_SIZE_EXCEEDED',
+      phase: 'lqip_output_validation',
+    });
+  });
+
+  it('stops reading a provider response that no metadata strip could bring under its cap', async () => {
+    const chunkSize = 1_024;
+    // Cloudflare documents a 64 KB cap for each of EXIF and XMP.
+    const documentedMetadataChunks = 2 * (8 + 64 * 1_024 + 1);
+    let pulled = 0;
+    const cancel = vi.fn();
+    const provider = imagesBinding([normalizedWebp]);
+    provider.output.mockResolvedValueOnce({
+      ...transformationResult(normalizedWebp),
+      image: () => new ReadableStream({
+        pull(controller) {
+          pulled += chunkSize;
+          controller.enqueue(new Uint8Array(chunkSize));
+        },
+        cancel,
+      }),
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).rejects.toMatchObject({
+      code: 'NORMALIZED_SIZE_EXCEEDED',
+      phase: 'lqip_output_validation',
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(pulled).toBeLessThanOrEqual(LQIP_MAX_BYTES + documentedMetadataChunks + 2 * chunkSize);
   });
 
   it('rejects a lossy normalized main image before freezing its identity', async () => {
